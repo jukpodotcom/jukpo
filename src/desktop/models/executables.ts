@@ -38,11 +38,22 @@ export interface Where {
   readonly platform: string;
 }
 
+/** Version names ("v22.3.0", "v9.0.0") newest first, compared as numbers, so v10 is newer than v9. */
+export function newestFirst(a: string, b: string): number {
+  const parts = (v: string) => (v.match(/\d+/g) ?? []).map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (y[i] ?? 0) - (x[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 /** The bin folders of the Node version managers that keep one folder per version (newest first). */
 function managedNodeBins(home: string, p: typeof posix): string[] {
   const versions = (root: string, below: string[]) => {
     try {
-      return readdirSync(root).sort().reverse().map((v) => p.join(root, v, ...below));
+      return readdirSync(root).sort(newestFirst).map((v) => p.join(root, v, ...below));
     } catch {
       return [];
     }

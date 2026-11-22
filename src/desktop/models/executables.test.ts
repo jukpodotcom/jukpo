@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { candidates, childPath, findExecutable } from "./executables";
+import { candidates, childPath, findExecutable, newestFirst } from "./executables";
 
 let root: string;
 beforeEach(async () => {
@@ -34,6 +34,16 @@ describe("finding a CLI", () => {
     const list = candidates("codex", { path: "", home: join(root, "home"), platform: "linux" });
     expect(list.indexOf(join(nvm, "v22.3.0", "bin", "codex"))).toBeGreaterThan(-1);
     expect(list.indexOf(join(nvm, "v22.3.0", "bin", "codex"))).toBeLessThan(list.indexOf(join(nvm, "v20.1.0", "bin", "codex")));
+  });
+
+  it("picks the newest Node by number, not by text (v22 and v10 before v9)", async () => {
+    expect(["v9.11.2", "v22.3.0", "v10.0.0", "v22.12.1", "v22.3.10"].sort(newestFirst)).toEqual(["v22.12.1", "v22.3.10", "v22.3.0", "v10.0.0", "v9.11.2"]);
+    const nvm = join(root, "home", ".nvm", "versions", "node");
+    for (const v of ["v9.11.2", "v10.0.0", "v18.0.0"]) await mkdir(join(nvm, v, "bin"), { recursive: true });
+    const list = candidates("codex", { path: "", home: join(root, "home"), platform: "linux" });
+    const at = (v: string) => list.indexOf(join(nvm, v, "bin", "codex"));
+    expect(at("v18.0.0")).toBeLessThan(at("v10.0.0"));
+    expect(at("v10.0.0")).toBeLessThan(at("v9.11.2"));
   });
 
   it("on Windows looks for .exe, then npm's .cmd shim, folder by folder, with backslashes", () => {
