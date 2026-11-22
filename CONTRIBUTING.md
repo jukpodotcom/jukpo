@@ -8,8 +8,9 @@ npm. Node 24 or newer.
 | Folder | What | May import |
 | --- | --- | --- |
 | `src/core/` | The learning record (`record.ts` is its one entry point; its opening comment is the interface and why) and its rules. Plain TypeScript. | only itself |
-| `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes and the machine's identity (models, dialogs, links are named, not built) | nothing |
-| `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes) | core, node, electron |
+| `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity and the language models (dialogs and links are named, not built) | nothing |
+| `src/core/models.ts` | `Models`, what sections use to get a reply: `ask(task, tier, system, messages)`; a tier with no model uses Standard's | only itself |
+| `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes); `models/` is the models adapter (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer | core, react |
 
@@ -32,6 +33,33 @@ reach the core as the port's `random` and `clock`; tests seed them.
 `src/desktop/bridge.ts` is the one table of port methods that cross the
 bridge, for both roots and `machine`; adding a method to the port is a compile
 error there until it has a signature.
+
+## Language models
+
+`ModelsPort` (in `src/core/port.ts`) is fixed operations only: `providers`,
+`setProvider`, `signIn`, `tiers`, `setTier` and `complete`. The renderer never
+passes a command, a path or a URL; an API's address is checked in the main
+process (http or https, no credentials), kept, and used only there. A reply's
+text comes back as events tied to a request id; `stop()` is a fixed operation.
+
+`src/desktop/models/` holds one module per provider behind one interface
+(`provider.ts`): `claude.ts` (Claude Code, `claude -p`), `codex.ts` (`codex
+app-server`), `antigravity.ts` (`agy acp`), `openai.ts` (any OpenAI-compatible
+server). `adapter.ts` puts them behind the port: it keeps what each last said
+about how it stands, gives every reply, check and sign-in one deadline, and
+ends every child at quit. `jsonrpc.ts` is the transport Codex and Antigravity
+share; `launcher.ts` is the one place `spawn` is called (no shell, an empty
+folder of Jukpo's own, every child remembered); `executables.ts` finds a CLI
+on the PATH, then in the folders its installer uses. Settings live under the
+`models` key of the device folder's `settings.json`; the API key in
+`secrets.json` (0600); neither is readable by the renderer, and the key never
+comes back (only `hasKey`). On Windows only `.exe` CLIs are found: npm's
+`.cmd` shims need a shell, which Jukpo never uses.
+
+`JUKPO_DIAGNOSTICS=1 npm run dev` (unpackaged only) adds a page listing each
+provider's state and a one-shot prompt box. `JUKPO_LIVE=status|ask npx vitest
+run src/desktop/models/live.test.ts` is the live check against the CLIs on
+this machine (`ask` spends a few tokens of each signed-in plan).
 
 ## The record is an event log
 
