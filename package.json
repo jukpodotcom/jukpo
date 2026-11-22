@@ -1,0 +1,40 @@
+{
+  "name": "jukpo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Learn anything, at your pace.",
+  "author": { "name": "Kyle Bridgemohansingh", "email": "7591831+kylebsingh@users.noreply.github.com" },
+  "homepage": "https://github.com/jukpodotcom/jukpo",
+  "license": "MIT",
+  "main": "out/main/main.js",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
+    "package": "npm run build && electron-builder --publish never"
+  }
+}
