@@ -89,15 +89,19 @@ function accountOf(account: Json): string | null {
 }
 
 export function createCodex(env: Environment): Provider {
-  /** The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read there is nothing to disable by name. */
+  /** The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read, it throws: nothing runs with servers on. */
   async function serverArgs(codex: string, folder: string, signal: AbortSignal): Promise<string[]> {
-    let names: string[] = [];
+    // Fail closed: if the servers cannot be listed they cannot be turned off, so nothing runs.
+    const unchecked = new Fault("FAILED", "Could not check Codex's MCP servers, so Codex was not started.");
+    let names: string[];
     try {
-      const { stdout } = await runToEnd(env.launcher, codex, ["mcp", "list", "--json"], folder, signal);
+      const { stdout, code } = await runToEnd(env.launcher, codex, ["mcp", "list", "--json"], folder, signal);
       const listed: unknown = JSON.parse(stdout);
-      names = (Array.isArray(listed) ? listed : []).map((s) => obj(s)["name"]).filter((n): n is string => typeof n === "string" && n !== "");
+      if (code !== 0 || !Array.isArray(listed)) throw unchecked;
+      names = listed.map((s) => obj(s)["name"]).filter((n): n is string => typeof n === "string" && n !== "");
     } catch {
       signal.throwIfAborted();
+      throw unchecked;
     }
     return [...SERVER_ARGS, ...names.flatMap(disableMcp)];
   }

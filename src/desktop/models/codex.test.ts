@@ -20,14 +20,14 @@ type Io = { reply(id: unknown, result?: unknown): void; fail(id: unknown, code: 
 type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };
 
 /** A Codex whose app-server is a script: it greets, then `after` handles each message. */
-function codex(after: (m: Message, io: Io, child: FakeChild) => void, found = true, mcp: string[] = []) {
+function codex(after: (m: Message, io: Io, child: FakeChild) => void, found = true, mcp: string[] | "broken" | "fails" = []) {
   const received: Message[] = [];
   const spawned: Spawned[] = [];
   const { launcher } = fakeLauncher((s) => {
     const { child } = s;
     if (s.args[0] === "mcp") {
-      child.stdout.write(JSON.stringify(mcp.map((name) => ({ name, enabled: true }))));
-      child.end(0);
+      child.stdout.write(mcp === "broken" ? "not json" : JSON.stringify((mcp === "fails" ? [] : mcp).map((name) => ({ name, enabled: true }))));
+      child.end(mcp === "fails" ? 1 : 0);
       return;
     }
     spawned.push(s);
@@ -66,6 +66,15 @@ describe("Codex's status", () => {
     expect(spawned[0]?.args).toEqual([...SERVER_ARGS, "-c", "mcp_servers.demo.enabled=false", "-c", 'mcp_servers."my.server".enabled=false']);
     expect(SERVER_ARGS).toEqual(expect.arrayContaining(["unified_exec", "multi_agent", "skill_search"]));
     expect(disableMcp("a-b_c")).toEqual(["-c", "mcp_servers.a-b_c.enabled=false"]);
+  });
+
+  it("fails closed when the MCP servers cannot be listed: no server is started, and a reply fails with a clear error", async () => {
+    for (const broken of ["broken", "fails"] as const) {
+      const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, broken);
+      expect(await provider.status(live())).toMatchObject({ state: "error", detail: "Could not check Codex's MCP servers, so Codex was not started." });
+      await expect(provider.stream(job(), () => undefined, live())).rejects.toThrow("FAILED: Could not check Codex's MCP servers");
+      expect(spawned).toEqual([]);
+    }
   });
 
   it("is signed-out when the server has no account", async () => {
