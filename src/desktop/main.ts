@@ -1,23 +1,55 @@
 /**
  * The desktop adapter's entry: Electron's main process. Opens the window,
  * answers the bridge's channels with the file adapter rooted at the home
- * folder. Everything else (rules, record) lives in the core, in the renderer.
+ * folder, and locks the window down. Everything else (rules, record) lives in
+ * the core, in the renderer.
+ *
+ * Trust: the renderer is treated as untrusted. It may call only the bridge's
+ * methods, from the app's own page, with validated arguments; it cannot
+ * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
-import { createFiles } from "./files";
+import { pathToFileURL } from "node:url";
+import { channelOf, checkArgs, filesMethods } from "./bridge";
+import { clearTemp, createFiles } from "./files";
 import { homeFolder } from "./home";
-import { CHANNELS } from "./ipc";
 
 app.setName("Jukpo");
 
-function registerPort(): void {
-  const files = createFiles(homeFolder(process.env, app.getPath("userData")));
-  ipcMain.handle(CHANNELS.readText, (_e, path: string) => files.readText(path));
-  ipcMain.handle(CHANNELS.writeText, (_e, path: string, text: string) => files.writeText(path, text));
-  ipcMain.handle(CHANNELS.list, (_e, path: string) => files.list(path));
-  ipcMain.handle(CHANNELS.remove, (_e, path: string) => files.remove(path));
-  ipcMain.handle(CHANNELS.exists, (_e, path: string) => files.exists(path));
+const devUrl = process.env["ELECTRON_RENDERER_URL"];
+const pagePath = join(__dirname, "../renderer/index.html");
+const pageUrl = devUrl ?? pathToFileURL(pagePath).href;
+
+/** True only for a call from the top frame of the app's own page. */
+function isOwnPage(event: IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame) return false;
+  return devUrl ? frame.url.startsWith(devUrl) : frame.url === pageUrl;
+}
+
+async function registerPort(): Promise<void> {
+  const home = homeFolder(process.env, app.getPath("userData"));
+  await clearTemp(home);
+  const files = createFiles(home);
+  for (const method of filesMethods) {
+    ipcMain.handle(channelOf(method), (event, ...args: unknown[]) => {
+      if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
+      checkArgs(method, args);
+      return (files[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+    });
+  }
+}
+
+function lockDown(): void {
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  app.on("web-contents-created", (_e, contents) => {
+    contents.on("will-navigate", (event) => event.preventDefault());
+    contents.on("will-attach-webview", (event) => event.preventDefault());
+    // Links open in the system browser through a links port (E3), never from the renderer's own say-so.
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  });
 }
 
 function openWindow(): void {
@@ -36,13 +68,13 @@ function openWindow(): void {
   });
   win.once("ready-to-show", () => win.show());
   win.setMenuBarVisibility(false);
-  const devUrl = process.env["ELECTRON_RENDERER_URL"];
   if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, "../renderer/index.html"));
+  else void win.loadFile(pagePath);
 }
 
-void app.whenReady().then(() => {
-  registerPort();
+void app.whenReady().then(async () => {
+  lockDown();
+  await registerPort();
   openWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) openWindow();
