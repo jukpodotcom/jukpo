@@ -1,0 +1,141 @@
+/**
+ * How long a large Space takes to open, so that the choice not to keep a
+ * snapshot is a measurement and not a guess. The Space is the design's heavy
+ * case: a 100-idea Space drafted (about 1,500 events), its questions (about
+ * 3,000 events, 1.5 MB), and a learner's year of answers (30,000 attempts,
+ * 15 MB, in monthly files under 2 MB), written by two devices.
+ *
+ * It asserts only a generous ceiling, which fails if replay gets an order of
+ * magnitude slower; set JUKPO_PERF=1 to print the numbers.
+ */
+import { describe, expect, it } from "vitest";
+import { FakeRecordFiles, fakePort } from "./fake-port";
+import { openRecord } from "./record";
+import { parseLine } from "./events";
+import { replay } from "./replay";
+import { tid } from "./testkit";
+import { monthOf } from "./calendar";
+
+const S = tid("s", 1);
+const DEVICES = [tid("d", "a"), tid("d", "b")];
+const START = Date.UTC(2026, 0, 1);
+const HOUR = 3_600_000;
+
+interface Made {
+  lines: Map<string, string[]>;
+  count: number;
+  bytes: number;
+}
+
+function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
+  const lines = new Map<string, string[]>();
+  let n = 0;
+  let bytes = 0;
+  let clock = START;
+  const emit = (dev: number, body: Record<string, unknown>, structural: boolean) => {
+    clock += 30_000;
+    const at = clock;
+    const line = JSON.stringify({ id: tid("e", ++n), v: 1, h: [at, 0], dev: DEVICES[dev % 2], at, tz: -240, ...(structural ? { map: true } : {}), ...body });
+    const path = `spaces/${spaceId}/log/${DEVICES[dev % 2]}/${monthOf(at)}.jsonl`;
+    (lines.get(path) ?? lines.set(path, []).get(path)!).push(line);
+    bytes += line.length + 1;
+  };
+  const prose = "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart before acting. ";
+  emit(0, { kind: "space.create", space: spaceId, title: "Stoicism" }, true);
+  const keyPoints: string[] = [];
+  for (let a = 0; a < 10; a++) {
+    emit(0, { kind: "area.create", area: tid("a", a + 1), space: spaceId, pos: String.fromCharCode(97 + a), title: `Area ${a}`, afterThis: prose, by: "model" }, true);
+    for (let i = 0; i < ideas / 10; i++) {
+      const idea = tid("i", a * 100 + i + 1);
+      emit(0, { kind: "idea.create", idea, area: tid("a", a + 1), pos: String.fromCharCode(97 + i), title: `Idea ${a}.${i}`, ideaKind: "concept", afterThis: prose, by: "model" }, true);
+      for (let k = 0; k < 4; k++) {
+        const kp = tid("k", (a * 100 + i) * 10 + k + 1);
+        keyPoints.push(kp);
+        emit(0, { kind: "keyPoint.create", keyPoint: kp, idea, pos: String.fromCharCode(97 + k), text: prose, by: "model" }, true);
+        emit(0, { kind: "mustHave.create", mustHave: tid("m", (a * 100 + i) * 10 + k + 1), keyPoint: kp, pos: "m", text: prose }, true);
+        emit(0, { kind: "wrong.create", wrong: tid("w", (a * 100 + i) * 10 + k + 1), keyPoint: kp, pos: "m", text: prose, why: prose }, true);
+      }
+    }
+  }
+  // Questions: about 3,000, a few hundred bytes of options each.
+  for (let q = 0; q < 3000; q++) {
+    const kp = keyPoints[q % keyPoints.length]!;
+    emit(0, { kind: "question.add", question: { id: tid("q", q + 1), keyPoints: [kp], type: "recall", taughtBy: { sentence: prose }, form: "tap", shape: "choose", prompt: prose, options: [1, 2, 3, 4].map((o) => ({ id: tid("o", q * 4 + o), text: prose })), key: [tid("o", q * 4 + 1)] }, by: { provider: "openai", model: "m" } }, true);
+  }
+  // A year of answers, spread over twelve months and two devices.
+  for (let a = 0; a < attempts; a++) {
+    clock = START + Math.floor((a / attempts) * 330 * 24 * HOUR) + 3_600_000 * 24 * 10;
+    const kp = keyPoints[(a * 7) % keyPoints.length]!;
+    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }] }, false);
+  }
+  return { lines, count: n, bytes };
+}
+
+const ms = (since: number) => Math.round(performance.now() - since);
+
+describe("a large Space", () => {
+  it("opens, refreshes and takes a new event fast enough that no snapshot is needed", async () => {
+    const made = synthesize(S, 30_000);
+    const record = new FakeRecordFiles();
+    record.put("jukpo-record.json", JSON.stringify({ format: 1, id: "r_000000000001", created: 1 }));
+    for (const [path, lines] of made.lines) record.put(path, `${lines.join("\n")}\n`);
+    const biggest = Math.max(...[...made.lines.values()].map((l) => l.join("\n").length));
+
+    // The pure function alone: parse every line, fold, repair.
+    let t = performance.now();
+    const parsed = [...made.lines.values()].flat().map(parseLine);
+    const parseMs = ms(t);
+    t = performance.now();
+    const state = replay(parsed, S);
+    const replayMs = ms(t);
+    expect(state.areas).toHaveLength(10);
+
+    // Through the record, cold: list, read every file, parse, fold, repair.
+    const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
+    t = performance.now();
+    const rec = await openRecord(port);
+    const space = rec.space(S);
+    await space.state();
+    const coldMs = ms(t);
+
+    t = performance.now();
+    await space.state();
+    const warmMs = ms(t);
+
+    t = performance.now();
+    await space.set(space.id, { title: "renamed" });
+    await space.state();
+    const writeMs = ms(t);
+
+    const sizes = { events: made.count, megabytes: +(made.bytes / 1e6).toFixed(1), biggestFileMB: +(biggest / 1e6).toFixed(2), files: made.lines.size };
+    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
+    expect(coldMs).toBeLessThan(5000);
+    expect(warmMs).toBeLessThan(500);
+    expect(writeMs).toBeLessThan(1500);
+  }, 120_000);
+
+  it("lists twenty Spaces cold, each a drafted 100-idea Space with its questions and a share of the year's answers", async () => {
+    const record = new FakeRecordFiles();
+    record.put("jukpo-record.json", JSON.stringify({ format: 1, id: "r_000000000001", created: 1 }));
+    let events = 0;
+    let bytes = 0;
+    for (let i = 0; i < 20; i++) {
+      const made = synthesize(tid("s", i + 1), 1500);
+      events += made.count;
+      bytes += made.bytes;
+      for (const [path, lines] of made.lines) record.put(path, `${lines.join("\n")}\n`);
+    }
+    const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
+    let t = performance.now();
+    const rec = await openRecord(port);
+    const list = await rec.spaces();
+    const coldMs = ms(t);
+    t = performance.now();
+    await rec.spaces();
+    const warmMs = ms(t);
+    expect(list).toHaveLength(20);
+    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs } }));
+    expect(coldMs).toBeLessThan(10_000);
+    expect(warmMs).toBeLessThan(1000);
+  }, 120_000);
+});

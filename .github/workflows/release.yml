@@ -1,5 +1,5 @@
 # Builds installers for all three systems. Runs only on a version tag or by hand
-# (D6: no CI on pull requests). Publishing a release is E6; for now the
+# (no CI on pull requests). Publishing a release is E6; for now the
 # installers are uploaded as workflow artifacts. Actions are pinned by commit SHA.
 name: release
 

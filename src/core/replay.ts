@@ -1,0 +1,447 @@
+/**
+ * Replay: from a Space's events to the Space as the learner sees it. It is a
+ * pure function of the set of events (`replay(events, space, rules)`): not of
+ * their order of arrival, not of which device replays them, not of the clock
+ * on the wall. Two devices holding the same events show the same Space.
+ *
+ * The raw fold (fold.ts) says what the events said; this file repairs it into
+ * something that is always valid, as derived state that is never written:
+ * - a thing placed in a retired parent follows the successor (an idea in a
+ *   split area goes to the split's first area, in a merged one to the target);
+ * - an idea whose area is deleted, missing or never created goes to
+ *   **Unsorted**, a derived area shown last, only while it has ideas;
+ * - a key point whose idea is gone goes with it (its evidence stays in the
+ *   log); a must-have or wrong answer goes with its key point;
+ * - a successor chain is followed at most 16 steps and never through an id
+ *   twice, and one that does not end at a live entity ends in Unsorted;
+ * - siblings with one position order by id; a builds-on that would close a
+ *   cycle is ignored (the later in the order first), one to a gone idea is
+ *   not shown, one to an idea elsewhere is listed apart;
+ * - an attempt's `counts` is its device's claim, corrected per key point: of
+ *   two cold attempts on one key point within the cold window (16 hours), the
+ *   later in the order is practice, whichever device's answers arrive first;
+ *   a reported error cancels only that answer.
+ *
+ * What a caller may rely on: every live idea is in a live area or Unsorted,
+ * every live area is in the Space, no key point is in two ideas, every list is
+ * totally ordered, and nothing shown is uneditable. Replay repairs, never
+ * refuses. What is not here: levels, readiness and the rest of the learning
+ * rules, which are derived from this evidence by rules that live with the app.
+ */
+import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "./ids";
+import { compareEvents, type EventOf, type Parsed } from "./events";
+import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "./types";
+import { Entity, Fold, type PlaceIn } from "./fold";
+import type { Hash } from "./sha256";
+
+export interface Rules {
+  /** Of two cold attempts on one key point within this many hours, the later is practice. */
+  readonly coldWindowHours: number;
+}
+export const DEFAULT_RULES: Rules = { coldWindowHours: 16 };
+
+const MAX_STEPS = 16;
+
+// ---- what a reader sees -------------------------------------------------------------
+
+export interface AttemptView {
+  readonly id: EventId;
+  readonly at: number;
+  readonly dev: Id<"d">;
+  readonly idea: IdeaId;
+  readonly question: QuestionId;
+  readonly prompt: string;
+  readonly form: "tap" | "typed";
+  readonly answer: AttemptAnswer;
+  readonly via: "lesson" | "sitting" | "free" | "knowIt";
+  /** After the cold rule: the device's claim, corrected. */
+  readonly counts: "cold" | "practice";
+  readonly claimed: "cold" | "practice";
+  /** A reported error: the answer counts for nothing. */
+  readonly cancelled: boolean;
+  readonly disputed: boolean;
+  /** The attempt's own grades, then later model grades, in the order of events. */
+  readonly grades: Grade[];
+}
+
+export interface LessonRef {
+  /** The idea the lesson was written for: its file is under `lessons/<idea>/`. */
+  readonly idea: IdeaId;
+  readonly file: Hash;
+  readonly opener: Opener;
+  readonly cards: { readonly card: CardId; readonly keyPoints: KeyPointId[] }[];
+  readonly by: ModelRef;
+  /** Inherited from the idea this one was split from, until its own lesson is set. */
+  readonly stale: boolean;
+}
+
+export interface KeyPointView {
+  readonly id: KeyPointId;
+  readonly text: string;
+  readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
+  readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
+  /** The key point's added, unretired questions. */
+  readonly bank: Question[];
+  readonly evidence: AttemptView[];
+}
+
+export interface IdeaView {
+  readonly id: IdeaId;
+  readonly title: string;
+  readonly kind: IdeaKind;
+  readonly afterThis: string;
+  readonly sampleQuestion: string | null;
+  readonly by: By | null;
+  readonly keyPoints: KeyPointView[];
+  readonly checklist: { readonly id: ChecklistId; readonly text: string; readonly ticked: boolean }[];
+  /** Ideas in this Space this one builds on. */
+  readonly buildsOn: IdeaId[];
+  /** Builds-on to an idea in another Space: drawn as a bridge. */
+  readonly buildsOnElsewhere: IdeaId[];
+  readonly opened: boolean;
+  readonly mastered: boolean;
+  readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
+  readonly take: string | null;
+  readonly size: "tooBig" | "tooSmall" | null;
+  /** The newest lesson event; its file may not have arrived (see `earlierLessons`). */
+  readonly lesson: LessonRef | null;
+  /** Older lessons, newest first: shown while the newest file is still syncing. */
+  readonly earlierLessons: LessonRef[];
+  readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null }[];
+  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId }[];
+}
+
+export interface AreaView {
+  /** "unsorted" for the derived area, shown last and only while it has ideas. */
+  readonly id: AreaId | "unsorted";
+  readonly title: string;
+  readonly afterThis: string;
+  readonly by: By | null;
+  readonly ideas: IdeaView[];
+}
+
+export interface SpaceState {
+  readonly id: SpaceId;
+  /** "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that lost, with nothing in it yet. */
+  readonly status: "live" | "deleted" | "retired" | "waiting" | "hidden";
+  /** Where a retired Space went. */
+  readonly successor: SpaceId | null;
+  /** An event this app does not know, which may have changed the structure, was seen: nothing may be written. */
+  readonly readOnly: boolean;
+  readonly title: string;
+  readonly kind: "knowledge" | "skill";
+  readonly icon: string | null;
+  readonly colour: string | null;
+  readonly contexts: string[];
+  readonly overview: { readonly file: Hash; readonly by: ModelRef } | null;
+  readonly areas: AreaView[];
+}
+
+// ---- the function ----------------------------------------------------------------------
+
+export function replay(parsed: Iterable<Parsed>, space: SpaceId, rules: Rules = DEFAULT_RULES): SpaceState {
+  const fold = new Fold();
+  for (const p of parsed) fold.add(p);
+  return view(fold, space, rules);
+}
+
+const byPosThenId = <T extends { pos: string; id: string }>(a: T, b: T) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const isLive = (e: Entity | undefined): e is Entity => e !== undefined && e.created !== null && e.deleted === null && e.retired === null;
+
+/** The two questions every reader of a settled fold asks: what a thing stands for now, and where it is placed. */
+function lookups(fold: Fold) {
+  const get = (id: string) => fold.entities.get(id);
+
+  /** The live entity `id` stands for: itself, or the end of its successor chain; null if it is gone. */
+  const resolve = (id: string | null | undefined): string | null => {
+    const seen = new Set<string>();
+    let cur = id ?? null;
+    for (let step = 0; cur !== null && step <= MAX_STEPS; step++) {
+      const e = get(cur);
+      if (!e || !e.created || e.deleted) return null;
+      if (!e.retired) return cur;
+      if (seen.has(cur)) return null;
+      seen.add(cur);
+      cur = e.retired.into[0] ?? null;
+    }
+    return null;
+  };
+
+  /** Where `id` is placed: its parent and position; a thing made by a split and not yet placed takes its origin's parent. */
+  const placeOf = (id: string): { parent: string | null; pos: string } | null => {
+    const own = get(id)?.get<PlaceIn<string>>("place");
+    if (!own) return null;
+    if (own.parent !== null) return own;
+    const seen = new Set<string>([id]);
+    for (let cur = get(id)?.origin ?? null, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const theirs = get(cur)?.get<PlaceIn<string>>("place");
+      if (!theirs) return null;
+      if (theirs.parent !== null) return { parent: theirs.parent, pos: own.pos };
+      cur = get(cur)?.origin ?? null;
+    }
+    return null;
+  };
+  return { get, resolve, placeOf };
+}
+
+/**
+ * Whether `id` is a thing of `space` now: its home Space, by its placement
+ * (a deleted or moved-away thing still has one), is `space`. A thing of a
+ * sibling in the lineage is not. What the API checks before it changes anything.
+ */
+export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
+  fold.settle();
+  const { get, resolve, placeOf } = lookups(fold);
+  const home = (x: string, depth = 0): string | null => {
+    const e = get(x);
+    if (!e?.created || depth > MAX_STEPS) return null;
+    if (x.startsWith("s_")) return x;
+    const parent = placeOf(x)?.parent ?? null;
+    if (x.startsWith("a_")) return resolve(parent);
+    if (x.startsWith("i_")) {
+      const area = resolve(parent);
+      if (area !== null) return home(area, depth + 1);
+      if (parent !== null && get(parent)?.created) return home(parent, depth + 1);
+      const hint = (e.fields.get("place")?.v as PlaceIn<string> | undefined)?.space;
+      return hint ? resolve(hint) : space;
+    }
+    if (parent === null) return null;
+    return home(resolve(parent) ?? parent, depth + 1); // key points and checklist items: their idea; must-haves and wrong answers: their key point
+  };
+  return home(id) === space;
+}
+
+export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
+  fold.settle();
+  const { get, resolve, placeOf } = lookups(fold);
+  const rootEntity = get(root);
+
+  const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
+
+  const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : "live";
+  const base = {
+    id: root,
+    status,
+    successor: status === "retired" ? ((rootEntity?.retired?.into[0] as SpaceId | undefined) ?? null) : null,
+    readOnly: fold.unknownStructural,
+    title: text(root, "title"),
+    kind: (rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge"),
+    icon: rootEntity?.get<string>("icon") ?? null,
+    colour: rootEntity?.get<string>("colour") ?? null,
+    contexts: rootEntity?.get<string[]>("contexts") ?? [],
+    overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
+  };
+  if (status !== "live") return { ...base, areas: [] };
+
+  // ---- the evidence, per key point, with the cold rule
+  const cancelled = new Set<EventId>();
+  for (const r of fold.reports) if (r.what === "error" && r.attempt) cancelled.add(r.attempt);
+  const evidence = new Map<string, AttemptView[]>();
+  const lastCold = new Map<string, number>();
+  const window = rules.coldWindowHours * 3_600_000;
+  for (const a of [...fold.attempts.values()].sort(compareEvents)) {
+    const isCancelled = cancelled.has(a.id);
+    for (const kp of new Set(a.keyPoints)) {
+      let counts = a.counts;
+      if (isCancelled) counts = "practice";
+      else if (counts === "cold") {
+        const last = lastCold.get(kp);
+        if (last !== undefined && Math.abs(a.at - last) <= window) counts = "practice";
+        else lastCold.set(kp, a.at);
+      }
+      const list = evidence.get(kp) ?? [];
+      list.push({
+        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via,
+        counts, claimed: a.counts, cancelled: isCancelled, disputed: (fold.disputes.get(a.id)?.length ?? 0) > 0,
+        grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)],
+      });
+      evidence.set(kp, list);
+    }
+  }
+
+  // ---- the banks
+  const banks = new Map<string, Question[]>();
+  for (const e of [...fold.questions.values()].sort(compareEvents)) {
+    if (fold.retiredQuestions.has(e.question.id)) continue;
+    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), e.question]);
+  }
+
+  // ---- areas of this Space
+  type Sib = { id: string; pos: string };
+  const areaIds: Sib[] = [];
+  for (const [id, e] of fold.entities) {
+    if (!id.startsWith("a_") || !isLive(e)) continue;
+    const home = placeOf(id);
+    if (home && resolve(home.parent) === root) areaIds.push({ id, pos: home.pos });
+  }
+  areaIds.sort(byPosThenId);
+  const areaSet = new Set(areaIds.map((a) => a.id));
+
+  // ---- ideas: each in a live area of this Space, or in Unsorted
+  const ideasIn = new Map<string, Sib[]>();
+  const unsorted: Sib[] = [];
+  const ideaIds = new Set<string>();
+  for (const [id, e] of fold.entities) {
+    if (!id.startsWith("i_") || !isLive(e)) continue;
+    const home = placeOf(id);
+    if (!home) continue;
+    const area = resolve(home.parent);
+    if (area !== null) {
+      const spaceOfArea = resolve(placeOf(area)?.parent);
+      if (spaceOfArea !== root || !areaSet.has(area)) continue;
+      ideasIn.set(area, [...(ideasIn.get(area) ?? []), { id, pos: home.pos }]);
+    } else {
+      // No live area: Unsorted, in the Space the dead area was in, or this one if no area ever arrived.
+      // The dead area's Space; with no area ever here, the Space the idea was made or placed in (named by the event, else the log that held it), followed through merges and splits.
+      const dead = home.parent !== null ? get(home.parent) : undefined;
+      const hint = get(id)?.fields.get("place")?.v as PlaceIn<string> | undefined;
+      const spaceOfDead = dead?.created ? resolve(placeOf(home.parent as string)?.parent) : hint?.space ? resolve(hint.space) : root;
+      if (spaceOfDead !== root) continue;
+      unsorted.push({ id, pos: home.pos });
+    }
+    ideaIds.add(id);
+  }
+
+  // ---- key points, criteria, checklists
+  const kpsIn = new Map<string, Sib[]>();
+  const itemsIn = new Map<string, Sib[]>();
+  const mustHavesIn = new Map<string, Sib[]>();
+  const wrongsIn = new Map<string, Sib[]>();
+  const attach = (into: Map<string, Sib[]>, id: string, parent: string | null, pos: string) => {
+    if (parent !== null) into.set(parent, [...(into.get(parent) ?? []), { id, pos }]);
+  };
+  const liveKeyPoints = new Set<string>();
+  for (const [id, e] of fold.entities) {
+    if (!isLive(e)) continue;
+    const place = e.get<PlaceIn<string>>("place");
+    if (!place) continue;
+    if (id.startsWith("k_")) {
+      const idea = resolve(place.parent);
+      if (idea !== null && ideaIds.has(idea)) {
+        attach(kpsIn, id, idea, place.pos);
+        liveKeyPoints.add(id);
+      }
+    } else if (id.startsWith("x_")) {
+      const idea = resolve(place.parent);
+      if (idea !== null && ideaIds.has(idea)) attach(itemsIn, id, idea, place.pos);
+    }
+  }
+  for (const [id, e] of fold.entities) {
+    if (!isLive(e)) continue;
+    const place = e.get<PlaceIn<string>>("place");
+    if (!place || place.parent === null || !liveKeyPoints.has(place.parent)) continue;
+    if (id.startsWith("m_")) attach(mustHavesIn, id, place.parent, place.pos);
+    else if (id.startsWith("w_")) attach(wrongsIn, id, place.parent, place.pos);
+  }
+  const sorted = (m: Map<string, Sib[]>, key: string) => [...(m.get(key) ?? [])].sort(byPosThenId);
+
+  const highlights = new Map<string, IdeaView["highlights"]>();
+  for (const h of [...fold.highlights.values()].sort(compareEvents)) {
+    if (fold.unhighlighted.has(h.id)) continue;
+    const idea = resolve(h.idea);
+    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note: h.note ?? null }]);
+  }
+  const reports = new Map<string, IdeaView["reports"]>();
+  for (const r of [...fold.reports].sort(compareEvents)) {
+    const idea = resolve(r.idea);
+    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}) }]);
+  }
+
+  /** Made by a split that lost, and still empty and untouched: shown nowhere until something lands in it. */
+  const lostAndEmpty = (id: string, children: number) => {
+    const e = get(id);
+    return !!e?.via && !fold.stands(e.via) && children === 0 && [...e.fields.values()].every((r) => r.s.id === e.created?.id);
+  };
+  // Anything an idea holds counts: key points, checklist items, a lesson of its own, highlights, reports.
+  const hiddenIdeas = new Set<string>();
+  for (const id of ideaIds) {
+    const held = (kpsIn.get(id)?.length ?? 0) + (itemsIn.get(id)?.length ?? 0) + (fold.lessons.get(id as IdeaId)?.length ?? 0) + (highlights.get(id)?.length ?? 0) + (reports.get(id)?.length ?? 0);
+    if (lostAndEmpty(id, held)) hiddenIdeas.add(id);
+  }
+
+  // ---- builds-on: acyclic, in the order of events
+  const edges: { idea: string; on: string; at: Entity }[] = [];
+  for (const [key, e] of fold.entities) {
+    const cut = key.indexOf(">");
+    if (cut > 0 && e.get<boolean>("on") === true) edges.push({ idea: key.slice(0, cut), on: key.slice(cut + 1), at: e });
+  }
+  edges.sort((a, b) => compareEvents(a.at.fields.get("on")!.s, b.at.fields.get("on")!.s));
+  const accepted = new Map<string, string[]>();
+  const reaches = (from: string, to: string, seen = new Set<string>()): boolean => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return (accepted.get(from) ?? []).some((n) => reaches(n, to, seen));
+  };
+  const elsewhere = new Map<string, string[]>();
+  for (const { idea, on } of edges) {
+    if (!ideaIds.has(idea) || hiddenIdeas.has(idea) || hiddenIdeas.has(on)) continue;
+    const target = get(on);
+    if (ideaIds.has(on)) {
+      if (reaches(on, idea)) continue;
+      accepted.set(idea, [...(accepted.get(idea) ?? []), on]);
+    } else if (!target || isLive(target)) {
+      elsewhere.set(idea, [...(elsewhere.get(idea) ?? []), on]);
+    }
+  }
+
+  // ---- lessons
+  const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => ({ idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, stale });
+  const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
+    const own = [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents);
+    if (own.length > 0) return { latest: lessonRef(own[own.length - 1]!, false), earlier: own.slice(0, -1).reverse().map((e) => lessonRef(e, false)) };
+    // Made by a split and no lesson of its own yet: the source's, marked stale.
+    const seen = new Set<string>([idea]);
+    for (let cur = get(idea)?.origin ?? null, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const theirs = [...(fold.lessons.get(cur as IdeaId) ?? [])].sort(compareEvents);
+      if (theirs.length > 0) return { latest: lessonRef(theirs[theirs.length - 1]!, true), earlier: theirs.slice(0, -1).reverse().map((e) => lessonRef(e, true)) };
+      cur = get(cur)?.origin ?? null;
+    }
+    return { latest: null, earlier: [] };
+  };
+
+  // ---- put it together
+  const keyPointView = (id: string): KeyPointView => ({
+    id: id as KeyPointId,
+    text: text(id, "text"),
+    mustHaves: sorted(mustHavesIn, id).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
+    wrongs: sorted(wrongsIn, id).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
+    bank: banks.get(id) ?? [],
+    evidence: evidence.get(id) ?? [],
+  });
+  const ideaView = (id: string): IdeaView => {
+    const e = get(id)!;
+    const { latest, earlier } = lessonsOf(id);
+    return {
+      id: id as IdeaId,
+      title: text(id, "title"),
+      kind: e.get<IdeaKind>("kind") ?? "concept",
+      afterThis: text(id, "afterThis"),
+      sampleQuestion: e.get<string>("sampleQuestion") ?? null,
+      by: e.by,
+      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id)),
+      checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
+      buildsOn: (accepted.get(id) ?? []) as IdeaId[],
+      buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
+      opened: e.get<boolean>("opened") ?? false,
+      mastered: e.get<boolean>("mastered") ?? false,
+      progress: e.get<{ lesson: Hash; card: CardId }>("progress") ?? null,
+      take: e.get<string>("take") ?? null,
+      size: e.get<"tooBig" | "tooSmall">("size") ?? null,
+      lesson: latest,
+      earlierLessons: earlier,
+      highlights: highlights.get(id) ?? [],
+      reports: reports.get(id) ?? [],
+    };
+  };
+  const ideasOfArea = (list: Sib[]) => [...list].sort(byPosThenId).filter((i) => !hiddenIdeas.has(i.id)).map((i) => ideaView(i.id));
+  const areas: AreaView[] = areaIds
+    .map((a) => ({ id: a.id as AreaId, title: text(a.id, "title"), afterThis: text(a.id, "afterThis"), by: get(a.id)?.by ?? null, ideas: ideasOfArea(ideasIn.get(a.id) ?? []) }))
+    .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
+  const lonely = ideasOfArea(unsorted);
+  if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", areas: [] };
+  return { ...base, areas };
+}

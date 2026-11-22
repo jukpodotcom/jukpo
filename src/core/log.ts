@@ -1,0 +1,237 @@
+/**
+ * A Space's logs, read and appended: its replay set on disk. This is where
+ * events get their clock and their line, and where the fold is kept current
+ * without rereading what has not changed.
+ *
+ * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, one event per line, written
+ * only by the device it is named for; a new month starts a new file. A
+ * Space's replay set is its own logs plus those of every Space it came from
+ * (a split's source and its other successors, a merge's sources), transitively; the record's
+ * bridges are a log of their own with no sources.
+ *
+ * Hides: files, sizes and parsing; the hybrid logical clock; the order of a
+ * write (device identity first, then `lastWritten`, then the append). What a
+ * caller may rely on:
+ * - `refresh` reads only files whose size changed and folds only events not
+ *   seen; a torn last line is skipped now and read when the rest arrives;
+ * - `append` first refreshes, so an event is ordered after every event this
+ *   device could have seen; its `h` is `[now, 0]` if now is ahead of the
+ *   latest event in the set by this device and by others whose clock is at
+ *   most 24 hours ahead of now, else the next counter after it. A device's
+ *   own events never go backwards, and a far-future clock elsewhere does not
+ *   drag this device's forward (it is ordered by its `h`, but not adopted);
+ * - nothing is ever rewritten: a log file is only appended to.
+ */
+import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Stamp } from "./events";
+import type { Identity } from "./device";
+import { Fold } from "./fold";
+import { isId, newId, type DeviceId, type SpaceId } from "./ids";
+import { monthOf } from "./calendar";
+import type { Port } from "./port";
+
+const DAY = 86_400_000;
+const logDir = (home: string) => (home === "" ? "log" : `${home}/log`);
+
+/** One folder of logs: which files it has read, to what size. */
+class LogFolder {
+  private readonly sizes = new Map<string, number>();
+  constructor(private readonly port: Port, readonly home: string) {}
+  /** The Space whose log this is; none for the record's own. */
+  get space(): SpaceId | undefined {
+    return this.home.startsWith("spaces/") ? (this.home.slice(7) as SpaceId) : undefined;
+  }
+
+  /** Reads what changed and hands every parsed line to `sink`. */
+  async refresh(sink: (line: ReturnType<typeof parseLine>, log: SpaceId | undefined) => void): Promise<void> {
+    const files = this.port.record;
+    for (const dev of await files.list(logDir(this.home))) {
+      if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
+      for (const file of await files.list(`${logDir(this.home)}/${dev.name}`)) {
+        if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
+        const path = `${logDir(this.home)}/${dev.name}/${file.name}`;
+        if (this.sizes.get(path) === file.size) continue;
+        const text = await files.readText(path);
+        if (text === null) continue;
+        // The size is from before the read: a file that grew in between is read again next time.
+        this.sizes.set(path, file.size);
+        for (const line of text.split("\n")) if (line.trim() !== "") sink(parseLine(line), this.space);
+      }
+    }
+  }
+
+  setSize(path: string, size: number) {
+    this.sizes.set(path, size);
+  }
+}
+
+export interface ScopeOptions {
+  /** The folder this scope appends to: "spaces/s_…", or "" for the record's own log. */
+  home: string;
+  /** The Space whose replay set this is, if it is a Space's: its lineage's folders are read too. */
+  space?: SpaceId;
+  /** Which Spaces name this one in their lineage, for a Space whose own log does not say (see `refresh`). */
+  discover?: (space: SpaceId) => Promise<SpaceId[]>;
+}
+
+export const spaceHome = (space: SpaceId) => `spaces/${space}`;
+
+export class Scope {
+  readonly fold = new Fold();
+  private readonly folders = new Map<string, LogFolder>();
+  private ownMax: Hlc | null = null;
+  private maxOther: Hlc | null = null;
+  private readonly maxByDevice = new Map<DeviceId, Hlc>();
+  /** Every other writer's `h`, kept only so a clock far ahead can be left out of the adoption rule. */
+  private readonly others: Hlc[] = [];
+
+  constructor(
+    private readonly port: Port,
+    private readonly identity: Identity,
+    private readonly options: ScopeOptions,
+  ) {}
+
+  private readonly seeds = new Set<SpaceId>();
+  private readonly asked = new Set<SpaceId>();
+  private listing = "";
+
+  /** Names a Space this one is known to come from, for a Space whose own log does not exist yet or does not say (a successor found in its source's split). */
+  seed(source: SpaceId): boolean {
+    const had = this.seeds.has(source);
+    this.seeds.add(source);
+    return !had;
+  }
+
+  /** The folders of this scope's replay set that have been read: its own, then its sources'. */
+  get homes(): string[] {
+    return [...this.folders.keys()];
+  }
+
+  private track(event: Event) {
+    this.identity.see(event);
+    if (event.dev === this.identity.id) {
+      if (this.ownMax === null || compareHlc(event.h, this.ownMax) > 0) this.ownMax = event.h;
+    } else {
+      if (this.maxOther === null || compareHlc(event.h, this.maxOther) > 0) this.maxOther = event.h;
+      this.others.push(event.h);
+      const had = this.maxByDevice.get(event.dev);
+      if (!had || compareHlc(event.h, had) > 0) this.maxByDevice.set(event.dev, event.h);
+    }
+  }
+
+  /**
+   * Reads what changed on disk, the whole lineage included; true if the fold
+   * changed. A member of the lineage that has no create in its own log (a
+   * split's successor) cannot say where it came from, so the record is asked
+   * which Space does (`discover`, unless this is that asking).
+   */
+  async refresh(discover = true): Promise<boolean> {
+    let changed = false;
+    const sink = (line: ReturnType<typeof parseLine>, log: SpaceId | undefined) => {
+      if (this.fold.add(line.kind === "event" && log ? { ...line, log } : line)) {
+        changed = true;
+        if (line.kind === "event") this.track(line.event);
+      }
+    };
+    for (;;) {
+      const space = this.options.space;
+      const lineage = space ? this.fold.lineageOf(space) : [];
+      const wanted = [this.options.home, ...[...this.seeds].map(spaceHome), ...lineage.map(spaceHome)];
+      const fresh = wanted.filter((home) => !this.folders.has(home));
+      for (const home of fresh) this.folders.set(home, new LogFolder(this.port, home));
+      for (const folder of this.folders.values()) await folder.refresh(sink);
+      let learned = fresh.length > 0;
+      if (discover && this.options.discover && space) {
+        const lacking = [space, ...this.fold.lineageOf(space)].filter((member) => !this.fold.entities.get(member)?.created);
+        if (lacking.length > 0) {
+          // Asked once per member until the list of Spaces changes: a Space that cannot be placed yet does not make every read look at all the others.
+          const listing = (await this.port.record.list("spaces")).map((e) => `${e.name}:${e.modified}`).join(",");
+          if (listing !== this.listing) {
+            this.listing = listing;
+            this.asked.clear();
+          }
+        }
+        for (const member of lacking) {
+          if (this.asked.has(member)) continue;
+          this.asked.add(member);
+          for (const found of await this.options.discover(member)) if (this.seed(found)) learned = true;
+        }
+      }
+      if (!learned) return changed;
+    }
+  }
+
+  /** Devices whose clock, as their events show it, is more than 24 hours ahead of `now`: "<device>'s clock is ahead". */
+  devicesAhead(now: number): DeviceId[] {
+    return [...this.maxByDevice].filter(([, h]) => h[0] > now + DAY).map(([dev]) => dev);
+  }
+
+  /** The clock for the next event this device writes, given what it has seen. */
+  nextHlc(now: number, batchLast: Hlc | null): Hlc {
+    let m = batchLast !== null && (this.ownMax === null || compareHlc(batchLast, this.ownMax) > 0) ? batchLast : this.ownMax;
+    const reach = now + DAY;
+    if (this.maxOther !== null && this.maxOther[0] <= reach) {
+      if (m === null || compareHlc(this.maxOther, m) > 0) m = this.maxOther;
+    } else {
+      for (const h of this.others) if (h[0] <= reach && (m === null || compareHlc(h, m) > 0)) m = h;
+    }
+    return m === null || now > m[0] ? [now, 0] : [m[0], m[1] + 1];
+  }
+
+  /**
+   * Appends events to this device's log for this scope, in order, after
+   * refreshing; returns them as written. Their clocks follow one another, so
+   * the batch keeps the order it was given. `also` names other scopes that
+   * get the very same lines (a merge is one event with one id, in the target's
+   * log and in each source's); its clock then follows every one of them.
+   */
+  async append(drafts: readonly Draft[], also: readonly Scope[] = []): Promise<Event[]> {
+    if (drafts.length === 0) return [];
+    const scopes = [this, ...also.filter((s) => s !== this)];
+    for (;;) {
+      // Read first, so a clone's events are seen before the id is used; then make a new id if it was.
+      for (const scope of scopes) await scope.refresh();
+      await this.identity.ensure();
+      const now = this.port.clock.now();
+      const dev = this.identity.id;
+      const events: Event[] = [];
+      for (const draft of drafts) {
+        const floor = events.length > 0 ? events[events.length - 1]!.h : null;
+        const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
+        const envelope = { id: newId("e", this.port.random), v: 1, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
+        events.push({ ...envelope, ...draft } as Event);
+      }
+      if (!(await this.identity.willWrite(events[events.length - 1]!.h, events.map((e) => e.id)))) continue;
+      for (const scope of scopes) await scope.write(events, now);
+      return events;
+    }
+  }
+
+  private async write(events: readonly Event[], now: number) {
+    const path = `${logDir(this.options.home)}/${this.identity.id}/${monthOf(now)}.jsonl`;
+    await this.port.record.appendText(path, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+    const after = await this.port.record.stat(path);
+    if (after) this.folders.get(this.options.home)?.setSize(path, after.size);
+    for (const event of events) if (this.fold.add({ kind: "event", event, ...(this.options.space ? { log: this.options.space } : {}) })) this.track(event);
+  }
+}
+
+/** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */
+export async function linesAfter(port: Port, home: string, stamp: Stamp): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
+  const out: { dev: DeviceId; month: string; lines: string[] }[] = [];
+  const seen = new Set<string>(); // a repeated event (a file copied under another name) is one event
+  for (const dev of await port.record.list(logDir(home))) {
+    if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
+    for (const file of await port.record.list(`${logDir(home)}/${dev.name}`)) {
+      if (!file.name.endsWith(".jsonl")) continue;
+      const text = await port.record.readText(`${logDir(home)}/${dev.name}/${file.name}`);
+      const lines = (text ?? "").split("\n").filter((line) => {
+        const parsed = parseLine(line);
+        if (parsed.kind !== "event" || compareEvents(parsed.event, stamp) <= 0 || seen.has(parsed.event.id)) return false;
+        seen.add(parsed.event.id);
+        return true;
+      });
+      if (lines.length > 0) out.push({ dev: dev.name, month: file.name.replace(/\.jsonl$/, ""), lines });
+    }
+  }
+  return out;
+}

@@ -1,8 +1,9 @@
 /**
- * The desktop adapter's files: `FilesPort` over node:fs, rooted at one folder.
+ * The desktop adapter's files: the port's `RecordFiles` and `DeviceFiles` over
+ * node:fs, each rooted at one folder.
  *
- * Hides: absolute paths, symlinks, atomic replacement and the mapping of "not
- * there" to the port's quiet answers.
+ * Hides: absolute paths, symlinks, atomic replacement, the check behind a
+ * conditional write, and the mapping of "not there" to the port's quiet answers.
  *
  * What a caller may rely on:
  * - Nothing outside the root is ever touched: lexical escapes (`..`, absolute
@@ -12,14 +13,23 @@
  *   against; the home folder is the user's own.
  * - Failures carry a code and the caller's relative path, never an absolute
  *   path (those would cross the bridge into the renderer): "EACCES: readText a/b".
+ * - `appendText` is the one write that is not atomic: it adds to the end
+ *   and flushes, so a crash leaves at most a torn last line, which the next
+ *   append starts after.
  * - Writes go through `.tmp/` under the root, so `list("")` never shows a
- *   half-written file. `.tmp` is reserved: the port cannot name it, and
- *   `clearTemp` empties it at start-up (a crash can leave files there).
+ *   half-written file. A conditional write ("absent") puts the file in place
+ *   with a hard link, which fails if the name is taken, so it cannot replace
+ *   a file that arrived in between; where links are not possible (some sync
+ *   or removable file systems) it checks and renames, leaving a window of
+ *   milliseconds. A write that expects a `FileVersion` checks the size, the modified time and the content hash just before the rename.
+ * - `.tmp` is reserved: the port cannot name it, and `clearTemp` empties it at
+ *   start-up (a crash can leave files there).
  */
-import { mkdir, open, readdir, readFile, realpath, lstat, rename, rm, stat } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { link, mkdir, open, readdir, readFile, realpath, lstat, rename, rm, stat } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { DirEntry, FilesPort } from "../core/port";
+import type { Stats } from "node:fs";
+import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../core/port";
 
 const TEMP = ".tmp";
 
@@ -40,7 +50,14 @@ export async function clearTemp(root: string): Promise<void> {
   await rm(join(resolve(root), TEMP), { recursive: true, force: true });
 }
 
-export function createFiles(root: string): FilesPort {
+const statOf = (s: Stats): Stat => ({ kind: s.isDirectory() ? "dir" : "file", size: s.isDirectory() ? 0 : s.size, modified: Math.floor(s.mtimeMs) });
+
+const sameStat = (a: Stat, b: Stat) => a.kind === b.kind && a.size === b.size && a.modified === b.modified;
+/** The core's hash of a text: the first 128 bits of the SHA-256 of its UTF-8. */
+const hashOf = (text: string) => createHash("sha256").update(text, "utf8").digest("hex").slice(0, 32);
+
+/** What the two roots share; `visible`, when given, lists the only top-level names the root can see or touch. */
+function createRoot(root: string, visible: ReadonlySet<string> | null) {
   const base = resolve(root);
 
   /** The absolute path for `path`, after proving it stays inside the real root. */
@@ -49,7 +66,9 @@ export function createFiles(root: string): FilesPort {
     const rel = relative(base, full);
     const escapes = isAbsolute(path) || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
     if (escapes) throw new FilesError("ESCAPE", op, path);
-    if (rel.split(sep)[0] === TEMP) throw new FilesError("RESERVED", op, path);
+    const top = rel.split(sep)[0] ?? "";
+    if (top === TEMP) throw new FilesError("RESERVED", op, path);
+    if (visible && top !== "" && !visible.has(top)) throw new FilesError("DENIED", op, path);
 
     let realBase: string;
     try {
@@ -67,8 +86,8 @@ export function createFiles(root: string): FilesPort {
         if (e instanceof FilesError) throw e;
         if (!isMissing(e)) throw e;
         // Missing: either nothing is there (look one level up) or a dangling symlink is (refuse it).
-        const link = await lstat(probe).catch(() => null);
-        if (link) throw new FilesError("ESCAPE", op, path);
+        const entry = await lstat(probe).catch(() => null);
+        if (entry) throw new FilesError("ESCAPE", op, path);
         if (dirname(probe) === probe) return full;
       }
     }
@@ -82,8 +101,42 @@ export function createFiles(root: string): FilesPort {
     }
   }
 
-  return {
-    readText: (path) =>
+  /** Writes `text` to a temporary file in `.tmp/`, flushed, and hands its path to `place`; the temporary file is gone afterwards. */
+  async function viaTemp<T>(target: string, text: string, place: (temp: string) => Promise<T>): Promise<T> {
+    await mkdir(dirname(target), { recursive: true });
+    const tempDir = join(base, TEMP);
+    await mkdir(tempDir, { recursive: true });
+    const temp = join(tempDir, `${randomBytes(8).toString("hex")}.tmp`);
+    try {
+      const handle = await open(temp, "w");
+      try {
+        await handle.writeFile(text, "utf8");
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      return await place(temp);
+    } finally {
+      await rm(temp, { force: true });
+    }
+  }
+
+  /** Puts the file in place only if nothing is there; false if something is. */
+  async function placeIfAbsent(temp: string, target: string): Promise<boolean> {
+    try {
+      await link(temp, target);
+      return true;
+    } catch (e) {
+      if (codeOf(e) === "EEXIST") return false;
+      // No hard links here: check, then rename.
+      if (await lstat(target).then(() => true, () => false)) return false;
+      await rename(temp, target);
+      return true;
+    }
+  }
+
+  const files = {
+    readText: (path: string) =>
       guard("readText", path, async () => {
         try {
           return await readFile(await resolveInside("readText", path), "utf8");
@@ -93,59 +146,113 @@ export function createFiles(root: string): FilesPort {
         }
       }),
 
-    writeText: (path, text) =>
-      guard("writeText", path, async () => {
-        const target = await resolveInside("writeText", path);
+    appendText: (path: string, text: string) =>
+      guard("appendText", path, async () => {
+        const target = await resolveInside("appendText", path);
         await mkdir(dirname(target), { recursive: true });
-        const tempDir = join(base, TEMP);
-        await mkdir(tempDir, { recursive: true });
-        const temp = join(tempDir, `${randomBytes(8).toString("hex")}.tmp`);
+        // "a+" appends every write wherever we read; reading the last byte tells whether the file ends a line.
+        const handle = await open(target, "a+");
         try {
-          const handle = await open(temp, "w");
-          try {
-            await handle.writeFile(text, "utf8");
-            await handle.sync();
-          } finally {
-            await handle.close();
+          const { size } = await handle.stat();
+          let lead = "";
+          if (size > 0) {
+            const last = Buffer.alloc(1);
+            await handle.read(last, 0, 1, size - 1);
+            if (last[0] !== 0x0a) lead = "\n";
           }
-          await rename(temp, target);
+          await handle.appendFile(lead + text, "utf8");
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+      }),
+
+    stat: (path: string) =>
+      guard("stat", path, async () => {
+        try {
+          return statOf(await stat(await resolveInside("stat", path)));
         } catch (e) {
-          await rm(temp, { force: true });
+          if (isMissing(e)) return null;
           throw e;
         }
       }),
 
-    list: (path) =>
+    list: (path: string) =>
       guard("list", path, async () => {
         try {
           const dir = await resolveInside("list", path);
           const entries = await readdir(dir, { withFileTypes: true });
-          return entries
-            .filter((e) => !(dir === base && e.name === TEMP))
-            .map((e): DirEntry => ({ name: e.name, kind: e.isDirectory() ? "dir" : "file" }))
-            .sort(byName);
+          const shown = entries.filter((e) => !(dir === base && (e.name === TEMP || (visible && !visible.has(e.name)))));
+          const withStat = await Promise.all(
+            shown.map(async (e): Promise<DirEntry> => {
+              // lstat: a link is reported as itself, so listing never reveals what lies outside the root.
+              const s = await lstat(join(dir, e.name)).catch(() => null);
+              const st: Stat = s ? statOf(s) : { kind: "file", size: 0, modified: 0 };
+              return { name: e.name, kind: e.isDirectory() ? "dir" : "file", size: e.isDirectory() ? 0 : st.size, modified: st.modified };
+            }),
+          );
+          return withStat.sort(byName);
         } catch (e) {
           if (isMissing(e)) return [];
           throw e;
         }
       }),
+  };
 
+  return { base, files, resolveInside, guard, viaTemp, placeIfAbsent };
+}
+
+/** The record's files: no remove, and a write only if the file is as expected. */
+export function createRecordFiles(root: string): RecordFiles {
+  const { files, resolveInside, guard, viaTemp, placeIfAbsent } = createRoot(root, null);
+  return {
+    ...files,
+    writeText: (path: string, text: string, expect: Expect) =>
+      guard("writeText", path, async () => {
+        const target = await resolveInside("writeText", path);
+        return viaTemp(target, text, async (temp) => {
+          if (expect === "absent") return placeIfAbsent(temp, target);
+          const now = await stat(target).then(statOf, () => null);
+          if (!now || !sameStat(now, expect)) return false;
+          const text = await readFile(target, "utf8").catch(() => null);
+          if (text === null || hashOf(text) !== expect.hash) return false;
+          await rename(temp, target);
+          return true;
+        });
+      }),
+  };
+}
+
+/**
+ * The device folder's files, with the plain operations. `visible`, when given,
+ * lists the only top-level names the port can see or touch (the device folder
+ * holds Chromium's own files and the adapter's secrets, which a renderer must
+ * not reach); anything else is refused as DENIED.
+ */
+export function createDeviceFiles(root: string, options: { visible?: readonly string[] } = {}): DeviceFiles {
+  const { base, files, resolveInside, guard, viaTemp } = createRoot(root, options.visible ? new Set(options.visible) : null);
+  return {
+    ...files,
+    writeText: (path, text) =>
+      guard("writeText", path, async () => {
+        const target = await resolveInside("writeText", path);
+        await viaTemp(target, text, (temp) => rename(temp, target));
+      }),
     remove: (path) =>
       guard("remove", path, async () => {
         const target = await resolveInside("remove", path);
         if (target === base) throw new FilesError("EINVAL", "remove", path);
         await rm(target, { recursive: true, force: true });
       }),
-
-    exists: (path) =>
-      guard("exists", path, async () => {
-        try {
-          await stat(await resolveInside("exists", path));
-          return true;
-        } catch (e) {
-          if (isMissing(e)) return false;
-          throw e;
-        }
-      }),
   };
+}
+
+/**
+ * Files that refuse everything, with a code and a message that never carries a
+ * path: what the record root is when the record must not be opened (see
+ * places.ts), so the core fails to open instead of starting an empty record.
+ */
+export function refusingRecordFiles(code: string, message: string): RecordFiles {
+  const refuse = () => Promise.reject(new Error(`${code}: ${message}`));
+  return { readText: refuse, writeText: refuse, appendText: refuse, stat: refuse, list: refuse };
 }
