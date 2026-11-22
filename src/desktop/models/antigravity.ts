@@ -8,6 +8,16 @@
  * access, no terminal), every permission refused, any other request from it
  * answered "method not found". The session is closed afterwards.
  *
+ * What this does not contain. The refusals cover what the agent asks of its
+ * client (files, terminals, permissions). `agy` is a coding agent with tools
+ * of its own, and no setting was found that turns them off; an action it
+ * takes without asking permission is not stopped by Jukpo. Its working
+ * folder is empty, but nothing confines reads to it: the agent may be able to
+ * read any file the person can, and what finally keeps it to text is the
+ * rule it is given. Needs a deliberate live test (never run for this
+ * package): ask it to read a file outside the folder and to run a command, and
+ * see what happens.
+ *
  * Hides: the ACP calls and their order (initialize, session/new, set_model,
  * prompt, cancel, close, authenticate), how the models and the sign-in are
  * read (a new session lists the models; with nobody signed in it fails with

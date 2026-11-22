@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCodex, modelsOf, SERVER_ARGS, splitModel } from "./codex";
-import { fakeLauncher, peer, testEnvironment, type FakeChild } from "./fakes";
+import { createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
+import { fakeLauncher, peer, testEnvironment, type FakeChild, type Spawned } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
 
@@ -20,15 +20,23 @@ type Io = { reply(id: unknown, result?: unknown): void; fail(id: unknown, code: 
 type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };
 
 /** A Codex whose app-server is a script: it greets, then `after` handles each message. */
-function codex(after: (m: Message, io: Io, child: FakeChild) => void, found = true) {
+function codex(after: (m: Message, io: Io, child: FakeChild) => void, found = true, mcp: string[] = []) {
   const received: Message[] = [];
-  const { launcher, spawned } = fakeLauncher(({ child }) =>
+  const spawned: Spawned[] = [];
+  const { launcher } = fakeLauncher((s) => {
+    const { child } = s;
+    if (s.args[0] === "mcp") {
+      child.stdout.write(JSON.stringify(mcp.map((name) => ({ name, enabled: true }))));
+      child.end(0);
+      return;
+    }
+    spawned.push(s);
     peer(child, (m, io) => {
       received.push(m);
       if (m.method === "initialize") io.reply(m.id, { userAgent: "x" });
       else if (m.method !== "initialized") after(m, io, child);
-    }),
-  );
+    });
+  });
   const env = testEnvironment(root, { path: "", home: root, platform: "linux" }, { launcher, find: () => (found ? "/fake/codex" : null) });
   return { provider: createCodex(env), spawned, received, env };
 }
@@ -50,6 +58,14 @@ describe("Codex's status", () => {
     expect(received[1]?.method).toBe("initialized");
     expect(received[1]).not.toHaveProperty("id");
     expect(spawned[0]?.child.signals).toEqual(["SIGTERM"]); // the server is ended afterwards
+  });
+
+  it("turns every MCP server in the person's config off by name, and the server's tools that could act on the machine", async () => {
+    const { provider, spawned } = codex((m, io) => io.reply(m.id, { account: null }), true, ["demo", "my.server"]);
+    await provider.status(live());
+    expect(spawned[0]?.args).toEqual([...SERVER_ARGS, "-c", "mcp_servers.demo.enabled=false", "-c", 'mcp_servers."my.server".enabled=false']);
+    expect(SERVER_ARGS).toEqual(expect.arrayContaining(["unified_exec", "multi_agent", "skill_search"]));
+    expect(disableMcp("a-b_c")).toEqual(["-c", "mcp_servers.a-b_c.enabled=false"]);
   });
 
   it("is signed-out when the server has no account", async () => {

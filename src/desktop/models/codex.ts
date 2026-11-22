@@ -7,13 +7,18 @@
  * read-only, approvals set to never, not saved as a session.
  *
  * What keeps it to text, and what does not. The server starts with web search
- * off and the shell tool, apps, plugins, hooks, memories, image generation and
- * image viewing disabled, so the person's own setup for those does not reach
- * Jukpo's threads; its working folder is empty, so no project instructions are
- * found. Not turned off, because no setting for it was found: MCP servers and
- * skills the person configured, and their personal instructions file. The
- * read-only sandbox would still let a command read files, so what finally
- * keeps the model to text is the rule it is given. Should the server ask for
+ * off and the shell and unified-exec tools, multi-agent, apps, plugins, hooks,
+ * memories, skill search and skill dependency installs, image generation and
+ * image viewing disabled, and every MCP server in the person's config turned
+ * off by name (`codex mcp list --json` names them, `-c
+ * mcp_servers.<name>.enabled=false` disables each; checked against a scratch
+ * CODEX_HOME, since `mcp_servers={}` removes nothing). Its working folder is
+ * empty, so no project instructions are found. Not turned off, because no
+ * setting for it was found: skills the person installed (their text can still
+ * be read by the model) and their personal instructions file. The read-only
+ * sandbox would still let a command read files, so what finally keeps the
+ * model to text is the rule it is given. Needs a deliberate live test: that a
+ * configured MCP server really is not started and that no tool call happens. Should the server ask for
  * an approval anyway, it is cancelled; any other request from it is answered
  * "method not found". The server still writes its own state to Codex's home.
  *
@@ -24,7 +29,7 @@
  */
 import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
-import { killOnAbort } from "./launcher";
+import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
 import { systemPrompt, transcript, whileLive, type Environment, type Job, type Provider } from "./provider";
 
@@ -32,7 +37,10 @@ const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
 /** The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c features.<name>=false`. */
-export const SERVER_ARGS: readonly string[] = ["app-server", "-c", "web_search=disabled", ...["shell_tool", "apps", "plugins", "hooks", "memories", "image_generation", "view_image"].flatMap((feature) => ["--disable", feature])];
+export const SERVER_ARGS: readonly string[] = ["app-server", "-c", "web_search=disabled", ...["shell_tool", "unified_exec", "multi_agent", "apps", "plugins", "hooks", "memories", "skill_search", "skill_mcp_dependency_install", "image_generation", "view_image"].flatMap((feature) => ["--disable", feature])];
+
+/** The `-c` that turns one configured MCP server off (`mcp_servers={}` would not: tables are merged, so it removes nothing). */
+export const disableMcp = (name: string): string[] => ["-c", `mcp_servers.${/^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name)}.enabled=false`];
 
 /** The thinking levels offered, by the effort Codex calls each. An effort not here ("ultra", "minimal", "none") is not offered. */
 const LEVELS: readonly (readonly [string, string])[] = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "XHigh"], ["max", "Max"]];
@@ -81,12 +89,25 @@ function accountOf(account: Json): string | null {
 }
 
 export function createCodex(env: Environment): Provider {
+  /** The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read there is nothing to disable by name. */
+  async function serverArgs(codex: string, folder: string, signal: AbortSignal): Promise<string[]> {
+    let names: string[] = [];
+    try {
+      const { stdout } = await runToEnd(env.launcher, codex, ["mcp", "list", "--json"], folder, signal);
+      const listed: unknown = JSON.parse(stdout);
+      names = (Array.isArray(listed) ? listed : []).map((s) => obj(s)["name"]).filter((n): n is string => typeof n === "string" && n !== "");
+    } catch {
+      signal.throwIfAborted();
+    }
+    return [...SERVER_ARGS, ...names.flatMap(disableMcp)];
+  }
+
   /** Runs `use` against a started, greeted server, which is gone afterwards. */
   async function withServer<T>(signal: AbortSignal, use: (rpc: RpcPeer, folder: string) => Promise<T>): Promise<T> {
     const codex = env.find("codex");
     if (!codex) throw NOT_INSTALLED;
     const folder = await env.workFolder();
-    const proc = await env.launcher.start(codex, SERVER_ARGS, folder);
+    const proc = await env.launcher.start(codex, await serverArgs(codex, folder, signal), folder);
     const stop = killOnAbort(proc, signal);
     const rpc = new RpcPeer(proc, "Codex");
     // An approval is cancelled, as the person dismissing the prompt would (which ends the turn); anything else was never offered.
