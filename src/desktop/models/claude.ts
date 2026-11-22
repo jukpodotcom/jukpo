@@ -7,11 +7,11 @@
  * Usage counts against whatever Claude Code is signed in with.
  *
  * Hides: the command lines, the `stream-json` output, that the system prompt
- * goes in a file (a long one would not fit a Windows command line), that
- * Claude Code has no command listing its models (the first line it writes for
- * a prompt names the model an alias stands for, so each alias is asked once a
- * run and stopped as that line arrives), and how "claude-opus-5-5" reads as
- * "Opus 5.5".
+ * goes in a file (a long one would not fit a Windows command line), and that
+ * Claude Code has no command listing its models: they are offered by alias
+ * (Sonnet, Opus, Haiku; Claude Code picks the latest of each), because naming
+ * the model behind an alias would take a prompt, and a status check never
+ * sends one.
  */
 import { randomBytes } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
@@ -63,8 +63,6 @@ export function parseLine(line: string): Line {
 }
 
 export function createClaude(env: Environment): Provider {
-  let resolved: ModelInfo[] | null = null;
-
   async function withPrompt<T>(system: string, run: (file: string) => Promise<T>): Promise<T> {
     const file = join(await env.scratchFolder(), `system-${randomBytes(6).toString("hex")}.txt`);
     await writeFile(file, system, { mode: 0o600 });
@@ -73,43 +71,6 @@ export function createClaude(env: Environment): Provider {
     } finally {
       await rm(file, { force: true });
     }
-  }
-
-  /** The model id `alias` stands for, read from the init line Claude Code writes before it answers; the process is stopped as soon as it is read. */
-  async function resolve(claude: string, alias: string, signal: AbortSignal): Promise<string | null> {
-    try {
-      return await withPrompt(".", async (file) => {
-        const proc = await env.launcher.start(claude, replyArguments(alias, file), await env.workFolder());
-        const stop = killOnAbort(proc, signal);
-        try {
-          proc.stdin.end(".");
-          for await (const line of createInterface({ input: proc.stdout })) {
-            try {
-              const event = JSON.parse(line) as { type?: string; subtype?: string; model?: unknown };
-              if (event.type === "system" && event.subtype === "init" && typeof event.model === "string") return event.model;
-            } catch {
-              // not a message
-            }
-          }
-          return null;
-        } finally {
-          stop();
-          proc.kill();
-        }
-      });
-    } catch {
-      signal.throwIfAborted();
-      return null;
-    }
-  }
-
-  async function modelNames(claude: string, signal: AbortSignal): Promise<ModelInfo[]> {
-    if (resolved) return resolved;
-    const found = await Promise.all(ALIASES.map(async (alias) => ({ alias, id: await resolve(claude, alias, signal) })));
-    const names = found.map(({ alias, id }) => ({ id: alias, name: displayName(id ?? alias) }));
-    // A run that could not read them all asks again next time.
-    if (found.every(({ id }) => id !== null)) resolved = names;
-    return names;
   }
 
   const provider: Provider = {
@@ -128,7 +89,7 @@ export function createClaude(env: Environment): Provider {
       }
       if (status.loggedIn !== true) return { state: "signed-out", models: [], account: null, detail: null } satisfies Standing;
       const who = [status.email, status.subscriptionType].filter((x): x is string => typeof x === "string" && x !== "").join(" · ");
-      return { state: "available", models: await modelNames(claude, signal), account: who || null, detail: null };
+      return { state: "available", models: ALIASES.map((alias): ModelInfo => ({ id: alias, name: displayName(alias) })), account: who || null, detail: null };
     },
 
     async signIn(signal) {

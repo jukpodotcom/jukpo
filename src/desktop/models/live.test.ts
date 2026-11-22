@@ -3,7 +3,7 @@
  * real adapter and the CLIs installed on this machine. Skipped unless
  * JUKPO_LIVE is set, because it spends a little of the learner's own plan:
  *
- *   JUKPO_LIVE=status npx vitest run src/desktop/models/live.test.ts   (states and models only; asks no model anything)
+ *   JUKPO_LIVE=status npx vitest run src/desktop/models/live.test.ts   (states and models only; sends no prompt to any provider)
  *   JUKPO_LIVE=ask    npx vitest run src/desktop/models/live.test.ts   (one tiny prompt per signed-in provider)
  *
  * It signs nothing in or out and writes only in a temporary device folder.

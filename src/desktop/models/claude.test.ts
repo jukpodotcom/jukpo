@@ -39,26 +39,13 @@ describe("Claude's status", () => {
     expect((await claude.status(live())).state).toBe("signed-out");
   });
 
-  it("is available with the account line and the models each alias stands for, read once per run", async () => {
+  it("is available with the account line and the models by alias, and sends no prompt to find them", async () => {
     const { claude, fake } = await setup(signedIn);
-    const standing = await claude.status(live());
-    expect(standing).toEqual({
+    expect(await claude.status(live())).toEqual({
       state: "available", account: "a@b.c · pro", detail: null,
-      models: [{ id: "sonnet", name: "Sonnet 4.5" }, { id: "opus", name: "Opus 5.5" }, { id: "haiku", name: "Haiku 4.5" }],
+      models: [{ id: "sonnet", name: "Sonnet" }, { id: "opus", name: "Opus" }, { id: "haiku", name: "Haiku" }],
     });
-    const asked = (await fake!.calls()).filter((c) => c.input === ".");
-    expect(asked).toHaveLength(3);
-    await claude.status(live());
-    expect((await fake!.calls()).filter((c) => c.input === ".")).toHaveLength(3);
-  });
-
-  it("falls back to the alias's own name when the model cannot be read, and asks again next time", async () => {
-    const { claude, fake } = await setup({ auth: { loggedIn: true }, crash: "no network" });
-    const standing = await claude.status(live());
-    expect(standing.models.map((m) => m.name)).toEqual(["Sonnet", "Opus", "Haiku"]);
-    expect(standing.account).toBeNull();
-    await fake!.configure(signedIn);
-    expect((await claude.status(live())).models.map((m) => m.name)).toEqual(["Sonnet 4.5", "Opus 5.5", "Haiku 4.5"]);
+    expect((await fake!.calls()).map((c) => c.args.join(" "))).toEqual(["auth status --json"]);
   });
 
   it("names models as a person reads them", () => {
