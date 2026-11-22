@@ -34,7 +34,7 @@ const DEVICE_METHODS = {
 } as const satisfies Record<keyof DeviceFiles, readonly ArgType[]>;
 
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random">, readonly ArgType[]>;
+const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models">, readonly ArgType[]>;
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Record<string, readonly ArgType[]> = {

@@ -10,7 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
-import type { DeviceFiles, DirEntry, Expect, Port, RecordFiles, Stat } from "./port";
+import type { CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Port, ProviderPatch, ProviderStatus, RecordFiles, Stat, Tier, Tiers } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -113,6 +113,50 @@ export class FakeDeviceFiles extends FakeFiles implements DeviceFiles {
   }
 }
 
+/**
+ * A models port for tests: replies are the pieces `script` returns for a
+ * request (default: one piece, "ok"), delivered one per turn of the event
+ * loop so `stop()` can come between them. `requests` keeps every request.
+ */
+export class FakeModels implements ModelsPort {
+  readonly requests: CompleteRequest[] = [];
+  readonly patches: { id: string; patch: ProviderPatch }[] = [];
+  tierChoices: { -readonly [T in Tier]: ModelChoice | null } = { fast: null, standard: null, deep: null };
+  statuses: ProviderStatus[] = [];
+  script: (request: CompleteRequest) => readonly string[] | Error = () => ["ok"];
+  async providers() {
+    return this.statuses;
+  }
+  async setProvider(id: string, patch: ProviderPatch) {
+    this.patches.push({ id, patch });
+  }
+  async signIn() {}
+  async tiers(): Promise<Tiers> {
+    return { ...this.tierChoices };
+  }
+  async setTier(tier: Tier, choice: ModelChoice | null) {
+    this.tierChoices[tier] = choice;
+  }
+  complete(request: CompleteRequest, onText: (text: string) => void): Completion {
+    this.requests.push(request);
+    let stopped = false;
+    const pieces = this.script(request);
+    const result = (async () => {
+      if (pieces instanceof Error) throw pieces;
+      let text = "";
+      for (const piece of pieces) {
+        await Promise.resolve();
+        if (stopped) throw new Error("STOPPED: Stopped.");
+        text += piece;
+        onText(piece);
+      }
+      return text;
+    })();
+    result.catch(() => undefined);
+    return { result, stop: () => { stopped = true; } };
+  }
+}
+
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
@@ -123,9 +167,11 @@ export interface FakeOptions {
   utcOffset?: number;
   /** The machine this device runs on; give two devices different ones to look like two computers. */
   machine?: string;
+  models?: FakeModels;
 }
 
 export interface FakePort extends Port {
+  readonly models: FakeModels;
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly time: { now: number };
@@ -153,5 +199,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }
