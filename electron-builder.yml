@@ -8,12 +8,14 @@ files:
   - package.json
 asar: true
 linux:
-  target: [AppImage, deb]
+  target: [deb, AppImage] # deb is primary; AppImage is secondary (see CONTRIBUTING: sandbox caveat)
   category: Education
   icon: icon.png
   maintainer: Kyle Bridgemohansingh <7591831+kylebsingh@users.noreply.github.com>
 mac:
-  target: dmg
+  target:
+    - target: dmg
+      arch: [x64, arm64]
   category: public.app-category.education
   icon: icon.icns
 win:
