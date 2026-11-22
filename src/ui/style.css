@@ -1,0 +1,3 @@
+body { margin: 0; font-family: system-ui, sans-serif; background: #fafaf8; color: #1c1c1a; }
+main { max-width: 40rem; margin: 4rem auto; padding: 0 1.5rem; }
+@media (prefers-color-scheme: dark) { body { background: #1c1c1a; color: #eeeeea; } }

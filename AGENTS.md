@@ -1,0 +1,57 @@
+# AGENTS.md
+
+Binding for every agent and person working in this repository. Details are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Design rules (Ousterhout, *A Philosophy of Software Design*)
+
+- **Deep modules.** A module hides a decision behind a small interface. Each
+  file opens with what it is responsible for and what it hides.
+- **One decision, one place.** If one change edits two modules for one reason,
+  fix the leak first.
+- **Define errors out of existence.** Prefer a design where the bad case cannot
+  happen (a missing file reads as `null`) over code that handles it.
+- **Pull complexity downward.** The module takes the complication, not its callers.
+- **Design it twice.** For a new interface, sketch a second, different design
+  before choosing. Put the rejected one, and why, in the pull request.
+- **Comments say what code cannot:** why, what must stay true, what a caller
+  may rely on. Write a module's opening comment before its code.
+- **Strategic, not tactical.** No special case, flag or second way to do
+  something when a better change exists.
+
+## The core has no platform code
+
+`src/core/` is plain TypeScript. It must not import `node:*`, `electron`,
+`react`, the DOM, or anything under `src/desktop/`, `src/preload/` or `src/ui/`,
+and must not use `window`, `process`, `fetch` and the like. It reaches the
+outside only through the interfaces in `src/core/port.ts`. ESLint
+(`eslint.config.mjs`: relative imports only, no platform globals, no
+`Date.now()`, `new Date()` or `Math.random()`; time comes from the clock port)
+and a core-only TypeScript program (`tsconfig.core.json`: ES2023, no DOM, no
+Node types) enforce this, and `tests/purity/` proves it with probes. Do not
+disable the rules: add to the port instead.
+The renderer never touches Node: only `src/desktop/` does, and the renderer
+reaches it only through the preload's one object, `window.jukpo`.
+
+## Every port is a security boundary
+
+The renderer is untrusted. A port offers fixed operations with typed,
+validated arguments, never a command, an argument list or a URL chosen by the
+renderer. Every method that crosses the bridge is listed, with its argument
+types, in `src/desktop/bridge.ts`; nothing is exposed that is not in that
+table. Errors that cross it carry a code and a relative path, never an
+absolute path. Never ship `--no-sandbox`.
+
+## Before every merge
+
+Run `npm run verify` on the branch rebased onto `main` and say so in the pull
+request. There is no CI on pull requests. A pull request without it is not merged.
+
+## Working rules
+
+- One idea per commit; lowercase conventional commit subjects.
+- Never start or kill a process you did not start; for an app you run, keep its
+  pid and kill only that.
+- When screens come, use the learning design's words (Space, area, idea, key
+  point, and the rest) in the UI and in code; do not invent synonyms.
+- The Jukpo name, logo and icons (`build/icon.*`) are all rights reserved, not MIT.
