@@ -38,7 +38,9 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
-    "package": "npm run build && electron-builder --publish never"
+    "package": "npm run build && electron-builder --publish never",
+    "package:dir": "npm run build && electron-builder --dir --publish never",
+    "verify:package": "npm run package:dir && playwright test -c playwright.packaged.config.ts"
   },
   "engines": {
     "node": ">=24"
