@@ -1,0 +1,44 @@
+# Builds installers for all three systems. Runs only on a version tag or by hand
+# (D6: no CI on pull requests). Publishing a release is E6; for now the
+# installers are uploaded as workflow artifacts.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The full check, with a virtual display for Electron, on Linux only.
+      - name: verify (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run verify
+      - name: unit tests (macOS, Windows)
+        if: runner.os != 'Linux'
+        run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jukpo-${{ matrix.os }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.dmg
+            dist/*.exe
+          if-no-files-found: error
