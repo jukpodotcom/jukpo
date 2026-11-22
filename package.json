@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "description": "Learn anything, at your pace.",
-  "author": { "name": "Kyle Bridgemohansingh", "email": "7591831+kylebsingh@users.noreply.github.com" },
+  "author": {
+    "name": "Kyle Bridgemohansingh",
+    "email": "7591831+kylebsingh@users.noreply.github.com"
+  },
   "homepage": "https://github.com/jukpodotcom/jukpo",
   "license": "MIT",
   "main": "out/main/main.js",
@@ -36,5 +39,8 @@
     "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
     "package": "npm run build && electron-builder --publish never"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

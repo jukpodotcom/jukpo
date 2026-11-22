@@ -7,7 +7,7 @@ export default defineConfig({
   preload: { build: { rollupOptions: { input: { index: resolve("src/preload/index.ts") } } } },
   renderer: {
     root: "src/ui",
-    build: { rollupOptions: { input: { index: resolve("src/ui/index.html") } } },
+    build: { minify: true, rollupOptions: { input: { index: resolve("src/ui/index.html") } } },
     plugins: [react()],
   },
 });
