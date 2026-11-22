@@ -68,3 +68,16 @@ const JSON_ONLY = "Reply with one JSON value and nothing else: no prose before o
 export function systemPrompt(system: string, options: { json: boolean; textOnly: boolean }): string {
   return [options.textOnly ? TEXT_ONLY : "", system.trim(), options.json ? JSON_ONLY : ""].filter((part) => part !== "").join("\n\n");
 }
+
+/** `work`, but rejecting with the signal's reason the moment it aborts. */
+export function whileLive<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  if (signal.aborted) {
+    work.catch(() => undefined); // its outcome no longer matters
+    return Promise.reject(signal.reason);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}

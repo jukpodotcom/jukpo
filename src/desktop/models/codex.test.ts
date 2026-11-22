@@ -1,0 +1,216 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createCodex, modelsOf, SERVER_ARGS, splitModel } from "./codex";
+import { fakeLauncher, peer, testEnvironment, type FakeChild } from "./fakes";
+import { Fault } from "./fault";
+import type { Job } from "./provider";
+
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "jukpo-codex-"));
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+const live = () => new AbortController().signal;
+const job = (over: Partial<Job> = {}): Job => ({ model: "gpt-5.5@low", system: "You teach.", messages: [{ role: "user", content: "hi" }], json: false, ...over });
+
+type Io = { reply(id: unknown, result?: unknown): void; fail(id: unknown, code: number, message: string): void; say(message: unknown): void };
+type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };
+
+/** A Codex whose app-server is a script: it greets, then `after` handles each message. */
+function codex(after: (m: Message, io: Io, child: FakeChild) => void, found = true) {
+  const received: Message[] = [];
+  const { launcher, spawned } = fakeLauncher(({ child }) =>
+    peer(child, (m, io) => {
+      received.push(m);
+      if (m.method === "initialize") io.reply(m.id, { userAgent: "x" });
+      else if (m.method !== "initialized") after(m, io, child);
+    }),
+  );
+  const env = testEnvironment(root, { path: "", home: root, platform: "linux" }, { launcher, find: () => (found ? "/fake/codex" : null) });
+  return { provider: createCodex(env), spawned, received, env };
+}
+
+const modelPage = { data: [{ id: "gpt-5.5", model: "gpt-5.5", displayName: "GPT-5.5", hidden: false, supportedReasoningEfforts: [{ reasoningEffort: "minimal" }, { reasoningEffort: "low" }, { reasoningEffort: "high" }, { reasoningEffort: "xhigh" }, { reasoningEffort: "ultra" }] }, { id: "old", model: "old", displayName: "Old", hidden: true, supportedReasoningEfforts: [{ reasoningEffort: "low" }] }, { id: "bare", model: "bare", supportedReasoningEfforts: [] }], nextCursor: null };
+
+describe("Codex's status", () => {
+  it("is not-installed without a codex", async () => {
+    expect((await codex(() => undefined, false).provider.status(live())).state).toBe("not-installed");
+  });
+
+  it("starts the server with its features off, in Jukpo's folder, says hello as jukpo, and says initialized", async () => {
+    const { provider, spawned, received } = codex((m, io) => io.reply(m.id, { account: null }));
+    await provider.status(live());
+    expect(spawned[0]?.args).toEqual(SERVER_ARGS);
+    expect(SERVER_ARGS).toEqual(expect.arrayContaining(["web_search=disabled", "shell_tool", "apps", "plugins", "hooks", "memories", "image_generation", "view_image"]));
+    expect(spawned[0]?.cwd).toBe(join(root, "work"));
+    expect(received[0]).toMatchObject({ method: "initialize", params: { clientInfo: { name: "jukpo", version: "0.0.0-test" } } });
+    expect(received[1]?.method).toBe("initialized");
+    expect(received[1]).not.toHaveProperty("id");
+    expect(spawned[0]?.child.signals).toEqual(["SIGTERM"]); // the server is ended afterwards
+  });
+
+  it("is signed-out when the server has no account", async () => {
+    const { provider } = codex((m, io) => io.reply(m.id, { account: null }));
+    expect(await provider.status(live())).toEqual({ state: "signed-out", models: [], account: null, detail: null });
+  });
+
+  it("is available with the account line and every model at each effort that has a level, paging through the list", async () => {
+    const { provider } = codex((m, io) => {
+      if (m.method === "account/read") io.reply(m.id, { account: { type: "chatgpt", email: "a@b.c", planType: "plus" } });
+      else if (m.params?.["cursor"] === null) io.reply(m.id, { ...modelPage, nextCursor: "p2" });
+      else io.reply(m.id, { data: [{ id: "mini", model: "mini", displayName: "Mini", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "max" }] }], nextCursor: null });
+    });
+    expect(await provider.status(live())).toEqual({
+      state: "available", account: "a@b.c · plus", detail: null,
+      models: [{ id: "gpt-5.5@low", name: "GPT-5.5 (Low)" }, { id: "gpt-5.5@high", name: "GPT-5.5 (High)" }, { id: "gpt-5.5@xhigh", name: "GPT-5.5 (XHigh)" }, { id: "mini@medium", name: "Mini (Medium)" }, { id: "mini@max", name: "Mini (Max)" }],
+    });
+  });
+
+  it("names a sign-in that is not a ChatGPT plan by what it is", async () => {
+    for (const [type, line] of [["apiKey", "API key"], ["amazonBedrock", "Amazon Bedrock"], ["gcp", "Google Cloud"]] as const) {
+      const { provider } = codex((m, io) => io.reply(m.id, m.method === "account/read" ? { account: { type } } : { data: [] }));
+      expect((await provider.status(live())).account).toBe(line);
+    }
+  });
+
+  it("an error answer is an error state with Codex's words; a server that dies is one too", async () => {
+    const failing = codex((m, io) => io.fail(m.id, -1, "database locked"));
+    expect(await failing.provider.status(live())).toMatchObject({ state: "error", detail: "Codex did not answer: database locked" });
+    const dying = codex((_m, _io, child) => { child.stderr.write("panic at /home/kay/x\n"); child.end(1); });
+    expect(await dying.provider.status(live())).toMatchObject({ state: "error", detail: "Codex stopped without answering: panic at <path>" });
+  });
+
+  it("splits and reads model ids", () => {
+    expect(splitModel("gpt-5.5@low")).toEqual({ model: "gpt-5.5", effort: "low" });
+    expect(splitModel("plain")).toEqual({ model: "plain", effort: null });
+    expect(modelsOf(modelPage).map((m) => m.id)).toEqual(["gpt-5.5@low", "gpt-5.5@high", "gpt-5.5@xhigh"]);
+  });
+});
+
+describe("a Codex reply", () => {
+  /** A turn that writes `pieces`, then completes as `status`. */
+  const turn = (pieces: string[], status: "completed" | "failed" = "completed", error?: unknown) => (m: Message, io: Io) => {
+    if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+    else if (m.method === "turn/start") {
+      io.reply(m.id, { turn: { id: "u" } });
+      for (const delta of pieces) io.say({ method: "item/agentMessage/delta", params: { threadId: "t", turnId: "u", itemId: "i", delta } });
+      io.say({ method: "turn/completed", params: { threadId: "t", turn: { id: "u", status, error, items: [] } } });
+    }
+  };
+
+  it("opens a read-only, never-asking, unsaved thread in the empty folder with the text-only rule before Jukpo's prompt, and takes the effort from the id", async () => {
+    const { provider, received } = codex(turn(["Two ", "plus two"]));
+    const pieces: string[] = [];
+    await provider.stream(job({ json: true }), (t) => pieces.push(t), live());
+    expect(pieces).toEqual(["Two ", "plus two"]);
+    const thread = received.find((m) => m.method === "thread/start")!.params!;
+    expect(thread).toMatchObject({ cwd: join(root, "work"), sandbox: "read-only", approvalPolicy: "never", ephemeral: true, model: "gpt-5.5" });
+    expect(thread["baseInstructions"]).toMatch(/^You are answering inside Jukpo, a learning app, as its language model\. Reply with text only/);
+    expect(thread["baseInstructions"]).toContain("You teach.");
+    expect(thread["baseInstructions"]).toMatch(/one JSON value/);
+    expect(received.find((m) => m.method === "turn/start")!.params).toEqual({ threadId: "t", input: [{ type: "text", text: "hi" }], effort: "low" });
+  });
+
+  it("ignores another thread's text and the server's other notifications", async () => {
+    const { provider } = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else {
+        io.reply(m.id, {});
+        io.say({ method: "remoteControl/status/changed", params: {} });
+        io.say({ method: "item/agentMessage/delta", params: { threadId: "other", delta: "NO" } });
+        io.say({ method: "item/agentMessage/delta", params: { threadId: "t", turnId: "u", delta: "yes" } });
+        io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
+      }
+    });
+    const pieces: string[] = [];
+    await provider.stream(job(), (t) => pieces.push(t), live());
+    expect(pieces).toEqual(["yes"]);
+  });
+
+  it("an unauthorized turn, however it is reported, is SIGNED_OUT", async () => {
+    const failed = codex(turn([], "failed", { message: "401", codexErrorInfo: "unauthorized" }));
+    await expect(failed.provider.stream(job(), () => undefined, live())).rejects.toThrow(/^SIGNED_OUT: Codex is not signed in/);
+    const announced = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else { io.reply(m.id, {}); io.say({ method: "error", params: { threadId: "t", willRetry: false, error: { codexErrorInfo: "unauthorized" } } }); }
+    });
+    await expect(announced.provider.stream(job(), () => undefined, live())).rejects.toThrow(/^SIGNED_OUT/);
+  });
+
+  it("another failure is FAILED with the server's words", async () => {
+    const { provider } = codex(turn([], "failed", { message: "rate limited" }));
+    await expect(provider.stream(job(), () => undefined, live())).rejects.toThrow("FAILED: Codex could not answer: rate limited");
+  });
+
+  it("cancels an approval the server asks for, and says a request it never offered is not offered", async () => {
+    const answers: Message[] = [];
+    const { provider } = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else if (m.method === "turn/start") {
+        io.reply(m.id, {});
+        io.say({ jsonrpc: "2.0", id: 90, method: "item/commandExecution/requestApproval", params: {} });
+        io.say({ jsonrpc: "2.0", id: 91, method: "item/fileChange/requestApproval", params: {} });
+        io.say({ jsonrpc: "2.0", id: 92, method: "fs/readFile", params: {} });
+      } else if (m.method === undefined) {
+        answers.push(m);
+        if (answers.length === 3) io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
+      }
+    });
+    await provider.stream(job(), () => undefined, live());
+    const byId = Object.fromEntries(answers.map((a) => [String(a.id), a as Record<string, unknown>]));
+    expect(byId["90"]?.["result"]).toEqual({ decision: "cancel" });
+    expect(byId["91"]?.["result"]).toEqual({ decision: "cancel" });
+    expect(byId["92"]?.["error"]).toMatchObject({ code: -32601 });
+  });
+
+  it("stopping interrupts the turn and kills the server, rejecting with the signal's reason", async () => {
+    const { provider, spawned, received } = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else if (m.method === "turn/start") { io.reply(m.id, {}); io.say({ method: "item/agentMessage/delta", params: { threadId: "t", turnId: "u", delta: "A" } }); }
+    });
+    const stop = new AbortController();
+    const reply = provider.stream(job(), () => stop.abort(new Fault("STOPPED", "Stopped.")), stop.signal);
+    await expect(reply).rejects.toThrow("STOPPED: Stopped.");
+    expect(spawned[0]?.child.signals).toContain("SIGTERM");
+    expect(received.some((m) => m.method === "turn/interrupt")).toBe(true);
+  });
+
+  it("a deadline that passes mid-reply ends the server with the signal's reason", async () => {
+    const { provider, spawned } = codex((m, io) => { if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } }); });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Fault("TIMEOUT", "Codex took too long.")), 50);
+    await expect(provider.stream(job(), () => undefined, stop.signal)).rejects.toThrow("TIMEOUT");
+    expect(spawned[0]?.child.signals).toContain("SIGTERM");
+  });
+});
+
+describe("signing in to Codex", () => {
+  const login = (outcome: Record<string, unknown> | null) => (m: Message, io: Io) => {
+    if (m.method === "account/login/start") {
+      io.reply(m.id, { type: "chatgpt", loginId: "L1", authUrl: "https://auth.openai.com/oauth?a=1&b=2" });
+      if (outcome) io.say({ method: "account/login/completed", params: { loginId: "L1", ...outcome } });
+    }
+  };
+
+  it("starts the ChatGPT login, opens the address it is given, and resolves when the server says it finished", async () => {
+    const { provider, env } = codex(login({ success: true }));
+    await provider.signIn(live());
+    expect(env.opened).toEqual(["https://auth.openai.com/oauth?a=1&b=2"]);
+  });
+
+  it("fails with the server's reason", async () => {
+    const { provider } = codex(login({ success: false, error: "access denied" }));
+    await expect(provider.signIn(live())).rejects.toThrow("FAILED: Signing in with ChatGPT did not finish: access denied");
+  });
+
+  it("times out when the person never finishes, and ends the server", async () => {
+    const { provider, spawned } = codex(login(null));
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new Fault("TIMEOUT", "Signing in with ChatGPT was not finished in time. Try again.")), 50);
+    await expect(provider.signIn(stop.signal)).rejects.toThrow("TIMEOUT: Signing in with ChatGPT was not finished in time");
+    expect(spawned[0]?.child.signals).toContain("SIGTERM");
+  });
+});

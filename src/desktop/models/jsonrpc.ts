@@ -71,6 +71,15 @@ export class RpcPeer {
     });
   }
 
+  /** A promise that rejects with `gone`'s fault when the peer ends and never settles otherwise: one more thing for a protocol to race its own outcome against. */
+  dies(): Promise<never> {
+    const dead = this.gone.then((fault): never => {
+      throw fault;
+    });
+    dead.catch(() => undefined); // losing the race is not an unhandled rejection
+    return dead;
+  }
+
   request(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
     if (signal.aborted) return Promise.reject(signal.reason);
     const id = ++this.nextId;
