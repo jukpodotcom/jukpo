@@ -15,7 +15,8 @@ import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES,
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
-import type { Completion } from "../core/port";
+import type { CompleteRequest } from "../core/port";
+import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { resolvePlaces } from "./places";
 
@@ -41,8 +42,6 @@ function isOwnPage(event: IpcMainInvokeEvent): boolean {
   return devUrl ? url.startsWith(devUrl.split(/[?#]/)[0] ?? devUrl) : url === pageUrl;
 }
 
-/** Replies under way, by the renderer's request id, so that `models:stop` can end one. */
-const MOST_REPLIES = 8;
 let models: ModelsAdapter | null = null;
 
 /**
@@ -78,31 +77,18 @@ async function registerPort(): Promise<void> {
   registerReplies(adapter);
 }
 
-/** `models:complete` and `models:stop`: a reply's pieces go back to the asking window as events tied to its request id. */
+/** `models:complete` and `models:stop`; see replies.ts. */
 function registerReplies(adapter: ModelsAdapter): void {
-  const running = new Map<string, Completion>();
-  ipcMain.handle("models:complete", async (event, ...args: unknown[]) => {
+  const replies = createReplies(adapter);
+  ipcMain.handle("models:complete", (event, ...args: unknown[]) => {
     if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
     checkArgs("models:complete", args);
-    const [id, request] = args as [string, Parameters<typeof adapter.complete>[0]];
-    if (running.has(id)) throw new Error("INVALID: that request id is already in use");
-    if (running.size >= MOST_REPLIES) throw new Error("FAILED: too many replies at once");
-    const sender = event.sender;
-    const reply = adapter.complete(request, (text) => {
-      if (!sender.isDestroyed()) sender.send("models:text", id, text);
-    });
-    running.set(id, reply);
-    sender.once("destroyed", () => reply.stop());
-    try {
-      return await reply.result;
-    } finally {
-      running.delete(id);
-    }
+    return replies.start(event.sender, args[0] as string, args[1] as CompleteRequest);
   });
   ipcMain.handle("models:stop", (event, ...args: unknown[]) => {
     if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
     checkArgs("models:stop", args);
-    running.get(args[0] as string)?.stop();
+    replies.stop(event.sender, args[0] as string);
   });
 }
 
