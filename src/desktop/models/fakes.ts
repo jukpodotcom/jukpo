@@ -15,6 +15,9 @@ export class FakeChild extends EventEmitter {
   readonly stderr = new PassThrough();
   readonly signals: string[] = [];
   closed = false;
+  pid: number | undefined = undefined;
+  /** Ignores SIGTERM, as a process stuck in a handler would; only SIGKILL ends it. */
+  stubborn = false;
   /** What was written to its input, line by line. */
   readonly written: string[] = [];
   constructor() {
@@ -25,7 +28,7 @@ export class FakeChild extends EventEmitter {
   }
   kill(signal: string = "SIGTERM"): boolean {
     this.signals.push(signal);
-    this.end(null);
+    if (!this.stubborn || signal === "SIGKILL") this.end(null);
     return true;
   }
   /** Ends the process as one that exited. */
@@ -49,7 +52,7 @@ export interface Spawned {
 }
 
 /** A launcher whose processes are `FakeChild`ren; `onSpawn` gets each so a test can script it. */
-export function fakeLauncher(onSpawn: (spawned: Spawned) => void = () => undefined): { launcher: Launcher; spawned: Spawned[] } {
+export function fakeLauncher(onSpawn: (spawned: Spawned) => void = () => undefined, options: Parameters<typeof createLauncher>[1] = {}): { launcher: Launcher; spawned: Spawned[] } {
   const spawned: Spawned[] = [];
   const spawn: SpawnFn = (program, args, options) => {
     const child = new FakeChild();
@@ -58,7 +61,7 @@ export function fakeLauncher(onSpawn: (spawned: Spawned) => void = () => undefin
     onSpawn(entry);
     return child as unknown as ChildProcessWithoutNullStreams;
   };
-  return { launcher: createLauncher(spawn), spawned };
+  return { launcher: createLauncher(spawn, options), spawned };
 }
 
 type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };

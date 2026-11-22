@@ -146,7 +146,15 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 // No CLI process is left behind: every reply is stopped and every child killed at quit.
-app.on("before-quit", () => models?.shutdown());
+let shutDown = false;
+app.on("before-quit", (event) => {
+  if (shutDown || !models) return;
+  event.preventDefault();
+  void models.shutdown().finally(() => {
+    shutDown = true;
+    app.quit();
+  });
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

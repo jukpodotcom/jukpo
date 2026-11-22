@@ -44,7 +44,7 @@ describe.skipIf(!mode)("live", () => {
         expect(text.length).toBeGreaterThan(0);
       }
     } finally {
-      models.shutdown();
+      await models.shutdown();
       await rm(device, { recursive: true, force: true });
     }
   }, 600_000);

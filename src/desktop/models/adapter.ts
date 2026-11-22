@@ -60,8 +60,8 @@ export interface AdapterOptions {
 }
 
 export interface ModelsAdapter extends ModelsPort {
-  /** Ends every reply and process still running. */
-  shutdown(): void;
+  /** Ends every reply and process still running; resolves when they have gone (or after a short cap, having insisted). */
+  shutdown(): Promise<void>;
 }
 
 const MINUTE = 60_000;
@@ -243,9 +243,9 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       return { result, stop: () => controller.abort(stopped) };
     },
 
-    shutdown() {
+    async shutdown() {
       for (const controller of [...active]) controller.abort(new Fault("STOPPED", "Jukpo is closing."));
-      launcher.killAll();
+      await launcher.killAll();
     },
   };
 }

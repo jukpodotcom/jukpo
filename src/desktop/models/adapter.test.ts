@@ -283,7 +283,7 @@ describe("a reply", () => {
     await models.setTier("standard", { provider: "claude", model: "m" });
     const reply = models.complete(request, () => undefined);
     await new Promise((r) => setTimeout(r, 20));
-    models.shutdown();
+    void models.shutdown();
     await expect(reply.result).rejects.toThrow(/^STOPPED/);
   });
 });

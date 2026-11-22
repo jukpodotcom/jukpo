@@ -9,6 +9,12 @@
  * process that ignores SIGTERM is killed for good two seconds later, and that
  * a broken pipe to a process that already left is not an error.
  *
+ * Ending a process: `kill()` asks (SIGTERM; on Windows `taskkill /T /F`, which
+ * ends the whole tree, run without a shell) and insists with SIGKILL two
+ * seconds later; `killAll()`, for quit, does both within a cap and resolves
+ * only when nothing is left (or the cap has passed), so the insisting is never
+ * left to a timer that quitting would cut short.
+ *
  * A caller may rely on: `start` rejects (FAILED, with the errno but no path)
  * rather than returning a process that never started; `kill()` is safe at any
  * time; `exited` resolves once, with the exit code.
@@ -24,21 +30,33 @@ export interface Proc {
   readonly stderr: Readable;
   /** Ends the process: asks, then insists. */
   kill(): void;
+  /** Ends it for good now (SIGKILL; on Windows the tree). */
+  hardKill(): void;
   /** The exit code, or null if a signal ended it. */
   readonly exited: Promise<number | null>;
 }
 
 export interface Launcher {
   start(program: string, args: readonly string[], cwd: string): Promise<Proc>;
-  /** Kills every process still running. */
-  killAll(): void;
+  /** Ends every process still running, insisting after `capMs`; resolves when they have gone. */
+  killAll(capMs?: number): Promise<void>;
 }
+
+/** Ends a process and its children on Windows (`taskkill /pid N /T /F`, no shell). */
+export type KillTree = (pid: number) => void;
+
+const taskkill: KillTree = (pid) => {
+  const child = nodeSpawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", shell: false, windowsHide: true });
+  child.on("error", () => undefined);
+};
 
 export type SpawnFn = (program: string, args: readonly string[], options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false }) => ChildProcessWithoutNullStreams;
 
 const INSIST_AFTER_MS = 2000;
 
-export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn): Launcher {
+export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: { platform?: string; killTree?: KillTree } = {}): Launcher {
+  const windows = (options.platform ?? process.platform) === "win32";
+  const killTree = options.killTree ?? taskkill;
   const running = new Set<Proc>();
   return {
     start(program, args, cwd) {
@@ -65,9 +83,15 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn): Launcher 
             exited,
             kill() {
               if (done) return;
-              child.kill("SIGTERM");
+              if (windows && child.pid !== undefined) killTree(child.pid);
+              else child.kill("SIGTERM");
               insist ??= setTimeout(() => child.kill("SIGKILL"), INSIST_AFTER_MS);
               insist.unref();
+            },
+            hardKill() {
+              if (done) return;
+              if (windows && child.pid !== undefined) killTree(child.pid);
+              else child.kill("SIGKILL");
             },
           };
           running.add(proc);
@@ -75,8 +99,17 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn): Launcher 
         });
       });
     },
-    killAll() {
-      for (const proc of [...running]) proc.kill();
+    async killAll(capMs = 1500) {
+      const all = [...running];
+      for (const proc of all) proc.kill();
+      const gone = Promise.all(all.map((p) => p.exited));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)));
+      if ((await Promise.race([gone, late])) === "late") {
+        for (const proc of all) proc.hardKill();
+        await Promise.race([gone, new Promise((r) => setTimeout(r, 500))]);
+      }
+      clearTimeout(timer);
     },
   };
 }
