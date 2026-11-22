@@ -58,7 +58,7 @@ export function newSession(folder: string, system: string, json = false) {
 
 export function createAntigravity(env: Environment): Provider {
   /** Runs `use` against a started, greeted agent, which is gone afterwards. */
-  async function withAgent<T>(signal: AbortSignal, use: (rpc: RpcPeer, folder: string) => Promise<T>): Promise<T> {
+  async function withAgent<T>(signal: AbortSignal, use: (rpc: RpcPeer, folder: string, hello: unknown) => Promise<T>): Promise<T> {
     const agy = env.find("agy");
     if (!agy) throw NOT_INSTALLED;
     const folder = await env.workFolder();
@@ -71,14 +71,14 @@ export function createAntigravity(env: Environment): Provider {
       throw new RpcError(-32601, `${method} is not offered`);
     };
     try {
-      await rpc.request("initialize", {
+      const hello = await rpc.request("initialize", {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
         clientInfo: { name: "jukpo", version: env.version },
       }, signal).catch((e: unknown) => {
         throw e instanceof RpcError ? new Fault("FAILED", `Antigravity would not start: ${excerpt(e.message)}`) : e;
       });
-      return await use(rpc, folder);
+      return await use(rpc, folder, hello);
     } finally {
       stop();
       proc.kill();
@@ -111,8 +111,12 @@ export function createAntigravity(env: Environment): Provider {
     },
 
     signIn(signal) {
-      return withAgent(signal, async (rpc) => {
-        await rpc.request("authenticate", { methodId: "oauth-personal" }, signal).catch((e: unknown) => {
+      return withAgent(signal, async (rpc, _folder, hello) => {
+        // The agent says which ways it signs in; Google's browser flow is preferred, and an agent that lists none is assumed to have it.
+        const ids = (Array.isArray(obj(hello)["authMethods"]) ? (obj(hello)["authMethods"] as unknown[]) : []).map((m) => obj(m)["id"]).filter((id): id is string => typeof id === "string");
+        if (Array.isArray(obj(hello)["authMethods"]) && ids.length === 0) throw new Fault("FAILED", "Antigravity offers no way to sign in from here.");
+        const methodId = ids.includes("oauth-personal") ? "oauth-personal" : (ids[0] ?? "oauth-personal");
+        await rpc.request("authenticate", { methodId }, signal).catch((e: unknown) => {
           throw e instanceof RpcError ? new Fault("FAILED", `Signing in with Google did not finish: ${excerpt(e.message)}`) : e;
         });
       });

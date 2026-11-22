@@ -18,12 +18,12 @@ const job = (over: Partial<Job> = {}): Job => ({ model: "gemini-fast", system: "
 type Io = { reply(id: unknown, result?: unknown): void; fail(id: unknown, code: number, message: string): void; say(message: unknown): void };
 type Message = { id?: number | string; method?: string; params?: Record<string, unknown> };
 
-function agy(after: (m: Message, io: Io, child: FakeChild) => void, found = true) {
+function agy(after: (m: Message, io: Io, child: FakeChild) => void, found = true, authMethods?: { id: string }[]) {
   const received: Message[] = [];
   const { launcher, spawned } = fakeLauncher(({ child }) =>
     peer(child, (m, io) => {
       received.push(m);
-      if (m.method === "initialize") io.reply(m.id, { protocolVersion: 1 });
+      if (m.method === "initialize") io.reply(m.id, { protocolVersion: 1, ...(authMethods ? { authMethods } : {}) });
       else if (m.method === "session/close") io.reply(m.id, {});
       else after(m, io, child);
     }),
@@ -157,6 +157,17 @@ describe("signing in to Antigravity", () => {
     const { provider, received } = agy((m, io) => io.reply(m.id, {}));
     await provider.signIn(live());
     expect(received.find((m) => m.method === "authenticate")?.params).toEqual({ methodId: "oauth-personal" });
+  });
+
+  it("takes the method id from what the agent lists, preferring oauth-personal", async () => {
+    const sent = async (methods?: { id: string }[]) => {
+      const { provider, received } = agy((m, io) => io.reply(m.id, {}), true, methods);
+      await provider.signIn(live());
+      return received.find((m) => m.method === "authenticate")?.params;
+    };
+    expect(await sent([{ id: "gemini-api-key" }, { id: "oauth-personal" }])).toEqual({ methodId: "oauth-personal" });
+    expect(await sent([{ id: "login-with-google" }])).toEqual({ methodId: "login-with-google" });
+    await expect(agy(() => undefined, true, []).provider.signIn(live())).rejects.toThrow(/offers no way to sign in/);
   });
 
   it("fails with the agent's words, and times out without an answer", async () => {

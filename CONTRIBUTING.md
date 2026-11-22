@@ -53,8 +53,10 @@ folder of Jukpo's own, every child remembered); `executables.ts` finds a CLI
 on the PATH, then in the folders its installer uses. Settings live under the
 `models` key of the device folder's `settings.json`; the API key in
 `secrets.json` (0600); neither is readable by the renderer, and the key never
-comes back (only `hasKey`). On Windows only `.exe` CLIs are found: npm's
-`.cmd` shims need a shell, which Jukpo never uses.
+comes back (only `hasKey`), and a stored key is given only to the origin it was
+saved for (`OPENAI_API_KEY` only to https://api.openai.com; plain http only to
+this computer). On Windows npm's `.cmd` shims are run as `node <script>`, never
+through `cmd.exe`, and a kill ends the whole process tree.
 
 `JUKPO_DIAGNOSTICS=1 npm run dev` (unpackaged only) adds a page listing each
 provider's state and a one-shot prompt box. `JUKPO_LIVE=status|ask npx vitest
