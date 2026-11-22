@@ -15,6 +15,7 @@ declare global {
 
 /** A codex whose app-server says nobody is signed in. */
 const FAKE_CODEX = `#!/usr/bin/env node
+if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
 const rl = require("node:readline").createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   const m = JSON.parse(line);
