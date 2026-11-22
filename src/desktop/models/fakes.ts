@@ -77,3 +77,32 @@ export function peer(child: FakeChild, handle: (message: Message, io: { reply(id
   const lines = createInterface({ input: child.stdin });
   lines.on("line", (line) => handle(JSON.parse(line) as Message, io));
 }
+
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+import { findExecutable, type Where } from "./executables";
+import type { Environment } from "./provider";
+
+/**
+ * An `Environment` over the real launcher and real folders under `root`, finding CLIs only where `where` says
+ * (so a test's PATH holds the fake scripts it wrote), and recording the
+ * addresses it was asked to open.
+ */
+export function testEnvironment(root: string, where: Where, overrides: Partial<Environment> = {}): Environment & { opened: string[] } {
+  const opened: string[] = [];
+  return {
+    launcher: createLauncher(),
+    find: (cli) => findExecutable(cli, where),
+    workFolder: async () => {
+      const folder = join(root, "work");
+      await mkdir(folder, { recursive: true });
+      return folder;
+    },
+    scratchFolder: () => mkdtemp(join(root, "scratch-")),
+    openUrl: (url) => opened.push(url),
+    fetch: globalThis.fetch,
+    version: "0.0.0-test",
+    ...overrides,
+    opened,
+  };
+}
