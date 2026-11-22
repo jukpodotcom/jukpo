@@ -114,6 +114,32 @@ describe("a Codex reply", () => {
     expect(received.find((m) => m.method === "turn/start")!.params).toEqual({ threadId: "t", input: [{ type: "text", text: "hi" }], effort: "low" });
   });
 
+  it("keeps only agent messages that are not commentary (an item's phase comes with item/started)", async () => {
+    const { provider } = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else {
+        io.reply(m.id, {});
+        const started = (id: string, type: string, phase?: string) => io.say({ method: "item/started", params: { threadId: "t", turnId: "u", item: { id, type, phase } } });
+        const delta = (itemId: string, d: string) => io.say({ method: "item/agentMessage/delta", params: { threadId: "t", turnId: "u", itemId, delta: d } });
+        started("c1", "agentMessage", "commentary");
+        delta("c1", "Let me think. ");
+        started("r1", "reasoning");
+        delta("r1", "(reasoning) ");
+        started("f1", "agentMessage", "final_answer");
+        delta("f1", "The answer.");
+        io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
+      }
+    });
+    const pieces: string[] = [];
+    await provider.stream(job(), (t) => pieces.push(t), live());
+    expect(pieces).toEqual(["The answer."]);
+  });
+
+  it("a turn that ends interrupted, when we did not stop it, is a failure", async () => {
+    const { provider } = codex(turn(["part"], "interrupted" as "failed"));
+    await expect(provider.stream(job(), () => undefined, live())).rejects.toThrow("FAILED: Codex stopped before it finished answering.");
+  });
+
   it("ignores another thread's text and the server's other notifications", async () => {
     const { provider } = codex((m, io) => {
       if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });

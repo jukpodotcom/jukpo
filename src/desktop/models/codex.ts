@@ -166,18 +166,24 @@ export function createCodex(env: Environment): Provider {
         let finish: (outcome: Fault | null) => void = () => undefined;
         const ended = new Promise<Fault | null>((resolve) => (finish = resolve));
         let turn: unknown;
+        // Items that are not the answer: an agent message's commentary ("let me look at...") and anything that is not an agent message.
+        const notAnswer = new Set<unknown>();
         rpc.onNotification = (method, params) => {
           const p = obj(params);
           if (p["threadId"] !== thread) return;
-          if (method === "item/agentMessage/delta") {
+          if (method === "item/started") {
+            const item = obj(p["item"]);
+            if (item["type"] !== "agentMessage" || item["phase"] === "commentary") notAnswer.add(item["id"]);
+          } else if (method === "item/agentMessage/delta") {
             turn = p["turnId"];
             const piece = text(p["delta"]);
-            if (piece) onText(piece);
+            if (piece && !notAnswer.has(p["itemId"])) onText(piece);
           } else if (method === "error" && p["willRetry"] !== true && isUnauthorized(p["error"])) {
             finish(SIGNED_OUT);
           } else if (method === "turn/completed") {
             const done = obj(p["turn"]);
-            if (done["status"] !== "failed") finish(null);
+            if (done["status"] === "interrupted") finish(new Fault("FAILED", "Codex stopped before it finished answering."));
+            else if (done["status"] !== "failed") finish(null);
             else finish(isUnauthorized(done["error"]) ? SIGNED_OUT : new Fault("FAILED", `Codex could not answer: ${excerpt(text(obj(done["error"])["message"]) ?? "it gave no reason")}`));
           }
         };
