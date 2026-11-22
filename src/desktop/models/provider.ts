@@ -14,7 +14,7 @@ import type { OpenUrl } from "./openurl";
 
 /** What asking a provider how it stands found; the adapter maps it to the port's state. */
 export interface Standing {
-  readonly state: "available" | "not-installed" | "signed-out" | "error";
+  readonly state: "available" | "not-installed" | "signed-out" | "needs-setup" | "error";
   readonly models: readonly ModelInfo[];
   readonly account: string | null;
   readonly detail: string | null;
