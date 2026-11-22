@@ -33,9 +33,37 @@ const hostOf = (base: string): string => {
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
 
+/** The most one event line, an error body and a model list may be: a server that sends more is failing or hostile. */
+const MAX_LINE = 256 * 1024;
+const MAX_ERROR = 64 * 1024;
+const MAX_LIST = 4 * 1024 * 1024;
+
+/** The response's body as text, read only up to `max` bytes (the rest is dropped and the connection closed). */
+async function readCapped(res: Response, max: number): Promise<{ text: string; truncated: boolean }> {
+  if (!res.body) return { text: "", truncated: false };
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { text: text + decoder.decode(), truncated: false };
+      bytes += value.length;
+      if (bytes > max) {
+        await reader.cancel().catch(() => undefined);
+        return { text, truncated: true };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** What a failing response said: the server's own message, else its status. */
 async function explain(res: Response, host: string): Promise<Fault> {
-  const body = await res.text().catch(() => "");
+  const body = (await readCapped(res, MAX_ERROR).catch(() => ({ text: "" }))).text;
   let said: string | null = null;
   try {
     const json = obj(JSON.parse(body));
@@ -67,7 +95,15 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
       try {
         const res = await env.fetch(endpoint(baseUrl, "models"), { headers: headers(key), signal, redirect: "error" });
         if (!res.ok) throw await explain(res, host);
-        const listed = obj(await res.json().catch(() => null))["data"];
+        const { text, truncated } = await readCapped(res, MAX_LIST);
+        if (truncated) throw new Fault("FAILED", `${host} sent a list of models that is too long to read.`);
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          // reported below as having no list
+        }
+        const listed = obj(parsed)["data"];
         if (!Array.isArray(listed)) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no list of models.`);
         const models = listed.map((m) => obj(m)["id"]).filter((id): id is string => typeof id === "string").map((id) => ({ id, name: id }));
         return { state: "available", models, account: null, detail: null };
@@ -121,6 +157,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
               pending = pending.slice(newline + 1);
               if (handle(line)) return;
             }
+            if (pending.length > MAX_LINE) throw new Fault("FAILED", `${host} sent a line that is too long to read.`);
           }
           // A server that closes the stream without saying it ended has still sent everything it will send.
           if (pending.trim() !== "") handle(pending.trim());

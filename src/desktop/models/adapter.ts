@@ -39,6 +39,8 @@ export interface Limits {
   readonly check: number;
   /** Signing in, which waits for the person in the browser. */
   readonly signIn: number;
+  /** The most text one reply may have, in characters; past it the reply is stopped and fails. */
+  readonly maxReply: number;
 }
 
 export interface AdapterOptions {
@@ -63,7 +65,7 @@ export interface ModelsAdapter extends ModelsPort {
 }
 
 const MINUTE = 60_000;
-const DEFAULT_LIMITS: Limits = { reply: 2 * MINUTE, check: 30_000, signIn: 5 * MINUTE };
+const DEFAULT_LIMITS: Limits = { reply: 2 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000 };
 
 /** An `AbortController` that aborts itself with `timeout` after `ms`. */
 function deadline(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
@@ -220,7 +222,11 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         controller.signal.throwIfAborted();
         let text = "";
         try {
-          await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => { text += piece; onText(piece); }, controller.signal);
+          await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
+            text += piece;
+            if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
+            else onText(piece);
+          }, controller.signal);
         } catch (e) {
           controller.signal.throwIfAborted();
           if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });

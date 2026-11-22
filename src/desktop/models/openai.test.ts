@@ -114,6 +114,29 @@ describe("an OpenAI-compatible reply", () => {
     for (const e of [limited]) expect(String(e)).not.toContain("sk-secret");
   });
 
+  it("puts together an event that arrives in pieces, split anywhere (even inside a character)", async () => {
+    const line = `data: ${JSON.stringify(delta("héllo wörld"))}\n\ndata: [DONE]\n\n`;
+    const bytes = Buffer.from(line);
+    handler = async (_q, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (let i = 0; i < bytes.length; i += 7) { res.write(bytes.subarray(i, i + 7)); await new Promise((r) => setTimeout(r, 2)); }
+      res.end();
+    };
+    const pieces: string[] = [];
+    await provider().stream(job(), (t) => pieces.push(t), live());
+    expect(pieces).toEqual(["héllo wörld"]);
+  });
+
+  it("a line that never ends fails the reply cleanly, and so does a huge model list; an error body is read only so far", async () => {
+    handler = (_q, res) => { res.writeHead(200); res.write(`data: ${"x".repeat(600_000)}`); setTimeout(() => res.end(), 200); };
+    await expect(provider().stream(job(), () => undefined, live())).rejects.toThrow(/FAILED: .*too long/);
+    handler = (_q, res) => { res.writeHead(200); res.end(JSON.stringify({ data: [{ id: "x".repeat(5_000_000) }] })); };
+    expect(await provider().status(live())).toMatchObject({ state: "error", detail: expect.stringMatching(/too long/) });
+    handler = (_q, res) => { res.writeHead(500); res.end("e".repeat(5_000_000)); };
+    const failed = (await provider().stream(job(), () => undefined, live()).catch((e: unknown) => e)) as Fault;
+    expect(failed.message.length).toBeLessThan(500);
+  });
+
   it("stopping closes the connection and rejects with the signal's reason", async () => {
     handler = (_q, res) => { sse(res, delta("A")); /* never ends */ };
     const stop = new AbortController();

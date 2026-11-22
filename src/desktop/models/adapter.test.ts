@@ -268,6 +268,15 @@ describe("a reply", () => {
     await expect(models.complete(request, () => undefined).result).rejects.toThrow("FAILED: Codex sent no text.");
   });
 
+  it("a reply past the size cap is stopped and fails cleanly", async () => {
+    let signal: AbortSignal | undefined;
+    const big = scripted({ stream: (_j: Job, onText: (t: string) => void, s: AbortSignal) => new Promise<void>((_, reject) => { signal = s; s.addEventListener("abort", () => reject(s.reason)); for (let i = 0; i < 100; i++) onText("x".repeat(100)); }) });
+    const models = adapter({ ...all(scripted()), claude: big }, { limits: { maxReply: 1000 } });
+    await models.setTier("standard", { provider: "claude", model: "m" });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^FAILED: The reply was longer than/);
+    expect(signal?.aborted).toBe(true);
+  });
+
   it("shutdown stops every reply under way and kills every process", async () => {
     const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs });
