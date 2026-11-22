@@ -137,6 +137,13 @@ describe("an OpenAI-compatible reply", () => {
     expect(failed.message.length).toBeLessThan(500);
   });
 
+  it("a redirect is reported as one, not followed, and the key does not go to its target", async () => {
+    handler = (_q, res) => { res.writeHead(307, { location: "http://127.0.0.1:9/elsewhere" }); res.end(); };
+    const error = (await provider().stream(job(), () => undefined, live()).catch((e: unknown) => e)) as Fault;
+    expect(error.message).toMatch(/^FAILED: 127\.0\.0\.1:\d+ redirected the request/);
+    expect((await provider().status(live())).detail).toMatch(/redirected the request/);
+  });
+
   it("stopping closes the connection and rejects with the signal's reason", async () => {
     handler = (_q, res) => { sse(res, delta("A")); /* never ends */ };
     const stop = new AbortController();

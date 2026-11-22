@@ -82,6 +82,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
     signal.throwIfAborted();
     if (e instanceof Fault) return e;
     const why = obj(obj(e)["cause"]);
+    if (typeof why["message"] === "string" && /redirect/i.test(why["message"])) return new Fault("FAILED", `${host} redirected the request, which Jukpo does not follow (the key would go with it). Use the address it redirects to.`);
     const first = Array.isArray(why["errors"]) ? obj(why["errors"][0]) : {};
     const cause = why["code"] ?? first["code"];
     return new Fault("FAILED", `Cannot reach ${host}${typeof cause === "string" ? ` (${cause})` : ""}.`);
