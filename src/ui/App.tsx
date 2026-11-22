@@ -9,8 +9,11 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { createCore, type HomeSummary, type LearningRecord, type SpaceEntry } from "../core";
+import { Diagnostics } from "./Diagnostics";
 
 const core = createCore(window.jukpo);
+/** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
+const showDiagnostics = new URLSearchParams(window.location.search).has("diagnostics");
 
 type State =
   | { status: "loading" }
@@ -76,6 +79,7 @@ export function App() {
           {error && <p role="alert">{error}</p>}
         </>
       )}
+      {showDiagnostics && <Diagnostics models={core.models} />}
     </main>
   );
 }

@@ -16,7 +16,7 @@ export interface Launched {
   close(): Promise<void>;
 }
 
-export async function launch(opts: { executablePath?: string } = {}): Promise<Launched> {
+export async function launch(opts: { executablePath?: string; env?: Record<string, string> } = {}): Promise<Launched> {
   const root = await mkdtemp(join(tmpdir(), "jukpo-e2e-"));
   const home = join(root, "home");
   // JUKPO_HOME is the device folder; the record is its record/ folder.
@@ -30,7 +30,7 @@ export async function launch(opts: { executablePath?: string } = {}): Promise<La
   const userData = `--user-data-dir=${userDataPath}`;
   const app = await electron.launch({
     ...(opts.executablePath ? { executablePath: opts.executablePath, args: [userData, ...sandboxArgs] } : { args: [".", userData, ...sandboxArgs] }),
-    env: { ...process.env, JUKPO_HOME: home },
+    env: { ...process.env, ...opts.env, JUKPO_HOME: home },
   });
   return { app, home, userData: userDataPath, close: async () => { await app.close(); await rm(root, { recursive: true, force: true }); } };
 }

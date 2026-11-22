@@ -90,8 +90,112 @@ export interface RandomPort {
   bytes(count: number): Uint8Array;
 }
 
-/** TODO(E2): language models (Claude Code, Codex, Antigravity, OpenAI-compatible). Not implemented. */
-export type ModelsPort = Record<string, never>;
+/** The four places a reply can come from, in the order they are listed: a Google AI, Claude or ChatGPT plan through the person's own CLI, or any OpenAI-compatible server. */
+export const PROVIDER_IDS = ["antigravity", "claude", "codex", "openai"] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+/** How demanding a request is: which of the three saved models answers it. */
+export const TIERS = ["fast", "standard", "deep"] as const;
+export type Tier = (typeof TIERS)[number];
+
+/**
+ * How a provider stands: "off" (the learner turned it off), "not-installed"
+ * (its CLI was not found), "signed-out", "needs-setup" (an API with no
+ * address), "error" (it was asked and did not answer sensibly; `detail` says
+ * why), "checking" (enabled, not yet asked), "available".
+ */
+export type ProviderState = "available" | "off" | "not-installed" | "signed-out" | "needs-setup" | "error" | "checking";
+
+export interface ModelInfo {
+  /** What `setTier` and a reply name the model by; opaque (Codex's carries its thinking level). */
+  readonly id: string;
+  /** What a person reads: "GPT-5.5 (Low)". */
+  readonly name: string;
+}
+
+export interface ProviderStatus {
+  readonly id: ProviderId;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly state: ProviderState;
+  /** The models it offers; empty unless `available`. */
+  readonly models: readonly ModelInfo[];
+  /** Why, for `error`; a hint for `needs-setup`. Never an absolute path. */
+  readonly detail: string | null;
+  /** "email · plan" for a plan that is available and says who it is. */
+  readonly account: string | null;
+  /** The API's address; only for `openai`, else null. */
+  readonly baseUrl: string | null;
+  /** Whether a key is kept; only for `openai`, else null. The key itself never comes back. */
+  readonly hasKey: boolean | null;
+}
+
+/** What `setProvider` may change. `apiKey` is write-only ("" forgets it); `baseUrl` and `apiKey` are for `openai` only. */
+export interface ProviderPatch {
+  readonly enabled?: boolean;
+  readonly baseUrl?: string;
+  readonly apiKey?: string;
+}
+
+export interface ModelChoice {
+  readonly provider: ProviderId;
+  readonly model: string;
+}
+
+/** The model each tier uses; null is a tier with none chosen. */
+export type Tiers = Readonly<Record<Tier, ModelChoice | null>>;
+
+export interface ChatMessage {
+  readonly role: "user" | "assistant";
+  readonly content: string;
+}
+
+export interface CompleteRequest {
+  /** Which tier's model answers. The core has already applied "a tier with none uses Standard's". */
+  readonly tier: Tier;
+  readonly system: string;
+  readonly messages: readonly ChatMessage[];
+  /** Ask for one JSON value and nothing else. */
+  readonly json?: boolean;
+  /** An opaque label for the workload, from the section that asks; never sent to a provider. */
+  readonly task: string;
+}
+
+/** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."). */
+export type ModelErrorCode = "NO_MODEL" | "OFF" | "NOT_INSTALLED" | "SIGNED_OUT" | "NEEDS_SETUP" | "STOPPED" | "TIMEOUT" | "INVALID" | "FAILED";
+
+/** One reply under way. */
+export interface Completion {
+  /** The whole text, once the reply ends; rejects with a `ModelErrorCode` message. */
+  readonly result: Promise<string>;
+  /** Ends the reply now: the provider's process or connection is closed and `result` rejects with STOPPED. A no-op after the end. */
+  stop(): void;
+}
+
+/**
+ * Language models. Fixed operations only: the caller never names a command,
+ * an argument, a path or a URL. Hides: which CLI or server answers, how each
+ * is found, signed in and asked, where the settings and the API key are kept
+ * (the key never comes back), one deadline per reply, and that the CLIs run
+ * in a folder of Jukpo's own with no tools.
+ */
+export interface ModelsPort {
+  /**
+   * Every provider, in a fixed order. With `check`, asks each one that is on
+   * how it stands (seconds; all at once) and returns the answers; without, what
+   * was last found.
+   */
+  providers(check?: boolean): Promise<ProviderStatus[]>;
+  /** Turns a provider on or off, or sets the API's address or key. Rejects with INVALID for an address that is not http(s) or a field the provider does not have. */
+  setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
+  /** Signs in through the provider's own browser flow (claude, codex, antigravity); resolves when it finished, rejects with TIMEOUT or FAILED. */
+  signIn(id: Exclude<ProviderId, "openai">): Promise<void>;
+  tiers(): Promise<Tiers>;
+  /** Chooses a tier's model; null clears it. */
+  setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
+  /** One reply; `onText` gets each piece as it is written. */
+  complete(request: CompleteRequest, onText: (text: string) => void): Completion;
+}
 
 /** TODO(E3): native dialogs (pick a folder, confirm). Not implemented. */
 export type DialogsPort = Record<string, never>;
@@ -116,7 +220,7 @@ export interface Port {
    * device folder was copied to a second machine.
    */
   machine(): Promise<string>;
-  // readonly models: ModelsPort;   (E2)
+  readonly models: ModelsPort;
   // readonly dialogs: DialogsPort; (E3)
   // readonly links: LinksPort;     (E3)
 }

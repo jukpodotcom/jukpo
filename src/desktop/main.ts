@@ -11,10 +11,13 @@
 import { app, BrowserWindow, ipcMain, session, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES } from "./bridge";
+import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
+import type { CompleteRequest } from "../core/port";
+import { createReplies } from "./replies";
+import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { resolvePlaces } from "./places";
 
 app.setName("Jukpo");
@@ -23,12 +26,23 @@ const devUrl = process.env["ELECTRON_RENDERER_URL"];
 const pagePath = join(__dirname, "../renderer/index.html");
 const pageUrl = devUrl ?? pathToFileURL(pagePath).href;
 
-/** True only for a call from the top frame of the app's own page. */
+/**
+ * The diagnostics page (providers' states and a one-shot prompt box) is for
+ * developers and the e2e test: only an unpackaged app, started with
+ * JUKPO_DIAGNOSTICS=1, opens it. It is the page's query, so a packaged app's
+ * window can never be told to show it.
+ */
+const diagnostics = !app.isPackaged && process.env["JUKPO_DIAGNOSTICS"] === "1";
+
+/** True only for a call from the top frame of the app's own page (whatever its query). */
 function isOwnPage(event: IpcMainInvokeEvent): boolean {
   const frame = event.senderFrame;
   if (!frame || frame !== event.sender.mainFrame) return false;
-  return devUrl ? frame.url.startsWith(devUrl) : frame.url === pageUrl;
+  const url = frame.url.split(/[?#]/)[0] ?? "";
+  return devUrl ? url.startsWith(devUrl.split(/[?#]/)[0] ?? devUrl) : url === pageUrl;
 }
+
+let models: ModelsAdapter | null = null;
 
 /**
  * What the renderer may reach in the device folder: not Chromium's files, not
@@ -50,6 +64,9 @@ async function registerPort(): Promise<void> {
   for (const m of DEVICE_METHOD_NAMES) handlers[`device:${m}`] = device[m] as (...args: never[]) => unknown;
   const own: Record<(typeof PORT_METHOD_NAMES)[number], () => Promise<string>> = { machine };
   for (const m of PORT_METHOD_NAMES) handlers[`port:${m}`] = own[m];
+  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env });
+  models = adapter;
+  for (const m of MODELS_METHOD_NAMES.filter((name) => name !== "complete")) handlers[`models:${m}`] = adapter[m] as (...args: never[]) => unknown;
   for (const [channel, run] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
@@ -57,6 +74,22 @@ async function registerPort(): Promise<void> {
       return (run as (...a: unknown[]) => unknown)(...args);
     });
   }
+  registerReplies(adapter);
+}
+
+/** `models:complete` and `models:stop`; see replies.ts. */
+function registerReplies(adapter: ModelsAdapter): void {
+  const replies = createReplies(adapter);
+  ipcMain.handle("models:complete", (event, ...args: unknown[]) => {
+    if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
+    checkArgs("models:complete", args);
+    return replies.start(event.sender, args[0] as string, args[1] as CompleteRequest);
+  });
+  ipcMain.handle("models:stop", (event, ...args: unknown[]) => {
+    if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
+    checkArgs("models:stop", args);
+    replies.stop(event.sender, args[0] as string);
+  });
 }
 
 function lockDown(): void {
@@ -86,8 +119,8 @@ function openWindow(): void {
   });
   win.once("ready-to-show", () => win.show());
   win.setMenuBarVisibility(false);
-  if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(pagePath);
+  if (devUrl) void win.loadURL(diagnostics ? `${devUrl}?diagnostics` : devUrl);
+  else void win.loadFile(pagePath, diagnostics ? { query: { diagnostics: "1" } } : {});
 }
 
 // One instance per user: two would both append to this device's logs and share one device id, which is
@@ -111,6 +144,17 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 }
+
+// No CLI process is left behind: every reply is stopped and every child killed at quit.
+let shutDown = false;
+app.on("before-quit", (event) => {
+  if (shutDown || !models) return;
+  event.preventDefault();
+  void models.shutdown().finally(() => {
+    shutDown = true;
+    app.quit();
+  });
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

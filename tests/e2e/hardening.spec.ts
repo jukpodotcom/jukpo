@@ -15,7 +15,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const win = await app.firstWindow();
     await expect(win.getByTestId("home-summary")).toContainText("hello.txt");
 
-    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "random", "record"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "models", "random", "record"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "list", "readText", "stat", "writeText"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.device).sort())).toEqual(["appendText", "list", "readText", "remove", "stat", "writeText"]);
 

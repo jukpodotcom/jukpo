@@ -1,23 +1,41 @@
 /**
  * The preload: the ONE object the renderer gets, `window.jukpo`, which is the
- * platform port itself: the two file roots and `machine` are carried over IPC
- * to the desktop adapter; the clock and random bytes are the renderer's own.
+ * platform port itself: the two file roots, `machine` and the models are
+ * carried over IPC to the desktop adapter; the clock and random bytes are the
+ * renderer's own. A reply's text comes back as `models:text` events tied to a
+ * request id, which `complete` turns into its `onText`.
  * Built from the bridge's method table, so it exposes exactly what the table
  * lists. The renderer has no Node and no ipcRenderer; it can only call what
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { DEVICE_METHOD_NAMES, RECORD_METHOD_NAMES } from "../desktop/bridge";
-import type { Port } from "../core/port";
+import { DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES } from "../desktop/bridge";
+import type { CompleteRequest, Completion, Port } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 const root = (name: "record" | "device", methods: readonly string[]) => Object.fromEntries(methods.map((m) => [m, call(`${name}:${m}`)]));
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** One reply: the request id names it for the events and for `stop`; the listener lives exactly as long as the reply. */
+function complete(request: CompleteRequest, onText: (text: string) => void): Completion {
+  const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const listener = (_event: unknown, got: unknown, text: unknown) => {
+    if (got === id && typeof text === "string") onText(text);
+  };
+  ipcRenderer.on("models:text", listener);
+  const result = (ipcRenderer.invoke("models:complete", id, request) as Promise<string>).finally(() => ipcRenderer.removeListener("models:text", listener));
+  return { result, stop: () => void ipcRenderer.invoke("models:stop", id).catch(() => undefined) };
+}
+
+const models = { ...Object.fromEntries(MODELS_METHOD_NAMES.filter((m) => m !== "complete").map((m) => [m, call(`models:${m}`)])), complete };
 
 // Time and randomness are the renderer's own: Web Crypto for ids, the system clock for time.
 const port = {
   record: root("record", RECORD_METHOD_NAMES),
   device: root("device", DEVICE_METHOD_NAMES),
   machine: call("port:machine"),
+  models,
   clock: { now: () => Date.now(), utcOffset: (at: number) => -new Date(at).getTimezoneOffset() },
   random: { bytes: (count: number) => crypto.getRandomValues(new Uint8Array(count)) },
 } as unknown as Port;
