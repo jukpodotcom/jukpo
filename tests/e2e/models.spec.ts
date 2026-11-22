@@ -26,7 +26,7 @@ rl.on("line", (line) => {
 /** A fake environment: only these CLIs (a signed-in claude, a signed-out codex, no agy), found on a PATH of their own, under a HOME of their own. */
 async function fakeEnvironment(root: string) {
   const bin = join(root, "fakebin");
-  await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, models: { sonnet: "claude-sonnet-4-5", opus: "claude-opus-5-5", haiku: "claude-haiku-4-5" }, reply: ["Hi ", "there"] });
+  await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, reply: ["Hi ", "there"] });
   await writeFile(join(bin, "codex"), FAKE_CODEX);
   await chmod(join(bin, "codex"), 0o755);
   const home = join(root, "fakehome");
@@ -48,7 +48,7 @@ test("the diagnostics page lists the four providers' states and gets a reply thr
     await expect(win.locator('[data-provider="codex"]')).toHaveAttribute("data-state", "signed-out");
     await expect(win.locator('[data-provider="openai"]')).toHaveAttribute("data-state", "off");
 
-    await win.getByLabel("Model for the tier").selectOption({ label: "Claude: Haiku 4.5" });
+    await win.getByLabel("Model for the tier").selectOption({ label: "Claude: Haiku" });
     await win.getByRole("button", { name: "Ask" }).click();
     await expect(win.getByTestId("reply")).toHaveText("Hi there");
     await win.screenshot({ path: "test-results/models-diagnostics.png" });
