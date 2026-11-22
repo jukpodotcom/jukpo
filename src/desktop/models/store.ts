@@ -6,7 +6,7 @@
  *   record's place (places.ts), so a change here rewrites the whole file with
  *   every other key kept, and a file that does not parse is left alone (a
  *   change then fails; reading gives the defaults).
- * - `secrets.json`: the API key, in a file only its owner can read (0600 where
+ * - `secrets.json`: the API key and the origin it was saved for, in a file only its owner can read (0600 where
  *   the system has modes), written whole or not at all. The key is read only
  *   by the adapter's own code; `hasKey` is all that leaves it.
  *
@@ -79,6 +79,22 @@ export function writeModelSettings(settings: ModelSettings): unknown {
   };
 }
 
+/** localhost, 127.0.0.0/8 and ::1 (as a URL spells it). */
+function isLoopback(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
+/** The origin of an address ("https://api.openai.com"), or "" if it is not one. */
+export function originOf(address: string): string {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return "";
+  }
+}
+
+const OPENAI_ORIGIN = "https://api.openai.com";
+
 /** `address` as the API's base address (no trailing slash), or null if it is not an http(s) address without credentials. */
 export function checkedBaseUrl(address: string): string | null {
   let url: URL;
@@ -88,6 +104,8 @@ export function checkedBaseUrl(address: string): string | null {
     return null;
   }
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.hostname === "") return null;
+  // A key must not travel in the clear: plain http only to this computer.
+  if (url.protocol === "http:" && !isLoopback(url.hostname)) return null;
   url.hash = "";
   url.search = "";
   return url.toString().replace(/\/+$/, "");
@@ -97,11 +115,16 @@ export interface Store {
   settings(): Promise<ModelSettings>;
   /** Applies `change` to the settings and saves them; one change at a time. */
   change(change: (current: ModelSettings) => ModelSettings): Promise<ModelSettings>;
-  /** The OpenAI-compatible key, or null. */
-  key(): Promise<string | null>;
-  hasKey(): Promise<boolean>;
-  /** Keeps the key; "" forgets it. */
-  setKey(key: string): Promise<void>;
+  /**
+   * The OpenAI-compatible key for the API at `origin`, or null. A stored key
+   * belongs to the origin it was saved for and is given to no other, so
+   * pointing the address elsewhere cannot send it there; OPENAI_API_KEY from
+   * the environment is for https://api.openai.com only.
+   */
+  key(origin: string): Promise<string | null>;
+  hasKey(origin: string): Promise<boolean>;
+  /** Keeps the key for `origin`; "" forgets it. */
+  setKey(key: string, origin: string): Promise<void>;
 }
 
 export function createStore(device: string, env: Readonly<Record<string, string | undefined>> = {}): Store {
@@ -158,23 +181,30 @@ export function createStore(device: string, env: Readonly<Record<string, string 
         await writeWhole(settingsFile, { format: 1, ...whole, models: writeModelSettings(next) }, 0o644);
         return next;
       }),
-    async key() {
-      const fromEnv = env["OPENAI_API_KEY"]?.trim();
-      if (fromEnv) return fromEnv;
+    async key(origin) {
+      if (origin === "") return null;
       const whole = await readWhole(secretsFile);
-      const kept = whole === null || whole === "damaged" ? undefined : whole["openai"];
-      return typeof kept === "string" && kept !== "" ? kept : null;
+      const ok = whole !== null && whole !== "damaged" && whole["openaiOrigin"] === origin;
+      const kept = ok ? whole["openai"] : undefined;
+      if (typeof kept === "string" && kept !== "") return kept;
+      const fromEnv = env["OPENAI_API_KEY"]?.trim();
+      return fromEnv && origin === OPENAI_ORIGIN ? fromEnv : null;
     },
-    async hasKey() {
-      return (await this.key()) !== null;
+    async hasKey(origin) {
+      return (await this.key(origin)) !== null;
     },
-    setKey: (key) =>
+    setKey: (key, origin) =>
       serially(async () => {
         const whole = await readWhole(secretsFile);
         if (whole === "damaged") throw new Fault("FAILED", "secrets.json does not parse, so it was left alone.");
         const next = { ...whole };
-        if (key.trim() === "") delete next["openai"];
-        else next["openai"] = key.trim();
+        if (key.trim() === "") {
+          delete next["openai"];
+          delete next["openaiOrigin"];
+        } else {
+          next["openai"] = key.trim();
+          next["openaiOrigin"] = origin;
+        }
         await writeWhole(secretsFile, next, 0o600);
       }),
   };

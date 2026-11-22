@@ -57,22 +57,35 @@ describe("settings", () => {
 });
 
 describe("the key", () => {
+  const OPENAI = "https://api.openai.com";
   it("is kept in secrets.json, readable by its owner only, and forgotten with an empty string", async () => {
     const store = createStore(dir);
-    expect(await store.hasKey()).toBe(false);
-    await store.setKey("  sk-secret ");
-    expect(await store.key()).toBe("sk-secret");
-    expect(await store.hasKey()).toBe(true);
+    expect(await store.hasKey(OPENAI)).toBe(false);
+    await store.setKey("  sk-secret ", OPENAI);
+    expect(await store.key(OPENAI)).toBe("sk-secret");
+    expect(await store.hasKey(OPENAI)).toBe(true);
     if (process.platform !== "win32") expect((await stat(join(dir, "secrets.json"))).mode & 0o777).toBe(0o600);
     expect(await readFile(join(dir, "settings.json"), "utf8").catch(() => "")).not.toContain("sk-secret");
-    await store.setKey("");
-    expect(await store.hasKey()).toBe(false);
+    await store.setKey("", OPENAI);
+    expect(await store.hasKey(OPENAI)).toBe(false);
   });
 
-  it("OPENAI_API_KEY, when set, is the key", async () => {
+  it("is given only to the origin it was saved for", async () => {
+    const store = createStore(dir);
+    await store.setKey("sk-secret", OPENAI);
+    expect(await store.key("https://evil.example")).toBeNull();
+    expect(await store.key("http://api.openai.com")).toBeNull();
+    expect(await store.hasKey("https://evil.example")).toBe(false);
+    expect(await store.key(OPENAI)).toBe("sk-secret");
+  });
+
+  it("OPENAI_API_KEY is used only for https://api.openai.com", async () => {
     const store = createStore(dir, { OPENAI_API_KEY: "from-env" });
-    await store.setKey("stored");
-    expect(await store.key()).toBe("from-env");
+    expect(await store.key(OPENAI)).toBe("from-env");
+    expect(await store.key("https://openrouter.ai")).toBeNull();
+    expect(await store.key("http://localhost:11434")).toBeNull();
+    await store.setKey("stored", "https://openrouter.ai");
+    expect(await store.key("https://openrouter.ai")).toBe("stored");
   });
 });
 
@@ -81,5 +94,10 @@ describe("the API's address", () => {
     expect(checkedBaseUrl(" https://api.openai.com/v1/ ")).toBe("https://api.openai.com/v1");
     expect(checkedBaseUrl("http://localhost:11434/v1?x=1#y")).toBe("http://localhost:11434/v1");
     for (const bad of ["", "api.openai.com", "file:///etc", "ftp://x/y", "javascript:alert(1)", "https://user:pw@host/v1", "http://"]) expect(checkedBaseUrl(bad)).toBeNull();
+  });
+
+  it("must be https unless it is this computer (localhost, 127.0.0.0/8, ::1)", () => {
+    for (const ok of ["http://localhost:1234/v1", "http://127.0.0.1/v1", "http://127.9.8.7:80/v1", "http://[::1]:8080/v1", "https://example.com/v1"]) expect(checkedBaseUrl(ok), ok).not.toBeNull();
+    for (const bad of ["http://example.com/v1", "http://192.168.1.5/v1", "http://127.0.0.1.evil.com/v1", "http://localhost.evil.com/v1", "http://0.0.0.0/v1"]) expect(checkedBaseUrl(bad), bad).toBeNull();
   });
 });

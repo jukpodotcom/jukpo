@@ -117,6 +117,23 @@ describe("setProvider", () => {
     expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(false);
   });
 
+  it("forgets the key when the address moves to another origin, unless a new key comes with it", async () => {
+    const models = adapter(all(scripted()));
+    await models.setProvider("openai", { enabled: true, baseUrl: "https://api.openai.com/v1", apiKey: "sk-one" });
+    await models.setProvider("openai", { baseUrl: "https://api.openai.com/v2" }); // same origin
+    expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(true);
+    await models.setProvider("openai", { baseUrl: "https://evil.example/v1" });
+    expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(false);
+    await models.setProvider("openai", { baseUrl: "https://api.openai.com/v1" });
+    expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(false); // gone for good
+    await models.setProvider("openai", { baseUrl: "https://other.example/v1", apiKey: "sk-two" });
+    expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(true);
+  });
+
+  it("refuses plain http except to this computer", async () => {
+    await expect(adapter(all(scripted())).setProvider("openai", { baseUrl: "http://example.com/v1" })).rejects.toThrow(/^INVALID/);
+  });
+
   it("refuses an address that is not http(s), and a field the provider does not have", async () => {
     const models = adapter(all(scripted()));
     for (const baseUrl of ["file:///etc/passwd", "javascript:alert(1)", "not a url", "https://u:p@host/v1"]) await expect(models.setProvider("openai", { baseUrl })).rejects.toThrow(/^INVALID/);

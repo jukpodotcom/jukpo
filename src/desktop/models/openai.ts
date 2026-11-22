@@ -65,7 +65,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
       if (baseUrl === "") return { state: "needs-setup", models: [], account: null, detail: "Give the API's base URL." };
       const host = hostOf(baseUrl);
       try {
-        const res = await env.fetch(endpoint(baseUrl, "models"), { headers: headers(key), signal });
+        const res = await env.fetch(endpoint(baseUrl, "models"), { headers: headers(key), signal, redirect: "error" });
         if (!res.ok) throw await explain(res, host);
         const listed = obj(await res.json().catch(() => null))["data"];
         if (!Array.isArray(listed)) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no list of models.`);
@@ -90,7 +90,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
         ...(job.json ? { response_format: { type: "json_object" } } : {}),
       };
       try {
-        const res = await env.fetch(endpoint(baseUrl, "chat/completions"), { method: "POST", headers: headers(key, { "content-type": "application/json" }), body: JSON.stringify(body), signal });
+        const res = await env.fetch(endpoint(baseUrl, "chat/completions"), { method: "POST", headers: headers(key, { "content-type": "application/json" }), body: JSON.stringify(body), signal, redirect: "error" });
         if (!res.ok) throw await explain(res, host);
         if (!res.body) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
         const decoder = new TextDecoder();

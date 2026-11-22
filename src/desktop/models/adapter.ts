@@ -28,7 +28,7 @@ import { createLauncher, type Launcher } from "./launcher";
 import { createOpener, type OpenUrl } from "./openurl";
 import { createOpenAI } from "./openai";
 import type { Environment, Provider, Standing } from "./provider";
-import { checkedBaseUrl, createStore } from "./store";
+import { checkedBaseUrl, createStore, originOf } from "./store";
 
 const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
 
@@ -96,7 +96,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     claude: createClaude(env),
     codex: createCodex(env),
     antigravity: createAntigravity(env),
-    openai: createOpenAI(env, async () => ({ baseUrl: (await store.settings()).baseUrl, key: await store.key() })),
+    openai: createOpenAI(env, async () => {
+      const { baseUrl } = await store.settings();
+      return { baseUrl, key: await store.key(originOf(baseUrl)) };
+    }),
     ...options.providers,
   };
 
@@ -119,7 +122,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   async function listing(): Promise<ProviderStatus[]> {
     const settings = await store.settings();
-    const hasKey = await store.hasKey();
+    const hasKey = await store.hasKey(originOf(settings.baseUrl));
     return PROVIDER_IDS.map((id): ProviderStatus => {
       const enabled = settings.enabled[id];
       const standing = found.get(id);
@@ -160,7 +163,11 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined)) throw invalid(`${NAMES[id]} has no address or key.`);
       const baseUrl = patch.baseUrl === undefined ? undefined : checkedBaseUrl(patch.baseUrl);
       if (baseUrl === null) throw invalid("The address must be an http or https address, such as https://api.openai.com/v1.");
-      if (patch.apiKey !== undefined) await store.setKey(patch.apiKey);
+      // A key is for one origin: a new address elsewhere forgets it unless a new key comes with it.
+      const before = (await store.settings()).baseUrl;
+      const moved = baseUrl !== undefined && originOf(baseUrl) !== originOf(before);
+      if (patch.apiKey !== undefined) await store.setKey(patch.apiKey, originOf(baseUrl ?? before));
+      else if (moved) await store.setKey("", originOf(before));
       await store.change((s) => ({ ...s, enabled: { ...s.enabled, [id]: patch.enabled ?? s.enabled[id] }, baseUrl: baseUrl ?? s.baseUrl }));
       found.delete(id); // what was found no longer holds
     },
