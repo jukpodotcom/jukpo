@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import type { ProviderStatus, Tiers } from "./port";
+import { NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
+
+const st = (id: ProviderStatus["id"], names: string[], over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models: names.map((name) => ({ id: name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, ""), name })), detail: null, account: null, baseUrl: null, hasKey: null, ...over });
+const none: Tiers = { fast: null, standard: null, deep: null };
+const statuses = [st("antigravity", ["Gemini 4 Neon (Low)", "Gemini 4 Neon (High)", "Gemini 4 Neon (Medium)", "Gemini Flash"]), st("claude", ["Sonnet", "Opus"]), st("codex", ["GPT (Low)"], { enabled: false }), st("openai", ["llama3:8b"], { state: "error" })];
+
+describe("the cascade: provider, model, thinking level", () => {
+  const menu = tierMenu(statuses, none, "fast");
+  it("lists only providers that are on and available, in the order given", () => expect(menu.providers.map((p) => p.name)).toEqual(["Antigravity", "Claude"]));
+  it("a model offered at several levels is one entry with its levels lowest first, and clicking it picks High", () => {
+    const entry = menu.providers[0]!.entries[0]!;
+    expect(entry).toMatchObject({ kind: "levels", label: "Gemini 4 Neon", usual: { provider: "antigravity", model: "gemini-4-neon-high" } });
+    expect(entry.kind === "levels" && entry.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
+  });
+  it("a model with no level is one entry; the usual level is the middle one when there is no High", () => {
+    expect(menu.providers[0]!.entries[1]).toMatchObject({ kind: "model", label: "Gemini Flash" });
+    const m = tierMenu([st("codex", ["X (Low)", "X (Medium)", "X (XHigh)", "X (Max)"])], none, "standard").providers[0]!.entries[0]!;
+    expect(m.kind === "levels" && m.usual.model).toBe("x-medium");
+  });
+});
+
+describe("Same as Standard", () => {
+  it("is offered for Fast and Deep, not for Standard", () => {
+    expect([tierMenu(statuses, none, "fast").same, tierMenu(statuses, none, "deep").same, tierMenu(statuses, none, "standard").same]).toEqual([true, true, false]);
+  });
+  it("a tier with no model of its own reads Same as Standard; Standard with none reads Choose a model", () => {
+    expect([tierSummary(statuses, none, "fast"), tierSummary(statuses, none, "standard")]).toEqual([SAME_AS_STANDARD, NO_MODEL]);
+  });
+});
+
+describe("a saved choice", () => {
+  it("reads as the model's name and its provider", () => expect(tierSummary(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard")).toBe("Opus · Claude"));
+  it("is not repeated in the menu while a provider offers it", () => expect(tierMenu(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard").kept).toBeNull());
+  it("stays, first, when none offers it, and is marked unavailable once the providers have answered, not before", () => {
+    const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
+    expect(tierMenu(statuses, gone, "deep").kept).toEqual({ choice: gone.deep, label: "gpt-low · Codex", unavailable: true });
+    expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
+  });
+});

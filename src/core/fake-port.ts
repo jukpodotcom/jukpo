@@ -10,7 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
-import type { CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Port, ProviderPatch, ProviderStatus, RecordFiles, Stat, Tier, Tiers } from "./port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -157,6 +157,36 @@ export class FakeModels implements ModelsPort {
   }
 }
 
+/** The shell port with nothing behind it: it remembers what it was asked. */
+export class FakeShell implements ShellPort {
+  readonly copied: string[] = [];
+  readonly guides: string[] = [];
+  opened = 0;
+  platform: Platform = "linux";
+  info: StorageInfo = { inUse: "/record", next: null, problem: null };
+  /** What the next `chooseRecordFolder` answers; null is a cancelled picker. */
+  choice: StorageInfo | null = null;
+  async about(): Promise<AppInfo> {
+    return { version: "0.0.0", platform: this.platform };
+  }
+  async copyText(text: string) {
+    this.copied.push(text);
+  }
+  async openGuide(provider: string) {
+    this.guides.push(provider);
+  }
+  async storage() {
+    return this.info;
+  }
+  async chooseRecordFolder() {
+    if (this.choice) this.info = this.choice;
+    return this.choice;
+  }
+  async openRecordFolder() {
+    this.opened++;
+  }
+}
+
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
@@ -168,10 +198,12 @@ export interface FakeOptions {
   /** The machine this device runs on; give two devices different ones to look like two computers. */
   machine?: string;
   models?: FakeModels;
+  shell?: FakeShell;
 }
 
 export interface FakePort extends Port {
   readonly models: FakeModels;
+  readonly shell: FakeShell;
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly time: { now: number };
@@ -199,5 +231,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }
