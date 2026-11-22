@@ -11,7 +11,8 @@
  *
  * Defined out of existence: the state is never asked to be consistent. A Space
  * that is gone, or that names a folder that is gone, simply has no folder
- * (`arrange` ignores it, `settle` forgets it), so no deletion has to repair it.
+ * (`arrange` ignores it), so no deletion has to repair it. A Space not here yet
+ * (another device's, still syncing) keeps its folder until it arrives.
  */
 import type { FolderId } from "../ids";
 import { orderFolders, plain, type SortId } from "./order";
@@ -74,18 +75,6 @@ export function arrange<S extends { readonly id: string }>(ordered: readonly S[]
   }
   for (const space of ordered) if (!folderOf(state, space.id)) entries.push({ kind: "space", space, folder: null });
   return entries;
-}
-
-/**
- * `state` without Spaces that are gone. The same object when nothing changed,
- * and always when there are no Spaces at all: an empty list is a list that has
- * not loaded, not a library with everything deleted.
- */
-export function settle(state: Folders, spaceIds: readonly string[]): Folders {
-  if (spaceIds.length === 0) return state;
-  const alive = new Set(spaceIds);
-  const kept = Object.entries(state.of).filter(([space]) => alive.has(space));
-  return kept.length === Object.keys(state.of).length ? state : { ...state, of: Object.fromEntries(kept) };
 }
 
 /** `space` in folder `folder`, or in none when that is null or not a folder. */

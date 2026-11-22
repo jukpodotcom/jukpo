@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FolderId } from "../ids";
-import { addFolder, arrange, choosable, deleteFolder, dropOnto, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, settle, stepRow, type Folders } from "./folders";
+import { addFolder, arrange, choosable, deleteFolder, dropOnto, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
 
 const f = (n: number) => `f_${String(n).padStart(12, "0")}` as FolderId;
 const sp = (id: string, title = id) => ({ id, title });
@@ -59,12 +59,6 @@ describe("making and changing folders", () => {
     expect(s.folders[0]!.open).toBe(false);
     expect(reveal(s, "x").folders[0]!.open).toBe(true);
     expect(reveal(s, "elsewhere")).toBe(s);
-  });
-  it("a Space that is gone is forgotten, but an empty list of Spaces forgets nothing", () => {
-    const s = moveTo(moveTo(make("A"), "x", f(1)), "y", f(1));
-    expect(settle(s, ["x"]).of).toEqual({ x: f(1) });
-    expect(settle(s, [])).toBe(s);
-    expect(settle(s, ["x", "y"])).toBe(s);
   });
   it("moving to a folder that does not exist is moving out", () => {
     expect(moveTo(moveTo(make("A"), "x", f(1)), "x", f(7)).of).toEqual({});

@@ -1,0 +1,273 @@
+/**
+ * The workspace: what the window shows and every change the learner can make
+ * to it, as one store the UI subscribes to. The core is the source of truth;
+ * the UI keeps no copy of it.
+ *
+ * How state flows: a person does something in the window; the UI calls one
+ * intent method here (`createSpace`, `drop`, `go`, `setSort`…); the intent
+ * changes the record or the device folder through the port; the workspace
+ * replaces its snapshot with a new object and tells its subscribers; the UI
+ * reads `snapshot()` (React: `useSyncExternalStore`) and draws it. There is no
+ * second place state lives, so a screen cannot disagree with the record.
+ *
+ * Hides:
+ * - the order of the sidebar: the sort and the folders (sidebar/), applied once
+ *   in `snapshot().rows`, with a closed folder's Spaces left out;
+ * - persistence: the sidebar (sort, width, folders) and the appearance are
+ *   written to the device folder after each change, one write at a time and in
+ *   order, and a write that fails is a notice, not a lost change on screen;
+ * - that the record may not open (a folder chosen for it is missing): the
+ *   sidebar and Settings still work, so the learner can choose another folder;
+ * - the Space list's freshness: `refresh()` reads the record again (for another
+ *   device's changes arriving by sync).
+ *
+ * What a caller may rely on: no method throws; a failure is `snapshot().notice`
+ * and the change is not shown as made. A selected Space that is deleted, or
+ * that sync takes away, is replaced by Home.
+ */
+import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
+import { newId, type AreaId, type FolderId, type IdeaId, type SpaceId } from "./ids";
+import type { LearningRecord, SpaceEntry } from "./record";
+import { openRecord } from "./record";
+import { searchItems, type SearchItem, type SearchTarget } from "./search";
+import { addFolder, arrange, deleteFolder, dropOnto, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "./sidebar/folders";
+import { orderSpaces, type SortId } from "./sidebar/order";
+import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "./sidebar/store";
+import type { Port } from "./port";
+
+export type Route =
+  | { readonly page: "home" }
+  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
+  | { readonly page: "settings" };
+
+/** What is being renamed in place, if anything. */
+export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
+
+export interface Snapshot {
+  readonly status: "loading" | "ready" | "failed";
+  /** Why the record did not open, for "failed"; safe to show. */
+  readonly problem: string | null;
+  readonly readOnly: boolean;
+  /** The live Spaces, in the sidebar's sort. */
+  readonly spaces: readonly SpaceEntry[];
+  readonly sidebar: Sidebar;
+  /** What the sidebar draws, top to bottom: folders and the Spaces in them that are open, then the Spaces in no folder. */
+  readonly rows: readonly Entry<SpaceEntry>[];
+  readonly appearance: Appearance;
+  readonly route: Route;
+  readonly editing: Editing;
+  /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
+  readonly notice: string | null;
+}
+
+export interface Workspace {
+  snapshot(): Snapshot;
+  subscribe(listener: () => void): () => void;
+  /** Opens the record and reads the device folder; resolves when the first snapshot is ready. */
+  start(): Promise<void>;
+  refresh(): Promise<void>;
+
+  go(route: Route): void;
+  /** Goes to what a search result is, and unfolds its Space's folder. */
+  open(target: SearchTarget): void;
+  /** Everything findable, in the sidebar's order; read when the search opens. */
+  searchIndex(): Promise<SearchItem[]>;
+
+  createSpace(): Promise<void>;
+  renameSpace(id: SpaceId, title: string): Promise<void>;
+  deleteSpace(id: SpaceId): Promise<void>;
+  createFolder(): void;
+  renameFolder(id: FolderId, title: string): void;
+  deleteFolder(id: FolderId): void;
+  toggleFolder(id: FolderId): void;
+  /** Starts or ends renaming in place. */
+  edit(editing: Editing): void;
+
+  drop(space: SpaceId, onto: DropTarget): void;
+  /** Picking a row of the Move to… picker. */
+  moveTo(space: SpaceId, row: PickerRow): void;
+
+  setSort(sort: SortId): void;
+  /** `final` persists it; a drag in progress only moves the sidebar. */
+  setWidth(width: number, final: boolean): void;
+  setAppearance(change: Partial<Appearance>): void;
+  dismissNotice(): void;
+}
+
+/** What is held; the Spaces and rows of a snapshot are worked out from it. */
+type Parts = Omit<Snapshot, "spaces" | "rows">;
+
+const SIDEBAR = "sidebar.json";
+const APPEARANCE = "appearance.json";
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function createWorkspace(port: Port): Workspace {
+  let record: LearningRecord | null = null;
+  let all: SpaceEntry[] = [];
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, editing: null, notice: null };
+  let state: Snapshot = build(parts, []);
+  const listeners = new Set<() => void>();
+  let writes: Promise<void> = Promise.resolve();
+
+  /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
+  function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
+    const spaces = orderSpaces(entries.filter((s) => s.status === "live"), parts.sidebar.sort);
+    const rows = arrange(spaces, parts.sidebar.folders, parts.sidebar.sort).filter((e, _i, list) => {
+      if (e.kind === "folder" || e.folder === null) return true;
+      return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
+    });
+    return { ...parts, spaces, rows };
+  }
+
+  function set(change: Partial<Parts>): void {
+    parts = { ...parts, ...change };
+    state = build(parts, all);
+    for (const l of listeners) l();
+  }
+
+  const fail = (e: unknown) => set({ notice: messageOf(e) });
+
+  /** Writes a device file after the writes before it; a failure is a notice. */
+  function persist(path: string, text: string): void {
+    writes = writes.then(() => port.device.writeText(path, text)).catch(fail);
+  }
+
+  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}, save = true): void {
+    set({ sidebar, ...change });
+    if (save) persist(SIDEBAR, serializeSidebar(sidebar));
+  }
+
+  const folders = () => state.sidebar.folders;
+  const makeFolderId = (): FolderId => newId("f", port.random);
+
+  /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
+  async function read(): Promise<void> {
+    if (!record) return;
+    all = await record.spaces();
+    const route = state.route;
+    const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
+    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready" });
+  }
+
+  /** The lowest-numbered "New space", "New space 2"… no live Space has. */
+  function newSpaceTitle(): string {
+    const titles = new Set(state.spaces.map((s) => s.title));
+    let title = "New space";
+    for (let n = 2; titles.has(title); n++) title = `New space ${n}`;
+    return title;
+  }
+
+  async function act(run: (r: LearningRecord) => Promise<void>): Promise<void> {
+    if (!record) return;
+    try {
+      set({ notice: null });
+      await run(record);
+      await read();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  function go(route: Route): void {
+    const revealed = route.page === "space" ? reveal(folders(), route.space) : folders();
+    if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
+    else set({ route, editing: null });
+  }
+
+  return {
+    snapshot: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+
+    async start() {
+      const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
+      const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
+      set({ sidebar, appearance });
+      try {
+        record = await openRecord(port);
+        set({ readOnly: record.readOnly });
+        await read();
+      } catch (e) {
+        set({ status: "failed", problem: messageOf(e) });
+      }
+    },
+    async refresh() {
+      try {
+        await read();
+      } catch (e) {
+        fail(e);
+      }
+    },
+
+    go,
+    open(target) {
+      go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
+    },
+    async searchIndex() {
+      if (!record) return [];
+      const r = record;
+      // In the sidebar's order, closed folders included: a Space in a closed folder is just as findable.
+      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+      return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
+    },
+
+    async createSpace() {
+      await act(async (r) => {
+        const id = await r.createSpace({ title: newSpaceTitle() });
+        set({ route: { page: "space", space: id }, editing: { kind: "space", id } });
+      });
+    },
+    async renameSpace(id, title) {
+      const text = title.trim();
+      set({ editing: null });
+      if (!text || state.spaces.find((s) => s.id === id)?.title === text) return;
+      await act((r) => r.space(id).set(id, { title: text }));
+    },
+    async deleteSpace(id) {
+      await act((r) => r.deleteSpace(id));
+    },
+
+    createFolder() {
+      const id = makeFolderId();
+      setSidebar({ ...state.sidebar, folders: addFolder(folders(), id) }, { editing: { kind: "folder", id }, notice: null });
+    },
+    renameFolder(id, title) {
+      setSidebar({ ...state.sidebar, folders: renameFolder(folders(), id, title) }, { editing: null });
+    },
+    deleteFolder(id) {
+      setSidebar({ ...state.sidebar, folders: deleteFolder(folders(), id) });
+    },
+    toggleFolder(id) {
+      const open = folders().folders.find((f: Folder) => f.id === id)?.open ?? true;
+      setSidebar({ ...state.sidebar, folders: setOpen(folders(), id, !open) });
+    },
+    edit(editing) {
+      set({ editing });
+    },
+
+    drop(space, onto) {
+      setSidebar({ ...state.sidebar, folders: dropOnto(folders(), space, onto) });
+    },
+    moveTo(space, row) {
+      const picked = pick(folders(), space, row, makeFolderId);
+      setSidebar({ ...state.sidebar, folders: picked.state }, picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
+    },
+
+    setSort(sort) {
+      setSidebar({ ...state.sidebar, sort });
+    },
+    setWidth(width, final) {
+      setSidebar({ ...state.sidebar, width: clampWidth(width) }, {}, final);
+    },
+    setAppearance(change) {
+      const appearance = { ...state.appearance, ...change };
+      set({ appearance });
+      persist(APPEARANCE, serializeAppearance(appearance));
+    },
+    dismissNotice() {
+      set({ notice: null });
+    },
+  };
+}
