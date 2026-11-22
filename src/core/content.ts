@@ -1,0 +1,87 @@
+/**
+ * Generated content: lessons and overviews, Markdown files named by the hash
+ * of their bytes and written once. A change is a new file and a new event
+ * naming it; an old file is never touched, so two devices writing the same
+ * content write the same bytes to the same name, and a sync never has
+ * anything to merge.
+ *
+ * Hides: the file names, the card markers inside a lesson, the hash check, and
+ * what to do with a file that is not what its name says. What a caller may rely on:
+ * - `writeContent` puts the bytes under their hash, once; if the name is
+ *   already taken by the same bytes that is success, and if it is taken by
+ *   other bytes (a damaged file) the damaged one is copied to the device's
+ *   `damaged/` and replaced by the right bytes (the expectation is exactly the
+ *   damaged file, so a file that arrived since is never overwritten);
+ * - `readContent` looks in every folder of the Space's replay set, and a file
+ *   whose bytes do not match its name is copied to `damaged/` and read as absent,
+ *   so the caller regenerates it;
+ * - a lesson's cards are marked by comment lines, invisible in Obsidian:
+ *   `<!-- jukpo:opener problem -->` then the opener's text, then
+ *   `<!-- jukpo:card c_… -->` before each card's text.
+ */
+import { hashText, type Hash } from "./sha256";
+import { isId, type CardId } from "./ids";
+import type { Port } from "./port";
+import type { IdeaId } from "./ids";
+
+type Opener = "hook" | "problem" | "worked" | "take";
+
+export function lessonMarkdown(lesson: { opener: { kind: Opener; text: string }; cards: readonly { card: CardId; text: string }[] }): string {
+  const parts = [`<!-- jukpo:opener ${lesson.opener.kind} -->`, lesson.opener.text.trim()];
+  for (const card of lesson.cards) parts.push(`<!-- jukpo:card ${card.card} -->`, card.text.trim());
+  return `${parts.join("\n")}\n`;
+}
+
+/** The opener and the card texts of a lesson's Markdown; null if it is not in the shape `lessonMarkdown` makes (a file someone else wrote). */
+export function parseLesson(markdown: string): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
+  const sections: { what: string; arg: string; lines: string[] }[] = [];
+  for (const line of markdown.split("\n")) {
+    const mark = /^<!-- jukpo:(opener|card) (\S+) -->$/.exec(line.trim());
+    if (mark) sections.push({ what: mark[1]!, arg: mark[2]!, lines: [] });
+    else sections[sections.length - 1]?.lines.push(line);
+  }
+  const [first, ...rest] = sections;
+  const kind = first?.arg;
+  if (!first || first.what !== "opener" || (kind !== "hook" && kind !== "problem" && kind !== "worked" && kind !== "take")) return null;
+  const cards: { card: CardId; text: string }[] = [];
+  for (const section of rest) {
+    if (section.what !== "card" || !isId("c", section.arg)) return null;
+    cards.push({ card: section.arg, text: section.lines.join("\n").trim() });
+  }
+  return { opener: { kind, text: first.lines.join("\n").trim() }, cards };
+}
+
+/** Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set another aside. */
+async function setAside(port: Port, file: Hash, bytes: string): Promise<void> {
+  const path = `damaged/${file}.md`;
+  if ((await port.device.stat(path)) === null) await port.device.writeText(path, bytes);
+}
+
+/** Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`); returns the hash. */
+export async function writeContent(port: Port, folder: string, text: string): Promise<Hash> {
+  const file = hashText(text);
+  const path = `${folder}/${file}.md`;
+  if (await port.record.writeText(path, text, "absent")) return file;
+  const have = await port.record.readText(path);
+  if (have === text) return file;
+  const stat = await port.record.stat(path);
+  if (have !== null && stat?.kind === "file") {
+    await setAside(port, file, have);
+    await port.record.writeText(path, text, { ...stat, hash: hashText(have) });
+  }
+  return file;
+}
+
+/** The file named `<file>.md` in the first of `folders` that has it with the right bytes; a wrong one is set aside. */
+export async function readContent(port: Port, folders: readonly string[], file: Hash): Promise<string | null> {
+  for (const folder of folders) {
+    const text = await port.record.readText(`${folder}/${file}.md`);
+    if (text === null) continue;
+    if (hashText(text) === file) return text;
+    await setAside(port, file, text);
+  }
+  return null;
+}
+
+export const lessonFolder = (home: string, idea: IdeaId) => `${home}/lessons/${idea}`;
+export const overviewFolder = (home: string) => `${home}/overview`;

@@ -3,10 +3,10 @@ import { createCore } from "./index";
 import { fakePort } from "./fake-port";
 
 describe("homeSummary", () => {
-  it("says so when the home folder is empty", async () => {
+  it("says so when the record folder is empty", async () => {
     const s = await createCore(fakePort()).homeSummary();
     expect(s.entries).toEqual([]);
-    expect(s.text).toBe("The home folder is empty.");
+    expect(s.text).toBe("The record folder is empty.");
   });
 
   it("lists files and folders sorted by name", async () => {

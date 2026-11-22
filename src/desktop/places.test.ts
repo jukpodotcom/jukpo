@@ -1,0 +1,182 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { requestRecordFolder, resolvePlaces } from "./places";
+
+let root: string;
+let userData: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "jukpo-places-"));
+  userData = join(root, "userData");
+  await mkdir(userData);
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+const at = (env: Record<string, string>, platform = "linux", home = "/home/u") => resolvePlaces({ env, platform, home, userData });
+const settings = (value: unknown) => writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
+const saved = async () => JSON.parse(await readFile(join(userData, "settings.json"), "utf8"));
+const defaultRecord = (home: string) => join(home, ".local", "share", "Jukpo", "record");
+
+describe("where the folders are", () => {
+  it("JUKPO_HOME is the device folder and its record/ the record, ignoring a saved choice", async () => {
+    await settings({ record: { path: "/elsewhere" } });
+    expect(await at({ JUKPO_HOME: "/x" })).toEqual({ device: "/x", record: join("/x", "record"), problem: null, notice: null });
+  });
+
+  it("an empty JUKPO_HOME counts as unset", async () => {
+    expect((await at({ JUKPO_HOME: "" })).record).toBe(defaultRecord("/home/u"));
+  });
+
+  it("on Linux, $XDG_DATA_HOME if absolute, else ~/.local/share", async () => {
+    expect((await at({ XDG_DATA_HOME: "/data" })).record).toBe(join("/data", "Jukpo", "record"));
+    expect((await at({ XDG_DATA_HOME: "relative" })).record).toBe(defaultRecord("/home/u"));
+    expect((await at({})).device).toBe(userData);
+  });
+
+  it("on macOS and Windows, record/ inside the data folder, never the data folder itself", async () => {
+    expect((await at({}, "darwin")).record).toBe(join(userData, "record"));
+    expect((await at({}, "win32")).record).toBe(join(userData, "record"));
+  });
+
+  it("a first run, with no settings and nothing at the default place, is a fresh record with no problem", async () => {
+    const places = await at({});
+    expect(places.problem).toBeNull();
+  });
+
+});
+
+describe("a saved record path that is not an absolute path", () => {
+  it("a relative path, a non-string or a record that is not an object is damaged settings, never a quiet fall back to the default", async () => {
+    for (const record of [{ path: "~/Dropbox/Jukpo" }, { path: "rel" }, { path: 5 }, { path: null }, "oops", [1], { next: "rel" }]) {
+      await settings({ format: 1, record });
+      const places = await at({});
+      expect(places.problem?.code, JSON.stringify(record)).toBe("SETTINGS_DAMAGED");
+    }
+    await settings({ format: 1, record: {} });
+    expect((await at({})).problem).toBeNull();
+  });
+});
+
+describe("a saved record folder is never replaced by an empty record", () => {
+  it("uses a saved folder that holds a record", async () => {
+    const saved = join(root, "Sync", "Jukpo");
+    await mkdir(saved, { recursive: true });
+    await writeFile(join(saved, "jukpo-record.json"), "{}");
+    await settings({ format: 1, record: { path: saved } });
+    expect(await at({})).toEqual({ device: userData, record: saved, problem: null, notice: null });
+  });
+
+  it("refuses a saved folder that is missing (a drive not mounted), and makes nothing there", async () => {
+    const gone = join(root, "Sync", "Jukpo");
+    await settings({ format: 1, record: { path: gone } });
+    const places = await at({});
+    expect(places.problem?.code).toBe("RECORD_MISSING");
+    expect(places.problem?.message).not.toContain(root);
+    await expect(readdir(join(root, "Sync"))).rejects.toThrow();
+  });
+
+  it("refuses a saved folder without jukpo-record.json (an empty mount point)", async () => {
+    const empty = join(root, "Sync");
+    await mkdir(empty);
+    await settings({ format: 1, record: { path: empty } });
+    expect((await at({})).problem?.code).toBe("NOT_A_RECORD");
+    expect(await readdir(empty)).toEqual([]);
+  });
+
+  it("refuses to start on a settings.json that does not parse, and leaves it alone", async () => {
+    await settings("{ nope");
+    const places = await at({});
+    expect(places.problem?.code).toBe("SETTINGS_DAMAGED");
+    expect(await readFile(join(userData, "settings.json"), "utf8")).toBe("{ nope");
+    await settings("[1]");
+    expect((await at({})).problem?.code).toBe("SETTINGS_DAMAGED");
+  });
+});
+
+describe("moving the record happens at start, before anything opens", () => {
+  const current = () => join(root, "current");
+  beforeEach(async () => {
+    await mkdir(join(current(), "spaces", "s_x"), { recursive: true });
+    await writeFile(join(current(), "jukpo-record.json"), "{}");
+    await writeFile(join(current(), "spaces", "s_x", "note.md"), "mine");
+    await settings({ format: 1, appearance: { theme: "dark" }, future: [1], record: { path: current(), other: true } });
+  });
+  const move = async (to: string) => {
+    await requestRecordFolder(userData, to);
+    return at({});
+  };
+
+  it("a request only saves the request; nothing moves until start", async () => {
+    const target = join(root, "new");
+    await requestRecordFolder(userData, target);
+    expect((await saved()).record).toEqual({ path: current(), other: true, next: target });
+    await expect(readdir(target)).rejects.toThrow();
+  });
+
+  it("uses a folder that already holds a record as it is, and changes nothing in it", async () => {
+    const synced = join(root, "Dropbox");
+    await mkdir(synced);
+    await writeFile(join(synced, "jukpo-record.json"), "{\"mine\":1}");
+    const places = await move(synced);
+    expect(places).toMatchObject({ record: synced, problem: null, notice: null });
+    expect(await readdir(synced)).toEqual(["jukpo-record.json"]);
+  });
+
+  it("copies the record into an empty or missing folder, keeping the old one, and keeps the other settings", async () => {
+    const empty = join(root, "new");
+    await mkdir(empty);
+    expect((await move(empty)).record).toBe(empty);
+    expect(await readFile(join(empty, "spaces", "s_x", "note.md"), "utf8")).toBe("mine");
+    expect(await readdir(join(current(), "spaces"))).toEqual(["s_x"]);
+    expect(await saved()).toEqual({ format: 1, appearance: { theme: "dark" }, future: [1], record: { path: empty, other: true } });
+    expect((await readdir(root)).filter((n) => n.startsWith("."))).toEqual([]);
+  });
+
+  it("puts a Jukpo/ folder inside any other folder", async () => {
+    const docs = join(root, "Documents");
+    await mkdir(docs);
+    await writeFile(join(docs, "thesis.txt"), "mine");
+    expect((await move(docs)).record).toBe(join(docs, "Jukpo"));
+    expect((await readdir(docs)).sort()).toEqual(["Jukpo", "thesis.txt"]);
+  });
+
+  it("a move that cannot be done leaves the record where it was and says why", async () => {
+    const docs = join(root, "Documents");
+    await mkdir(join(docs, "Jukpo"), { recursive: true });
+    await writeFile(join(docs, "Jukpo", "other.txt"), "x");
+    await writeFile(join(docs, "a.txt"), "x");
+    const places = await move(docs);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toContain("not a record");
+    expect((await saved()).record).toEqual({ path: current(), other: true });
+    const inside = await move(join(current(), "spaces"));
+    expect(inside.notice).toContain("must not contain each other");
+  });
+
+  it("a move with no record to copy (a drive not mounted) makes no new record", async () => {
+    await settings({ format: 1, record: { path: join(root, "unplugged") } });
+    const target = join(root, "new");
+    const places = await move(target);
+    expect(places.problem?.code).toBe("RECORD_MISSING");
+    await expect(readdir(target)).rejects.toThrow();
+  });
+
+  it("refuses a relative path, and never overwrites a settings file that does not parse", async () => {
+    await expect(requestRecordFolder(userData, "rel")).rejects.toThrow(/^EINVAL:/);
+    await settings("{ torn");
+    await expect(requestRecordFolder(userData, join(root, "n2"))).rejects.toThrow(/^EDAMAGED:/);
+    expect(await readFile(join(userData, "settings.json"), "utf8")).toBe("{ torn");
+  });
+
+  it("removes the hidden .Jukpo.copy-* siblings a crashed move left, and nothing else", async () => {
+    const docs = join(root, "Documents");
+    await mkdir(docs);
+    await mkdir(join(docs, ".Jukpo.copy-0a1b2c3d", "spaces"), { recursive: true });
+    await mkdir(join(docs, ".Jukpo.copy-nothex"));
+    await mkdir(join(docs, ".other.copy-0a1b2c3d"));
+    await move(docs);
+    const names = (await readdir(docs)).sort();
+    expect(names).toEqual([".Jukpo.copy-nothex", ".other.copy-0a1b2c3d", "Jukpo"]);
+  });
+});

@@ -1,38 +1,157 @@
-/** An in-memory port for tests of the core. Folders are implied by file paths. */
-import type { DirEntry, Port } from "./port";
+/**
+ * An in-memory port for tests of the core. Folders are implied by file paths.
+ *
+ * The record side keeps the port's promises as a real adapter does: it has no
+ * way to overwrite or remove, and a conditional write checks its expectation.
+ * It also keeps a log of every call (`calls`), so a test can prove what was
+ * and was not written. Two devices sharing one synced record are two ports
+ * built over the same `FakeRecordFiles` for `record` and different `device`
+ * folders. Time and randomness are the test's: `time.now` is set by hand, and
+ * `seed` makes the random bytes repeatable (different seeds give different ids).
+ */
+import { hashText } from "./sha256";
+import type { DeviceFiles, DirEntry, Expect, Port, RecordFiles, Stat } from "./port";
 
-export function fakePort(files: Record<string, string> = {}, now = 0): Port {
-  const store = new Map(Object.entries(files));
-  const prefix = (p: string) => (p === "" ? "" : `${p.replace(/\/$/, "")}/`);
-  return {
-    clock: { now: () => now },
-    files: {
-      async readText(path) {
-        return store.get(path) ?? null;
-      },
-      async writeText(path, text) {
-        store.set(path, text);
-      },
-      async list(path) {
-        const pre = prefix(path);
-        const seen = new Map<string, DirEntry>();
-        for (const key of store.keys()) {
-          if (!key.startsWith(pre)) continue;
-          const rest = key.slice(pre.length);
-          const slash = rest.indexOf("/");
-          const name = slash === -1 ? rest : rest.slice(0, slash);
-          seen.set(name, { name, kind: slash === -1 ? "file" : "dir" });
-        }
-        return [...seen.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-      },
-      async remove(path) {
-        const pre = prefix(path);
-        for (const key of [...store.keys()]) if (key === path || key.startsWith(pre)) store.delete(key);
-      },
-      async exists(path) {
-        const pre = prefix(path);
-        return store.has(path) || [...store.keys()].some((k) => k.startsWith(pre));
-      },
-    },
+const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+class FakeFiles {
+  readonly store = new Map<string, { text: string; modified: number }>();
+  private last = 0;
+  constructor(private readonly now: () => number = () => 0) {}
+
+  /** A modified time that differs after every change, as a real file's does. */
+  protected touch(): number {
+    this.last = Math.max(this.now(), this.last + 1);
+    return this.last;
+  }
+  private prefix(p: string) {
+    return p === "" ? "" : `${p.replace(/\/$/, "")}/`;
+  }
+  async readText(path: string) {
+    return this.store.get(path)?.text ?? null;
+  }
+  async appendText(path: string, text: string) {
+    const old = this.store.get(path)?.text ?? "";
+    const lead = old === "" || old.endsWith("\n") ? "" : "\n";
+    this.store.set(path, { text: old + lead + text, modified: this.touch() });
+  }
+  async stat(path: string): Promise<Stat | null> {
+    const file = this.store.get(path);
+    if (file) return { kind: "file", size: file.text.length, modified: file.modified };
+    const pre = this.prefix(path);
+    const inside = [...this.store.entries()].filter(([k]) => k.startsWith(pre));
+    if (inside.length === 0) return null;
+    return { kind: "dir", size: 0, modified: Math.max(...inside.map(([, f]) => f.modified)) };
+  }
+  async list(path: string) {
+    const pre = this.prefix(path);
+    const seen = new Map<string, DirEntry>();
+    for (const [key, file] of this.store) {
+      if (!key.startsWith(pre)) continue;
+      const rest = key.slice(pre.length);
+      const slash = rest.indexOf("/");
+      const name = slash === -1 ? rest : rest.slice(0, slash);
+      const old = seen.get(name);
+      const modified = Math.max(old?.modified ?? 0, file.modified);
+      seen.set(name, slash === -1 ? { name, kind: "file", size: file.text.length, modified } : { name, kind: "dir", size: 0, modified });
+    }
+    return [...seen.values()].sort(byName);
+  }
+  /** The stored text, for assertions. */
+  text(path: string): string | null {
+    return this.store.get(path)?.text ?? null;
+  }
+  /** Paths of every file, sorted. */
+  paths(): string[] {
+    return [...this.store.keys()].sort();
+  }
+}
+
+export type RecordCall =
+  | { op: "append"; path: string }
+  | { op: "write"; path: string; expect: Expect; written: boolean };
+
+export class FakeRecordFiles extends FakeFiles implements RecordFiles {
+  /** Every change attempted through the port, in order. */
+  readonly calls: RecordCall[] = [];
+  /** Total calls to `readText`, for tests of how much is read. */
+  reads = 0;
+  /** Every folder listed, in order, for tests of what is looked at. */
+  readonly listed: string[] = [];
+  override async list(path: string) {
+    this.listed.push(path);
+    return super.list(path);
+  }
+  override async readText(path: string) {
+    this.reads++;
+    return super.readText(path);
+  }
+  override async appendText(path: string, text: string) {
+    this.calls.push({ op: "append", path });
+    return super.appendText(path, text);
+  }
+  async writeText(path: string, text: string, expect: Expect): Promise<boolean> {
+    const have = await this.stat(path);
+    const ok = expect === "absent" ? have === null : have !== null && have.kind === "file" && have.size === expect.size && have.modified === expect.modified && hashText(this.store.get(path)?.text ?? "") === expect.hash;
+    this.calls.push({ op: "write", path, expect, written: ok });
+    if (ok) this.store.set(path, { text, modified: this.touch() });
+    return ok;
+  }
+  /** Puts a file as a sync tool would: whole, replacing what is there, not a call of the core. */
+  put(path: string, text: string) {
+    this.store.set(path, { text, modified: this.touch() });
+  }
+}
+
+export class FakeDeviceFiles extends FakeFiles implements DeviceFiles {
+  async writeText(path: string, text: string) {
+    this.store.set(path, { text, modified: this.touch() });
+  }
+  async remove(path: string) {
+    const pre = path === "" ? "" : `${path.replace(/\/$/, "")}/`;
+    for (const key of [...this.store.keys()]) if (key === path || key.startsWith(pre)) this.store.delete(key);
+  }
+}
+
+export interface FakeOptions {
+  record?: FakeRecordFiles;
+  device?: FakeDeviceFiles;
+  /** Time starts here; move it with `port.time.now`. */
+  now?: number;
+  seed?: number;
+  /** Minutes east of UTC. */
+  utcOffset?: number;
+  /** The machine this device runs on; give two devices different ones to look like two computers. */
+  machine?: string;
+}
+
+export interface FakePort extends Port {
+  readonly record: FakeRecordFiles;
+  readonly device: FakeDeviceFiles;
+  readonly time: { now: number };
+}
+
+/** A small seeded generator (mulberry32) giving bytes. */
+function seededBytes(seed: number): (count: number) => Uint8Array {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  return (count) => Uint8Array.from({ length: count }, () => Math.floor(next() * 256));
+}
+
+export function fakePort(files: Record<string, string> = {}, opts: FakeOptions = {}): FakePort {
+  const time = { now: opts.now ?? 0 };
+  const now = () => time.now;
+  const record = opts.record ?? new FakeRecordFiles(now);
+  const device = opts.device ?? new FakeDeviceFiles(now);
+  for (const [path, text] of Object.entries(files)) record.put(path, text);
+  const offset = opts.utcOffset ?? 0;
+  const bytes = seededBytes(opts.seed ?? 1);
+  const machine = opts.machine ?? "machine-1";
+  return { record, device, time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }

@@ -9,7 +9,7 @@ test("the packaged app starts and shows the round trip", async () => {
   const { app, close } = await launch({ executablePath });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByTestId("home-summary")).toHaveText("2 items: hello.txt, notes/");
+    await expect(win.getByTestId("home-summary")).toHaveText("3 items: hello.txt, jukpo-record.json, notes/");
     await win.screenshot({ path: "test-results/packaged.png" });
   } finally {
     await close();

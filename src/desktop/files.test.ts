@@ -1,15 +1,16 @@
-import { mkdtemp, readdir, rm, writeFile, mkdir, symlink } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile, mkdir, symlink, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { clearTemp, createFiles } from "./files";
-import type { FilesPort } from "../core/port";
+import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
+import type { DeviceFiles, RecordFiles } from "../core/port";
+import { hashText } from "../core/sha256";
 
 let dir: string;
-let files: FilesPort;
+let files: DeviceFiles;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "jukpo-files-"));
-  files = createFiles(dir);
+  files = createDeviceFiles(dir);
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -32,10 +33,10 @@ describe("desktop files", () => {
     await writeFile(join(dir, "b.txt"), "");
     await mkdir(join(dir, "a"));
     await writeFile(join(dir, "A.txt"), "");
-    expect(await files.list("")).toEqual([
-      { name: "A.txt", kind: "file" },
-      { name: "a", kind: "dir" },
-      { name: "b.txt", kind: "file" },
+    expect((await files.list("")).map((e) => [e.name, e.kind])).toEqual([
+      ["A.txt", "file"],
+      ["a", "dir"],
+      ["b.txt", "file"],
     ]);
     expect(await files.list("nope")).toEqual([]);
   });
@@ -43,15 +44,8 @@ describe("desktop files", () => {
   it("removes files and trees, and is quiet when already gone", async () => {
     await files.writeText("d/f.txt", "x");
     await files.remove("d");
-    expect(await files.exists("d")).toBe(false);
+    expect(await files.stat("d")).toBeNull();
     await files.remove("d");
-  });
-
-  it("exists tells files and folders from nothing", async () => {
-    await files.writeText("d/f.txt", "x");
-    expect(await files.exists("d")).toBe(true);
-    expect(await files.exists("d/f.txt")).toBe(true);
-    expect(await files.exists("d/g.txt")).toBe(false);
   });
 
   it("rejects paths that leave the home folder", async () => {
@@ -101,10 +95,170 @@ describe("desktop files", () => {
 
   it("keeps .tmp hidden and reserved, and clearTemp empties it", async () => {
     await files.writeText("a.txt", "a");
-    expect(await files.list("")).toEqual([{ name: "a.txt", kind: "file" }]);
+    expect((await files.list("")).map((e) => e.name)).toEqual(["a.txt"]);
     await expect(files.readText(".tmp/x")).rejects.toThrow(/^RESERVED:/);
     await writeFile(join(dir, ".tmp", "stale.tmp"), "half");
     await clearTemp(dir);
     expect(await readdir(dir)).toEqual(["a.txt"]);
+  });
+});
+
+describe("appendText", () => {
+  it("creates the file and its folders, and adds to the end", async () => {
+    await files.appendText("log/d/2026-11.jsonl", "a\n");
+    await files.appendText("log/d/2026-11.jsonl", "b\n");
+    expect(await files.readText("log/d/2026-11.jsonl")).toBe("a\nb\n");
+  });
+
+  it("starts a new line after a torn last line, never joining it", async () => {
+    await writeFile(join(dir, "t.jsonl"), '{"a":1}\n{"b":');
+    await files.appendText("t.jsonl", '{"c":3}\n');
+    expect(await files.readText("t.jsonl")).toBe('{"a":1}\n{"b":\n{"c":3}\n');
+  });
+
+  it("refuses paths that leave the root, like every other operation", async () => {
+    await expect(files.appendText("../x", "a")).rejects.toThrow(/^ESCAPE:/);
+  });
+});
+
+describe("stat and list sizes", () => {
+  it("tells a file's size and modified time, a folder, and nothing", async () => {
+    await files.writeText("d/f.txt", "héllo");
+    const f = await files.stat("d/f.txt");
+    expect(f).toMatchObject({ kind: "file", size: 6 });
+    expect(Math.abs((f?.modified ?? 0) - Date.now())).toBeLessThan(60_000);
+    expect(await files.stat("d")).toMatchObject({ kind: "dir", size: 0 });
+    expect(await files.stat("nope")).toBeNull();
+    await expect(files.stat("../x")).rejects.toThrow(/^ESCAPE:/);
+  });
+
+  it("lists size and modified for each entry, and they change when the file does", async () => {
+    await files.writeText("a.txt", "1");
+    const [before] = await files.list("");
+    await files.appendText("a.txt", "22\n");
+    const [after] = await files.list("");
+    expect(before).toMatchObject({ name: "a.txt", size: 1 });
+    expect(after?.size).toBe(5);
+    expect(after).toEqual({ ...(await files.stat("a.txt")), name: "a.txt" });
+  });
+
+  it("does not follow a link out of the root when listing", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "jukpo-outside-"));
+    try {
+      await writeFile(join(outside, "big.txt"), "x".repeat(1000));
+      await symlink(join(outside, "big.txt"), join(dir, "l"));
+      const [l] = await files.list("");
+      expect(l?.size).toBeLessThan(1000);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a root with visible names", () => {
+  it("shows and allows only those top-level names", async () => {
+    await writeFile(join(dir, "Cookies"), "c");
+    await writeFile(join(dir, "secrets.json"), "{}");
+    const f = createDeviceFiles(dir, { visible: ["device.json", "drafts"] });
+    await f.writeText("device.json", "{}");
+    await f.writeText("drafts/a.json", "{}");
+    expect((await f.list("")).map((e) => e.name)).toEqual(["device.json", "drafts"]);
+    await expect(f.readText("secrets.json")).rejects.toThrow(/^DENIED:/);
+    await expect(f.writeText("Cookies", "x")).rejects.toThrow(/^DENIED:/);
+    await expect(f.appendText("Preferences", "x")).rejects.toThrow(/^DENIED:/);
+    expect(await f.stat("drafts/a.json")).toMatchObject({ kind: "file" });
+  });
+});
+
+describe("the record's files", () => {
+  let record: RecordFiles;
+  beforeEach(() => {
+    record = createRecordFiles(dir);
+  });
+
+  it("writes a file that is absent, and refuses when something is there, whole and untouched", async () => {
+    expect(await record.writeText("lessons/i/h.md", "one", "absent")).toBe(true);
+    expect(await record.readText("lessons/i/h.md")).toBe("one");
+    expect(await record.writeText("lessons/i/h.md", "two", "absent")).toBe(false);
+    expect(await record.readText("lessons/i/h.md")).toBe("one");
+    expect(await readdir(join(dir, ".tmp"))).toEqual([]);
+  });
+
+  it("two writes of an absent file at once: one wins, the other is refused", async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => record.writeText("n.md", `text ${i}`, "absent")));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const won = results.findIndex(Boolean);
+    expect(await record.readText("n.md")).toBe(`text ${won}`);
+  });
+
+  it("replaces a file only if it is still as it was read: size and modified time", async () => {
+    await record.writeText("notes/space.md", "# Stoicism\n", "absent");
+    const read = { ...(await record.stat("notes/space.md"))!, hash: hashText("# Stoicism\n") };
+    expect(await record.writeText("notes/space.md", "# Stoicism\nmine\n", read)).toBe(true);
+    // the same stat again is stale now
+    expect(await record.writeText("notes/space.md", "overwritten", read)).toBe(false);
+    expect(await record.readText("notes/space.md")).toBe("# Stoicism\nmine\n");
+  });
+
+  it("a change that keeps the size but not the modified time is caught, and so is the reverse", async () => {
+    await record.writeText("n.md", "aaaa", "absent");
+    const read = { ...(await record.stat("n.md"))!, hash: hashText("aaaa") };
+    await writeFile(join(dir, "n.md"), "bbbb"); // a sync wrote the same size
+    await utimes(join(dir, "n.md"), new Date(Number(read!.modified) + 5000), new Date(Number(read!.modified) + 5000));
+    expect(await record.writeText("n.md", "mine", read)).toBe(false);
+    const again = { ...(await record.stat("n.md"))!, hash: hashText("bbbb") };
+    await writeFile(join(dir, "n.md"), "longer text"); // a sync wrote a different size at the same mtime
+    await utimes(join(dir, "n.md"), new Date(again!.modified), new Date(again!.modified));
+    expect(await record.writeText("n.md", "mine", again)).toBe(false);
+    expect(await readFile(join(dir, "n.md"), "utf8")).toBe("longer text");
+  });
+
+  it("a change that keeps both the size and the modified time (a coarse file system, a sync that preserves times) is caught by the content hash", async () => {
+    await record.writeText("n.md", "hello world\n", "absent");
+    const stat = (await record.stat("n.md"))!;
+    const read = { ...stat, hash: hashText("hello world\n") };
+    await writeFile(join(dir, "n.md"), "HELLO WORLD\n");
+    await utimes(join(dir, "n.md"), new Date(stat.modified), new Date(stat.modified));
+    expect(await record.stat("n.md")).toEqual(stat);
+    expect(await record.writeText("n.md", "my edit....\n", read)).toBe(false);
+    expect(await readFile(join(dir, "n.md"), "utf8")).toBe("HELLO WORLD\n");
+    expect(await record.writeText("n.md", "mine\n", { ...stat, hash: hashText("HELLO WORLD\n") })).toBe(true);
+  });
+
+  it("a write expecting a stat is refused when the file is gone, or is a folder", async () => {
+    await record.writeText("n.md", "x", "absent");
+    const read = { ...(await record.stat("n.md"))!, hash: hashText("x") };
+    await rm(join(dir, "n.md"));
+    expect(await record.writeText("n.md", "mine", read)).toBe(false);
+    expect(await record.stat("n.md")).toBeNull();
+  });
+
+  it("a write cut off midway leaves no partial file: the target is absent until the rename, and the temporary is cleared at start", async () => {
+    // A crash after the temporary file was started and before it was put in place:
+    await mkdir(join(dir, ".tmp"), { recursive: true });
+    await writeFile(join(dir, ".tmp", "cut.tmp"), "half of a less");
+    expect(await record.readText("lessons/i/h.md")).toBeNull();
+    expect(await record.list("")).toEqual([]);
+    await clearTemp(dir);
+    expect(await readdir(dir)).toEqual([]);
+    expect(await record.writeText("lessons/i/h.md", "whole", "absent")).toBe(true);
+  });
+
+  it("appends after a torn line without joining it, and keeps every earlier byte", async () => {
+    await writeFile(join(dir, "t.jsonl"), '{"a":1}\n{"b":');
+    await record.appendText("t.jsonl", '{"c":3}\n');
+    expect(await readFile(join(dir, "t.jsonl"), "utf8")).toBe('{"a":1}\n{"b":\n{"c":3}\n');
+  });
+
+  it("refuses paths that leave the root, and has no remove or exists to call", async () => {
+    await expect(record.writeText("../x", "", "absent")).rejects.toThrow(/^ESCAPE:/);
+    expect(Object.keys(record).sort()).toEqual(["appendText", "list", "readText", "stat", "writeText"]);
+  });
+
+  it("a record that must not open refuses every call with its code, and no path", async () => {
+    const refused = refusingRecordFiles("RECORD_MISSING", "the folder chosen for the record is missing");
+    for (const call of [() => refused.readText("a"), () => refused.list(""), () => refused.stat("a"), () => refused.appendText("a", "x"), () => refused.writeText("a", "x", "absent")]) {
+      await expect(call()).rejects.toThrow(/^RECORD_MISSING:/);
+    }
   });
 });

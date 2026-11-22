@@ -1,6 +1,6 @@
 /**
  * Launches the app for a test with a throwaway user-data folder and a
- * throwaway home, so a test can never touch the developer's real settings or
+ * throwaway JUKPO_HOME, so a test can never touch the developer's real settings or
  * record (~/.config/Jukpo). `executablePath` set means the packaged app.
  */
 import { _electron as electron, type ElectronApplication } from "@playwright/test";
@@ -11,20 +11,26 @@ import { join } from "node:path";
 export interface Launched {
   app: ElectronApplication;
   home: string;
+  /** The folder passed as --user-data-dir, which the single-instance lock is per. */
+  userData: string;
   close(): Promise<void>;
 }
 
 export async function launch(opts: { executablePath?: string } = {}): Promise<Launched> {
   const root = await mkdtemp(join(tmpdir(), "jukpo-e2e-"));
   const home = join(root, "home");
-  await mkdir(join(home, "notes"), { recursive: true });
-  await writeFile(join(home, "hello.txt"), "hi");
+  // JUKPO_HOME is the device folder; the record is its record/ folder.
+  await mkdir(join(home, "record", "notes"), { recursive: true });
+  await writeFile(join(home, "record", "hello.txt"), "hi");
+  // A record made on an earlier run: the core makes a marker only on a first run in an empty folder.
+  await writeFile(join(home, "record", "jukpo-record.json"), `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 })}\n`);
   // Chromium's sandbox needs unprivileged user namespaces; some CI images forbid them (see CONTRIBUTING).
   const sandboxArgs = process.env["CI"] ? ["--no-sandbox"] : [];
-  const userData = `--user-data-dir=${join(root, "user-data")}`;
+  const userDataPath = join(root, "user-data");
+  const userData = `--user-data-dir=${userDataPath}`;
   const app = await electron.launch({
     ...(opts.executablePath ? { executablePath: opts.executablePath, args: [userData, ...sandboxArgs] } : { args: [".", userData, ...sandboxArgs] }),
     env: { ...process.env, JUKPO_HOME: home },
   });
-  return { app, home, close: async () => { await app.close(); await rm(root, { recursive: true, force: true }); } };
+  return { app, home, userData: userDataPath, close: async () => { await app.close(); await rm(root, { recursive: true, force: true }); } };
 }

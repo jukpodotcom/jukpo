@@ -7,19 +7,53 @@ npm. Node 24 or newer.
 
 | Folder | What | May import |
 | --- | --- | --- |
-| `src/core/` | The learning record and its rules. Plain TypeScript. | only itself |
-| `src/core/port.ts` | The platform port: interfaces for files, the clock (models, dialogs, links are named, not built) | nothing |
+| `src/core/` | The learning record (`record.ts` is its one entry point; its opening comment is the interface and why) and its rules. Plain TypeScript. | only itself |
+| `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes and the machine's identity (models, dialogs, links are named, not built) | nothing |
 | `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer | core, react |
 
 The UI calls the core; the core calls the port; the desktop adapter does the
 work. The renderer has no Node (`contextIsolation` on, `nodeIntegration` off,
-`sandbox` on). The home folder is `$JUKPO_HOME`, else `record/` inside
-Electron's `userData` (never `userData` itself). Core and port paths are
-relative to it and use `/`. `src/desktop/bridge.ts` is the one table of port
-methods that cross the bridge; adding a method to the port is a compile error
-there until it has a signature.
+`sandbox` on).
+
+There are two folders, and the core sees neither path: the **record** (the
+learner's data, which they may sync) and the **device folder** (this device's
+id, drafts and cache; never synced). `$JUKPO_HOME`, when set, is the device
+folder and `$JUKPO_HOME/record` the record. Otherwise the device folder is
+Electron's `userData`, and the record is the folder the learner chose (saved in
+the device folder's `settings.json`), else on Linux
+`$XDG_DATA_HOME/Jukpo/record` (`~/.local/share/Jukpo/record`), else `record/`
+inside `userData` (never `userData` itself). `src/desktop/places.ts` decides
+this and moves the record. Core and port paths are relative to a root and use
+`/`. The renderer reaches only the names in the device folder that the main
+process lists (not Chromium's files, not `settings.json`). Randomness and time
+reach the core as the port's `random` and `clock`; tests seed them.
+`src/desktop/bridge.ts` is the one table of port methods that cross the
+bridge, for both roots and `machine`; adding a method to the port is a compile
+error there until it has a signature.
+
+## The record is an event log
+
+Every change to a Space is an event appended to this device's own log
+(`spaces/<id>/log/<device>/<yyyy-mm>.jsonl`), and a Space's state is the replay
+of all devices' events (`src/core/replay.ts`): a pure function of the set of
+events, so two devices holding the same events show the same Space, whatever
+order they arrived in. **No record file is ever rewritten**: the record's port
+has no remove and no unconditional write, so the core cannot. Generated lessons
+are written once under their hash; the only file written again is a learner's
+note, and only if it is unchanged since it was read. `src/core/events.ts` is the
+event catalogue (types and checks in one declaration), `src/core/fold.ts` how
+events become facts, and `src/core/simulator.ts` the several-device simulator
+the property tests run on (`JUKPO_PROP_RUNS=5000 npx vitest run
+src/core/record.property.test.ts` for a long soak; a failure prints a seed and
+path that `JUKPO_PROP_SEED` and `JUKPO_PROP_PATH` replay).
+
+`.tmp/` inside the record is where the adapter stages a write before it is put
+in place; **it must not be synced**. On a new record Jukpo writes a
+`.stignore` (Syncthing) naming it; for any other sync tool, exclude `.tmp` by
+hand. Only one Jukpo runs per user (a second launch just focuses the first),
+because two would write one device's logs under one id.
 
 ## How we design
 
@@ -59,7 +93,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run lint` | ESLint, including the core's no-platform rule |
 | `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes |
 | `npm run build` | Production build into `out/` |
-| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
+| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder (so the record is its `record/`) and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
 | `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |

@@ -1,0 +1,160 @@
+/**
+ * What the learning record says to its callers, in its own words. These types
+ * belong to the API (record.ts, space.ts, replay.ts's state): none of them is
+ * an event type, so a change to how an event is written never changes what a
+ * caller sees. Where a type here is the same shape as part of an event, the
+ * compiler checks it still is (an event is built from it, and a state from
+ * events).
+ *
+ * Words are the learning design's: Space, area, idea, key point, must-have,
+ * wrong answer, lesson, card, question, bank, attempt, bridge.
+ */
+import type { CardId, EventId, IdeaId, KeyPointId, MustHaveId, OptionId, QuestionId, SittingId, WrongId } from "./ids";
+import type { Hash } from "./sha256";
+
+export type By = "learner" | "model";
+export type IdeaKind = "fact" | "concept" | "procedure" | "viewpoint";
+export type SpaceKind = "knowledge" | "skill";
+export type Opener = "hook" | "problem" | "worked" | "take";
+export type Mark = "gotIt" | "mostly" | "partly" | "notYet";
+export type ModelRef = { readonly provider: "claude-code" | "codex" | "antigravity" | "openai"; readonly model: string };
+
+/** Where a new or moved sibling goes among the others: first, last (the default), or after one of them. */
+export type Placement = "first" | "last" | { readonly after: string };
+
+// ---- what a caller changes with `set(id, change)` ---------------------------------------
+
+export interface SpaceChange {
+  title?: string;
+  kind?: SpaceKind;
+  icon?: string;
+  colour?: string;
+  contexts?: string[];
+}
+export interface AreaChange {
+  title?: string;
+  afterThis?: string;
+}
+/** An idea's own words, and the learner's acts on it. */
+export interface IdeaChange {
+  title?: string;
+  kind?: IdeaKind;
+  afterThis?: string;
+  sampleQuestion?: string;
+  /** The learner opened it: New becomes Learning. */
+  opened?: true;
+  mastered?: boolean;
+  /** The learner's one-line take. */
+  take?: string;
+  /** The learner says it is too big or too small. */
+  size?: "tooBig" | "tooSmall";
+  /** The learner read this card of this lesson. */
+  progress?: { lesson: Hash; card: CardId };
+}
+export interface KeyPointChange {
+  text: string;
+}
+export interface MustHaveChange {
+  text: string;
+}
+export interface WrongChange {
+  text?: string;
+  why?: string;
+}
+export interface ChecklistChange {
+  ticked: boolean;
+}
+export interface BridgeChange {
+  sentence?: string;
+  state?: "suggested" | "kept" | "dismissed";
+}
+
+// ---- lessons and questions -----------------------------------------------------------------
+
+export interface LessonDraft {
+  readonly opener: { readonly kind: Opener; readonly text: string };
+  readonly cards: readonly { readonly text: string; readonly keyPoints: readonly KeyPointId[] }[];
+  readonly by: ModelRef;
+}
+
+export interface LessonRead {
+  readonly idea: IdeaId;
+  readonly file: Hash;
+  readonly markdown: string;
+  readonly opener: { readonly kind: Opener; readonly text: string };
+  readonly cards: readonly { readonly card: CardId; readonly text: string; readonly keyPoints: readonly KeyPointId[] }[];
+  /** Inherited from the idea this one was split from, until its own lesson is set. */
+  readonly stale: boolean;
+  /** The newest lesson's file has not arrived: this is the previous one. "A newer lesson is syncing." */
+  readonly syncing: boolean;
+}
+
+interface QuestionBase {
+  readonly id: QuestionId;
+  readonly keyPoints: KeyPointId[];
+  readonly type: "recall" | "apply" | "tellApart" | "spotError" | "transfer";
+  readonly context?: string;
+  readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
+  /** Set when it is a card's one-tap check. */
+  readonly card?: CardId;
+}
+export type TapQuestion = QuestionBase & {
+  readonly form: "tap";
+  readonly shape: "choose" | "order" | "match" | "spot";
+  readonly prompt: string;
+  readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string }[];
+  readonly key: OptionId[];
+};
+export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
+export type Question = TapQuestion | TypedQuestion;
+
+/** A question as a caller makes it: the core gives it its ids, and a tap question's key is the indexes of its right options. */
+export type NewQuestion =
+  | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string }[]; key: number[] })
+  | Omit<TypedQuestion, "id">;
+
+// ---- evidence ---------------------------------------------------------------------------------------
+
+export type Grader = { readonly kind: "code" } | { readonly kind: "learner" } | ({ readonly kind: "model" } & ModelRef);
+
+/** A grading of an attempt: by code or the learner at once, or by a model later. */
+export interface Grade {
+  by: Grader;
+  independent?: boolean;
+  points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string }>>;
+}
+
+export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean };
+
+export interface AttemptInput {
+  /** The idea at the time, for History; never used to join. */
+  idea: IdeaId;
+  keyPoints: KeyPointId[];
+  question: QuestionId;
+  prompt: string;
+  form: "tap" | "typed";
+  answer: AttemptAnswer;
+  guessing?: boolean;
+  /** This device's claim: replay corrects it per key point (two cold answers within 16 hours). */
+  counts: "cold" | "practice";
+  why?: "notFirstToday" | "notReady" | "seenRecently" | "guessing" | "notesOpen" | "afterRefresher" | "reAsk" | "inLesson";
+  via: "lesson" | "sitting" | "free" | "knowIt";
+  sitting?: SittingId;
+  grades: Grade[];
+}
+
+export interface ReportInput {
+  what: "notTaught" | "error";
+  idea: IdeaId;
+  question?: QuestionId;
+  card?: CardId;
+  attempt?: EventId;
+}
+
+export interface HighlightInput {
+  idea: IdeaId;
+  lesson: Hash;
+  card: CardId;
+  quote: string;
+  note?: string;
+}

@@ -15,15 +15,41 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const win = await app.firstWindow();
     await expect(win.getByTestId("home-summary")).toContainText("hello.txt");
 
-    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "files"]);
-    expect(await win.evaluate(() => Object.keys(window.jukpo.files).sort())).toEqual(["exists", "list", "readText", "remove", "writeText"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "random", "record"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "list", "readText", "stat", "writeText"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo.device).sort())).toEqual(["appendText", "list", "readText", "remove", "stat", "writeText"]);
 
     // Bad arguments and escapes are refused, and the error does not reveal where the home folder is.
-    const bad = await win.evaluate(() => (window.jukpo.files.readText as (x: unknown) => Promise<unknown>)(5).catch((e: Error) => e.message));
+    const bad = await win.evaluate(() => (window.jukpo.record.readText as (x: unknown) => Promise<unknown>)(5).catch((e: Error) => e.message));
     expect(bad).toContain("must be a string");
-    const escape = await win.evaluate(() => window.jukpo.files.readText("../../etc/passwd").catch((e: Error) => e.message));
+    // The record's write needs an expectation, and a bad one is refused before anything is written.
+    const noExpect = await win.evaluate(() => (window.jukpo.record.writeText as (a: string, b: string) => Promise<unknown>)("x.md", "x").catch((e: Error) => e.message));
+    expect(noExpect).toContain("expected 3 arguments");
+    const badExpect = await win.evaluate(() => (window.jukpo.record.writeText as (a: string, b: string, c: unknown) => Promise<unknown>)("x.md", "x", "yes").catch((e: Error) => e.message));
+    expect(badExpect).toContain("absent");
+    const escape = await win.evaluate(() => window.jukpo.record.readText("../../etc/passwd").catch((e: Error) => e.message));
     expect(escape).toContain("ESCAPE");
     expect(escape).not.toContain(home);
+
+    // The device folder shows only what the renderer may use: not Chromium's own files, not secrets.
+    const denied = await win.evaluate(() => window.jukpo.device.readText("secrets.json").catch((e: Error) => e.message));
+    expect(denied).toContain("DENIED: readText secrets.json");
+    const writes = await win.evaluate(async () => {
+      const out: string[] = [];
+      for (const op of [() => window.jukpo.device.writeText("settings.json", "{}"), () => window.jukpo.device.appendText("Preferences", "x"), () => window.jukpo.device.remove("Cookies"), () => window.jukpo.device.readText("record/jukpo-record.json")]) {
+        out.push(await op().then(() => "allowed", (e: Error) => e.message));
+      }
+      return out;
+    });
+    for (const w of writes) expect(w).toContain("DENIED");
+    expect(await win.evaluate(() => window.jukpo.device.writeText("drafts/x.json", "{}").then(() => "ok"))).toBe("ok");
+    expect(await win.evaluate(() => window.jukpo.machine().then((m) => m.length))).toBe(32);
+    const seen = await win.evaluate(async () => (await window.jukpo.device.list("")).map((e) => e.name));
+    expect(seen.every((n) => ["device.json", "sidebar.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
+
+    // The clock and random bytes are the renderer's own.
+    const bytes = await win.evaluate(() => window.jukpo.random.bytes(8).length);
+    expect(bytes).toBe(8);
 
     // window.open is denied and navigation is blocked.
     const before = app.windows().length;

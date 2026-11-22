@@ -1,0 +1,386 @@
+/**
+ * The learning record: the one module the UI uses to open the record, list,
+ * create, split, merge and delete Spaces, hold the bridges between them, and
+ * (through a `SpaceHandle`, space.ts) read and change one Space.
+ *
+ * The interface, written first
+ * ----------------------------
+ *   const record = await openRecord(port);
+ *   record.id, record.device, record.readOnly, record.deviceNotice()
+ *   await record.spaces()                              // SpaceEntry[]
+ *   await record.createSpace({ title, kind?, icon?, colour? })      // -> SpaceId
+ *   await record.splitSpace(id, [{ title, areas }])    // -> SpaceId[]
+ *   await record.mergeSpaces(from, into)
+ *   await record.deleteSpace(id)
+ *   const space = record.space(id)                     // a handle; nothing read yet
+ *   await space.state()                                // SpaceState: areas > ideas > key points, evidence, lessons
+ *   await space.addIdea(area, { title, kind })         // -> IdeaId
+ *   await space.set(id, { title })                     // one method for every field change, typed by the kind of id
+ *   await space.remove(id)
+ *   await space.moveKeyPoint(kp, idea, { after: other })
+ *   await space.splitIdea(idea, [{ title, keyPoints }])
+ *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
+ *   await record.bridges() / addBridge / setBridge / deleteBridge
+ *
+ * What it hides (each is one decision in one place):
+ * - the event log: that every change is an event appended to this device's own
+ *   file, that a Space's state is the replay of all devices' events, and
+ *   everything about their order (ids, the hybrid clock, positions between
+ *   siblings, versions). A caller holds ids of things, never events, clocks or
+ *   paths, and never decides where a new sibling goes beyond "first", "last"
+ *   or "after this one";
+ * - sync: other devices' events arrive as files; reads fold in what changed.
+ *   There are no conflicts for a caller to handle: concurrent edits resolve to
+ *   a valid Space by replay's rules (replay.ts), so no edit method can fail
+ *   because of what another device did;
+ * - which files may be written and how: logs are only appended, generated
+ *   content is written once under its hash, and the only file written again is a
+ *   note, only if unchanged since it was read (the port gives the core no other
+ *   way: port.ts);
+ * - identity: this device's id, and the notice that it changed (a copied device
+ *   folder, a clone writing as this device).
+ *
+ * What a caller may rely on: nothing here throws for a missing, torn or
+ * unreadable part of the record (such lines and files are skipped, and never
+ * overwritten); a Space that cannot be changed (deleted, retired, waiting for its
+ * first event, or made by a newer Jukpo) says so in its state, and its edits
+ * throw `RecordError("read-only")`; a record whose marker is damaged does not
+ * open (`RecordError("damaged")`) and nothing is written to it.
+ *
+ * Design it twice
+ * ---------------
+ * Chosen: **intent methods** on a Space handle, kept where an intent means more
+ * than one event or needs what only the module knows (`addIdea`, `moveKeyPoint`,
+ * `splitIdea`, `recordAttempt`, lessons, notes), and `set(id, change)` /
+ * `remove(id)` for the rest, so a field change is one method whatever it
+ * changes (overloaded by the kind of id, so a change is typed per entity). Each
+ * says what the learner or the model meant and returns what it made. Every id is
+ * checked to be one this Space has, so a stray id writes nothing. Replay's rules work per field and per placement, so the unit of
+ * change that matters is the intent ("move this key point"), and an intent is
+ * exactly what the method says. A method can compute what only the module can
+ * (where "after this one" is among the siblings as they are now, which key
+ * points a split carries, which note to copy) and returns precise types
+ * (`addIdea` an `IdeaId`, `recordAttempt` an `EventId`).
+ *
+ * Rejected: **one typed edit function**, `space.edit(change: Edit)` with `Edit`
+ * a union (`{ op: "addIdea", ... } | { op: "moveKeyPoint", ... }`), or its
+ * cousin, the first version's draft the caller edits and the core diffs. The
+ * union is the same list of intents spelled as data plus a switch: no smaller to
+ * learn, and one return type for every intent (so a created id comes back as
+ * `unknown` or needs a type table). The draft-and-diff cannot tell a split or a
+ * merge from a delete and some creates (successors, and what follows them, are
+ * lost), cannot say where a sibling goes without exposing positions, and makes
+ * a caller reason about the whole map to change one field.
+ *
+ * Reads are one method, `state()`, for the same reason from the other side: the
+ * caller wants the Space, not a query language over events.
+ */
+import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
+import { Identity } from "./device";
+import { compareEvents } from "./events";
+import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "./ids";
+import { linesAfter, spaceHome } from "./log";
+import type { Port } from "./port";
+import type { BridgeChange, By, SpaceKind } from "./types";
+import { DEFAULT_RULES, type Rules, type SpaceState } from "./replay";
+import { openSpace, type SpaceHandle } from "./space";
+
+const MARKER = "jukpo-record.json";
+const FORMAT = 1;
+
+export interface NewSpace {
+  title: string;
+  kind?: SpaceKind;
+  icon?: string;
+  colour?: string;
+}
+
+/** What the list of Spaces needs of each: no areas, no ideas. */
+export interface SpaceEntry {
+  readonly id: SpaceId;
+  readonly status: SpaceState["status"];
+  readonly successor: SpaceId | null;
+  readonly readOnly: boolean;
+  readonly title: string;
+  readonly kind: SpaceState["kind"];
+  readonly icon: string | null;
+  readonly colour: string | null;
+  /** Devices whose clock is more than 24 hours ahead: "<device>'s clock is ahead". */
+  readonly clockAhead: DeviceId[];
+  /** A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device, not applied. */
+  readonly keptAside: { devices: DeviceId[]; events: number; firstTime: boolean } | null;
+}
+
+export interface BridgeView {
+  readonly id: BridgeId;
+  readonly ends: [IdeaId, IdeaId];
+  readonly sentence: string;
+  readonly state: "suggested" | "kept" | "dismissed";
+  readonly by: By | null;
+}
+
+export interface LearningRecord {
+  readonly id: RecordId;
+  /** This device's id; it changes if this device's folder is found to have been copied. */
+  readonly device: DeviceId;
+  /** The record was made by a newer Jukpo: nothing in it may be written. */
+  readonly readOnly: boolean;
+  /** Why this device's id changed since the app started, to say once; null if it did not. */
+  deviceNotice(): "machine" | "clone" | null;
+
+  spaces(): Promise<SpaceEntry[]>;
+  space(id: SpaceId): SpaceHandle;
+  createSpace(space: NewSpace): Promise<SpaceId>;
+  /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it. */
+  splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[]): Promise<SpaceId[]>;
+  /** Merges Spaces into `into`, which then reads them; they are retired. */
+  mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
+  deleteSpace(id: SpaceId): Promise<void>;
+
+  /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
+  bridges(): Promise<BridgeView[]>;
+  addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
+  setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
+  deleteBridge(bridge: BridgeId): Promise<void>;
+}
+
+/** The learner's `rules.json` over the app's rules; one that does not parse or says nothing usable changes nothing. */
+async function loadRules(port: Port): Promise<Rules> {
+  try {
+    const raw: unknown = JSON.parse((await port.device.readText("rules.json")) ?? "{}");
+    const hours = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["coldWindowHours"] : undefined;
+    return typeof hours === "number" && Number.isFinite(hours) && hours >= 0 ? { ...DEFAULT_RULES, coldWindowHours: hours } : DEFAULT_RULES;
+  } catch {
+    return DEFAULT_RULES;
+  }
+}
+
+/**
+ * The record's marker (and a `.stignore` keeping `.tmp` from syncing): made once, only on a first run (this device has never
+ * written, and the folder is empty); left alone if it does not parse; a newer
+ * format freezes the record. A folder with no marker that is not a first run
+ * is refused, not filled: a sync folder that has not arrived, or a wrong
+ * folder, must never look like a learner with no Spaces.
+ */
+async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordId; frozen: boolean }> {
+  for (let tries = 0; tries < 3; tries++) {
+    const text = await port.record.readText(MARKER);
+    if (text === null) {
+      if (identity.hasWritten || (await port.record.list("")).length > 0) {
+        throw new RecordError("missing", `the record has no ${MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
+      }
+      const id = newId("r", port.random);
+      if (await port.record.writeText(MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
+        // Syncthing reads this; other tools need `.tmp` excluded by hand (CONTRIBUTING).
+        await port.record.writeText(".stignore", ".tmp\n", "absent");
+        return { id, frozen: false };
+      }
+      continue; // another device made it first
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      raw = null;
+    }
+    const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${MARKER} does not parse; it was left alone`);
+    return { id: o["id"], frozen: o["format"] > FORMAT };
+  }
+  throw new RecordError("damaged", `${MARKER} could not be read`);
+}
+
+export async function openRecord(port: Port): Promise<LearningRecord> {
+  const identity = await Identity.open(port);
+  const { id, frozen } = await openMarker(port, identity);
+  const rules = await loadRules(port);
+  /** The Spaces whose lineage names `sid`: where a split's successor, which has no log of its own to say, came from. */
+  const discover = async (sid: SpaceId): Promise<SpaceId[]> => {
+    const found: SpaceId[] = [];
+    for (const dir of await port.record.list("spaces")) {
+      if (dir.kind !== "dir" || !isId("s", dir.name) || dir.name === sid) continue;
+      const other = scopes.scope(dir.name);
+      await other.refresh(false);
+      if (other.fold.lineageOf(dir.name).includes(sid)) found.push(dir.name);
+    }
+    return found;
+  };
+  const scopes = makeScopes(port, identity, discover);
+  const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), ...scopes };
+  const handles = new Map<SpaceId, SpaceHandle>();
+  const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
+
+  const space = (sid: SpaceId): SpaceHandle => {
+    let h = handles.get(sid);
+    if (!h) handles.set(sid, (h = openSpace(ctx, sid, rules)));
+    return h;
+  };
+  const guard = () => {
+    if (frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
+  };
+  const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
+
+  /** Copies events written to a deleted Space after its delete to this device's `orphans/`, once, and says what was found. */
+  async function setAside(sid: SpaceId): Promise<SpaceEntry["keptAside"]> {
+    const fold = ctx.scope(sid).fold;
+    const had = asideChecked.get(sid);
+    if (had && had.version === fold.version) return had.aside;
+    const deleted = fold.entities.get(sid)?.deleted;
+    let aside: SpaceEntry["keptAside"] = null;
+    if (deleted) {
+      const late = await linesAfter(port, spaceHome(sid), deleted);
+      if (late.length > 0) {
+        let firstTime = false;
+        for (const { dev, month, lines } of late) {
+          const path = `orphans/${sid}/${dev}-${month}.jsonl`;
+          if ((await port.device.stat(path)) === null) firstTime = true;
+          await port.device.writeText(path, `${lines.join("\n")}\n`);
+        }
+        aside = { devices: [...new Set(late.map((l) => l.dev))], events: late.reduce((n, l) => n + l.lines.length, 0), firstTime };
+      }
+    }
+    // Said once: asked again with nothing new, the same finding is not "first time" any more.
+    asideChecked.set(sid, { version: fold.version, aside: aside ? { ...aside, firstTime: false } : null });
+    return aside;
+  }
+
+  /**
+   * Every Space: those with a folder, and the successors of a split, which
+   * have none until their first write. A successor is found in its source's
+   * fold (and told where it came from, so it reads the source's logs).
+   */
+  async function spaces(): Promise<SpaceEntry[]> {
+    const dirs = await port.record.list("spaces");
+    const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name)).map((d) => d.name as SpaceId));
+    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage.
+    for (let learned = true; learned; ) {
+      learned = false;
+      for (const id of [...all]) {
+        const fold = await ctx.serial(async () => (await ctx.scope(id).refresh(), ctx.scope(id).fold));
+        for (const [from, successors] of fold.splitInto) {
+          for (const successor of successors) {
+            if (ctx.scope(successor).seed(from)) learned = true;
+            if (!all.has(successor)) {
+              all.add(successor);
+              learned = true;
+            }
+          }
+        }
+      }
+    }
+    return Promise.all([...all].sort().map(entry));
+  }
+
+  async function entry(sid: SpaceId): Promise<SpaceEntry> {
+    const state = await space(sid).state();
+    const scope = ctx.scope(sid);
+    const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
+    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, clockAhead, keptAside };
+  }
+
+  const bridgeChange = <T>(draft: () => Parameters<typeof ctx.bridgeScope.append>[0], result: T): Promise<T> =>
+    ctx.serial(async () => {
+      guard();
+      await ctx.refreshAll();
+      if (ctx.bridgeScope.fold.unknownStructural) throw new RecordError("read-only", "the bridges were made by a newer Jukpo: update to change them");
+      await ctx.bridgeScope.append(draft());
+      return result;
+    });
+
+  return {
+    id,
+    get device() {
+      return identity.id;
+    },
+    readOnly: frozen,
+    deviceNotice: () => identity.changed,
+
+    spaces,
+    space,
+
+    async createSpace({ title, kind, icon, colour }) {
+      guard();
+      const sid = mk("s");
+      await ctx.serial(async () => {
+        await ctx.refreshAll();
+        return ctx.scope(sid).append([
+          { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
+          ...(icon !== undefined || colour !== undefined ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}) } }] : []),
+        ]);
+      });
+      return sid;
+    },
+
+    async splitSpace(source, parts) {
+      guard();
+      const into = parts.map(() => mk("s"));
+      const { kind } = await space(source).state();
+      // One event retires the source and makes every successor: a crash cannot leave one without the other.
+      await ctx.serial(async () => {
+        await ctx.refreshAll();
+        await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }]);
+        for (const id of into) ctx.scope(id).seed(source);
+      });
+      return into;
+    },
+
+    async mergeSpaces(listed, target) {
+      guard();
+      const from = listed.filter((s) => s !== target); // a Space is never merged into itself
+      if (from.length === 0) return;
+      // One event, one id, in the target's log and in each source's. The target's copy is written first, so a crash leaves
+      // a source still live (and read by the target too), never a source retired with nothing reading it.
+      await ctx.serial(async () => {
+        await ctx.refreshAll();
+        await ctx.scope(target).append([{ kind: "space.merge", from, into: target }], from.map((s) => ctx.scope(s)));
+      });
+    },
+
+    async deleteSpace(sid) {
+      guard();
+      await ctx.serial(async () => {
+        await ctx.refreshAll();
+        const scope = ctx.scope(sid);
+        scope.fold.settle();
+        // What was merged into this Space goes with it, or a merge it was never undone by would bring it back.
+        const sources = scope.fold.mergedInto(sid) as SpaceId[];
+        await scope.append([{ kind: "space.delete", space: sid }]);
+        for (const source of sources) await ctx.scope(source).append([{ kind: "space.delete", space: source }]);
+      });
+    },
+
+    async bridges() {
+      const live = (await spaces()).filter((e) => e.status === "live");
+      const liveIdeas = new Set<string>();
+      for (const e of live) for (const area of (await space(e.id).state()).areas) for (const idea of area.ideas) liveIdeas.add(idea.id);
+      return ctx.serial(async () => {
+        await ctx.bridgeScope.refresh();
+        const fold = ctx.bridgeScope.fold;
+        const seen = new Set<string>();
+        const out: BridgeView[] = [];
+        const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
+        // Two bridges on one pair: the earlier in the order is the bridge.
+        all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
+        for (const [bid, e] of all) {
+          const ends = e.get<[IdeaId, IdeaId]>("ends");
+          if (!ends || !liveIdeas.has(ends[0]) || !liveIdeas.has(ends[1])) continue;
+          const pair = `${ends[0]}|${ends[1]}`;
+          if (seen.has(pair)) continue;
+          seen.add(pair);
+          out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
+        }
+        return out;
+      });
+    },
+    addBridge: (ends, sentence, by = "learner") => {
+      const bridge = mk("b");
+      const sorted: [IdeaId, IdeaId] = ends[0] <= ends[1] ? [ends[0], ends[1]] : [ends[1], ends[0]];
+      return bridgeChange(() => [{ kind: "bridge.add", bridge, ends: sorted, sentence, by }], bridge);
+    },
+    setBridge: (bridge, set) => bridgeChange(() => [{ kind: "bridge.set", bridge, set }], undefined),
+    deleteBridge: (bridge) => bridgeChange(() => [{ kind: "bridge.delete", bridge }], undefined),
+  };
+}
+
+export type { SpaceHandle } from "./space";
+export { RecordError } from "./context";
