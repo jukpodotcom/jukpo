@@ -1,0 +1,76 @@
+/**
+ * The shell port in the main process: the clipboard, the system browser and
+ * file manager, the folder picker, and where the record is kept.
+ *
+ * Every operation is fixed. A link is chosen by provider id and looked up in
+ * the core's table of guides (https only), never taken from the renderer; the
+ * folder picker is opened here and its answer stays here: the renderer is told
+ * what the choice will do, in words it can show, and nothing it could pass
+ * back. Electron's own functions come in as `Platform` so the rules are tested
+ * with real folders and no window.
+ *
+ * What a caller may rely on: a cancelled picker changes nothing; the record is
+ * only ever moved at the next start (places.ts); the answer's folders are for
+ * display (with the home folder written "~").
+ */
+import { homedir } from "node:os";
+import { join, sep } from "node:path";
+import type { AppInfo, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
+import { GUIDES } from "../core/providers";
+import { describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
+
+export interface ShellHost {
+  version: string;
+  platform: NodeJS.Platform;
+  /** The device folder and the record folder in use, and why the record cannot be opened (if it cannot). */
+  device: string;
+  record: string;
+  problem: Problem | null;
+  home?: string;
+  clipboardWrite(text: string): void;
+  openExternal(url: string): Promise<void>;
+  openPath(path: string): Promise<void>;
+  /** The system's folder picker: the folder chosen, or null if cancelled. */
+  pickFolder(): Promise<string | null>;
+}
+
+const SYSTEMS: Record<string, Platform> = { darwin: "macos", win32: "windows" };
+
+/** A folder as a person reads it: the home folder is "~". */
+export function display(path: string, home: string): string {
+  return path === home ? "~" : path.startsWith(home + sep) ? join("~", path.slice(home.length + 1)) : path;
+}
+
+export function createShell(host: ShellHost): ShellPort {
+  const home = host.home ?? homedir();
+
+  async function storage(): Promise<StorageInfo> {
+    const pending = await pendingRecordFolder(host.device);
+    const next = pending ? await describeRecordFolder(pending) : null;
+    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: next.how } : null, problem: host.problem?.message ?? null };
+  }
+
+  return {
+    async about(): Promise<AppInfo> {
+      return { version: host.version, platform: SYSTEMS[host.platform] ?? "linux" };
+    },
+    async copyText(text) {
+      host.clipboardWrite(text);
+    },
+    async openGuide(provider: Exclude<ProviderId, "openai">) {
+      const url = GUIDES[provider]?.cli?.guide;
+      if (!url || !url.startsWith("https://")) throw new Error("EINVAL: that provider has no install guide");
+      await host.openExternal(url);
+    },
+    storage,
+    async chooseRecordFolder() {
+      const chosen = await host.pickFolder();
+      if (chosen === null) return null;
+      await requestRecordFolder(host.device, chosen);
+      return storage();
+    },
+    async openRecordFolder() {
+      await host.openPath(host.record);
+    },
+  };
+}

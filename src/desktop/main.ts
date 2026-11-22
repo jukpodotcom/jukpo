@@ -8,10 +8,10 @@
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, ipcMain, session, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES } from "./bridge";
+import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
@@ -19,6 +19,7 @@ import type { CompleteRequest } from "../core/port";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { resolvePlaces } from "./places";
+import { createShell } from "./shell";
 
 app.setName("Jukpo");
 
@@ -49,7 +50,7 @@ let models: ModelsAdapter | null = null;
  * the adapter's secrets, and not settings.json, which says where the record is
  * (only the adapter changes that, so the renderer cannot redirect the record).
  */
-const DEVICE_VISIBLE = ["device.json", "sidebar.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
+const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
 
 async function registerPort(): Promise<void> {
   const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
@@ -67,6 +68,25 @@ async function registerPort(): Promise<void> {
   const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env });
   models = adapter;
   for (const m of MODELS_METHOD_NAMES.filter((name) => name !== "complete")) handlers[`models:${m}`] = adapter[m] as (...args: never[]) => unknown;
+  const theShell = createShell({
+    version: app.getVersion(),
+    platform: process.platform,
+    device: places.device,
+    record: places.record,
+    problem: places.problem,
+    clipboardWrite: (text) => clipboard.writeText(text),
+    openExternal: (url) => shell.openExternal(url),
+    openPath: async (path) => {
+      if ((await shell.openPath(path)) !== "") throw new Error("EOPEN: the folder could not be opened");
+    },
+    pickFolder: async () => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const options = { title: "Choose a folder for the record", properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
+      const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      return answer.canceled ? null : (answer.filePaths[0] ?? null);
+    },
+  });
+  for (const m of SHELL_METHOD_NAMES) handlers[`shell:${m}`] = theShell[m] as (...args: never[]) => unknown;
   for (const [channel, run] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");

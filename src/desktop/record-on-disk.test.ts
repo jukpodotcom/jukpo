@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openRecord } from "../core/record";
-import { FakeModels } from "../core/fake-port";
+import { FakeModels, FakeShell } from "../core/fake-port";
 import type { Port } from "../core/port";
 import { createDeviceFiles, createRecordFiles } from "./files";
 
@@ -27,6 +27,7 @@ function device(name: string, clock: { now: number }, machine = name): Port {
     random: { bytes: (n) => randomFillSync(new Uint8Array(n)) },
     machine: async () => machine,
     models: new FakeModels(),
+    shell: new FakeShell(),
   };
 }
 
