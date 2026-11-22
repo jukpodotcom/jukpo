@@ -1,0 +1,263 @@
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ProviderId } from "../../core/port";
+import { createModelsAdapter, type AdapterOptions } from "./adapter";
+import { installFakeClaude } from "./fake-claude";
+import { Fault } from "./fault";
+import type { Job, Provider, Standing } from "./provider";
+
+let root: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "jukpo-adapter-"));
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+const available = (names: string[], account: string | null = null): Standing => ({ state: "available", models: names.map((n) => ({ id: n, name: n.toUpperCase() })), account, detail: null });
+
+/** A provider whose status and replies a test scripts. */
+function scripted(over: Partial<Provider> = {}): Provider & { jobs: Job[]; signals: AbortSignal[]; statuses: number } {
+  const p = {
+    jobs: [] as Job[],
+    signals: [] as AbortSignal[],
+    statuses: 0,
+    status: async () => { p.statuses++; return available(["m1", "m2"]); },
+    signIn: async () => undefined,
+    stream: async (job: Job, onText: (t: string) => void, signal: AbortSignal) => { p.jobs.push(job); p.signals.push(signal); onText("Hel"); onText("lo"); },
+    ...over,
+  };
+  return p;
+}
+
+function adapter(providers: Partial<Record<ProviderId, Provider>>, extra: Partial<AdapterOptions> = {}) {
+  return createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: "linux", version: "1.2.3", env: { PATH: "" }, providers, ...extra });
+}
+const all = (p: Provider): Record<ProviderId, Provider> => ({ antigravity: p, claude: p, codex: p, openai: p });
+
+describe("the providers", () => {
+  it("are four, in a fixed order, off or checking before they are asked", async () => {
+    const models = adapter(all(scripted()));
+    const list = await models.providers();
+    expect(list.map((p) => [p.id, p.name, p.enabled, p.state])).toEqual([
+      ["antigravity", "Antigravity", true, "checking"], ["claude", "Claude", true, "checking"], ["codex", "Codex", true, "checking"], ["openai", "OpenAI-compatible", false, "off"],
+    ]);
+    expect(list.find((p) => p.id === "openai")).toMatchObject({ baseUrl: "https://api.openai.com/v1", hasKey: false });
+    expect(list.find((p) => p.id === "claude")).toMatchObject({ baseUrl: null, hasKey: null, models: [], detail: null, account: null });
+  });
+
+  it("with a check each enabled provider is asked, all at once, and what they say is kept", async () => {
+    const slow = scripted({ status: async () => { await new Promise((r) => setTimeout(r, 60)); return available(["a"]); } });
+    const states: Standing[] = [
+      { state: "not-installed", models: [], account: null, detail: null },
+      available(["sonnet", "haiku"], "a@b.c · pro"),
+      { state: "signed-out", models: [], account: null, detail: null },
+      { state: "error", models: [], account: null, detail: "boom" },
+    ];
+    const [antigravity, claude, codex, openai] = states.map((standing) => scripted({ status: async () => standing }));
+    const models = adapter({ antigravity, claude, codex, openai });
+    await models.setProvider("openai", { enabled: true });
+    const list = await models.providers(true);
+    expect(list.map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]);
+    expect(list[1]).toMatchObject({ models: [{ id: "sonnet", name: "SONNET" }, { id: "haiku", name: "HAIKU" }], account: "a@b.c · pro" });
+    expect(list[3]?.detail).toBe("boom");
+    expect(list[0]?.models).toEqual([]);
+    expect((await models.providers()).map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]); // kept
+    // all at once:
+    const started = Date.now();
+    await adapter(all(slow)).providers(true);
+    expect(Date.now() - started).toBeLessThan(150);
+  });
+
+  it("a provider that is off is not asked, and shows as off", async () => {
+    const p = scripted();
+    const models = adapter(all(p));
+    await models.setProvider("codex", { enabled: false });
+    const list = await models.providers(true);
+    expect(list.find((x) => x.id === "codex")).toMatchObject({ enabled: false, state: "off", models: [] });
+    expect(p.statuses).toBe(2);
+  });
+
+  it("two checks at once are one", async () => {
+    const p = scripted();
+    const models = adapter(all(p));
+    await Promise.all([models.providers(true), models.providers(true)]);
+    expect(p.statuses).toBe(3);
+  });
+
+  it("a check that takes too long ends that provider's call and reads as an error with the reason", async () => {
+    const hangs = scripted({ status: (signal: AbortSignal) => new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { check: 50 } });
+    const list = await models.providers(true);
+    expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "error", detail: "Claude did not answer within 50 ms." });
+    expect(list.find((p) => p.id === "codex")?.state).toBe("available");
+  });
+
+  it("an unexpected throw is an error without its message (which could hold a path)", async () => {
+    const models = adapter({ ...all(scripted()), codex: scripted({ status: async () => { throw new Error("EACCES /home/kay/secret"); } }) });
+    expect((await models.providers(true)).find((p) => p.id === "codex")).toMatchObject({ state: "error", detail: "Codex did not answer." });
+  });
+});
+
+describe("setProvider", () => {
+  it("turns a provider on or off and keeps it", async () => {
+    await adapter(all(scripted())).setProvider("claude", { enabled: false });
+    expect((await adapter(all(scripted())).providers()).find((p) => p.id === "claude")?.enabled).toBe(false);
+  });
+
+  it("keeps the API's address and key; the key never comes back, only that there is one", async () => {
+    const models = adapter(all(scripted()));
+    await models.setProvider("openai", { enabled: true, baseUrl: "http://localhost:11434/v1/", apiKey: "sk-very-secret" });
+    const list = await models.providers(true);
+    expect(list.find((p) => p.id === "openai")).toMatchObject({ enabled: true, baseUrl: "http://localhost:11434/v1", hasKey: true });
+    expect(JSON.stringify(list)).not.toContain("sk-very-secret");
+    expect(await readFile(join(root, "device", "settings.json"), "utf8")).not.toContain("sk-very-secret");
+    expect(await readFile(join(root, "device", "secrets.json"), "utf8")).toContain("sk-very-secret");
+    await models.setProvider("openai", { apiKey: "" });
+    expect((await models.providers()).find((p) => p.id === "openai")?.hasKey).toBe(false);
+  });
+
+  it("refuses an address that is not http(s), and a field the provider does not have", async () => {
+    const models = adapter(all(scripted()));
+    for (const baseUrl of ["file:///etc/passwd", "javascript:alert(1)", "not a url", "https://u:p@host/v1"]) await expect(models.setProvider("openai", { baseUrl })).rejects.toThrow(/^INVALID/);
+    await expect(models.setProvider("claude", { baseUrl: "https://x/v1" })).rejects.toThrow(/^INVALID: Claude has no address or key/);
+    await expect(models.setProvider("codex", { apiKey: "k" })).rejects.toThrow(/^INVALID/);
+    await expect(models.setProvider("nope" as ProviderId, { enabled: true })).rejects.toThrow(/^INVALID/);
+    expect((await models.providers()).find((p) => p.id === "openai")?.baseUrl).toBe("https://api.openai.com/v1");
+  });
+
+  it("forgets what it had found about that provider", async () => {
+    const models = adapter(all(scripted()));
+    await models.providers(true);
+    await models.setProvider("openai", { enabled: true });
+    expect((await models.providers()).find((p) => p.id === "openai")?.state).toBe("checking");
+    expect((await models.providers()).find((p) => p.id === "claude")?.state).toBe("available");
+  });
+});
+
+describe("signIn", () => {
+  it("runs the provider's sign-in; an API has none", async () => {
+    let signedIn = 0;
+    const models = adapter(all(scripted({ signIn: async () => { signedIn++; } })));
+    await models.signIn("claude");
+    expect(signedIn).toBe(1);
+    await expect(models.signIn("openai" as "claude")).rejects.toThrow(/^INVALID/);
+  });
+
+  it("fails with the provider's words, or TIMEOUT when the person does not finish", async () => {
+    const failing = adapter(all(scripted({ signIn: async () => { throw new Fault("FAILED", "Signing in with Claude did not finish."); } })));
+    await expect(failing.signIn("claude")).rejects.toThrow("FAILED: Signing in with Claude did not finish.");
+    const hangs = scripted({ signIn: (signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    await expect(adapter(all(hangs), { limits: { signIn: 50 } }).signIn("codex")).rejects.toThrow("TIMEOUT: Signing in with Codex was not finished in time. Try again.");
+  });
+});
+
+describe("tiers", () => {
+  it("are chosen, kept, and cleared with null", async () => {
+    const models = adapter(all(scripted()));
+    expect(await models.tiers()).toEqual({ fast: null, standard: null, deep: null });
+    await models.setTier("fast", { provider: "claude", model: " haiku " });
+    await models.setTier("deep", { provider: "codex", model: "gpt@max" });
+    expect(await adapter(all(scripted())).tiers()).toEqual({ fast: { provider: "claude", model: "haiku" }, standard: null, deep: { provider: "codex", model: "gpt@max" } });
+    await models.setTier("fast", null);
+    expect((await models.tiers()).fast).toBeNull();
+  });
+
+  it("refuse a choice without a model or from no provider", async () => {
+    const models = adapter(all(scripted()));
+    await expect(models.setTier("fast", { provider: "claude", model: "  " })).rejects.toThrow(/^INVALID/);
+    await expect(models.setTier("fast", { provider: "bing" as ProviderId, model: "x" })).rejects.toThrow(/^INVALID/);
+    await expect(models.setTier("loud" as "fast", null)).rejects.toThrow(/^INVALID/);
+  });
+});
+
+describe("a reply", () => {
+  const request = { tier: "standard", system: "S", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
+
+  it("goes to the provider and model the tier names, piece by piece, and ends with the whole text", async () => {
+    const p = scripted();
+    const models = adapter({ ...all(scripted()), codex: p });
+    await models.setTier("standard", { provider: "codex", model: "gpt@low" });
+    const pieces: string[] = [];
+    expect(await models.complete({ ...request, json: true }, (t) => pieces.push(t)).result).toBe("Hello");
+    expect(pieces).toEqual(["Hel", "lo"]);
+    expect(p.jobs).toEqual([{ model: "gpt@low", system: "S", messages: request.messages, json: true }]);
+  });
+
+  it("with no model for the tier it is NO_MODEL, and with its provider off it is OFF", async () => {
+    const models = adapter(all(scripted()));
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^NO_MODEL/);
+    await models.setTier("standard", { provider: "claude", model: "haiku" });
+    await models.setProvider("claude", { enabled: false });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow("OFF: Claude is turned off.");
+  });
+
+  it("stop ends the provider's call (its signal aborts) and the reply rejects with STOPPED; after the end it does nothing", async () => {
+    const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); }) });
+    const models = adapter({ ...all(scripted()), claude: p });
+    await models.setTier("standard", { provider: "claude", model: "haiku" });
+    const reply = models.complete(request, () => undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    reply.stop();
+    await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
+    const done = adapter(all(scripted()));
+    await done.setTier("standard", { provider: "claude", model: "haiku" });
+    const finished = done.complete(request, () => undefined);
+    await finished.result;
+    finished.stop();
+    expect(await finished.result).toBe("Hello");
+  });
+
+  it("has one deadline: past it the provider is stopped and the reply is TIMEOUT", async () => {
+    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { reply: 50 } });
+    await models.setTier("standard", { provider: "claude", model: "haiku" });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model took longer than 50 ms to answer.");
+  });
+
+  it("a provider that says it is signed out is signed-out from then on", async () => {
+    const out = scripted({ stream: async () => { throw new Fault("SIGNED_OUT", "Codex is not signed in."); } });
+    const models = adapter({ ...all(scripted()), codex: out });
+    await models.providers(true);
+    await models.setTier("standard", { provider: "codex", model: "m" });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^SIGNED_OUT/);
+    expect((await models.providers()).find((p) => p.id === "codex")?.state).toBe("signed-out");
+  });
+
+  it("an unexpected throw is FAILED without its message, and a reply with no text is FAILED", async () => {
+    const odd = scripted({ stream: async () => { throw new Error("ENOENT /home/kay/x"); } });
+    const models = adapter({ ...all(scripted()), claude: odd, codex: scripted({ stream: async () => undefined }) });
+    await models.setTier("standard", { provider: "claude", model: "m" });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow("FAILED: Claude did not answer.");
+    await models.setTier("standard", { provider: "codex", model: "m" });
+    await expect(models.complete(request, () => undefined).result).rejects.toThrow("FAILED: Codex sent no text.");
+  });
+
+  it("shutdown stops every reply under way and kills every process", async () => {
+    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const models = adapter({ ...all(scripted()), claude: hangs });
+    await models.setTier("standard", { provider: "claude", model: "m" });
+    const reply = models.complete(request, () => undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    models.shutdown();
+    await expect(reply.result).rejects.toThrow(/^STOPPED/);
+  });
+});
+
+describe("with the real providers' wiring", () => {
+  it("a Claude reply runs the CLI found on PATH in an empty folder inside the device folder", async () => {
+    const bin = join(root, "bin");
+    const fake = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, models: { haiku: "claude-haiku-4-5" }, reply: ["Hi ", "there"] });
+    const models = createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: process.platform, version: "1", env: { PATH: bin } });
+    const list = await models.providers(true);
+    expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "available", account: "a@b.c · pro" });
+    expect(list.find((p) => p.id === "codex")?.state).toBe("not-installed");
+    expect(list.find((p) => p.id === "antigravity")?.state).toBe("not-installed");
+    await models.setTier("fast", { provider: "claude", model: "haiku" });
+    const pieces: string[] = [];
+    expect(await models.complete({ tier: "fast", system: "S", messages: [{ role: "user", content: "q" }], task: "t" }, (t) => pieces.push(t)).result).toBe("Hi there");
+    const calls = await fake.calls();
+    expect(calls.at(-1)?.cwd).toBe(join(root, "device", "models-work"));
+    expect(await readdir(join(root, "device", "models-work"))).toEqual([]);
+  });
+});

@@ -1,0 +1,229 @@
+/**
+ * The desktop adapter's models port: the one object main.ts hands to the
+ * bridge, which puts the four providers behind the core's `ModelsPort`.
+ *
+ * Hides: which provider module answers (claude, codex, antigravity, openai
+ * behind one `Provider` interface), the settings and key store, the folder
+ * the CLIs work in (an empty one of Jukpo's own inside the device folder, which
+ * the renderer cannot reach), the last answer each provider gave about how it
+ * stands (kept until the next check; a reply that finds a provider signed out
+ * updates it), and one deadline per call: a reply, a check and a sign-in each
+ * get one `AbortSignal` that both `stop()` and the clock abort, with a `Fault`
+ * as the reason, so every provider ends its process the same way.
+ *
+ * A caller may rely on: nothing here takes a command, a path or a URL from
+ * the renderer (an address is validated and kept, then used only by this
+ * module); every rejection is a `Fault` ("CODE: message") with no absolute
+ * path; the API key is never returned; `shutdown()` ends every process.
+ */
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { CompleteRequest, Completion, ModelChoice, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "../../core/port";
+import { createAntigravity } from "./antigravity";
+import { createClaude } from "./claude";
+import { createCodex } from "./codex";
+import { findExecutable } from "./executables";
+import { Fault } from "./fault";
+import { createLauncher, type Launcher } from "./launcher";
+import { createOpener, type OpenUrl } from "./openurl";
+import { createOpenAI } from "./openai";
+import type { Environment, Provider, Standing } from "./provider";
+import { checkedBaseUrl, createStore, PROVIDER_IDS, TIER_NAMES } from "./store";
+
+const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
+
+export interface Limits {
+  /** One reply, start to end. */
+  readonly reply: number;
+  /** Asking how a provider stands. */
+  readonly check: number;
+  /** Signing in, which waits for the person in the browser. */
+  readonly signIn: number;
+}
+
+export interface AdapterOptions {
+  /** The device folder (absolute). */
+  readonly device: string;
+  readonly home: string;
+  readonly platform: string;
+  readonly version: string;
+  /** The process environment: PATH, and OPENAI_API_KEY. */
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly limits?: Partial<Limits>;
+  /** Seams for tests. */
+  readonly launcher?: Launcher;
+  readonly fetch?: typeof fetch;
+  readonly openUrl?: OpenUrl;
+  readonly providers?: Partial<Record<ProviderId, Provider>>;
+}
+
+export interface ModelsAdapter extends ModelsPort {
+  /** Ends every reply and process still running. */
+  shutdown(): void;
+}
+
+const MINUTE = 60_000;
+const DEFAULT_LIMITS: Limits = { reply: 2 * MINUTE, check: 30_000, signIn: 5 * MINUTE };
+
+/** An `AbortController` that aborts itself with `timeout` after `ms`. */
+function deadline(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(timeout), ms);
+  return { controller, done: () => clearTimeout(timer) };
+}
+
+const seconds = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds` : `${ms} ms`);
+
+export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
+  const limits = { ...DEFAULT_LIMITS, ...options.limits };
+  const launcher = options.launcher ?? createLauncher();
+  const store = createStore(options.device, options.env);
+  const folder = (name: string) => async () => {
+    const path = join(options.device, name);
+    await mkdir(path, { recursive: true });
+    return path;
+  };
+  const env: Environment = {
+    launcher,
+    find: (cli) => findExecutable(cli, { path: options.env["PATH"] ?? "", home: options.home, platform: options.platform }),
+    workFolder: folder("models-work"),
+    scratchFolder: folder("models-scratch"),
+    openUrl: options.openUrl ?? createOpener(options.platform),
+    fetch: options.fetch ?? globalThis.fetch,
+    version: options.version,
+  };
+  const providers: Record<ProviderId, Provider> = {
+    claude: createClaude(env),
+    codex: createCodex(env),
+    antigravity: createAntigravity(env),
+    openai: createOpenAI(env, async () => ({ baseUrl: (await store.settings()).baseUrl, key: await store.key() })),
+    ...options.providers,
+  };
+
+  /** What each provider last said about how it stands; absent means not asked yet. */
+  const found = new Map<ProviderId, Standing | "checking">();
+  let checking: Promise<void> | null = null;
+  const active = new Set<AbortController>();
+
+  async function askOne(id: ProviderId): Promise<void> {
+    found.set(id, "checking");
+    const { controller, done } = deadline(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not answer within ${seconds(limits.check)}.`));
+    try {
+      found.set(id, await providers[id].status(controller.signal));
+    } catch (e) {
+      found.set(id, { state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${NAMES[id]} did not answer.` });
+    } finally {
+      done();
+    }
+  }
+
+  async function listing(): Promise<ProviderStatus[]> {
+    const settings = await store.settings();
+    const hasKey = await store.hasKey();
+    return PROVIDER_IDS.map((id): ProviderStatus => {
+      const enabled = settings.enabled[id];
+      const standing = found.get(id);
+      const state = !enabled ? "off" : standing === undefined || standing === "checking" ? "checking" : standing.state;
+      const asked = enabled && standing !== undefined && standing !== "checking" ? standing : null;
+      return {
+        id,
+        name: NAMES[id],
+        enabled,
+        state,
+        models: state === "available" && asked ? asked.models : [],
+        detail: asked?.detail ?? null,
+        account: state === "available" && asked ? asked.account : null,
+        baseUrl: id === "openai" ? settings.baseUrl : null,
+        hasKey: id === "openai" ? hasKey : null,
+      };
+    });
+  }
+
+  const invalid = (why: string) => new Fault("INVALID", why);
+
+  return {
+    async providers(check) {
+      if (check === true) {
+        checking ??= (async () => {
+          const settings = await store.settings();
+          await Promise.all(PROVIDER_IDS.filter((id) => settings.enabled[id]).map(askOne));
+        })().finally(() => {
+          checking = null;
+        });
+        await checking;
+      }
+      return listing();
+    },
+
+    async setProvider(id: ProviderId, patch: ProviderPatch) {
+      if (!PROVIDER_IDS.includes(id)) throw invalid("There is no such provider.");
+      if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined)) throw invalid(`${NAMES[id]} has no address or key.`);
+      const baseUrl = patch.baseUrl === undefined ? undefined : checkedBaseUrl(patch.baseUrl);
+      if (baseUrl === null) throw invalid("The address must be an http or https address, such as https://api.openai.com/v1.");
+      if (patch.apiKey !== undefined) await store.setKey(patch.apiKey);
+      await store.change((s) => ({ ...s, enabled: { ...s.enabled, [id]: patch.enabled ?? s.enabled[id] }, baseUrl: baseUrl ?? s.baseUrl }));
+      found.delete(id); // what was found no longer holds
+    },
+
+    async signIn(id) {
+      if (id !== "claude" && id !== "codex" && id !== "antigravity") throw invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead.");
+      const { controller, done } = deadline(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));
+      active.add(controller);
+      try {
+        await providers[id].signIn(controller.signal);
+        found.delete(id);
+      } catch (e) {
+        controller.signal.throwIfAborted();
+        throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${NAMES[id]} did not finish.`);
+      } finally {
+        done();
+        active.delete(controller);
+      }
+    },
+
+    async tiers(): Promise<Tiers> {
+      return (await store.settings()).tiers;
+    },
+
+    async setTier(tier: Tier, choice: ModelChoice | null) {
+      if (!TIER_NAMES.includes(tier)) throw invalid("There is no such tier.");
+      if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || choice.model.trim() === "")) throw invalid("A tier's model needs a provider and a model.");
+      const kept = choice && { provider: choice.provider, model: choice.model.trim() };
+      await store.change((s) => ({ ...s, tiers: { ...s.tiers, [tier]: kept } }));
+    },
+
+    complete(request: CompleteRequest, onText): Completion {
+      const stopped = new Fault("STOPPED", "Stopped.");
+      const { controller, done } = deadline(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
+      active.add(controller);
+      const result = (async () => {
+        const settings = await store.settings();
+        const choice = settings.tiers[request.tier];
+        if (!choice) throw new Fault("NO_MODEL", `No model is chosen for the ${request.tier} tier.`);
+        if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
+        controller.signal.throwIfAborted();
+        let text = "";
+        try {
+          await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => { text += piece; onText(piece); }, controller.signal);
+        } catch (e) {
+          controller.signal.throwIfAborted();
+          if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
+          throw e instanceof Fault ? e : new Fault("FAILED", `${NAMES[choice.provider]} did not answer.`);
+        }
+        controller.signal.throwIfAborted();
+        if (text === "") throw new Fault("FAILED", `${NAMES[choice.provider]} sent no text.`);
+        return text;
+      })().finally(() => {
+        done();
+        active.delete(controller);
+      });
+      result.catch(() => undefined);
+      return { result, stop: () => controller.abort(stopped) };
+    },
+
+    shutdown() {
+      for (const controller of [...active]) controller.abort(new Fault("STOPPED", "Jukpo is closing."));
+      launcher.killAll();
+    },
+  };
+}
