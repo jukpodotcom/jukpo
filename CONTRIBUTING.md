@@ -16,8 +16,11 @@ npm. Node 24 or newer. The plan is in
 
 The UI calls the core; the core calls the port; the desktop adapter does the
 work. The renderer has no Node (`contextIsolation` on, `nodeIntegration` off,
-`sandbox` on). The home folder is `$JUKPO_HOME`, else Electron's `userData`.
-Core and port paths are relative to it and use `/`.
+`sandbox` on). The home folder is `$JUKPO_HOME`, else `record/` inside
+Electron's `userData` (never `userData` itself). Core and port paths are
+relative to it and use `/`. `src/desktop/bridge.ts` is the one table of port
+methods that cross the bridge; adding a method to the port is a compile error
+there until it has a signature.
 
 ## How we design
 
@@ -55,11 +58,12 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run dev` | Run the app with hot reload |
 | `npm run typecheck` | `tsc -b` (strict) |
 | `npm run lint` | ESLint, including the core's no-platform rule |
-| `npm test` | Vitest: the core (fake in-memory port) and the desktop adapter (real fs in a temp dir) |
+| `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes |
 | `npm run build` | Production build into `out/` |
-| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder and saves a screenshot to `test-results/` |
+| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
-| `npm run package` | Installer for the current platform into `dist/` (Linux: AppImage and deb; macOS: dmg; Windows: nsis) |
+| `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
+| `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |
 
 **`npm run verify` is required before every merge**, run on the branch rebased
 onto `main`, and the pull request says so. There is no CI on pull requests
@@ -67,10 +71,23 @@ onto `main`, and the pull request says so. There is no CI on pull requests
 
 Every pull request that changes a screen includes a Playwright screenshot.
 
+## Linux sandbox
+
+Chromium's sandbox is always on; we never ship `--no-sandbox`. The deb is the
+primary Linux package: it installs a setuid `chrome-sandbox`. The AppImage is
+secondary: it cannot be setuid, so it relies on unprivileged user namespaces,
+which Ubuntu 23.10 and newer block for unconfined apps through AppArmor
+(`kernel.apparmor_restrict_unprivileged_userns=1`). There the AppImage fails to
+start unless you add an AppArmor profile for it or relax that sysctl; prefer the deb.
+The e2e tests pass `--no-sandbox` only when `CI` is set; the release workflow
+relaxes the sysctl on its runner instead and tests with the sandbox on.
+
 ## Releases
 
-`.github/workflows/release.yml` builds all three platforms on a `v*` tag or by
-hand, and uploads the installers as artifacts. Signing and publishing come in E6.
+`.github/workflows/release.yml` builds all three platforms on a `v*` tag (which must
+equal `package.json`'s version) or by hand, runs `npm run verify` and the packaged-app
+test on each, and uploads the installers as artifacts. Signing (placeholders
+are in the file) and publishing come in E6. Actions are pinned by SHA.
 `npm run package` for the deb needs a system `libcrypt.so.1` (on Arch:
 `libxcrypt-compat`) for fpm.
 

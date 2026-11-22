@@ -25,10 +25,23 @@ Binding for every agent and person working in this repository. Details are in
 `src/core/` is plain TypeScript. It must not import `node:*`, `electron`,
 `react`, the DOM, or anything under `src/desktop/`, `src/preload/` or `src/ui/`,
 and must not use `window`, `process`, `fetch` and the like. It reaches the
-outside only through the interfaces in `src/core/port.ts`. ESLint enforces
-this (`eslint.config.mjs`); do not disable the rule: add to the port instead.
+outside only through the interfaces in `src/core/port.ts`. ESLint
+(`eslint.config.mjs`: relative imports only, no platform globals, no
+`Date.now()`, `new Date()` or `Math.random()`; time comes from the clock port)
+and a core-only TypeScript program (`tsconfig.core.json`: ES2023, no DOM, no
+Node types) enforce this, and `tests/purity/` proves it with probes. Do not
+disable the rules: add to the port instead.
 The renderer never touches Node: only `src/desktop/` does, and the renderer
 reaches it only through the preload's one object, `window.jukpo`.
+
+## Every port is a security boundary
+
+The renderer is untrusted. A port offers fixed operations with typed,
+validated arguments, never a command, an argument list or a URL chosen by the
+renderer. Every method that crosses the bridge is listed, with its argument
+types, in `src/desktop/bridge.ts`; nothing is exposed that is not in that
+table. Errors that cross it carry a code and a relative path, never an
+absolute path. Never ship `--no-sandbox`.
 
 ## Before every merge
 
