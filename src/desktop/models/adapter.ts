@@ -78,7 +78,7 @@ const seconds = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds`
 
 export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
-  const launcher = options.launcher ?? createLauncher();
+  const launcher = options.launcher ?? createLauncher(undefined, { platform: options.platform, env: options.env as NodeJS.ProcessEnv, home: options.home });
   const store = createStore(options.device, options.env);
   const folder = (name: string) => async () => {
     const path = join(options.device, name);

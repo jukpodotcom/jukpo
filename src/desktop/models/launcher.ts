@@ -20,7 +20,9 @@
  * time; `exited` resolves once, with the exit code.
  */
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, win32 } from "node:path";
+import { childPath } from "./executables";
 import type { Readable, Writable } from "node:stream";
 import { errnoOf, Fault } from "./fault";
 
@@ -50,18 +52,47 @@ const taskkill: KillTree = (pid) => {
   child.on("error", () => undefined);
 };
 
-export type SpawnFn = (program: string, args: readonly string[], options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false }) => ChildProcessWithoutNullStreams;
+export type SpawnFn = (program: string, args: readonly string[], options: { cwd: string; stdio: "pipe"; windowsHide: true; shell: false; env: NodeJS.ProcessEnv }) => ChildProcessWithoutNullStreams;
+
+/**
+ * npm's Windows shim (`codex.cmd`) as the program and script it runs: the
+ * shim ends in `"%dp0%\path\to\script.js" %*`, run by the `node.exe` beside
+ * it if there is one, else the `node` on the PATH. Jukpo spawns that node
+ * with that script directly (our fixed flags after it) rather than run the shim
+ * through `cmd.exe`, so no command line is ever built or parsed by a shell.
+ * Null for a shim that is not of that shape.
+ */
+export function resolveShim(text: string, dir: string, exists: (file: string) => boolean = existsSync): { program: string; script: string } | null {
+  const script = /"%dp0%\\([^"\r\n]+?\.(?:c|m)?js)"\s+%\*/i.exec(text)?.[1];
+  if (!script) return null;
+  const beside = win32.join(dir, "node.exe");
+  return { program: exists(beside) ? beside : "node", script: win32.join(dir, script) };
+}
 
 const INSIST_AFTER_MS = 2000;
 
-export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: { platform?: string; killTree?: KillTree } = {}): Launcher {
+export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: { platform?: string; killTree?: KillTree; env?: NodeJS.ProcessEnv; home?: string; readShim?: (file: string) => string; fileExists?: (file: string) => boolean } = {}): Launcher {
   const windows = (options.platform ?? process.platform) === "win32";
   const killTree = options.killTree ?? taskkill;
+  const base = options.env ?? process.env;
+  const pathKey = Object.keys(base).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   const running = new Set<Proc>();
   return {
     start(program, args, cwd) {
       return new Promise<Proc>((resolve, reject) => {
-        const child = spawn(program, args, { cwd, stdio: "pipe", windowsHide: true, shell: false });
+        let run = { program, args };
+        if (windows && /\.cmd$/i.test(program)) {
+          let shim: ReturnType<typeof resolveShim> = null;
+          try {
+            shim = resolveShim((options.readShim ?? ((f) => readFileSync(f, "utf8")))(program), win32.dirname(program), options.fileExists);
+          } catch {
+            // unreadable: reported below
+          }
+          if (!shim) return reject(new Fault("FAILED", `Cannot start ${basename(program)}: it is not an npm shim Jukpo can run without a shell.`));
+          run = { program: shim.program, args: [shim.script, ...args] };
+        }
+        const env = { ...base, [pathKey]: childPath(program, { path: base[pathKey] ?? "", home: options.home ?? base["HOME"] ?? base["USERPROFILE"] ?? "", platform: options.platform ?? process.platform }) };
+        const child = spawn(run.program, run.args, { cwd, stdio: "pipe", windowsHide: true, shell: false, env });
         child.once("error", (e) => reject(new Fault("FAILED", `Cannot start ${basename(program)}: ${errnoOf(e)}`)));
         child.once("spawn", () => {
           child.on("error", () => undefined);

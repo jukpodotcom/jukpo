@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { candidates, findExecutable } from "./executables";
+import { candidates, childPath, findExecutable } from "./executables";
 
 let root: string;
 beforeEach(async () => {
@@ -19,20 +19,36 @@ const put = async (folder: string, name: string, mode = 0o755) => {
 };
 
 describe("finding a CLI", () => {
-  it("tries the PATH in order, then the CLI's usual folders in order", () => {
+  it("tries the PATH in order, then the CLI's usual folders in order, then the shared ones and macOS's", () => {
     expect(candidates("claude", { path: "/a:/b", home: "/h", platform: "linux" })).toEqual([
-      "/a/claude", "/b/claude", "/h/.local/bin/claude", "/h/.claude/local/claude", "/h/.npm-global/bin/claude",
+      "/a/claude", "/b/claude", "/h/.local/bin/claude", "/h/.claude/local/claude", "/h/.npm-global/bin/claude", "/h/AppData/Roaming/npm/claude", "/h/.volta/bin/claude", "/h/.bun/bin/claude", "/h/.local/share/pnpm/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude",
     ]);
-    expect(candidates("codex", { path: "", home: "/h", platform: "darwin" })).toEqual([
-      "/h/.local/bin/codex", "/h/.npm-global/bin/codex", "/h/AppData/Roaming/npm/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
-    ]);
-    expect(candidates("agy", { path: "/a", home: "/h", platform: "linux" })).toEqual(["/a/agy", "/h/.local/bin/agy", "/h/AppData/Local/agy/bin/agy"]);
+    expect(candidates("agy", { path: "", home: "/h", platform: "darwin" }).slice(0, 4)).toEqual(["/h/.local/bin/agy", "/h/AppData/Local/agy/bin/agy", "/h/.npm-global/bin/agy", "/h/AppData/Roaming/npm/agy"]);
+    expect(candidates("codex", { path: "", home: "/h", platform: "darwin" }).slice(-2)).toEqual(["/opt/homebrew/bin/codex", "/usr/local/bin/codex"]);
   });
 
-  it("on Windows looks for .exe only, with backslashes", () => {
-    expect(candidates("claude", { path: "C:\\bin;D:\\tools", home: "C:\\Users\\a", platform: "win32" })).toEqual([
-      "C:\\bin\\claude.exe", "D:\\tools\\claude.exe", "C:\\Users\\a\\.local\\bin\\claude.exe", "C:\\Users\\a\\.claude\\local\\claude.exe", "C:\\Users\\a\\.npm-global\\bin\\claude.exe",
+  it("also looks in the bins of nvm and fnm, newest version first", async () => {
+    const nvm = join(root, "home", ".nvm", "versions", "node");
+    await mkdir(join(nvm, "v20.1.0", "bin"), { recursive: true });
+    await mkdir(join(nvm, "v22.3.0", "bin"), { recursive: true });
+    const list = candidates("codex", { path: "", home: join(root, "home"), platform: "linux" });
+    expect(list.indexOf(join(nvm, "v22.3.0", "bin", "codex"))).toBeGreaterThan(-1);
+    expect(list.indexOf(join(nvm, "v22.3.0", "bin", "codex"))).toBeLessThan(list.indexOf(join(nvm, "v20.1.0", "bin", "codex")));
+  });
+
+  it("on Windows looks for .exe, then npm's .cmd shim, folder by folder, with backslashes", () => {
+    expect(candidates("claude", { path: "C:\\bin;D:\\tools", home: "C:\\Users\\a", platform: "win32" }).slice(0, 6)).toEqual([
+      "C:\\bin\\claude.exe", "C:\\bin\\claude.cmd", "D:\\tools\\claude.exe", "D:\\tools\\claude.cmd", "C:\\Users\\a\\.local\\bin\\claude.exe", "C:\\Users\\a\\.local\\bin\\claude.cmd",
     ]);
+  });
+
+  it("a child's PATH starts with the CLI's folder, keeps the PATH it had, and adds where Node usually is", () => {
+    const path = childPath("/h/.nvm/versions/node/v22/bin/codex", { path: "/usr/bin:/bin", home: "/h", platform: "linux" });
+    expect(path.split(":").slice(0, 3)).toEqual(["/h/.nvm/versions/node/v22/bin", "/usr/bin", "/bin"]);
+    expect(path).toContain("/opt/homebrew/bin");
+    expect(path).toContain("/h/.volta/bin");
+    expect(path.split(":").filter((f) => f === "/usr/bin")).toHaveLength(1);
+    expect(childPath("C:\\npm\\codex.cmd", { path: "C:\\Windows", home: "C:\\Users\\a", platform: "win32" })).toBe("C:\\npm;C:\\Windows");
   });
 
   it("the first folder on the PATH with the program wins over a usual folder", async () => {

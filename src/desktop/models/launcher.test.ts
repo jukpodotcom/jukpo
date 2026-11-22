@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { excerpt, Fault } from "./fault";
-import { fakeLauncher } from "./fakes";
-import { createLauncher } from "./launcher";
+import { FakeChild, fakeLauncher } from "./fakes";
+import { createLauncher, resolveShim } from "./launcher";
 
 it("starts a program with no shell, in the folder it is given, and a process can be killed", async () => {
   const { launcher, spawned } = fakeLauncher();
@@ -55,4 +55,26 @@ it("excerpts are one line, short, and hide absolute paths but not addresses", ()
   const text = "failed at /home/kay/.claude/x.json\n  and C:\\Users\\kay\\a.txt, see https://example.com/docs/a";
   expect(excerpt(text)).toBe("failed at <path> and <path>, see https://example.com/docs/a");
   expect(excerpt("x".repeat(500))).toHaveLength(301);
+});
+
+const SHIM = `@ECHO off\r\nGOTO start\r\n:start\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`;
+
+it("an npm shim is run as node plus its script, never through cmd.exe", async () => {
+  expect(resolveShim(SHIM, "C:\\npm", () => false)).toEqual({ program: "node", script: "C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js" });
+  expect(resolveShim(SHIM, "C:\\npm", () => true)?.program).toBe("C:\\npm\\node.exe");
+  expect(resolveShim("@echo off\r\necho hi", "C:\\npm")).toBeNull();
+  const { launcher, spawned } = fakeLauncher(() => undefined, { platform: "win32", readShim: () => SHIM, fileExists: () => false, env: { Path: "C:\\Windows" }, home: "C:\\Users\\a" });
+  await launcher.start("C:\\npm\\codex.cmd", ["app-server", "-c", "x=1"], "C:\\w");
+  expect(spawned[0]?.program).toBe("node");
+  expect(spawned[0]?.args).toEqual(["C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js", "app-server", "-c", "x=1"]);
+  const odd = createLauncher(undefined, { platform: "win32", readShim: () => "echo hi" });
+  await expect(odd.start("C:\\npm\\x.cmd", [], "C:\\")).rejects.toThrow(/without a shell/);
+});
+
+it("a child gets the CLI's folder and the usual Node folders on its PATH", async () => {
+  const seen: NodeJS.ProcessEnv[] = [];
+  const real = createLauncher(((_p, _a, o) => { seen.push(o.env); return new FakeChild() as never; }), { platform: "linux", env: { PATH: "/usr/bin", KEEP: "1" }, home: "/h" });
+  await real.start("/h/.nvm/versions/node/v22/bin/codex", [], "/w");
+  expect(seen[0]?.["PATH"]?.startsWith("/h/.nvm/versions/node/v22/bin:/usr/bin:")).toBe(true);
+  expect(seen[0]?.["KEEP"]).toBe("1");
 });
