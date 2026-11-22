@@ -18,11 +18,9 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ModelChoice, ProviderId, Tier, Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
 import { Fault } from "./fault";
 
-export const PROVIDER_IDS: readonly ProviderId[] = ["antigravity", "claude", "codex", "openai"];
-export const TIER_NAMES: readonly Tier[] = ["fast", "standard", "deep"];
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
 export interface ModelSettings {
@@ -66,7 +64,7 @@ export function readModelSettings(stored: unknown): ModelSettings {
 /** The settings as written under `models`: only what differs from nothing being said. */
 export function writeModelSettings(settings: ModelSettings): unknown {
   const tiers: Record<string, ModelChoice> = {};
-  for (const tier of TIER_NAMES) {
+  for (const tier of TIERS) {
     const choice = settings.tiers[tier];
     if (choice) tiers[tier] = choice;
   }

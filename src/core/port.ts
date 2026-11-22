@@ -90,11 +90,13 @@ export interface RandomPort {
   bytes(count: number): Uint8Array;
 }
 
-/** The four places a reply can come from: a Claude, ChatGPT or Google AI plan through the person's own CLI, or any OpenAI-compatible server. */
-export type ProviderId = "antigravity" | "claude" | "codex" | "openai";
+/** The four places a reply can come from, in the order they are listed: a Google AI, Claude or ChatGPT plan through the person's own CLI, or any OpenAI-compatible server. */
+export const PROVIDER_IDS = ["antigravity", "claude", "codex", "openai"] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 /** How demanding a request is: which of the three saved models answers it. */
-export type Tier = "fast" | "standard" | "deep";
+export const TIERS = ["fast", "standard", "deep"] as const;
+export type Tier = (typeof TIERS)[number];
 
 /**
  * How a provider stands: "off" (the learner turned it off), "not-installed"

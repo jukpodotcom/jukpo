@@ -11,10 +11,16 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
-import type { DeviceFiles, Port, RecordFiles } from "../core/port";
+import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles } from "../core/port";
 
-/** "string"; "expect": "absent" or a file version (a kind, a size, a modified time and a content hash). */
-type ArgType = "string" | "expect";
+/**
+ * "string"; "expect": "absent" or a file version (a kind, a size, a modified
+ * time and a content hash); the models port's: "boolean?" (may be left out),
+ * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
+ * or a provider and a model), "requestId" (the caller's name for a reply under
+ * way), "completion" (a reply's request).
+ */
+type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -33,6 +39,22 @@ const DEVICE_METHODS = {
   remove: ["string"],
 } as const satisfies Record<keyof DeviceFiles, readonly ArgType[]>;
 
+/**
+ * The models port. `complete` crosses as a request id and the request: the
+ * pieces come back as `models:text` events carrying the id (the preload turns
+ * them into `onText`), the end as the call's answer. `stop` is the bridge's
+ * own fixed operation, the preload's `Completion.stop()`.
+ */
+const MODELS_METHODS = {
+  providers: ["boolean?"],
+  setProvider: ["provider", "patch"],
+  signIn: ["provider"],
+  tiers: [],
+  setTier: ["tier", "choice"],
+  complete: ["requestId", "completion"],
+} as const satisfies Record<keyof ModelsPort, readonly ArgType[]>;
+const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
+
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
 const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models">, readonly ArgType[]>;
 
@@ -41,10 +63,13 @@ export const CHANNELS: Record<string, readonly ArgType[]> = {
   ...Object.fromEntries(Object.entries(RECORD_METHODS).map(([m, types]) => [`record:${m}`, types])),
   ...Object.fromEntries(Object.entries(DEVICE_METHODS).map(([m, types]) => [`device:${m}`, types])),
   ...Object.fromEntries(Object.entries(PORT_METHODS).map(([m, types]) => [`port:${m}`, types])),
+  ...Object.fromEntries(Object.entries(MODELS_METHODS).map(([m, types]) => [`models:${m}`, types])),
+  "models:stop": MODELS_STOP,
 };
 
 export const RECORD_METHOD_NAMES = Object.keys(RECORD_METHODS) as (keyof RecordFiles)[];
 export const DEVICE_METHOD_NAMES = Object.keys(DEVICE_METHODS) as (keyof DeviceFiles)[];
+export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsPort)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
 
 const MAX_STRING = 64 * 1024 * 1024;
@@ -56,18 +81,73 @@ const isStat = (x: unknown): boolean => {
   return (o["kind"] === "file" || o["kind"] === "dir") && isCount(o["size"]) && isCount(o["modified"]) && typeof o["hash"] === "string" && /^[0-9a-f]{32}$/.test(o["hash"]);
 };
 
-/** Throws unless `args` is exactly the arguments the channel declares. */
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
+const isText = (x: unknown, min: number, max: number): x is string => typeof x === "string" && x.length >= min && x.length <= max;
+const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
+const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
+
+const MAX_KEY = 4096;
+const MAX_MODEL = 200;
+const MAX_SYSTEM = 1024 * 1024;
+const MAX_CONVERSATION = 8 * 1024 * 1024;
+const MAX_MESSAGES = 500;
+
+const isPatch = (x: unknown): boolean =>
+  isObject(x) && onlyKeys(x, ["enabled", "baseUrl", "apiKey"]) && (x["enabled"] === undefined || typeof x["enabled"] === "boolean") && (x["baseUrl"] === undefined || isText(x["baseUrl"], 0, 2048)) && (x["apiKey"] === undefined || isText(x["apiKey"], 0, MAX_KEY));
+const isChoice = (x: unknown): boolean => x === null || (isObject(x) && onlyKeys(x, ["provider", "model"]) && isProvider(x["provider"]) && isText(x["model"], 1, MAX_MODEL));
+const isCompletion = (x: unknown): boolean => {
+  if (!isObject(x) || !onlyKeys(x, ["tier", "system", "messages", "json", "task"])) return false;
+  if (!isTier(x["tier"]) || !isText(x["system"], 0, MAX_SYSTEM) || !isText(x["task"], 1, 100)) return false;
+  if (x["json"] !== undefined && typeof x["json"] !== "boolean") return false;
+  const messages = x["messages"];
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > MAX_MESSAGES) return false;
+  let total = 0;
+  for (const m of messages as unknown[]) {
+    if (!isObject(m) || !onlyKeys(m, ["role", "content"]) || (m["role"] !== "user" && m["role"] !== "assistant") || typeof m["content"] !== "string") return false;
+    total += m["content"].length;
+  }
+  return total <= MAX_CONVERSATION;
+};
+
+/** Throws unless `args` is exactly the arguments the channel declares (a "?" one may be left out). */
 export function checkArgs(channel: string, args: readonly unknown[]): void {
   const types = CHANNELS[channel];
   if (!types) throw new TypeError(`${channel}: not a method of the port`);
-  if (args.length !== types.length) throw new TypeError(`${channel}: expected ${types.length} arguments`);
+  const required = types.filter((t) => !t.endsWith("?")).length;
+  if (args.length < required || args.length > types.length) throw new TypeError(`${channel}: expected ${required === types.length ? types.length : `${required} to ${types.length}`} arguments`);
   types.forEach((type, i) => {
     const v = args[i];
-    if (type === "string") {
-      if (typeof v !== "string") throw new TypeError(`${channel}: argument ${i + 1} must be a string`);
-      if (v.length > MAX_STRING) throw new TypeError(`${channel}: argument ${i + 1} is too long`);
-    } else if (v !== "absent" && !isStat(v)) {
-      throw new TypeError(`${channel}: argument ${i + 1} must be "absent" or a file version`);
+    const bad = (what: string) => new TypeError(`${channel}: argument ${i + 1} must be ${what}`);
+    switch (type) {
+      case "string":
+        if (typeof v !== "string") throw bad("a string");
+        if (v.length > MAX_STRING) throw new TypeError(`${channel}: argument ${i + 1} is too long`);
+        break;
+      case "expect":
+        if (v !== "absent" && !isStat(v)) throw bad('"absent" or a file version');
+        break;
+      case "boolean?":
+        if (v !== undefined && typeof v !== "boolean") throw bad("a boolean");
+        break;
+      case "provider":
+        if (!isProvider(v)) throw bad("a provider");
+        break;
+      case "tier":
+        if (!isTier(v)) throw bad("a tier");
+        break;
+      case "patch":
+        if (!isPatch(v)) throw bad("an enabled flag, an address and a key, and nothing else");
+        break;
+      case "choice":
+        if (!isChoice(v)) throw bad("null or a provider and a model");
+        break;
+      case "requestId":
+        if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw bad("a request id");
+        break;
+      case "completion":
+        if (!isCompletion(v)) throw bad("a request: tier, system, messages, task");
+        break;
     }
   });
 }

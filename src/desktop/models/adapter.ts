@@ -18,7 +18,7 @@
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { CompleteRequest, Completion, ModelChoice, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -28,7 +28,7 @@ import { createLauncher, type Launcher } from "./launcher";
 import { createOpener, type OpenUrl } from "./openurl";
 import { createOpenAI } from "./openai";
 import type { Environment, Provider, Standing } from "./provider";
-import { checkedBaseUrl, createStore, PROVIDER_IDS, TIER_NAMES } from "./store";
+import { checkedBaseUrl, createStore } from "./store";
 
 const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
 
@@ -186,7 +186,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     },
 
     async setTier(tier: Tier, choice: ModelChoice | null) {
-      if (!TIER_NAMES.includes(tier)) throw invalid("There is no such tier.");
+      if (!TIERS.includes(tier)) throw invalid("There is no such tier.");
       if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || choice.model.trim() === "")) throw invalid("A tier's model needs a provider and a model.");
       const kept = choice && { provider: choice.provider, model: choice.model.trim() };
       await store.change((s) => ({ ...s, tiers: { ...s.tiers, [tier]: kept } }));

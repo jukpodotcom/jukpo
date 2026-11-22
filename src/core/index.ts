@@ -30,5 +30,6 @@ export type { HomeSummary } from "./home";
 export type * from "./ids";
 export { isId, newId } from "./ids";
 export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, ProviderStatus, ProviderState, ProviderPatch, ModelInfo, ModelChoice, ModelErrorCode, Tier, Tiers, ChatMessage, CompleteRequest, Completion } from "./port";
+export { PROVIDER_IDS, TIERS } from "./port";
 export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";

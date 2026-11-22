@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CHANNELS, checkArgs } from "./bridge";
 
 it("accepts exactly the declared arguments", () => {
@@ -35,7 +35,57 @@ it("the record's write carries an expectation that is \"absent\" or a file versi
 it("the record has no remove and no exists; the device has remove; one channel each", () => {
   expect(Object.keys(CHANNELS).sort()).toEqual([
     "device:appendText", "device:list", "device:readText", "device:remove", "device:stat", "device:writeText",
+    "models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers",
     "port:machine",
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
   ]);
+});
+
+describe("the models port's arguments", () => {
+  const completion = { tier: "fast", system: "S", messages: [{ role: "user", content: "hi" }], task: "quiz" };
+  const id = "abcdefgh12345678";
+
+  it("take fixed shapes and nothing a renderer could use to name a command, a path or a URL to open", () => {
+    expect(() => checkArgs("models:providers", [])).not.toThrow();
+    expect(() => checkArgs("models:providers", [true])).not.toThrow();
+    expect(() => checkArgs("models:providers", [undefined])).not.toThrow();
+    expect(() => checkArgs("models:providers", ["yes"])).toThrow(/boolean/);
+    expect(() => checkArgs("models:providers", [true, true])).toThrow(TypeError);
+    expect(() => checkArgs("models:tiers", [])).not.toThrow();
+    expect(() => checkArgs("models:signIn", ["claude"])).not.toThrow();
+    expect(() => checkArgs("models:signIn", ["/usr/bin/claude"])).toThrow(/provider/);
+    expect(() => checkArgs("models:signIn", ["claude", "--flag"])).toThrow(TypeError);
+  });
+
+  it("setProvider takes an enabled flag, an address and a key, and nothing else", () => {
+    expect(() => checkArgs("models:setProvider", ["openai", { enabled: true, baseUrl: "http://localhost:11434/v1", apiKey: "k" }])).not.toThrow();
+    expect(() => checkArgs("models:setProvider", ["claude", {}])).not.toThrow();
+    for (const bad of [{ command: "rm" }, { enabled: "yes" }, { baseUrl: 5 }, { apiKey: "x".repeat(5000) }, null, "x", []]) expect(() => checkArgs("models:setProvider", ["openai", bad])).toThrow(/must be/);
+    expect(() => checkArgs("models:setProvider", ["nope", {}])).toThrow(/provider/);
+  });
+
+  it("setTier takes a tier and null or a provider and a model", () => {
+    expect(() => checkArgs("models:setTier", ["deep", { provider: "codex", model: "gpt@max" }])).not.toThrow();
+    expect(() => checkArgs("models:setTier", ["deep", null])).not.toThrow();
+    expect(() => checkArgs("models:setTier", ["loud", null])).toThrow(/tier/);
+    for (const bad of [{ provider: "codex" }, { provider: "codex", model: "" }, { provider: "codex", model: "m", args: ["x"] }, { provider: "bing", model: "m" }, "codex"]) expect(() => checkArgs("models:setTier", ["fast", bad])).toThrow(/null or a provider/);
+  });
+
+  it("a reply is a request id and a request of a tier, a system prompt, messages and a task", () => {
+    expect(() => checkArgs("models:complete", [id, completion])).not.toThrow();
+    expect(() => checkArgs("models:complete", [id, { ...completion, json: true }])).not.toThrow();
+    expect(() => checkArgs("models:stop", [id])).not.toThrow();
+    expect(() => checkArgs("models:stop", ["../../x"])).toThrow(/request id/);
+    expect(() => checkArgs("models:complete", ["short", completion])).toThrow(/request id/);
+    const bads = [
+      { ...completion, tier: "turbo" }, { ...completion, command: "x" }, { ...completion, task: "" }, { ...completion, system: 5 }, { ...completion, json: "yes" },
+      { ...completion, messages: [] }, { ...completion, messages: [{ role: "system", content: "x" }] }, { ...completion, messages: [{ role: "user", content: 1 }] }, { ...completion, messages: [{ role: "user", content: "x", extra: 1 }] },
+      { ...completion, messages: [{ role: "user", content: "x".repeat(5 * 1024 * 1024) }, { role: "user", content: "y".repeat(5 * 1024 * 1024) }] }, null, "x",
+    ];
+    for (const bad of bads) expect(() => checkArgs("models:complete", [id, bad])).toThrow(/must be a request/);
+  });
+
+  it("there is no way to name a program, a model server's address or a file: nothing in the table takes a free string besides a key, an address to keep, a model name and conversation text", () => {
+    expect(Object.keys(CHANNELS).filter((c) => c.startsWith("models:")).sort()).toEqual(["models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers"]);
+  });
 });
