@@ -107,6 +107,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   const found = new Map<ProviderId, Standing | "checking">();
   let checking: Promise<void> | null = null;
   const active = new Set<AbortController>();
+  /** Sign-ins under way: a second call for the same provider gets the one running, not a second browser flow. */
+  const signingIn = new Map<ProviderId, Promise<void>>();
 
   async function askOne(id: ProviderId): Promise<void> {
     found.set(id, "checking");
@@ -172,20 +174,27 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       found.delete(id); // what was found no longer holds
     },
 
-    async signIn(id) {
-      if (id !== "claude" && id !== "codex" && id !== "antigravity") throw invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead.");
+    signIn(id) {
+      if (id !== "claude" && id !== "codex" && id !== "antigravity") return Promise.reject(invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead."));
+      const running = signingIn.get(id);
+      if (running) return running;
       const { controller, done } = deadline(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));
       active.add(controller);
-      try {
-        await providers[id].signIn(controller.signal);
-        found.delete(id);
-      } catch (e) {
-        controller.signal.throwIfAborted();
-        throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${NAMES[id]} did not finish.`);
-      } finally {
-        done();
-        active.delete(controller);
-      }
+      const run = (async () => {
+        try {
+          await providers[id].signIn(controller.signal);
+          found.delete(id);
+        } catch (e) {
+          controller.signal.throwIfAborted();
+          throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${NAMES[id]} did not finish.`);
+        } finally {
+          done();
+          active.delete(controller);
+          signingIn.delete(id);
+        }
+      })();
+      signingIn.set(id, run);
+      return run;
     },
 
     async tiers(): Promise<Tiers> {

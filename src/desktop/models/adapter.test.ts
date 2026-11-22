@@ -161,6 +161,24 @@ describe("signIn", () => {
     await expect(models.signIn("openai" as "claude")).rejects.toThrow(/^INVALID/);
   });
 
+  it("is one at a time per provider: a second call gets the one running", async () => {
+    let claudeStarts = 0;
+    let finish: () => void = () => undefined;
+    const claude = scripted({ signIn: () => { claudeStarts++; return new Promise<void>((r) => (finish = r)); } });
+    const models = adapter({ ...all(scripted()), claude });
+    const first = models.signIn("claude");
+    const second = models.signIn("claude");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(claudeStarts).toBe(1);
+    finish();
+    await Promise.all([first, second]);
+    const third = models.signIn("claude"); // after the end, a new one
+    await new Promise((r) => setTimeout(r, 10));
+    expect(claudeStarts).toBe(2);
+    finish();
+    await third;
+  });
+
   it("fails with the provider's words, or TIMEOUT when the person does not finish", async () => {
     const failing = adapter(all(scripted({ signIn: async () => { throw new Fault("FAILED", "Signing in with Claude did not finish."); } })));
     await expect(failing.signIn("claude")).rejects.toThrow("FAILED: Signing in with Claude did not finish.");
