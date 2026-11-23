@@ -33,3 +33,20 @@ export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, 
 export { PROVIDER_IDS, TIERS } from "./port";
 export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
+
+export { createWorkspace } from "./workspace";
+export type { Workspace, Snapshot, Route, Editing, SettingsSection } from "./workspace";
+export { SORTS, validSort } from "./sidebar/order";
+export type { SortId } from "./sidebar/order";
+export { MIN_WIDTH, MAX_WIDTH, clampWidth } from "./sidebar/store";
+export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
+export type { Folder, Folders, PickerRow, DropTarget, Entry } from "./sidebar/folders";
+export { GROUPS, search, flatten, runs, words } from "./search";
+export type { SearchItem, SearchTarget, SearchGroup, Section, Hit } from "./search";
+export { THEMES, TEXT_SIZES, WIDTHS, resolveTheme, resolveMotion } from "./appearance";
+export type { Appearance } from "./appearance";
+export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./providers";
+export type { Step, Tone } from "./providers";
+export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
+export type { TierMenu, ModelEntry } from "./tiers";
+export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";

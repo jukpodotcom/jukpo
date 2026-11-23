@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { launch } from "./launch";
+import { windowUp } from "./ui";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const electronPath = require("electron") as string;
@@ -9,7 +10,7 @@ test("a second launch for the same user does not start: it exits, and the first 
   const { app, home, userData, close } = await launch();
   try {
     const win = await app.firstWindow();
-    await expect(win.getByTestId("home-summary")).toBeVisible();
+    await windowUp(win);
     // The process is started here, so it is this test's to wait for and, if it hangs, to stop.
     const second = spawn(electronPath, [".", `--user-data-dir=${userData}`, ...(process.env["CI"] ? ["--no-sandbox"] : [])], { env: { ...process.env, JUKPO_HOME: home }, stdio: "ignore" });
     const exited = await new Promise<number | null>((resolve) => {

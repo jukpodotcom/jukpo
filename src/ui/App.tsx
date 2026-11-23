@@ -1,85 +1,120 @@
 /**
- * The skeleton's one screen: shows the record folder's summary and the list of
- * Spaces, with a way to make one, to prove the whole path (UI, core, port,
- * adapter, disk). The UI knows the core, never the platform: it builds the core
- * once from the port the preload supplies.
+ * The window: the sidebar and the main area. It starts the workspace, applies
+ * the appearance to the document (the theme file reads only these attributes),
+ * and listens for Ctrl/Cmd+K. How state flows is in workspace.tsx.
  *
- * The summary is read before the record is opened, because opening a new
- * record writes its marker file into the folder.
+ * Appearance reaches the page as `data-theme` (System already resolved against
+ * the operating system's own setting, which only the window knows),
+ * `data-text`, `data-width` and `data-motion` on <html>.
  */
-import { useCallback, useEffect, useState } from "react";
-import { createCore, type HomeSummary, type LearningRecord, type SpaceEntry } from "../core";
+import { PanelLeftOpen } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { resolveMotion, resolveTheme } from "../core";
+import { Button } from "./components/Button";
+import { useSystemReducesMotion } from "./systemMotion";
+import { TooltipProvider, Tooltip } from "./components/Tooltip";
+import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
+import { Home, SpacePage } from "./pages/Pages";
+import { SearchPalette } from "./search/SearchPalette";
+import { Settings } from "./settings/Settings";
+import { Sidebar } from "./sidebar/Sidebar";
+import { useSnapshot, WorkspaceProvider } from "./workspace";
 
-const core = createCore(window.jukpo);
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
 const showDiagnostics = new URLSearchParams(window.location.search).has("diagnostics");
 
-type State =
-  | { status: "loading" }
-  | { status: "ready"; summary: HomeSummary; record: LearningRecord; spaces: SpaceEntry[] }
-  | { status: "failed"; message: string };
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 export function App() {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  return (
+    <WorkspaceProvider workspace={workspace}>
+      <TooltipProvider>
+        <Window />
+      </TooltipProvider>
+    </WorkspaceProvider>
+  );
+}
+
+function useAppearance() {
+  const { appearance } = useSnapshot();
+  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setDark(query.matches);
+    query.addEventListener("change", on);
+    return () => query.removeEventListener("change", on);
+  }, []);
+  const systemReduces = useSystemReducesMotion();
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset["theme"] = resolveTheme(appearance.theme, dark);
+    root.dataset["text"] = appearance.textSize;
+    root.dataset["width"] = appearance.width;
+    root.dataset["motion"] = resolveMotion(appearance.reduceMotion, systemReduces) ? "reduced" : "full";
+  }, [appearance, dark, systemReduces]);
+}
+
+function Window() {
+  const snap = useSnapshot();
+  const [searching, setSearching] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  useAppearance();
+
+  // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="${collapsed ? "Show the sidebar" : "Collapse the sidebar"}"]`)?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [collapsed]);
 
   useEffect(() => {
-    (async () => {
-      const summary = await core.homeSummary();
-      const record = await core.openRecord();
-      setState({ status: "ready", summary, record, spaces: await record.spaces() });
-    })().catch((e: unknown) => setState({ status: "failed", message: messageOf(e) }));
+    void workspace.start();
+    // Another device's changes arrive by sync while the window is away.
+    const refresh = () => void workspace.refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
 
-  const create = useCallback(async () => {
-    if (state.status !== "ready" || title.trim() === "") return;
-    try {
-      await state.record.createSpace({ title: title.trim() });
-      setTitle("");
-      setError(null);
-      setState({ ...state, spaces: await state.record.spaces() });
-    } catch (e) {
-      setError(messageOf(e));
-    }
-  }, [state, title]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // Not over another dialog (Move to…): a palette on top of a dialog would be two modals fighting for the focus.
+        setSearching((open) => (!open && document.querySelector('[role="dialog"]') ? false : !open));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
-    <main>
-      <h1>Jukpo</h1>
-      <p data-testid="home-summary">
-        {state.status === "loading" && "Reading the record folder…"}
-        {state.status === "ready" && state.summary.text}
-        {state.status === "failed" && `Could not read the record folder: ${state.message}`}
-      </p>
-      {state.status === "ready" && (
-        <>
-          <h2>Spaces</h2>
-          <ul data-testid="spaces">
-            {state.spaces
-              .filter((s) => s.status === "live")
-              .map((s) => (
-                <li key={s.id}>{s.title}</li>
-              ))}
-          </ul>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void create();
-            }}
-          >
-            <input aria-label="Space title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Name a new Space" />
-            <button type="submit" disabled={state.record.readOnly}>
-              Create Space
+    <div className="flex h-full">
+      {!collapsed && <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} />}
+      <main className="relative min-w-0 flex-1 overflow-y-auto bg-canvas">
+        {collapsed && (
+          <Tooltip label="Show the sidebar">
+            <Button variant="quiet" icon className="absolute left-2 top-2" aria-label="Show the sidebar" onClick={() => setCollapsed(false)}>
+              <PanelLeftOpen className="size-4" />
+            </Button>
+          </Tooltip>
+        )}
+        {snap.route.page === "home" && <Home />}
+        {snap.route.page === "space" && <SpacePage />}
+        {snap.route.page === "settings" && <Settings />}
+        {snap.notice && (
+          <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm shadow-float">
+            <span className="flex-1 text-danger">{snap.notice}</span>
+            <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>
+              Dismiss
             </button>
-          </form>
-          {error && <p role="alert">{error}</p>}
-        </>
-      )}
-      {showDiagnostics && <Diagnostics models={core.models} />}
-    </main>
+          </div>
+        )}
+        {showDiagnostics && <Diagnostics models={core.models} />}
+      </main>
+      <SearchPalette open={searching} onOpenChange={setSearching} />
+    </div>
   );
 }

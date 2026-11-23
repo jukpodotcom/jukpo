@@ -11,16 +11,17 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
-import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles } from "../core/port";
+import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort } from "../core/port";
 
 /**
  * "string"; "expect": "absent" or a file version (a kind, a size, a modified
  * time and a content hash); the models port's: "boolean?" (may be left out),
  * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request).
+ * way), "completion" (a reply's request); the shell's: "guided" (a provider that has an
+ * install guide and command).
  */
-type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion";
+type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -55,8 +56,23 @@ const MODELS_METHODS = {
 } as const satisfies Record<keyof ModelsPort, readonly ArgType[]>;
 const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
 
+/**
+ * The shell port: fixed operations only. Nothing here takes a path, a command
+ * or an address: a link is a provider's name, a folder is chosen in the main
+ * process's own picker, and the clipboard is given a provider's name, never text.
+ */
+const SHELL_METHODS = {
+  about: [],
+  copyInstallCommand: ["guided"],
+  openGuide: ["guided"],
+  storage: [],
+  chooseRecordFolder: [],
+  cancelRecordFolder: [],
+  openRecordFolder: [],
+} as const satisfies Record<keyof ShellPort, readonly ArgType[]>;
+
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models">, readonly ArgType[]>;
+const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell">, readonly ArgType[]>;
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Record<string, readonly ArgType[]> = {
@@ -64,12 +80,14 @@ export const CHANNELS: Record<string, readonly ArgType[]> = {
   ...Object.fromEntries(Object.entries(DEVICE_METHODS).map(([m, types]) => [`device:${m}`, types])),
   ...Object.fromEntries(Object.entries(PORT_METHODS).map(([m, types]) => [`port:${m}`, types])),
   ...Object.fromEntries(Object.entries(MODELS_METHODS).map(([m, types]) => [`models:${m}`, types])),
+  ...Object.fromEntries(Object.entries(SHELL_METHODS).map(([m, types]) => [`shell:${m}`, types])),
   "models:stop": MODELS_STOP,
 };
 
 export const RECORD_METHOD_NAMES = Object.keys(RECORD_METHODS) as (keyof RecordFiles)[];
 export const DEVICE_METHOD_NAMES = Object.keys(DEVICE_METHODS) as (keyof DeviceFiles)[];
 export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsPort)[];
+export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
 
 const MAX_STRING = 64 * 1024 * 1024;
@@ -144,6 +162,9 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "requestId":
         if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw bad("a request id");
+        break;
+      case "guided":
+        if (!isProvider(v) || v === "openai") throw bad("a provider with an install guide");
         break;
       case "completion":
         if (!isCompletion(v)) throw bad("a request: tier, system, messages, task");

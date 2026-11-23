@@ -105,6 +105,9 @@ export interface SpaceEntry {
   readonly kind: SpaceState["kind"];
   readonly icon: string | null;
   readonly colour: string | null;
+  /** See `SpaceState`: what the sidebar's sort by time reads, so no sort reads a Space in full. */
+  readonly created: number | null;
+  readonly lastActivity: number | null;
   /** Devices whose clock is more than 24 hours ahead: "<device>'s clock is ahead". */
   readonly clockAhead: DeviceId[];
   /** A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device, not applied. */
@@ -275,7 +278,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const state = await space(sid).state();
     const scope = ctx.scope(sid);
     const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
-    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, clockAhead, keptAside };
+    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, clockAhead, keptAside };
   }
 
   const bridgeChange = <T>(draft: () => Parameters<typeof ctx.bridgeScope.append>[0], result: T): Promise<T> =>

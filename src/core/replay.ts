@@ -134,6 +134,10 @@ export interface SpaceState {
   readonly colour: string | null;
   readonly contexts: string[];
   readonly overview: { readonly file: Hash; readonly by: ModelRef } | null;
+  /** When the Space was made, in the event order's own time (ms; the same on every device); null while it is "waiting". */
+  readonly created: number | null;
+  /** When the latest answer in it was given (ms), or null if none was: a Space's "modified" is this, else `created`. */
+  readonly lastActivity: number | null;
   readonly areas: AreaView[];
 }
 
@@ -231,8 +235,9 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     colour: rootEntity?.get<string>("colour") ?? null,
     contexts: rootEntity?.get<string[]>("contexts") ?? [],
     overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
+    created: rootEntity?.created?.h[0] ?? null,
   };
-  if (status !== "live") return { ...base, areas: [] };
+  if (status !== "live") return { ...base, lastActivity: null, areas: [] };
 
   // ---- the evidence, per key point, with the cold rule
   const cancelled = new Set<EventId>();
@@ -442,6 +447,8 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
-  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", areas: [] };
-  return { ...base, areas };
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [] };
+  let lastActivity: number | null = null;
+  for (const list of evidence.values()) for (const a of list) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
+  return { ...base, lastActivity, areas };
 }

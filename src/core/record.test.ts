@@ -1006,3 +1006,17 @@ describe("what is unknown", () => {
     expect(parseLine(line({ kind: "telemetry" })).kind).toBe("unknown");
   });
 });
+
+describe("a Space's times, for the sidebar's sort", () => {
+  it("created is when it was made; lastActivity is its latest answer, and null before any", async () => {
+    const port = fakePort({}, { now: 1_000_000 });
+    const record = await openRecord(port);
+    const { id, idea, kp, space } = await oneSpace(record);
+    const [made] = await record.spaces();
+    expect(made).toMatchObject({ id, created: 1_000_000, lastActivity: null });
+    port.time.now = 5_000_000;
+    await space.recordAttempt({ idea, keyPoints: [kp], question: tid("q", 1), prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] });
+    const [later] = await record.spaces();
+    expect(later).toMatchObject({ created: 1_000_000, lastActivity: 5_000_000 });
+  });
+});

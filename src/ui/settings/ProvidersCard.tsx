@@ -1,0 +1,177 @@
+/**
+ * The Providers card: a row for each provider, in the core's (alphabetical)
+ * order, with its state beside its name and a switch to turn it on or off,
+ * opening onto what it is and what to do next: the numbered steps for this
+ * computer (install command as text to copy, sign in), or for an
+ * OpenAI-compatible server its address and key. What each row says is the
+ * core's (providers.ts); the key goes to the main process in the same change as
+ * the address and never comes back (only whether one is kept).
+ */
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Orbit, Plug, RefreshCw, Sparkles, SquareTerminal } from "lucide-react";
+import { useEffect, useState } from "react";
+import { connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../core";
+import { Button } from "../components/Button";
+import { Card } from "../components/Card";
+import { Switch, TextInput } from "../components/Controls";
+import { cx } from "../components/cx";
+import { shell } from "../core";
+import type { Providers } from "./useProviders";
+
+const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };
+const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-line-strong" };
+
+export function ProvidersCard({ providers }: { providers: Providers }) {
+  const [open, setOpen] = useState<ProviderId | null>(null);
+  return (
+    <Card title="Providers" help="Where replies come from. Turn on the ones you have.">
+      {providers.statuses === null && <div className="px-4 py-3 text-sm text-faint">Looking for providers…</div>}
+      {providers.statuses?.map((status) => (
+        <Row key={status.id} status={status} providers={providers} open={open === status.id} onToggle={() => setOpen(open === status.id ? null : status.id)} />
+      ))}
+    </Card>
+  );
+}
+
+function Row({ status, providers, open, onToggle }: { status: ProviderStatus; providers: Providers; open: boolean; onToggle(): void }) {
+  const Icon = ICONS[status.id];
+  const checking = providers.asking.has(status.id) && status.enabled;
+  const line = checking ? { text: "Checking…", tone: "muted" as Tone, detail: null } : statusLine(status);
+  const error = providers.errors[status.id];
+  return (
+    <div data-provider={status.id} data-state={status.enabled ? status.state : "off"}>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${GUIDES[status.id].name} details`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          {open ? <ChevronDown className="size-4 text-faint" /> : <ChevronRight className="size-4 text-faint" />}
+          <Icon className="size-5 shrink-0 text-soft" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">{GUIDES[status.id].name}</span>
+            <span className="flex items-center gap-1.5 text-sm text-soft" data-testid={`status-${status.id}`}>
+              <span className={cx("size-2 shrink-0 rounded-full", DOT[line.tone])} />
+              <span className="truncate">{line.text}</span>
+            </span>
+            {line.detail && <span className={cx("block text-xs", line.tone === "error" ? "text-danger" : "text-faint")}>{line.detail}</span>}
+          </span>
+        </button>
+        <Switch label={`Use ${GUIDES[status.id].name}`} checked={status.enabled} onCheckedChange={(enabled) => void providers.patch(status.id, { enabled })} />
+      </div>
+      {open && (
+        <div className="space-y-3 border-t border-line bg-well/50 py-3 pl-[3.25rem] pr-4 text-sm">
+          <p className="text-soft">{GUIDES[status.id].about}</p>
+          {isPlan(status.id) ? <PlanSteps status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
+          {error && (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlanSteps({ status, providers }: { status: ProviderStatus; providers: Providers }) {
+  const advice = planAdvice(status);
+  const steps = connectSteps(status, providers.platform);
+  const cli = GUIDES[status.id].cli!;
+  const [copied, setCopied] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  // "Copied" is true for a moment only, so a second copy is seen to happen.
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const attempt = async (run: () => Promise<void>, then?: () => void) => {
+    setTrouble(null);
+    try {
+      await run();
+      then?.();
+    } catch (e) {
+      setTrouble(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="space-y-3">
+      {advice && <p>{advice}</p>}
+      {steps.length > 0 && (
+        <ol className="list-decimal space-y-3 pl-5 marker:text-faint">
+          {steps.map((step, i) => (
+            <li key={i}>
+              <p>{step.text}</p>
+              {step.command && (
+                <div className="mt-2 flex items-start gap-2">
+                  <code data-testid="install-command" className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-well px-2.5 py-2 font-mono text-xs">
+                    {step.command}
+                  </code>
+                  <Button onClick={() => void attempt(() => shell.copyInstallCommand(status.id as Exclude<ProviderId, "openai">), () => setCopied(step.command!))} aria-label="Copy the install command">
+                    {copied === step.command ? <Check className="size-4 text-sage-ink" /> : <Copy className="size-4" />}
+                    {copied === step.command ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              )}
+              {step.guide && (
+                <button type="button" onClick={() => void attempt(() => shell.openGuide(status.id as Exclude<ProviderId, "openai">))} className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline">
+                  {showLink(step.guide)}
+                  <ExternalLink className="size-3.5" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {trouble && (
+        <p role="alert" className="text-danger">
+          {trouble}
+        </p>
+      )}
+      {status.enabled && (
+        <div className="flex gap-2">
+          {status.state === "signed-out" && (
+            <Button variant="primary" disabled={providers.signingIn === status.id} onClick={() => void providers.signIn(status.id as Exclude<ProviderId, "openai">)}>
+              {providers.signingIn === status.id ? "Waiting for your browser…" : cli.signIn}
+            </Button>
+          )}
+          <Button onClick={() => void providers.check([status.id])}>
+            <RefreshCw className="size-4" />
+            Check again
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ApiFields({ status, providers }: { status: ProviderStatus; providers: Providers }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [key, setKey] = useState("");
+  const shownUrl = url ?? status.baseUrl ?? "";
+  const dirty = url !== null || key.trim() !== "";
+  const save = async () => {
+    // The address and the key travel together: changing the address forgets a key saved for another one.
+    await providers.patch("openai", openaiChange(shownUrl, key));
+    setKey("");
+    setUrl(null);
+  };
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-soft">Base URL</span>
+        <TextInput aria-label="Base URL" placeholder="https://api.openai.com/v1" value={shownUrl} onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-soft">API key</span>
+        <TextInput aria-label="API key" type="password" autoComplete="off" placeholder={status.hasKey ? "Stored" : "API key (not needed for Ollama or LM Studio)"} value={key} onChange={(e) => setKey(e.target.value)} />
+      </label>
+      <p className="text-xs text-faint">The key is kept on this computer and is never shown again.{status.hasKey && " Changing the address clears the saved key, unless you type a new one with it."}</p>
+      <Button variant="primary" type="submit" disabled={!dirty || shownUrl.trim() === ""}>
+        Save
+      </Button>
+    </form>
+  );
+}

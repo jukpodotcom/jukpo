@@ -32,6 +32,8 @@ export type EventId = Id<"e">;
 export type BridgeId = Id<"b">;
 export type SittingId = Id<"t">;
 export type ChecklistId = Id<"x">;
+/** A sidebar folder: it lives in the device folder, never in the record. */
+export type FolderId = Id<"f">;
 /** Milliseconds since the Unix epoch, UTC. */
 export type Time = number;
 

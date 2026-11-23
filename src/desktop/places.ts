@@ -226,3 +226,31 @@ async function removeStaleCopies(record: string): Promise<void> {
     // the parent does not exist yet: nothing to clean
   }
 }
+
+/** Forgets a folder chosen for the next start. */
+export async function cancelRecordFolderRequest(device: string): Promise<void> {
+  const read = await readSettings(device);
+  if (read.state === "damaged") throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
+  if (recordOf(read.settings)["next"] === undefined) return;
+  await writeSettings(device, { ...read.settings, record: withoutNext(recordOf(read.settings)) });
+}
+
+/** The folder chosen to be used from the next start, as saved, or null. */
+export async function pendingRecordFolder(device: string): Promise<string | null> {
+  const read = await readSettings(device);
+  return read.state === "ok" ? absolutePath(recordOf(read.settings)["next"]) : null;
+}
+
+/**
+ * What the next start will do with a chosen folder, by the rules `moveRecord`
+ * follows: a folder holding a record is used as it is; an empty or missing one
+ * receives a copy; any other gets a `Jukpo/` folder inside it (and that is the
+ * folder named, since that is where the record will be).
+ */
+export async function describeRecordFolder(chosen: string): Promise<{ where: string; how: "uses-existing" | "copies" | "copies-into-jukpo" }> {
+  const picked = resolve(chosen);
+  if (await isRecord(picked)) return { where: picked, how: "uses-existing" };
+  if (await isEmptyOrMissing(picked)) return { where: picked, how: "copies" };
+  const inner = join(picked, "Jukpo");
+  return { where: inner, how: (await isRecord(inner)) ? "uses-existing" : "copies-into-jukpo" };
+}

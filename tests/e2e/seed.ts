@@ -1,0 +1,65 @@
+/**
+ * Puts Spaces in a record before the app starts, as another device would have
+ * written them: the core on real files (the desktop adapter's), under a device
+ * folder of its own and a clock the test sets, so a Space can have been made and
+ * answered on dates the test chooses.
+ */
+import { randomFillSync } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FakeModels, FakeShell } from "../../src/core/fake-port";
+import type { Port } from "../../src/core/port";
+import { openRecord, type LearningRecord } from "../../src/core/record";
+import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files";
+
+const noQuestion = { question: "q_000000000001", prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] } as const;
+
+export interface Seeder {
+  record: LearningRecord;
+  clock: { now: number };
+  /** A Space with areas and ideas: `{ "Area": ["Idea", …] }`. */
+  space(title: string, areas?: Record<string, string[]>, at?: number): Promise<string>;
+  /** Someone answered a question in the Space's first idea at `at`. */
+  answer(space: string, at: number): Promise<void>;
+}
+
+export async function seed(home: string, build: (s: Seeder) => Promise<void>): Promise<void> {
+  const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
+  const device = await mkdtemp(join(tmpdir(), "jukpo-seed-"));
+  const port: Port = {
+    record: createRecordFiles(join(home, "record")),
+    device: createDeviceFiles(device),
+    clock: { now: () => clock.now, utcOffset: () => 0 },
+    random: { bytes: (n) => randomFillSync(new Uint8Array(n)) },
+    machine: async () => "seed-machine",
+    models: new FakeModels(),
+    shell: new FakeShell(),
+  };
+  const record = await openRecord(port);
+  const seeder: Seeder = {
+    record,
+    clock,
+    async space(title, areas = {}, at) {
+      if (at !== undefined) clock.now = at;
+      const id = await record.createSpace({ title });
+      const handle = record.space(id);
+      for (const [area, ideas] of Object.entries(areas)) {
+        const a = await handle.addArea({ title: area });
+        for (const idea of ideas) {
+          const i = await handle.addIdea(a, { title: idea, kind: "concept" });
+          await handle.addKeyPoint(i, `${idea} in a sentence`);
+        }
+      }
+      return id;
+    },
+    async answer(space, at) {
+      clock.now = at;
+      const handle = record.space(space as never);
+      const state = await handle.state();
+      const idea = state.areas.flatMap((a) => a.ideas)[0]!;
+      await handle.recordAttempt({ idea: idea.id, keyPoints: [idea.keyPoints[0]!.id], ...noQuestion } as never);
+    },
+  };
+  await build(seeder);
+}

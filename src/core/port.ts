@@ -197,11 +197,52 @@ export interface ModelsPort {
   complete(request: CompleteRequest, onText: (text: string) => void): Completion;
 }
 
-/** TODO(E3): native dialogs (pick a folder, confirm). Not implemented. */
-export type DialogsPort = Record<string, never>;
+export type Platform = "macos" | "windows" | "linux";
 
-/** TODO(E3): opening a link in the system browser. Not implemented. */
-export type LinksPort = Record<string, never>;
+export interface AppInfo {
+  readonly version: string;
+  readonly platform: Platform;
+}
+
+/**
+ * Where the record is kept, for the Storage page. `inUse` and `where` are
+ * shown to the learner and never handed back: nothing here can name a place to
+ * the platform.
+ */
+export interface StorageInfo {
+  /** The record folder in use now. */
+  readonly inUse: string;
+  /** A folder chosen to be used from the next start, and what that start will do with it; null if none was chosen. */
+  readonly next: { readonly where: string; readonly how: "uses-existing" | "copies" | "copies-into-jukpo" } | null;
+  /** Why the record cannot be opened, if it cannot. Then only a folder that already holds a record can be chosen. */
+  readonly problem: string | null;
+  /** What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing. */
+  readonly notice: string | null;
+  /** What fixes the record's place, so it cannot be changed here ("JUKPO_HOME"); null when the learner chooses. */
+  readonly fixedBy: "JUKPO_HOME" | null;
+}
+
+/**
+ * The window's own fixed operations: what the learner can do that only the
+ * platform can. No operation takes a command, a path or a URL; each names what
+ * it does. Hides: the clipboard, the system browser and file manager, the
+ * folder picker (the choice stays in the main process: the picker returns what
+ * it will do, never something to be passed back), and where the record is.
+ */
+export interface ShellPort {
+  about(): Promise<AppInfo>;
+  /** Puts a CLI provider's install command for this computer's system on the clipboard; the main process picks the command, so the renderer cannot put anything else there. */
+  copyInstallCommand(provider: Exclude<ProviderId, "openai">): Promise<void>;
+  /** Opens a CLI provider's install guide in the system browser. */
+  openGuide(provider: Exclude<ProviderId, "openai">): Promise<void>;
+  storage(): Promise<StorageInfo>;
+  /** Opens the system's folder picker; the choice is kept to be used from the next start. Null if the learner cancelled. */
+  chooseRecordFolder(): Promise<StorageInfo | null>;
+  /** Forgets a folder chosen for the next start: the record stays where it is. */
+  cancelRecordFolder(): Promise<StorageInfo>;
+  /** Shows the record folder in the system's file manager. */
+  openRecordFolder(): Promise<void>;
+}
 
 /** What a platform adapter provides to the core. */
 export interface Port {
@@ -221,6 +262,5 @@ export interface Port {
    */
   machine(): Promise<string>;
   readonly models: ModelsPort;
-  // readonly dialogs: DialogsPort; (E3)
-  // readonly links: LinksPort;     (E3)
+  readonly shell: ShellPort;
 }

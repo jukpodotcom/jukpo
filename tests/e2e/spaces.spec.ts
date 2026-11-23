@@ -2,17 +2,17 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { launch } from "./launch";
+import { newSpace, spaceRows, windowUp } from "./ui";
 
 test("a Space made in the app is a log of events in the record on disk, under this device's id, and nothing is rewritten", async () => {
   const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
-    await expect(win.getByTestId("spaces")).toBeAttached();
-    await expect(win.getByTestId("spaces").locator("li")).toHaveCount(0);
+    await windowUp(win);
+    expect(await spaceRows(win)).toEqual([]);
 
-    await win.getByLabel("Space title").fill("Stoicism");
-    await win.getByRole("button", { name: "Create Space" }).click();
-    await expect(win.getByTestId("spaces").locator("li")).toHaveText(["Stoicism"]);
+    await newSpace(win, "Stoicism");
+    expect(await spaceRows(win)).toEqual(["Stoicism"]);
 
     // The record is JUKPO_HOME/record; the device folder is JUKPO_HOME itself.
     const record = join(home, "record");
@@ -30,17 +30,17 @@ test("a Space made in the app is a log of events in the record on disk, under th
     const [file] = await readdir(join(logs, device.id));
     expect(file).toMatch(/^\d{4}-\d{2}\.jsonl$/);
     const lines = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ kind: "space.create", v: 1, map: true, dev: device.id, space: spaces[0], title: "Stoicism" });
+    // The Space was made as "New space" and then renamed: two events, appended, the first never rewritten.
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ kind: "space.create", v: 1, map: true, dev: device.id, space: spaces[0], title: "New space" });
+    expect(lines[1]).toMatchObject({ kind: "space.set", set: { title: "Stoicism" } });
     expect(lines[0].id).toMatch(/^e_[0-9a-hjkmnp-tv-z]{12}$/);
 
     // A second Space is a second log, and the first one's file only grew.
-    await win.getByLabel("Space title").fill("Chess");
-    await win.getByRole("button", { name: "Create Space" }).click();
-    await expect(win.getByTestId("spaces").locator("li")).toHaveCount(2);
+    await newSpace(win, "Chess");
+    expect(await spaceRows(win)).toEqual(["Chess", "Stoicism"]);
     const first = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n");
-    expect(first).toHaveLength(1);
-    await win.screenshot({ path: "test-results/spaces.png" });
+    expect(first).toHaveLength(2);
   } finally {
     await close();
   }

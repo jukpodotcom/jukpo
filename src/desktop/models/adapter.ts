@@ -151,13 +151,18 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   return {
     async providers(check) {
       if (check === true) {
-        checking ??= (async () => {
+        // A check already under way is joined, not repeated; but it asked only the providers that were on when it began, so one switched on since is asked by another round.
+        for (;;) {
+          checking ??= (async () => {
+            const settings = await store.settings();
+            await Promise.all(PROVIDER_IDS.filter((id) => settings.enabled[id]).map(askOne));
+          })().finally(() => {
+            checking = null;
+          });
+          await checking;
           const settings = await store.settings();
-          await Promise.all(PROVIDER_IDS.filter((id) => settings.enabled[id]).map(askOne));
-        })().finally(() => {
-          checking = null;
-        });
-        await checking;
+          if (PROVIDER_IDS.every((id) => !settings.enabled[id] || found.has(id))) break;
+        }
       }
       return listing();
     },

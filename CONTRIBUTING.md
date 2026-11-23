@@ -8,11 +8,11 @@ npm. Node 24 or newer.
 | Folder | What | May import |
 | --- | --- | --- |
 | `src/core/` | The learning record (`record.ts` is its one entry point; its opening comment is the interface and why) and its rules. Plain TypeScript. | only itself |
-| `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity and the language models (dialogs and links are named, not built) | nothing |
+| `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity, the language models and the shell (clipboard, install guides, the record folder's picker) | nothing |
 | `src/core/models.ts` | `Models`, what sections use to get a reply: `ask(task, tier, system, messages)`; a tier with no model uses Standard's | only itself |
 | `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes); `models/` is the models adapter (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
-| `src/ui/` | The React renderer | core, react |
+| `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
 
 The UI calls the core; the core calls the port; the desktop adapter does the
 work. The renderer has no Node (`contextIsolation` on, `nodeIntegration` off,
@@ -62,6 +62,38 @@ through `cmd.exe`, and a kill ends the whole process tree.
 provider's state and a one-shot prompt box. `JUKPO_LIVE=status|ask npx vitest
 run src/desktop/models/live.test.ts` is the live check against the CLIs on
 this machine (`ask` spends a few tokens of each signed-in plan).
+
+## The window
+
+`src/core/workspace.ts` is what the window shows and every change a learner can
+make to it, as one store: the Spaces, the sidebar (sort, width, folders), the
+route and the appearance. The UI subscribes to it (`src/ui/workspace.tsx`,
+`useSyncExternalStore`) and calls its methods; its opening comment says how state
+flows. There is no Redux and no second copy; a component's own `useState` holds
+only what no one else needs (a menu being open, what has been typed).
+
+The rules live in the core, one module each, with a Vitest file each:
+`sidebar/order.ts` (the sort), `sidebar/folders.ts` (folders, drops, the Move to…
+picker), `sidebar/store.ts` (`sidebar.json`), `search.ts` (ranking, paths, bold,
+shortening), `providers.ts` (status lines and the install and sign-in steps for
+each system), `tiers.ts` (the cascading model menus) and `appearance.ts`
+(`appearance.json`). Both files are per device, in the device folder, never in the
+record. The theme (Graphite and Paper, the radius scale, the text scale, the
+content widths) is CSS variables in `src/ui/theme.css`; the app only sets
+`data-theme`, `data-text`, `data-width` and `data-motion` on `<html>`.
+
+The shell port (`ShellPort`) is fixed operations: copy a provider's install command (the main process picks it for the system), open a
+provider's install guide (the address is the core's table, looked up by provider
+id in the main process), show the record folder, and choose or cancel another one. The
+picker is the main process's and its choice never reaches the renderer except as
+words to show; the move itself happens at the next start (`places.ts`).
+
+`npm run test:e2e` has one spec per area (`sidebar`, `settings`, `spaces`, …);
+specs fake the outside: `tests/e2e/fakes.ts` puts fake CLIs on a PATH of their
+own, `tests/e2e/seed.ts` writes Spaces into the record as another device would,
+and a test answers the folder picker, the clipboard and the browser through
+`app.evaluate` on Electron's own modules. Screenshots of the main screens are
+saved to `test-results/`.
 
 ## The record is an event log
 
