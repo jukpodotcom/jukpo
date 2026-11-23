@@ -1,14 +1,11 @@
-/** The fake model's replies for drafting by kind: an area too big for one (ten ideas as two areas), an area with one idea the size test refuses and its redraft, and the big picture. */
+/** The fake model's replies for drafting by kind: an area of ten ideas, an area with one idea the size test refuses and its redraft, and the big picture. */
 import { OVERVIEW_MARKER, REDRAFT_MARKER } from "../../../src/core";
 
 const idea = (title: string, extra: Record<string, unknown> = {}) => ({ title, kind: "concept", afterThis: `Explain ${title.toLowerCase()}.`, sampleQuestion: `Why ${title.toLowerCase()}?`, keyPoints: ["A first point", "A second point"], buildsOn: [], ...extra });
 
-/** Two sibling areas of five ideas each. */
+/** One area of ten ideas: an area has as many ideas as it has, and stays one area. */
 export const BIG_AREA = JSON.stringify({
-  areas: [
-    { title: "Membranes", afterThis: "Say what the membranes do.", ideas: ["Outer membrane", "Inner membrane", "Thylakoid membrane", "Lumen", "Stroma"].map((title, i) => idea(title, { kind: "fact", afterThis: `Name what ${title.toLowerCase()} holds.`, buildsOn: i > 0 ? [["Outer membrane", "Inner membrane", "Thylakoid membrane", "Lumen"][i - 1]] : [] })) },
-    { title: "Stages", afterThis: "Say where each stage happens.", ideas: ["Light capture site", "Electron chain site", "ATP making site", "Carbon fixing site", "Sugar exit"].map((title) => idea(title)) },
-  ],
+  ideas: ["Outer membrane", "Inner membrane", "Thylakoid membrane", "Lumen", "Stroma", "Light capture site", "Electron chain site", "ATP making site", "Carbon fixing site", "Sugar exit"].map((title, i, all) => idea(title, { kind: "fact", afterThis: `Name what ${title.toLowerCase()} holds.`, buildsOn: i > 0 && i < 5 ? [all[i - 1]] : [] })),
 });
 
 /** Three ideas, one of them with five key points: refused, then redrafted by `REFUSED_REDRAFT`. */

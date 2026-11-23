@@ -647,7 +647,7 @@ test("an area opened later can make an idea of one opened earlier build on its n
   });
 });
 
-test("an area the model finds too big comes back as two areas that take its place, with their ideas, while an ordinary area opens as before", async () => {
+test("an area of ten ideas opens as one area with all ten, while an ordinary area opens as before", async () => {
   await withModel(async ({ win, home }) => {
     await draftPhotosynthesis(win);
     const titles = (...expected: string[]) => expect(win.locator("[data-area] h3")).toHaveText(expected);
@@ -656,20 +656,16 @@ test("an area the model finds too big comes back as two areas that take its plac
     // An ordinary area still opens as itself.
     await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
+
+    // The one whose reply holds ten ideas keeps all ten and stays one area.
+    await win.locator('[data-area]:has(h3:text-is("Chloroplast structure"))').getByRole("button", { name: "Open area" }).click();
+    await expect(win.locator('[data-area]:has(h3:text-is("Chloroplast structure"))').getByTestId("area-status")).toHaveText("10 ideas", { timeout: 15_000 });
     await titles(...["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
 
-    // The one whose reply holds ten ideas is replaced by two areas of five, in its place.
-    await win.locator('[data-area]:has(h3:text-is("Chloroplast structure"))').getByRole("button", { name: "Open area" }).click();
-    await expect(win.locator('[data-area]:has(h3:text-is("Membranes"))').getByTestId("area-status")).toHaveText("5 ideas", { timeout: 15_000 });
-    await expect(win.locator('[data-area]:has(h3:text-is("Stages"))').getByTestId("area-status")).toHaveText("5 ideas");
-    await titles(...["Light reactions", "Calvin cycle", "Membranes", "Stages", "Limiting factors"]);
-
-    // The split and the ten ideas came together (the area is never left empty and split), with their sample questions.
     const written = await events(home);
-    const at = written.findIndex((e) => e.kind === "area.split");
+    expect(written.some((e) => e.kind === "area.split")).toBe(false);
     const created = written.filter((e) => e.kind === "idea.create").slice(-10);
     expect(created).toHaveLength(10);
-    expect(written.indexOf(created[0]!)).toBeGreaterThan(at);
     expect(created.every((e) => typeof e["sampleQuestion"] === "string" && e["sampleQuestion"] !== "")).toBe(true);
   });
 });

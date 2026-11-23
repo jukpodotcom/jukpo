@@ -363,10 +363,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       let written: unknown[] | null;
       try {
         const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-        // An area too big for one is replaced by its sibling areas in the same change that writes their ideas.
-        written = done.siblings
-          ? await space.addIdeasAsAreas(areaId, done.siblings.map((s) => ({ title: s.title, afterThis: s.afterThis, ideas: model(s.ideas) })), { ifEmpty: true, backlinks: done.backlinks })
-          : await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
+        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
         return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });

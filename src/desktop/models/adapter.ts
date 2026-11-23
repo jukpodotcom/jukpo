@@ -65,7 +65,7 @@ export interface ModelsAdapter extends ModelsPort {
 }
 
 const MINUTE = 60_000;
-const DEFAULT_LIMITS: Limits = { reply: 2 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000 };
+const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000 };
 
 /** An `AbortController` that aborts itself with `timeout` after `ms`. */
 function deadline(ms: number, timeout: Fault): { controller: AbortController; done(): void } {

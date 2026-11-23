@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort } from "../fake-port";
 import { createModels, ModelError } from "../models";
 import { createDrafting } from "./index";
-import { ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
+import { SANE_IDEAS, ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
 import { readOverview } from "./overview";
-import { readSpaceDraft, spaceRequest } from "./space";
+import { SANE_AREAS, readSpaceDraft, spaceRequest } from "./space";
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
 import { tid } from "../testkit";
@@ -73,10 +73,20 @@ describe("drafting a Space", () => {
     expect(spaceRequest("x").system).toMatch(/is not first/);
   });
 
-  it("limits the areas of a runaway reply", () => {
-    const areas = Array.from({ length: 60 }, (_, i) => ({ title: `Area ${i}` }));
-    const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas }));
-    expect(typeof draft === "string" ? 0 : draft.areas.length).toBe(15);
+  it("keeps every area of a large Space, and cuts only a nonsense reply at the sanity cap", async () => {
+    const areaList = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Chapter ${i}`, afterThis: "Explain it." }));
+    const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(60) }));
+    expect(typeof draft === "string" ? 0 : draft.areas.length).toBe(60);
+    const runaway = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(SANE_AREAS + 50) }));
+    expect(typeof runaway === "string" ? 0 : runaway.areas.length).toBe(SANE_AREAS);
+    expect(spaceRequest("x").system).not.toMatch(/at most 15/);
+    // A 30-area Space streams and parses through the fake model.
+    const reply = JSON.stringify({ title: "Designing Data-Intensive Applications", contexts: CONTEXT_LIST, areas: areaList(30) });
+    const { drafting } = await setup(() => [reply.slice(0, 700), reply.slice(700)]);
+    const seen: number[] = [];
+    const whole = await drafting.space("a book", (p) => seen.push(p.areas.length)).result;
+    expect(whole.areas).toHaveLength(30);
+    expect(Math.max(...seen)).toBeGreaterThan(5);
   });
 
   it("rejects with INVALID, and writes nothing, for a bad reply", async () => {
@@ -132,19 +142,31 @@ describe("drafting an area's ideas", () => {
         { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", sampleQuestion: "Where do the electrons go?", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["Chloroplast", "Calvin cycle basics"] },
         { title: "Proton gradient", kind: "concept", afterThis: "", sampleQuestion: "Why a gradient?", keyPoints: ["One", "Two", "Three", "Four"], buildsOn: ["Photosystem II"] },
       ],
-      siblings: null,
       backlinks: [],
     });
   });
 
-  it("refuses no ideas, one idea and not JSON; caps at eight ideas and four key points", () => {
+  it("refuses no ideas and not JSON; keeps every idea of a large area up to the sanity cap", () => {
     expect(readIdeasDraft("{}")).toBe("The model gave no usable ideas.");
-    // An idea with fewer than two key points is not usable, and an area needs three ideas.
-    expect(readIdeasDraft('{"ideas":[{"title":"A","kind":"fact","sampleQuestion":"Q?","keyPoints":["a","b"]},{"title":"B","kind":"fact","sampleQuestion":"Q?","keyPoints":["only"]}]}')).toMatch(/only 1 usable idea, and an area needs at least 3/);
+    // An idea with fewer than two key points is not usable; one good idea is an area.
+    const one = readIdeasDraft('{"ideas":[{"title":"A","kind":"fact","sampleQuestion":"Q?","keyPoints":["a","b"]},{"title":"B","kind":"fact","sampleQuestion":"Q?","keyPoints":["only"]}]}');
+    expect(typeof one === "string" ? [] : one.ideas.map((i) => i.title)).toEqual(["A"]);
     expect(readIdeasDraft("sorry")).toMatch(/did not answer/);
-    const many = { ideas: Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, kind: "fact", sampleQuestion: "Q?", keyPoints: ["a", "b", "c"] })) };
-    const draft = readIdeasDraft(JSON.stringify(many));
-    expect(typeof draft === "string" ? [] : draft.ideas).toHaveLength(8);
+    const list = (n: number) => ({ ideas: Array.from({ length: n }, (_, i) => ({ title: `Idea ${i}`, kind: "fact", sampleQuestion: "Q?", keyPoints: ["a", "b", "c"] })) });
+    const draft = readIdeasDraft(JSON.stringify(list(25)));
+    expect(typeof draft === "string" ? [] : draft.ideas).toHaveLength(25);
+    const runaway = readIdeasDraft(JSON.stringify(list(SANE_IDEAS + 20)));
+    expect(typeof runaway === "string" ? [] : runaway.ideas).toHaveLength(SANE_IDEAS);
+    expect(ideasRequest(input).system).not.toMatch(/3 to 8|sibling/);
+  });
+
+  it("drafts a 20-idea area through the fake model, streaming it as it arrives", async () => {
+    const reply = JSON.stringify({ ideas: Array.from({ length: 20 }, (_, i) => ({ title: `Idea ${i}`, kind: "concept", afterThis: "Explain it.", sampleQuestion: "Why?", keyPoints: ["a", "b", "c"], buildsOn: [] })) });
+    const { drafting } = await setup(() => [reply.slice(0, 900), reply.slice(900)]);
+    let last = 0;
+    const done = await drafting.ideas(input, (ideas) => (last = ideas.length)).result;
+    expect(done.ideas).toHaveLength(20);
+    expect(last).toBeGreaterThan(0);
   });
 
   it("previews ideas as they arrive, the last as far as it has come", () => {
@@ -337,14 +359,14 @@ describe("the size test, in code", () => {
     expect(port.models.requests).toHaveLength(1);
   });
 
-  it("drops an idea the redraft still refuses, and fails with INVALID if the area then has fewer than 3", async () => {
+  it("drops an idea the redraft still refuses, and fails with INVALID if the area then has none", async () => {
     const bad = good("Broad", { keyPoints: ["1"] });
-    const { port, drafting } = await setup(() => [JSON.stringify({ ideas: [good("One"), good("Two"), bad] })]);
+    const { port, drafting } = await setup(() => [JSON.stringify({ ideas: [bad] })]);
     const error = await drafting.ideas(input, () => {}).result.catch((e: unknown) => e);
     expect((error as ModelError).code).toBe("INVALID");
-    expect((error as ModelError).message).toMatch(/only 2 usable ideas/);
+    expect((error as ModelError).message).toMatch(/no usable ideas/);
     expect(port.models.requests).toHaveLength(2);
-    // With a third good one, the same still-refused idea is just dropped.
+    // With good ones beside it, the same still-refused idea is just dropped.
     const ok = await setup((text) => [JSON.stringify({ ideas: text.includes("Refused ideas") ? [bad] : [good("One"), good("Two"), good("Three"), bad] })]);
     expect((await ok.drafting.ideas(input, () => {}).result).ideas.map((i) => i.title)).toEqual(["One", "Two", "Three"]);
   });
@@ -364,40 +386,10 @@ describe("the size test, in code", () => {
     expect(((await running.result.catch((e: unknown) => e)) as ModelError).code).toBe("STOPPED");
   });
 
-  it("reads more than 8 ideas as sibling areas, each with 3 to 8 ideas, the first taking the area's place", async () => {
-    const reply = JSON.stringify({
-      areas: [
-        { title: "Relational basics", afterThis: "Model tables.", ideas: [good("Tables"), good("Keys"), good("Joins")] },
-        { title: "Indexes", afterThis: "Speed up reads.", ideas: [good("B-trees"), good("Hashes"), good("Covering", { buildsOn: ["Tables"] })] },
-      ],
-    });
-    const { drafting } = await setup(() => [reply]);
-    const draft = await drafting.ideas(input, () => {}).result;
-    expect(draft.siblings!.map((s) => [s.title, s.afterThis, s.ideas.map((i) => i.title)])).toEqual([
-      ["Relational basics", "Model tables.", ["Tables", "Keys", "Joins"]],
-      ["Indexes", "Speed up reads.", ["B-trees", "Hashes", "Covering"]],
-    ]);
-    expect(draft.ideas).toHaveLength(6);
-    expect(draft.ideas[5]!.buildsOn).toEqual(["Tables"]);
-    // A sibling left with fewer than 3 ideas folds into its neighbour (the one before it, else the one after) instead of failing the open.
-    const part = (title: string, names: string[]) => ({ title, afterThis: "", ideas: names.map((n) => good(n)) });
-    const folded = readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a", "b", "c"]), part("A2", ["d", "e"]), part("A3", ["f", "g", "h"])] }));
-    expect(typeof folded === "string" ? folded : folded.siblings!.map((s) => [s.title, s.ideas.map((i) => i.title)])).toEqual([["A1", ["a", "b", "c", "d", "e"]], ["A3", ["f", "g", "h"]]]);
-    const first = readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a"]), part("A2", ["d", "e", "f"])] }));
-    // Only one area is left: it is the area itself, opened whole.
-    expect(first).toMatchObject({ siblings: null });
-    expect(typeof first === "string" ? [] : first.ideas.map((i) => i.title)).toEqual(["a", "d", "e", "f"]);
-    // Folding never makes an area of more than 8; and with fewer than 3 ideas in all it is still a failure.
-    expect(readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a", "b", "c", "d", "e", "f", "g"]), part("A2", ["h", "i"])] }))).toMatchObject({ siblings: null });
-    expect(readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a"]), part("A2", ["b"])] }))).toMatch(/only 2 usable ideas/);
-    // One part is not a split: it is the area's own ideas.
-    expect(readIdeasDraft(JSON.stringify({ areas: [{ title: "A1", ideas: [good("a"), good("b"), good("c")] }] }))).toMatchObject({ siblings: null });
-  });
-
-  it("carries the size test and the three examples in the prompt, and previews a split reply's ideas", () => {
+  it("carries the size test and the three examples in the prompt, and previews the ideas arriving", () => {
     const { system } = ideasRequest(input);
-    for (const text of ["Stoic ethics", "The dichotomy of control", "Zeno founded Stoicism", "sampleQuestion", "does not state or hint at its answer", "exactly three", '"areas"']) expect(system).toContain(text);
-    expect(previewIdeas('{"areas":[{"title":"A","ideas":[{"title":"One","sampleQuestion":"Why?","keyPoints":["x"')).toEqual([{ title: "One", kind: "concept", afterThis: "", sampleQuestion: "Why?", keyPoints: ["x"], buildsOn: [] }]);
+    for (const text of ["Stoic ethics", "The dichotomy of control", "Zeno founded Stoicism", "sampleQuestion", "does not state or hint at its answer", "exactly three"]) expect(system).toContain(text);
+    expect(previewIdeas('{"ideas":[{"title":"One","sampleQuestion":"Why?","keyPoints":["x"')).toEqual([{ title: "One", kind: "concept", afterThis: "", sampleQuestion: "Why?", keyPoints: ["x"], buildsOn: [] }]);
   });
 });
 
