@@ -64,6 +64,9 @@ export class Fold {
   readonly grades = new Map<EventId, EventOf<"grade">[]>();
   readonly disputes = new Map<EventId, EventOf<"dispute">[]>();
   readonly reports: EventOf<"report">[] = [];
+  /** Every `read`, not only the latest: replay needs the time each card was first read. */
+  readonly reads: EventOf<"read">[] = [];
+  readonly checks: EventOf<"checked">[] = [];
   readonly highlights = new Map<EventId, EventOf<"highlight">>();
   readonly unhighlighted = new Set<EventId>();
   /** `space.merge` events: the sources each target reads. */
@@ -355,7 +358,11 @@ export class Fold {
       case "open":
         return this.set(e.idea, "opened", true, e);
       case "read":
+        this.reads.push(e);
         return this.set(e.idea, "progress", { lesson: e.lesson, card: e.card }, e);
+      case "checked":
+        this.checks.push(e);
+        return;
       case "mastered":
         return this.set(e.idea, "mastered", e.on, e);
       case "take":

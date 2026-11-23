@@ -25,7 +25,7 @@ export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceHandle } fr
 export type { HistoryEntry, HistoryDay, HistoryKind } from "./history";
 export { groupByDay, activityGrid } from "./history";
 export { dayOf } from "./calendar";
-export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef } from "./replay";
+export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef, CheckView, CardRead } from "./replay";
 export type { NoteRef, Note, NoteVersion } from "./notes";
 export type * from "./types";
 

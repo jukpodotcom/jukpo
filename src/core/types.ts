@@ -102,7 +102,7 @@ export type TapQuestion = QuestionBase & {
   readonly form: "tap";
   readonly shape: "choose" | "order" | "match" | "spot";
   readonly prompt: string;
-  readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string }[];
+  readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string; /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right" }[];
   readonly key: OptionId[];
 };
 export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
@@ -110,7 +110,7 @@ export type Question = TapQuestion | TypedQuestion;
 
 /** A question as a caller makes it: the core gives it its ids, and a tap question's key is the indexes of its right options. */
 export type NewQuestion =
-  | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string }[]; key: number[] })
+  | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string; side?: "left" | "right" }[]; key: number[] })
   | Omit<TypedQuestion, "id">;
 
 // ---- evidence ---------------------------------------------------------------------------------------
@@ -149,6 +149,18 @@ export interface ReportInput {
   question?: QuestionId;
   card?: CardId;
   attempt?: EventId;
+}
+
+/** The independent check's verdict on an idea's lesson. */
+export interface CheckInput {
+  idea: IdeaId;
+  lesson: Hash;
+  by: ModelRef;
+  ok: boolean;
+  /** False when no other provider could check. */
+  independent: boolean;
+  keyPoints?: KeyPointId[];
+  why?: string;
 }
 
 export interface HighlightInput {

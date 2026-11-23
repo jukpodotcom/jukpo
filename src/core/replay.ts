@@ -17,6 +17,9 @@
  * - siblings with one position order by id; a builds-on that would close a
  *   cycle is ignored (the later in the order first), one to a gone idea is
  *   not shown, one to an idea elsewhere is listed apart;
+ * - an idea is **frozen** while a report blaming its lesson, or a failed
+ *   independent check, stands after its own newest lesson; the cards' first
+ *   read times and each lesson's check are derived the same way;
  * - an attempt's `counts` is its device's claim, corrected per key point: of
  *   two cold attempts on one key point within the cold window (16 hours), the
  *   later in the order is practice, whichever device's answers arrive first;
@@ -29,16 +32,12 @@
  * rules, which are derived from this evidence by rules that live with the app.
  */
 import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "./ids";
-import { compareEvents, type EventOf, type Parsed } from "./events";
+import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
 import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "./types";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
+import { DEFAULT_RULES, type Rules } from "./learning/rules";
 
-export interface Rules {
-  /** Of two cold attempts on one key point within this many hours, the later is practice. */
-  readonly coldWindowHours: number;
-}
-export const DEFAULT_RULES: Rules = { coldWindowHours: 16 };
 
 const MAX_STEPS = 16;
 
@@ -54,6 +53,9 @@ export interface AttemptView {
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
   readonly via: "lesson" | "sitting" | "free" | "knowIt";
+  /** The run or sitting the answer belongs to; one "I already know this" run shares one. */
+  readonly sitting: Id<"t"> | null;
+  readonly guessing: boolean;
   /** After the cold rule: the device's claim, corrected. */
   readonly counts: "cold" | "practice";
   readonly claimed: "cold" | "practice";
@@ -73,6 +75,25 @@ export interface LessonRef {
   readonly by: ModelRef;
   /** Inherited from the idea this one was split from, until its own lesson is set. */
   readonly stale: boolean;
+  /** The independent check of this lesson (by its file), if one was written: the earliest in the order stands. */
+  readonly checked: CheckView | null;
+}
+
+export interface CheckView {
+  readonly id: EventId;
+  readonly by: ModelRef;
+  readonly ok: boolean;
+  /** False when no other provider could check. */
+  readonly independent: boolean;
+  readonly keyPoints: KeyPointId[];
+  readonly why: string | null;
+}
+
+/** When a card of a lesson was first read, on any device. */
+export interface CardRead {
+  readonly lesson: Hash;
+  readonly card: CardId;
+  readonly at: number;
 }
 
 export interface KeyPointView {
@@ -100,6 +121,13 @@ export interface IdeaView {
   readonly buildsOnElsewhere: IdeaId[];
   readonly opened: boolean;
   readonly mastered: boolean;
+  /** Every card read, first read of each (lesson, card) only, in the order of events. */
+  readonly cardReads: CardRead[];
+  /**
+   * Its evidence is on hold until it has a new lesson: after the idea's current `lesson.set` (or at any time, if it has none of
+   * its own) a report of an error or "not taught" on a card or on no question, or a failed independent check, was made.
+   */
+  readonly frozen: boolean;
   readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
   readonly take: string | null;
   readonly size: "tooBig" | "tooSmall" | null;
@@ -257,7 +285,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       }
       const list = evidence.get(kp) ?? [];
       list.push({
-        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via,
+        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
         counts, claimed: a.counts, cancelled: isCancelled, disputed: (fold.disputes.get(a.id)?.length ?? 0) > 0,
         grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)],
       });
@@ -353,6 +381,29 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}) }]);
   }
 
+  const cardReads = new Map<string, CardRead[]>();
+  const seenRead = new Set<string>();
+  for (const r of [...fold.reads].sort(compareEvents)) {
+    const idea = resolve(r.idea);
+    if (idea === null || seenRead.has(`${idea}/${r.lesson}/${r.card}`)) continue;
+    seenRead.add(`${idea}/${r.lesson}/${r.card}`);
+    cardReads.set(idea, [...(cardReads.get(idea) ?? []), { lesson: r.lesson, card: r.card, at: r.at }]);
+  }
+  const checks = new Map<Hash, CheckView>();
+  for (const c of [...fold.checks].sort(compareEvents)) {
+    if (!checks.has(c.lesson)) checks.set(c.lesson, { id: c.id, by: c.by, ok: c.ok, independent: c.independent, keyPoints: c.keyPoints ?? [], why: c.why ?? null });
+  }
+  // Frozen: a report that blames the lesson (on a card, or on no question), or a failed check, after the idea's own newest lesson.
+  const frozen = new Set<string>();
+  const newestLesson = (idea: string) => [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents).pop();
+  const freeze = (idea: string | null, e: Stamp) => {
+    if (idea === null) return;
+    const lesson = newestLesson(idea);
+    if (!lesson || compareEvents(lesson, e) < 0) frozen.add(idea);
+  };
+  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) freeze(resolve(r.idea), r);
+  for (const c of fold.checks) if (!c.ok) freeze(resolve(c.idea), c);
+
   /** Made by a split that lost, and still empty and untouched: shown nowhere until something lands in it. */
   const lostAndEmpty = (id: string, children: number) => {
     const e = get(id);
@@ -392,7 +443,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   }
 
   // ---- lessons
-  const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => ({ idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, stale });
+  const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => ({ idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, stale, checked: checks.get(e.file) ?? null });
   const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
     const own = [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents);
     if (own.length > 0) return { latest: lessonRef(own[own.length - 1]!, false), earlier: own.slice(0, -1).reverse().map((e) => lessonRef(e, false)) };
@@ -432,6 +483,8 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
       opened: e.get<boolean>("opened") ?? false,
       mastered: e.get<boolean>("mastered") ?? false,
+      cardReads: cardReads.get(id) ?? [],
+      frozen: frozen.has(id),
       progress: e.get<{ lesson: Hash; card: CardId }>("progress") ?? null,
       take: e.get<string>("take") ?? null,
       size: e.get<"tooBig" | "tooSmall">("size") ?? null,
