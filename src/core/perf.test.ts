@@ -9,6 +9,8 @@
  * magnitude slower; set JUKPO_PERF=1 to print the numbers.
  */
 import { describe, expect, it } from "vitest";
+import { learningOf } from "./learning";
+import { DEFAULT_RULES } from "./learning/rules";
 import { FakeRecordFiles, fakePort } from "./fake-port";
 import { openRecord } from "./record";
 import { parseLine } from "./events";
@@ -66,10 +68,13 @@ function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
   for (let a = 0; a < attempts; a++) {
     clock = START + Math.floor((a / attempts) * 330 * 24 * HOUR) + 3_600_000 * 24 * 10;
     const kp = keyPoints[(a * 7) % keyPoints.length]!;
-    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }] }, false);
+    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: a % 2 ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }, { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "gotIt", quote: a % 4 ? prose.slice(10, 70) : typo(prose.slice(10, 70)) } } }] }, false);
   }
   return { lines, count: n, bytes };
 }
+
+/** A quote with two typos in it: a swapped pair and a dropped letter. */
+const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}${q.slice(31)}`;
 
 const ms = (since: number) => Math.round(performance.now() - since);
 
@@ -89,6 +94,12 @@ describe("a large Space", () => {
     const state = replay(parsed, S);
     const replayMs = ms(t);
     expect(state.areas).toHaveLength(10);
+    // Deriving every idea's level, readiness and rank from the replayed Space.
+    t = performance.now();
+    const learning = learningOf(state, DEFAULT_RULES, START + 400 * 24 * HOUR);
+    const deriveMs = ms(t);
+    expect(learning.ideas.size).toBeGreaterThan(0);
+    expect(deriveMs).toBeLessThan(50);
 
     // Through the record, cold: list, read every file, parse, fold, repair.
     const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
@@ -108,7 +119,7 @@ describe("a large Space", () => {
     const writeMs = ms(t);
 
     const sizes = { events: made.count, megabytes: +(made.bytes / 1e6).toFixed(1), biggestFileMB: +(biggest / 1e6).toFixed(2), files: made.lines.size };
-    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
+    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, deriveMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
     expect(coldMs).toBeLessThan(5000);
     expect(warmMs).toBeLessThan(500);
     expect(writeMs).toBeLessThan(1500);

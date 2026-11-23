@@ -31,7 +31,7 @@ import type { Fold, PlaceIn } from "./fold";
 import { newId, type AreaId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
 import type { Scope } from "./log";
 import { copyNote, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
-import { hasReadyPoints } from "./standing";
+import { learningOf } from "./learning";
 import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
@@ -507,7 +507,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
     notes: () =>
       read(async (state, fold) => {
-        const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: hasReadyPoints(i) })));
+        const learning = learningOf(state, rules, ctx.port.clock.now());
+        const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
         const live = new Set(ideas.map((i) => i.id));
         const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
         return listNotes(ctx.port, home, state, ideas, removed);

@@ -134,6 +134,8 @@ export interface LearningRecord {
   readonly device: DeviceId;
   /** The record was made by a newer Jukpo: nothing in it may be written. */
   readonly readOnly: boolean;
+  /** The learning rules in force: the defaults with the learner's `rules.json` over them. */
+  readonly rules: Rules;
   /** Why this device's id changed since the app started, to say once; null if it did not. */
   deviceNotice(): "machine" | "clone" | null;
 
@@ -307,6 +309,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return identity.id;
     },
     readOnly: frozen,
+    rules,
     deviceNotice: () => identity.changed,
 
     spaces,

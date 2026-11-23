@@ -14,8 +14,10 @@ import { Button } from "../components/Button";
 import { Panel } from "../components/Card";
 import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
-import { Mark, nextIdea, standingOf, STANDING_COLOUR, STANDING_WORD } from "../graph/Mark";
 import { useNoted } from "../notes/useNotebook";
+import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
+import { rememberedFor, WORTH_REVISITING } from "../words";
+import type { SpaceLearning } from "../../core";
 import { ModelLink } from "./NewSpacePage";
 import { useWork, useWorkspace } from "../workspace";
 
@@ -25,7 +27,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   const { state } = view;
   const opened = state.areas.filter((a) => a.ideas.length > 0).length;
   const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
-  const upNext = nextIdea(state.areas);
+  const upNext = nextOf(state, view.learning);
   const noted = useNoted(state.id);
   return (
     <div className="flex flex-col gap-2.5">
@@ -41,7 +43,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
       <Panel>
         <ol aria-label="Areas" className="divide-y divide-line">
           {state.areas.map((area) => (
-            <AreaRow key={area.id} space={state.id} area={area} next={upNext?.idea.id ?? null} unfolded={focus === area.id || upNext?.area.id === area.id} focused={focus === area.id} selected={selected} onIdea={onIdea} noted={noted} />
+            <AreaRow key={area.id} space={state.id} area={area} learning={view.learning} unfolded={focus === area.id || upNext?.area.id === area.id} focused={focus === area.id} selected={selected} onIdea={onIdea} noted={noted} />
           ))}
         </ol>
       </Panel>
@@ -49,15 +51,16 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   );
 }
 
-function AreaRow({ space, area, next, unfolded, focused, selected, onIdea, noted }: { noted: ReadonlySet<string>; space: SpaceView["state"]["id"]; area: AreaView; next: string | null; unfolded: boolean; focused: boolean; selected: string | null; onIdea(idea: string): void }) {
+function AreaRow({ space, area, learning: how, unfolded, focused, selected, onIdea, noted }: { noted: ReadonlySet<string>; space: SpaceView["state"]["id"]; area: AreaView; learning: SpaceLearning; unfolded: boolean; focused: boolean; selected: string | null; onIdea(idea: string): void }) {
   const ws = useWorkspace();
   const job = useWork().opening[area.id];
   const id = area.id as AreaId;
   const isOpened = area.ideas.length > 0;
   const phase = job?.phase ?? null;
   const [folded, setFolded] = useState(!unfolded);
-  const holding = area.ideas.filter((i) => i.mastered).length;
-  const learning = area.ideas.filter((i) => i.opened && !i.mastered).length;
+  const levelOf = (i: AreaView["ideas"][number]) => how.ideas.get(i.id)?.level;
+  const holding = area.ideas.filter((i) => levelOf(i) === "holding" || levelOf(i) === "mastered").length;
+  const learning = area.ideas.filter((i) => levelOf(i) === "learning" || levelOf(i) === "learned").length;
 
   // An area that has just been opened shows its ideas (adjusting state while rendering, as React advises).
   const [was, setWas] = useState(isOpened);
@@ -183,18 +186,21 @@ function AreaRow({ space, area, next, unfolded, focused, selected, onIdea, noted
       {!job && isOpened && !folded && (
         <ul aria-label="Ideas" className="mx-4 mb-3 divide-y divide-line overflow-hidden rounded-row border border-line bg-recessed shadow-well">
           {area.ideas.map((i) => {
-            const standing = standingOf(i, i.id === next);
+            const standing = standingFor(how, i.id);
+            const mine = how.ideas.get(i.id);
+            const second = [i.afterThis, mine?.lesson ? `In progress · ${mine.lesson.cards - mine.lesson.cardsRead} card${mine.lesson.cards - mine.lesson.cardsRead === 1 ? "" : "s"} left` : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
             return (
               <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-sage bg-hover")}>
-                <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={STANDING_WORD[standing]} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">
+                <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={`${standingWord(standing)}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">
                   <Mark standing={standing} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body">{i.title}</span>
-                    {i.afterThis && <span className="block truncate text-tiny text-faint">{i.afterThis}</span>}
+                    {second && <span className="block truncate text-tiny text-faint">{second}</span>}
                   </span>
-                  <span className="shrink-0 text-tiny font-medium" style={{ color: STANDING_COLOUR[standing] }}>
-                    {STANDING_WORD[standing]}
+                  <span className="shrink-0 text-tiny font-medium" style={{ color: STANDING_COLOUR[standing.level] }}>
+                    {standingWord(standing)}
                   </span>
+                  {mine?.worthRevisiting && <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">{WORTH_REVISITING}</span>}
                 </button>
                 <Button variant="quiet" className="mr-2" aria-label={noted.has(i.id) ? `Open the note of ${i.title}` : `Add a note to ${i.title}`} onClick={() => void ws.addNote(space, i.id)}>
                   {noted.has(i.id) ? "Note" : "Add a note"}
