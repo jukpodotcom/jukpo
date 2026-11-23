@@ -29,6 +29,7 @@ function device(name: string, clock: { now: number }, machine = name): Port {
     models: new FakeModels(),
     shell: new FakeShell(),
     updates: new FakeUpdates(),
+    window: { beforeClose: () => undefined },
   };
 }
 

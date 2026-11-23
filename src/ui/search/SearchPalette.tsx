@@ -16,7 +16,7 @@ import { useSnapshot, useWorkspace } from "../workspace";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area or an idea" hideTitle bare place="top" className="w-[720px] max-w-[calc(100vw-2rem)]">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area, an idea or a note" hideTitle bare place="top" className="w-[720px] max-w-[calc(100vw-2rem)]">
       {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
     </Dialog>
@@ -25,8 +25,10 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
-  const { spaces } = useSnapshot();
-  const [items, setItems] = useState<SearchItem[]>([]);
+  const { spaces, revision } = useSnapshot();
+  const [found, setItems] = useState<SearchItem[]>([]);
+  const [noteItems, setNoteItems] = useState<SearchItem[]>([]);
+  const items = useMemo(() => [...found, ...noteItems], [found, noteItems]);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [tab, setTab] = useState<SearchGroup | null>(null);
@@ -34,11 +36,14 @@ function Palette({ onDone }: { onDone(): void }) {
   // What is findable is read when the palette opens, so it is never older than the sidebar.
   useEffect(() => {
     let current = true;
-    void ws.searchIndex().then((found) => current && setItems(found));
+    void ws.searchIndex().then((got) => current && setItems(got));
+    // The notes take longer to read; the rest is there to use meanwhile.
+    void ws.searchNotes().then((got) => current && setNoteItems(got));
     return () => {
       current = false;
     };
-  }, [ws]);
+    // Read again if the record is read again while it is open (it may have been opened a moment after the window).
+  }, [ws, revision]);
 
   const all = useMemo(() => search(items, query), [items, query]);
   const sections = useMemo(() => (tab ? all.filter((x) => x.group === tab) : all), [all, tab]);
@@ -112,15 +117,26 @@ function Palette({ onDone }: { onDone(): void }) {
                   aria-selected={i === at}
                   onMouseMove={() => setAt(i)}
                   onClick={() => choose(i)}
-                  className={cx("mx-1 flex h-7.5 cursor-default items-center gap-2 rounded-control px-2 text-body", i === at && "bg-selected")}
+                  className={cx("mx-1 flex cursor-default items-center gap-2 rounded-control px-2 text-body", hit.snippet ? "min-h-10 py-1" : "h-7.5", i === at && "bg-selected")}
                 >
                   <span aria-hidden className="size-[7px] shrink-0 rounded-full" style={{ background: colourVar(spaces.find((s) => s.id === hit.item.target.space)?.colour ?? null) }} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {runs(hit.label).map((r, k) => (
-                      <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}>
-                        {r.text}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      {runs(hit.label).map((r, k) => (
+                        <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}>
+                          {r.text}
+                        </span>
+                      ))}
+                    </span>
+                    {hit.snippet && (
+                      <span data-testid="note-snippet" className="block truncate text-small text-faint">
+                        {runs({ text: hit.snippet.text, muted: 0, bold: hit.snippet.bold }).map((r, k) => (
+                          <span key={k} className={cx(r.bold && "font-semibold text-ink")}>
+                            {r.text}
+                          </span>
+                        ))}
                       </span>
-                    ))}
+                    )}
                   </span>
                 </div>
               );

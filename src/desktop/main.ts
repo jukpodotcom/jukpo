@@ -11,13 +11,14 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
+import { CLOSE_ASK, CLOSE_DONE, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
+import { createClosing } from "./closing";
 import { resolvePlaces } from "./places";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
@@ -51,7 +52,7 @@ let models: ModelsAdapter | null = null;
  * the adapter's secrets, and not settings.json, which says where the record is
  * (only the adapter changes that, so the renderer cannot redirect the record).
  */
-const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
+const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "notes.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
 
 async function registerPort(): Promise<void> {
   const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
@@ -82,9 +83,9 @@ async function registerPort(): Promise<void> {
     openPath: async (path) => {
       if ((await shell.openPath(path)) !== "") throw new Error("EOPEN: the folder could not be opened");
     },
-    pickFolder: async () => {
+    pickFolder: async (title) => {
       const win = BrowserWindow.getAllWindows()[0];
-      const options = { title: "Choose a folder for the record", properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
+      const options = { title, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
       const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
@@ -151,6 +152,9 @@ function lockDown(): void {
   });
 }
 
+/** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
+let quitting = false;
+
 function openWindow(): void {
   const win = new BrowserWindow({
     title: "Jukpo",
@@ -166,6 +170,21 @@ function openWindow(): void {
     },
   });
   win.once("ready-to-show", () => win.show());
+  // Before the window goes, the renderer saves what was typed (closing.ts).
+  const closing = createClosing({
+    ask: () => win.webContents.send(CLOSE_ASK),
+    closeWindow: () => {
+      if (!win.isDestroyed()) win.close();
+    },
+    quitApp: () => app.quit(),
+    quitting: () => quitting,
+    unreachable: () => win.webContents.isLoading() || win.webContents.isDestroyed(),
+    later: (run, ms) => void setTimeout(run, ms),
+  });
+  win.on("close", (event) => closing.onClose(event));
+  ipcMain.on(CLOSE_DONE, (event) => {
+    if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) closing.done();
+  });
   win.setMenuBarVisibility(false);
   if (devUrl) void win.loadURL(diagnostics ? `${devUrl}?diagnostics` : devUrl);
   else void win.loadFile(pagePath, diagnostics ? { query: { diagnostics: "1" } } : {});
@@ -196,6 +215,7 @@ if (!app.requestSingleInstanceLock()) {
 // No CLI process is left behind: every reply is stopped and every child killed at quit.
 let shutDown = false;
 app.on("before-quit", (event) => {
+  quitting = true;
   if (shutDown || !models) return;
   event.preventDefault();
   void models.shutdown().finally(() => {

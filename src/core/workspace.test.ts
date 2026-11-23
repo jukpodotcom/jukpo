@@ -299,3 +299,121 @@ describe("going somewhere", () => {
     expect(n).toBe(1);
   });
 });
+
+describe("notes", () => {
+  async function withNotes() {
+    const { w, port } = await started();
+    const id = await named(w, "Stoicism");
+    const handle = (await openRecord(port)).space(id);
+    const area = (await handle.state()).areas[0]!.id as AreaId;
+    const idea = await handle.addIdea(area, { title: "Dichotomy", kind: "concept" });
+    await w.refresh();
+    return { w, port, id, idea };
+  }
+
+  it("the panel's state is remembered on this device", async () => {
+    const { w, port } = await started();
+    expect(w.snapshot().notesOpen).toBe(true);
+    w.setNotesOpen(false);
+    expect(w.snapshot().notesOpen).toBe(false);
+    await settle();
+    const again = createWorkspace(port);
+    await again.start();
+    expect(again.snapshot().notesOpen).toBe(false);
+  });
+
+  it("one session per Space, kept: its drafts and open cards are there when asked for again", async () => {
+    const { w, id } = await withNotes();
+    const nb = w.notebook(id);
+    await nb.refresh();
+    nb.edit("space", "# Stoicism\n\nplans");
+    expect(w.notebook(id)).toBe(nb);
+    expect(w.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
+  });
+
+  it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
+    const { w, id, idea } = await withNotes();
+    w.setNotesOpen(false);
+    await w.addNote(id, idea);
+    expect(w.snapshot().notesOpen).toBe(true);
+    const nb = w.notebook(id);
+    nb.edit(idea, "# Dichotomy\n\nwhat is up to us");
+    await nb.save(idea);
+    const found = await w.searchNotes();
+    expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
+  });
+
+  it("choosing a note result goes to the Space page and opens its card", async () => {
+    const { w, id, idea } = await withNotes();
+    await w.addNote(id, idea);
+    w.notebook(id).setOpen(idea, false);
+    w.go({ page: "home" });
+    w.setNotesOpen(false);
+    w.open({ space: id, note: idea });
+    expect(w.snapshot()).toMatchObject({ route: { page: "space", space: id }, notesOpen: true });
+    expect(w.notebook(id).snapshot().cards.find((c) => c.key === idea)).toMatchObject({ open: true });
+    expect(w.notebook(id).snapshot().revealed).toMatchObject({ key: idea });
+  });
+
+  it("exports the Space through the shell's fixed operation, after saving what was typed", async () => {
+    const { w, port, id, idea } = await withNotes();
+    await w.addNote(id, idea);
+    w.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
+    expect(await w.exportNotes(id)).toBe("~/exports/Stoicism");
+    const out = port.shell.exported[0]!;
+    expect(out.folder).toBe("Stoicism");
+    expect(out.files.map((f) => f.name)).toEqual(["space.md", "Dichotomy.md", "index.md"]);
+    expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
+  });
+
+  it("a Space that sync deletes while a note has unsaved text keeps the text in orphans and says so once", async () => {
+    const { w, port, id } = await withNotes();
+    const nb = w.notebook(id);
+    await nb.refresh();
+    nb.edit("space", "# Stoicism\n\nwords I had not saved");
+    await (await openRecord(port)).deleteSpace(id);
+    await w.refresh();
+    await settle();
+    await settle();
+    const kept = port.device.paths().filter((p) => p.startsWith("orphans/notes-"));
+    expect(kept).toHaveLength(1);
+    expect(port.device.text(kept[0]!)).toContain("words I had not saved");
+    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was kept in this device's orphans folder.");
+    w.dismissNotice();
+    await w.refresh();
+    expect(w.snapshot().notice).toBeNull();
+  });
+
+  it("a failed export is a notice in plain words", async () => {
+    const { w, port, id } = await withNotes();
+    port.shell.exportNotes = async () => {
+      throw new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism");
+    };
+    expect(await w.exportNotes(id)).toBeNull();
+    expect(w.snapshot().notice).toBe("Couldn't export: no permission to write in Stoicism");
+  });
+
+  it("a cancelled picker exports nothing and is no failure", async () => {
+    const { w, port, id } = await withNotes();
+    port.shell.exportTo = null;
+    expect(await w.exportNotes(id)).toBeNull();
+    expect(w.snapshot().notice).toBeNull();
+  });
+
+  it("says whether an idea was read lately: its own card, or the Space notebook, while open and for 30 minutes after", async () => {
+    const { w, port, id, idea } = await withNotes();
+    expect(w.recentRead(id, idea)).toBeNull();
+    const nb = w.notebook(id);
+    await nb.refresh();
+    nb.setVisible(true);
+    // The notebook has only its title: nothing in it to have read.
+    expect(w.recentRead(id, idea)).toBeNull();
+    nb.edit("space", "# Stoicism\n\nplans");
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    nb.setVisible(false);
+    port.time.now += 29 * 60_000;
+    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+    port.time.now += 2 * 60_000;
+    expect(w.recentRead(id, idea)).toBeNull();
+  });
+});

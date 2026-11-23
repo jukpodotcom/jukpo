@@ -7,12 +7,14 @@
 import { Check, X } from "lucide-react";
 import type { IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../core";
 import { Button } from "../components/Button";
+import { useNoted } from "../notes/useNotebook";
 import { useWorkspace } from "../workspace";
 
 const KIND = { fact: "Fact", concept: "Concept", procedure: "Procedure", viewpoint: "Viewpoint" } as const;
 
 export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onClose(): void; onOpenArea(area: string, idea: string): void }) {
   const ws = useWorkspace();
+  const noted = useNoted(view.state.id);
   const all = view.state.areas.flatMap((area) => area.ideas.map((i) => ({ idea: i, area })));
   const found = all.find((x) => x.idea.id === idea);
   // Nothing chosen: no panel, the graph has the whole window.
@@ -117,6 +119,7 @@ export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view:
         )}
       </section>
 
+      <Button onClick={() => void ws.addNote(view.state.id, i.id)}>{noted.has(i.id) ? "Open its note" : "Add a note"}</Button>
       <Button onClick={() => onOpenArea(area.id, i.id)}>Open in its area</Button>
     </aside>
   );

@@ -26,6 +26,10 @@
  * that sync takes away, is replaced by Home.
  */
 import { createDrafting } from "./drafting";
+import { exportNotes, exportNotice } from "./export";
+import { createNotebook, type Notebook } from "./notebook";
+import { createNotesDevice } from "./notes-device";
+import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
@@ -95,6 +99,8 @@ export interface Snapshot {
   readonly route: Route;
   readonly settingsSection: SettingsSection;
   readonly editing: Editing;
+  /** The notes panel beside a Space's pages is open (remembered on this device). */
+  readonly notesOpen: boolean;
   /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
   readonly moveNotice: string | null;
   /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
@@ -114,8 +120,10 @@ export interface Workspace {
   setSettingsSection(section: SettingsSection): void;
   /** Goes to what a search result is, and unfolds its Space's folder. */
   open(target: SearchTarget): void;
-  /** Everything findable, in the sidebar's order; read when the search opens. */
+  /** Every Space, area and idea, in the sidebar's order; read when the search opens. */
   searchIndex(): Promise<SearchItem[]>;
+  /** The notes with text, read when the search opens and after `searchIndex` (reading them takes longer, so the rest is not kept waiting). */
+  searchNotes(): Promise<SearchItem[]>;
 
   /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
   readonly work: SpaceWorkApi;
@@ -123,6 +131,21 @@ export interface Workspace {
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
   readHome(): Promise<HomeView>;
+  /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
+  flushNotes(): Promise<void>;
+  /** A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the Space does. */
+  notebook(space: SpaceId): Notebook;
+  /** Opens or closes the notes panel, and remembers it. */
+  setNotesOpen(open: boolean): void;
+  /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
+  addNote(space: SpaceId, idea: IdeaId): Promise<void>;
+  /** Writes the Space's notes as Markdown files into a folder the learner picks; where they went, or null if they cancelled or it failed (then `notice` says). */
+  exportNotes(space: SpaceId): Promise<string | null>;
+  /**
+   * Whether an idea's material (its note, or its Space's notebook) was read in the last 30 minutes, and until when:
+   * what an answer on the idea asks before it counts. Device-local; null if not.
+   */
+  recentRead(space: SpaceId, idea: IdeaId): Recent | null;
   /** The learner keeps or dismisses a bridge (or changes its sentence). */
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   /** Changes a Space's icon and colour (names from style.ts). */
@@ -161,9 +184,11 @@ export function createWorkspace(port: Port): Workspace {
   let lastSeen = "";
   const models = createModels(port.models);
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
+  const notebooks = new Map<SpaceId, Notebook>();
+  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }));
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
@@ -202,10 +227,19 @@ export function createWorkspace(port: Port): Workspace {
   async function read(force = true): Promise<void> {
     if (!record) return;
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
+    const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
     // A Space that sync took away (or another window deleted) takes its drafts with it.
     for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
     for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
+    for (const [id, nb] of [...notebooks]) {
+      if (all.some((s) => s.status === "live" && s.id === id)) continue;
+      notebooks.delete(id);
+      // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
+      void nb.orphan().then((kept) => {
+        if (kept) set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` });
+      });
+    }
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     const seen = await record.changeToken();
     const same = seen === lastSeen && state.status === "ready";
@@ -231,7 +265,8 @@ export function createWorkspace(port: Port): Workspace {
   async function begin(): Promise<void> {
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
-    set({ sidebar, appearance });
+    await notesDevice.load();
+    set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen });
     // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
     set({ moveNotice });
@@ -242,6 +277,34 @@ export function createWorkspace(port: Port): Workspace {
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
     }
+  }
+
+  function notebook(space: SpaceId): Notebook {
+    let nb = notebooks.get(space);
+    if (!nb) {
+      if (!record) throw new Error("the record is not open");
+      nb = createNotebook({ space: record.space(space), spaceId: space, device: notesDevice, now: () => port.clock.now() });
+      notebooks.set(space, nb);
+      void nb.refresh();
+    }
+    return nb;
+  }
+
+  async function flushNotes(): Promise<void> {
+    const all = [...notebooks.values()];
+    // Kept first, before anything is waited for (a reload gives no time for that); a save that then succeeds clears it again.
+    const kept = all.map((nb) => nb.stash());
+    await Promise.all(all.map((nb) => nb.saveAll()));
+    await Promise.all(kept);
+    await notesDevice.flush();
+  }
+  // The window asks before it goes: what was typed is saved first.
+  port.window.beforeClose(flushNotes);
+
+  function setNotesOpen(open: boolean): void {
+    if (state.notesOpen === open) return;
+    set({ notesOpen: open });
+    notesDevice.update((d) => ({ ...d, panelOpen: open }));
   }
 
   function go(route: Route): void {
@@ -266,6 +329,8 @@ export function createWorkspace(port: Port): Workspace {
     async refresh() {
       try {
         await read(false);
+        // Notes are files another device may have changed: the record's change token does not cover them.
+        await Promise.all([...notebooks.values()].map((nb) => nb.refresh()));
       } catch (e) {
         fail(e);
       }
@@ -277,6 +342,10 @@ export function createWorkspace(port: Port): Workspace {
     },
     open(target) {
       go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
+      if (target.note !== undefined && record) {
+        setNotesOpen(true);
+        notebook(target.space).reveal(target.note);
+      }
     },
     async searchIndex() {
       if (!record) return [];
@@ -284,6 +353,14 @@ export function createWorkspace(port: Port): Workspace {
       // In the sidebar's order, closed folders included: a Space in a closed folder is just as findable.
       const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
       return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
+    },
+    async searchNotes() {
+      if (!record) return [];
+      const r = record;
+      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+      const states = await Promise.all(inOrder.map((s) => r.space(s.id).state()));
+      const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await r.space(s.id).notes().catch(() => [])] as const)));
+      return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
     },
 
     work: {
@@ -315,6 +392,29 @@ export function createWorkspace(port: Port): Workspace {
       }
       return { state, bridges: out };
     },
+    notebook,
+    flushNotes,
+    setNotesOpen,
+    async addNote(space, idea) {
+      if (!record) return;
+      setNotesOpen(true);
+      await notebook(space).add(idea);
+    },
+    async exportNotes(space) {
+      if (!record) return null;
+      try {
+        set({ notice: null });
+        await notebook(space).saveAll();
+        const handle = record.space(space);
+        const [spaceState, cards] = await Promise.all([handle.state(), handle.notes()]);
+        const out = exportNotes(spaceState.title, cards);
+        return await port.shell.exportNotes(out.folder, out.files);
+      } catch (e) {
+        set({ notice: exportNotice(e) });
+        return null;
+      }
+    },
+    recentRead: (space, idea) => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea)], port.clock.now()),
     async readHistory(id) {
       return record ? record.space(id).history() : [];
     },

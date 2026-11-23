@@ -1,0 +1,115 @@
+/**
+ * What the notes keep on this device, in the device folder's `notes.json`:
+ * whether the panel is open, when each note's card was last open (the
+ * 30-minute rule's data, reads.ts), how many times the practice line has been
+ * seen, and which sync conflict copies were dismissed. Per device, never in the
+ * record: a panel's state is how one learner arranges one screen, and a
+ * dismissed copy is still a file in the record (the record's port cannot remove
+ * one), only no longer shown here.
+ *
+ * Hides: the file's shape and that reading never fails (a file that is missing,
+ * torn or from a newer Jukpo is the defaults, field by field), writing in order
+ * one at a time, and that a failed write is reported once and the change still
+ * stands on screen.
+ */
+import type { DeviceFiles } from "./port";
+import { settle, type Reads } from "./reads";
+
+export interface DeviceNotes {
+  readonly panelOpen: boolean;
+  readonly hintSeen: number;
+  readonly reads: Reads;
+  /** A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes comes back. */
+  readonly dismissed: Readonly<Record<string, string>>;
+}
+
+export const DEFAULT_NOTES: DeviceNotes = { panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} };
+
+const FILE = "notes.json";
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+export function parseNotes(text: string | null, now: number): DeviceNotes {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(text ?? "null");
+  } catch {
+    // a file that does not parse is the defaults
+  }
+  const o = isObject(raw) ? raw : {};
+  const reads: Record<string, { at: number; open: boolean }> = {};
+  if (isObject(o["reads"])) for (const [k, v] of Object.entries(o["reads"])) if (isObject(v) && typeof v["at"] === "number" && Number.isFinite(v["at"])) reads[k] = { at: v["at"], open: false };
+  const dismissed: Record<string, string> = {};
+  if (isObject(o["dismissed"])) for (const [k, v] of Object.entries(o["dismissed"])) if (typeof v === "string") dismissed[k] = v;
+  return {
+    panelOpen: typeof o["panelOpen"] === "boolean" ? o["panelOpen"] : DEFAULT_NOTES.panelOpen,
+    hintSeen: typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0 ? o["hintSeen"] : 0,
+    // A card open when the app ended is read until its last heartbeat, not still open.
+    reads: settle(reads, now),
+    dismissed,
+  };
+}
+
+export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed }, null, 2)}\n`;
+
+/** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
+export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
+
+const stashPath = (space: string) => `drafts/notes-${space}.json`;
+
+export function parseStash(text: string | null): Stash {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(text ?? "null");
+  } catch {
+    // a file that does not parse is no stash
+  }
+  const out: Record<string, { text: string; base: string }> = {};
+  const drafts = isObject(raw) && isObject(raw["drafts"]) ? raw["drafts"] : {};
+  for (const [key, v] of Object.entries(drafts)) if (isObject(v) && typeof v["text"] === "string" && typeof v["base"] === "string") out[key] = { text: v["text"], base: v["base"] };
+  return out;
+}
+
+export interface NotesDevice {
+  /** A Space's unsaved text kept for the next start; empty if none. */
+  readStash(space: string): Promise<Stash>;
+  /** Replaces it (an empty one removes the file), after the writes before it. */
+  writeStash(space: string, stash: Stash): void;
+  /** Keeps unsaved text of a Space that is gone (a sync deleted it) where the learner can find it: the device folder's `orphans`. */
+  writeOrphan(space: string, drafts: Stash): void;
+  /** Reads the file; call once before anything else. */
+  load(): Promise<void>;
+  get(): DeviceNotes;
+  /** Changes it and writes it (after the writes before it). */
+  update(change: (current: DeviceNotes) => DeviceNotes): void;
+  /** Resolves when everything changed so far is written. */
+  flush(): Promise<void>;
+}
+
+export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void): NotesDevice {
+  let state = DEFAULT_NOTES;
+  let writes: Promise<void> = Promise.resolve();
+  return {
+    async load() {
+      state = parseNotes(await device.readText(FILE).catch(() => null), now());
+    },
+    get: () => state,
+    update(change) {
+      state = change(state);
+      const text = serializeNotes(state);
+      writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
+    },
+    flush: () => writes,
+    writeOrphan(space, drafts) {
+      const text = `${JSON.stringify({ format: 1, drafts })}\n`;
+      writes = writes.then(() => device.writeText(`orphans/notes-${space}.json`, text)).catch(onError);
+    },
+    async readStash(space) {
+      return parseStash(await device.readText(stashPath(space)).catch(() => null));
+    },
+    writeStash(space, stash) {
+      const empty = Object.keys(stash).length === 0;
+      const text = `${JSON.stringify({ format: 1, drafts: stash })}\n`;
+      writes = writes.then(() => (empty ? device.remove(stashPath(space)) : device.writeText(stashPath(space), text))).catch(onError);
+    },
+  };
+}

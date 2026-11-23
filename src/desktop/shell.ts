@@ -13,9 +13,13 @@
  * only ever moved at the next start (places.ts); the answer's folders are for
  * display (with the home folder written "~").
  */
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import type { AppInfo, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
+import type { AppInfo, ExportFile, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
+import { collisionKey } from "../core/export-names";
+import { isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
 import { GUIDES, installCommand } from "../core/providers";
 import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
 
@@ -34,8 +38,8 @@ export interface ShellHost {
   clipboardWrite(text: string): void;
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<void>;
-  /** The system's folder picker: the folder chosen, or null if cancelled. */
-  pickFolder(): Promise<string | null>;
+  /** The system's folder picker, with a title saying what the folder is for: the folder chosen, or null if cancelled. */
+  pickFolder(title: string): Promise<string | null>;
 }
 
 const SYSTEMS: Record<string, Platform> = { darwin: "macos", win32: "windows" };
@@ -72,7 +76,7 @@ export function createShell(host: ShellHost): ShellPort {
     storage,
     async chooseRecordFolder() {
       if (host.fixedBy) throw new Error(`EFIXED: the record's folder is set by ${host.fixedBy}, so it cannot be changed here`);
-      const chosen = await host.pickFolder();
+      const chosen = await host.pickFolder("Choose a folder for the record");
       if (chosen === null) return null;
       // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
       if (host.problem && (await describeRecordFolder(chosen)).how !== "uses-existing") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
@@ -85,6 +89,45 @@ export function createShell(host: ShellHost): ShellPort {
     },
     async openRecordFolder() {
       await host.openPath(host.record);
+    },
+    async exportNotes(folder: string, files: readonly ExportFile[]) {
+      // Checked again here: this is the last place before the disk, whatever called it.
+      if (!isExportName(folder, MAX_NAME) || files.length > MAX_EXPORT_FILES) throw new Error("EINVAL: not a folder name or too many files");
+      const seen = new Set<string>();
+      let bytes = 0;
+      for (const f of files) {
+        if (!isExportName(f.name, MAX_NAME) || !f.name.endsWith(".md") || seen.has(collisionKey(f.name))) throw new Error("EINVAL: not a Markdown file name, or repeated");
+        seen.add(collisionKey(f.name));
+        bytes += f.text.length;
+      }
+      if (bytes > MAX_EXPORT_BYTES) throw new Error("EINVAL: too much text");
+      const chosen = await host.pickFolder("Choose where to put the exported notes");
+      if (chosen === null) return null;
+      // Written into a folder of its own that is not the result, then renamed to the name asked for (numbered if that is taken): a
+      // failure half-way leaves nothing, and what was already there is never touched.
+      const staging = join(chosen, `.jukpo-export-${randomUUID()}`);
+      let at = folder;
+      try {
+        await mkdir(staging);
+        for (const f of files) {
+          at = `${folder}/${f.name}`;
+          await writeFile(join(staging, f.name), f.text, { flag: "wx" });
+        }
+        at = folder;
+        for (let n = 1; ; n++) {
+          const name = n === 1 ? folder : `${folder} ${n}`;
+          const taken = await stat(join(chosen, name)).then(() => true, () => false);
+          if (taken) continue;
+          await rename(staging, join(chosen, name));
+          return display(join(chosen, name), home);
+        }
+      } catch (e) {
+        await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+        // Only a code and a name relative to the export reach the screen, never a place on this computer.
+        const code = (e as NodeJS.ErrnoException).code;
+        // eslint-disable-next-line preserve-caught-error -- the cause names a place on this computer, which must not cross
+        throw new Error(`${typeof code === "string" && /^E[A-Z]+$/.test(code) ? code : "EIO"}: ${at}`);
+      }
     },
   };
 }

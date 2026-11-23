@@ -84,7 +84,7 @@ content widths) is CSS variables in `src/ui/theme.css`; the app only sets
 
 The shell port (`ShellPort`) is fixed operations: copy a provider's install command (the main process picks it for the system), open a
 provider's install guide (the address is the core's table, looked up by provider
-id in the main process), show the record folder, and choose or cancel another one. The
+id in the main process), show the record folder, choose or cancel another one, and export a Space's notes (the core gives the folder's name and the files' names and text; the main process opens the picker, makes a new folder inside the chosen one, never overwrites, and checks the names again). The
 picker is the main process's and its choice never reaches the renderer except as
 words to show; the move itself happens at the next start (`places.ts`).
 
@@ -122,6 +122,45 @@ graph's selection is the route's (`route.idea`), so search opens an idea selecte
 The spec `tests/e2e/spaces-page.spec.ts` runs against a fake `claude`
 (`fakeSpacesModel` in `fakes.ts`, whose canned JSON is told apart by words in the
 prompts) and saves a screenshot of each screen to `test-results/`.
+
+## Notes
+
+A note is Markdown, the record's one mutable file (`notes.ts`: the paths, the
+conditional write, conflict copies, splits and merges). `notebook.ts` is a
+Space's notes panel as one session per Space, kept by the workspace
+(`workspace.notebook(space)`): the cards in order, the learner's unsaved text,
+which cards are open, and every way saving can go wrong. **A note is only written
+if it is still what was read**; if the file changed meanwhile (another device),
+nothing is overwritten, the learner's text stays and the card offers Keep mine,
+Take theirs or Keep both (two sections). The core has no timers, so the UI
+(`src/ui/notes/`) says when: `edit` on every change, `save` after 800 ms and on
+blur. Sync copies (`<note> (conflicted copy …).md`, `.sync-conflict-…`) show in the
+card; the record's port cannot remove a file, so **dismissing one is per device**
+(`notes.json` in the device folder, by file name and a hash of its text). That file
+also holds whether the panel is open, how often the practice line was seen, and
+the 30-minute rule's data.
+
+`reads.ts` is that data: when each note's card was last open (an open card counts
+as read now, with a heartbeat; the Space notebook counts for every idea of its
+Space; closing the panel does not undo reading). It is device-local, not an
+event: what was read on another device is not known here. `workspace.recentRead(space,
+idea)` answers "was this idea's material read in the last 30 minutes, and until
+when"; the answer line and its three-times-then-clock-icon hint wait on
+`hasReadyPoints` (`standing.ts`), which is false until ideas have standings.
+`export.ts` names the files of an export (safe, unique ignoring case, `space.md`
+and `index.md` kept), and `search.ts` finds notes by their text (Notes group, a
+snippet around the match; read after the rest, so the palette is not kept waiting).
+
+The editor (`src/ui/notes/editor/`) is CodeMirror 6, loaded as its own chunk with
+KaTeX (its own chunk, on the first formula) and each fenced-code language (a chunk
+each). The live preview works over the Markdown syntax tree: `plan.ts` says, as
+plain data and per rule (tested without a DOM, `plan.test.ts`), which marks are
+hidden, which ranges and lines get a class and which pieces are drawn in place
+(bullet, checkbox, KaTeX), with the marks of the **line the cursor is on shown as
+source** (a fenced block or a block of maths: while the cursor is anywhere in it);
+`decorations.ts` turns that into CodeMirror decorations; `syntax.ts` adds maths
+to the parser (Pandoc's rules, so `$5 and $6` is text). The document is never
+changed by the preview: what is hidden is still there for copy, find and undo.
 
 ## The record is an event log
 

@@ -50,7 +50,7 @@ export { MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth } from "./sidebar/store
 export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
 export type { Folder, Folders, PickerRow, DropTarget, Entry } from "./sidebar/folders";
 export { GROUPS, search, flatten, runs, words } from "./search";
-export type { SearchItem, SearchTarget, SearchGroup, Section, Hit } from "./search";
+export type { SearchItem, SearchTarget, SearchGroup, Section, Hit, Snippet } from "./search";
 export { THEMES, TEXT_SIZES, WIDTHS, resolveTheme, resolveMotion } from "./appearance";
 export type { Appearance } from "./appearance";
 export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./providers";
@@ -66,3 +66,9 @@ export type { Standing } from "./standing";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion } from "./learning/taps";
 export type { TapResult, TapLayout, DraftAnswer } from "./learning/taps";
 export type { RandomPort } from "./port";
+export type { Notebook, NotebookView, CardView, Choice } from "./notebook";
+export { READ_WINDOW_MS, HINT_TEXT, recentRead } from "./reads";
+export type { Recent } from "./reads";
+export { firstLine, bodyOf } from "./note-text";
+export { hasReadyPoints } from "./standing";
+export type { ExportFile } from "./port";

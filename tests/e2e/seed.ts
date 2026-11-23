@@ -38,6 +38,7 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
     models: new FakeModels(),
     shell: new FakeShell(),
     updates: new FakeUpdates(),
+    window: { beforeClose: () => undefined },
   };
   const record = await openRecord(port);
   const seeder: Seeder = {

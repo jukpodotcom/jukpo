@@ -222,6 +222,12 @@ export interface StorageInfo {
   readonly fixedBy: "JUKPO_HOME" | null;
 }
 
+/** One Markdown file of an export: a flat name ending in ".md" and its text. */
+export interface ExportFile {
+  readonly name: string;
+  readonly text: string;
+}
+
 /**
  * The window's own fixed operations: what the learner can do that only the
  * platform can. No operation takes a command, a path or a URL; each names what
@@ -242,6 +248,12 @@ export interface ShellPort {
   cancelRecordFolder(): Promise<StorageInfo>;
   /** Shows the record folder in the system's file manager. */
   openRecordFolder(): Promise<void>;
+  /**
+   * Opens the system's folder picker and writes `files` into a new folder called `folder` inside the one chosen (a
+   * number is added to the name if one is there already; nothing existing is overwritten). Returns where they went,
+   * for display, or null if the learner cancelled. The renderer chooses names and text, never a place.
+   */
+  exportNotes(folder: string, files: readonly ExportFile[]): Promise<string | null>;
 }
 
 /** Why updating is off in this build: the words for each are the About page's (`updateLine` in updates.ts). */
@@ -272,6 +284,15 @@ export interface UpdatesPort {
   restart(): Promise<void>;
 }
 
+/**
+ * The window's life. `beforeClose` registers what must finish before the window
+ * goes (saving what was typed): the platform asks for it on close, waits a short,
+ * bounded time, and closes. Nothing here takes a path or a command.
+ */
+export interface WindowPort {
+  beforeClose(handler: () => Promise<void>): void;
+}
+
 /** What a platform adapter provides to the core. */
 export interface Port {
   /**
@@ -292,4 +313,5 @@ export interface Port {
   readonly models: ModelsPort;
   readonly shell: ShellPort;
   readonly updates: UpdatesPort;
+  readonly window: WindowPort;
 }

@@ -18,3 +18,11 @@ export function nextIdea(areas: readonly AreaView[]): { idea: IdeaView; area: Ar
 }
 
 export const standingOf = (idea: Pick<IdeaView, "opened" | "mastered">, isNext: boolean): Standing => (idea.mastered ? "holding" : isNext ? "next" : idea.opened ? "learning" : "none");
+
+/**
+ * Whether an idea has key points ready to be asked now. Ideas have no standings
+ * over time yet (scheduling comes with working on ideas), so none is ever ready;
+ * the notes' "reading this makes answers practice" line waits on this, and
+ * becomes real the day this does.
+ */
+export const hasReadyPoints = (idea: Pick<IdeaView, "keyPoints">): boolean => idea.keyPoints.length < 0;

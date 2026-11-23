@@ -10,7 +10,7 @@
  * and so does a capture whose state is not what its name says (each step waits for what it shows).
  * `npm run screens:compare <reference folder>` lays these beside another folder's pictures of the same numbers.
  */
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
@@ -104,7 +104,101 @@ async function seeded(home: string) {
   });
 }
 
+const NOTEBOOK = `# ${A}
+
+Questions to come back to:
+
+- Why does a **quorum** need more than half?
+- When is \`leader election\` safe to skip?
+- [ ] Read the Raft paper
+- [x] Draw the replication diagram
+
+> Consensus is agreement that survives failure.
+
+The chance that two quorums of size $q$ in $n$ nodes miss each other is $0$ when $q > n/2$:
+
+$$
+q_1 + q_2 > n \\implies Q_1 \\cap Q_2 \\neq \\emptyset
+$$
+
+\`\`\`ts
+const quorum = Math.floor(n / 2) + 1;
+\`\`\`
+`;
+const LEADER = "# Leader election\n\nA node wins when a **majority** votes for it in a term. Write it in your own words: the term number is the clock.\n";
+
+/** Notes in the seeded record: the Space notebook of A, and the note of its first idea; the ids come back for a test that changes a file. */
+async function withNotes(home: string): Promise<{ space: string; idea: string }> {
+  await seeded(home);
+  const ids = { space: "", idea: "" };
+  await seed(home, async (s) => {
+    const entry = (await s.record.spaces()).find((e) => e.title === A)!;
+    const handle = s.record.space(entry.id);
+    ids.space = entry.id;
+    const idea = (await handle.state()).areas.flatMap((a) => a.ideas).find((i) => i.title === "Leader election")!;
+    ids.idea = idea.id;
+    await handle.writeNote("space", NOTEBOOK, await handle.startNote("space"));
+    await handle.writeNote({ idea: idea.id }, LEADER, await handle.startNote({ idea: idea.id }));
+  });
+  return ids;
+}
+
 for (const [scheme, theme] of THEMES) {
+  test(`the notes panel in ${theme}`, async () => {
+    let ids = { space: "", idea: "" };
+    const { app, home, close } = await launch({ before: async (h) => void (ids = await withNotes(h)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await openSpace(win, A);
+      const panel = win.getByTestId("notes-panel");
+      await win.getByRole("button", { name: "Notes", exact: true }).click();
+      await expect(panel).toHaveCount(0);
+      await rest(win);
+      await snap(win, "70-notes-panel-closed", theme);
+      await win.getByRole("button", { name: "Notes", exact: true }).click();
+      await expect(panel.locator("[data-note='space'] .katex").first()).toBeVisible();
+      await rest(win);
+      await snap(win, "71-notes-panel-space-notebook-open", theme);
+      await panel.getByRole("button", { name: /Leader election/ }).last().click();
+      await expect(panel.locator("[data-note]").nth(1)).toHaveAttribute("data-open", "true");
+      await panel.locator("[data-note]").nth(0).getByRole("button", { name: /Space notebook/ }).click();
+      await rest(win);
+      await snap(win, "72-notes-panel-idea-card-open", theme);
+      // The file changes underneath, as another device would: the learner's text is kept and the choice shown.
+      await panel.locator("[data-note]").nth(1).locator(".cm-content").click();
+      await win.keyboard.press("Control+End");
+      await win.keyboard.type(" Terms only grow.");
+      await expect(panel.locator("[data-note]").nth(1).getByTestId("note-status")).toHaveText("Saved");
+      await writeFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), `${LEADER}\nAdded on the phone.\n`);
+      await win.keyboard.type(" Votes are one per term.");
+      await expect(panel.getByTestId("changed-elsewhere")).toBeVisible();
+      await rest(win);
+      await snap(win, "73-notes-panel-changed-elsewhere", theme);
+      expect(await readFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), "utf8")).toContain("Added on the phone.");
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the search finds a note in ${theme}`, async () => {
+    const { app, close } = await launch({ before: async (h) => void (await withNotes(h)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await expect(space(win, A)).toBeVisible();
+      await palette(win, "majority");
+      await expect(win.getByRole("group", { name: "Notes" }).getByRole("option")).toHaveCount(1);
+      await rest(win);
+      await snap(win, "74-search-note-in-notes-group", theme);
+    } finally {
+      await close();
+    }
+  });
+
+
   test(`an empty record, with no model, in ${theme}`, async () => {
     const { app, close } = await launch({ noModel: true });
     try {
