@@ -68,8 +68,9 @@ export interface SpaceHandle {
   /**
    * Adds areas, in order after the last, as one change: all or none. With `ifEmpty` the Space must have no areas *now*,
    * inside the record's queue, else nothing is written and this answers null (another window or device gave it areas first).
+   * `contexts` (the settings the question bank draws on) are saved in the same change.
    */
-  addAreas(areas: { title: string; afterThis?: string; by?: By }[], opts?: { ifEmpty?: boolean }): Promise<AreaId[] | null>;
+  addAreas(areas: { title: string; afterThis?: string; by?: By }[], opts?: { ifEmpty?: boolean; contexts?: readonly string[] }): Promise<AreaId[] | null>;
   addIdea(area: AreaId, idea: { title: string; kind: IdeaKind; afterThis?: string; sampleQuestion?: string; by?: By; at?: Placement }): Promise<IdeaId>;
   /**
    * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list or
@@ -80,6 +81,13 @@ export interface SpaceHandle {
    * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
    */
   addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
+  /**
+   * Opens an area that turned out to be several: the area is replaced, in its place and in order, by one new area per part,
+   * and each part's ideas are written into its area, all as one change (all of it or none). With `ifEmpty` the area must
+   * have no ideas *now*, else nothing is written and this answers null. An area the learner made keeps their title and sentence
+   * on the first new area; the model's titles name the others. Answers the ideas' ids in order, across the parts.
+   */
+  addIdeasAsAreas(area: AreaId, parts: { title: string; afterThis?: string; ideas: NewIdea[] }[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -102,7 +110,8 @@ export interface SpaceHandle {
   setLesson(idea: IdeaId, lesson: LessonDraft): Promise<Hash>;
   /** The idea's lesson: the newest whose file is here, with whether a newer one is still syncing. Null if there is none. */
   lesson(idea: IdeaId): Promise<LessonRead | null>;
-  setOverview(markdown: string, by: ModelRef): Promise<Hash>;
+  /** Writes the big picture once under its hash and says so. With `ifMissing` nothing is written, and this answers null, if the Space already has one (checked inside the record's queue, so two windows write one). */
+  setOverview(markdown: string, by: ModelRef, opts?: { ifMissing?: boolean }): Promise<Hash | null>;
   overview(): Promise<string | null>;
   addQuestion(question: NewQuestion, by: ModelRef): Promise<QuestionId>;
   retireQuestion(question: QuestionId, why: "spent" | "disputed" | "reported" | "flagged"): Promise<void>;
@@ -182,6 +191,8 @@ export interface NewIdea {
   title: string;
   kind: IdeaKind;
   afterThis?: string;
+  /** One question that tests the idea, kept with it. */
+  sampleQuestion?: string;
   keyPoints: readonly string[];
   /** Titles of ideas this one builds on. */
   buildsOn?: readonly string[];
@@ -304,6 +315,38 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     const owned = kind === "attempt" ? (fold.attempts.get(event)?.keyPoints ?? []).some((k) => belongsTo(fold, id, k)) : belongsTo(fold, id, fold.highlights.get(event)?.idea ?? "");
     if (!owned) throw new RecordError("not-found", `${event} is not in this Space`);
   };
+  /** The events that write drafted ideas into areas (each area's ideas after its own), with their key points and what they build on, and the ids made, in order. */
+  const ideaDrafts = (state: SpaceState, fold: Fold, targets: { area: AreaId; ideas: readonly NewIdea[] }[], backlinks: readonly { from: string; to: string }[]) => {
+    const all = targets.flatMap((t) => t.ideas);
+    const ids = all.map(() => mk("i"));
+    const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));
+    // The Space's own ideas, before the new ones are added to the map: a backlink's `from` must be one of these.
+    const had = new Map(byTitle);
+    const drafts: Draft[] = [];
+    let n = 0;
+    for (const { area, ideas } of targets) {
+      const places = after(fold, ideaOrder(state, area), ideas.length);
+      ideas.forEach((idea, at) => {
+        const by = idea.by ?? "learner";
+        const me = ids[n]!;
+        drafts.push({ kind: "idea.create", idea: me, area, space: id, pos: places[at]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", ...(idea.sampleQuestion ? { sampleQuestion: idea.sampleQuestion } : {}), by });
+        const slots = spread(idea.keyPoints.length);
+        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by }));
+        byTitle.set(idea.title, me);
+        for (const on of idea.buildsOn ?? []) {
+          const target = byTitle.get(on);
+          if (target && target !== me) drafts.push({ kind: "buildsOn.set", idea: me, on: target, value: true });
+        }
+        n++;
+      });
+    }
+    for (const { from, to } of backlinks) {
+      const existing = had.get(from);
+      const added = all.findIndex((i) => i.title === to);
+      if (existing && added >= 0) drafts.push({ kind: "buildsOn.set", idea: existing, on: ids[added]!, value: true });
+    }
+    return { drafts, ids };
+  };
   const emit = (ids: string[], drafts: (fold: Fold) => Draft[]) =>
     change((_state, fold) => {
       need(fold, ...ids);
@@ -414,42 +457,39 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         result: idea,
       }));
     },
-    addAreas: (areas, { ifEmpty = false } = {}) =>
+    addAreas: (areas, { ifEmpty = false, contexts } = {}) =>
       change((state, fold) => {
         if (ifEmpty && state.areas.length > 0) return { drafts: [], result: null };
         const ids = areas.map(() => mk("a"));
         const places = after(fold, areaOrder(state), areas.length);
-        return { drafts: areas.map((a, n) => ({ kind: "area.create" as const, area: ids[n]!, space: id, pos: places[n]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? "learner" })), result: ids };
+        const drafts: Draft[] = areas.map((a, n) => ({ kind: "area.create" as const, area: ids[n]!, space: id, pos: places[n]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? "learner" }));
+        if (contexts && contexts.length > 0) drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
+        return { drafts, result: ids };
       }),
     addIdeas: (area, ideas, { ifEmpty = false, backlinks = [] } = {}) =>
       change((state, fold) => {
         need(fold, area);
         // The area must be there and empty now: another device may have opened it, or removed it.
         if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
-        const ids = ideas.map(() => mk("i"));
-        const places = after(fold, ideaOrder(state, area), ideas.length);
-        const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));
-        // The Space's own ideas, before the new ones are added to the map: a backlink's `from` must be one of these.
-        const had = new Map(byTitle);
-        const drafts: Draft[] = [];
-        ideas.forEach((idea, n) => {
-          const by = idea.by ?? "learner";
-          drafts.push({ kind: "idea.create", idea: ids[n]!, area, space: id, pos: places[n]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", by });
-          const slots = spread(idea.keyPoints.length);
-          idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: ids[n]!, pos: slots[k]!, text, by }));
-          byTitle.set(idea.title, ids[n]!);
-          for (const on of idea.buildsOn ?? []) {
-            const target = byTitle.get(on);
-            if (target && target !== ids[n]) drafts.push({ kind: "buildsOn.set", idea: ids[n]!, on: target, value: true });
-          }
-        });
-        for (const { from, to } of backlinks) {
-          const existing = had.get(from);
-          const added = ideas.findIndex((i) => i.title === to);
-          if (existing && added >= 0) drafts.push({ kind: "buildsOn.set", idea: existing, on: ids[added]!, value: true });
-        }
+        const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
         return { drafts, result: ids };
       }),
+    addIdeasAsAreas: (area, parts, { ifEmpty = false, backlinks = [] } = {}) => {
+      const areas = parts.map(() => mk("a"));
+      return change((state, fold) => {
+        need(fold, area);
+        if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
+        // The new areas take the old one's place, in order, as a split does; the ideas are then written into them.
+        const here = areaOrder(state);
+        const slots = slotsAfter(fold, area, here[here.indexOf(area) + 1], parts.length);
+        // An area the learner made keeps their words on its first part: opening it never renames it.
+        const own = findArea(state, area);
+        const named = (part: { title: string; afterThis?: string }, i: number) => (i === 0 && own?.by === "learner" ? { title: own.title, afterThis: own.afterThis !== "" ? own.afterThis : (part.afterThis ?? "") } : { title: part.title, afterThis: part.afterThis ?? "" });
+        const split: Draft = { kind: "area.split", from: area, into: parts.map((part, i) => ({ area: areas[i]!, pos: slots[i]!, ...named(part, i), ideas: [] })) };
+        const { drafts, ids } = ideaDrafts(state, fold, parts.map((part, i) => ({ area: areas[i]!, ideas: part.ideas })), backlinks);
+        return { drafts: [split, ...drafts], result: ids };
+      });
+    },
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
     splitIdea: (idea, parts) => {
       const ideas = parts.map(() => mk("i"));
@@ -576,8 +616,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         }
         return null;
       }),
-    setOverview: (markdown, by) =>
-      change(async () => {
+    setOverview: (markdown, by, { ifMissing = false } = {}) =>
+      change(async (state) => {
+        if (ifMissing && state.overview) return { drafts: [], result: null };
         const file = await writeContent(ctx.port, overviewFolder(home), markdown);
         return { drafts: [{ kind: "overview.set", space: id, file, by }], result: file };
       }),

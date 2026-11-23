@@ -5,7 +5,7 @@
  * that has none, and the bridges proposed once an area is open. One store of
  * "work in progress" that the workspace holds and the UI draws.
  *
- * Hides: that a draft is never the record (the title, icon and areas of a new
+ * Hides: that a draft is never the record (the title, icon, contexts and areas of a new
  * Space are written, in one change, only after the whole reply has been
  * validated; an area's ideas are written only after the whole reply has been
  * validated, and only if the area is still empty), that the record
@@ -103,6 +103,11 @@ export interface SpaceWorkApi {
   /** From the failure page, back to the composer. */
   changeWords(): void;
 
+  /**
+   * Writes the Space's big picture in the background if it has none: drafts it, and saves it only if the Space still has none then
+   * (two windows asking write one). Nothing is shown and a failure is not reported: it is asked for again at the next Start.
+   */
+  ensureOverview(space: SpaceId): Promise<void>;
   /** Drafts the areas of a Space that has none, from its title, and writes them. */
   draftAreas(space: SpaceId): Promise<void>;
   stopAreaDraft(space: SpaceId): void;
@@ -157,6 +162,8 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   /** Areas whose job was ended by the learner or by their Space going: nothing they were doing may write or report. */
   const dropped = new Set<string>();
   const areaStops = new Map<string, () => void>();
+  /** The Spaces whose big picture this window is drafting. */
+  const writingOverview = new Set<SpaceId>();
   const draftJob = (space: string, next: AreaDraftState | null) => {
     const { [space]: _gone, ...rest } = state.areaDrafts;
     void _gone;
@@ -221,12 +228,13 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         drafting = null;
         form({ phase: "saving", title: done.title, icon: done.icon, areas: areasOf(done.areas), hasModel: true });
         // One change writes the Space, its icon and its areas.
-        const id = await record.createSpace({ title: done.title, ...(done.icon ? { icon: done.icon } : {}), areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
+        const id = await record.createSpace({ title: done.title, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
         if (mine !== epoch) return { id, here: false };
         const here = state.newSpace.open;
         epoch++;
         set({ newSpace: NONE });
         await deps.changed();
+        void ensureOverview(id);
         return { id, here };
       } catch (e) {
         if (mine !== epoch) return null;
@@ -266,19 +274,21 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         if (!state.areaDrafts[spaceId]) return; // ended by the learner or by the Space going
         draftJob(spaceId, { phase: "writing", areas: areasOf(done.areas), error: null });
         // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
-        const written = await space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true });
+        const written = await space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true, contexts: done.contexts });
         if (!written) {
           draftJob(spaceId, null);
           return void (await deps.changed()); // the page already shows what is true
         }
         draftJob(spaceId, null);
         await deps.changed();
+        void ensureOverview(spaceId);
       } catch (e) {
         const error = e instanceof ModelError ? errorOf(e) : saveError(e);
         if (error.code === "STOPPED" || !state.areaDrafts[spaceId]) draftJob(spaceId, null);
         else draftJob(spaceId, { phase: "failed", areas: [], error });
       }
     },
+    ensureOverview,
     stopAreaDraft(spaceId) {
       const stop = areaStops.get(spaceId);
       if (stop) stop();
@@ -352,7 +362,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty.
       let written: unknown[] | null;
       try {
-        written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true, backlinks: done.backlinks });
+        const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
+        // An area too big for one is replaced by its sibling areas in the same change that writes their ideas.
+        written = done.siblings
+          ? await space.addIdeasAsAreas(areaId, done.siblings.map((s) => ({ title: s.title, afterThis: s.afterThis, ideas: model(s.ideas) })), { ifEmpty: true, backlinks: done.backlinks })
+          : await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
         return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });
@@ -371,6 +385,28 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const error = e instanceof ModelError ? errorOf(e) : saveError(e);
       if (error.code === "STOPPED" || dropped.has(areaId)) job(areaId, null);
       else job(areaId, { phase: "failed", ideas: [], error });
+    }
+  }
+
+  /** The Space's big picture, drafted and written once. */
+  async function ensureOverview(spaceId: SpaceId): Promise<void> {
+    const record = deps.record();
+    if (!record || writingOverview.has(spaceId)) return;
+    writingOverview.add(spaceId);
+    try {
+      const space = record.space(spaceId);
+      const state = await space.state();
+      if (state.overview || state.areas.length === 0) return;
+      const by = await deps.models.modelOf("standard");
+      if (!by) return;
+      const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
+      // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
+      // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
+      if (await space.setOverview(draft.markdown, by, { ifMissing: true })) await deps.changed();
+    } catch {
+      // Not shown: nobody asked, and the next Start asks again.
+    } finally {
+      writingOverview.delete(spaceId);
     }
   }
 

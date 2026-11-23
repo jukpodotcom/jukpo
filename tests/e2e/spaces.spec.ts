@@ -30,9 +30,10 @@ test("a Space made in the app is a log of events in the record on disk, under th
     const [file] = await readdir(join(logs, device.id));
     expect(file).toMatch(/^\d{4}-\d{2}\.jsonl$/);
     const lines = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
-    // The Space was sketched on the New space page: its create event and its area, appended together.
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatchObject({ kind: "area.create", title: "First area" });
+    // The Space was sketched on the New space page: its create event, its contexts and its area, appended together.
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toMatchObject({ kind: "space.set", set: { contexts: expect.arrayContaining(["a lab"]) } });
+    expect(lines[2]).toMatchObject({ kind: "area.create", title: "First area" });
     expect(lines[0]).toMatchObject({ kind: "space.create", v: 1, map: true, dev: device.id, space: spaces[0], title: "Stoicism" });
     expect(lines[0].id).toMatch(/^e_[0-9a-hjkmnp-tv-z]{12}$/);
 
@@ -40,7 +41,7 @@ test("a Space made in the app is a log of events in the record on disk, under th
     await newSpace(win, "Chess");
     expect(await spaceRows(win)).toEqual(["Chess", "Stoicism"]);
     const first = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n");
-    expect(first).toHaveLength(2);
+    expect(first).toHaveLength(3);
   } finally {
     await close();
   }

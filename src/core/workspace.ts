@@ -364,6 +364,8 @@ export function createWorkspace(port: Port): Workspace {
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
+    // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
+    if (route.page === "space") void spaceWork.ensureOverview(route.space);
     const revealed = route.page === "space" || route.page === "idea" ? reveal(folders(), route.space) : folders();
     // An idea's page is a session: opened on entering it and ended on leaving it.
     if (route.page === "idea") void study.open(route.space, route.idea);
