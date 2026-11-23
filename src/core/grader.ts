@@ -68,8 +68,8 @@ export interface Waiting {
   readonly ask: GradeAsk;
 }
 
-/** The typed answers of `device` in `state` that no model has graded, oldest first. */
-export function waitingIn(state: SpaceState, device: string): Waiting[] {
+/** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
+export function waitingIn(state: SpaceState, device: string, maxChars = Infinity): Waiting[] {
   const found = new Map<EventId, Waiting>();
   for (const area of state.areas)
     for (const idea of area.ideas)
@@ -86,7 +86,7 @@ export function waitingIn(state: SpaceState, device: string): Waiting[] {
           const question = k.bank.find((q) => q.id === e.question);
           found.set(e.id, {
             attempt: e.id, idea: idea.id, at: e.at,
-            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : null, answer: e.answer.text, points: [point] },
+            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : null, answer: e.answer.text.slice(0, maxChars), points: [point] },
           });
         }
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));
@@ -211,7 +211,7 @@ export function createGrader(deps: GraderDeps): Grader {
       for (const id of spaces) {
         let waiting: Waiting[];
         try {
-          waiting = waitingIn(await record.space(id).state(), record.device).filter((w) => !skipped.has(w.attempt));
+          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !skipped.has(w.attempt));
         } catch {
           continue;
         }

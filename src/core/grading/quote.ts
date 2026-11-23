@@ -19,11 +19,15 @@ const squash = (s: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Whether `quote` is in `text`, loosely. */
+/** The most of an answer, and of a quote, the check reads: the work grows with both, and a pasted megabyte must not freeze the window. */
+const MAX_TEXT_SCANNED = 8000;
+const MAX_QUOTE_SCANNED = 600;
+
+/** Whether `quote` is in `text`, loosely. Only the first 8,000 characters of the text are read (the answer box allows fewer). */
 export function quoteHolds(text: string, quote: string | undefined): boolean {
-  const q = squash(quote ?? "");
+  const q = squash((quote ?? "").slice(0, MAX_QUOTE_SCANNED));
   if (q === "") return false;
-  const t = squash(text);
+  const t = squash(text.slice(0, MAX_TEXT_SCANNED));
   if (t.includes(q)) return true;
   const allowed = Math.floor(q.length / 8);
   if (allowed === 0) return false;
@@ -34,7 +38,7 @@ export function quoteHolds(text: string, quote: string | undefined): boolean {
     for (let j = 1; j <= t.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (q[i - 1] === t[j - 1] ? 0 : 1));
     prev = row;
   }
-  return Math.min(...prev) <= allowed;
+  return prev.reduce((least, d) => Math.min(least, d), Infinity) <= allowed;
 }
 
 const succeeded = (m: Mark | "untested"): boolean => m === "gotIt" || m === "mostly";

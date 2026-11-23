@@ -87,3 +87,5 @@ export { gradeAnswers, GRADE_TASK, GRADE_MARKER, quoteHolds, quoteFailures, fail
 export type { GradeAsk, GradedPoints, Objection } from "./grading";
 export { createGrader, waitingIn } from "./grader";
 export type { Grader, GraderState, GraderDeps, Waiting } from "./grader";
+export { DEFAULT_RULES } from "./learning/rules";
+export type { Rules } from "./learning/rules";

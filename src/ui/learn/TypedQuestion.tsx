@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
 
-export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled }: { prompt: string; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean }) {
+export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled, maxLength }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean }) {
   const [guessing, setGuessing] = useState(false);
   const ready = value.trim() !== "" && !disabled;
   return (
@@ -31,6 +31,7 @@ export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disable
         <TextArea
           aria-label="Your answer"
           rows={4}
+          maxLength={maxLength}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -38,6 +39,7 @@ export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disable
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) onSubmit({ text: value.trim(), guessing });
           }}
         />
+        <span data-testid="answer-count" className="self-end text-small text-faint">{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-1.5 text-small text-soft">

@@ -93,6 +93,17 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
   });
 });
 
+describe("a very long answer", () => {
+  it("is cut to the rules' length before it goes to the model", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    await w.answer("word ".repeat(5000), w.question, 1);
+    await grader(w, { ...DEFAULT_RULES, answerMaxChars: 100 }).flush(w.space);
+    const sent = JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers[0].learner as string;
+    expect(sent).toHaveLength(100);
+  });
+});
+
 describe("whose answers", () => {
   it("only this device's: another device's answers are left for it to grade", async () => {
     const w = await gradingWorld();

@@ -93,6 +93,16 @@ describe("the quote check", () => {
   });
 });
 
+describe("the quote check on very long text", () => {
+  it("scans a bounded part of the answer and finishes at once", () => {
+    const huge = "word ".repeat(400_000);
+    const t = Date.now();
+    expect(quoteHolds(huge, "word word word word")).toBe(true);
+    expect(quoteHolds(huge, "a phrase nobody wrote here at all")).toBe(false);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+});
+
 describe("the unsent draft", () => {
   it("is kept for its question, and not offered for another", async () => {
     const w = await gradingWorld();
