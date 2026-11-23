@@ -41,6 +41,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
         models: adapter,
         shell: new FakeShell(),
         updates: new FakeUpdates(),
+        window: { beforeClose: () => undefined },
       };
       const models = createModels(adapter);
       const record = await openRecord(port);
