@@ -12,6 +12,7 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import type { Close, IdeaSession, SittingState, Study } from "../../core";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Frame } from "../components/Page";
 import { AskView } from "../idea/AskView";
@@ -107,7 +108,8 @@ function StepView({ sitting }: { sitting: SittingState }) {
     case "refresher":
       return (
         <section aria-label="A reminder" data-testid="sitting-refresher" className={card}>
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">A quick reminder · {step.idea}</p>
+          <ActivityHeader kind="refresher" />
+          <p className="text-small text-faint">{step.idea}</p>
           <p className="text-body font-medium">{step.point}</p>
           {step.cards.map((c, i) => <Prose key={i} text={c} />)}
           <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Ask me</Button></div>
@@ -121,7 +123,7 @@ function StepView({ sitting }: { sitting: SittingState }) {
       return (
         <section aria-label="Question" data-testid="sitting-question" className={card}>
           {step.kind === "reask" && <p className="text-small text-faint">In a new form. This one is practice.</p>}
-          {practise.ask && <AskView ask={practise.ask} study={ws.study} rules={session.rules} showTag />}
+          {practise.ask && <AskView ask={practise.ask} study={ws.study} rules={session.rules} showTag activity={step.kind === "question" && practise.ask.tag.counts ? "recall" : "practice"} />}
           {answered && <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Next</Button></div>}
         </section>
       );
@@ -157,6 +159,7 @@ function Everything({ more, note }: { more: Extract<SittingState["step"], { kind
   const ws = useWorkspace();
   return (
     <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
+      <ActivityHeader kind="everything" />
       <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
       {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practise today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
       {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
@@ -173,8 +176,8 @@ function CloseCard({ close, space, title }: { close: Close; space: SittingState[
   const ws = useWorkspace();
   return (
     <>
-      <section aria-label="Done for now" data-testid="sitting-close" className={card}>
-        <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Done for now</p>
+      <section aria-label="Your sitting" data-testid="sitting-close" className={card}>
+        <ActivityHeader kind="close" />
         {close.stuck ? <p data-testid="close-stuck" className="text-title font-semibold">{close.stuck}</p> : <p className="text-title font-semibold">{close.answered === 0 ? "Nothing was asked this time." : "Good work."}</p>}
         {close.pending && <p data-testid="close-pending" className="text-body text-soft">{close.pending}</p>}
         {close.moved.length > 0 && (

@@ -12,6 +12,7 @@
  * to handle; one with no handler is not shown.
  */
 import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 
@@ -81,10 +82,10 @@ export function TypedFeedback({ points, onDispute, onNotTaught, onReport }: { po
   const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
   return (
     <section data-testid="typed-feedback" role="status" className="flex flex-col gap-3">
-      <p className="flex items-center gap-2 text-eyebrow font-semibold uppercase tracking-wide text-faint">
-        How it went
-        {word && <span data-testid="overall-word" className="normal-case tracking-normal"><Chip colour={WORD_COLOUR[word]}>{word}</Chip></span>}
-      </p>
+      <div className="flex items-center gap-2">
+        <ActivityHeader kind="typedFeedback" />
+        {word && <span data-testid="overall-word"><Chip colour={WORD_COLOUR[word]}>{word}</Chip></span>}
+      </div>
       <ul className="flex flex-col gap-3">
         {points.map((p) => (
           <Point key={p.id} p={p} {...(onDispute ? { onDispute } : {})} />

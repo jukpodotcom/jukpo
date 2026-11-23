@@ -9,6 +9,7 @@
 import { Clock, Loader2, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 import { Frame } from "../components/Page";
@@ -17,12 +18,15 @@ import { Tooltip } from "../components/Tooltip";
 import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
-import { cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
+import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
 import { Prose } from "./Prose";
 import { Tutor } from "./Tutor";
+
+/** Which activity an opener is: the problem is the warm-up; the others are ways into a fact, a procedure or a viewpoint. */
+const OPENER_ACTIVITY = { problem: "warmUp", hook: "hook", worked: "worked", take: "take" } as const;
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
 function Hint({ mode }: { mode: IdeaSession["hint"] }) {
@@ -245,7 +249,7 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
   const streaming = !mine || mine.status === "streaming";
   return (
     <>
-      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.compareTitle}</p>
+      <ActivityHeader kind="guessCompare" />
       <GuessText guess={guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="compare-guess" />
       {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
       {streaming && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {GUESS.comparing}</p>}
@@ -285,12 +289,8 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "opener":
       return (
         <section aria-label="Opener" data-testid="opener" className={card}>
-          {step.opener.kind === "problem" && (
-            <div className="flex flex-col gap-1">
-              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{WARM_UP.eyebrow}</p>
-              <p className="text-small text-soft">{WARM_UP.line}</p>
-            </div>
-          )}
+          <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
+          {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
           <Prose text={step.opener.text} />
           <Hint mode={session.hint} />
           {step.opener.kind === "take" ? (
@@ -336,6 +336,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "guessed":
       return (
         <section aria-label={GUESS.label} data-testid="guess-back" className={card}>
+          <ActivityHeader kind="warmUp" />
           <GuessText guess={session.guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="guess-back-text" />
           <p role="status" className="text-body">{GUESS.held}</p>
           <div className="flex gap-2">
@@ -346,7 +347,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
       );
     case "compare":
       return (
-        <section aria-label={GUESS.compareTitle} data-testid="compare" className={card}>
+        <section aria-label={ACTIVITIES.guessCompare.title} data-testid="compare" className={card}>
           <Compare step={step} session={session} study={study} leave={leave} />
         </section>
       );
@@ -360,10 +361,10 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
           </details>
         )}
         <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Card {step.index + 1} of {step.of}</p>
+          <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
           <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
           <Hint mode={session.hint} />
-          {step.ask && <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />}
+          {step.ask && <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="quickCheck" />}
           <div className="flex flex-wrap items-center gap-2">
             {(!step.ask || answered) && <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next card" : "Explain it"}</Button>}
             {leave}
@@ -381,8 +382,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
               <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
             </div>
           )}
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Explain it</p>
-          <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />
+          <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="explain" />
           <div className="flex gap-2">
             {answered && <Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>}
             {leave}
@@ -392,6 +392,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "reading":
       return (
         <section aria-label="The lesson" data-testid="lesson-reading" className={card}>
+          <ActivityHeader kind="reading" />
           <Hint mode={session.hint} />
           <Prose text={step.opener} />
           {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
@@ -412,7 +413,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "practise":
       return (
         <section aria-label="Practise" className={card}>
-          {step.ask ? <AskView ask={step.ask} study={study} rules={session.rules} showTag /> : <p className="text-body text-soft">There is no question to ask yet.</p>}
+          {step.ask ? <AskView ask={step.ask} study={study} rules={session.rules} showTag activity="practice" /> : <p className="text-body text-soft">There is no question to ask yet.</p>}
           <div className="flex gap-2">
             {(answered || !step.ask) && step.ask && <Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>}
             {leave}
@@ -424,8 +425,8 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
         <section aria-label="I already know this" data-testid="know" className={card}>
           {step.result === null && step.ask && (
             <>
-              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">I already know this · {step.index + 1} of {step.of}</p>
-              <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />
+              <ActivityHeader kind="prove" detail={`${step.index + 1} of ${step.of}`} />
+              <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity={null} />
             </>
           )}
           {step.result === "reading" && <p role="status" className="flex items-center gap-2 text-body text-soft"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Reading your answers…</p>}

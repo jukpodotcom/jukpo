@@ -769,6 +769,10 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
       await rest(win);
       await snap(win, "idea-75-problem-first", theme);
+      await win.getByTestId("opener").getByRole("button", { name: "Why this?" }).click();
+      await expect(win.getByTestId("activity-why")).toBeVisible();
+      await win.mouse.move(1400, 880);
+      await snap(win, "idea-93-activity-why", theme);
     } finally {
       await close();
     }
