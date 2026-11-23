@@ -1,0 +1,34 @@
+/**
+ * How UI state flows. The core is the source of truth: `createWorkspace`
+ * (core/workspace.ts) holds the record's Spaces, the sidebar, the route and the
+ * appearance, and every change is one of its methods. This file is the whole of
+ * React's side of that: a context that carries the workspace and a hook that
+ * subscribes to it (`useSyncExternalStore`), so a component reads
+ * `useSnapshot()` and calls `useWorkspace().someIntent()`, and there is no
+ * Redux and no second copy.
+ *
+ * What stays in a component's own `useState` is only what no one else needs
+ * and the core should not remember: whether a menu or the search is open, what
+ * has been typed in a field, whether the sidebar is collapsed, a drag in
+ * progress. Anything that survives a restart, or that two screens must agree on,
+ * is the workspace's.
+ */
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import type { Snapshot, Workspace } from "../core";
+
+const Context = createContext<Workspace | null>(null);
+
+export function WorkspaceProvider({ workspace, children }: { workspace: Workspace; children: ReactNode }) {
+  return <Context.Provider value={workspace}>{children}</Context.Provider>;
+}
+
+export function useWorkspace(): Workspace {
+  const workspace = useContext(Context);
+  if (!workspace) throw new Error("useWorkspace outside a WorkspaceProvider");
+  return workspace;
+}
+
+export function useSnapshot(): Snapshot {
+  const workspace = useWorkspace();
+  return useSyncExternalStore(workspace.subscribe, workspace.snapshot);
+}

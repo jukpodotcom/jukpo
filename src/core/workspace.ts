@@ -108,6 +108,7 @@ export function createWorkspace(port: Port): Workspace {
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   let writes: Promise<void> = Promise.resolve();
+  let starting: Promise<void> | null = null;
 
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
@@ -168,6 +169,20 @@ export function createWorkspace(port: Port): Workspace {
     }
   }
 
+  /** Starts once: a second call (a remounted window) waits for the first. */
+  async function begin(): Promise<void> {
+    const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
+    const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
+    set({ sidebar, appearance });
+    try {
+      record = await openRecord(port);
+      set({ readOnly: record.readOnly });
+      await read();
+    } catch (e) {
+      set({ status: "failed", problem: messageOf(e) });
+    }
+  }
+
   function go(route: Route): void {
     const revealed = route.page === "space" ? reveal(folders(), route.space) : folders();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
@@ -181,17 +196,9 @@ export function createWorkspace(port: Port): Workspace {
       return () => void listeners.delete(listener);
     },
 
-    async start() {
-      const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
-      const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
-      set({ sidebar, appearance });
-      try {
-        record = await openRecord(port);
-        set({ readOnly: record.readOnly });
-        await read();
-      } catch (e) {
-        set({ status: "failed", problem: messageOf(e) });
-      }
+    start() {
+      starting ??= begin();
+      return starting;
     },
     async refresh() {
       try {

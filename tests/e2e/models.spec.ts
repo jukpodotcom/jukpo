@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Port } from "../../src/core/port";
-import { installFakeClaude } from "../../src/desktop/models/fake-claude";
+import { fakeEnvironment } from "./fakes";
 import { launch } from "./launch";
 
 declare global {
@@ -13,31 +13,9 @@ declare global {
   }
 }
 
-/** A codex whose app-server says nobody is signed in. */
-const FAKE_CODEX = `#!/usr/bin/env node
-if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
-const rl = require("node:readline").createInterface({ input: process.stdin });
-rl.on("line", (line) => {
-  const m = JSON.parse(line);
-  if (m.method === "initialize") console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { userAgent: "fake" } }));
-  if (m.method === "account/read") console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { account: null } }));
-});
-`;
-
-/** A fake environment: only these CLIs (a signed-in claude, a signed-out codex, no agy), found on a PATH of their own, under a HOME of their own. */
-async function fakeEnvironment(root: string) {
-  const bin = join(root, "fakebin");
-  await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, reply: ["Hi ", "there"] });
-  await writeFile(join(bin, "codex"), FAKE_CODEX);
-  await chmod(join(bin, "codex"), 0o755);
-  const home = join(root, "fakehome");
-  await mkdir(home, { recursive: true });
-  return { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home, JUKPO_DIAGNOSTICS: "1" };
-}
-
 test("the diagnostics page lists the four providers' states and gets a reply through the port", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
-  const { app, close } = await launch({ env: await fakeEnvironment(scratch) });
+  const { app, close } = await launch({ env: { ...(await fakeEnvironment(scratch, "signed-in-claude")), JUKPO_DIAGNOSTICS: "1" } });
   try {
     const win = await app.firstWindow();
     const providers = win.getByTestId("providers").locator("li");

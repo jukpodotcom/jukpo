@@ -15,7 +15,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const win = await app.firstWindow();
     await expect(win.getByTestId("home-summary")).toContainText("hello.txt");
 
-    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "models", "random", "record"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "models", "random", "record", "shell"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "list", "readText", "stat", "writeText"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.device).sort())).toEqual(["appendText", "list", "readText", "remove", "stat", "writeText"]);
 
@@ -45,7 +45,19 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     expect(await win.evaluate(() => window.jukpo.device.writeText("drafts/x.json", "{}").then(() => "ok"))).toBe("ok");
     expect(await win.evaluate(() => window.jukpo.machine().then((m) => m.length))).toBe(32);
     const seen = await win.evaluate(async () => (await window.jukpo.device.list("")).map((e) => e.name));
-    expect(seen.every((n) => ["device.json", "sidebar.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
+    expect(seen.every((n) => ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
+
+    // The shell's operations are fixed: no path, command or address goes in, and the clipboard takes a short text only.
+    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "chooseRecordFolder", "copyText", "openGuide", "openRecordFolder", "storage"]);
+    const shellBad = await win.evaluate(async () => {
+      const shell = window.jukpo.shell as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      const out: string[] = [];
+      for (const call of [() => shell["openGuide"]!("https://example.com"), () => shell["openGuide"]!("openai"), () => shell["copyText"]!("x".repeat(3000)), () => shell["openRecordFolder"]!("/etc"), () => shell["chooseRecordFolder"]!("/etc")]) {
+        out.push(await call().then(() => "allowed", (e: Error) => e.message));
+      }
+      return out;
+    });
+    for (const w of shellBad) expect(w).toMatch(/must be|expected/);
 
     // The clock and random bytes are the renderer's own.
     const bytes = await win.evaluate(() => window.jukpo.random.bytes(8).length);

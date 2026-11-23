@@ -1,0 +1,60 @@
+/** What the e2e tests do in the window, said once: the sidebar's rows, making and dragging things. */
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** The Spaces and folders in the sidebar, top to bottom: a folder as "[Name]", a Space in a folder indented. */
+export async function sidebarRows(win: Page): Promise<string[]> {
+  return win.locator("aside [data-folder], aside [data-space]").evaluateAll((els) =>
+    els.map((el) => {
+      const folder = el.getAttribute("data-folder");
+      if (folder !== null) return `[${folder}]`;
+      return (el.className.includes("pl-7") ? "  " : "") + el.getAttribute("data-space");
+    }),
+  );
+}
+
+/** Waits for the sidebar to show exactly these rows (the window draws a turn after a click). */
+export const expectRows = (win: Page, rows: string[]) => expect.poll(() => sidebarRows(win)).toEqual(rows);
+
+/** Just the Spaces' names, folders left out. */
+export const spaceRows = async (win: Page) => (await sidebarRows(win)).filter((r) => !r.startsWith("[")).map((r) => r.trim());
+
+export async function openPlus(win: Page, item: "New space" | "New folder") {
+  await win.getByRole("button", { name: "New space or folder" }).click();
+  await win.getByRole("menuitem", { name: item }).click();
+}
+
+/** Makes a Space and names it: the new row opens straight into rename. */
+export async function newSpace(win: Page, name: string) {
+  await openPlus(win, "New space");
+  const field = win.getByRole("textbox", { name: "Space name" });
+  await expect(field).toBeFocused();
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(win.locator(`aside [data-space="${name}"]`)).toBeVisible();
+}
+
+/** Makes a folder and names it (or leaves "New folder" as it is when `name` is omitted). */
+export async function newFolder(win: Page, name?: string) {
+  await openPlus(win, "New folder");
+  const field = win.getByRole("textbox", { name: "Folder name" });
+  await expect(field).toBeFocused();
+  if (name !== undefined) await field.fill(name);
+  await field.press("Enter");
+  if (name !== undefined) await expect(folder(win, name)).toBeVisible();
+}
+
+export const space = (win: Page, name: string) => win.locator(`aside [data-space="${name}"]`);
+export const folder = (win: Page, name: string) => win.locator(`aside [data-folder="${name}"]`);
+
+/** Drags with the mouse in steps, the way a person does, so the drag library sees a drag. */
+export async function drag(win: Page, from: Locator, to: Locator) {
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await win.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 3 });
+  await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  await win.mouse.up();
+  // The drag library swallows the click that follows a drop for a moment; a person never clicks that fast.
+  await win.waitForTimeout(120);
+}
