@@ -343,6 +343,23 @@ describe("a bank kept up", () => {
     expect(w.calls.length).toBe(calls);
   });
 
+  it("does nothing while the lesson the idea shows has not arrived (still syncing)", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.regenerate(w.sid, id);
+    const idea = await w.view(id);
+    expect(idea.earlierLessons).toHaveLength(1);
+    for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 6)) {
+      await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    }
+    w.port.record.put(`spaces/${w.sid}/lessons/${id}/${idea.lesson!.file}.md`, "not yet synced");
+    expect((await w.space.lesson(id))?.syncing).toBe(true);
+    const calls = w.calls.length;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.length).toBe(calls);
+  });
+
   it("retires a failed transfer case as spent and replaces it with a new one", async () => {
     const w = await world();
     const id = await w.idea("A");
