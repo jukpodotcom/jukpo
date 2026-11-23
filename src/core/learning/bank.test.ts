@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import type { AttemptView, KeyPointView } from "../replay";
+import type { Question } from "../types";
+import { tid } from "../testkit";
+import { nextQuestion, refillNeed, spentTransfers } from "./bank";
+import { DEFAULT_RULES } from "./rules";
+
+const DAY = 86_400_000;
+const NOW = 100 * DAY;
+const K = tid("k", 1);
+let n = 0;
+const q = (type: Question["type"], over: Record<string, unknown> = {}): Question =>
+  ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
+const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
+  ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence });
+const idea = (p: KeyPointView) => ({ keyPoints: [p] });
+
+describe("which question next", () => {
+  it("is the one whose type, then context, was used longest ago, among those unseen in 21 days", () => {
+    const a = q("recall", { context: "kitchen" });
+    const b = q("apply", { context: "bus" });
+    const c = q("recall", { context: "bus" });
+    const old = q("tellApart", { context: "garden" });
+    // Recall was used yesterday, apply 30 days ago (so b is unseen again, as is its type's use).
+    const p = point([a, b, c, old], [at(a, 1), at(b, 30), at(old, 40)]);
+    // Unseen: b, c, old. Type last used: apply 30 d ago, recall 1 d ago, tellApart 40 d ago. Least recent type: tellApart.
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(old.id);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [old.id] })?.id).toBe(b.id);
+  });
+
+  it("breaks a tie of type by the context used longest ago, then by bank order", () => {
+    const a = q("recall", { context: "kitchen" });
+    const b = q("recall", { context: "bus" });
+    const used = q("apply", { context: "kitchen" });
+    const used2 = q("apply", { context: "bus" });
+    const p = point([a, b, used, used2], [at(used, 25), at(used2, 40)]);
+    // Types: recall never used. Both recall: kitchen was used 25 d ago via `used`, bus 40 d ago: bus first.
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(b.id);
+    expect(nextQuestion(idea(point([a, q("recall", { context: "kitchen" })])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
+  });
+
+  it("never gives a transfer case or a retired one from an ordinary pick, and respects a typed-only need", () => {
+    const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
+    const typed = q("apply");
+    const transfer = q("transfer");
+    const p = point([transfer, tap, typed]);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { typed: true })?.id).toBe(typed.id);
+    expect(nextQuestion(idea(point([transfer])), [K], NOW, DEFAULT_RULES)).toBeNull();
+  });
+
+  it("gives the one answered longest ago when none is unseen; a skipped one is not seen", () => {
+    const a = q("recall");
+    const b = q("apply");
+    expect(nextQuestion(idea(point([a, b], [at(a, 2), at(b, 5)])), [K], NOW, DEFAULT_RULES)?.id).toBe(b.id);
+    const cancelled = { ...at(a, 1), cancelled: true } as AttemptView;
+    expect(nextQuestion(idea(point([a], [cancelled])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
+  });
+
+  it("gives an unseen transfer case when asked for one, only if it was never used", () => {
+    const t1 = q("transfer");
+    const t2 = q("transfer");
+    expect(nextQuestion(idea(point([t1, t2], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { transfer: true })?.id).toBe(t2.id);
+    expect(nextQuestion(idea(point([t1], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { transfer: true })).toBeNull();
+  });
+
+  it("gives a whole-idea question when two or more key points are asked together", () => {
+    const k2 = tid("k", 2);
+    const whole = q("apply", { keyPoints: [K, k2] });
+    const one = q("recall");
+    const p1 = point([one, whole]);
+    const p2 = { ...point([whole]), id: k2 };
+    const together = { keyPoints: [p1, p2] };
+    expect(nextQuestion(together, [K, k2], NOW, DEFAULT_RULES)?.id).toBe(whole.id);
+    expect(nextQuestion(together, [K], NOW, DEFAULT_RULES)?.id).toBe(one.id);
+    // Seen recently: back to a single-point question.
+    const seen = { keyPoints: [point([one, whole], [at(whole, 3)]), p2] };
+    expect(nextQuestion(seen, [K, k2], NOW, DEFAULT_RULES)?.id).toBe(one.id);
+  });
+});
+
+describe("when a bank needs more", () => {
+  const six = () => Array.from({ length: 6 }, () => q("recall"));
+  it("is not short with 2 or more practice questions unseen in 21 days and an unused transfer case", () => {
+    const bank = [...six(), q("transfer")];
+    expect(refillNeed(point(bank, bank.slice(0, 4).map((x) => at(x, 3))), NOW, DEFAULT_RULES)).toBeNull();
+  });
+  it("is short with fewer than 2 unseen, asking for enough to bring them back to the bank's size", () => {
+    const bank = [...six(), q("transfer")];
+    const seen = bank.slice(0, 5).map((x) => at(x, 3));
+    expect(refillNeed(point(bank, seen), NOW, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
+    // Three weeks on they are unseen again.
+    expect(refillNeed(point(bank, seen.map((a) => ({ ...a, at: NOW - 22 * DAY }))), NOW, DEFAULT_RULES)).toBeNull();
+  });
+  it("is short of a transfer case when no unused one is kept", () => {
+    const t = q("transfer");
+    expect(refillNeed(point([...six(), t], [at(t, 1, "gotIt")]), NOW, DEFAULT_RULES)).toEqual({ practice: 0, transfer: true });
+    expect(refillNeed(point(six()), NOW, DEFAULT_RULES)).toEqual({ practice: 0, transfer: true });
+  });
+  it("spends a transfer case whose lowest mark was Partly or Not yet, and keeps one that passed or was not graded", () => {
+    const failed = q("transfer");
+    const partly = q("transfer");
+    const passed = q("transfer");
+    const ungraded = q("transfer");
+    const p = point([failed, partly, passed, ungraded], [at(failed, 1, "notYet"), at(partly, 1, "partly"), at(passed, 1, "gotIt"), at(ungraded, 1)]);
+    expect(spentTransfers(p)).toEqual([failed.id, partly.id]);
+  });
+});

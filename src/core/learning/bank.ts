@@ -24,9 +24,6 @@ import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
 
-/** How many unseen transfer cases a key point keeps. Until the rules carry it (`transferUnseen`), one. */
-const transferUnseen = (rules: Rules): number => (rules as Partial<{ transferUnseen: number }>).transferUnseen ?? 1;
-
 const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => point.evidence.filter((a) => a.question === question && !a.cancelled);
 
 /** When the question was last answered, or null if it never was. */
@@ -45,7 +42,7 @@ const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) =
 export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
   const fresh = practiceOf(point).filter((q) => unseen(point, q.id, now, rules)).length;
   const practice = fresh < rules.refillBelow ? rules.bankMin - fresh : 0;
-  const transfer = transfersOf(point).filter((q) => answers(point, q.id).length === 0).length < transferUnseen(rules);
+  const transfer = transfersOf(point).filter((q) => answers(point, q.id).length === 0).length < rules.transferUnseen;
   return practice > 0 || transfer ? { practice, transfer } : null;
 }
 
