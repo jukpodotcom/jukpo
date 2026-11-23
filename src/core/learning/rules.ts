@@ -35,6 +35,8 @@ export interface Rules {
   readonly revisitShare: number;
   /** How long each kind of item takes, in seconds. */
   readonly secondsPer: { readonly tap: number; readonly typed: number; readonly card: number; readonly refresher: number };
+  /** A key point more than this many of its gaps past its last cold answer gets a refresher card before its question. */
+  readonly refresherFactor: number;
   /** The most refreshers shown in one sitting. */
   readonly maxRefreshers: number;
   /** A learner with no answer in a Space for this many days is "first back". */
@@ -97,6 +99,7 @@ export const DEFAULT_RULES: Rules = {
   refillBelow: 2,
   revisitShare: 0.6,
   secondsPer: { tap: 20, typed: 90, card: 30, refresher: 20 },
+  refresherFactor: 2,
   maxRefreshers: 3,
   firstBackDays: 7,
   twoMinuteQuestions: 3,
@@ -172,6 +175,7 @@ export function parseRules(text: string | null): Rules {
       card: pick(seconds["card"], positive, d.secondsPer.card),
       refresher: pick(seconds["refresher"], positive, d.secondsPer.refresher),
     },
+    refresherFactor: pick(raw["refresherFactor"], factor, d.refresherFactor),
     maxRefreshers: pick(raw["maxRefreshers"], whole, d.maxRefreshers),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),
     twoMinuteQuestions: pick(raw["twoMinuteQuestions"], whole, d.twoMinuteQuestions),

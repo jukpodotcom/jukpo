@@ -14,6 +14,7 @@ describe("the rules", () => {
       refillBelow: 2,
       revisitShare: 0.6,
       secondsPer: { tap: 20, typed: 90, card: 30, refresher: 20 },
+      refresherFactor: 2,
       maxRefreshers: 3,
       firstBackDays: 7,
       twoMinuteQuestions: 3,
