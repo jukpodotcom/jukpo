@@ -32,6 +32,7 @@ import { Offers } from "../splits/Offers";
 import { AreasList } from "./AreasList";
 import { HistoryDialog } from "./HistoryDialog";
 import { ConnectModel, useHasModel } from "./ConnectModel";
+import { Start } from "../sitting/Start";
 import { ModelLink } from "./NewSpacePage";
 import { useHistory, useSpaceView } from "./useRead";
 
@@ -237,6 +238,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
       ) : (
         <>
           {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
+          {view.state.areas.length > 0 && <Start space={id} />}
           <Offers space={id} view={view} />
           {view.state.areas.length > 0 && <Continue view={view} onOpen={(idea) => ws.go({ page: "idea", space: id, idea })} />}
           {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => ws.go({ page: "idea", space: id, idea: idea as IdeaId })} />}
