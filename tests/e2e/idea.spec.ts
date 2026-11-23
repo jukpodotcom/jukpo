@@ -422,3 +422,25 @@ test("a step's header has an (i) that opens with the keyboard, says why, and clo
     await close();
   }
 });
+
+test("steps a lesson ran together are drawn as a numbered list, bullets as a bulleted one", async () => {
+  const text = {
+    opener: "To describe the load, follow these steps: 1. Trace the primary traffic: users hit the API. 2. Count incoming volume: 500 a second. 3. Size the payloads: about 2.5 KB. 4. Multiply them. 5. State it.",
+    card: "Card one keeps these: - speed - cost - safety",
+  };
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { text })) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    const steps = win.getByTestId("opener").getByRole("list");
+    await expect(steps.getByRole("listitem")).toHaveCount(5);
+    await expect(steps.getByRole("listitem").nth(1)).toHaveText("Count incoming volume: 500 a second.");
+    await expect(steps.getByRole("listitem").nth(2)).toContainText("about 2.5 KB");
+    await expect(win.getByTestId("opener")).toContainText("To describe the load, follow these steps:");
+    await win.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(win.getByTestId("lesson-card").getByRole("listitem")).toHaveText(["speed", "cost", "safety"]);
+  } finally {
+    await close();
+  }
+});

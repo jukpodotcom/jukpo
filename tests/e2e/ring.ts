@@ -7,7 +7,7 @@ export const DAY = 86_400_000;
 export const MODEL = { provider: "openai", model: "m" } as const;
 
 /** One idea ("Ring") with one key point, a three-card lesson with a tap after the first two cards, five practice taps and a whole typed question. */
-export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold tap successes, this many days back each. */ successesAt?: number[]; /** How long ago the Space was made (days). */ ageDays?: number } = {}) {
+export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold tap successes, this many days back each. */ successesAt?: number[]; /** How long ago the Space was made (days). */ ageDays?: number; /** The opener's text and the first card's, as stored (a lesson kept before steps were set on their own lines). */ text?: { opener: string; card: string } } = {}) {
   const now = Date.now();
   const id = await s.space("Hashing", { Partitioning: ["Ring"] }, now - (options.ageDays ?? 10) * DAY);
   const handle = s.record.space(id as never);
@@ -18,7 +18,7 @@ export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold 
     prompt: `Which moves when a node joins (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
   });
   await handle.setTeaching(idea.id, {
-    lesson: { opener: { kind: "problem", text: "Suppose a node joins. What moves?" }, cards: [{ text: "Card one says **keys** move.", keyPoints: [kp] }, { text: "Card two says few move.", keyPoints: [kp] }, { text: "Card three says the rest stay.", keyPoints: [kp] }], by: MODEL },
+    lesson: { opener: { kind: "problem", text: options.text?.opener ?? "Suppose a node joins. What moves?" }, cards: [{ text: options.text?.card ?? "Card one says **keys** move.", keyPoints: [kp] }, { text: "Card two says few move.", keyPoints: [kp] }, { text: "Card three says the rest stay.", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
     checklist: [],
     questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." }, { keyPoints: [kp], type: "transfer", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "A new case: what moves?", reference: "Only nearby keys move." }],
