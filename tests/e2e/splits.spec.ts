@@ -52,7 +52,7 @@ test("an idea with five key points is offered a split: the plan is shown first, 
       await shot(win, "splits-proposal");
 
       // Closing it writes nothing: the idea is still one.
-      await win.getByRole("button", { name: "Not now" }).click();
+      await proposal.getByRole("button", { name: "Cancel" }).click();
       await expect(proposal).toHaveCount(0);
       await expect(win.getByText("Covalent bonds")).toHaveCount(0);
 
@@ -77,7 +77,7 @@ test("a Space of sixteen areas is offered a split; yes makes two Spaces in a fol
     async (win) => {
       await win.locator('[data-recent="Chemistry"]').click();
       const offer = win.getByTestId("offer");
-      await expect(offer).toContainText("more than fifteen areas");
+      await expect(offer).toContainText("has grown large");
       await offer.getByRole("button", { name: "Look at it" }).click();
       const parts = win.getByTestId("proposal-part");
       await expect(parts).toHaveCount(2);

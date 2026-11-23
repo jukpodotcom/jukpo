@@ -2,13 +2,14 @@
  * The offer card: what a Space is offered when a part of it has grown too big or
  * is too small, one row each, with "Look at it" (which asks for the plan; nothing
  * changes until the learner says yes in the dialog) and "Not now" (not offered
- * again for 30 days). Nothing is shown when there is nothing to offer.
+ * again on this device for 30 days). Nothing is shown when there is nothing to offer.
  *
- * Where it is mounted: the Space page, under its head. The idea page (L6) mounts
- * `<IdeaOffers space idea view />` the same way: the offers about that idea only.
+ * Where it is mounted: the Space page, under its head. The idea page does not mount it yet:
+ * `only` is the hook for that (the offers about one idea), to be used there once the idea page exists.
  *
  * The words are the learning design's: Space, area, idea, key point. Titles come
- * from the Space as it is; the card draws no level and computes nothing.
+ * from the Space as it is; no number from the rules is said in them (a learner may change
+ * the numbers), and the card draws no level and computes nothing.
  */
 import { Scissors } from "lucide-react";
 import type { IdeaId, Offer, SpaceId, SpaceView } from "../../core";
@@ -31,9 +32,9 @@ export function offerSentence(view: View, offer: Offer): string {
     case "mergeIdea":
       return `“${ideaTitle(view, offer.idea)}” is one key point you know well. It could join “${ideaTitle(view, offer.into)}”.`;
     case "splitArea":
-      return `“${view.state.areas.find((a) => a.id === offer.area)?.title ?? ""}” has more than eight ideas. It could be sibling areas.`;
+      return `“${view.state.areas.find((a) => a.id === offer.area)?.title ?? ""}” has grown large. It could be sibling areas.`;
     case "splitSpace":
-      return `“${view.state.title}” has more than fifteen areas. It could be more than one Space.`;
+      return `“${view.state.title}” has grown large. It could be more than one Space.`;
   }
 }
 

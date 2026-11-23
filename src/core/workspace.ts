@@ -224,7 +224,7 @@ export function createWorkspace(port: Port): Workspace {
     changed: () => read(),
     // The ideas a split made, or a merge changed, get a lesson written afresh in the background; the old text stays readable until it arrives.
     regenerate: (space, ideas) => {
-      for (const idea of ideas) void lessons.regenerate(space, idea);
+      for (const idea of ideas) void lessons.regenerate(space, idea).catch(() => undefined);
     },
     // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => {

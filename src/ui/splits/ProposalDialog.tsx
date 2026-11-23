@@ -3,7 +3,7 @@
  * each new idea would show at once, and, for a merge, whether the idea it joins
  * would go down (said in plain words before "Yes"). A Space split asks whether
  * to put the new Spaces in a folder named for the old one. "Yes" writes; closing
- * the dialog or "Not now" writes nothing.
+ * the dialog or "Cancel" writes nothing.
  */
 import { useState } from "react";
 import { Button } from "../components/Button";
@@ -60,7 +60,7 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
               </ol>
               {here.merge?.lowers && (
                 <p role="note" data-testid="proposal-lowers" className="text-body text-soft">
-                  “{here.merge.into}” is {LEVEL_WORDS[here.merge.before]} now. With this key point, which you have little evidence on, it would show {LEVEL_WORDS[here.merge.after]}. That is honest, and it comes back up as you answer.
+                  “{here.merge.into}” is {LEVEL_WORDS[here.merge.before]} now. With this key point joined it would show {LEVEL_WORDS[here.merge.after]} until the key point has been asked alongside the others.
                 </p>
               )}
               {here.offer.kind === "splitSpace" && (
@@ -73,7 +73,7 @@ export function ProposalDialog({ space }: { space: SpaceId }) {
           )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => splits.cancel()} disabled={here.phase === "writing"}>
-              {here.phase === "failed" ? "Close" : "Not now"}
+              {here.phase === "failed" ? "Close" : "Cancel"}
             </Button>
             {here.phase === "failed" && (
               <Button variant="primary" onClick={() => void splits.propose(here.space, here.offer)}>

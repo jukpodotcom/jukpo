@@ -170,9 +170,9 @@ changed by the preview: what is hidden is still there for copy, find and undo.
 idea or area exactly once is refused whole). `src/core/splits.ts` is the store the window shows: **the model proposes, the
 learner says yes**, so a proposal writes nothing until `accept`. The record's own `splitIdea`, `mergeIdeas`, `splitArea` and
 `splitSpace` do the moving (evidence belongs to key points, so it goes with them; a Space split also copies each idea's note
-and the notebook, headed with where it came from). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
-New ideas' lessons are regenerated through the `regenerate` seam of `createSplits`, which is not wired until lessons exist.
-`src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page; the idea page mounts it with `only={idea}`) and the dialog.
+and the notebook, headed with where it came from; Unsorted ideas' notes go with them, and removed ideas' notes to the first new Space, and a copy that was cut short is made again when that Space's notes are read). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
+A proposal is applied only to what it was worked out from: the record checks, in its own queue, that the idea, area or Space still holds exactly what the plan placed, and otherwise writes nothing (`stale`: "This changed on another device. Ask again?"). New ideas' lessons are regenerated in the background through the `regenerate` seam of `createSplits`, which the workspace points at `lessons.regenerate`.
+`src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page; its `only` prop is the hook for the idea page, which does not mount it yet) and the dialog (Cancel writes nothing; the card's Not now is the 30 days).
 
 ## The record is an event log
 
