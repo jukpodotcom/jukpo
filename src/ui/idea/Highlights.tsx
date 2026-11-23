@@ -5,8 +5,11 @@
  * highlight of an idea under its note (`Gathered`).
  *
  * The selection is the browser's; what is kept is its text (`study.highlight`
- * decides the rest). The buttons keep the selection when they are pressed, so a
- * keyboard (Shift + arrows, then Tab to the bar) works as the mouse does.
+ * decides the rest). The buttons keep the selection when they are pressed. The
+ * bar stays until it is used, Escape is pressed, the learner presses elsewhere or
+ * Tabs out of it. (Chromium selects text from the keyboard only in caret-browsing
+ * mode, F7, so a keyboard-only learner can highlight there and nowhere else; the
+ * lesson's own text stays readable by keyboard either way.)
  */
 import { Highlighter, StickyNote, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -49,9 +52,17 @@ export function Highlightable({ study, card, text, highlights }: { study: Study;
     const elsewhere = (e: MouseEvent) => {
       if (!(e.target instanceof Node) || !bar.current?.contains(e.target)) setSelected(null);
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setSelected(null);
+      setWriting(false);
+      setMargin("");
+    };
     document.addEventListener("selectionchange", look);
     document.addEventListener("mousedown", elsewhere);
+    document.addEventListener("keydown", escape);
     return () => {
+      document.removeEventListener("keydown", escape);
       document.removeEventListener("selectionchange", look);
       document.removeEventListener("mousedown", elsewhere);
     };
@@ -72,7 +83,7 @@ export function Highlightable({ study, card, text, highlights }: { study: Study;
     <div className="flex flex-col gap-2">
       <div ref={root} data-testid="card-text"><Prose text={text} marks={highlights.map((h) => h.quote)} /></div>
       {selected !== null && (
-        <div ref={bar} role="toolbar" aria-label="Highlight" data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
+        <div ref={bar} role="toolbar" aria-label="Highlight" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSelected(null); }} data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
           <span className="max-w-[28ch] truncate text-small text-faint">“{selected}”</span>
           {!writing && (
             <>

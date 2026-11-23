@@ -58,6 +58,11 @@ test("highlight a sentence, write beside another, and see both again when re-rea
     // The note's editor is loaded beside the page first: mounting it would clear a selection made before.
     await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
     await select(win, 0, 8);
+    // Escape puts the bar away; the selection brings it back.
+    await expect(win.getByTestId("highlight-bar")).toBeVisible();
+    await win.keyboard.press("Escape");
+    await expect(win.getByTestId("highlight-bar")).toHaveCount(0);
+    await select(win, 0, 8);
     await win.getByRole("button", { name: "Highlight", exact: true }).click();
     await expect(win.getByTestId("highlights").first()).toContainText("Card one");
     await expect(win.getByTestId("highlight").first()).toHaveText("Card one");
@@ -167,6 +172,8 @@ test("the answer to Explain it starts the idea's note", async () => {
     await win.getByText("Right 2", { exact: true }).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
+    // The words are the learner's own: no tutor beside the box whose text starts the note.
+    await expect(win.getByTestId("tutor")).toHaveCount(0);
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();

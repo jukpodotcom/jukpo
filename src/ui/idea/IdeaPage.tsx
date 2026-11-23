@@ -205,7 +205,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       <Head view={view} idea={idea} session={session} />
       {notice}
       <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
-      {(step.kind === "card" || step.kind === "explain" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
+      {(step.kind === "card" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
