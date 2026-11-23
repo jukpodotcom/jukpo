@@ -8,8 +8,10 @@ import { createModels } from "../models";
 
 export const REF: ModelRef = { provider: "claude-code", model: "haiku" };
 
-export async function gradingWorld() {
+/** `rules` is the text of the device's rules.json, if any. */
+export async function gradingWorld(rules?: string) {
   const port = fakePort();
+  if (rules) await port.device.writeText("rules.json", rules);
   await port.models.setTier("standard", { provider: "claude", model: "haiku" });
   const record: LearningRecord = await openRecord(port);
   const space: SpaceId = await record.createSpace({ title: "Hashing" });

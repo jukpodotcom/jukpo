@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES } from "../learning/rules";
 import { ModelError } from "../models";
 import { GRADE_MARKER, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, readDraft, writeDraft } from "./draft";
@@ -7,6 +6,8 @@ import { dispute, report } from "./objections";
 import { failsQuote, quoteFailures, quoteHolds } from "./quote";
 import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testkit";
+import { fakePort } from "../fake-port";
+import { openRecord } from "../record";
 
 const ask = (n: number, ...points: string[]): GradeAsk => ({
   attempt: tid("e", n), question: "Q?", reference: "R", answer: `answer ${n}`,
@@ -117,28 +118,50 @@ describe("the unsent draft", () => {
 describe("what a learner says against a question", () => {
   const bankOf = async (w: Awaited<ReturnType<typeof gradingWorld>>) => (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.map((q) => q.id);
 
-  it("the first dispute is written and the question stays; the second, on another answer, retires it", async () => {
+  it("the first dispute leaves the question; the second, on another answer, retires it (read from the record)", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
     const a2 = await w.answer("two", w.question, 2);
-    await dispute(w.handle, DEFAULT_RULES, a1, w.k1);
+    await dispute(w.handle, a1, w.k1);
     expect(await bankOf(w)).toEqual([w.question]);
-    await dispute(w.handle, DEFAULT_RULES, a2);
+    await dispute(w.handle, a2);
     expect(await bankOf(w)).toEqual([]);
     const evidence = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(evidence.map((e) => e.disputed)).toEqual([true, true]);
+    // Nothing but the disputes was written: the retirement is derived.
+    expect((await w.handle.history()).some((h) => /retire/i.test(JSON.stringify(h)))).toBe(false);
+  });
+  it("one dispute on each of two devices retires the question once they have synced", async () => {
+    const w = await gradingWorld();
+    const a1 = await w.answer("one", w.question, 1);
+    const a2 = await w.answer("two", w.question, 2);
+    const other = fakePort({}, { record: w.port.record, machine: "machine-2", seed: 9 });
+    const theirs = (await openRecord(other)).space(w.space);
+    await dispute(w.handle, a1);
+    await dispute(theirs, a2);
+    expect(await bankOf(w)).toEqual([]);
+    expect((await theirs.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
+  });
+  it("the threshold is the rules' own", async () => {
+    const w = await gradingWorld('{"retireDisputes":1}');
+    await dispute(w.handle, await w.answer("one", w.question, 1));
+    expect(await bankOf(w)).toEqual([]);
   });
   it("two disputes of one answer are one", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
-    await dispute(w.handle, DEFAULT_RULES, a1, w.k1);
-    await dispute(w.handle, DEFAULT_RULES, a1, w.k2);
+    await dispute(w.handle, a1, w.k1);
+    await dispute(w.handle, a1, w.k2);
     expect(await bankOf(w)).toEqual([w.question]);
   });
-  it("the retirement threshold is the rules' own", async () => {
+  it("a disputed answer that was then reported as an error no longer counts", async () => {
     const w = await gradingWorld();
-    await dispute(w.handle, { retireDisputes: 1 }, await w.answer("one", w.question, 1));
-    expect(await bankOf(w)).toEqual([]);
+    const a1 = await w.answer("one", w.question, 1);
+    const a2 = await w.answer("two", w.question, 2);
+    await dispute(w.handle, a1);
+    await dispute(w.handle, a2);
+    await w.handle.report({ what: "error", idea: w.idea, attempt: a2 });
+    expect(await bankOf(w)).toEqual([w.question]);
   });
   it("a report on a question cancels its answer and retires the question", async () => {
     const w = await gradingWorld();
