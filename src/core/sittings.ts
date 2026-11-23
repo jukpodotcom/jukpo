@@ -148,6 +148,12 @@ export function createSittings(deps: SittingsDeps): Sittings {
     for (const l of listeners) l();
   };
   const live = (g: number): boolean => run !== null && run.gen === g;
+  /** Live, and not closing: nothing may replace the close, or a step after Stop. */
+  const going = (g: number): boolean => live(g) && run!.closing === false;
+  /** A Stop (or the page being left) came while a step was being opened: what it opened is ended again. */
+  const endedMeanwhile = async (g: number): Promise<void> => {
+    if (run === null || (run.gen === g && run.closing)) await deps.study.leave();
+  };
   const budgetOf = (r: Running): number => r.request.length * 60;
   const spentOf = (r: Running): number => r.progress.seconds.revisit + r.progress.seconds.fresh + r.progress.seconds.reask;
   const minutesLeft = (r: Running): number => Math.max(0, Math.ceil((budgetOf(r) - spentOf(r)) / 60));
@@ -189,9 +195,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
   /** What the sitting's step shows for the next item, and starts it. */
   const advance = async (g: number): Promise<void> => {
     const r = run;
-    if (!r || !live(g)) return;
+    if (!r || !going(g)) return;
     const got = await read(r);
-    if (!live(g) || !got) return;
+    if (!going(g) || !got) return;
     const rules = deps.rules();
     const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence };
     const item = nextItem(ctx, r.progress);
@@ -202,14 +208,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
     switch (item.kind) {
       case "overview": {
         const markdown = (await handle.overview().catch(() => null)) ?? "";
-        if (!live(g)) return;
+        if (!going(g)) return;
         publish({ step: { kind: "overview", markdown }, minutesLeft: minutesLeft(r) });
         return;
       }
       case "refresher": {
         const view = ideaOf(got.state, item.idea);
         const lesson = await handle.lesson(item.idea).catch(() => null);
-        if (!live(g)) return;
+        if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
         const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
         publish({ step: { kind: "refresher", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, minutesLeft: minutesLeft(r) });
@@ -220,7 +226,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
         const practice = item.kind === "reask" ? ("reAsk" as const) : item.afterRefresher ? ("afterRefresher" as const) : undefined;
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
-        if (!live(g)) return;
+        if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
         if (step?.kind === "practise" && step.ask === null) {
           // No question to give this idea: it is passed over, and not asked for again.
@@ -233,9 +239,10 @@ export function createSittings(deps: SittingsDeps): Sittings {
       case "continue":
       case "new": {
         const recap = item.kind === "continue" ? await recapOf(r, got.state, item.idea) : null;
-        if (!live(g)) return;
+        if (!going(g)) return;
         publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, minutesLeft: minutesLeft(r), error: null });
         await deps.study.sitLesson(r.space, item.idea, r.id);
+        if (!going(g)) await endedMeanwhile(g);
         return;
       }
       case "close":
@@ -306,7 +313,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
   });
 
   const fail = (g: number, e: unknown): void => {
-    if (live(g)) publish({ error: MESSAGE(e) });
+    if (going(g)) publish({ error: MESSAGE(e) });
   };
 
   // ---- the intents -----------------------------------------------------------------------------------

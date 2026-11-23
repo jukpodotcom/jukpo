@@ -12,7 +12,7 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void> } = {}) {
+async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void> } = {}) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -41,8 +41,10 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     grading: { answered: async () => undefined, leftIdea: async () => { closed.push("left"); }, subscribe: () => () => undefined },
     looked: createLooked(port.device, () => port.time.now, () => 30), changed: async () => undefined,
   });
+  // A study whose question is slow to open, for a Stop that lands while a step is loading.
+  const slowStudy = options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
   const sittings = createSittings({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study,
+    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { sittingClosed: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
@@ -123,5 +125,28 @@ describe("the big picture", () => {
     await w.sittings.leave();
     await w.sittings.begin({ length: 5 });
     expect(w.sittings.state()!.step.kind).toBe("question");
+  });
+});
+
+describe("Stop while a step is loading", () => {
+  it("the close stays: nothing replaces it, and what was opened meanwhile is ended", async () => {
+    let release!: () => void;
+    const w = await world(2, { gate: new Promise<void>((r) => (release = r)) });
+    const began = w.sittings.begin({ length: 5 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.sittings.state()!.step.kind).toBe("planning");
+    await w.sittings.stop();
+    expect(w.sittings.state()!.step.kind).toBe("close");
+    release();
+    await began;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.sittings.state()!.step.kind).toBe("close");
+    expect(w.study.state()).toBeNull();
+    // Next and Stop are harmless, and leaving still works.
+    await w.sittings.next();
+    await w.sittings.stop();
+    expect(w.sittings.state()!.step.kind).toBe("close");
+    await w.sittings.leave();
+    expect(w.sittings.state()).toBeNull();
   });
 });
