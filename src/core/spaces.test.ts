@@ -661,6 +661,16 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect((await w.record.space(id).state()).areas[0]!.ideas).toHaveLength(20);
   });
 
+  it("a reply past the sanity cap saves the first ideas and tells the learner", async () => {
+    const big = JSON.stringify({ ideas: Array.from({ length: 70 }, (_, n) => idea(`Idea ${n + 1}`)) });
+    const w = await world((task) => (task === "area.open" ? [big] : ['{"bridges":[]}']));
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
+    await w.work.openArea(id, area);
+    expect((await w.record.space(id).state()).areas[0]!.ideas).toHaveLength(60);
+    expect(w.work.state().notice).toMatch(/more ideas than Jukpo keeps at once/);
+  });
+
   it("keeps each idea's sample question with it", async () => {
     const w = await world((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });

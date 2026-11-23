@@ -375,6 +375,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         return void (await deps.changed());
       }
       job(areaId, null);
+      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps at once. The first ones are saved; open the area again to draft the rest.` });
       await deps.changed();
       void proposeBridges(record, spaceId, areaId);
     } catch (e) {

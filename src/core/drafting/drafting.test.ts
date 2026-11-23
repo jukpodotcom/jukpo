@@ -142,6 +142,7 @@ describe("drafting an area's ideas", () => {
         { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", sampleQuestion: "Where do the electrons go?", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["Chloroplast", "Calvin cycle basics"] },
         { title: "Proton gradient", kind: "concept", afterThis: "", sampleQuestion: "Why a gradient?", keyPoints: ["One", "Two", "Three", "Four"], buildsOn: ["Photosystem II"] },
       ],
+      cut: false,
       backlinks: [],
     });
   });
@@ -157,6 +158,8 @@ describe("drafting an area's ideas", () => {
     expect(typeof draft === "string" ? [] : draft.ideas).toHaveLength(25);
     const runaway = readIdeasDraft(JSON.stringify(list(SANE_IDEAS + 20)));
     expect(typeof runaway === "string" ? [] : runaway.ideas).toHaveLength(SANE_IDEAS);
+    expect(runaway).toMatchObject({ cut: true });
+    expect(draft).toMatchObject({ cut: false });
     expect(ideasRequest(input).system).not.toMatch(/3 to 8|sibling/);
   });
 

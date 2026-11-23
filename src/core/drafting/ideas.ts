@@ -56,6 +56,8 @@ export interface Backlink {
 export interface IdeasDraft {
   /** Every idea of the reply, in order. */
   readonly ideas: readonly IdeaDraft[];
+  /** True when the reply had more than the sanity cap and only the first were kept: the caller says so, it is never a silent cut. */
+  readonly cut: boolean;
   /** Kept in the reply's order; empty when the Space had no ideas or none was valid. */
   readonly backlinks: readonly Backlink[];
 }
@@ -231,7 +233,7 @@ export function screenReplacements(text: string): Replacements | string {
 
 /**
  * The draft from a screened reply. A refused idea is replaced, where it stood, by its share of `replacements` (shared out in order); a
- * refused idea with none left is dropped. Then the area must have at least one idea; what passes the sanity cap is cut.
+ * refused idea with none left is dropped. Then the area must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
  */
 export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
   const spare = [...replacements];
@@ -254,8 +256,9 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
     }
   }
   const ideas = cleanIdeas(items.slice(0, SANE_IDEAS), known, true);
+  const cut = items.length > SANE_IDEAS;
   if (ideas.length < MIN_IDEAS) return "The model gave no usable ideas.";
-  return { ideas, backlinks: readBacklinks(screened.backlinks, ideas, known, links) };
+  return { ideas, cut, backlinks: readBacklinks(screened.backlinks, ideas, known, links) };
 }
 
 /** The finished reply as a draft, or why it is not one, with no redraft: a refused idea is dropped. `known` are the titles the Space already has, which `buildsOn` may name. */
