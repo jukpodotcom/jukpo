@@ -12,7 +12,8 @@
  * how time is kept (estimated seconds per item, never a clock, so a test and a
  * learner agree); that a lesson is paused at a card when time is up, its place
  * kept by the lesson; that the big picture is shown once per device and Space
- * and is asked for (not waited long for) at a Space's first Start; that the
+ * when the record has it at that Space's first Start (if not, it is asked for in
+ * the background, for the next Start: a sitting never waits on a model); that the
  * model's reading of typed answers is asked for at the close, in the
  * background, and the close says "still being read" until it is done; and that
  * leaving the page ends the sitting without a word.
@@ -360,12 +361,12 @@ export function createSittings(deps: SittingsDeps): Sittings {
         run = r;
         session = { space: found.id, title: found.title, length: options.length, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, minutesLeft: options.length, error: null };
         for (const l of listeners) l();
-        // A Space's first Start gives it its big picture: asked for now, and shown if it is there by the time it is wanted.
+        // A Space's first Start shows its big picture if the record has it. If not, it is asked for in the background and shown at the next Start: a sitting never waits on a model.
         if (!(await overviews()).has(found.id)) {
-          await deps.ensureOverview(found.id).catch(() => undefined);
-          if (!live(g)) return true;
-          r.overviewToShow = (await spaceOf(found.id)?.overview().catch(() => null)) != null;
+          if (found.state.overview) r.overviewToShow = true;
+          else void deps.ensureOverview(found.id).catch(() => undefined);
         }
+        if (!live(g) || r.closing) return true;
         await advance(g);
       } catch (e) {
         if (run) fail(g, e);

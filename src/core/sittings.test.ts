@@ -12,7 +12,7 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number) {
+async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void> } = {}) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -43,7 +43,7 @@ async function world(n: number) {
   });
   const sittings = createSittings({
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study,
-    ensureOverview: async (s) => { overviews.push(s); },
+    ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { sittingClosed: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
   const right = async () => {
@@ -101,5 +101,27 @@ describe("a sitting", () => {
     const w = await world(0);
     expect(await w.sittings.begin({ length: 5 })).toBe(false);
     expect(w.sittings.state()).toBeNull();
+  });
+});
+
+describe("the big picture", () => {
+  it("never holds Start up: it is asked for in the background and the sitting begins at once", async () => {
+    const w = await world(1, { ensureOverview: () => new Promise(() => undefined) });
+    expect(await w.sittings.begin({ length: 5 })).toBe(true);
+    expect(w.sittings.state()!.step.kind).toBe("question");
+    expect(w.overviews).toHaveLength(1);
+  });
+
+  it("is shown first when the record has it, once", async () => {
+    const w = await world(1);
+    const by = { provider: "openai", model: "m" } as const;
+    await w.space.setOverview("The whole picture.", by);
+    await w.sittings.begin({ length: 5 });
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "overview", markdown: "The whole picture." });
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("question");
+    await w.sittings.leave();
+    await w.sittings.begin({ length: 5 });
+    expect(w.sittings.state()!.step.kind).toBe("question");
   });
 });
