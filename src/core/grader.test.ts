@@ -160,8 +160,96 @@ describe("what is written", () => {
   });
 });
 
+describe("an answer the model cannot grade", () => {
+  /** Refuses every reply for a batch that holds the answer "poison", as a model that mangles that answer's labels would. */
+  const poisoned = (w: World) =>
+    w.script((_t, user) => {
+      const answers = (JSON.parse(user) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }).answers;
+      if (answers.some((a) => a.learner.includes("poison"))) return "garbage";
+      return JSON.stringify({ answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])) })) });
+    });
+
+  it("is tried alone, and the answers beside it are still graded", async () => {
+    const w = await gradingWorld();
+    poisoned(w);
+    await w.answer("poison one", w.question, 1);
+    for (const n of [2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
+    const g = grader(w);
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
+    expect(g.state().failed).toMatchObject({ code: "INVALID" });
+  });
+  it("is not asked about again in the same run, by answered or by flush", async () => {
+    const w = await gradingWorld();
+    poisoned(w);
+    await w.answer("poison one", w.question, 1);
+    const g = grader(w);
+    await g.flush(w.space);
+    const calls = w.port.models.requests.length;
+    for (const n of [2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
+    await g.answered(w.space);
+    await g.flush();
+    expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
+    expect(w.port.models.requests.length - calls).toBe(1); // the three good ones in one batch, then nothing more
+    // A new run (app start) tries it again.
+    await grader(w).flush();
+    expect(w.port.models.requests.length - calls).toBe(2);
+  });
+  it("does not stop the flush of the other Spaces", async () => {
+    const w = await gradingWorld();
+    poisoned(w);
+    const other = await w.record.createSpace({ title: "Other" });
+    const h = w.record.space(other);
+    const area = await h.addArea({ title: "A" });
+    const idea = await h.addIdea(area, { title: "I", kind: "fact" });
+    const k = await h.addKeyPoint(idea, "P");
+    await h.addMustHave(k, "m");
+    const q = await h.addQuestion({ form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } }, REF);
+    await w.answer("poison one", w.question, 1);
+    await h.recordAttempt({ idea, keyPoints: [k], question: q, prompt: "?", form: "typed", answer: { text: "fine words here" }, counts: "cold", via: "free", grades: [] });
+    await grader(w).flush();
+    const evidence = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
+    expect(evidence[0]!.grades.some((x) => x.by.kind === "model")).toBe(true);
+  });
+});
+
+describe("a failure that is not about one answer", () => {
+  it("sends no more calls from answered until a flush, which tries again", async () => {
+    const w = await gradingWorld();
+    w.script(() => new Error("SIGNED_OUT: sign in"));
+    const g = grader(w);
+    for (const n of [1, 2, 3]) await w.answer(`word word ${n}`, w.question, n);
+    await g.answered(w.space);
+    await w.answer("word word 4", w.question, 4);
+    await g.answered(w.space);
+    expect(w.port.models.requests).toHaveLength(1);
+    expect(g.state().failed).toMatchObject({ code: "SIGNED_OUT" });
+    generous(w);
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([1, 1, 1, 1]);
+    expect(g.state().failed).toBeNull();
+  });
+});
+
+describe("a failure to save", () => {
+  it("is reported as a save failure, not a grading one, and what was written stays", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const a = await w.answer("word word one", w.question, 1);
+    await w.answer("word word two", w.question, 2);
+    const real = w.record.space(w.space);
+    let writes = 0;
+    const record = { ...w.record, device: w.record.device, space: () => ({ ...real, state: () => real.state(), addGrade: async (...args: Parameters<typeof real.addGrade>) => { if (++writes === 2) throw new Error("disk full"); return real.addGrade(...args); } }) } as unknown as typeof w.record;
+    const g = createGrader({ record: () => record, models: w.models, modelOf: async () => REF, rules: () => DEFAULT_RULES });
+    await g.flush(w.space);
+    expect(g.state().failed).toMatchObject({ code: "RECORD" });
+    expect(await gradesOf(w)).toEqual([1, 0]);
+    void a;
+  });
+});
+
 describe("a failure", () => {
-  it("a refused reply writes nothing, leaves the answer waiting, and the next trigger retries", async () => {
+  it("a refused reply writes nothing and leaves the answer waiting; the next run retries it", async () => {
     const w = await gradingWorld();
     let bad = true;
     w.script((_t, user) => (bad ? "garbage" : (generousReply(user))));
@@ -173,8 +261,11 @@ describe("a failure", () => {
     expect(waitingIn(await w.handle.state(), w.record.device)).toHaveLength(1);
     bad = false;
     await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([0]); // set aside for this run
+    const next = grader(w);
+    await next.flush(w.space);
     expect(await gradesOf(w)).toEqual([1]);
-    expect(g.state().failed).toBeNull();
+    expect(next.state().failed).toBeNull();
   });
   it("no model chosen fails the same way, without calling anything", async () => {
     const w = await gradingWorld();
@@ -186,7 +277,7 @@ describe("a failure", () => {
   });
   it("a failed call ends the flush: later batches are not tried", async () => {
     const w = await gradingWorld();
-    w.script(() => new Error("FAILED: down"));
+    w.script(() => new Error("SIGNED_OUT: down"));
     for (const n of [1, 2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
     await grader(w).flush(w.space);
     expect(w.port.models.requests).toHaveLength(1);

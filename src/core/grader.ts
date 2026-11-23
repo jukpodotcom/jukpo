@@ -32,13 +32,14 @@ import type { Rules } from "./learning/rules";
 import { ModelError, toModelError, type Models } from "./models";
 import type { LearningRecord } from "./record";
 import type { SpaceState } from "./replay";
+import type { ModelErrorCode } from "./port";
 import type { ModelRef } from "./types";
 
 export interface GraderState {
   /** A batch is with the model now. */
   readonly grading: boolean;
-  /** Why the last batch was not graded; cleared by the next success. The answers still wait. */
-  readonly failed: { readonly code: ModelError["code"]; readonly message: string } | null;
+  /** Why the last flush left answers ungraded, or that its grades could not be saved (`RECORD`); cleared by a flush that leaves none. The answers still wait. */
+  readonly failed: { readonly code: ModelErrorCode | "RECORD"; readonly message: string } | null;
 }
 
 export interface Grader {
@@ -91,6 +92,12 @@ export function waitingIn(state: SpaceState, device: string): Waiting[] {
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));
 }
 
+/** Failures no other answer or batch would escape: nothing is asked again until the next flush. */
+const DOWN: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"];
+
+type Outcome = "graded" | "bad" | "down" | "save" | "stopped";
+type Failure = NonNullable<GraderState["failed"]>;
+
 export function createGrader(deps: GraderDeps): Grader {
   let state: GraderState = { grading: false, failed: null };
   const listeners = new Set<() => void>();
@@ -101,31 +108,46 @@ export function createGrader(deps: GraderDeps): Grader {
   let chain: Promise<void> = Promise.resolve();
   let current: { stop(): void } | null = null;
   let generation = 0;
+  /** Answers the model could not grade even alone: left waiting, and not asked again until the next run. */
+  const skipped = new Set<EventId>();
+  /** A failure of the model itself (no model, signed out) was met: `answered` sends nothing until a `flush`. */
+  let held = false;
+  const last: { failure: Failure | null } = { failure: null };
 
-  /** Grades one batch of `space`'s waiting answers. False if it failed (the flush then ends). */
-  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[]): Promise<boolean> {
+  /** Grades one batch of `space`'s waiting answers and says how it went. */
+  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[]): Promise<Outcome> {
     const handle = record.space(space);
     const mine = generation;
     set({ ...state, grading: true });
+    let graded: GradedPoints[];
+    let by: ModelRef;
     try {
-      const by = await deps.modelOf();
-      if (!by) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
-      if (mine !== generation) throw new ModelError("STOPPED", "Stopped.");
+      const ref = await deps.modelOf();
+      if (!ref) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
+      by = ref;
+      if (mine !== generation) return "stopped";
       const call = gradeAnswers(deps.models, batch.map((w) => w.ask));
       current = call;
-      const graded: GradedPoints[] = await call.result;
-      if (mine !== generation) throw new ModelError("STOPPED", "Stopped.");
-      for (const [i, w] of batch.entries()) await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points: graded[i]! });
-      await retireFlagged(record, space, batch);
-      set({ grading: false, failed: null });
-      return true;
+      graded = await call.result;
+      if (mine !== generation) return "stopped";
     } catch (e) {
       const m = toModelError(e);
-      set({ grading: false, failed: m.code === "STOPPED" ? null : { code: m.code, message: m.message } });
-      return false;
+      if (m.code === "STOPPED") return "stopped";
+      last.failure = { code: m.code, message: m.message };
+      return DOWN.includes(m.code) ? "down" : "bad";
     } finally {
       current = null;
+      set({ ...state, grading: false });
     }
+    // Writing is not grading: a grade that was written stays, and the ones that were not wait.
+    try {
+      for (const [i, w] of batch.entries()) await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points: graded[i]! });
+      await retireFlagged(record, space, batch);
+    } catch {
+      last.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
+      return "save";
+    }
+    return "graded";
   }
 
   /** Two answers to one question that a model credited without quoting retire it as flagged. */
@@ -153,25 +175,50 @@ export function createGrader(deps: GraderDeps): Grader {
     }
   }
 
+  /** Grades `waiting` of one Space in batches; false if nothing more should be tried in this flush. */
+  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], onlyFull: boolean): Promise<boolean> {
+    const size = deps.rules().gradeBatch;
+    while (waiting.length > 0 && (!onlyFull || waiting.length >= size)) {
+      const batch = waiting.slice(0, size);
+      const outcome = await gradeBatch(record, id, batch);
+      if (outcome === "down") held = true;
+      if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
+      if (outcome === "bad") {
+        // One answer the model cannot grade must not hold the others: try each alone, and set aside the ones that fail alone.
+        for (const w of batch.length > 1 ? batch : []) {
+          const alone = await gradeBatch(record, id, [w]);
+          if (alone === "bad") skipped.add(w.attempt);
+          else if (alone !== "graded") {
+            if (alone === "down") held = true;
+            return false;
+          }
+        }
+        if (batch.length === 1) skipped.add(batch[0]!.attempt);
+      }
+      waiting = waiting.slice(batch.length);
+    }
+    return true;
+  }
+
   function flushOf(space: SpaceId | undefined, onlyFull: boolean): Promise<void> {
     const job = async () => {
       const record = deps.record();
-      if (!record) return;
-      const size = deps.rules().gradeBatch;
+      if (!record || record.readOnly) return;
+      if (onlyFull && held) return;
+      if (!onlyFull) held = false;
+      last.failure = null;
       const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
       for (const id of spaces) {
         let waiting: Waiting[];
         try {
-          waiting = waitingIn(await record.space(id).state(), record.device);
+          waiting = waitingIn(await record.space(id).state(), record.device).filter((w) => !skipped.has(w.attempt));
         } catch {
           continue;
         }
-        while (waiting.length > 0 && (!onlyFull || waiting.length >= size)) {
-          const batch = waiting.slice(0, size);
-          if (!(await gradeBatch(record, id, batch))) return;
-          waiting = waiting.slice(batch.length);
-        }
+        if (!(await work(record, id, waiting, onlyFull))) break;
       }
+      const now: Failure | null = (last as { failure: Failure | null }).failure;
+      if (state.failed?.code !== now?.code || state.failed?.message !== now?.message) set({ ...state, failed: now });
     };
     const run = chain.then(job, job);
     chain = run.catch(() => undefined);
