@@ -144,6 +144,36 @@ describe("frozen", () => {
     expect(idea([...events].reverse()).frozen).toBe(false);
   });
 
+  it("a failed check of an older lesson does not freeze an idea that now shows a newer one", () => {
+    const i = idea([...base(), lesson(L1, 10), lesson(L2, 20), check(false, 30, L1)]);
+    expect(i.lesson?.file).toBe(L2);
+    expect(i.frozen).toBe(false);
+    expect(idea([...base(), lesson(L1, 10), lesson(L2, 20), check(false, 30, L2)]).frozen).toBe(true);
+  });
+
+  describe("across a split", () => {
+    const I3 = tid("i", 3), K2 = tid("k", 2);
+    const split = (h: number): Event =>
+      ev({ kind: "idea.split", from: I1, into: [
+        { idea: I2, pos: "a", title: "x", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: K1, pos: "m" }] },
+        { idea: I3, pos: "b", title: "y", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: K2, pos: "m" }] },
+      ] }, { h });
+    const withK2 = (): Event[] => [...base(), ev({ kind: "keyPoint.create", keyPoint: K2, idea: I1, pos: "n", text: "Q", by: "learner" }, { h: 4 })];
+    const children = (events: Event[]) => {
+      const s = replay(parsedOf(events), S);
+      const all = s.areas.flatMap((a) => a.ideas);
+      return [all.find((i) => i.id === I2)?.frozen, all.find((i) => i.id === I3)?.frozen];
+    };
+
+    it("a report cleared by a new lesson before the split freezes neither child", () => {
+      expect(children([...withK2(), lesson(L1, 10), report({ card: C1 }, 20), lesson(L2, 30), split(40)])).toEqual([false, false]);
+    });
+
+    it("a frozen idea that is split freezes both children, which share its lesson", () => {
+      expect(children([...withK2(), lesson(L1, 10), report({ card: C1 }, 20), split(40)])).toEqual([true, true]);
+    });
+  });
+
   it("holds for one idea only", () => {
     const other = [ev({ kind: "idea.create", idea: I2, area: A1, pos: "n", title: "J", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 5 })];
     const s = replay(parsedOf([...base(), ...other, lesson(L1, 10), report({ card: C1 }, 20)]), S);

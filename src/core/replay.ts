@@ -17,8 +17,10 @@
  * - siblings with one position order by id; a builds-on that would close a
  *   cycle is ignored (the later in the order first), one to a gone idea is
  *   not shown, one to an idea elsewhere is listed apart;
- * - an idea is **frozen** while a report blaming its lesson, or a failed
- *   independent check, stands after its own newest lesson; the cards' first
+ * - an idea is **frozen** while the lesson it shows (its own newest, or the
+ *   one inherited from the idea it was split from) was blamed: by a report on
+ *   a card or on no question, or by a failed independent check of that very
+ *   lesson, made while the named idea showed it; the cards' first
  *   read times and each lesson's check are derived the same way;
  * - an attempt's `counts` is its device's claim, corrected per key point: of
  *   two cold attempts on one key point within the cold window (16 hours), the
@@ -124,8 +126,8 @@ export interface IdeaView {
   /** Every card read, first read of each (lesson, card) only, in the order of events. */
   readonly cardReads: CardRead[];
   /**
-   * Its evidence is on hold until it has a new lesson: after the idea's current `lesson.set` (or at any time, if it has none of
-   * its own) a report of an error or "not taught" on a card or on no question, or a failed independent check, was made.
+   * Its evidence is on hold until it shows a new lesson: the lesson it shows (its own, or inherited from the idea it was split from)
+   * was blamed by a report of an error or "not taught" on a card or on no question, or by a failed independent check of it.
    */
   readonly frozen: boolean;
   readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
@@ -393,16 +395,25 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   for (const c of [...fold.checks].sort(compareEvents)) {
     if (!checks.has(c.lesson)) checks.set(c.lesson, { id: c.id, by: c.by, ok: c.ok, independent: c.independent, keyPoints: c.keyPoints ?? [], why: c.why ?? null });
   }
-  // Frozen: a report that blames the lesson (on a card, or on no question), or a failed check, after the idea's own newest lesson.
-  const frozen = new Set<string>();
-  const newestLesson = (idea: string) => [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents).pop();
-  const freeze = (idea: string | null, e: Stamp) => {
-    if (idea === null) return;
-    const lesson = newestLesson(idea);
-    if (!lesson || compareEvents(lesson, e) < 0) frozen.add(idea);
+  // Frozen: each blaming event (a report on a card or on no question, or a failed check) blames the lesson its named idea showed at
+  // that point in the order; an idea is frozen while the lesson it shows now, its own or inherited, is a blamed one.
+  const lessonsBefore = (idea: string, before?: Stamp): EventOf<"lesson.set"> | null => {
+    const seen = new Set<string>();
+    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])].filter((l) => !before || compareEvents(l, before) < 0).sort(compareEvents);
+      if (own.length > 0) return own[own.length - 1]!;
+      cur = get(cur)?.origin ?? null;
+    }
+    return null;
   };
-  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) freeze(resolve(r.idea), r);
-  for (const c of fold.checks) if (!c.ok) freeze(resolve(c.idea), c);
+  const blamed = new Set<EventId>();
+  const blame = (idea: string, e: Stamp, lesson?: Hash) => {
+    const shown = lessonsBefore(idea, e);
+    if (shown && (lesson === undefined || shown.file === lesson)) blamed.add(shown.id);
+  };
+  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
+  for (const c of fold.checks) if (!c.ok) blame(c.idea, c, c.lesson);
 
   /** Made by a split that lost, and still empty and untouched: shown nowhere until something lands in it. */
   const lostAndEmpty = (id: string, children: number) => {
@@ -484,7 +495,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       opened: e.get<boolean>("opened") ?? false,
       mastered: e.get<boolean>("mastered") ?? false,
       cardReads: cardReads.get(id) ?? [],
-      frozen: frozen.has(id),
+      frozen: blamed.has(lessonsBefore(id)?.id as EventId),
       progress: e.get<{ lesson: Hash; card: CardId }>("progress") ?? null,
       take: e.get<string>("take") ?? null,
       size: e.get<"tooBig" | "tooSmall">("size") ?? null,
