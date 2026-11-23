@@ -58,3 +58,13 @@ export async function drag(win: Page, from: Locator, to: Locator) {
   // The drag library swallows the click that follows a drop for a moment; a person never clicks that fast.
   await win.waitForTimeout(120);
 }
+
+/** What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and the adapter are joined, with nothing on screen for it. */
+export const recordNames = (win: Page): Promise<string[]> =>
+  win.evaluate(async () => {
+    const port = (window as unknown as { jukpo: { record: { list(path: string): Promise<{ name: string }[]> } } }).jukpo;
+    return (await port.record.list("")).map((e) => e.name).sort();
+  });
+
+/** The window is up: its first screen is drawn. */
+export const windowUp = (win: Page) => expect(win.getByRole("heading", { name: "Home" })).toBeVisible();

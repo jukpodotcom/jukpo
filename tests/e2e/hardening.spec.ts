@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { launch } from "./launch";
+import { windowUp } from "./ui";
 
 declare global {
   interface Window {
@@ -13,7 +14,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
   const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
-    await expect(win.getByTestId("home-summary")).toContainText("hello.txt");
+    await windowUp(win);
 
     expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "models", "random", "record", "shell"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "list", "readText", "stat", "writeText"]);

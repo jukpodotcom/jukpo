@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "./fakes";
 import { launch } from "./launch";
+import { windowUp } from "./ui";
 
 declare global {
   interface Window {
@@ -54,7 +55,7 @@ test("without the flag the window does not show the diagnostics page", async () 
   const { app, close } = await launch();
   try {
     const win = await app.firstWindow();
-    await expect(win.getByTestId("home-summary")).toContainText("hello.txt");
+    await windowUp(win);
     await expect(win.getByTestId("diagnostics")).toHaveCount(0);
   } finally {
     await close();
