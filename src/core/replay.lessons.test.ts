@@ -20,6 +20,19 @@ const q = (n: number, file: string | undefined, at: At): Event =>
   ev({ kind: "question.add", question: { id: tid("q", n), keyPoints: [K], type: "recall", taughtBy: { sentence: "s" }, form: "typed", prompt: `q${n}`, reference: "r" }, by: BY, ...(file ? { lesson: file } : {}) } as Draft, at);
 const point = (events: Event[]) => replay(parsedOf(events), S).areas[0]!.ideas[0]!.keyPoints[0]!;
 
+describe("reading an answer against the criteria it was made under", () => {
+  it("exposes every must-have and wrong answer by id, active or not, and each answered question's lesson", () => {
+    const answer = ev({ kind: "attempt", idea: I, keyPoints: [K], question: tid("q", 1), prompt: "q1", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] } as Draft, { h: 15 });
+    const s = replay(parsedOf([...base(), lesson(F1, { h: 10 }), must(1, F1, { h: 10 }), wrong(1, F1, { h: 10 }), q(1, F1, { h: 10 }), answer, lesson(F2, { h: 20 }), must(2, F2, { h: 20 }), must(9, undefined, { h: 20 }), q(2, F2, { h: 20 })]), S);
+    expect(s.areas[0]!.ideas[0]!.keyPoints[0]!.mustHaves.map((m) => m.text)).toEqual(["must 2", "must 9"]);
+    expect(s.criteria[tid("m", 1)]).toEqual({ kind: "mustHave", keyPoint: K, text: "must 1", why: null, lesson: F1 });
+    expect(s.criteria[tid("w", 1)]).toEqual({ kind: "wrong", keyPoint: K, text: "wrong 1", why: "y", lesson: F1 });
+    expect(s.criteria[tid("m", 9)]).toMatchObject({ lesson: null });
+    expect(Object.keys(s.criteria)).toHaveLength(4);
+    expect(s.areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.questionLesson).toBe(F1);
+  });
+});
+
 describe("criteria and questions belong to their lesson", () => {
   it("only those of the lesson the idea shows are active; untagged ones belong to every lesson", () => {
     const events = [...base(), lesson(F1, { h: 10 }), must(1, F1, { h: 10 }), wrong(1, F1, { h: 10 }), q(1, F1, { h: 10 }), must(9, undefined, { h: 10 }), q(9, undefined, { h: 10 })];

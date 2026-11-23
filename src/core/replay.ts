@@ -66,6 +66,19 @@ export interface AttemptView {
   readonly disputed: boolean;
   /** The attempt's own grades, then later model grades, in the order of events. */
   readonly grades: Grade[];
+  /** The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or null if it names none. */
+  readonly questionLesson: Hash | null;
+}
+
+/** A must-have or wrong answer, active or not: what an old answer's `ticked` or an option's `misconception` names. */
+export interface CriterionView {
+  readonly kind: "mustHave" | "wrong";
+  readonly keyPoint: KeyPointId;
+  readonly text: string;
+  /** For a wrong answer: why it is wrong. */
+  readonly why: string | null;
+  /** The lesson it was written with, or null (it belongs to every lesson). */
+  readonly lesson: Hash | null;
 }
 
 export interface LessonRef {
@@ -171,6 +184,11 @@ export interface SpaceState {
   /** When the latest answer in it was given (ms), or null if none was: a Space's "modified" is this, else `created`. */
   readonly lastActivity: number | null;
   readonly areas: AreaView[];
+  /**
+   * Every must-have and wrong answer of the Space's key points by id, whether it is active now or not (an older lesson's stays for the answers that
+   * name it). A key point's `mustHaves` and `wrongs` are the active ones; this is for reading an answer against the criteria it was made under.
+   */
+  readonly criteria: Readonly<Record<string, CriterionView>>;
 }
 
 // ---- the function ----------------------------------------------------------------------
@@ -269,7 +287,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
     created: rootEntity?.created?.h[0] ?? null,
   };
-  if (status !== "live") return { ...base, lastActivity: null, areas: [] };
+  if (status !== "live") return { ...base, lastActivity: null, areas: [], criteria: {} };
 
   // ---- the evidence, per key point, with the cold rule
   const cancelled = new Set<EventId>();
@@ -292,6 +310,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
         id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
         counts, claimed: a.counts, cancelled: isCancelled, disputed: (fold.disputes.get(a.id)?.length ?? 0) > 0,
         grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)],
+        questionLesson: (fold.questions.get(a.question)?.lesson as Hash | undefined) ?? null,
       });
       evidence.set(kp, list);
     }
@@ -522,8 +541,15 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
-  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [] };
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [], criteria: {} };
   let lastActivity: number | null = null;
   for (const list of evidence.values()) for (const a of list) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
-  return { ...base, lastActivity, areas };
+  const criteria: Record<string, CriterionView> = {};
+  for (const [id, e] of fold.entities) {
+    const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
+    const parent = kind ? e.get<PlaceIn<string>>("place")?.parent : null;
+    if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
+    criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as Hash | undefined) ?? null };
+  }
+  return { ...base, lastActivity, areas, criteria };
 }
