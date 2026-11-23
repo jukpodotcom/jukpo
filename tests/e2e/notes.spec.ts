@@ -1,5 +1,6 @@
 /** The notes panel beside a Space's pages: writing, saving, the cards, reopening, maths, the keyboard. */
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "./launch";
@@ -13,7 +14,8 @@ async function seeded(home: string) {
     id = await s.space("Stoicism", { Control: ["Dichotomy", "Premeditation"] }, Date.parse("2026-10-01T10:00:00Z"));
     const handle = s.record.space(id as never);
     const dichotomy = (await handle.state()).areas[0]!.ideas[0]!;
-    await handle.startNote({ idea: dichotomy.id });
+    const note = await handle.startNote({ idea: dichotomy.id });
+    await handle.writeNote({ idea: dichotomy.id }, "# Dichotomy\n\nSome things are up to us: the mitochondria of Stoic ethics.", note);
   });
   return id;
 }
@@ -37,7 +39,7 @@ test("write in the Space notebook, switch to an idea's card, and find both after
     await expect(book).toHaveAttribute("data-open", "true");
     const idea = panel(win).locator("section", { has: win.getByRole("heading", { name: "Dichotomy" }) });
     await expect(idea).toHaveAttribute("data-open", "false");
-    await expect(idea).toContainText("Nothing written yet");
+    await expect(idea).toContainText("Some things are up to us");
 
     await editor(win, "space").click();
     await win.keyboard.press("Control+End");
@@ -49,11 +51,11 @@ test("write in the Space notebook, switch to an idea's card, and find both after
     const dichotomy = idea.getAttribute("data-note");
     await idea.locator(".cm-content").click();
     await win.keyboard.press("Control+End");
-    await win.keyboard.type("What is up to us is my judgement.");
+    await win.keyboard.type(" What is up to us is my judgement.");
     await expect(idea.getByTestId("note-status")).toHaveText("Saved");
     // A closed card shows its first line.
     await idea.getByRole("button", { name: /Dichotomy/ }).click();
-    await expect(idea).toContainText("What is up to us is my judgement.");
+    await expect(idea).toContainText("Some things are up to us");
 
     // On disk: plain Markdown, the title line first.
     const notes = join(launched.home, "record", "spaces", id, "notes");
@@ -121,6 +123,175 @@ test("maths is drawn in place, and its source shows on the line the cursor is on
     // The cursor blinks for ever, and a picture waits for animations to end: leave the editor first.
     await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await shot(win, "notes-math");
+  } finally {
+    await launched.close();
+  }
+});
+
+const seedDir = (home: string, id: string) => join(home, "record", "spaces", id, "notes");
+
+test("a note changed on another device is never overwritten: the learner's text is kept and they choose", async () => {
+  let id = "";
+  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openStoicism(win);
+    const book = panel(win).locator("[data-note='space']");
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type("first words");
+    await expect(book.getByTestId("note-status")).toHaveText("Saved");
+    const file = join(seedDir(launched.home, id), "space.md");
+    // Another device's copy arrives (a sync tool put it there).
+    await writeFile(file, "# Stoicism\n\nwritten on the phone\n");
+    await win.keyboard.type(" and more");
+    const choice = book.getByTestId("changed-elsewhere");
+    await expect(choice).toBeVisible();
+    await expect(choice.getByTestId("elsewhere-text")).toHaveText("# Stoicism\n\nwritten on the phone\n");
+    // Nothing was overwritten, and the learner's text is still on screen.
+    expect(await readFile(file, "utf8")).toBe("# Stoicism\n\nwritten on the phone\n");
+    await expect(editor(win, "space")).toContainText("first words and more");
+    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await shot(win, "notes-changed-elsewhere");
+    await choice.getByRole("button", { name: "Keep both" }).click();
+    await expect(choice).toHaveCount(0);
+    await expect.poll(() => readFile(file, "utf8")).toBe("# Stoicism\n\nwritten on the phone\n\n## From this device\n\nfirst words and more\n");
+    await expect(book.getByTestId("note-status")).toHaveText("Saved");
+    // And taking theirs, another time: their text replaces the learner's draft, which is not written.
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type(" extra");
+    await writeFile(file, "# Stoicism\n\nsecond phone edit\n");
+    await expect(book.getByTestId("changed-elsewhere")).toBeVisible();
+    await book.getByRole("button", { name: "Take theirs" }).click();
+    await expect(editor(win, "space")).toContainText("second phone edit");
+    await expect(editor(win, "space")).not.toContainText("extra");
+    expect(await readFile(file, "utf8")).toBe("# Stoicism\n\nsecond phone edit\n");
+  } finally {
+    await launched.close();
+  }
+});
+
+test("a copy a sync tool left is shown in the note's card and can be dismissed, and stays dismissed", async () => {
+  let id = "";
+  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+  try {
+    let win = await launched.app.firstWindow();
+    await openStoicism(win);
+    const dir = seedDir(launched.home, id);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "space.sync-conflict-20261122-120000-ABCDEFG.md"), "# Stoicism\n\nthe other copy\n");
+    // The window reads again when it gains the focus.
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const copy = panel(win).getByTestId("sync-copy");
+    await expect(copy).toContainText("the other copy");
+    await copy.getByRole("button", { name: "Dismiss" }).click();
+    await expect(copy).toHaveCount(0);
+    win = await (await launched.reopen()).firstWindow();
+    await openStoicism(win);
+    await expect(editor(win, "space")).toBeVisible();
+    await expect(panel(win).getByTestId("sync-copy")).toHaveCount(0);
+    // The file is still in the record: only this device stopped showing it.
+    expect((await readdir(dir)).some((n) => n.includes("sync-conflict"))).toBe(true);
+  } finally {
+    await launched.close();
+  }
+});
+
+test("Add a note from an idea in the areas list makes its card, opened, ready to type in", async () => {
+  let id = "";
+  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openStoicism(win);
+    await win.getByRole("button", { name: "Add a note to Premeditation" }).click();
+    const card = panel(win).locator("section", { has: win.getByRole("heading", { name: "Premeditation" }) });
+    await expect(card).toHaveAttribute("data-open", "true");
+    await expect(card.locator(".cm-content")).toBeFocused();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type("Imagine it going wrong.");
+    await expect(card.getByTestId("note-status")).toHaveText("Saved");
+    await expect(win.getByRole("button", { name: "Open the note of Premeditation" })).toBeVisible();
+    const files = await readdir(join(seedDir(launched.home, id), "ideas"));
+    expect(files).toHaveLength(2);
+  } finally {
+    await launched.close();
+  }
+});
+
+test("export writes the Space as a folder of Markdown files into the folder the learner picks", async () => {
+  const launched = await launch({ before: async (home) => void (await seeded(home)) });
+  const target = await mkdtemp(join(tmpdir(), "jukpo-e2e-export-"));
+  try {
+    const win = await launched.app.firstWindow();
+    await openStoicism(win);
+    await launched.app.evaluate(({ dialog }, p) => {
+      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] });
+    }, target);
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type("Unsaved when export is pressed");
+    await panel(win).getByRole("button", { name: "Export the notes" }).click();
+    await expect(panel(win).getByTestId("exported")).toContainText("Stoicism");
+    const folder = join(target, "Stoicism");
+    expect((await readdir(folder)).sort()).toEqual(["Dichotomy.md", "index.md", "space.md"]);
+    expect(await readFile(join(folder, "space.md"), "utf8")).toBe("# Stoicism\n\nUnsaved when export is pressed");
+    expect(await readFile(join(folder, "index.md"), "utf8")).toContain("[Dichotomy](Dichotomy.md) (Control)");
+  } finally {
+    await launched.close();
+  }
+});
+
+test("notes are in the search: the Notes group, the path, and the match in the note's text", async () => {
+  const launched = await launch({ before: async (home) => void (await seeded(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await win.getByRole("button", { name: "Search", exact: true }).first().click();
+    await win.getByRole("textbox", { name: "Search Spaces, areas and ideas" }).fill("mitochondria");
+    const hit = win.getByRole("group", { name: "Notes" }).getByRole("option");
+    await expect(hit).toHaveCount(1);
+    await expect(hit).toContainText("Stoicism › Dichotomy");
+    await expect(hit.getByTestId("note-snippet")).toContainText("mitochondria of Stoic ethics");
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
+    await expect(panel(win).locator("section", { has: win.getByRole("heading", { name: "Dichotomy" }) })).toHaveAttribute("data-open", "true");
+  } finally {
+    await launched.close();
+  }
+});
+
+test("the keyboard path: Tab reaches the panel's controls and its editor, undo and redo work, and Ctrl+F finds in the note", async () => {
+  const launched = await launch({ before: async (home) => void (await seeded(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openStoicism(win);
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type("alpha beta gamma");
+    await win.keyboard.press("Control+z");
+    await expect(editor(win, "space")).not.toContainText("alpha beta gamma");
+    await win.keyboard.press("Control+Shift+z");
+    await expect(editor(win, "space")).toContainText("alpha beta gamma");
+    // Bold from the keyboard: the marks go when the cursor leaves the line.
+    await win.keyboard.press("Home");
+    await win.keyboard.press("Control+Shift+ArrowRight");
+    await win.keyboard.press("Control+b");
+    await win.keyboard.press("Control+Home");
+    await expect(editor(win, "space").locator(".cm-lp-strong")).toHaveText("alpha");
+    // Find in note.
+    await win.keyboard.press("Control+f");
+    const find = win.getByRole("textbox", { name: "Find in note" });
+    await expect(find).toBeFocused();
+    await find.fill("gamma");
+    await win.keyboard.press("Enter");
+    await expect(editor(win, "space").locator(".cm-searchMatch").first()).toBeVisible();
+    await win.keyboard.press("Escape");
+    // Tab leaves the editor (it is no trap) and reaches the next card's header.
+    await editor(win, "space").click();
+    await win.keyboard.press("Tab");
+    await expect(win.getByRole("button", { name: /Dichotomy/ }).last()).toBeFocused();
+    await win.keyboard.press("Enter");
+    await expect(panel(win).locator("[data-note]").nth(1)).toHaveAttribute("data-open", "true");
   } finally {
     await launched.close();
   }

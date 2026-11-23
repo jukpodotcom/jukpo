@@ -15,6 +15,7 @@ import { Panel } from "../components/Card";
 import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
 import { Mark, nextIdea, standingOf, STANDING_COLOUR, STANDING_WORD } from "../graph/Mark";
+import { useNotebook } from "../notes/useNotebook";
 import { ModelLink } from "./NewSpacePage";
 import { useWork, useWorkspace } from "../workspace";
 
@@ -25,6 +26,8 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   const opened = state.areas.filter((a) => a.ideas.length > 0).length;
   const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
   const upNext = nextIdea(state.areas);
+  const { view: notes } = useNotebook(state.id);
+  const noted = new Set(notes.cards.map((c) => c.key));
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex h-6 items-center justify-between gap-3">
@@ -39,7 +42,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
       <Panel>
         <ol aria-label="Areas" className="divide-y divide-line">
           {state.areas.map((area) => (
-            <AreaRow key={area.id} space={state.id} area={area} next={upNext?.idea.id ?? null} unfolded={focus === area.id || upNext?.area.id === area.id} focused={focus === area.id} selected={selected} onIdea={onIdea} />
+            <AreaRow key={area.id} space={state.id} area={area} next={upNext?.idea.id ?? null} unfolded={focus === area.id || upNext?.area.id === area.id} focused={focus === area.id} selected={selected} onIdea={onIdea} noted={noted} />
           ))}
         </ol>
       </Panel>
@@ -47,7 +50,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   );
 }
 
-function AreaRow({ space, area, next, unfolded, focused, selected, onIdea }: { space: SpaceView["state"]["id"]; area: AreaView; next: string | null; unfolded: boolean; focused: boolean; selected: string | null; onIdea(idea: string): void }) {
+function AreaRow({ space, area, next, unfolded, focused, selected, onIdea, noted }: { noted: ReadonlySet<string>; space: SpaceView["state"]["id"]; area: AreaView; next: string | null; unfolded: boolean; focused: boolean; selected: string | null; onIdea(idea: string): void }) {
   const ws = useWorkspace();
   const job = useWork().opening[area.id];
   const id = area.id as AreaId;
@@ -183,8 +186,8 @@ function AreaRow({ space, area, next, unfolded, focused, selected, onIdea }: { s
           {area.ideas.map((i) => {
             const standing = standingOf(i, i.id === next);
             return (
-              <li key={i.id} className={cx(selected === i.id && "border-l-2 border-sage bg-hover")}>
-                <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={STANDING_WORD[standing]} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-hover">
+              <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-sage bg-hover")}>
+                <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={STANDING_WORD[standing]} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">
                   <Mark standing={standing} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body">{i.title}</span>
@@ -194,6 +197,9 @@ function AreaRow({ space, area, next, unfolded, focused, selected, onIdea }: { s
                     {STANDING_WORD[standing]}
                   </span>
                 </button>
+                <Button variant="quiet" className="mr-2" aria-label={noted.has(i.id) ? `Open the note of ${i.title}` : `Add a note to ${i.title}`} onClick={() => void ws.addNote(space, i.id)}>
+                  {noted.has(i.id) ? "Note" : "Add a note"}
+                </Button>
               </li>
             );
           })}

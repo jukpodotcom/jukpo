@@ -10,8 +10,8 @@
  * into view when asked (`revealed`), the heartbeat of an open card (once a
  * minute), and telling the notebook whether the panel is showing.
  */
-import { PanelRightClose } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Download, PanelRightClose } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Tooltip } from "../components/Tooltip";
@@ -27,6 +27,7 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
   const ws = useWorkspace();
   const { notebook, view } = useNotebook(space);
   const scroller = useRef<HTMLDivElement>(null);
+  const [exported, setExported] = useState<string | null>(null);
   
   // Showing: an open card counts as read while it does, and the notes are saved when the panel goes.
   useEffect(() => {
@@ -75,12 +76,32 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
     <aside aria-label="Notes" data-testid="notes-panel" className="flex w-[380px] shrink-0 flex-col border-l border-line bg-card">
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
         <h2 className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Notes</h2>
+        <span className="flex items-center gap-1">
+        <Tooltip label="Export as Markdown files">
+          <Button
+            variant="quiet"
+            icon
+            aria-label="Export the notes"
+            onClick={() => {
+              setExported(null);
+              void ws.exportNotes(space).then((where) => where && setExported(where));
+            }}
+          >
+            <Download className="size-3.5" />
+          </Button>
+        </Tooltip>
         <Tooltip label="Close the notes">
           <Button variant="quiet" icon aria-label="Close the notes" onClick={() => ws.setNotesOpen(false)}>
             <PanelRightClose className="size-3.5" />
           </Button>
         </Tooltip>
+        </span>
       </div>
+      {exported && (
+        <p role="status" data-testid="exported" className="border-b border-line px-4 py-2 text-small text-soft">
+          Exported to {exported}
+        </p>
+      )}
       {view.cards.length > 1 && (
         <nav aria-label="Jump to a note" className="flex shrink-0 flex-wrap gap-1 border-b border-line px-3 py-2">
           {view.cards.map((c) => (
