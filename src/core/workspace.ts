@@ -30,7 +30,6 @@ import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
 import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
-import { createModels } from "./models";
 import { createModels, type Models } from "./models";
 import { DEFAULT_RULES } from "./learning/rules";
 import { dayOf } from "./calendar";
@@ -218,9 +217,8 @@ export function createWorkspace(port: Port): Workspace {
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   const grader = createGrader({ record: () => record, models, modelOf: () => standardModelOf(models), rules: () => record?.rules ?? DEFAULT_RULES });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
