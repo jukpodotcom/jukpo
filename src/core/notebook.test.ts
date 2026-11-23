@@ -390,3 +390,26 @@ describe("words are never lost", () => {
     expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 });
+
+describe("many notes are listed once, and read only when they changed", () => {
+  it("a refresh lists each folder once however many notes there are, and reads no file that is as it was", async () => {
+    const t = await setup();
+    for (let n = 0; n < 40; n++) {
+      const idea = await t.space.addIdea(t.area, { title: `Idea ${n}`, kind: "concept" });
+      t.port.record.put(t.path(idea), `# Idea ${n}\n\nwords ${n}`);
+    }
+    await t.nb.refresh();
+    expect(t.nb.snapshot().cards).toHaveLength(41);
+    t.port.record.listed.length = 0;
+    t.port.record.reads = 0;
+    await t.nb.refresh();
+    expect(t.port.record.listed.filter((p) => p.endsWith("/notes") || p.endsWith("/notes/ideas")).length).toBeLessThanOrEqual(4);
+    expect(t.port.record.reads).toBe(0);
+    // One file changed: that one is read again, and only that one.
+    const [, first] = t.nb.snapshot().cards;
+    t.port.record.put(t.path(first!.key), "# changed\n\nelsewhere");
+    await t.nb.refresh();
+    expect(t.port.record.reads).toBe(1);
+    expect(t.nb.snapshot().cards[1]!.text).toBe("# changed\n\nelsewhere");
+  });
+});

@@ -22,7 +22,7 @@
  * - a note is never deleted with its idea: `removedNotes` lists them.
  */
 import type { IdeaId } from "./ids";
-import type { Expect, Port } from "./port";
+import type { DirEntry, Expect, Port } from "./port";
 import { headingOf } from "./note-text";
 import { hashText } from "./sha256";
 
@@ -49,20 +49,43 @@ export const notePath = (home: string, ref: NoteRef) => `${notesDir(home, ref)}/
 const isConflictOf = (name: string, base: string) =>
   name.endsWith(".md") && name !== `${base}.md` && (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
 
-export async function readNote(port: Port, home: string, ref: NoteRef, inheritFrom: IdeaId | null): Promise<Note> {
-  const path = notePath(home, ref);
-  // The stat comes before the read: if a sync lands in between, the version is older than the text, so the next write is refused (the safe side).
-  const stat = await port.record.stat(path);
-  const text = stat?.kind === "file" ? await port.record.readText(path) : null;
+/**
+ * Text already read, by file, kept while the file is as it was (the same size and modified time, which a folder listing
+ * says for free): a refresh that finds nothing changed reads no file. Per record, so another record never shares it.
+ */
+const known = new WeakMap<object, Map<string, { size: number; modified: number; text: string }>>();
+
+async function textOf(port: Port, dir: string, entry: DirEntry): Promise<string | null> {
+  const files = known.get(port.record) ?? new Map();
+  known.set(port.record, files);
+  const path = `${dir}/${entry.name}`;
+  const had = files.get(path);
+  if (had && had.size === entry.size && had.modified === entry.modified) return had.text;
+  const text = await port.record.readText(path);
+  if (text === null) files.delete(path);
+  else files.set(path, { size: entry.size, modified: entry.modified, text });
+  return text;
+}
+
+/** One note, from a listing of its folder taken before any of it is read (so a sync that lands meanwhile makes the version older than the text, and the next write is refused: the safe side). */
+async function noteIn(port: Port, home: string, ref: NoteRef, listing: readonly DirEntry[], inheritFrom: IdeaId | null): Promise<Note> {
+  const dir = notesDir(home, ref);
+  const entry = listing.find((e) => e.kind === "file" && e.name === `${baseName(ref)}.md`);
+  const text = entry ? await textOf(port, dir, entry) : null;
   const conflicts: Note["conflicts"][number][] = [];
-  for (const entry of await port.record.list(notesDir(home, ref))) {
-    if (entry.kind !== "file" || !isConflictOf(entry.name, baseName(ref))) continue;
-    const copy = await port.record.readText(`${notesDir(home, ref)}/${entry.name}`);
-    if (copy !== null) conflicts.push({ name: entry.name, text: copy });
+  for (const other of listing) {
+    if (other.kind !== "file" || !isConflictOf(other.name, baseName(ref))) continue;
+    const copy = await textOf(port, dir, other);
+    if (copy !== null) conflicts.push({ name: other.name, text: copy });
   }
-  if (text !== null && stat) return { text, version: wrap({ ...stat, hash: hashText(text) }), inherited: false, conflicts };
-  const theirs = inheritFrom ? await port.record.readText(notePath(home, { idea: inheritFrom })) : null;
+  if (text !== null && entry) return { text, version: wrap({ kind: entry.kind, size: entry.size, modified: entry.modified, hash: hashText(text) }), inherited: false, conflicts };
+  const origin = inheritFrom ? listing.find((e) => e.kind === "file" && e.name === `${inheritFrom}.md`) : undefined;
+  const theirs = origin ? await textOf(port, dir, origin) : null;
   return { text: theirs ?? "", version: wrap("absent"), inherited: theirs !== null, conflicts };
+}
+
+export async function readNote(port: Port, home: string, ref: NoteRef, inheritFrom: IdeaId | null): Promise<Note> {
+  return noteIn(port, home, ref, await port.record.list(notesDir(home, ref)), inheritFrom);
 }
 
 /** Writes the note if it is still `read`; false if it changed (nothing is written). */
@@ -129,31 +152,31 @@ export interface ListedIdea {
 
 /** Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then the removed ones. */
 export async function listNotes(port: Port, home: string, space: { title: string }, ideas: readonly ListedIdea[], removed: readonly { idea: IdeaId; title: string }[]): Promise<NoteCard[]> {
-  const files = new Set(await ideaNotes(port, home));
-  const notebook = await readNote(port, home, "space", null);
+  // Each folder is listed once, however many notes it holds.
+  const [top, many] = await Promise.all([port.record.list(`${home}/notes`), port.record.list(`${home}/notes/ideas`)]);
+  const files = new Set(ideaFiles(many));
+  const notebook = await noteIn(port, home, "space", top, null);
   const out: NoteCard[] = [
     // No file yet: the notebook is offered with the title line a new note starts with, so its first write has one.
     { key: "space", ref: "space", kind: "space", title: "Space notebook", area: null, ready: ideas.some((i) => i.ready), note: unwrap(notebook.version) === "absent" && notebook.text === "" ? { ...notebook, text: `# ${space.title}\n\n` } : notebook },
   ];
   for (const idea of ideas) {
     if (!files.has(idea.id) && !(idea.origin && files.has(idea.origin))) continue;
-    out.push({ key: idea.id, ref: { idea: idea.id }, kind: "idea", title: idea.title, area: idea.area, ready: idea.ready, note: await readNote(port, home, { idea: idea.id }, idea.origin) });
+    out.push({ key: idea.id, ref: { idea: idea.id }, kind: "idea", title: idea.title, area: idea.area, ready: idea.ready, note: await noteIn(port, home, { idea: idea.id }, many, idea.origin) });
   }
   const live = new Set(ideas.map((i) => i.id));
   for (const r of removed) {
     if (live.has(r.idea)) continue;
-    const note = await readNote(port, home, { idea: r.idea }, null);
+    const note = await noteIn(port, home, { idea: r.idea }, many, null);
     out.push({ key: r.idea, ref: { idea: r.idea }, kind: "removed", title: `Notes from ${r.title || headingOf(note.text) || "a removed idea"}`, area: null, ready: false, note });
   }
   return out;
 }
 
+const IDEA_FILE = /^(i_[0-9a-hjkmnp-tv-z]{12})\.md$/;
+const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] => listing.flatMap((e) => (e.kind === "file" && IDEA_FILE.test(e.name) ? [IDEA_FILE.exec(e.name)![1] as IdeaId] : []));
+
 /** Ideas that have a note file, for the caller to set against the live ideas: "Notes from removed ideas". */
 export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
-  const out: IdeaId[] = [];
-  for (const entry of await port.record.list(`${home}/notes/ideas`)) {
-    const m = /^(i_[0-9a-hjkmnp-tv-z]{12})\.md$/.exec(entry.name);
-    if (entry.kind === "file" && m) out.push(m[1] as IdeaId);
-  }
-  return out;
+  return ideaFiles(await port.record.list(`${home}/notes/ideas`));
 }
