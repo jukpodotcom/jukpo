@@ -11,7 +11,7 @@
  * the marks shown (the core's `overallWord`). The four buttons are the host's
  * to handle; one with no handler is not shown.
  */
-import { MARK_WORDS, overallWord, type KeyPointId, type Mark } from "../../core";
+import { MARK_WORDS, overallWord, type KeyPointId, type Mark, type OverallWord } from "../../core";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 
@@ -35,6 +35,7 @@ export interface PointFeedback {
 }
 
 const COLOUR: Record<Mark, string> = { gotIt: "var(--sage-ink)", mostly: "var(--sage-ink)", partly: "var(--amber)", notYet: "var(--danger)" };
+const WORD_COLOUR: Record<OverallWord, string> = { Right: "var(--sage-ink)", "Mostly correct": "var(--sage-ink)", "Somewhat correct": "var(--amber)", Incorrect: "var(--danger)" };
 const markChip = (m: Mark) => <Chip colour={COLOUR[m]}>{MARK_WORDS[m]}</Chip>;
 const succeeded = (m: Mark | "untested" | null) => m === "gotIt" || m === "mostly";
 
@@ -42,32 +43,28 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
   const disagrees = p.learner !== null && model !== null && !p.confirmed;
   const shown = p.mark ?? p.learner;
+  const showsQuote = succeeded(model?.mark ?? null) && p.quoteOk && !!p.model?.quote;
+  const reteach = (shown === "partly" || shown === "notYet") && p.reteach.length > 0;
   return (
     <li data-testid="typed-point" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {shown && markChip(shown)}
+        {showsQuote ? <Chip colour="var(--sage-ink)">You did this</Chip> : shown && markChip(shown)}
         <span className="text-body text-ink">{p.text}</span>
       </div>
       <div className="flex flex-col gap-1 pl-0.5 text-small text-soft">
-        {p.learner && model && <p>You marked {MARK_WORDS[p.learner]}; the model marked {MARK_WORDS[model.mark as Mark]}.</p>}
+        {showsQuote && <q>{p.model!.quote}</q>}
         {p.model === null && <p className="text-faint">Still being read.</p>}
-        {succeeded(model?.mark ?? null) && p.quoteOk && p.model?.quote && (
-          <p className="flex flex-wrap items-center gap-2">
-            <Chip colour="var(--sage-ink)">You did this</Chip>
-            <q>{p.model.quote}</q>
-          </p>
-        )}
         {succeeded(model?.mark ?? null) && !p.quoteOk && <p>The model did not show your own words for this, so it counts as Partly.</p>}
         {model && !succeeded(model.mark) && model.error && <p>{model.error}</p>}
-        {p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
+        {!reteach && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
         {disagrees && (
           <p>
-            We read this differently, so we'll look at this again soon.{" "}
+            You marked {MARK_WORDS[p.learner!]}; the model marked {MARK_WORDS[model.mark as Mark]}. We read this differently, so we'll look at this again soon.{" "}
             {onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
           </p>
         )}
       </div>
-      {(shown === "partly" || shown === "notYet") && p.reteach.length > 0 && (
+      {reteach && (
         <div data-testid="reteach" className="mt-1 rounded-control bg-recessed p-3 text-body text-ink">
           <p className="mb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">Once more, short</p>
           {p.reteach.map((t) => (
@@ -86,7 +83,7 @@ export function TypedFeedback({ points, onDispute, onNotTaught, onReport }: { po
     <section data-testid="typed-feedback" role="status" className="flex flex-col gap-3">
       <p className="flex items-center gap-2 text-eyebrow font-semibold uppercase tracking-wide text-faint">
         How it went
-        {word && <span className="rounded-chip bg-hover px-1.5 text-tiny normal-case tracking-normal text-ink" data-testid="overall-word">{word}</span>}
+        {word && <span data-testid="overall-word" className="normal-case tracking-normal"><Chip colour={WORD_COLOUR[word]}>{word}</Chip></span>}
       </p>
       <ul className="flex flex-col gap-3">
         {points.map((p) => (
