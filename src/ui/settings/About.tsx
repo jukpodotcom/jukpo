@@ -11,7 +11,7 @@ export function About() {
   return (
     <Card title="About">
       <SettingRow title="Jukpo" help="Learn anything, at your pace.">
-        <span data-testid="version" className="text-sm text-soft">
+        <span data-testid="version" className="text-body text-soft">
           Version {version}
         </span>
       </SettingRow>

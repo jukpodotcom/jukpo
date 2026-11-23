@@ -10,7 +10,7 @@ export function Appearance() {
   const ws = useWorkspace();
   const systemReduces = useSystemReducesMotion();
   return (
-    <Card title="Appearance">
+    <Card title="Appearance" help="How Jukpo looks.">
       <SettingRow title="Theme" help="System follows your computer.">
         <Segmented label="Theme" value={appearance.theme} onChange={(theme) => ws.setAppearance({ theme })} choices={THEMES} />
       </SettingRow>

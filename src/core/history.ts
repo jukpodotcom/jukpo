@@ -166,13 +166,13 @@ export function activityOf(events: readonly Pick<Event, "at" | "tz">[]): { day: 
 
 /**
  * A grid of the last `weeks` weeks for the activity view: one cell per day,
- * oldest first, in columns of seven (Monday first), ending with the week that
+ * oldest first, in columns of seven (Sunday first), ending with the week that
  * holds `today`. Days after `today` are `future` and have no count.
  */
 export function activityGrid(counts: readonly { day: string; count: number }[], today: string, weeks: number): { day: string; count: number; future: boolean }[] {
   const byDay = new Map(counts.map((c) => [c.day, c.count]));
   const todayNumber = dayNumber(today);
-  const weekday = (todayNumber + 3) % 7; // 1970-01-01 was a Thursday: Monday is 0
+  const weekday = (todayNumber + 4) % 7; // 1970-01-01 was a Thursday: Sunday is 0
   const start = todayNumber - weekday - (weeks - 1) * 7;
   const out: { day: string; count: number; future: boolean }[] = [];
   for (let n = start; n < start + weeks * 7; n++) {

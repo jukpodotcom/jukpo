@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GHOST_RADIUS, layoutGraph, type LayoutGroup, type LayoutLink, type LayoutNode } from "./layout";
+import { layoutGraph, type LayoutGroup, type LayoutLink, type LayoutNode } from "./layout";
 
 const groups: LayoutGroup[] = ["light", "calvin", "cells", "empty"].map((id) => ({ id }));
 const nodes: LayoutNode[] = [];
@@ -30,21 +30,15 @@ describe("the graph layout", () => {
   it("keeps a group's ideas together: each is nearer its own group's middle than another's", () => {
     const l = layoutGraph(groups, nodes, links, "s_one");
     const middle = new Map(l.groups.map((g) => [g.id, g]));
-    for (const n of l.nodes.filter((n) => !n.ghost)) {
+    for (const n of l.nodes) {
       const own = Math.hypot(n.x - middle.get(n.group)!.x, n.y - middle.get(n.group)!.y);
       for (const g of l.groups.filter((g) => g.id !== n.group && g.id !== "empty")) expect(own).toBeLessThan(Math.hypot(n.x - g.x, n.y - g.y));
     }
   });
-  it("gives a group with no ideas a ghost place, and no two ideas the same spot", () => {
+  it("leaves out a group with no ideas, and gives no two ideas the same spot", () => {
     const l = layoutGraph(groups, nodes, links, "s_one");
-    expect(l.nodes.filter((n) => n.ghost).map((n) => n.group)).toEqual(["empty"]);
+    expect(l.groups.map((g) => g.id)).not.toContain("empty");
     expect(new Set(l.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(l.nodes.length);
-  });
-  it("draws a group with no ideas as an outline big enough to read a name in, and keeps the ideas clear of it", () => {
-    const l = layoutGraph(groups, nodes, links, "s_one");
-    const empty = l.groups.find((g) => g.id === "empty")!;
-    expect(empty.r).toBeGreaterThanOrEqual(GHOST_RADIUS);
-    for (const n of l.nodes.filter((n) => !n.ghost)) expect(Math.hypot(n.x - empty.x, n.y - empty.y)).toBeGreaterThan(empty.r);
   });
   it("leaves out a link to something that is not there, and handles nothing at all", () => {
     expect(layoutGraph(groups, nodes, [{ source: "a", target: "light-0", kind: "bridge" }], "s").links).toEqual([]);

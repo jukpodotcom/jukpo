@@ -1,4 +1,4 @@
-/** A name edited in place: Enter or leaving the field keeps it, Escape does not. It opens with the name selected. */
+/** A name edited in place: Enter or leaving the field keeps it, Escape does not. It opens with the caret after the name, so typing adds to it. */
 import { useEffect, useRef } from "react";
 
 export function InlineRename({ initial, label, onCommit, onCancel }: { initial: string; label: string; onCommit(name: string): void; onCancel(): void }) {
@@ -8,7 +8,8 @@ export function InlineRename({ initial, label, onCommit, onCancel }: { initial: 
   useEffect(() => {
     const t = setTimeout(() => {
       ref.current?.focus();
-      ref.current?.select();
+      const end = ref.current?.value.length ?? 0;
+      ref.current?.setSelectionRange(end, end);
     }, 0);
     return () => clearTimeout(t);
   }, []);
@@ -30,7 +31,7 @@ export function InlineRename({ initial, label, onCommit, onCancel }: { initial: 
       }}
       onBlur={() => finish(true)}
       onPointerDown={(e) => e.stopPropagation()}
-      className="h-6 min-w-0 flex-1 rounded-chip border border-sage bg-well px-1.5 text-sm text-ink outline-none"
+      className="h-6 min-w-0 flex-1 rounded-chip border border-ring bg-input px-1.5 text-small text-ink outline-none"
     />
   );
 }

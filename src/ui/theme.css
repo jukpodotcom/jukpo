@@ -1,143 +1,210 @@
 /*
  * The theme: the one file that says what the window looks like. Colours for
- * the two themes (Graphite, a neutral black, and Paper), the radius scale, the
- * text scale and the content widths are CSS variables; Tailwind's names are
- * mapped onto them below, so a component says `bg-panel` or `rounded-row` and
- * never a colour or a size.
+ * the two themes (Graphite, a neutral black, and Paper), the Space hue (lightness and chroma), the
+ * radius scale, the type scale, the heights, shadows and the content widths
+ * are CSS variables; Tailwind's names are mapped onto them below, so a
+ * component says `bg-card` or `rounded-panel` and never a colour or a size.
  *
- * Brand: ink #1e1e1e, snow #ececec, sage #8fc39a (focus, selection, "good"),
- * peach #ff9e7d (highlights: a match, a drop target). The app sets
- * The Space colours (`--space-<id>`, ids from src/core/style.ts) are the one
- * place a Space's colour is decided: the sidebar row, the tile and the graphs
- * all read these. Each is at least 3:1 on the canvas and the panel in its
- * theme (src/ui/style/palette.test.ts checks it); the light ones are the dark
- * ones made deeper, not new hues.
- * `data-theme` (light or dark, already resolved from System), `data-text`,
- * `data-width` and `data-motion` on <html>; nothing else changes what it looks like.
+ * Why it is built this way: the window is dense (a 13 px base, 28 px buttons,
+ * 30 px rows) and quiet (hairlines, almost no motion). Spacing is in fixed
+ * pixels (`--spacing` is 4 px, so `p-3` is 12 px) and does not follow the text
+ * size; the type scale does (`--text-scale`). Hierarchy comes from weight, not size.
+ *
+ * A Space's colour is a hue (36 around a ring, from the record): `oklch(var(--hue-l) var(--hue-c) <degrees>)`,
+ * so one lightness and chroma per theme gives every hue the same weight on its ground (the contrast test
+ * checks all 36 in both themes).
+ *
+ * Meaning colours: sage means growth and focus, amber "worth a check", peach is
+ * the one idea to work on and is a fill only (it fails as text), the rest is ink.
+ * Accessible deviations from the reference look, kept on purpose: a field's
+ * border (`edge`) is ≥ 3:1, sage text on Paper is the darker sage, the focus
+ * ring is 2 px sage at every keyboard focus.
+ *
+ * The app sets `data-theme` (light or dark, already resolved from System),
+ * `data-text`, `data-width` and `data-motion` on <html>; nothing else changes
+ * what it looks like.
  */
 @import "tailwindcss";
+
+@font-face { font-family: "Geist"; font-weight: 400; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 400; font-style: italic; font-display: block; src: url("./fonts/geist/Geist-Italic.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 500; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 600; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 700; font-style: normal; font-display: block; src: url("./fonts/geist/Geist-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 400; font-style: normal; font-display: block; src: url("./fonts/geist/GeistMono-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 400; font-style: italic; font-display: block; src: url("./fonts/geist/GeistMono-Italic.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 700; font-style: normal; font-display: block; src: url("./fonts/geist/GeistMono-Bold.ttf") format("truetype"); }
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #151515;
-  --sidebar: #101010;
-  --panel: #1b1b1a;
-  --well: #121212;
+  --surface: #101010;
+  --page: #151515;
+  --card: #1d1d1c;
+  --recessed: #171716;
+  --canvas: #121212;
+  --input: #111110;
   --hover: #232322;
   --selected: #2a2a28;
-  --ink: #ececec;
-  --ink-soft: #b3b2ad;
-  --ink-faint: #94938e;
   --line: #2b2b29;
-  --line-strong: #3c3c39;
+  --edge: #6a6a66;
+  --ring: #b8b7b2;
+  --ink: #ececec;
+  --soft: #b8b7b2;
+  --faint: #94938e;
+  --primary: #ececec;
+  --primary-ink: #111111;
+  --danger: #f0705f;
+  --danger-ink: #151515;
+  --selection: #2f4234;
   --sage: #8fc39a;
-  --sage-deep: #2f4234;
   --sage-ink: #8fc39a;
   --peach: #ff9e7d;
-  --peach-wash: #3a2a24;
+  --amber: #e5c07b;
+  --learning: #c9c8c3;
   --focus: #8fc39a;
-  --danger: #f0705f;
-  --on-accent: #151515;
-  --shadow: 0 12px 40px rgb(0 0 0 / 0.55);
-  --space-sage: #8fc39a;
-  --space-peach: #ff9e7d;
-  --space-sky: #7fb4e8;
-  --space-lilac: #b69cf0;
-  --space-rose: #f08aa8;
-  --space-amber: #e5b84c;
-  --space-teal: #5cc7c0;
-  --space-stone: #a3a29d;
+  --card-shadow: inset 0 1px 0 #ffffff08, 0 4px 18px #0000003d;
+  --well-shadow: inset 0 1px 3px #00000066;
+  --float-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.2);
+  --hue-l: 0.8;
+  --hue-c: 0.12;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --canvas: #f5f5f2;
-  --sidebar: #edede8;
-  --panel: #ffffff;
-  --well: #f2f2ee;
-  --hover: #e4e4de;
-  --selected: #dbe9dd;
-  --ink: #18181b;
-  --ink-soft: #46464b;
-  --ink-faint: #6b6b70;
+  --surface: #edede8;
+  --page: #f5f5f2;
+  --card: #ffffff;
+  --recessed: #f2f2ee;
+  --canvas: #f2f2ee;
+  --input: #fafaf8;
+  --hover: #f0f0ec;
+  --selected: #e7e7e2;
   --line: #e3e3de;
-  --line-strong: #cfcfc9;
-  --sage: #8fc39a;
-  --sage-deep: #dbe9dd;
-  --sage-ink: #2f6b40;
-  --peach: #ff9e7d;
-  --peach-wash: #ffe8df;
-  /* A darker sage than the brand's, which is under 3:1 on Paper: this is 4.8:1 on the canvas. */
-  --focus: #3b7a4d;
+  --edge: #888882;
+  --ring: #5f5f66;
+  --ink: #18181b;
+  --soft: #4e4e54;
+  --faint: #6b6b70;
+  --primary: #18181b;
+  --primary-ink: #ffffff;
   --danger: #c93c2c;
-  --on-accent: #1e1e1e;
-  --shadow: 0 12px 40px rgb(30 30 30 / 0.18);
-  --space-sage: #3b7a4d;
-  --space-peach: #bf4f2a;
-  --space-sky: #2b6cb0;
-  --space-lilac: #6d45c2;
-  --space-rose: #b43660;
-  --space-amber: #8a6400;
-  --space-teal: #1b766f;
-  --space-stone: #66655f;
+  --danger-ink: #ffffff;
+  --selection: #dbe9dd;
+  --sage: #4f8a5b;
+  /* The prototype's accent is 3.76:1 as text on Paper; this is 4.69:1. */
+  --sage-ink: #3f7a4c;
+  --peach: #e8774c;
+  --amber: #9a6700;
+  --learning: #3f3f46;
+  --focus: #3f7a4c;
+  --card-shadow: 0 1px 2px #0000000d, 0 4px 12px #00000008;
+  --well-shadow: inset 0 1px 3px #00000018;
+  --float-shadow: 0 8px 24px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --hue-l: 0.5;
+  --hue-c: 0.14;
 }
 
 :root {
-  --radius-panel: 12px;
-  --radius-row: 8px;
-  --radius-control: 6px;
-  --radius-chip: 5px;
   --text-scale: 1;
-  --content-width: 52rem;
+  --content-width: 740px;
+  --scrim: rgb(0 0 0 / 0.3);
 }
 :root[data-text="small"] { --text-scale: 0.9; }
 :root[data-text="large"] { --text-scale: 1.15; }
-:root[data-width="narrow"] { --content-width: 40rem; }
-:root[data-width="wide"] { --content-width: 68rem; }
+:root[data-width="narrow"] { --content-width: 640px; }
+:root[data-width="wide"] { --content-width: 960px; }
 
 @theme inline {
+  --spacing: 4px;
+  --default-transition-duration: 100ms;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  --color-surface: var(--surface);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-recessed: var(--recessed);
   --color-canvas: var(--canvas);
-  --color-sidebar: var(--sidebar);
-  --color-panel: var(--panel);
-  --color-well: var(--well);
+  --color-input: var(--input);
   --color-hover: var(--hover);
   --color-selected: var(--selected);
-  --color-ink: var(--ink);
-  --color-soft: var(--ink-soft);
-  --color-faint: var(--ink-faint);
   --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-edge: var(--edge);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
   --color-sage: var(--sage);
-  --color-sage-deep: var(--sage-deep);
   --color-sage-ink: var(--sage-ink);
   --color-peach: var(--peach);
-  --color-peach-wash: var(--peach-wash);
-  --color-danger: var(--danger);
-  --color-on-accent: var(--on-accent);
-  --radius-panel: var(--radius-panel);
-  --radius-row: var(--radius-row);
-  --radius-control: var(--radius-control);
-  --radius-chip: var(--radius-chip);
-  --shadow-float: var(--shadow);
+  --color-amber: var(--amber);
+  --color-learning: var(--learning);
+
+  --radius-pane: 12px;
+  --radius-panel: 12px;
+  --radius-palette: 10px;
+  --radius-row: 8px;
+  --radius-menu: 7px;
+  --radius-control: 6px;
+  --radius-chip: 5px;
+  --radius-key: 4px;
+  --radius-cell: 2px;
+
+  --text-display: calc(22px * var(--text-scale));
+  --text-display--line-height: 1.25;
+  --text-dialog: calc(20px * var(--text-scale));
+  --text-dialog--line-height: 1.25;
+  --text-heading: calc(15px * var(--text-scale));
+  --text-heading--line-height: calc(22px * var(--text-scale));
+  --text-title: calc(14px * var(--text-scale));
+  --text-title--line-height: calc(20px * var(--text-scale));
+  --text-body: calc(13px * var(--text-scale));
+  --text-body--line-height: calc(20px * var(--text-scale));
+  --text-small: calc(12px * var(--text-scale));
+  --text-small--line-height: calc(18px * var(--text-scale));
+  --text-tiny: calc(11px * var(--text-scale));
+  --text-tiny--line-height: calc(16px * var(--text-scale));
+  --text-eyebrow: calc(10.5px * var(--text-scale));
+  --text-eyebrow--line-height: calc(16px * var(--text-scale));
+  --text-micro: calc(10px * var(--text-scale));
+  --text-micro--line-height: 1.2;
+
+  --shadow-card: var(--card-shadow);
+  --shadow-well: var(--well-shadow);
+  --shadow-float: var(--float-shadow);
+  --shadow-composer: 0 1px 2px #00000014;
 }
 
 @layer base {
 html {
-  /* Every size is in rem, so the text size setting scales the whole window. */
-  font-size: calc(14px * var(--text-scale));
+  /* The base is 13 px at Default; the type scale multiplies it, spacing does not. */
+  font-size: calc(13px * var(--text-scale));
 }
 html, body, #root { height: 100%; }
 body {
   margin: 0;
-  background: var(--canvas);
+  background: var(--surface);
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
   -webkit-font-smoothing: antialiased;
 }
 button, input { font: inherit; color: inherit; }
-::selection { background: var(--sage-deep); }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::selection { background: var(--selection); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+}
+
+/* The one animation: the "Worth a check" bar breathes, in eighths. */
+@keyframes pulse-check {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
 
 /* Reduce motion: honoured everywhere, whatever a component asks for. */
@@ -148,3 +215,6 @@ button, input { font: inherit; color: inherit; }
   animation: none !important;
   scroll-behavior: auto !important;
 }
+
+/* Paper is the only theme that needs saying: Graphite is the default look. */
+@custom-variant light (:where([data-theme="light"]) &);

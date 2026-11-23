@@ -11,20 +11,23 @@
  * room, or the idea is hovered, focused, selected or matched), and the
  * keyboard: the ideas are one tab stop (the arrows move through them in the
  * order the caller gives, Enter or Space chooses), and the camera has its
- * buttons, and `+`, `-` and `0` while the picture has the focus.
+ * buttons (`GraphControls`, drawn by the page in its title bar and handed this picture's `controls`), and `+`, `-` and `0` while the picture has the focus.
  *
  * What a caller may rely on: the camera is fitted once for each `layout`
  * object, and kept (zoom and pan) while the same object is given again, so a
  * caller that gives a stable `layout` for a stable structure never loses it.
  */
-import { Maximize2, Minus, Plus } from "lucide-react";
-import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
+import { MarkAt, STANDING_WORD, type Standing } from "./Mark";
 
 export interface CanvasProps {
   layout: Layout;
+  /** How well an idea stands, for its ring; none when the caller does not say. */
+  standingOf?(node: string): Standing;
   /** The CSS colour of a group. */
   colourOf(group: string): string;
   groupLabel(group: string): string;
@@ -49,6 +52,31 @@ export interface CanvasProps {
   /** Hide the controls and labels of a small picture (Home's). */
   compact?: boolean;
   className?: string;
+  /** Filled in with this picture's camera controls, for `GraphControls` to drive. */
+  controls?: RefObject<CanvasControls | null>;
+}
+
+export interface CanvasControls {
+  zoomIn(): void;
+  zoomOut(): void;
+  fit(): void;
+}
+
+/** − + Fit: the camera's buttons, for a page's title bar. */
+export function GraphControls({ controls }: { controls: RefObject<CanvasControls | null> }) {
+  return (
+    <>
+      <Button variant="secondary" aria-label="Zoom out" onClick={() => controls.current?.zoomOut()}>
+        −
+      </Button>
+      <Button variant="secondary" aria-label="Zoom in" onClick={() => controls.current?.zoomIn()}>
+        +
+      </Button>
+      <Button variant="secondary" aria-label="Fit to the window" onClick={() => controls.current?.fit()}>
+        Fit
+      </Button>
+    </>
+  );
 }
 
 interface Camera {
@@ -59,10 +87,10 @@ interface Camera {
 
 const MIN_K = 0.15;
 const MAX_K = 3;
-const FIT_K = 1.8;
+const FIT_K = 3;
 const clamp = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
-export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, order, choose, onChoose, centre, label, compact, className }: CanvasProps) {
+export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, order, choose, onChoose, centre, label, compact, className, controls }: CanvasProps) {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -85,9 +113,9 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
     if (size.width === 0 || size.height === 0) return;
     const { bounds } = layout;
     const pad = compact ? 16 : 48;
-    const k = clamp(Math.min((size.width - pad * 2) / bounds.width, (size.height - pad * 2) / bounds.height, FIT_K));
+    const k = clamp(Math.min((size.width - pad * 2) / bounds.width, (size.height - pad * 2) / bounds.height, compact || choose === "groups" ? MAX_K : FIT_K));
     setCamera({ k, x: size.width / 2 - (bounds.x + bounds.width / 2) * k, y: size.height / 2 - (bounds.y + bounds.height / 2) * k });
-  }, [layout, size.width, size.height, compact]);
+  }, [layout, size.width, size.height, compact, choose]);
 
   // Fitted when the picture first has a size and whenever it is a different layout; never when only the window is resized or the same layout is given again, which would undo the learner's zoom and pan.
   useLayoutEffect(() => {
@@ -96,12 +124,33 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
     fit();
   }, [layout, size.width, fit]);
 
+  // The picture narrows when the inspector opens and widens when it closes: the view keeps its centre, and a chosen idea that would be left under the panel (or off the edge) is brought into view, so what was just clicked is never covered.
+  const last = useRef(size);
+  useLayoutEffect(() => {
+    const before = last.current;
+    last.current = size;
+    if (size.width === 0 || size.height === 0) return;
+    setCamera((c) => {
+      const moved = before.width > 0 && before.height > 0 ? { ...c, x: c.x + (size.width - before.width) / 2, y: c.y + (size.height - before.height) / 2 } : c;
+      const node = selected ? layout.nodes.find((n) => n.id === selected) : undefined;
+      if (!node) return moved;
+      const x = node.x * moved.k + moved.x;
+      const y = node.y * moved.k + moved.y;
+      const margin = 48;
+      const inside = x >= margin && x <= size.width - margin && y >= margin && y <= size.height - margin;
+      return inside ? moved : { ...moved, x: size.width / 2 - node.x * moved.k, y: size.height / 2 - node.y * moved.k };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.width, size.height]);
+
   const zoomAt = useCallback((factor: number, at: { x: number; y: number }) => {
     setCamera((c) => {
       const k = clamp(c.k * factor);
       return { k, x: at.x - ((at.x - c.x) * k) / c.k, y: at.y - ((at.y - c.y) * k) / c.k };
     });
   }, []);
+
+  useImperativeHandle(controls, () => ({ zoomIn: () => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 }), zoomOut: () => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 }), fit }), [zoomAt, fit, size.width, size.height]);
 
   // A wheel must not scroll the page: React's handler is passive, so it is attached here.
   useEffect(() => {
@@ -160,32 +209,18 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
   };
 
   const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+  // A mark is drawn at a size that follows the zoom but stays between a floor and a ceiling on screen (compact: 6-10 px across the radius), so a far view still shows rings and a near one does not balloon.
+  const [lo, hi] = compact ? [5, 10] : [11, 20];
+  const markR = Math.min(hi, Math.max(lo, (NODE_RADIUS + 2) * camera.k)) / camera.k;
+  const px = (n: number) => n / camera.k;
 
-  // Which labels there is room for: the chosen ones first (selected, matched, hovered), then in the caller's order, each only if it clears those already placed.
+  // Which ideas are named: only the chosen ones (selected or matching a search); a hovered or focused idea names itself. The areas' names are the picture's own labels.
   const labelled = useMemo(() => {
     const shown = new Set<string>();
     if (compact) return shown;
-    const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
-    const ranked = (order ?? layout.nodes.filter((n) => !n.ghost).map((n) => n.id)).filter((id) => byId.has(id));
-    const first = ranked.filter((id) => id === selected || matches?.has(id));
-    for (const id of [...first, ...ranked.filter((id) => !first.includes(id))]) {
-      if (dimmed?.has(id) && !first.includes(id)) continue;
-      const n = byId.get(id)!;
-      const text = nodeLabel(id);
-      const w = Math.min(text.length, 26) * 6 + 6;
-      const cx0 = n.x * camera.k + camera.x;
-      const cy0 = (n.y + NODE_RADIUS + 13) * camera.k + camera.y;
-      const b = { x0: cx0 - w / 2, x1: cx0 + w / 2, y0: cy0 - 11, y1: cy0 + 4 };
-      const overlaps = boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-      if (first.includes(id) || !overlaps) {
-        shown.add(id);
-        boxes.push(b);
-      }
-    }
+    for (const n of layout.nodes) if ((n.id === selected || matches?.has(n.id))) shown.add(n.id);
     return shown;
-    // `byId` and `nodeLabel` follow `layout`; the labels are worked out again when the camera moves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, camera, order, selected, matches, dimmed, compact]);
+  }, [layout, selected, matches, compact]);
 
   // The one tab stop among the ideas: the one last focused, else the selected one, else the first that is not faint.
   const walk = (order ?? []).filter((id) => byId.has(id) && !dimmed?.has(id));
@@ -214,25 +249,22 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
         onPointerUp={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        <defs>
-          <marker id="builds-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 1 L10 5 L0 9 z" fill="var(--ink-faint)" />
-          </marker>
-        </defs>
         <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.k})`}>
           {layout.groups.map((g) => {
             const colour = colourOf(g.id);
-            const empty = layout.nodes.every((n) => n.group !== g.id || n.ghost);
+            const caption = groupLabel(g.id);
             const body = (
               <>
-                <circle cx={g.x} cy={g.y} r={g.r} fill={`color-mix(in srgb, ${colour} ${empty ? 3 : 7}%, transparent)`} stroke={colour} strokeOpacity={empty ? 0.8 : 0.45} strokeDasharray="4 5" strokeWidth={empty ? 1.5 : 1} data-ghost={empty ? g.id : undefined} />
-                <text x={g.x} y={empty ? g.y + 4 : g.y - g.r - 6} textAnchor="middle" fontSize={compact ? 12 : 13} fontWeight={600} fill={empty ? "var(--ink-faint)" : "var(--ink-soft)"} className="pointer-events-none">
-                  {empty && groupLabel(g.id).length > 14 ? `${groupLabel(g.id).slice(0, 13)}…` : groupLabel(g.id)}
-                </text>
+                {/* The keyboard's ring for a cluster that can be chosen: the outline of the cluster, drawn only on focus. */}
+                {choose === "groups" && <circle cx={g.x} cy={g.y} r={g.r + px(6)} fill="none" stroke="transparent" strokeWidth={px(2)} data-focus-ring="" />}
+                {/* An area's name (or a Space's, in its colour at 60%) sits under its cluster. */}
+                {!compact && <text x={g.x} y={g.y + g.r + px(16)} textAnchor="middle" fontSize={px(11)} fill={choose === "groups" ? colour : "var(--faint)"} fillOpacity={choose === "groups" ? 0.6 : 1} className="pointer-events-none">
+                  {caption}
+                </text>}
               </>
             );
             return choose === "groups" ? (
-              <g key={g.id} data-group={g.id} role="button" tabIndex={0} aria-label={groupLabel(g.id)} className="cursor-pointer outline-none focus-visible:[&>circle]:stroke-[var(--focus)]" onClick={(e) => { e.stopPropagation(); onChoose?.(g.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChoose?.(g.id); } }} onPointerDown={(e) => e.stopPropagation()}>
+              <g key={g.id} data-group={g.id} role="button" tabIndex={0} aria-label={groupLabel(g.id)} className="cursor-pointer outline-none focus-visible:[&>[data-focus-ring]]:stroke-[var(--focus)] focus-visible:[&>text]:fill-[var(--ink)]" onClick={(e) => { e.stopPropagation(); onChoose?.(g.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChoose?.(g.id); } }} onPointerDown={(e) => e.stopPropagation()}>
                 {body}
               </g>
             ) : (
@@ -251,22 +283,14 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
             const len = Math.hypot(a.x - b.x, a.y - b.y) || 1;
             const ux = (a.x - b.x) / len;
             const uy = (a.y - b.y) / len;
-            const pad = compact ? 0 : 4;
-            return (
-              <line
-                key={`${l.kind}:${l.source}:${l.target}`}
-                data-link={l.kind}
-                data-ends={`${l.source} ${l.target}`}
-                x1={b.x + ux * (NODE_RADIUS + 1)}
-                y1={b.y + uy * (NODE_RADIUS + 1)}
-                x2={a.x - ux * (NODE_RADIUS + pad)}
-                y2={a.y - uy * (NODE_RADIUS + pad)}
-                stroke="var(--ink-faint)"
-                strokeWidth={1.4}
-                markerEnd={compact ? undefined : "url(#builds-arrow)"}
-                opacity={faint ? 0.08 : touching ? 1 : 0.6}
-              />
-            );
+            const common = { "data-link": l.kind, "data-ends": `${l.source} ${l.target}`, stroke: "var(--soft)", strokeWidth: px(compact ? 0.8 : 1), opacity: faint ? 0.08 : touching ? 0.9 : 0.5, fill: "none" } as const;
+            if (l.kind === "bridge") {
+              // A bridge between Spaces arcs and is dashed; a builds-on is a straight hairline.
+              const mx = (a.x + b.x) / 2 - uy * len * 0.22;
+              const my = (a.y + b.y) / 2 + ux * len * 0.22;
+              return <path key={`${l.kind}:${l.source}:${l.target}`} {...common} d={`M${b.x},${b.y} Q${mx},${my} ${a.x},${a.y}`} strokeDasharray={`${px(2)} ${px(3)}`} />;
+            }
+            return <line key={`${l.kind}:${l.source}:${l.target}`} {...common} x1={b.x + ux * (NODE_RADIUS + 1)} y1={b.y + uy * (NODE_RADIUS + 1)} x2={a.x - ux * (NODE_RADIUS + 1)} y2={a.y - uy * (NODE_RADIUS + 1)} />;
           })}
           {(stubs ?? []).map((st) => {
             const node = byId.get(st.idea);
@@ -285,16 +309,15 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
             const faint = dimmed?.has(st.idea);
             return (
               <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={2} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={1.4} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
                 <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
-                <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--ink-soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
+                <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
                   {`→ ${st.label.length > 22 ? `${st.label.slice(0, 21)}…` : st.label}`}
                 </text>
               </g>
             );
           })}
           {layout.nodes.map((n) => {
-            if (n.ghost) return null;
             const colour = colourOf(n.group);
             const isSelected = selected === n.id;
             const isMatch = matches?.has(n.id) ?? false;
@@ -305,10 +328,9 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
               <>
                 {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
-                {(isSelected || isMatch) && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 5} fill="none" stroke={isSelected ? "var(--ink)" : "var(--peach)"} strokeWidth={2} />}
-                <circle cx={n.x} cy={n.y} r={compact ? 3.5 : NODE_RADIUS} fill={colour} />
+                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? "none"} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={compact || choose === "groups" ? colour : undefined} />
                 {showLabel && !compact && (
-                  <text x={n.x} y={n.y + NODE_RADIUS + 13} textAnchor="middle" fontSize={11} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
+                  <text x={n.x} y={n.y + markR + px(14)} textAnchor="middle" fontSize={px(11)} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
                     {text.length > 26 ? `${text.slice(0, 25)}…` : text}
                   </text>
                 )}
@@ -365,18 +387,37 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
         </g>
       </svg>
       {!compact && (
-        <div className="absolute right-3 top-3 flex flex-col gap-1">
-          <Button variant="secondary" icon aria-label="Zoom in" onClick={() => zoomAt(1.25, { x: size.width / 2, y: size.height / 2 })}>
-            <Plus className="size-4" />
-          </Button>
-          <Button variant="secondary" icon aria-label="Zoom out" onClick={() => zoomAt(0.8, { x: size.width / 2, y: size.height / 2 })}>
-            <Minus className="size-4" />
-          </Button>
-          <Button variant="secondary" icon aria-label="Fit to the window" onClick={fit}>
-            <Maximize2 className="size-4" />
-          </Button>
-        </div>
+        <>
+          <Legend />
+        </>
       )}
     </div>
+  );
+}
+
+/** "Legend ▸": what a mark's ring says, one mark per standing. */
+function Legend() {
+  const rows: Standing[] = ["holding", "learning", "next", "none"];
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button variant="secondary" className="absolute bottom-3 left-3 bg-card">
+          Legend ▸
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-44 rounded-menu border border-line bg-page p-2 text-small shadow-float">
+          {rows.map((r) => (
+            <div key={r} className="flex h-6 items-center gap-2">
+              <svg aria-hidden width={18} height={18} viewBox="0 0 32 32">
+                <MarkAt x={16} y={16} r={11} standing={r} />
+              </svg>
+              {STANDING_WORD[r]}
+            </div>
+          ))}
+          <div className="mt-1 border-t border-line pt-1.5 text-tiny text-faint">A dashed line is a bridge to another Space.</div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

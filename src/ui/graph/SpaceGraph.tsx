@@ -5,17 +5,22 @@
  * so a search result that opens an idea lands here with it selected, and the
  * Back of a person's mind (the sidebar) and the graph agree.
  */
+import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { IdeaId, SpaceView } from "../../core";
+import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
 import { colourVar } from "../style/SpaceTile";
-import { GraphCanvas } from "./GraphCanvas";
+import { nextIdea, standingOf } from "./Mark";
+import { GraphCanvas, GraphControls, type CanvasControls } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
 
-export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string): void }) {
+/** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
+export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {
   const { state } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
   // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
@@ -27,6 +32,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
   const [areas, setAreas] = useState<ReadonlySet<string>>(new Set());
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
   const clicked = useRef(false);
+  const controls = useRef<CanvasControls>(null);
 
   const matches = useMemo(() => searchIdeas(model, query), [model, query]);
   const searching = query.trim() !== "";
@@ -46,61 +52,81 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
     return next;
   });
   const colour = colourVar(state.colour);
+  const standings = useMemo(() => {
+    const next = nextIdea(state.areas)?.idea.id;
+    return new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingOf(i, i.id === next)] as const)));
+  }, [state.areas]);
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="min-w-0">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <div className="relative w-64">
-            <Search className="pointer-events-none absolute left-2 top-2 size-4 text-faint" />
-            <TextInput
-              aria-label="Search the graph"
-              placeholder="Search ideas"
-              className="pl-8"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                const first = [...matches][0];
-                if (e.key === "Enter" && first) {
-                  e.preventDefault();
-                  onSelect(first as IdeaId);
-                } else if (e.key === "Escape" && query) {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-            />
-          </div>
-          {searching && (
-            <span role="status" data-testid="search-count" className="text-sm text-soft">
-              {matches.size === 0 ? "No idea matches" : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
-            </span>
-          )}
-          <div role="group" aria-label="Filter by area" className="flex flex-wrap gap-1">
-            {model.groups.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                data-filter={g.id}
-                aria-pressed={areas.has(g.id)}
-                onClick={() => toggle(g.id)}
-                className={cx("rounded-chip border px-2 py-0.5 text-xs", areas.has(g.id) ? "border-sage bg-selected text-ink" : "border-line text-soft hover:bg-hover")}
-              >
-                {g.title}
-              </button>
-            ))}
+  const toolbar = (
+    <>
+      <div className="relative w-[232px]">
+        <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-faint" />
+        <TextInput
+          aria-label="Search the graph"
+          placeholder="Find an idea"
+          className="h-7 pl-8"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            const first = [...matches][0];
+            if (e.key === "Enter" && first) {
+              e.preventDefault();
+              onSelect(first as IdeaId);
+            } else if (e.key === "Escape" && query) {
+              e.stopPropagation();
+              setQuery("");
+            }
+          }}
+        />
+      </div>
+      {searching && (
+        <span role="status" data-testid="search-count" className="text-small text-soft">
+          {matches.size === 0 ? "No idea matches" : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
+        </span>
+      )}
+      <Popover.Root>
+        <Popover.Trigger asChild>
+          <Button variant="secondary">Areas{areas.size > 0 ? ` · ${areas.size}` : ""} ▾</Button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content align="end" sideOffset={6} className="z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page p-[3px] text-small shadow-float">
+            <div role="group" aria-label="Filter by area" className="flex flex-col gap-0.5">
+              {model.groups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  data-filter={g.id}
+                  aria-pressed={areas.has(g.id)}
+                  onClick={() => toggle(g.id)}
+                  className={cx("flex h-7 items-center gap-2 rounded-chip px-2 text-left hover:bg-hover", areas.has(g.id) && "bg-selected")}
+                >
+                  <span className="min-w-0 flex-1 truncate">{g.title}</span>
+                  {areas.has(g.id) && <span aria-hidden>✓</span>}
+                </button>
+              ))}
+            </div>
             {areas.size > 0 && (
-              <button type="button" className="px-2 py-0.5 text-xs text-sage-ink hover:underline" onClick={() => setAreas(new Set())}>
+              <button type="button" className="h-7 rounded-chip px-2 text-left text-sage-ink hover:underline" onClick={() => setAreas(new Set())}>
                 All areas
               </button>
             )}
-          </div>
-        </div>
-        <p className="mb-1.5 text-xs text-faint">An arrow leads from an idea to one that builds on it. A dashed stub is a bridge to another Space.</p>
-        <div className="rounded-panel border border-line bg-panel">
-          {model.nodes.length === 0 && <p className="px-4 pt-4 text-sm text-soft">No ideas yet. Open an area to draft its ideas.</p>}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <GraphControls controls={controls} />
+    </>
+  );
+
+  return (
+    <div className="flex h-full min-h-0">
+      {tools && createPortal(toolbar, tools)}
+      <div className="relative min-w-0 flex-1 bg-canvas">
+        <div className="h-full">
+          {model.nodes.length === 0 && <p className="absolute inset-x-0 top-1/3 text-center text-body text-faint">No ideas yet. Open an area to draft its ideas.</p>}
           <GraphCanvas
-            className="h-[36rem]"
+            className="h-full"
+            controls={controls}
+            standingOf={(id) => standings.get(id) ?? "none"}
             label={`Graph of ${state.title}`}
             layout={layout}
             colourOf={() => colour}
@@ -120,7 +146,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
           />
         </div>
       </div>
-      <Inspector view={view} idea={selected} onSelect={(id) => onSelect(id)} onOpenArea={onOpenArea} />
+      <Inspector view={view} idea={selected} onSelect={(id) => onSelect(id)} onClose={() => onSelect(null)} onOpenArea={onOpenArea} />
     </div>
   );
 }

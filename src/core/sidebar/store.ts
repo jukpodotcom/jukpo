@@ -14,7 +14,7 @@ import { DEFAULT_SORT, validSort, type SortId } from "./order";
 
 export const MIN_WIDTH = 180;
 export const MAX_WIDTH = 420;
-export const DEFAULT_WIDTH = 264;
+export const DEFAULT_WIDTH = 232;
 
 export interface Sidebar {
   readonly sort: SortId;

@@ -184,6 +184,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes |
 | `npm run build` | Production build into `out/` |
 | `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder (so the record is its `record/`) and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
+| `npm run screens` | Builds, then captures every main screen and state in both themes (1440×900, and 1000×700 for the narrow ones) into `test-results/screens/<nn>-<screen>-<graphite\|paper>.png`, against fake providers and a seeded record, so a review can compare quickly. Not part of `verify` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
 | `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |

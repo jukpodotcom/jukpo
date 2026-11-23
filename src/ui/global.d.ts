@@ -13,3 +13,8 @@ declare module "*.png" {
   const url: string;
   export default url;
 }
+
+declare module "lucide-static/icon-nodes.json" {
+  const nodes: Record<string, [string, Record<string, string>][]>;
+  export default nodes;
+}

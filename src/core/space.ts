@@ -63,14 +63,21 @@ export interface SpaceHandle {
   remove(id: AreaId | IdeaId | KeyPointId | MustHaveId | WrongId | ChecklistId): Promise<void>;
 
   addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }): Promise<AreaId>;
+  /**
+   * Adds areas, in order after the last, as one change: all or none. With `ifEmpty` the Space must have no areas *now*,
+   * inside the record's queue, else nothing is written and this answers null (another window or device gave it areas first).
+   */
+  addAreas(areas: { title: string; afterThis?: string; by?: By }[], opts?: { ifEmpty?: boolean }): Promise<AreaId[] | null>;
   addIdea(area: AreaId, idea: { title: string; kind: IdeaKind; afterThis?: string; sampleQuestion?: string; by?: By; at?: Placement }): Promise<IdeaId>;
   /**
    * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list or
    * ideas the Space has; a title that names nothing is left out), as one change: all of it is written or none of it.
    * With `ifEmpty` the area must have no ideas *now*, inside the record's queue, else nothing is written and this
    * answers null (another device, or another window, opened it first). Otherwise answers the ideas' ids, in order.
+   * `backlinks` (titles: an idea the Space already has, and one of these new ideas) make the existing idea build on the
+   * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
    */
-  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean }): Promise<IdeaId[] | null>;
+  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -319,7 +326,14 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         result: idea,
       }));
     },
-    addIdeas: (area, ideas, { ifEmpty = false } = {}) =>
+    addAreas: (areas, { ifEmpty = false } = {}) =>
+      change((state, fold) => {
+        if (ifEmpty && state.areas.length > 0) return { drafts: [], result: null };
+        const ids = areas.map(() => mk("a"));
+        const places = after(fold, areaOrder(state), areas.length);
+        return { drafts: areas.map((a, n) => ({ kind: "area.create" as const, area: ids[n]!, space: id, pos: places[n]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? "learner" })), result: ids };
+      }),
+    addIdeas: (area, ideas, { ifEmpty = false, backlinks = [] } = {}) =>
       change((state, fold) => {
         need(fold, area);
         // The area must be there and empty now: another device may have opened it, or removed it.
@@ -327,6 +341,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const ids = ideas.map(() => mk("i"));
         const places = after(fold, ideaOrder(state, area), ideas.length);
         const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));
+        // The Space's own ideas, before the new ones are added to the map: a backlink's `from` must be one of these.
+        const had = new Map(byTitle);
         const drafts: Draft[] = [];
         ideas.forEach((idea, n) => {
           const by = idea.by ?? "learner";
@@ -339,6 +355,11 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
             if (target && target !== ids[n]) drafts.push({ kind: "buildsOn.set", idea: ids[n]!, on: target, value: true });
           }
         });
+        for (const { from, to } of backlinks) {
+          const existing = had.get(from);
+          const added = ideas.findIndex((i) => i.title === to);
+          if (existing && added >= 0) drafts.push({ kind: "buildsOn.set", idea: existing, on: ids[added]!, value: true });
+        }
         return { drafts, result: ids };
       }),
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),

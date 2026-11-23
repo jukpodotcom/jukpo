@@ -7,7 +7,7 @@
  * the operating system's own setting, which only the window knows),
  * `data-text`, `data-width` and `data-motion` on <html>.
  */
-import { PanelLeftOpen } from "lucide-react";
+import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { resolveMotion, resolveTheme } from "../core";
 import { Button } from "./components/Button";
@@ -17,11 +17,14 @@ import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
 import { Home } from "./spaces/Home";
 import { SpacePage } from "./spaces/SpacePage";
-import { NewSpaceDialog } from "./spaces/NewSpaceDialog";
+import { NewSpacePage } from "./spaces/NewSpacePage";
+import mark from "./brand/jukpo-mark.svg";
+import markInverse from "./brand/jukpo-mark-inverse.svg";
+import { WORDS } from "./words";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
-import { useSnapshot, WorkspaceProvider } from "./workspace";
+import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
 
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
 const showDiagnostics = new URLSearchParams(window.location.search).has("diagnostics");
@@ -57,6 +60,7 @@ function useAppearance() {
 
 function Window() {
   const snap = useSnapshot();
+  const writing = useWork().newSpace.open;
   const [searching, setSearching] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useAppearance();
@@ -93,21 +97,16 @@ function Window() {
   }, []);
 
   return (
-    <div className="flex h-full">
-      {!collapsed && <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} />}
-      <main className="relative min-w-0 flex-1 overflow-y-auto bg-canvas">
-        {collapsed && (
-          <Tooltip label="Show the sidebar">
-            <Button variant="quiet" icon className="absolute left-2 top-2" aria-label="Show the sidebar" onClick={() => setCollapsed(false)}>
-              <PanelLeftOpen className="size-4" />
-            </Button>
-          </Tooltip>
-        )}
-        {snap.route.page === "home" && <Home />}
-        {snap.route.page === "space" && <SpacePage />}
-        {snap.route.page === "settings" && <Settings />}
+    <div className="flex h-full bg-surface">
+      {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} />}
+      {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
+      <main className="relative my-1.5 mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page">
+        {writing && <NewSpacePage />}
+        {!writing && snap.route.page === "home" && <Home />}
+        {!writing && snap.route.page === "space" && <SpacePage />}
+        {!writing && snap.route.page === "settings" && <Settings />}
         {snap.notice && (
-          <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm shadow-float">
+          <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>
             <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>
               Dismiss
@@ -116,8 +115,27 @@ function Window() {
         )}
         {showDiagnostics && <Diagnostics models={core.models} />}
       </main>
-      <NewSpaceDialog />
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
+  );
+}
+
+/** The sidebar folded away: a 40 px rail with the mark, a way back and search. */
+function Rail({ onSearch, onShow }: { onSearch(): void; onShow(): void }) {
+  return (
+    <nav aria-label="Quick actions" className="flex w-10 shrink-0 flex-col items-center gap-2 pt-3">
+      <img src={mark} alt="" className="hidden size-5.5 light:block" />
+      <img src={markInverse} alt="" className="size-5.5 light:hidden" />
+      <Tooltip label="Show the sidebar">
+        <Button variant="quiet" icon aria-label="Show the sidebar" onClick={onShow}>
+          <PanelLeftOpen className="size-3.5" />
+        </Button>
+      </Tooltip>
+      <Tooltip label={WORDS.search}>
+        <Button variant="quiet" icon aria-label={WORDS.search} onClick={onSearch}>
+          <Search className="size-3.5" />
+        </Button>
+      </Tooltip>
+    </nav>
   );
 }

@@ -206,12 +206,13 @@ export function createWorkspace(port: Port): Workspace {
     // A Space that sync took away (or another window deleted) takes its drafts with it.
     for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
     for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
-    const route = state.route;
-    const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     const seen = await record.changeToken();
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
+    // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
+    const route = state.route;
+    const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
   }
 
@@ -244,6 +245,8 @@ export function createWorkspace(port: Port): Workspace {
   }
 
   function go(route: Route): void {
+    // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
+    if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     const revealed = route.page === "space" ? reveal(folders(), route.space) : folders();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
@@ -285,10 +288,11 @@ export function createWorkspace(port: Port): Workspace {
 
     work: {
       ...spaceWork,
-      async createNewSpace() {
-        const id = await spaceWork.createNewSpace();
-        if (id) go({ page: "space", space: id });
-        return id;
+      async startNewSpace() {
+        const made = await spaceWork.startNewSpace();
+        // A learner who is still on the page lands on the new Space; one who went elsewhere finds it in the sidebar.
+        if (made?.here) go({ page: "space", space: made.id });
+        return made;
       },
     },
     async readSpace(id) {

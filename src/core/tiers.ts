@@ -54,6 +54,12 @@ export const sameChoice = (a: ModelChoice | null, b: ModelChoice | null): boolea
 /** Whether `choice` is this model, at any of its levels. */
 export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean => choice !== null && (sameChoice(entry.usual, choice) || entry.levels.some((l) => sameChoice(l.choice, choice)));
 
+/** A saved model no provider offers: its name if a provider still knows it, else its id with a capital ("haiku" is "Haiku"). */
+const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string => {
+  const known = statuses?.find((s) => s.id === saved.provider)?.models.find((m) => m.id === saved.model)?.name;
+  return known ?? saved.model.replace(/^./, (c) => c.toUpperCase());
+};
+
 /** The menu for `tier`: `statuses` is what `providers()` answered (null before it has). */
 export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): TierMenu {
   const providers = (statuses ?? [])
@@ -77,7 +83,7 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
       return { id: s.id, name: providerName(s.id), entries };
     });
   const saved = tiers[tier];
-  const kept = saved && !providers.some((p) => p.entries.some((e) => isModel(e, saved))) ? { choice: saved, label: `${saved.model} · ${providerName(saved.provider)}`, unavailable: statuses !== null } : null;
+  const kept = saved && !providers.some((p) => p.entries.some((e) => isModel(e, saved))) ? { choice: saved, label: `${keptName(statuses, saved)} · ${providerName(saved.provider)}`, unavailable: statuses !== null } : null;
   return { same: tier !== "standard", kept, providers };
 }
 
@@ -91,7 +97,7 @@ export function levelsOf(menu: TierMenu, current: ModelChoice | null): readonly 
 export function tierSummary(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): string {
   const saved = tiers[tier];
   if (!saved) return tier === "standard" ? NO_MODEL : SAME_AS_STANDARD;
-  const name = statuses?.find((s) => s.id === saved.provider)?.models.find((m) => m.id === saved.model)?.name ?? saved.model;
+  const name = statuses?.find((s) => s.id === saved.provider)?.models.find((m) => m.id === saved.model)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
   // The thinking level is the second select's to show, so the menu says only the model.
   return `${levelOf(name).base} · ${providerName(saved.provider)}`;
 }

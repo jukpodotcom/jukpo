@@ -1,22 +1,39 @@
 /**
- * Home: the Spaces worked in most recently (tiles), a grid of the days that
- * had events, and every Space as a cluster in one picture, with the bridges
- * between them. A fresh record has none of these, and says how to begin.
+ * Home: a greeting and the date, the graph banner (every Space as a cluster,
+ * with the bridges between them), one card of Space rows (the Spaces worked in
+ * most recently first, each with its next idea and its counts), and 52 weeks of
+ * activity. A fresh record has none of these and says how to begin.
  */
-import { Plus } from "lucide-react";
-import { useMemo } from "react";
-import { activityGrid } from "../../core";
+import * as Popover from "@radix-ui/react-popover";
+import { ChevronRight, Plus, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import type { IdeaId } from "../../core";
 import { Button } from "../components/Button";
+import { Panel } from "../components/Card";
+import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
-import { GraphCanvas } from "../graph/GraphCanvas";
+import { EmptyState } from "../components/Marks";
+import { Eyebrow, Frame, Page } from "../components/Page";
+import { ActivityGrid } from "../graph/Activity";
+import { Banner } from "../graph/Banner";
+import { GraphCanvas, GraphControls, type CanvasControls } from "../graph/GraphCanvas";
+import { Inspector } from "../graph/Inspector";
 import { layoutGraph, type LayoutLink } from "../graph/layout";
+import { nextIdea, standingOf } from "../graph/Mark";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
 import { WORDS } from "../words";
 import { useSnapshot, useWorkspace } from "../workspace";
-import { useHome } from "./useRead";
+import { HomeHistory } from "./HomeHistory";
+import { useHome, useSpaceView } from "./useRead";
 
-const WEEKS = 17;
-const RECENT = 6;
+const SHOWN = 6;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "Good morning", "Good afternoon" or "Good evening", by the hour on this computer's clock. */
+export const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
+
+/** "Sunday 22 November". */
+export const dateLine = (d: Date) => `${d.toLocaleDateString("en-GB", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "long" })}`;
 
 export function Home() {
   const snap = useSnapshot();
@@ -24,19 +41,16 @@ export function Home() {
   const home = useHome();
   const failed = snap.status === "failed";
   const empty = snap.status === "ready" && snap.spaces.length === 0;
+  const now = new Date();
+  const [expanded, setExpanded] = useState(false);
+
+  // The graph at full size is the whole window: a breadcrumb, the graph, the legend; "Home" goes back.
+  if (expanded && home) return <FullGraph home={home} onBack={() => setExpanded(false)} />;
 
   return (
-    <div className="mx-auto w-full max-w-[var(--content-width)] px-8 py-10">
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="flex-1 text-2xl font-semibold tracking-tight">Home</h1>
-        {!failed && !empty && snap.status === "ready" && (
-          <Button variant="secondary" onClick={() => ws.work.openNewSpace()}>
-            <Plus className="size-4" /> {WORDS.newSpace}
-          </Button>
-        )}
-      </div>
+    <Page title="Home" gap="gap-10">
       {snap.moveNotice && (
-        <div role="status" data-testid="move-notice" className="mb-4 flex items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm">
+        <div role="status" data-testid="move-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
           <p className="flex-1 text-soft">{snap.moveNotice}</p>
           <button
             type="button"
@@ -54,103 +68,253 @@ export function Home() {
           </button>
         </div>
       )}
-      {failed && <p className="text-sm text-soft">The record could not be opened. Choose another folder in Settings, or fix this one and start again.</p>}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-display font-semibold">{greeting(now.getHours())}</p>
+        <p className="text-body text-faint">{dateLine(now)}</p>
+      </div>
+      {failed && <p className="text-body text-soft">The record could not be opened. Choose another folder in Settings, or fix this one and start again.</p>}
       {empty && (
-        <div data-testid="home-empty" className="rounded-panel border border-dashed border-line-strong p-8 text-center">
-          <p className="text-base font-medium">Nothing here yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-soft">A Space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which you can change.</p>
-          <Button variant="primary" className="mt-4" onClick={() => ws.work.openNewSpace()}>
-            <Plus className="size-4" /> {WORDS.newSpace}
+        <EmptyState heading="Make your first space" hint="A space is one thing you want to learn. Say what it is and Jukpo drafts its areas, which you can change." height={280} testId="home-empty">
+          <Button variant="primary" onClick={() => ws.work.openNewSpace()}>
+            {WORDS.newSpace}
           </Button>
-        </div>
+        </EmptyState>
       )}
-      {!failed && !empty && home && <Content home={home} />}
-    </div>
+      {!failed && !empty && home && <Content home={home} onExpand={() => setExpanded(true)} />}
+    </Page>
   );
 }
 
-function Content({ home }: { home: NonNullable<ReturnType<typeof useHome>> }) {
+function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHome>>; onExpand(): void }) {
   const ws = useWorkspace();
-  const recent = home.spaces.slice(0, RECENT);
-  const ideaCount = home.spaces.reduce((n, s) => n + s.state.areas.reduce((m, a) => m + a.ideas.length, 0), 0);
+  const [history, setHistory] = useState(false);
+  const [all, setAll] = useState(false);
+  const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);
 
+  const { layout, byId, standings } = useHomeGraph(home, 2.6);
+  const total = home.activity.reduce((n, c) => n + c.count, 0);
+  const days = home.activity.filter((c) => c.count > 0).length;
+
+  return (
+    <>
+      <Banner height={240} expandLabel="Expand the graph" onExpand={onExpand}>
+        <GraphCanvas
+          compact
+          className="h-full"
+          label="All your Spaces"
+          layout={layout}
+          standingOf={(id) => standings.get(id) ?? "none"}
+          colourOf={(id) => colourVar(byId.get(id)?.colour ?? null)}
+          groupLabel={(id) => byId.get(id)?.title ?? ""}
+          nodeLabel={() => ""}
+          choose="groups"
+          onChoose={(id) => id && ws.go({ page: "space", space: id as never })}
+        />
+      </Banner>
+
+      <section aria-label="Spaces" className="flex flex-col gap-2.5">
+        <Eyebrow
+          action={
+            <Button variant="quiet" onClick={() => ws.work.openNewSpace()}>
+              <Plus className="size-3" /> {WORDS.newSpace}
+            </Button>
+          }
+        >
+          Spaces
+        </Eyebrow>
+        <Panel>
+          {rows.map(({ entry, state }) => {
+            const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
+            const opened = state.areas.filter((a) => a.ideas.length > 0).length;
+            const next = nextIdea(state.areas);
+            const folder = snap_folder(ws, entry.id);
+            return (
+              <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
+                <SpaceTile space={entry} size="md" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-title font-semibold">{entry.title}</span>
+                  {next && (
+                    <span className="block truncate text-small text-faint">
+                      Next <span className="ml-1 text-soft">{next.idea.title}</span>
+                    </span>
+                  )}
+                </span>
+                {folder && <span className="shrink-0 text-tiny text-faint">{folder}</span>}
+                <span className="shrink-0 text-tiny text-faint">
+                  {opened} of {plural(state.areas.length, "area")} · {plural(ideas, "idea")}
+                </span>
+                <ChevronRight className="size-3.5 shrink-0 text-faint" />
+              </button>
+            );
+          })}
+          {home.spaces.length > SHOWN && (
+            <button type="button" onClick={() => setAll(!all)} className="flex h-9.5 w-full items-center justify-center text-small text-faint hover:bg-hover hover:text-ink">
+              {all ? "Show fewer" : `Show all ${home.spaces.length} spaces`}
+            </button>
+          )}
+        </Panel>
+      </section>
+
+      <section aria-label="Activity" className="flex flex-col gap-2.5">
+        <Eyebrow
+          action={
+            <Button variant="quiet" onClick={() => setHistory(true)}>
+              View history ›
+            </Button>
+          }
+        >
+          Activity · all spaces
+        </Eyebrow>
+        <ActivityGrid counts={home.activity} today={home.today} label={`${total} ${total === 1 ? "event" : "events"} on ${days} ${days === 1 ? "day" : "days"} in the last 52 weeks`} />
+      </section>
+      <HomeHistory open={history} onClose={() => setHistory(false)} spaces={home.spaces.map((s) => s.entry)} today={home.today} />
+    </>
+  );
+}
+
+type HomeData = NonNullable<ReturnType<typeof useHome>>;
+
+/** The picture of every Space: where each idea sits, each Space's colour, and how each idea stands. `aspect` is how much wider than tall it is shown. */
+function useHomeGraph(home: HomeData, aspect: number) {
   const layout = useMemo(() => {
+    // A Space with no ideas has no cluster: nothing is drawn for it.
     const groups = home.spaces.map((s) => ({ id: s.entry.id as string }));
     const nodes = home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: s.entry.id as string }))));
     const ids = new Set(nodes.map((n) => n.id));
     const links: LayoutLink[] = [];
     for (const s of home.spaces) for (const a of s.state.areas) for (const i of a.ideas) for (const on of i.buildsOn) if (ids.has(on)) links.push({ source: i.id, target: on, kind: "builds" });
     for (const b of home.bridges) if (b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1])) links.push({ source: b.ends[0], target: b.ends[1], kind: "bridge" });
-    return layoutGraph(groups, nodes, links, "home");
-  }, [home.spaces, home.bridges]);
+    return layoutGraph(groups, nodes, links, "home", aspect);
+  }, [home.spaces, home.bridges, aspect]);
   const byId = useMemo(() => new Map(home.spaces.map((s) => [s.entry.id as string, s.entry])), [home.spaces]);
+  const standings = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof standingOf>>();
+    for (const s of home.spaces) {
+      const next = nextIdea(s.state.areas)?.idea.id;
+      for (const a of s.state.areas) for (const i of a.ideas) m.set(i.id, standingOf(i, i.id === next));
+    }
+    return m;
+  }, [home.spaces]);
+  /** Every idea: its words (title, area, Space), its title and the Space it is in. */
+  const ideas = useMemo(() => home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, title: i.title, space: s.entry.id, text: `${i.title} ${a.title} ${s.entry.title}` })))), [home.spaces]);
 
-  const grid = useMemo(() => activityGrid(home.activity, home.today, WEEKS), [home.activity, home.today]);
-  // What the picture says in words is what it shows: the weeks in the grid, not the whole record.
-  const total = grid.reduce((n, c) => n + c.count, 0);
-  const days = grid.filter((c) => c.count > 0).length;
+  return { layout, byId, standings, ideas };
+}
+
+const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** The full graph: every Space's ideas, a finder, a filter by Space, the camera, and the inspector for the idea chosen (its Space's own: bridges are kept or dismissed there). */
+function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) {
+  const ws = useWorkspace();
+  const { layout, byId, standings, ideas } = useHomeGraph(home, 1.5);
+  const controls = useRef<CanvasControls>(null);
+  const [query, setQuery] = useState("");
+  const [spaces, setSpaces] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const space = ideas.find((i) => i.id === selected)?.space ?? null;
+  const view = useSpaceView(space);
+
+  const wanted = wordsOf(query);
+  const searching = wanted.length > 0;
+  const matches = useMemo(() => new Set(ideas.filter((i) => { const words = wordsOf(i.text); return wanted.every((w) => words.some((x) => x.startsWith(w))); }).map((i) => i.id)), [ideas, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dimmed = useMemo(() => new Set(ideas.filter((i) => (spaces.size > 0 && !spaces.has(i.space)) || (searching && !matches.has(i.id))).map((i) => i.id)), [ideas, spaces, searching, matches]);
+  const titles = useMemo(() => new Map(ideas.map((i) => [i.id, i.title])), [ideas]);
+  const toggle = (id: string) => setSpaces((now) => {
+    const next = new Set(now);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
 
   return (
-    <div className="flex flex-col gap-8">
-      <section aria-label="Recent Spaces">
-        <h2 className="mb-2 text-base font-semibold">Recent Spaces</h2>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {recent.map(({ entry, state }) => {
-            const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
-            return (
-              <li key={entry.id}>
-                <button type="button" data-recent={entry.title} onClick={() => ws.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3 rounded-panel border border-line bg-panel p-3 text-left hover:bg-hover">
-                  <SpaceTile space={entry} size="md" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{entry.title}</span>
-                    <span className="block text-xs text-faint">
-                      {state.areas.length} {state.areas.length === 1 ? "area" : "areas"} · {ideas} {ideas === 1 ? "idea" : "ideas"}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section aria-label="Activity">
-        <h2 className="mb-2 text-base font-semibold">Activity</h2>
-        <div className="rounded-panel border border-line bg-panel p-4">
-          <div data-testid="activity" role="img" aria-label={`${total} ${total === 1 ? "event" : "events"} on ${days} ${days === 1 ? "day" : "days"} in the last ${WEEKS} weeks`} className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${WEEKS}, 12px)`, gridAutoRows: "12px", width: "fit-content" }}>
-            {grid.map((c) => (
-              <span
-                key={c.day}
-                data-day={c.day}
-                data-count={c.count}
-                title={c.future ? undefined : `${c.count} ${c.count === 1 ? "event" : "events"} on ${c.day}`}
-                className={cx("size-3 rounded-[3px]", c.future ? "opacity-0" : c.count === 0 ? "bg-well" : "bg-sage")}
-                style={c.count > 0 ? { opacity: c.count >= 12 ? 1 : c.count >= 4 ? 0.7 : 0.45 } : undefined}
-              />
-            ))}
+    <Frame
+      title="Home"
+      onTitle={onBack}
+      after={
+        <>
+          <span aria-hidden className="text-faint">›</span>
+          <span className="text-title font-semibold">Graph</span>
+        </>
+      }
+      actions={
+        <>
+          <div className="relative w-[232px]">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-faint" />
+            <TextInput
+              aria-label="Search the graph"
+              placeholder="Find an idea"
+              className="h-7 pl-8"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                const first = [...matches][0];
+                if (e.key === "Enter" && first) {
+                  e.preventDefault();
+                  setSelected(first);
+                } else if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+            />
           </div>
-          <p className="mt-2 text-xs text-faint">Each square is a day; a filled one had something happen in a Space.</p>
-        </div>
-      </section>
-
-      <section aria-label="All Spaces">
-        <h2 className="mb-2 text-base font-semibold">
-          All Spaces <span className="text-sm font-normal text-faint">· {home.spaces.length} {home.spaces.length === 1 ? "Space" : "Spaces"}, {ideaCount} {ideaCount === 1 ? "idea" : "ideas"}</span>
-        </h2>
-        <div className="rounded-panel border border-line bg-panel">
+          {searching && (
+            <span role="status" data-testid="search-count" className="text-small text-soft">
+              {matches.size === 0 ? "No idea matches" : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
+            </span>
+          )}
+          <Popover.Root>
+            <Popover.Trigger asChild>
+              <Button variant="secondary">Spaces{spaces.size > 0 ? ` · ${spaces.size}` : ""} ▾</Button>
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content align="end" sideOffset={6} className="z-50 flex w-56 flex-col gap-1 rounded-menu border border-line bg-page p-[3px] text-small shadow-float">
+                <div role="group" aria-label="Filter by Space" className="flex flex-col gap-0.5">
+                  {home.spaces.map(({ entry }) => (
+                    <button key={entry.id} type="button" data-filter={entry.id} aria-pressed={spaces.has(entry.id)} onClick={() => toggle(entry.id)} className={cx("flex h-7 items-center gap-2 rounded-chip px-2 text-left hover:bg-hover", spaces.has(entry.id) && "bg-selected")}>
+                      <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                      {spaces.has(entry.id) && <span aria-hidden>✓</span>}
+                    </button>
+                  ))}
+                </div>
+                {spaces.size > 0 && (
+                  <button type="button" className="h-7 rounded-chip px-2 text-left text-sage-ink hover:underline" onClick={() => setSpaces(new Set())}>
+                    All spaces
+                  </button>
+                )}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <GraphControls controls={controls} />
+        </>
+      }
+    >
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 bg-canvas">
           <GraphCanvas
-            compact
-            className="h-80"
+            className="h-full"
+            controls={controls}
             label="All your Spaces"
             layout={layout}
+            standingOf={(id) => standings.get(id) ?? "none"}
             colourOf={(id) => colourVar(byId.get(id)?.colour ?? null)}
             groupLabel={(id) => byId.get(id)?.title ?? ""}
-            nodeLabel={() => ""}
-            choose="groups"
-            onChoose={(id) => id && ws.go({ page: "space", space: id as never })}
+            nodeLabel={(id) => titles.get(id) ?? ""}
+            dimmed={dimmed}
+            matches={searching ? matches : undefined}
+            selected={selected}
+            order={ideas.map((i) => i.id)}
+            choose="nodes"
+            onChoose={setSelected}
           />
         </div>
-      </section>
-    </div>
+        {view && space && selected && <Inspector view={view} idea={selected as IdeaId} onSelect={(id) => setSelected(id)} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.go({ page: "space", space, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />}
+      </div>
+    </Frame>
   );
+}
+
+/** The folder a Space is drawn in, by name, or null. */
+function snap_folder(ws: ReturnType<typeof useWorkspace>, id: string): string | null {
+  const { folders } = ws.snapshot().sidebar;
+  return folders.folders.find((f) => f.id === folders.of[id])?.title ?? null;
 }

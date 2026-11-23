@@ -45,7 +45,7 @@ export function Storage() {
     <Card title="Storage" help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was.">
       <SettingRow title="Folder in use" help={<span data-testid="record-folder">{info?.inUse ?? "…"}</span>}>
         <Button onClick={() => void shell.openRecordFolder().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))}>
-          <FolderOpen className="size-4" />
+          <FolderOpen className="size-3.5" />
           Open folder
         </Button>
         <Button disabled={info?.fixedBy != null} onClick={() => void change()}>
@@ -66,8 +66,8 @@ export function Storage() {
           <Button onClick={() => void cancel()}>Cancel change</Button>
         </SettingRow>
       )}
-      {info?.notice && <div role="status" data-testid="record-notice" className="px-4 py-3 text-sm text-soft">{info.notice}</div>}
-      {(info?.problem || error) && <div role="alert" className="px-4 py-3 text-sm text-danger">{[info?.problem, error].filter(Boolean).join(" ")}</div>}
+      {info?.notice && <div role="status" data-testid="record-notice" className="px-4 py-3 text-body text-soft">{info.notice}</div>}
+      {(info?.problem || error) && <div role="alert" className="px-4 py-3 text-body text-danger">{[info?.problem, error].filter(Boolean).join(" ")}</div>}
     </Card>
   );
 }

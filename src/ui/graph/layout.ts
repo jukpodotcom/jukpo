@@ -11,8 +11,8 @@
  * nodes and links and the seed (the order they are listed in does not matter,
  * and no clock, random number or screen size is read), so a Space looks the
  * same every time it is opened and in every screenshot; every coordinate is
- * finite and rounded to two places; a group with no node of its own is given
- * a ghost node, so an area not opened yet still has its place in the picture.
+ * finite and rounded to two places; a group with no node of its own is left
+ * out (an area not opened yet, a Space with no ideas): nothing is drawn for it.
  * Used for a Space (groups are its areas) and for Home (groups are Spaces).
  */
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
@@ -36,8 +36,6 @@ export interface PlacedNode {
   readonly group: string;
   readonly x: number;
   readonly y: number;
-  /** A place held for a group with no node. */
-  readonly ghost: boolean;
 }
 export interface PlacedGroup {
   readonly id: string;
@@ -55,7 +53,6 @@ export interface Layout {
 }
 
 export const NODE_RADIUS = 7;
-export const GHOST_RADIUS = 46;
 const TICKS = 320;
 
 /** FNV-1a: a string as a 32-bit number. */
@@ -83,20 +80,19 @@ const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id 
 interface Body extends SimulationNodeDatum {
   id: string;
   group: string;
-  ghost: boolean;
 }
 
-export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly LayoutNode[], links: readonly LayoutLink[], seed: string): Layout {
+/** `aspect` is how much wider than tall the picture will be shown (1: square): the groups are spread across that width, so a wide picture is filled and not a small cluster in its middle. */
+export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly LayoutNode[], links: readonly LayoutLink[], seed: string, aspect = 1): Layout {
   const random = generator(hash(seed));
-  const sortedGroups = [...groups].sort(byId);
-  const bodies: Body[] = [...nodes].sort(byId).map((n) => ({ id: n.id, group: n.group, ghost: false }));
-  for (const g of sortedGroups) if (!bodies.some((b) => b.group === g.id)) bodies.push({ id: `ghost:${g.id}`, group: g.id, ghost: true });
+  const sortedGroups = [...groups].filter((g) => nodes.some((n) => n.group === g.id)).sort(byId);
+  const bodies: Body[] = [...nodes].sort(byId).map((n) => ({ id: n.id, group: n.group }));
 
   // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each other.
   const ring = Math.max(110, 58 * Math.sqrt(bodies.length));
   const centre = new Map(sortedGroups.map((g, i) => {
     const angle = (2 * Math.PI * i) / Math.max(1, sortedGroups.length);
-    return [g.id, { x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring, y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring }] as const;
+    return [g.id, { x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring * aspect, y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring }] as const;
   }));
   const placed = new Map<string, number>();
   for (const b of bodies) {
@@ -118,7 +114,7 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
     .randomSource(random)
     .stop()
     .force("charge", forceManyBody<Body>().strength(-260))
-    .force("collide", forceCollide<Body>((b) => (b.ghost ? GHOST_RADIUS + 6 : NODE_RADIUS + 30)))
+    .force("collide", forceCollide<Body>(() => NODE_RADIUS + 30))
     .force("x", forceX<Body>((b) => centre.get(b.group)?.x ?? 0).strength(0.07))
     .force("y", forceY<Body>((b) => centre.get(b.group)?.y ?? 0).strength(0.07))
     .force(
@@ -130,13 +126,12 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
     );
   for (let i = 0; i < TICKS; i++) sim.tick();
 
-  const out: PlacedNode[] = bodies.map((b) => ({ id: b.id, group: b.group, x: round(b.x ?? 0), y: round(b.y ?? 0), ghost: b.ghost }));
+  const out: PlacedNode[] = bodies.map((b) => ({ id: b.id, group: b.group, x: round(b.x ?? 0), y: round(b.y ?? 0) }));
   const placedGroups: PlacedGroup[] = sortedGroups.map((g) => {
     const mine = out.filter((n) => n.group === g.id);
     const x = mine.reduce((s, n) => s + n.x, 0) / mine.length;
     const y = mine.reduce((s, n) => s + n.y, 0) / mine.length;
-    // A group with no idea of its own is drawn as a labelled outline, big enough to read its name in.
-    const r = mine.every((n) => n.ghost) ? GHOST_RADIUS : Math.max(...mine.map((n) => Math.hypot(n.x - x, n.y - y))) + NODE_RADIUS + 14;
+    const r = Math.max(...mine.map((n) => Math.hypot(n.x - x, n.y - y))) + NODE_RADIUS + 14;
     return { id: g.id, x: round(x), y: round(y), r: round(r) };
   });
 

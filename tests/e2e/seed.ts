@@ -4,7 +4,6 @@
  * folder of its own and a clock the test sets, so a Space can have been made and
  * answered on dates the test chooses.
  */
-import { randomFillSync } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +24,7 @@ export interface Seeder {
 }
 
 export async function seed(home: string, build: (s: Seeder) => Promise<void>): Promise<void> {
+  let counter = 12345;
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const device = await mkdtemp(join(tmpdir(), "jukpo-seed-"));
   const port: Port = {
@@ -32,7 +32,8 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
     device: createDeviceFiles(device),
     // This machine's own offset, so a day in the seed is the day the window shows.
     clock: { now: () => clock.now, utcOffset: () => -new Date(clock.now).getTimezoneOffset() },
-    random: { bytes: (n) => randomFillSync(new Uint8Array(n)) },
+    // The same ids on every run (a fixed sequence), so a layout, which is seeded by ids, is the same on every run.
+    random: { bytes: (n) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++) { counter = (Math.imul(counter, 1664525) + 1013904223) >>> 0; out[i] = counter >>> 24; } return out; } },
     machine: async () => "seed-machine",
     models: new FakeModels(),
     shell: new FakeShell(),

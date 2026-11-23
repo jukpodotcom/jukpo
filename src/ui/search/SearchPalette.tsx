@@ -5,18 +5,18 @@
  * core's (search.ts); this draws the results, walks them with Up and Down
  * (wrapping), and Enter opens.
  */
-import { CornerDownLeft, Layers, LayoutList, Lightbulb, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { flatten, runs, search, type SearchGroup, type SearchItem } from "../../core";
+import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../core";
 import { Dialog } from "../components/Dialog";
+import { Tab } from "../components/Marks";
+import { colourVar } from "../style/SpaceTile";
 import { cx } from "../components/cx";
-import { useWorkspace } from "../workspace";
-
-const ICONS: Record<SearchGroup, typeof Layers> = { Spaces: Layers, Areas: LayoutList, Ideas: Lightbulb };
+import { useSnapshot, useWorkspace } from "../workspace";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area or an idea" hideTitle place="top" className="w-[720px] max-w-[calc(100vw-2rem)]">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Search" description="Find a Space, an area or an idea" hideTitle bare place="top" className="w-[720px] max-w-[calc(100vw-2rem)]">
       {/* The dialog's content is mounted only while it is open, so each opening starts with an empty search and fresh results. */}
       <Palette onDone={() => onOpenChange(false)} />
     </Dialog>
@@ -25,9 +25,11 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
+  const { spaces } = useSnapshot();
   const [items, setItems] = useState<SearchItem[]>([]);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  const [tab, setTab] = useState<SearchGroup | null>(null);
 
   // What is findable is read when the palette opens, so it is never older than the sidebar.
   useEffect(() => {
@@ -38,7 +40,8 @@ function Palette({ onDone }: { onDone(): void }) {
     };
   }, [ws]);
 
-  const sections = useMemo(() => search(items, query), [items, query]);
+  const all = useMemo(() => search(items, query), [items, query]);
+  const sections = useMemo(() => (tab ? all.filter((x) => x.group === tab) : all), [all, tab]);
   const hits = useMemo(() => flatten(sections), [sections]);
   const choose = (i: number) => {
     const hit = hits[i];
@@ -47,15 +50,16 @@ function Palette({ onDone }: { onDone(): void }) {
     onDone();
   };
 
+  const tabs: (SearchGroup | null)[] = items.length === 0 ? [null] : [null, ...GROUPS];
   let index = 0;
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-line px-4">
-        <Search className="size-4 text-faint" />
+      <div className="flex h-11.5 shrink-0 items-center gap-2.5 border-b border-line px-3">
+        <Search className="size-[15px] shrink-0 text-faint" />
         <input
           autoFocus
           aria-label="Search Spaces, areas and ideas"
-          placeholder="Search Spaces, areas and ideas"
+          placeholder="Search"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -68,19 +72,39 @@ function Palette({ onDone }: { onDone(): void }) {
             } else if (e.key === "Enter") {
               e.preventDefault();
               choose(at);
+            } else if (e.key === "Tab") {
+              // Tab walks the tabs (All, Spaces, Areas, Ideas); the focus stays in the field.
+              e.preventDefault();
+              const here = tabs.indexOf(tab);
+              setTab(tabs[(here + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]!);
+              setAt(0);
             }
           }}
-          className="h-12 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-faint"
+          className="h-full flex-1 bg-transparent text-title text-ink outline-none placeholder:text-faint"
         />
       </div>
-      <div role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-2">
-        {sections.length === 0 && <p className="px-3 py-6 text-center text-sm text-faint">{query.trim() ? "Nothing matches." : "Nothing here yet."}</p>}
+      <div role="tablist" aria-label="Kinds of result" className="flex shrink-0 gap-1 border-b border-line px-3 py-1.5">
+        {tabs.map((t) => (
+          <Tab
+            key={t ?? "all"}
+            on={tab === t}
+            onClick={() => {
+              setTab(t);
+              setAt(0);
+            }}
+            onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
+          >
+            {t ?? "All"}
+          </Tab>
+        ))}
+      </div>
+      <div role="listbox" aria-label="Results" className="min-h-[60px] max-h-[340px] overflow-y-auto pb-1">
+        {sections.length === 0 && <p className="px-4 py-3.5 text-body text-faint">{query.trim() ? "No results" : "Nothing to search yet"}</p>}
         {sections.map((section) => (
-          <div key={section.group} role="group" aria-label={section.group} className="pb-1">
-            <div className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-faint">{section.group}</div>
+          <div key={section.group} role="group" aria-label={section.group}>
+            <div className="px-3 pb-[3px] pt-2 text-tiny font-medium text-faint">{section.group}</div>
             {section.hits.map((hit) => {
               const i = index++;
-              const Icon = ICONS[hit.item.group];
               return (
                 <div
                   key={hit.item.key}
@@ -88,9 +112,9 @@ function Palette({ onDone }: { onDone(): void }) {
                   aria-selected={i === at}
                   onMouseMove={() => setAt(i)}
                   onClick={() => choose(i)}
-                  className={cx("flex cursor-default items-center gap-2.5 rounded-row px-3 py-2 text-sm", i === at && "bg-selected")}
+                  className={cx("mx-1 flex h-7.5 cursor-default items-center gap-2 rounded-control px-2 text-body", i === at && "bg-selected")}
                 >
-                  <Icon className="size-4 shrink-0 text-faint" />
+                  <span aria-hidden className="size-[7px] shrink-0 rounded-full" style={{ background: colourVar(spaces.find((s) => s.id === hit.item.target.space)?.colour ?? null) }} />
                   <span className="min-w-0 flex-1 truncate">
                     {runs(hit.label).map((r, k) => (
                       <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}>
@@ -98,14 +122,18 @@ function Palette({ onDone }: { onDone(): void }) {
                       </span>
                     ))}
                   </span>
-                  {i === at && <CornerDownLeft className="size-3.5 text-faint" />}
                 </div>
               );
             })}
-            {section.more > 0 && <div className="px-3 py-1 text-xs text-faint">{section.more} more</div>}
+            {section.more > 0 && <div className="px-4 py-1 text-tiny text-faint">{section.more} more</div>}
           </div>
         ))}
+      </div>
+      <div className="flex h-7 shrink-0 items-center gap-3 border-t border-line px-3 text-tiny text-faint">
+        <Hint k="↑↓" /> move <Hint k="Enter" /> open <Hint k="Tab" /> switch tab <Hint k="Esc" /> close
       </div>
     </>
   );
 }
+
+const Hint = ({ k }: { k: string }) => <span className="-mr-2 text-ink">{k}</span>;

@@ -44,12 +44,12 @@ describe("a Space as a graph", () => {
     expect(signatureOf(spaceGraph(await w.space.state(), w.bridges))).not.toBe(signatureOf(first));
   });
 
-  it("lays out the same each time for a Space, and the ghost of the unopened area is there", async () => {
+  it("lays out the same each time for a Space, and the area not opened yet is not drawn", async () => {
     const w = await world();
     const model = spaceGraph(await w.space.state(), w.bridges);
     const first = layoutOf(model, w.id);
     expect(layoutOf(model, w.id)).toEqual(first);
-    expect(first.nodes.filter((n) => n.ghost)).toHaveLength(1);
+    expect(first.groups).toHaveLength(model.groups.length - 1);
   });
 
   it("searches by the start of every word, in the idea's title, its area and its sentence", async () => {

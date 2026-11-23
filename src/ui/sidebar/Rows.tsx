@@ -10,19 +10,20 @@
  * opened) draws that row and not every row.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ChevronDown, ChevronRight, FolderOutput, FolderClosed, FolderOpen, MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOutput, MoreHorizontal, Palette, Pencil } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { ContextMenu, DropdownMenu } from "../components/Menu";
 import { cx } from "../components/cx";
+import { colourVar, SpaceTile } from "../style/SpaceTile";
 import { useWorkspace } from "../workspace";
-import { SpaceTile } from "../style/SpaceTile";
+import { Marker } from "./Marker";
 import { InlineRename } from "./InlineRename";
 import { WORDS } from "../words";
 
-const ROW = "group relative flex h-8 items-center gap-1.5 rounded-row px-2 text-sm";
-const MORE = "size-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100";
+const ROW = "group relative flex h-7.5 items-center gap-2 rounded-control px-2 text-body";
+const MORE = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100";
 
 /** Delete asks in place: the row becomes the question, Cancel has the focus, Escape cancels. */
 function Confirm({ label, question, indent, onDelete, onCancel }: { label: string; question: ReactNode; indent: string; onDelete(): void; onCancel(): void }) {
@@ -39,14 +40,17 @@ function Confirm({ label, question, indent, onDelete, onCancel }: { label: strin
     }
   };
   return (
-    <div role="alertdialog" aria-label={label} onKeyDown={keys} className={cx(ROW, "h-auto flex-wrap gap-y-1.5 bg-hover py-1.5", indent)}>
-      <span className="min-w-0 flex-1 text-sm">{question}</span>
-      <Button variant="danger" className="h-6 px-2 text-xs" onClick={onDelete}>
-        Delete
-      </Button>
-      <Button ref={cancel} variant="secondary" className="h-6 px-2 text-xs" onClick={onCancel}>
-        Cancel
-      </Button>
+    <div role="alertdialog" aria-label={label} onKeyDown={keys} className={cx("flex flex-col gap-2.5 rounded-control bg-hover p-2.5 text-body", indent)}>
+      <span className="min-w-0 text-small leading-[1.5] [&>b]:mb-1 [&>b]:block">{question}</span>
+      {/* Delete comes first in the document (Shift+Tab from Cancel reaches it) and is drawn after Cancel. */}
+      <div className="flex flex-row-reverse gap-2">
+        <Button variant="danger" onClick={onDelete}>
+          Delete
+        </Button>
+        <Button ref={cancel} variant="secondary" className="h-6 rounded-chip px-2" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -55,17 +59,17 @@ function Confirm({ label, question, indent, onDelete, onCancel }: { label: strin
 function SpaceItems({ kit, onRename, onStyle, onMove, onDelete }: { kit: typeof DropdownMenu; onRename(): void; onStyle(): void; onMove(): void; onDelete(): void }) {
   return (
     <>
-      <kit.Item icon={<Pencil className="size-4" />} onSelect={onRename}>
+      <kit.Item icon={<Pencil className="size-3.5" />} onSelect={onRename}>
         Rename
       </kit.Item>
-      <kit.Item icon={<Palette className="size-4" />} onSelect={onStyle}>
-        Icon and colour
+      <kit.Item icon={<Palette className="size-3.5" />} onSelect={onStyle}>
+        Icon and colour…
       </kit.Item>
-      <kit.Item icon={<FolderOutput className="size-4" />} onSelect={onMove}>
+      <kit.Item icon={<FolderOutput className="size-3.5" />} onSelect={onMove}>
         Move to…
       </kit.Item>
       <kit.Separator />
-      <kit.Item icon={<Trash2 className="size-4" />} danger onSelect={onDelete}>
+      <kit.Item danger onSelect={onDelete}>
         Delete
       </kit.Item>
     </>
@@ -90,14 +94,14 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
   const title = useRef<HTMLButtonElement>(null);
   const { attributes, listeners, setNodeRef: dragRef, isDragging } = useDraggable({ id: `space:${space.id}` });
   const { setNodeRef: dropRef, isOver } = useDroppable({ id: `space:${space.id}` });
-  const indent = depth === 1 ? "pl-7" : "";
+  const indent = depth === 1 ? "pl-5.5" : "";
 
   if (confirming) {
     const cancel = () => {
       setConfirming(false);
       setTimeout(() => title.current?.focus(), 0);
     };
-    return <Confirm label={`Delete ${space.title}`} indent={indent} question={`Delete “${space.title}”?`} onDelete={() => void ws.deleteSpace(space.id)} onCancel={cancel} />;
+    return <Confirm label={`Delete ${space.title}`} indent={indent} question={<><b className="font-semibold">Delete “{space.title}”?</b> Its ideas and evidence, and its bridges to other Spaces, will be removed. This cannot be undone.</>} onDelete={() => void ws.deleteSpace(space.id)} onCancel={cancel} />;
   }
 
   const rename = () => ws.edit({ kind: "space", id: space.id });
@@ -113,8 +117,9 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           }}
           data-space={space.title}
           data-space-id={space.id}
+          data-depth={depth}
           data-selected={selected || undefined}
-          className={cx(ROW, indent, selected ? "bg-selected" : "hover:bg-hover", isDragging && "opacity-40", isOver && !isDragging && "outline outline-2 outline-peach")}
+          className={cx(ROW, indent, selected ? "bg-selected font-semibold text-ink" : "text-faint hover:bg-hover hover:text-ink", isDragging && "opacity-40", isOver && !isDragging && "outline outline-2 outline-peach")}
           {...attributes}
           {...listeners}
           // Dragging is for the pointer; the row's own button and "…" menu are what the keyboard and screen readers use.
@@ -123,6 +128,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           aria-roledescription={undefined}
           aria-describedby={undefined}
         >
+          {selected && <Marker colour={colourVar(space.colour)} />}
           <SpaceTile space={space} size="xs" />
           {renaming ? (
             <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.renameSpace(space.id, name)} onCancel={() => ws.edit(null)} />
@@ -135,7 +141,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button variant="quiet" icon className={cx(MORE, selected && "opacity-100")} aria-label={`More for ${space.title}`} onPointerDown={(e) => e.stopPropagation()}>
-                  <MoreHorizontal className="size-4" />
+                  <MoreHorizontal className="size-3.5" />
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="start" sideOffset={4} onCloseAutoFocus={keepFocus}>
@@ -174,10 +180,11 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
   const remove = () => (count > 0 ? setConfirming(true) : ws.deleteFolder(folder.id));
   const items = (kit: typeof DropdownMenu): ReactNode => (
     <>
-      <kit.Item icon={<Pencil className="size-4" />} onSelect={() => ws.edit({ kind: "folder", id: folder.id })}>
+      <kit.Item icon={<Pencil className="size-3.5" />} onSelect={() => ws.edit({ kind: "folder", id: folder.id })}>
         Rename
       </kit.Item>
-      <kit.Item icon={<Trash2 className="size-4" />} danger onSelect={remove}>
+      <kit.Separator />
+      <kit.Item danger onSelect={remove}>
         Delete
       </kit.Item>
     </>
@@ -185,11 +192,10 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>
-        <div ref={setNodeRef} data-folder={folder.title} className={cx(ROW, "hover:bg-hover", isOver && "outline outline-2 outline-peach")}>
+        <div ref={setNodeRef} data-folder={folder.title} className={cx(ROW, "gap-1.5 pl-1.5 text-faint hover:bg-hover hover:text-ink", isOver && "outline outline-2 outline-peach")}>
           <button ref={toggle} type="button" aria-label={`${folder.open ? "Close" : "Open"} ${folder.title}`} aria-expanded={folder.open} onClick={() => ws.toggleFolder(folder.id)} className="flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
-            {folder.open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            {folder.open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>
-          {folder.open ? <FolderOpen className="size-4 shrink-0 text-faint" /> : <FolderClosed className="size-4 shrink-0 text-faint" />}
           {renaming ? (
             <InlineRename initial={folder.title} label="Folder name" onCommit={(name) => ws.renameFolder(folder.id, name)} onCancel={() => ws.edit(null)} />
           ) : (
@@ -197,12 +203,11 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
               {folder.title}
             </button>
           )}
-          {!renaming && count > 0 && <span className="text-xs text-faint">{count}</span>}
-          {!renaming && (
+                    {!renaming && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button variant="quiet" icon className={MORE} aria-label={`More for ${folder.title}`}>
-                  <MoreHorizontal className="size-4" />
+                  <MoreHorizontal className="size-3.5" />
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="start" sideOffset={4} onCloseAutoFocus={keepFocus}>
@@ -221,8 +226,8 @@ export const FolderRow = memo(function FolderRow({ folder, count, renaming }: Fo
 export function MoveOutRow() {
   const { setNodeRef, isOver } = useDroppable({ id: "moveout" });
   return (
-    <div ref={setNodeRef} className={cx("flex h-8 items-center gap-2 rounded-row border border-dashed border-line-strong px-2 text-sm text-faint", isOver && "border-peach bg-peach-wash text-ink")}>
-      <FolderOutput className="size-4" />
+    <div ref={setNodeRef} className={cx("flex h-7.5 items-center gap-2 rounded-control border border-dashed border-line px-2 text-small text-faint", isOver && "border-peach bg-hover text-ink")}>
+      <FolderOutput className="size-3.5" />
       {WORDS.moveOut}
     </div>
   );

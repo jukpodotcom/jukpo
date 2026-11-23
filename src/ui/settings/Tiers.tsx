@@ -5,7 +5,6 @@
  * its closed button says, is the core's (tiers.ts).
  */
 import {
-  ChevronDown,
   Orbit,
   Plug,
   Sparkles,
@@ -26,7 +25,7 @@ import {
   type Tiers,
 } from "../../core";
 import { Card, SettingRow } from "../components/Card";
-import { Button } from "../components/Button";
+import { SelectButton } from "../components/Controls";
 import { DropdownMenu } from "../components/Menu";
 import { core } from "../core";
 
@@ -44,7 +43,6 @@ export function TiersCard({
   statuses: readonly ProviderStatus[] | null;
 }) {
   const [tiers, setTiers] = useState<Tiers>(NONE);
-  const [boundary, setBoundary] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void core.models.tiers().then(setTiers, () => undefined);
@@ -59,11 +57,18 @@ export function TiersCard({
     }
   }, []);
   return (
-    <div ref={setBoundary}>
+    <div>
       <Card
-        title="Models"
+        sub
+        title="By workload"
         help="Which model answers what. Fast and Deep use Standard’s unless you choose one."
       >
+        {tiers.standard === null && statuses !== null && (
+          <div role="status" data-testid="nothing-answers" className="px-4 py-3.5">
+            <p className="text-body font-medium">Nothing answers yet</p>
+            <p className="mt-1 text-small text-faint">Turn on a provider above, then choose a model for Standard below. Every other workload uses it unless you choose one.</p>
+          </div>
+        )}
         {TIER_INFO.map((info) => (
           <SettingRow
             key={info.id}
@@ -72,7 +77,6 @@ export function TiersCard({
             id={`tier-${info.id}`}
           >
             <TierSelect
-              boundary={boundary}
               tier={info.id}
               label={info.label}
               statuses={statuses}
@@ -82,7 +86,7 @@ export function TiersCard({
           </SettingRow>
         ))}
         {error && (
-          <div role="alert" className="px-4 py-3 text-sm text-danger">
+          <div role="alert" className="px-4 py-3 text-body text-danger">
             {error}
           </div>
         )}
@@ -99,10 +103,8 @@ function TierSelect({
   label,
   statuses,
   tiers,
-  boundary,
   onChoose,
 }: {
-  boundary: HTMLElement | null;
   tier: Tier;
   label: string;
   statuses: readonly ProviderStatus[] | null;
@@ -130,18 +132,10 @@ function TierSelect({
     <div className="flex items-center gap-2">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <Button
-            className="min-w-56 justify-between"
-            aria-label={`${label} model`}
-          >
-            <span className="truncate">
-              {tierSummary(statuses, tiers, tier)}
-            </span>
-            <ChevronDown className="size-4 text-faint" />
-          </Button>
+          <SelectButton aria-label={`${label} model`}>{tierSummary(statuses, tiers, tier)}</SelectButton>
         </DropdownMenu.Trigger>
-        {/* The button sits at the window's right edge: the menu is right-aligned and its submenu opens leftwards, so neither is flipped over the other. */}
-        <DropdownMenu.Content align="end">
+        {/* The menu hangs from the button's left edge and its submenu opens to the right of the menu, so neither covers the button. */}
+        <DropdownMenu.Content align="start">
           <DropdownMenu.RadioGroup
             value={currentKey}
             onValueChange={(key) =>
@@ -157,7 +151,7 @@ function TierSelect({
               <DropdownMenu.RadioItem value="kept">
                 {menu.kept.label}
                 {menu.kept.unavailable && (
-                  <span className="ml-2 text-xs text-faint">(unavailable)</span>
+                  <span className="ml-2 text-tiny text-faint">(unavailable)</span>
                 )}
               </DropdownMenu.RadioItem>
             )}
@@ -165,7 +159,7 @@ function TierSelect({
               <DropdownMenu.Separator />
             )}
             {menu.providers.length === 0 && !menu.kept && !menu.same && (
-              <div className="px-2.5 py-1.5 text-sm text-faint">
+              <div className="px-2.5 py-1.5 text-body text-faint">
                 Turn on a provider first.
               </div>
             )}
@@ -174,15 +168,11 @@ function TierSelect({
               return (
                 <DropdownMenu.Sub key={p.id}>
                   <DropdownMenu.SubTrigger
-                    back
-                    icon={<Icon className="size-4" />}
+                    icon={<Icon className="size-3.5" />}
                   >
                     {p.name}
                   </DropdownMenu.SubTrigger>
-                  {/* Radix puts a submenu on the right and flips it where there is no room. The card is the boundary, and the menu is at its right edge, so it flips to the left, with keyboard keys still left-to-right (Right opens it, Left closes it). */}
-                  <DropdownMenu.SubContent
-                    collisionBoundary={boundary ? [boundary] : []}
-                  >
+                  <DropdownMenu.SubContent>
                     {p.entries.map((entry) => (
                       <DropdownMenu.RadioItem
                         key={entry.label}
@@ -201,16 +191,7 @@ function TierSelect({
       {levels.length > 0 && current && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
-            <Button
-              className="min-w-24 justify-between"
-              aria-label={`${label} thinking level`}
-            >
-              <span>
-                {levels.find((l) => sameChoice(l.choice, current))?.label ??
-                  "Level"}
-              </span>
-              <ChevronDown className="size-4 text-faint" />
-            </Button>
+            <SelectButton short aria-label={`${label} thinking level`}>{levels.find((l) => sameChoice(l.choice, current))?.label ?? "Level"}</SelectButton>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end">
             <DropdownMenu.RadioGroup

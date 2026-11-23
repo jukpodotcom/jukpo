@@ -7,7 +7,7 @@ export async function sidebarRows(win: Page): Promise<string[]> {
     els.map((el) => {
       const folder = el.getAttribute("data-folder");
       if (folder !== null) return `[${folder}]`;
-      return (el.className.includes("pl-7") ? "  " : "") + el.getAttribute("data-space");
+      return (el.getAttribute("data-depth") === "1" ? "  " : "") + el.getAttribute("data-space");
     }),
   );
 }
@@ -23,13 +23,13 @@ export async function openPlus(win: Page, item: "New space" | "New folder") {
   await win.getByRole("menuitem", { name: item }).click();
 }
 
-/** Makes a Space by hand through the New space dialog (no model needed): a title, and Create. */
+/** Makes a Space on the New space page: the words are its title (the fake model names it for them), and it saves itself. */
 export async function newSpace(win: Page, name: string) {
   await openPlus(win, "New space");
-  const dialog = win.getByRole("dialog", { name: "New space" });
-  await dialog.getByRole("textbox", { name: "Space title" }).fill(name);
-  await dialog.getByRole("button", { name: "Create" }).click();
-  await expect(dialog).toHaveCount(0);
+  const page = win.getByRole("region", { name: "New space" });
+  await page.getByRole("textbox", { name: "What do you want to learn?" }).fill(name);
+  await page.getByRole("button", { name: "Create space" }).click();
+  await expect(page).toHaveCount(0, { timeout: 15_000 });
   await expect(win.locator(`aside [data-space="${name}"]`).first()).toBeVisible();
 }
 
@@ -46,17 +46,66 @@ export async function newFolder(win: Page, name?: string) {
 export const space = (win: Page, name: string) => win.locator(`aside [data-space="${name}"]`);
 export const folder = (win: Page, name: string) => win.locator(`aside [data-folder="${name}"]`);
 
+/**
+ * Waits until the window has drawn twice. The drag library starts a drag, measures the drop targets and
+ * finds what is under the pointer on the frames after the pointer events, so a pointer that moves on
+ * (or lets go) before they have run drops on what it saw a moment ago: with many windows open at once
+ * the machine is slow enough for that to happen. A person's hand is slower than a frame; this is as slow.
+ */
+export const drawn = (win: Page) => win.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+/**
+ * Runs a drag (`attempt`) again, up to three times, while the window was resized during it.
+ *
+ * The drag library cancels a drag when the window is resized. A window manager that tiles or
+ * re-fits windows resizes them as others open, which happens when tests run in parallel, so a drag
+ * can be cancelled under the pointer through no fault of the app. A cancelled drag changes nothing,
+ * so making it again is safe.
+ */
+export async function undisturbed(win: Page, attempt: () => Promise<void>) {
+  const resizes = () =>
+    win.evaluate(() => {
+      const w = window as unknown as { __resizes?: number };
+      if (w.__resizes === undefined) {
+        w.__resizes = 0;
+        window.addEventListener("resize", () => (w.__resizes = (w.__resizes ?? 0) + 1));
+      }
+      return w.__resizes;
+    });
+  for (let n = 1; ; n++) {
+    const before = await resizes();
+    try {
+      await attempt();
+    } catch (e) {
+      // A drag that did not begin (the window was resized under it): let go, and make it again.
+      await win.mouse.up().catch(() => undefined);
+      if (n === 3 || (await resizes()) === before) throw e;
+      continue;
+    }
+    if ((await resizes()) === before || n === 3) return;
+  }
+}
+
 /** Drags with the mouse in steps, the way a person does, so the drag library sees a drag. */
 export async function drag(win: Page, from: Locator, to: Locator) {
-  const a = (await from.boundingBox())!;
-  const b = (await to.boundingBox())!;
-  await win.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-  await win.mouse.down();
-  await win.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 3 });
-  await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
-  await win.mouse.up();
-  // The drag library swallows the click that follows a drop for a moment; a person never clicks that fast.
-  await win.waitForTimeout(120);
+  await dragOnce(win, from, to);
+}
+
+async function dragOnce(win: Page, from: Locator, to: Locator) {
+  await undisturbed(win, async () => {
+    const a = (await from.boundingBox())!;
+    await win.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 3 });
+    await drawn(win);
+    // Where the target is now, once the drag has begun and the sidebar has drawn what a drag shows.
+    const b = (await to.boundingBox())!;
+    await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    await drawn(win);
+    await win.mouse.up();
+    // The drag library swallows the click that follows a drop for a moment; a person never clicks that fast.
+    await win.waitForTimeout(120);
+  });
 }
 
 /** What the record folder holds, asked of the port the window was given: proof that the window, the core, the port and the adapter are joined, with nothing on screen for it. */
@@ -93,4 +142,13 @@ export async function tabTo(win: Page, name: string | RegExp, limit = 60): Promi
     if (typeof name === "string" ? at === name : name.test(at)) return;
   }
   throw new Error(`Tab did not reach "${name}" in ${limit} presses; the focus is on "${await focusedName(win)}"`);
+}
+
+/** Puts a Space in a folder through its "…" menu and Move to…, which is what a person without a pointer does (and is deterministic: a drag is not). */
+export async function moveTo(win: Page, spaceName: string, folderName: string) {
+  await win.locator(`aside [data-space="${spaceName}"]`).first().hover();
+  await win.getByRole("button", { name: `More for ${spaceName}` }).first().click();
+  await win.getByRole("menuitem", { name: "Move to…" }).click();
+  await win.getByRole("option", { name: folderName }).click();
+  await expect(win.getByRole("dialog")).toHaveCount(0);
 }

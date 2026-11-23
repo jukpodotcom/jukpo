@@ -26,12 +26,8 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await key("Enter");
     await expect(win.getByRole("menuitem", { name: "New space" })).toBeFocused();
     await key("Enter");
-    // The dialog opens on "What do you want to learn?"; with no model the draft button is disabled, so Tab goes to the link to Settings › Model, then the title, and Enter makes the Space.
+    // The page opens on "What do you want to learn?"; typing the words and Enter sketches the Space and saves it, and the page lands on it.
     await expect(win.getByRole("textbox", { name: "What do you want to learn?" })).toBeFocused();
-    await key("Tab");
-    await expect(win.getByRole("button", { name: "Open Settings › Model" })).toBeFocused();
-    await key("Tab");
-    await expect(win.getByRole("textbox", { name: "Space title" })).toBeFocused();
     await win.keyboard.type("Chemistry");
     await key("Enter");
     await expectRows(win, ["Chemistry"]);
@@ -41,7 +37,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expect(win.getByRole("button", { name: "More for Chemistry" })).toHaveCSS("opacity", "1");
     await menuTo("More for Chemistry", "Rename", []);
     await expect(win.getByRole("textbox", { name: "Space name" })).toBeFocused();
-    await win.keyboard.type("Organic");
+    await win.getByRole("textbox", { name: "Space name" }).fill("Organic");
     await key("Enter");
     await expectRows(win, ["Organic"]);
 
@@ -63,7 +59,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expectRows(win, ["[Science]", "  Organic"]);
     await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
 
-    // Escape closes Move to… without moving anything, and so does Cancel.
+    // Escape closes Move to… without moving anything, and so does Done.
     await menuTo("More for Organic", "Move to…", ["Rename", "Icon and colour"]);
     await expect(win.getByRole("dialog")).toBeVisible();
     await key("Escape");

@@ -1,12 +1,14 @@
 /**
  * What the learner does inside Spaces that takes a model and a moment: making a
- * Space from a line (the New space dialog), opening an area (its ideas are
- * drafted), and the bridges proposed once an area is open. One store of
+ * Space from a line (the New space page, which sketches the Space and saves it
+ * itself), opening an area (its ideas are drafted), drafting the areas of a Space
+ * that has none, and the bridges proposed once an area is open. One store of
  * "work in progress" that the workspace holds and the UI draws.
  *
- * Hides: that a draft is never the record (the dialog's title and areas are a
- * form until Create; an area's ideas are written only after the whole reply
- * has been validated, and only if the area is still empty), that the record
+ * Hides: that a draft is never the record (the title, icon and areas of a new
+ * Space are written, in one change, only after the whole reply has been
+ * validated; an area's ideas are written only after the whole reply has been
+ * validated, and only if the area is still empty), that the record
  * is written as a run of events in a fixed order (the Space, then its areas;
  * an idea, then its key points, then what it builds on), that a stopped or
  * failed draft writes nothing, and that bridges are proposed afterwards
@@ -25,6 +27,7 @@ import type { AreaId, SpaceId } from "./ids";
 import type { ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
 import { RecordError } from "./context";
+import { whenIconsLoaded } from "./style";
 import { ModelError, toModelError, type Models } from "./models";
 import type { By } from "./types";
 
@@ -33,26 +36,40 @@ export interface WorkError {
   readonly message: string;
 }
 
-/** One area of a Space being made: the model's, or the learner's own. */
+/** One area of a Space being made: what the model has drafted. */
 export interface DraftArea {
-  /** Stable while the dialog is open, so an edit keeps its place on screen. */
+  /** Stable while it is shown, so a streamed list keeps its places on screen. */
   readonly key: string;
   readonly title: string;
   readonly afterThis: string;
   readonly by: By;
 }
 
+/**
+ * The New space page. `stage`: "write" (the composer), "sketch" (the model is working, then the Space
+ * is saved: `phase` says which), or "failed" (why, and Try again or change the words). `open` is
+ * whether the page is shown: leaving it while the Space is being made does not stop the work.
+ */
 export interface NewSpaceState {
   readonly open: boolean;
   readonly goal: string;
-  /** "drafting": a model is writing it; fields are read only until it ends. */
-  readonly phase: "idle" | "drafting" | "ready";
+  readonly stage: "write" | "sketch" | "failed";
+  /** While sketching: "drafting" (the model is writing) or "saving" (it is being written to the record). */
+  readonly phase: "idle" | "drafting" | "saving";
+  /** What has arrived so far (the title once it has begun, the areas that have begun, the icon at the end). */
   readonly title: string;
+  readonly icon: string | null;
   readonly areas: readonly DraftArea[];
   readonly error: WorkError | null;
   /** Whether a Standard model is chosen: null until asked. */
   readonly hasModel: boolean | null;
-  readonly creating: boolean;
+}
+
+/** The areas of a Space that has none being drafted: what has arrived, or why it stopped. */
+export interface AreaDraftState {
+  readonly phase: "drafting" | "writing" | "failed";
+  readonly areas: readonly DraftArea[];
+  readonly error: WorkError | null;
 }
 
 /** An area being opened: what has been drafted so far, or why it stopped. */
@@ -68,24 +85,27 @@ export interface SpaceWork {
   readonly notice: string | null;
   /** Areas being opened, by id. An area not here is not being opened. */
   readonly opening: Readonly<Record<string, OpeningState>>;
+  /** Spaces whose areas are being drafted, by id. */
+  readonly areaDrafts: Readonly<Record<string, AreaDraftState>>;
 }
 
 export interface SpaceWorkApi {
   state(): SpaceWork;
-  /** The New space dialog. `open` starts from nothing and asks whether a model is chosen. */
+  /** The New space page: opens on the composer, empty, and asks whether a model is chosen; while a Space is being sketched it shows that sketch again instead. */
   openNewSpace(): void;
+  /** Leaves the page. A Space being sketched goes on being made (it appears in the sidebar when it is ready); a page not yet started is thrown away. */
   closeNewSpace(): void;
   setGoal(goal: string): void;
-  /** Drafts a title and areas from the goal, replacing what is in the form. */
-  draftNewSpace(): void;
+  /** Sketches a Space from the goal (title, icon, areas) and saves it: resolves to the new Space and whether the page was still shown, or null if it could not be made (the state says why). */
+  startNewSpace(): Promise<{ id: SpaceId; here: boolean } | null>;
+  /** Ends the model's work and goes back to the composer with the words as they were; nothing is written. */
   stopDrafting(): void;
-  setTitle(title: string): void;
-  setAreaTitle(key: string, title: string): void;
-  removeArea(key: string): void;
-  addArea(): void;
-  /** Writes the Space and its areas, and leaves the dialog; resolves to the new Space, or null if it could not be made (the state says why). */
-  createNewSpace(): Promise<SpaceId | null>;
+  /** From the failure page, back to the composer. */
+  changeWords(): void;
 
+  /** Drafts the areas of a Space that has none, from its title, and writes them. */
+  draftAreas(space: SpaceId): Promise<void>;
+  stopAreaDraft(space: SpaceId): void;
   /** Drafts the ideas of an area and writes them. Does nothing if the area is being opened or already has ideas. */
   openArea(space: SpaceId, area: AreaId): Promise<void>;
   /** Ends an area's draft; nothing is written. */
@@ -105,7 +125,7 @@ export interface WorkDeps {
   changed(): Promise<void>;
 }
 
-const NONE: NewSpaceState = { open: false, goal: "", phase: "idle", title: "", areas: [], error: null, hasModel: null, creating: false };
+const NONE: NewSpaceState = { open: false, goal: "", stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null, hasModel: null };
 
 const errorOf = (e: unknown): WorkError => {
   const m = toModelError(e);
@@ -124,8 +144,7 @@ const saveError = (e: unknown): WorkError => ({
 });
 
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
-  let state: SpaceWork = { newSpace: NONE, notice: null, opening: {} };
-  let keys = 0;
+  let state: SpaceWork = { newSpace: NONE, notice: null, opening: {}, areaDrafts: {} };
   let drafting: { stop(): void } | null = null;
   /** The generation of the dialog: a reply that comes after it was closed or drafted again is ignored. */
   let epoch = 0;
@@ -137,6 +156,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const running = new Map<SpaceId, number>();
   /** Areas whose job was ended by the learner or by their Space going: nothing they were doing may write or report. */
   const dropped = new Set<string>();
+  const areaStops = new Map<string, () => void>();
+  const draftJob = (space: string, next: AreaDraftState | null) => {
+    const { [space]: _gone, ...rest } = state.areaDrafts;
+    void _gone;
+    set({ areaDrafts: next ? { ...rest, [space]: next } : rest });
+  };
 
   const set = (change: Partial<SpaceWork>) => {
     state = { ...state, ...change };
@@ -148,7 +173,6 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     void _gone;
     set({ opening: next ? { ...rest, [area]: next } : rest });
   };
-  const blank = (): DraftArea => ({ key: `a${++keys}`, title: "", afterThis: "", by: "learner" });
 
   async function checkModel(): Promise<void> {
     const mine = epoch;
@@ -160,12 +184,16 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     state: () => state,
 
     openNewSpace() {
+      // A Space being sketched is never thrown away by asking for another: the page comes back to it (one at a time).
+      if (state.newSpace.stage === "sketch") return form({ open: true });
       drafting?.stop();
       epoch++;
-      set({ newSpace: { ...NONE, open: true, phase: "ready", areas: [blank()] } });
+      set({ newSpace: { ...NONE, open: true } });
       void checkModel();
     },
     closeNewSpace() {
+      const f = state.newSpace;
+      if (f.stage === "sketch") return form({ open: false }); // the Space goes on being made
       drafting?.stop();
       drafting = null;
       epoch++;
@@ -173,56 +201,88 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     },
     setGoal: (goal) => form({ goal }),
 
-    draftNewSpace() {
+    async startNewSpace() {
       const goal = state.newSpace.goal.trim();
-      if (goal === "" || state.newSpace.phase === "drafting") return;
+      const record = deps.record();
+      if (goal === "" || state.newSpace.stage === "sketch" || !record) return null;
       const mine = ++epoch;
-      form({ phase: "drafting", title: "", areas: [], error: null });
+      const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
+      form({ stage: "sketch", phase: "drafting", title: "", icon: null, areas: [], error: null });
+      // The icon shortlist is made from the catalogue: have it before the request is made.
+      await whenIconsLoaded().catch(() => undefined);
+      if (mine !== epoch) return null;
       const draft = deps.drafting.space(goal, (partial) => {
-        if (mine !== epoch) return;
-        form({ title: partial.title, areas: partial.areas.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" })) });
+        if (mine === epoch) form({ title: partial.title, areas: areasOf(partial.areas) });
       });
       drafting = draft;
-      draft.result.then(
-        (done) => {
-          if (mine !== epoch) return;
-          drafting = null;
-          form({ phase: "ready", title: done.title, areas: done.areas.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" })), hasModel: true });
-        },
-        (e: unknown) => {
-          if (mine !== epoch) return;
-          drafting = null;
-          const error = errorOf(e);
-          // What had arrived stays to be kept or changed, unless it was stopped on purpose, when it also stays: the learner chose to end it there.
-          form({ phase: "ready", error: error.code === "STOPPED" ? null : error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}), areas: state.newSpace.areas.length > 0 ? state.newSpace.areas : [blank()] });
-        },
-      );
-    },
-    stopDrafting() {
-      drafting?.stop();
-    },
-
-    setTitle: (title) => form({ title }),
-    setAreaTitle: (key, title) => form({ areas: state.newSpace.areas.map((a) => (a.key === key ? { ...a, title, by: "learner" } : a)) }),
-    removeArea: (key) => form({ areas: state.newSpace.areas.filter((a) => a.key !== key) }),
-    addArea: () => form({ areas: [...state.newSpace.areas, blank()] }),
-
-    async createNewSpace() {
-      const form0 = state.newSpace;
-      const record = deps.record();
-      const title = form0.title.trim();
-      if (!record || title === "" || form0.phase === "drafting" || form0.creating) return null;
-      form({ creating: true, error: null });
       try {
-        const id = await record.createSpace({ title, areas: form0.areas.filter((a) => a.title.trim() !== "").map((a) => ({ title: a.title.trim(), afterThis: a.afterThis, by: a.by })) });
+        const done = await draft.result;
+        if (mine !== epoch) return null;
+        drafting = null;
+        form({ phase: "saving", title: done.title, icon: done.icon, areas: areasOf(done.areas), hasModel: true });
+        // One change writes the Space, its icon and its areas.
+        const id = await record.createSpace({ title: done.title, ...(done.icon ? { icon: done.icon } : {}), areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
+        if (mine !== epoch) return { id, here: false };
+        const here = state.newSpace.open;
         epoch++;
         set({ newSpace: NONE });
         await deps.changed();
-        return id;
+        return { id, here };
       } catch (e) {
-        form({ creating: false, error: saveError(e) });
+        if (mine !== epoch) return null;
+        drafting = null;
+        const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+        // A stop is the learner's: back to the composer, the words as they were. Anything else is told.
+        if (error.code === "STOPPED") form({ stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null });
+        else form({ stage: "failed", phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) });
         return null;
       }
+    },
+    stopDrafting() {
+      if (drafting) return drafting.stop();
+      // Still waiting for the icon names, before the draft was asked for: back to the composer, and the draft never starts.
+      if (state.newSpace.stage === "sketch" && state.newSpace.phase === "drafting") {
+        epoch++;
+        form({ stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null });
+      }
+    },
+    changeWords() {
+      form({ stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null });
+    },
+
+    async draftAreas(spaceId) {
+      const record = deps.record();
+      if (!record || state.areaDrafts[spaceId]) return;
+      const space = record.space(spaceId);
+      draftJob(spaceId, { phase: "drafting", areas: [], error: null });
+      const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `r${spaceId}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
+      try {
+        const title = (await space.state()).title;
+        const draft = deps.drafting.space(title, (partial) => {
+          if (state.areaDrafts[spaceId]?.phase === "drafting") draftJob(spaceId, { phase: "drafting", areas: areasOf(partial.areas), error: null });
+        });
+        areaStops.set(spaceId, draft.stop);
+        const done = await draft.result.finally(() => areaStops.delete(spaceId));
+        if (!state.areaDrafts[spaceId]) return; // ended by the learner or by the Space going
+        draftJob(spaceId, { phase: "writing", areas: areasOf(done.areas), error: null });
+        // One change, written only if the Space still has no areas (another window may have given it some while this drafted).
+        const written = await space.addAreas(done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })), { ifEmpty: true });
+        if (!written) {
+          draftJob(spaceId, null);
+          return void (await deps.changed()); // the page already shows what is true
+        }
+        draftJob(spaceId, null);
+        await deps.changed();
+      } catch (e) {
+        const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+        if (error.code === "STOPPED" || !state.areaDrafts[spaceId]) draftJob(spaceId, null);
+        else draftJob(spaceId, { phase: "failed", areas: [], error });
+      }
+    },
+    stopAreaDraft(spaceId) {
+      const stop = areaStops.get(spaceId);
+      if (stop) stop();
+      else draftJob(spaceId, null);
     },
 
     openArea(spaceId, areaId) {
@@ -245,9 +305,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (state.opening[area]?.phase === "queued") {
         dropped.add(area);
         job(area, null);
-      } else stops.get(area)?.();
+      } else if (state.opening[area]?.phase === "failed") job(area, null); // a failure is put away
+      else stops.get(area)?.();
     },
     forgetSpace(space) {
+      areaStops.get(space)?.();
+      if (state.areaDrafts[space]) draftJob(space, null);
       for (const [area, owner] of owners) {
         if (owner !== space) continue;
         dropped.add(area);
@@ -273,9 +336,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const before = await space.state();
       const area = before.areas.find((a) => a.id === areaId);
       if (!area || area.ideas.length > 0) return job(areaId, null); // gone, or opened meanwhile: the page already shows what is true
-      const known = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
+      const everyIdea = before.areas.flatMap((a) => a.ideas);
+      const known = everyIdea.map((i) => i.title);
+      const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
+      const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
       const draft = deps.drafting.ideas(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known },
+        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links },
         (ideas) => !dropped.has(areaId) && set({ opening: { ...state.opening, [areaId]: { phase: "drafting", ideas, error: null } } }),
       );
       stops.set(areaId, draft.stop);
@@ -286,7 +352,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty.
       let written: unknown[] | null;
       try {
-        written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true });
+        written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true, backlinks: done.backlinks });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
         return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });

@@ -43,7 +43,7 @@ export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, W
 export type { IdeaDraft } from "./drafting";
 export { SORTS, validSort } from "./sidebar/order";
 export type { SortId } from "./sidebar/order";
-export { MIN_WIDTH, MAX_WIDTH, clampWidth } from "./sidebar/store";
+export { MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth } from "./sidebar/store";
 export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
 export type { Folder, Folders, PickerRow, DropTarget, Entry } from "./sidebar/folders";
 export { GROUPS, search, flatten, runs, words } from "./search";
@@ -56,5 +56,7 @@ export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from 
 export type { TierMenu, ModelEntry } from "./tiers";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
-export { ICONS, COLOURS, DEFAULT_ICON, DEFAULT_COLOUR, styleOf, searchIcons } from "./style";
-export type { IconEntry, ColourId, Style } from "./style";
+export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, styleOf, searchIcons } from "./style";
+export type { IconEntry, Style } from "./style";
+export { nextIdea, standingOf } from "./standing";
+export type { Standing } from "./standing";

@@ -15,6 +15,18 @@ rl.on("line", (line) => {
 });
 `;
 
+/** An `agy` that starts and greets, then answers a new session as an agent nobody is signed in to does; or, while a file called `agy-error` is beside it, as one that cannot reach its service. */
+const AGY_SIGNED_OUT = `#!/usr/bin/env node
+const { existsSync } = require("node:fs");
+const broken = () => existsSync(require("node:path").join(__dirname, "agy-error"));
+const rl = require("node:readline").createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.method === "initialize") console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { authMethods: [{ id: "oauth-personal" }] } }));
+  else if (m.id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: broken() ? { code: -32603, message: "internal error: could not reach the Antigravity service" } : { code: -32000, message: "authentication required" } }));
+});
+`;
+
 const effort = (e: string) => ({ reasoningEffort: e });
 const LEVELLED = JSON.stringify([{ model: "gpt-5.5", displayName: "GPT-5.5", supportedReasoningEfforts: ["low", "medium", "high"].map(effort) }, { model: "gpt-mini", displayName: "GPT Mini", supportedReasoningEfforts: [] }]);
 
@@ -23,7 +35,9 @@ export type Scene =
   /** Claude signed in (3 models), Codex signed out, no Antigravity: the models diagnostics test's. */
   | "signed-in-claude"
   /** Claude signed out (and able to sign in), Codex signed in with models at levels, no Antigravity. */
-  | "settings";
+  | "settings"
+  /** Claude whose status cannot be read (an error), no Codex, Antigravity there and signed out: the states a provider card has besides working. */
+  | "provider-states";
 
 export async function fakeEnvironment(root: string, scene: Scene) {
   const bin = join(root, "fakebin");
@@ -31,11 +45,15 @@ export async function fakeEnvironment(root: string, scene: Scene) {
   if (scene === "signed-in-claude") {
     await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, reply: ["Hi ", "there"] });
     await writeFile(codex, CODEX("null", "[]"));
+  } else if (scene === "provider-states") {
+    await installFakeClaude(bin, { auth: null, reply: ["ok"] });
+    await writeFile(join(bin, "agy"), AGY_SIGNED_OUT);
+    await chmod(join(bin, "agy"), 0o755);
   } else {
     await installFakeClaude(bin, { auth: { loggedIn: false }, login: "ok", reply: ["ok"] });
     await writeFile(codex, CODEX('{ type: "chatgpt", email: "c@d.e", planType: "plus" }', LEVELLED));
   }
-  await chmod(codex, 0o755);
+  if (scene !== "provider-states") await chmod(codex, 0o755);
   const home = join(root, "fakehome");
   await mkdir(home, { recursive: true });
   return { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home };
@@ -50,6 +68,8 @@ const pieces = (text: string, n = 6) => Array.from({ length: n }, (_, i) => text
 export const CANNED = {
   space: json({
     title: "Photosynthesis",
+    // An icon the model picks: kept only when the learner's words (or the title) made it a candidate.
+    icon: "leaf",
     areas: [
       { title: "Light reactions", afterThis: "Explain how light becomes chemical energy." },
       { title: "Calvin cycle", afterThis: "Trace how carbon dioxide becomes sugar." },

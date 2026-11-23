@@ -31,11 +31,11 @@ test("appearance: theme, text size, content width and reduce motion are applied 
 
     // Theme: System follows the operating system (here, dark); Light and Dark are chosen.
     expect(await html(win, "theme")).toBe("dark");
-    expect(await css(win, "body", "background-color")).toBe("rgb(21, 21, 21)");
+    expect(await css(win, "body", "background-color")).toBe("rgb(16, 16, 16)");
     await shot(win, "shell-settings-appearance-dark");
     await win.getByRole("radio", { name: "Light" }).click();
     expect(await html(win, "theme")).toBe("light");
-    expect(await css(win, "body", "background-color")).toBe("rgb(245, 245, 242)");
+    expect(await css(win, "body", "background-color")).toBe("rgb(237, 237, 232)");
     await shot(win, "shell-settings-appearance");
     await win.emulateMedia({ colorScheme: "light" });
     await win.getByRole("radio", { name: "Dark" }).click();
@@ -47,28 +47,28 @@ test("appearance: theme, text size, content width and reduce motion are applied 
 
     // Text size scales every size in the window.
     const fontSize = async () => parseFloat(await css(win, "html", "font-size"));
-    expect(await fontSize()).toBe(14);
+    expect(await fontSize()).toBe(13);
     await win.getByRole("radio", { name: "Small" }).click();
-    expect(await fontSize()).toBeCloseTo(12.6, 1);
+    expect(await fontSize()).toBeCloseTo(11.7, 1);
     await win.getByRole("radio", { name: "Large" }).click();
-    expect(await fontSize()).toBeCloseTo(16.1, 1);
+    expect(await fontSize()).toBeCloseTo(14.95, 1);
     await win.getByRole("radio", { name: "Small", exact: true }).click();
     await win.getByRole("radio", { name: "Default" }).first().click();
-    expect(await fontSize()).toBe(14);
+    expect(await fontSize()).toBe(13);
 
     // Content width: how wide a page runs.
     const width = async () => Math.round((await win.getByTestId("settings-content").boundingBox())!.width);
     const widthChoice = win.getByRole("radiogroup", { name: "Content width" });
     await widthChoice.getByRole("radio", { name: "Narrow" }).click();
-    expect(await width()).toBe(560);
+    expect(await width()).toBe(640);
     await widthChoice.getByRole("radio", { name: "Default" }).click();
-    expect(await width()).toBe(728);
+    expect(await width()).toBe(740);
     await widthChoice.getByRole("radio", { name: "Wide" }).click();
-    expect(await width()).toBe(952);
+    expect(await width()).toBe(960);
 
     // Reduce motion: no transitions anywhere.
     const transition = () => css(win, '[role="radio"]', "transition-duration");
-    expect(await transition()).toBe("0.15s");
+    expect(await transition()).toBe("0.1s");
     await win.getByRole("switch", { name: "Reduce motion" }).click();
     expect(await html(win, "motion")).toBe("reduced");
     expect(await transition()).toBe("0s");
@@ -381,3 +381,21 @@ test("about: the version, the licence and the brand note", async () => {
   }
 });
 
+
+test("Search settings shows only the matching rows of every group, and says so when none match", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await openSettings(win, "Appearance");
+    const field = win.getByRole("textbox", { name: "Search settings" });
+    await field.fill("motion");
+    await expect(win.getByRole("switch", { name: "Reduce motion" })).toBeVisible();
+    await expect(win.getByText("Content width", { exact: true })).toHaveCount(0);
+    await field.fill("zzzz");
+    await expect(win.getByText("Nothing in Settings matches “zzzz”.")).toBeVisible();
+    await field.fill("");
+    await expect(win.getByText("Content width", { exact: true })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
