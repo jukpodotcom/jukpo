@@ -1,7 +1,7 @@
 /** The other small controls: a switch, a segmented choice (Radix toggle group), a text field. */
 import * as S from "@radix-ui/react-switch";
 import * as G from "@radix-ui/react-toggle-group";
-import { forwardRef, type InputHTMLAttributes } from "react";
+import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cx } from "./cx";
 
 export function Switch({ checked, onCheckedChange, label }: { checked: boolean; onCheckedChange(on: boolean): void; label: string }) {
@@ -27,4 +27,8 @@ export function Segmented<T extends string>({ value, onChange, choices, label }:
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function TextInput({ className, ...rest }, ref) {
   return <input ref={ref} className={cx("h-8 w-full rounded-control border border-line-strong bg-well px-2.5 text-sm text-ink outline-none placeholder:text-faint focus:border-sage", className)} {...rest} />;
+});
+
+export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function TextArea({ className, ...rest }, ref) {
+  return <textarea ref={ref} className={cx("w-full resize-none rounded-control border border-line-strong bg-well px-2.5 py-2 text-sm text-ink outline-none placeholder:text-faint focus:border-sage", className)} {...rest} />;
 });
