@@ -83,7 +83,7 @@ const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}
 const ms = (since: number) => Math.round(performance.now() - since);
 
 describe("a Space with no size limit", () => {
-  it("40 areas of 20 ideas replay, derive its levels and open within the same budget as the 100-idea Space", async () => {
+  it("replays and derives the levels of 40 areas of 20 ideas inside a time budget", async () => {
     const made = synthesize(S, 10_000, 20, 40);
     const parsed = [...made.lines.values()].flat().map(parseLine);
     let t = performance.now();
