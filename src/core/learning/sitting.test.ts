@@ -74,7 +74,7 @@ async function world(specs: Spec[]) {
 }
 
 const ctx = (w: { state: SpaceState; learning: ReturnType<typeof learningOf> }, extra: Partial<Context> = {}): Context => ({
-  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { revisitsOnly: false }, overviewToShow: false, away: null, silence: null, ...extra,
+  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { revisitsOnly: false }, overviewToShow: false, readyAtStart: w.learning.ready.length, away: null, silence: null, ...extra,
 });
 
 /** Runs a sitting the way the service does, without answering anything wrong: each item is given, done and counted, up to "everything that counts today". */
@@ -347,4 +347,32 @@ describe("mixing", () => {
     const first = run(ctx(w)).filter((i): i is Extract<Item, { kind: "question" }> => i.kind === "question").map((q) => w.state.areas.find((a) => a.ideas.some((i) => i.id === q.idea))!.title);
     expect(first.join()).toBe("One,Two,One,Two");
   });
+});
+
+describe("the first sitting back, re-reading the record after each answer", () => {
+  for (const mark of ["gotIt", "notYet"] as const) {
+    it(`gives no new idea by itself once the last revisit is answered (${mark}): only Keep going does`, async () => {
+      const w = await world([{ title: "Due", readDaysAgo: 40, successesDaysAgo: [30] }, { title: "Unread", readDaysAgo: null }]);
+      const progress = newProgress();
+      const seen: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const state = await w.space.state();
+        const item = nextItem({ ...ctx(w, { away: 21 }), state, learning: learningOf(state, R, NOW) }, progress);
+        seen.push(item.kind);
+        if (item.kind === "question") {
+          const view = state.areas[0]!.ideas.find((x) => x.id === item.idea)!;
+          const kp = item.points[0]!;
+          const q = view.keyPoints.find((k) => k.id === kp)!.bank.filter((b) => b.form === "tap")[3]!.id;
+          await w.space.recordAttempt({ idea: item.idea, keyPoints: [kp], question: q, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [kp]: { mark } } }] });
+          for (const k of item.points) progress.asked.add(k);
+        } else if (item.kind === "reask") progress.reasked.add(item.point);
+        else break;
+      }
+      expect(seen.at(-1)).toBe("everything");
+      expect(seen).not.toContain("new");
+      progress.more = "new";
+      const state = await w.space.state();
+      expect(nextItem({ ...ctx(w, { away: 21 }), state, learning: learningOf(state, R, NOW) }, progress).kind).toBe("new");
+    });
+  }
 });

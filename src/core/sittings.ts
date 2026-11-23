@@ -194,7 +194,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
-    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence };
+    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, readyAtStart: r.before.ready.length, away: r.away, silence: r.silence };
     const item = nextItem(ctx, r.progress);
     // Keep going's new idea is given once; its practice goes on until there is none, and "everything" ends both.
     if (item.kind === "continue" || item.kind === "new" || item.kind === "everything") r.progress.more = null;

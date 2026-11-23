@@ -19,7 +19,7 @@
  *   time budget: a sitting runs until the learner stops);
  * - then the half-finished idea, else the next new idea, once; but not on the
  *   first sitting back (`firstBackDays` with no answer in the Space) or on
- *   "revisits only", unless nothing at all is ready;
+ *   "revisits only", unless nothing at all was ready when the sitting began;
  * - then today's misses, asked again in a new form;
  * - then "that's everything that counts today", which offers Keep going: the
  *   next new idea (with a quiet note once several are new today) or practice
@@ -179,6 +179,8 @@ export interface Context {
   readonly overviewToShow: boolean;
   /** `awayFor` for the Space at the sitting's start (it is the sitting's own answers that end it, so it is asked once). */
   readonly away: number | null;
+  /** How many points were ready when the sitting began: "nothing was ready" is decided there, since answering the revisits empties `learning.ready` and must not open the door to new material. */
+  readonly readyAtStart: number;
   /** Milliseconds since the Space's last answer when the sitting began, or null if it never had one: what a break is measured by. */
   readonly silence: number | null;
 }
@@ -205,7 +207,7 @@ export function nextItem(c: Context, progress: Progress): Item {
     return next && !progress.done.has(next) ? { kind: "new", idea: next } : null;
   };
   // Once, and not on the first sitting back or with revisits only, unless nothing is ready at all.
-  const wantsNew = progress.done.size === 0 && !request.revisitsOnly && (c.away === null || learning.ready.length === 0);
+  const wantsNew = progress.done.size === 0 && !request.revisitsOnly && (c.away === null || c.readyAtStart === 0);
   if (wantsNew && progress.more === null) {
     const fresh = ideaForNew();
     if (fresh) return fresh;
