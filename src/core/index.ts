@@ -81,8 +81,8 @@ export type { Teaching, LessonPreview } from "./teaching";
 export { nextQuestion, refillNeed, needOf, needsWhole, spentTransfers, MIN_TYPES } from "./learning/bank";
 export type { Teaching as TeachingWrite, TeachingQuestion, WrongRef } from "./space";
 
-export { markFromTicks, overallWord, MARK_WORDS } from "./learning/marks";
-export type { OverallWord } from "./learning/marks";
+export { markFromTicks, overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
+export type { OverallWord, SelfMark, MarkedPoint } from "./learning/marks";
 export { gradeAnswers, GRADE_TASK, GRADE_MARKER, quoteHolds, quoteFailures, failsQuote, readDraft, writeDraft, clearDraft, dispute, report as reportObjection } from "./grading";
 export type { GradeAsk, GradedPoints, Objection } from "./grading";
 export { createGrader, waitingIn } from "./grader";

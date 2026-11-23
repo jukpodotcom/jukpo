@@ -15,8 +15,9 @@
  * so the learner chooses; ticks beyond the total count as all ticked;
  * `overallWord` ignores points left untested and is null when none was tested.
  */
+import type { KeyPointId, MustHaveId } from "../ids";
 import type { Rules } from "./rules";
-import type { Mark } from "../types";
+import type { Grade, Mark } from "../types";
 
 /** The proposed mark for a key point whose `total` must-haves the learner ticked `ticked` of, or null when there are none to tick. */
 export function markFromTicks(ticked: number, total: number, rules: Pick<Rules, "selfMark">): Mark | null {
@@ -39,4 +40,35 @@ export function overallWord(marks: readonly (Mark | "untested")[]): OverallWord 
   if (tested.every((m) => m === "gotIt" || m === "mostly")) return "Mostly correct";
   if (tested.every((m) => m === "notYet")) return "Incorrect";
   return "Somewhat correct";
+}
+
+/** A key point as self-marking sees it: its must-haves, in order. */
+export interface MarkedPoint {
+  readonly id: KeyPointId;
+  readonly mustHaves: readonly { readonly id: MustHaveId }[];
+}
+
+export interface SelfMark {
+  readonly id: KeyPointId;
+  /** What the learner's ticks propose (null when there is nothing to tick). */
+  readonly proposed: Mark | null;
+  /** The mark that stands: the learner's own choice if they changed it, else the proposal; null until there is one. */
+  readonly mark: Mark | null;
+  readonly ticked: MustHaveId[];
+}
+
+/** Each point's self-mark from the must-haves ticked and the marks the learner chose over the proposals. */
+export function selfMarks(points: readonly MarkedPoint[], ticked: readonly MustHaveId[], chosen: Readonly<Partial<Record<KeyPointId, Mark>>>, rules: Pick<Rules, "selfMark">): SelfMark[] {
+  return points.map((p) => {
+    const mine = p.mustHaves.filter((m) => ticked.includes(m.id)).map((m) => m.id);
+    const proposed = markFromTicks(mine.length, p.mustHaves.length, rules);
+    return { id: p.id, proposed, mark: chosen[p.id] ?? proposed, ticked: mine };
+  });
+}
+
+/** The learner's grade of an answer, or null while some point has no mark yet. */
+export function selfGrade(points: readonly MarkedPoint[], ticked: readonly MustHaveId[], chosen: Readonly<Partial<Record<KeyPointId, Mark>>>, rules: Pick<Rules, "selfMark">): Grade | null {
+  const marks = selfMarks(points, ticked, chosen, rules);
+  if (marks.some((m) => m.mark === null)) return null;
+  return { by: { kind: "learner" }, points: Object.fromEntries(marks.map((m) => [m.id, { mark: m.mark!, ticked: m.ticked }])) };
 }
