@@ -65,3 +65,4 @@ export { nextIdea, standingOf } from "./standing";
 export type { Standing } from "./standing";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf } from "./learning/taps";
 export type { TapResult, TapLayout, DraftAnswer } from "./learning/taps";
+export type { RandomPort } from "./port";

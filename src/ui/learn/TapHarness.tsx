@@ -7,7 +7,7 @@
  * questions are samples, not content.
  */
 import { useMemo, useState } from "react";
-import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
 import { Button } from "../components/Button";
 import { TapChoose } from "./TapChoose";
 import { TapFeedback } from "./TapFeedback";
@@ -15,6 +15,23 @@ import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
 import { TapSpot } from "./TapSpot";
+
+/** A repeatable source of bytes (mulberry32), so a screen of the harness is the same every time. */
+function seeded(seed: number): RandomPort {
+  let a = seed >>> 0;
+  return {
+    bytes: (count) => {
+      const out = new Uint8Array(count);
+      for (let i = 0; i < count; i++) {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        out[i] = ((t ^ (t >>> 14)) >>> 0) & 255;
+      }
+      return out;
+    },
+  };
+}
 
 const q = (n: string) => `q_${n.padStart(12, "0")}` as TapQuestion["id"];
 const k = (n: string) => `k_${n.padStart(12, "0")}` as TapQuestion["keyPoints"][number];
@@ -29,7 +46,7 @@ export const SAMPLES: TapQuestion[] = [
 ];
 
 function Sample({ question }: { question: TapQuestion }) {
-  const layout = useMemo(() => layoutTap(question, window.jukpo.random), [question]);
+  const layout = useMemo(() => layoutTap(question, seeded(7)), [question]);
   const [value, setValue] = useState<DraftAnswer>(() => startingAnswer(layout));
   const [result, setResult] = useState<TapResult | null>(null);
   const [guessing, setGuessing] = useState(false);
