@@ -68,10 +68,13 @@ function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
   for (let a = 0; a < attempts; a++) {
     clock = START + Math.floor((a / attempts) * 330 * 24 * HOUR) + 3_600_000 * 24 * 10;
     const kp = keyPoints[(a * 7) % keyPoints.length]!;
-    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }] }, false);
+    emit(a, { kind: "attempt", idea: tid("i", 1), keyPoints: [kp], question: tid("q", (a % 3000) + 1), prompt: prose, form: a % 2 ? "tap" : "typed", answer: a % 2 ? { options: [tid("o", 1)] } : { text: prose }, counts: a % 5 ? "practice" : "cold", via: "sitting", grades: a % 2 ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }, { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "gotIt", quote: a % 4 ? prose.slice(10, 70) : typo(prose.slice(10, 70)) } } }] }, false);
   }
   return { lines, count: n, bytes };
 }
+
+/** A quote with two typos in it: a swapped pair and a dropped letter. */
+const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}${q.slice(31)}`;
 
 const ms = (since: number) => Math.round(performance.now() - since);
 
