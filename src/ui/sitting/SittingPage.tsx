@@ -20,6 +20,7 @@ import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../idea/Prose";
 import { Foot, Part, StepCard } from "../components/StepCard";
 import { SITTING, WAITING } from "../words";
+import { Notes } from "../notes/Notes";
 import { useSitting, useStudy, useWorkspace } from "../workspace";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
@@ -28,6 +29,8 @@ export function SittingPage() {
   const ws = useWorkspace();
   const sitting = useSitting();
   const heading = useRef<HTMLHeadingElement>(null);
+  // The idea being asked or taught, whose note the panel shows (without counting it as read).
+  const study = useStudy();
 
   // A sitting that is gone (the window was reloaded under it) leaves nothing to draw: back to Home.
   useEffect(() => {
@@ -44,7 +47,7 @@ export function SittingPage() {
 
   if (!sitting) return null;
   return (
-    <Frame title={sitting.title} testId="sitting-title" headingRef={heading}>
+    <Frame title={sitting.title} testId="sitting-title" headingRef={heading} aside={<Notes space={sitting.space} idea={study?.space === sitting.space ? study.idea : null} />}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
