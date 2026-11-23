@@ -34,6 +34,9 @@ import { createModels } from "./models";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWorkApi } from "./spaces";
+import { createLessons, type Lessons } from "./lessons";
+import { createTeaching } from "./teaching";
+import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -127,6 +130,8 @@ export interface Workspace {
 
   /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
   readonly work: SpaceWorkApi;
+  /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
+  readonly lessons: Lessons;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -183,6 +188,8 @@ export function createWorkspace(port: Port): Workspace {
   let all: SpaceEntry[] = [];
   let lastSeen = "";
   const models = createModels(port.models);
+  let rules: Rules = DEFAULT_RULES;
+  const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
@@ -230,8 +237,12 @@ export function createWorkspace(port: Port): Workspace {
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
     // A Space that sync took away (or another window deleted) takes its drafts with it.
-    for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
-    for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
+    const forget = (id: SpaceId) => {
+      spaceWork.forgetSpace(id);
+      lessons.forgetSpace(id);
+    };
+    for (const s of all) if (s.status !== "live") forget(s.id);
+    for (const id of before) if (!all.some((s) => s.id === id)) forget(id);
     for (const [id, nb] of [...notebooks]) {
       if (all.some((s) => s.status === "live" && s.id === id)) continue;
       notebooks.delete(id);
@@ -272,6 +283,7 @@ export function createWorkspace(port: Port): Workspace {
     set({ moveNotice });
     try {
       record = await openRecord(port);
+      rules = parseRules(await port.device.readText("rules.json").catch(() => null));
       set({ readOnly: record.readOnly });
       await read();
     } catch (e) {
@@ -363,6 +375,7 @@ export function createWorkspace(port: Port): Workspace {
       return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
     },
 
+    lessons,
     work: {
       ...spaceWork,
       async startNewSpace() {
@@ -443,6 +456,7 @@ export function createWorkspace(port: Port): Workspace {
     async deleteSpace(id) {
       // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
       spaceWork.forgetSpace(id);
+      lessons.forgetSpace(id);
       await act((r) => r.deleteSpace(id));
     },
 
