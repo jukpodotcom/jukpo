@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportNotes, safeName } from "./export";
+import { exportNotes, exportNotice, safeName } from "./export";
 import type { NoteCard } from "./notes";
 import type { Note } from "./notes";
 
@@ -71,5 +71,14 @@ describe("the name rule is one: whatever safeName makes, the bridge's check acce
       expect(isExportName(name, 200), `${title} -> ${name}`).toBe(true);
     }
     for (const bad of ["CON.md", "con .md", "Con. law.md", "COM\u00b9.md", "conin$.md", "LPT0.md"]) expect(isExportName(bad, 200), bad).toBe(false);
+  });
+});
+
+describe("the notice when an export fails", () => {
+  it("is in plain words, without the platform's wrapping", () => {
+    expect(exportNotice(new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism"))).toBe("Couldn't export: no permission to write in Stoicism");
+    expect(exportNotice(new Error("ENOSPC: Stoicism/space.md"))).toBe("Couldn't export: the disk is full, writing Stoicism/space.md");
+    expect(exportNotice(new Error("EIO: Stoicism"))).toBe("Couldn't export: Stoicism could not be written");
+    expect(exportNotice(new Error("something odd"))).toBe("Couldn't export the notes.");
   });
 });

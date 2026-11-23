@@ -67,3 +67,25 @@ export function exportNotes(spaceTitle: string, cards: readonly NoteCard[]): Exp
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
   return { folder: safeName(spaceTitle, FOLDER_BYTES), files };
 }
+
+const REASONS: Record<string, string> = {
+  EACCES: "no permission to write in",
+  EPERM: "no permission to write in",
+  EROFS: "that place cannot be written to:",
+  ENOSPC: "the disk is full, writing",
+  ENAMETOOLONG: "a name is too long in",
+  ENOTDIR: "that is not a folder:",
+  ENOENT: "that place is gone:",
+};
+
+/**
+ * What the learner reads when an export fails: the port's error (`CODE: <name>`, perhaps wrapped in the platform's own
+ * words about where it came from) as "Couldn't export: no permission to write in Stoicism".
+ */
+export function exportNotice(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const m = /\b(E[A-Z]+): ([^\n]*)$/.exec(message);
+  if (!m) return "Couldn't export the notes.";
+  const reason = REASONS[m[1]!];
+  return reason ? `Couldn't export: ${reason} ${m[2]}` : `Couldn't export: ${m[2]} could not be written`;
+}

@@ -26,7 +26,7 @@
  * that sync takes away, is replaced by Home.
  */
 import { createDrafting } from "./drafting";
-import { exportNotes } from "./export";
+import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
 import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
@@ -402,7 +402,7 @@ export function createWorkspace(port: Port): Workspace {
         const out = exportNotes(spaceState.title, cards);
         return await port.shell.exportNotes(out.folder, out.files);
       } catch (e) {
-        fail(e);
+        set({ notice: exportNotice(e) });
         return null;
       }
     },

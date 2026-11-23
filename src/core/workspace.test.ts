@@ -366,6 +366,15 @@ describe("notes", () => {
     expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
   });
 
+  it("a failed export is a notice in plain words", async () => {
+    const { w, port, id } = await withNotes();
+    port.shell.exportNotes = async () => {
+      throw new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism");
+    };
+    expect(await w.exportNotes(id)).toBeNull();
+    expect(w.snapshot().notice).toBe("Couldn't export: no permission to write in Stoicism");
+  });
+
   it("a cancelled picker exports nothing and is no failure", async () => {
     const { w, port, id } = await withNotes();
     port.shell.exportTo = null;
