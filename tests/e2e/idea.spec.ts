@@ -24,7 +24,7 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
-    await win.getByRole("button", { name: "Explain it" }).click();
+    await win.getByRole("button", { name: "Explain it", exact: true }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();

@@ -6,13 +6,15 @@
  * the kind stop, or the error. It draws what `useStudy()` and the Space's
  * learning say and calls the session's intents; it decides nothing.
  */
-import { Clock, Loader2 } from "lucide-react";
+import { Clock, Loader2, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
+import { Tooltip } from "../components/Tooltip";
+import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
 import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../words";
@@ -51,6 +53,7 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
   const found = view?.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === idea);
   const back = () => ws.go({ page: "space", space });
   const heading = useRef<HTMLHeadingElement>(null);
+  const notes = useSnapshot().notesOpen;
 
   // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
   useEffect(() => {
@@ -62,7 +65,19 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
   }, []);
 
   return (
-    <Frame title={found?.i.title ?? ""} testId="idea-title" headingRef={heading}>
+    <Frame
+      title={found?.i.title ?? ""}
+      testId="idea-title"
+      headingRef={heading}
+      actions={
+        <Tooltip label={notes ? "Close the notes" : "Open the notes"}>
+          <Button variant="quiet" icon aria-label="Notes" aria-pressed={notes} onClick={() => ws.setNotesOpen(!notes)}>
+            <PanelRight className="size-3.5" />
+          </Button>
+        </Tooltip>
+      }
+      aside={notes ? <NotesPanel space={space} idea={idea} /> : null}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           {view && found && (
