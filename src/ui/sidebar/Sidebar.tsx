@@ -77,7 +77,7 @@ function Heading() {
           </DropdownMenu.Trigger>
         </Tooltip>
         <DropdownMenu.Content align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
-          <DropdownMenu.Item icon={<Layers className="size-4" />} onSelect={() => void ws.createSpace()}>
+          <DropdownMenu.Item icon={<Layers className="size-4" />} onSelect={() => ws.work.openNewSpace()}>
             {WORDS.newSpace}
           </DropdownMenu.Item>
           <DropdownMenu.Item icon={<FolderPlus className="size-4" />} onSelect={() => ws.createFolder()}>

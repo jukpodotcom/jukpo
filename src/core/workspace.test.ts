@@ -17,12 +17,13 @@ async function started(port: FakePort = fakePort()) {
   await w.start();
   return { w, port };
 }
+/** A Space made by hand through the New space dialog. */
 async function named(w: Workspace, title: string): Promise<SpaceId> {
-  await w.createSpace();
-  const route = w.snapshot().route;
-  if (route.page !== "space") throw new Error("not on a Space");
-  await w.renameSpace(route.space, title);
-  return route.space;
+  w.work.openNewSpace();
+  w.work.setTitle(title);
+  const id = await w.work.createNewSpace();
+  if (!id) throw new Error("the Space was not made");
+  return id;
 }
 
 describe("starting", () => {
@@ -51,14 +52,41 @@ describe("starting", () => {
 });
 
 describe("Spaces", () => {
-  it("a new Space is New space, then New space 2, opens, and is being renamed", async () => {
+  it("a Space made in the New space dialog is in the list, opens its page, and the dialog is gone", async () => {
     const { w } = await started();
-    await w.createSpace();
-    await w.createSpace();
-    expect(titles(w)).toEqual(["New space", "New space 2"]);
+    w.work.openNewSpace();
+    expect(w.snapshot().work.newSpace.open).toBe(true);
+    w.work.setTitle("Chemistry");
+    w.work.setAreaTitle(w.snapshot().work.newSpace.areas[0]!.key, "Atoms");
+    const id = await w.work.createNewSpace();
     const s = w.snapshot();
-    expect(s.route).toMatchObject({ page: "space" });
-    expect(s.editing).toMatchObject({ kind: "space" });
+    expect(titles(w)).toEqual(["Chemistry"]);
+    expect(s.route).toEqual({ page: "space", space: id });
+    expect(s.work.newSpace.open).toBe(false);
+    const view = await w.readSpace(id!);
+    expect(view.state.areas.map((a) => a.title)).toEqual(["Atoms"]);
+  });
+  it("the record's revision moves when it is read again, not while work is in progress", async () => {
+    const { w } = await started();
+    const before = w.snapshot().revision;
+    w.work.openNewSpace();
+    w.work.setGoal("x");
+    expect(w.snapshot().revision).toBe(before);
+    await named(w, "A");
+    expect(w.snapshot().revision).toBeGreaterThan(before);
+  });
+  it("the icon and colour are set in the record, and Home reads the Spaces newest first with today's date", async () => {
+    const { w, port } = await started();
+    const a = await named(w, "A");
+    port.time.now += 1000;
+    const b = await named(w, "B");
+    await w.setStyle(a, { icon: "leaf", colour: "sage" });
+    expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
+    const home = await w.readHome();
+    expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
+    expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(home.activity.reduce((n, d) => n + d.count, 0)).toBeGreaterThan(0);
+    void b;
   });
   it("renaming changes the title in the record; a blank name changes nothing", async () => {
     const { w } = await started();

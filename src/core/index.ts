@@ -38,7 +38,9 @@ export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
 
 export { createWorkspace } from "./workspace";
-export type { Workspace, Snapshot, Route, Editing, SettingsSection } from "./workspace";
+export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, HomeView } from "./workspace";
+export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces";
+export type { IdeaDraft } from "./drafting";
 export { SORTS, validSort } from "./sidebar/order";
 export type { SortId } from "./sidebar/order";
 export { MIN_WIDTH, MAX_WIDTH, clampWidth } from "./sidebar/store";

@@ -25,6 +25,14 @@
  * and the change is not shown as made. A selected Space that is deleted, or
  * that sync takes away, is replaced by Home.
  */
+import { createDrafting } from "./drafting";
+import { createModels } from "./models";
+import { dayOf } from "./calendar";
+import type { HistoryEntry } from "./history";
+import { createSpaceWork, type SpaceWork, type SpaceWorkApi } from "./spaces";
+import type { SpaceChange } from "./types";
+import type { BridgeView } from "./record";
+import type { SpaceState } from "./replay";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
 import { newId, type AreaId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
@@ -46,6 +54,21 @@ export type SettingsSection = "appearance" | "model" | "storage" | "about";
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
 
+/** A Space's page: its state and the bridges (the record's; the page keeps those with an end in this Space). */
+export interface SpaceView {
+  readonly state: SpaceState;
+  readonly bridges: readonly BridgeView[];
+}
+
+/** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
+export interface HomeView {
+  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState }[];
+  readonly bridges: readonly BridgeView[];
+  readonly activity: readonly { day: string; count: number }[];
+  /** Today, for the person using it: "2026-11-22". */
+  readonly today: string;
+}
+
 export interface Snapshot {
   readonly status: "loading" | "ready" | "failed";
   /** Why the record did not open, for "failed"; safe to show. */
@@ -62,6 +85,10 @@ export interface Snapshot {
   readonly editing: Editing;
   /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
   readonly moveNotice: string | null;
+  /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
+  readonly revision: number;
+  /** The New space dialog and the areas being opened. */
+  readonly work: SpaceWork;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
 }
@@ -80,7 +107,14 @@ export interface Workspace {
   /** Everything findable, in the sidebar's order; read when the search opens. */
   searchIndex(): Promise<SearchItem[]>;
 
-  createSpace(): Promise<void>;
+  /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
+  readonly work: SpaceWorkApi;
+  /** A Space as its page shows it, and its History, read now. */
+  readSpace(id: SpaceId): Promise<SpaceView>;
+  readHistory(id: SpaceId): Promise<HistoryEntry[]>;
+  readHome(): Promise<HomeView>;
+  /** Changes a Space's icon and colour (names from style.ts). */
+  setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
   renameSpace(id: SpaceId, title: string): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
   createFolder(): void;
@@ -103,7 +137,7 @@ export interface Workspace {
 }
 
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
-type Parts = Omit<Snapshot, "spaces" | "rows">;
+type Parts = Omit<Snapshot, "spaces" | "rows" | "work">;
 
 const SIDEBAR = "sidebar.json";
 const APPEARANCE = "appearance.json";
@@ -112,7 +146,9 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, notice: null };
+  const models = createModels(port.models);
+  const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read(), notify: () => set({}) });
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   let writes: Promise<void> = Promise.resolve();
@@ -125,7 +161,7 @@ export function createWorkspace(port: Port): Workspace {
       if (e.kind === "folder" || e.folder === null) return true;
       return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
     });
-    return { ...parts, spaces, rows };
+    return { ...parts, spaces, rows, work: spaceWork.state() };
   }
 
   function set(change: Partial<Parts>): void {
@@ -155,15 +191,7 @@ export function createWorkspace(port: Port): Workspace {
     all = await record.spaces();
     const route = state.route;
     const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
-    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready" });
-  }
-
-  /** The lowest-numbered "New space", "New space 2"… no live Space has. */
-  function newSpaceTitle(): string {
-    const titles = new Set(state.spaces.map((s) => s.title));
-    let title = "New space";
-    for (let n = 2; titles.has(title); n++) title = `New space ${n}`;
-    return title;
+    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", revision: state.revision + 1 });
   }
 
   async function act(run: (r: LearningRecord) => Promise<void>): Promise<void> {
@@ -234,11 +262,33 @@ export function createWorkspace(port: Port): Workspace {
       return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
     },
 
-    async createSpace() {
-      await act(async (r) => {
-        const id = await r.createSpace({ title: newSpaceTitle() });
-        set({ route: { page: "space", space: id }, editing: { kind: "space", id } });
-      });
+    work: {
+      ...spaceWork,
+      async createNewSpace() {
+        const id = await spaceWork.createNewSpace();
+        if (id) go({ page: "space", space: id });
+        return id;
+      },
+    },
+    async readSpace(id) {
+      if (!record) throw new Error("the record is not open");
+      return { state: await record.space(id).state(), bridges: await record.bridges() };
+    },
+    async readHistory(id) {
+      return record ? record.space(id).history() : [];
+    },
+    async readHome() {
+      const now = port.clock.now();
+      const today = dayOf(now, port.clock.utcOffset(now));
+      if (!record) return { spaces: [], bridges: [], activity: [], today };
+      const live = all.filter((s) => s.status === "live");
+      const states = await Promise.all(live.map(async (entry) => ({ entry, state: await record!.space(entry.id).state() })));
+      const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
+      states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
+      return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), today };
+    },
+    async setStyle(id, style) {
+      await act((r) => r.space(id).set(id, style));
     },
     async renameSpace(id, title) {
       const text = title.trim();
