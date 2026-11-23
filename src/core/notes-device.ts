@@ -1,6 +1,6 @@
 /**
  * What the notes keep on this device, in the device folder's `notes.json`:
- * whether the panel is open, when each note's card was last open (the
+ * whether the panel is open and how wide it is, when each note's card was last open (the
  * 30-minute rule's data, reads.ts), how many times the practice line has been
  * seen, and which sync conflict copies were dismissed. Per device, never in the
  * record: a panel's state is how one learner arranges one screen, and a
@@ -8,7 +8,8 @@
  * one), only no longer shown here.
  *
  * Hides: the file's shape and that reading never fails (a file that is missing,
- * torn or from a newer Jukpo is the defaults, field by field), writing in order
+ * torn or from a newer Jukpo is the defaults, field by field; a width out of
+ * bounds is the nearest bound), writing in order
  * one at a time, and that a failed write is reported once and the change still
  * stands on screen.
  */
@@ -16,15 +17,22 @@ import type { DeviceFiles } from "./port";
 import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "./device-files";
 
+/** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
+export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
+/** Any width as one the panel can have: whole px, within the bounds. */
+export const panelWidth = (px: number): number => (Number.isFinite(px) ? Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, px))) : PANEL_WIDTH.initial);
+
 export interface DeviceNotes {
+  /** Closed by default: the panel starts as a slim rail, and opens when the learner asks. */
   readonly panelOpen: boolean;
+  readonly panelWidth: number;
   readonly hintSeen: number;
   readonly reads: Reads;
   /** A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes comes back. */
   readonly dismissed: Readonly<Record<string, string>>;
 }
 
-export const DEFAULT_NOTES: DeviceNotes = { panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} };
+export const DEFAULT_NOTES: DeviceNotes = { panelOpen: false, panelWidth: PANEL_WIDTH.initial, hintSeen: 0, reads: {}, dismissed: {} };
 
 const FILE = DEVICE_FILES.notes;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -43,6 +51,7 @@ export function parseNotes(text: string | null, now: number, windowMs?: number):
   if (isObject(o["dismissed"])) for (const [k, v] of Object.entries(o["dismissed"])) if (typeof v === "string") dismissed[k] = v;
   return {
     panelOpen: typeof o["panelOpen"] === "boolean" ? o["panelOpen"] : DEFAULT_NOTES.panelOpen,
+    panelWidth: typeof o["panelWidth"] === "number" ? panelWidth(o["panelWidth"]) : DEFAULT_NOTES.panelWidth,
     hintSeen: typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0 ? o["hintSeen"] : 0,
     // A card open when the app ended is read until its last heartbeat, not still open.
     reads: settle(reads, now, windowMs),
@@ -50,7 +59,7 @@ export function parseNotes(text: string | null, now: number, windowMs?: number):
   };
 }
 
-export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed }, null, 2)}\n`;
+export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed }, null, 2)}\n`;
 
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;

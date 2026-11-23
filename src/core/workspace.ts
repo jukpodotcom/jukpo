@@ -28,7 +28,7 @@
 import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
-import { createNotesDevice } from "./notes-device";
+import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "./notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
@@ -117,8 +117,10 @@ export interface Snapshot {
   readonly route: Route;
   readonly settingsSection: SettingsSection;
   readonly editing: Editing;
-  /** The notes panel beside a Space's pages is open (remembered on this device). */
+  /** The notes panel beside a Space's pages is open, not only its rail (remembered on this device). */
   readonly notesOpen: boolean;
+  /** Its width in CSS px, within `PANEL_WIDTH` (remembered on this device). */
+  readonly notesWidth: number;
   /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
   readonly moveNotice: string | null;
   /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
@@ -181,6 +183,8 @@ export interface Workspace {
   notebook(space: SpaceId): Notebook;
   /** Opens or closes the notes panel, and remembers it. */
   setNotesOpen(open: boolean): void;
+  /** Sets the panel's width (brought within its bounds) and remembers it: call it when a resize ends, not on every move. */
+  setNotesWidth(px: number): void;
   /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
   addNote(space: SpaceId, idea: IdeaId): Promise<void>;
   /** Takes a highlight off an idea of the Space (the notes panel lists them all, including those made on an earlier lesson). */
@@ -282,7 +286,7 @@ export function createWorkspace(port: Port): Workspace {
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
   });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
@@ -387,7 +391,7 @@ export function createWorkspace(port: Port): Workspace {
     // The rules come first: the device's reads are kept for the window they name.
     rules = parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
     await notesDevice.load();
-    set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen });
+    set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen, notesWidth: notesDevice.get().panelWidth });
     // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
     set({ moveNotice });
@@ -436,6 +440,13 @@ export function createWorkspace(port: Port): Workspace {
     if (state.notesOpen === open) return;
     set({ notesOpen: open });
     notesDevice.update((d) => ({ ...d, panelOpen: open }));
+  }
+
+  function setNotesWidth(px: number): void {
+    const notesWidth = panelWidth(px);
+    if (state.notesWidth === notesWidth) return;
+    set({ notesWidth });
+    notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
   }
 
   function go(route: Route): void {
@@ -493,7 +504,7 @@ export function createWorkspace(port: Port): Workspace {
       go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
       if (target.note !== undefined && record) {
         setNotesOpen(true);
-        notebook(target.space).reveal(target.note);
+        notebook(target.space).show(target.note);
       }
     },
     async searchIndex() {
@@ -556,6 +567,7 @@ export function createWorkspace(port: Port): Workspace {
     notebook,
     flushNotes,
     setNotesOpen,
+    setNotesWidth,
     async addNote(space, idea) {
       if (!record) return;
       setNotesOpen(true);
