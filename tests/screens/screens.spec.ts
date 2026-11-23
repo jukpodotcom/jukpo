@@ -584,6 +584,42 @@ for (const [scheme, theme] of THEMES) {
 for (const [scheme, theme] of THEMES) {
   test(`the typed-answer components in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.getByRole("button", { name: "Typed harness" }).click();
+      const harness = win.getByTestId("typed-harness");
+      await expect(harness).toBeVisible();
+      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
+      await rest(win);
+      await snap(win, "78-typed-question", theme);
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      const marking = harness.getByTestId("self-mark");
+      for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
+      await rest(win);
+      await snap(win, "90-typed-self-mark", theme);
+      await marking.getByRole("button", { name: "Done marking" }).click();
+      await win.getByRole("button", { name: "Model agrees" }).click();
+      await expect(harness.getByText("You did this").first()).toBeVisible();
+      await rest(win);
+      await snap(win, "84-typed-result-right", theme);
+      // A missed one: one must-have of the first point, none of the second, and the model says so.
+      await win.getByRole("button", { name: "Start again" }).click();
+      await win.getByRole("textbox", { name: "Your answer" }).fill("The keys near the new node move.");
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
+      await marking.getByRole("button", { name: "Done marking" }).click();
+      await win.getByRole("button", { name: "Model disagrees" }).click();
+      await expect(harness.getByTestId("reteach").first()).toBeVisible();
+      await rest(win);
+      await snap(win, "85-typed-result-missed-reteach", theme);
+    } finally {
+      await close();
+    }
+  });
+}
+
 // Splits: the offer card on a Space's page and the plan shown before the learner says yes (the original has no screen for these, so no reference number: they are 100 and 101).
 for (const [scheme, theme] of THEMES) {
   test(`the split offer and its proposal in ${theme}`, async () => {
