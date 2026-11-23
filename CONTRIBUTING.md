@@ -222,7 +222,7 @@ The version is `package.json`'s `version`; a release is a `v<version>` tag on `m
 3. On `main`, tag and push: `git tag v1.0.0 && git push origin v1.0.0`. The tag must
    equal `package.json`'s version or the workflow stops at its first step.
 4. The workflow builds on Linux, macOS and Windows (`npm ci`; on Linux the whole
-   `npm run verify`, on macOS and Windows typecheck, lint, unit tests and build; then
+   `npm run verify`, on macOS the same, on Windows typecheck, lint, unit tests and build; then
    the packaged app is started and checked on all three), packages, and uploads
    the installers as artifacts. If all three pass it creates a **draft** release named
    "Jukpo 1.0.0" with the installers, their `.blockmap` files and the update

@@ -101,11 +101,14 @@ jobs:
       - name: verify (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run verify
-      # macOS and Windows: what runs headless. The e2e specs fake the model CLIs with
-      # POSIX scripts and a display, so they run on Linux; here the packaged app below
-      # is the check that it starts.
-      - name: verify, headless parts (macOS, Windows)
-        if: runner.os != 'Linux'
+      # macOS has a display and POSIX shells, so the e2e specs (which fake the model CLIs
+      # with POSIX scripts) run there too.
+      - name: verify (macOS)
+        if: runner.os == 'macOS'
+        run: npm run verify
+      # Windows: what runs headless; the packaged app below is the check that it starts.
+      - name: verify, headless parts (Windows)
+        if: runner.os == 'Windows'
         run: |
           npm run typecheck
           npm run lint
