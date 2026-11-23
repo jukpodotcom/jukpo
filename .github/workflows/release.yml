@@ -55,12 +55,17 @@ jobs:
 
       - run: npm ci
 
-      # Is there everything needed to sign this system's installers? Secrets cannot be
-      # tested in an `if:`, so this step looks at them and sets `signed` for the rest.
+      # Is this system's update trust met, i.e. is everything there to sign its installers?
+      # Secrets cannot be tested in an `if:`, so this step looks at them and sets `trusted`.
+      # A trusted build is made with JUKPO_UPDATES=1 (auto-update on); any other has it off.
       #   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)
       #            and APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID (notarisation)
-      #   Windows: WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD (code-signing certificate; its own
-      #            names because it is a different certificate from the macOS one)
+      #   Windows: Azure Trusted Signing (the recommended route): secrets AZURE_TENANT_ID,
+      #            AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and variables AZURE_SIGNING_ENDPOINT,
+      #            AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, WINDOWS_PUBLISHER_NAME;
+      #            or else a certificate file (a hardware/HSM-free .pfx): secrets
+      #            WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD (its own names: not the macOS
+      #            certificate), and optionally the variable WINDOWS_PUBLISHER_NAME.
       #   Linux:   nothing to sign. Its AppImage updates itself only if the repository
       #            variable JUKPO_LINUX_UPDATES is "on".
       - name: signing
@@ -71,22 +76,43 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           LINUX_UPDATES: ${{ vars.JUKPO_LINUX_UPDATES }}
         run: |
-          signed=no
+          trusted=no
+          route=none
           missing=""
           need() { for name in "$@"; do [ -n "${!name}" ] || missing="$missing $name"; done; }
           case "$RUNNER_OS" in
             macOS) need CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID ;;
-            Windows) need WIN_CSC_LINK WIN_CSC_KEY_PASSWORD ;;
+            Windows)
+              need AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE WINDOWS_PUBLISHER_NAME
+              if [ -z "$missing" ]; then
+                route=azure
+              else
+                missing=""
+                need WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+                [ -z "$missing" ] && route=pfx || missing=" (Azure Trusted Signing: AZURE_* secrets and variables, WINDOWS_PUBLISHER_NAME; or a certificate file: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD)"
+              fi ;;
             Linux) [ "$LINUX_UPDATES" = "on" ] || missing=" JUKPO_LINUX_UPDATES (variable)" ;;
           esac
-          [ -z "$missing" ] && signed=yes
-          echo "signed=$signed" >> "$GITHUB_OUTPUT"
-          if [ "$signed" = yes ]; then
+          [ -z "$missing" ] && trusted=yes
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+          if [ "$trusted" = yes ] && [ "$RUNNER_OS" = Linux ]; then
+            echo "::notice title=Updates::Linux: nothing to sign; auto-update is ON for the AppImage (JUKPO_LINUX_UPDATES=on)."
+          elif [ "$trusted" = yes ]; then
             echo "::notice title=Signing::$RUNNER_OS: building SIGNED; auto-update is ON in this build."
+          elif [ "$RUNNER_OS" = Linux ]; then
+            echo "::warning title=Updates off::Linux: auto-update is OFF in this build (set the variable JUKPO_LINUX_UPDATES to on). See CONTRIBUTING.md, Releasing."
           else
             echo "::warning title=Unsigned build::$RUNNER_OS: building UNSIGNED (missing:$missing). Auto-update is OFF in this build. See CONTRIBUTING.md, Releasing."
           fi
@@ -115,25 +141,41 @@ jobs:
           npm test
           npm run build
 
-      - name: package, unsigned
-        if: steps.signing.outputs.signed != 'yes'
+      - name: package, without signing
+        if: steps.signing.outputs.trusted != 'yes'
         run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
-      - name: package, signed
-        if: steps.signing.outputs.signed == 'yes'
-        run: npm run package
-        # Each system gets only its own secrets (the two certificates differ).
+      - name: package, signed or update-trusted
+        if: steps.signing.outputs.trusted == 'yes'
+        # Windows signing is chosen here, by flags, not in electron-builder.yml: a static
+        # azureSignOptions would make every unsigned build try (and fail) to sign.
+        run: |
+          args=()
+          case "$ROUTE" in
+            azure) args=("-c.win.azureSignOptions.publisherName=$WINDOWS_PUBLISHER_NAME" "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT" "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGNING_PROFILE") ;;
+            pfx) [ -z "$WINDOWS_PUBLISHER_NAME" ] || args=("-c.win.signtoolOptions.publisherName=$WINDOWS_PUBLISHER_NAME") ;;
+          esac
+          npm run package -- "${args[@]}"
+        # Each system gets only its own secrets (the certificates differ).
         env:
+          ROUTE: ${{ steps.signing.outputs.route }}
           JUKPO_UPDATES: "1"
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
-          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          WIN_CSC_LINK: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'pfx' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'pfx' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
 
       # Start the packaged app (dist/*-unpacked) and check it shows the round trip.
       - name: test the packaged app (Linux)
