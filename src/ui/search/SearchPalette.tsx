@@ -6,7 +6,7 @@
  * (wrapping), and Enter opens.
  */
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../core";
 import { Dialog } from "../components/Dialog";
 import { Tab } from "../components/Marks";
@@ -28,6 +28,10 @@ function Palette({ onDone }: { onDone(): void }) {
   const { spaces, revision } = useSnapshot();
   const [found, setItems] = useState<SearchItem[]>([]);
   const [noteItems, setNoteItems] = useState<SearchItem[]>([]);
+  // Spaces, areas and ideas are read when the palette opens; until then there is nothing to act on.
+  const [ready, setReady] = useState(false);
+  // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by then.
+  const enterWaiting = useRef(false);
   const items = useMemo(() => [...found, ...noteItems], [found, noteItems]);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
@@ -36,7 +40,11 @@ function Palette({ onDone }: { onDone(): void }) {
   // What is findable is read when the palette opens, so it is never older than the sidebar.
   useEffect(() => {
     let current = true;
-    void ws.searchIndex().then((got) => current && setItems(got));
+    void ws.searchIndex().then((got) => {
+      if (!current) return;
+      setItems(got);
+      setReady(true);
+    });
     // The notes take longer to read; the rest is there to use meanwhile.
     void ws.searchNotes().then((got) => current && setNoteItems(got));
     return () => {
@@ -54,6 +62,13 @@ function Palette({ onDone }: { onDone(): void }) {
     ws.open(hit.item.target);
     onDone();
   };
+  // Results of the current query are worked out on every render from what has been read; Enter acts on those, never on an older query's.
+  useEffect(() => {
+    if (!ready || !enterWaiting.current) return;
+    enterWaiting.current = false;
+    choose(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   const tabs: (SearchGroup | null)[] = items.length === 0 ? [null] : [null, ...GROUPS];
   let index = 0;
@@ -76,7 +91,8 @@ function Palette({ onDone }: { onDone(): void }) {
               setAt((a) => (hits.length === 0 ? 0 : (a + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length));
             } else if (e.key === "Enter") {
               e.preventDefault();
-              choose(at);
+              if (ready) choose(at);
+              else enterWaiting.current = true;
             } else if (e.key === "Tab") {
               // Tab walks the tabs (All, Spaces, Areas, Ideas); the focus stays in the field.
               e.preventDefault();
