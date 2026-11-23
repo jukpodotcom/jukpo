@@ -189,6 +189,14 @@ export class FakeShell implements ShellPort {
   async openRecordFolder() {
     this.opened++;
   }
+  readonly exported: { folder: string; files: readonly { name: string; text: string }[] }[] = [];
+  /** Where the next `exportNotes` says it wrote; null is a cancelled picker. */
+  exportTo: string | null = "~/exports";
+  async exportNotes(folder: string, files: readonly { name: string; text: string }[]) {
+    if (this.exportTo === null) return null;
+    this.exported.push({ folder, files });
+    return `${this.exportTo}/${folder}`;
+  }
 }
 
 /** The updates port with nothing behind it: off, unless a test sets `status`. `check` answers `afterCheck` when set. */

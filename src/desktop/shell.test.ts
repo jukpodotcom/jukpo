@@ -118,3 +118,33 @@ describe("choosing where the record is kept", () => {
     expect((await shell.storage()).problem).toBe("the folder is missing");
   });
 });
+
+describe("exporting notes", () => {
+  const files = [{ name: "space.md", text: "# Stoicism\n" }, { name: "Dichotomy.md", text: "# Dichotomy\n\nx" }];
+  it("writes the files into a new folder inside the one the learner picked, and says where, with ~", async () => {
+    const picked: string[] = [];
+    const shell = createShell(host({ pickFolder: async (title) => (picked.push(title), root) }));
+    expect(await shell.exportNotes("Stoicism", files)).toBe(join("~", "Stoicism"));
+    expect(await readFile(join(root, "Stoicism", "Dichotomy.md"), "utf8")).toBe("# Dichotomy\n\nx");
+    expect(picked).toEqual(["Choose where to put the exported notes"]);
+  });
+  it("never writes into a folder that is there: the next one is numbered, and what was there is untouched", async () => {
+    await mkdir(join(root, "Stoicism"));
+    await writeFile(join(root, "Stoicism", "space.md"), "mine");
+    const shell = createShell(host({ pickFolder: async () => root }));
+    expect(await shell.exportNotes("Stoicism", files)).toBe(join("~", "Stoicism 2"));
+    expect(await readFile(join(root, "Stoicism", "space.md"), "utf8")).toBe("mine");
+    expect(await readFile(join(root, "Stoicism 2", "space.md"), "utf8")).toBe("# Stoicism\n");
+  });
+  it("a cancelled picker writes nothing", async () => {
+    expect(await createShell(host()).exportNotes("Stoicism", files)).toBeNull();
+  });
+  it("refuses a name that is a path, or twice (ignoring case), before the picker opens", async () => {
+    let opened = false;
+    const shell = createShell(host({ pickFolder: async () => ((opened = true), root) }));
+    await expect(shell.exportNotes("../x", files)).rejects.toThrow(/EINVAL/);
+    await expect(shell.exportNotes("F", [{ name: "../a.md", text: "" }])).rejects.toThrow(/EINVAL/);
+    await expect(shell.exportNotes("F", [{ name: "A.md", text: "" }, { name: "a.MD", text: "" }])).rejects.toThrow(/EINVAL/);
+    expect(opened).toBe(false);
+  });
+});

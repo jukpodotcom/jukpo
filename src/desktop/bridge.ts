@@ -19,9 +19,10 @@ import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type
  * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
  * way), "completion" (a reply's request); the shell's: "guided" (a provider that has an
- * install guide and command).
+ * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
+ * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */
-type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
+type ArgType = "string" | "folder" | "files" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -69,6 +70,7 @@ const SHELL_METHODS = {
   chooseRecordFolder: [],
   cancelRecordFolder: [],
   openRecordFolder: [],
+  exportNotes: ["folder", "files"],
 } as const satisfies Record<keyof ShellPort, readonly ArgType[]>;
 
 /** The updates port: three fixed operations; where updates come from is the main process's own. */
@@ -110,6 +112,21 @@ const isText = (x: unknown, min: number, max: number): x is string => typeof x =
 const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
 const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
 
+/** What a file or folder name of an export may be: one level, no separators or characters a file system forbids, and not a dot name. */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
+export const isExportName = (x: unknown, max: number): x is string => typeof x === "string" && x.length >= 1 && x.length <= max && !/[\\/:*?"<>|\u0000-\u001f]/.test(x) && !/^\.+$/.test(x) && !/^[. ]|[. ]$/.test(x);
+export const MAX_EXPORT_FILES = 10_000;
+export const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
+const isExportFiles = (x: unknown): boolean => {
+  if (!Array.isArray(x) || x.length > MAX_EXPORT_FILES) return false;
+  let total = 0;
+  for (const f of x as unknown[]) {
+    if (!isObject(f) || !onlyKeys(f, ["name", "text"]) || !isExportName(f["name"], 200) || !f["name"].endsWith(".md") || typeof f["text"] !== "string") return false;
+    total += f["text"].length;
+  }
+  return total <= MAX_EXPORT_BYTES;
+};
+
 const MAX_KEY = 4096;
 const MAX_MODEL = 200;
 const MAX_SYSTEM = 1024 * 1024;
@@ -149,6 +166,12 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "expect":
         if (v !== "absent" && !isStat(v)) throw bad('"absent" or a file version');
+        break;
+      case "folder":
+        if (!isExportName(v, 120)) throw bad("a folder name: one level, no separators");
+        break;
+      case "files":
+        if (!isExportFiles(v)) throw bad("a list of Markdown files: flat names ending in .md, and their text");
         break;
       case "boolean?":
         if (v !== undefined && typeof v !== "boolean") throw bad("a boolean");

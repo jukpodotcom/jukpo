@@ -51,7 +51,7 @@ let models: ModelsAdapter | null = null;
  * the adapter's secrets, and not settings.json, which says where the record is
  * (only the adapter changes that, so the renderer cannot redirect the record).
  */
-const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
+const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "notes.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
 
 async function registerPort(): Promise<void> {
   const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
@@ -82,9 +82,9 @@ async function registerPort(): Promise<void> {
     openPath: async (path) => {
       if ((await shell.openPath(path)) !== "") throw new Error("EOPEN: the folder could not be opened");
     },
-    pickFolder: async () => {
+    pickFolder: async (title) => {
       const win = BrowserWindow.getAllWindows()[0];
-      const options = { title: "Choose a folder for the record", properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
+      const options = { title, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
       const answer = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
