@@ -1,0 +1,47 @@
+/** The typed-answer components (question, self-marking, feedback), driven with the keyboard only, in the diagnostics page's harness. */
+import { expect, test } from "@playwright/test";
+import { launch } from "./launch";
+
+test("a typed answer is sent, self-marked and shown with the model's late grade, from the keyboard alone", async () => {
+  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Typed harness" }).click();
+    const submit = win.getByRole("button", { name: "Submit answer" });
+    await expect(submit).toBeDisabled();
+    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
+    await win.keyboard.press("Control+Enter");
+
+    // The reference answer and the must-haves appear at once; ticks propose a mark and the learner may change it.
+    const marking = win.getByTestId("self-mark");
+    await expect(marking.getByText("A good answer")).toBeVisible();
+    const done = marking.getByRole("button", { name: "Done marking" });
+    // With nothing ticked the proposal is Not yet.
+    await expect(marking.getByTestId("self-mark-point").first().getByRole("radio", { name: "Not yet" })).toBeChecked();
+    await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
+    await marking.getByRole("checkbox", { name: "to the new node" }).check();
+    const points = marking.getByTestId("self-mark-point");
+    await expect(points.nth(0).getByRole("radio", { name: "Partly" })).toBeChecked();
+    await expect(points.nth(1).getByRole("radio", { name: "Got it" })).toBeChecked();
+    await points.nth(0).getByRole("radio", { name: "Mostly" }).click();
+    await done.click();
+
+    // The model has not answered yet: the answer is not waiting on it.
+    const feedback = win.getByTestId("typed-feedback");
+    await expect(feedback.getByTestId("overall-word")).toHaveText("Mostly correct");
+    await expect(feedback.getByText("Still being read.")).toHaveCount(2);
+
+    // It agrees: its quote is shown as theirs.
+    await win.getByRole("button", { name: "Model agrees" }).click();
+    await expect(feedback.getByText("You did this").first()).toBeVisible();
+
+    // It disagrees: the learner may say they did say it, or report.
+    await win.getByRole("button", { name: "Model disagrees" }).click();
+    await expect(feedback.getByText(/we'll look at this again soon/).first()).toBeVisible();
+    await expect(feedback.getByTestId("reteach").first()).toBeVisible();
+    await feedback.getByRole("button", { name: "I did say that" }).first().click();
+    await expect(win.getByTestId("harness-notice")).toContainText("Disputed");
+  } finally {
+    await close();
+  }
+});
