@@ -289,11 +289,28 @@ describe("the size test, in code", () => {
     expect(reasons(good("X", { kind: "viewpoint", keyPoints: ["position", "objection", "what follows"] }))).toEqual([]);
   });
 
-  it("refuses a statement that joins two skills with and, and not other uses of the word", () => {
-    expect(reasons(good("X", { afterThis: "Explain the dichotomy of control and apply it." }))[0]).toMatch(/joins two skills/);
-    expect(reasons(good("X", { afterThis: "Name the parts and then use them." }))[0]).toMatch(/joins two skills/);
-    expect(reasons(good("X", { afterThis: "Explain what is and is not up to you." }))).toEqual([]);
-    expect(reasons(good("X", { afterThis: "Say how light and water become sugar." }))).toEqual([]);
+  it("refuses a statement only when the verb after \"and\" opens a new object, and keeps one that points back or is a noun", () => {
+    const joins = [
+      "Explain photosynthesis and describe the Calvin cycle.",
+      "Name the parts of a cell and explain how they work.",
+      "Name the parts and then apply the test to a case.",
+      "Explain inflation and argue whether it is good.",
+      "Name the noble gases and state their properties.",
+    ];
+    for (const afterThis of joins) expect(reasons(good("X", { afterThis }))[0], afterThis).toMatch(/joins two skills/);
+    const one = [
+      "Explain what is and is not up to you, and apply it.",
+      "Explain what is and is not up to you.",
+      "Explain the separation of church and state.",
+      "Explain how read and write locks differ.",
+      "Tell compile time and run time apart.",
+      "Compare while and do-while loops.",
+      "Explain the supply and use of water.",
+      "Choose between a stack and list.",
+      "Calculate the mean and use it to centre data.",
+      "Say how light and water become sugar.",
+    ];
+    for (const afterThis of one) expect(reasons(good("X", { afterThis })), afterThis).toEqual([]);
   });
 
   it("keeps a kind that disagrees with the verb", () => {

@@ -13,7 +13,8 @@
  * The size test in code. An idea is refused for: a kind that is not fact, concept,
  * procedure or viewpoint; fewer than 2 or more than 4 key points; a viewpoint without exactly three
  * (the position, an objection, what follows); no sample question; a statement that joins
- * two skills by "and" followed by a verb that names a skill. (A title that reads as a topic has no
+ * two skills: "and" then a skill verb with an object of its own ("explain X and describe the Y"). A pronoun pointing back
+ * ("and apply it") or a noun ("church and state", "read and write locks") is one skill and is kept. (A title that reads as a topic has no
  * reliable code test: the prompt carries it. A kind that disagrees with the statement's verb is kept.)
  * `screenIdeas` reads a reply and marks each idea with its reasons; the caller redrafts the refused
  * ones once (`redraftRequest`) and `finishIdeas` puts the replacements where the refused ones stood and
@@ -80,7 +81,7 @@ export const REDRAFT_TASK = "area.redraft";
 /** Words only the redraft's prompt has: what a fake model matches on. */
 export const REDRAFT_MARKER = "This is a redraft.";
 
-/** The verbs that name a skill; one after "and" in a statement means the idea is two. */
+/** The verbs that name a skill. One after "and" that takes an object of its own (see below) means the idea is two. */
 const SKILL_VERBS = [
   // fact
   "name", "list", "state", "recall", "identify", "label", "define", "give",
@@ -91,7 +92,9 @@ const SKILL_VERBS = [
   // viewpoint
   "argue", "defend", "weigh", "evaluate", "assess", "critique", "criticise", "criticize",
 ];
-const JOINED_SKILLS = new RegExp(`\\band\\s+(?:then\\s+)?(?:${SKILL_VERBS.join("|")})\\b`, "i");
+/** What follows a second skill's verb when it takes an object of its own. A pronoun ("apply it") points back at the first skill's object, so it is not here. */
+const NEW_OBJECT = "the|a|an|how|why|what|when|where|which|whether|who|whom|its|their|his|her|your|each|every|both|all|any|some|two|three|several";
+const JOINED_SKILLS = new RegExp(`\\band\\s+(?:then\\s+)?(?:${SKILL_VERBS.join("|")})\\s+(?:${NEW_OBJECT})\\b`, "i");
 
 /** What the request needs of the Space and the area being opened. */
 export interface IdeasInput {
