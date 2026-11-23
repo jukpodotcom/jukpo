@@ -11,7 +11,7 @@
  * the marks shown (the core's `overallWord`). The four buttons are the host's
  * to handle; one with no handler is not shown.
  */
-import { MARK_WORDS, overallWord, type KeyPointId, type Mark, type OverallWord } from "../../core";
+import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 
@@ -37,13 +37,13 @@ export interface PointFeedback {
 const COLOUR: Record<Mark, string> = { gotIt: "var(--sage-ink)", mostly: "var(--sage-ink)", partly: "var(--amber)", notYet: "var(--danger)" };
 const WORD_COLOUR: Record<OverallWord, string> = { Right: "var(--sage-ink)", "Mostly correct": "var(--sage-ink)", "Somewhat correct": "var(--amber)", Incorrect: "var(--danger)" };
 const markChip = (m: Mark) => <Chip colour={COLOUR[m]}>{MARK_WORDS[m]}</Chip>;
-const succeeded = (m: Mark | "untested" | null) => m === "gotIt" || m === "mostly";
+const credited = (m: Mark | "untested" | null): boolean => m !== null && m !== "untested" && succeeded(m);
 
 function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointId): void }) {
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
   const disagrees = p.learner !== null && model !== null && !p.confirmed;
   const shown = p.mark ?? p.learner;
-  const showsQuote = succeeded(model?.mark ?? null) && p.quoteOk && !!p.model?.quote;
+  const showsQuote = credited(model?.mark ?? null) && p.quoteOk && !!p.model?.quote;
   const reteach = (shown === "partly" || shown === "notYet") && p.reteach.length > 0;
   return (
     <li data-testid="typed-point" className="flex flex-col gap-1.5">
@@ -54,8 +54,8 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
       <div className="flex flex-col gap-1 pl-0.5 text-small text-soft">
         {showsQuote && <q>{p.model!.quote}</q>}
         {p.model === null && <p className="text-faint">Still being read.</p>}
-        {succeeded(model?.mark ?? null) && !p.quoteOk && <p>The model did not show your own words for this, so it counts as Partly.</p>}
-        {model && !succeeded(model.mark) && model.error && <p>{model.error}</p>}
+        {credited(model?.mark ?? null) && !p.quoteOk && <p>The model did not show your own words for this, so it counts as Partly.</p>}
+        {model && !credited(model.mark) && model.error && <p>{model.error}</p>}
         {!reteach && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
         {disagrees && (
           <p>

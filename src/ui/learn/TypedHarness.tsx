@@ -4,11 +4,10 @@
  * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never in
  * a normal window. It does what a host does: keeps the text, the ticks and the
  * marks, and shows the feedback, with a button to stand in for the model's late
- * grade. Its question is a sample, and its "agree" test is a stand-in for
- * evidence (the real host asks the core). Nothing is written.
+ * grade. Its question is a sample, and it reads the marks the way the record does (the core's `readAnswer`). Nothing is written.
  */
 import { useState } from "react";
-import { DEFAULT_RULES, quoteHolds, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
+import { DEFAULT_RULES, quoted, readAnswer, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
 import { Button } from "../components/Button";
 import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "./SelfMark";
 import { TypedFeedback, type PointFeedback } from "./TypedFeedback";
@@ -21,8 +20,6 @@ const POINTS: SelfMarkPoint[] = [
   { id: k("1"), text: "Only nearby keys move", mustHaves: [{ id: m("1"), text: "the keys between the new node and its predecessor" }, { id: m("2"), text: "no other key moves" }] },
   { id: k("2"), text: "They move to the new node", mustHaves: [{ id: m("3"), text: "to the new node" }] },
 ];
-const rank: Record<Mark, number> = { notYet: 0, partly: 1, mostly: 2, gotIt: 3 };
-const cls = (x: Mark) => (x === "gotIt" || x === "mostly" ? 2 : x === "partly" ? 1 : 0);
 
 export function TypedHarness() {
   const [open, setOpen] = useState(false);
@@ -39,11 +36,12 @@ export function TypedHarness() {
     const learner = (grade?.points[p.id]?.mark as Mark | undefined) ?? null;
     const said = model === "disagrees" ? "notYet" : learner;
     const mod: PointFeedback["model"] = model === "pending" || !said ? null : said === "notYet" ? { mark: "notYet", error: "Not mentioned" } : { mark: said, quote: (sent ?? "").split(" ").slice(0, 4).join(" ") };
-    const confirmed = !!learner && !!mod && mod.mark !== "untested" && cls(learner) === cls(mod.mark);
-    const lowest = learner && mod && mod.mark !== "untested" ? (rank[learner] <= rank[mod.mark] ? learner : mod.mark) : learner;
+    // The marks as evidence reads them, as the real host does.
+    const grades: Grade[] = [...(grade ? [grade] : []), ...(mod ? [{ by: { kind: "model" as const, provider: "claude-code" as const, model: "harness" }, points: { [p.id]: mod } }] : [])];
+    const outcome = readAnswer({ form: "typed", answer: { text: sent ?? "" }, grades, disputed: false }, p.id).outcome;
     return {
-      id: p.id, text: p.text, learner, model: mod, confirmed, mark: lowest,
-      quoteOk: !!mod?.quote && quoteHolds(sent ?? "", mod.quote),
+      id: p.id, text: p.text, learner, model: mod, confirmed: outcome?.confirmed ?? false, mark: outcome?.mark ?? null,
+      quoteOk: !!mod?.quote && quoted(sent ?? "", mod.quote),
       missed: p.mustHaves.filter((h) => !(grade?.points[p.id]?.ticked ?? []).includes(h.id)).map((h) => h.text),
       reteach: ["Adding a node takes over only the keys that fall between it and the node before it."],
     };
