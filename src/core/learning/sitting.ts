@@ -43,7 +43,7 @@ import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import type { AttemptView, IdeaView, SpaceState } from "../replay";
 import { needsWhole } from "./bank";
 import { succeeded } from "./evidence";
-import type { IdeaStanding, Level } from "./levels";
+import type { Level } from "./levels";
 import type { SpaceLearning } from "./index";
 import type { Rules } from "./rules";
 import { DAY_MS } from "./schedule";

@@ -14,6 +14,8 @@ const R = DEFAULT_RULES;
 
 interface Spec {
   title: string;
+  /** The area it is in (default "A"). */
+  area?: string;
   points?: number;
   /** The lesson's cards were read this many days ago (null: never opened). */
   readDaysAgo: number | null;
@@ -29,10 +31,11 @@ async function world(specs: Spec[]) {
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
-  const area = await space.addArea({ title: "A" });
+  const areas = new Map<string, Awaited<ReturnType<typeof space.addArea>>>();
   const ideas: { id: IdeaId; points: KeyPointId[] }[] = [];
   for (const spec of specs) {
-    const idea = await space.addIdea(area, { title: spec.title, kind: "concept" });
+    if (!areas.has(spec.area ?? "A")) areas.set(spec.area ?? "A", await space.addArea({ title: spec.area ?? "A" }));
+    const idea = await space.addIdea(areas.get(spec.area ?? "A")!, { title: spec.title, kind: "concept" });
     const points: KeyPointId[] = [];
     for (let i = 0; i < (spec.points ?? 1); i++) points.push(await space.addKeyPoint(idea, `${spec.title} point ${i + 1}`));
     const tap = (kp: KeyPointId, n: number, card?: number) => ({
@@ -53,7 +56,7 @@ async function world(specs: Spec[]) {
       for (const c of cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     }
     const state = await space.state();
-    const view = state.areas[0]!.ideas.find((i) => i.id === idea)!;
+    const view = state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
     for (const [n, ago] of (spec.successesDaysAgo ?? []).entries()) {
       port.time.now = NOW - ago * DAY;
       for (const kp of points) {
@@ -339,5 +342,16 @@ describe("the close, on answers not yet settled", () => {
     const close = await typed((kp) => [learner(kp, "gotIt"), { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "notYet", error: "wrong" } } }]);
     expect(close.stuck).toBeNull();
     expect(close.pending).toBe("2 answers are being looked at again: you and the grader read them differently.");
+  });
+});
+
+describe("mixing", () => {
+  it("takes points from different areas by risk, not area by area", async () => {
+    const w = await world([
+      { title: "A1", area: "One", readDaysAgo: 9 }, { title: "A2", area: "One", readDaysAgo: 4 },
+      { title: "B1", area: "Two", readDaysAgo: 7 }, { title: "B2", area: "Two", readDaysAgo: 3 },
+    ]);
+    const first = run(ctx(w, 5)).filter((i): i is Extract<Item, { kind: "question" }> => i.kind === "question").map((q) => w.state.areas.find((a) => a.ideas.some((i) => i.id === q.idea))!.title);
+    expect(first.join()).toBe("One,Two,One,Two");
   });
 });

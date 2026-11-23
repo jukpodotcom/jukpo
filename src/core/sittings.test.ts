@@ -12,7 +12,7 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void> } = {}) {
+async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean } = {}) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -22,16 +22,18 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const idea = await space.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
     const kp = await space.addKeyPoint(idea, `Point ${i}`);
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
+      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
       questions: [0, 1, 2, 3, 4, 5].map((q) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[q % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `I${i} q${q}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] })),
       questionsBy: MODEL,
     });
-    port.time.now = NOW - 3 * DAY;
-    await space.set(idea, { opened: true });
-    const lesson = (await space.lesson(idea))!;
-    await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
-    port.time.now = NOW;
+    if (!options.unread) {
+      port.time.now = NOW - 3 * DAY;
+      await space.set(idea, { opened: true });
+      const lesson = (await space.lesson(idea))!;
+      await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
+      port.time.now = NOW;
+    }
   }
   const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
@@ -52,7 +54,11 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, right, closed, overviews };
+  const wrong = async () => {
+    const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
+    await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
+  };
+  return { port, space, spaceId, study, sittings, right, wrong, closed, overviews };
 }
 
 describe("a sitting", () => {
@@ -161,5 +167,42 @@ describe("time left", () => {
     await w.sittings.next();
     // One tap is estimated at 20 s, but 200 s really passed: 100 s are left.
     expect(w.sittings.state()!.minutesLeft).toBe(2);
+  });
+});
+
+describe("time up in a lesson", () => {
+  it("pauses at the card, keeps its place for the next sitting, and closes", async () => {
+    const w = await world(1, { unread: true });
+    await w.sittings.begin({ length: 5 });
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
+    await w.study.startCards();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    w.port.time.now += 400_000;
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("close");
+    expect(w.study.state()).toBeNull();
+    // The card was read: the next sitting goes on from it.
+    await w.sittings.leave();
+    await w.sittings.begin({ length: 5 });
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: true });
+  });
+});
+
+describe("misses asked again", () => {
+  it("come after the revisits, in a new form, and the answer is practice for the reason it is", async () => {
+    const w = await world(2);
+    await w.sittings.begin({ length: 5, revisitsOnly: true });
+    const asked = () => (w.study.state()!.step as unknown as { ask: { question: { id: string }; tag: { counts: boolean; why: string | null } } }).ask;
+    const first = asked().question.id;
+    await w.wrong();
+    await w.sittings.next();
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("reask");
+    expect(asked().question.id).not.toBe(first);
+    expect(asked().tag).toMatchObject({ counts: false, why: "reAsk" });
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("close");
   });
 });
