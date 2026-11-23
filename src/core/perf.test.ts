@@ -116,7 +116,7 @@ describe("a large Space", () => {
     const writeMs = ms(t);
 
     const sizes = { events: made.count, megabytes: +(made.bytes / 1e6).toFixed(1), biggestFileMB: +(biggest / 1e6).toFixed(2), files: made.lines.size };
-    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
+    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, deriveMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
     expect(coldMs).toBeLessThan(5000);
     expect(warmMs).toBeLessThan(500);
     expect(writeMs).toBeLessThan(1500);

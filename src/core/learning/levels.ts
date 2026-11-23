@@ -96,12 +96,12 @@ const ORDER = ["learning", "learned", "holding"] as const;
 type Whole = { at: number; transfer: boolean; run: string | null; outcomes: Map<KeyPointId, Outcome> };
 
 /** Where a key point is on the gap table: the point's own answers, in order (replay has already said which count). */
-export function trackOf(k: KeyPointView, frozen: boolean, rules: Rules): Track {
+export function trackOf(k: KeyPointView, frozen: boolean, rules: Rules, outcomes?: readonly (Outcome | null)[]): Track {
   let track = start(k.readAt, rules);
   if (frozen) return track;
-  for (const a of k.evidence) {
+  for (const [i, a] of k.evidence.entries()) {
     if (a.cancelled) continue;
-    const o = outcomeOf(a, k.id);
+    const o = outcomes ? outcomes[i]! : outcomeOf(a, k.id);
     track = advance(track, { at: a.at, counts: a.counts, timing: o?.timing ?? null, error: o?.error ?? false }, rules);
   }
   return track;
@@ -115,12 +115,14 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   // The cold, confirmed outcomes of every point, and every attempt as a whole.
   const cold: Seen[] = [];
   const wholes = new Map<string, Whole>();
-  const tracks = new Map<KeyPointId, Track>(points.map((k) => [k.id, trackOf(k, frozen, rules)]));
+  const tracks = new Map<KeyPointId, Track>();
   const last = new Map<KeyPointId, PointStanding["last"]>();
   const awaiting = new Set<KeyPointId>();
   for (const k of points) {
-    for (const a of k.evidence) {
-      const o = outcomeOf(a, k.id);
+    const outcomes = k.evidence.map((a) => outcomeOf(a, k.id));
+    tracks.set(k.id, trackOf(k, frozen, rules, outcomes));
+    for (const [i, a] of k.evidence.entries()) {
+      const o = outcomes[i]!;
       if (o !== null && !a.cancelled) {
         last.set(k.id, { mark: o.mark, confirmed: o.confirmed, at: a.at });
         const w = wholes.get(a.id) ?? { at: a.at, transfer: a.type === "transfer", run: a.via === "knowIt" ? a.sitting : null, outcomes: new Map() };
