@@ -11,7 +11,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
+import { CLOSE_ASK, CLOSE_DONE, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
@@ -151,6 +151,9 @@ function lockDown(): void {
   });
 }
 
+/** The longest the window waits for the renderer to save before it closes anyway. */
+const CLOSE_WAIT_MS = 3000;
+
 function openWindow(): void {
   const win = new BrowserWindow({
     title: "Jukpo",
@@ -166,6 +169,22 @@ function openWindow(): void {
     },
   });
   win.once("ready-to-show", () => win.show());
+  // Before the window goes, the renderer saves what was typed: asked on close, answered when done, and not waited for longer than this.
+  let ready = false;
+  const finish = () => {
+    if (ready) return;
+    ready = true;
+    if (!win.isDestroyed()) win.close();
+  };
+  win.on("close", (event) => {
+    if (ready || win.webContents.isLoading() || win.webContents.isDestroyed()) return;
+    event.preventDefault();
+    win.webContents.send(CLOSE_ASK);
+    setTimeout(finish, CLOSE_WAIT_MS);
+  });
+  ipcMain.on(CLOSE_DONE, (event) => {
+    if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) finish();
+  });
   win.setMenuBarVisibility(false);
   if (devUrl) void win.loadURL(diagnostics ? `${devUrl}?diagnostics` : devUrl);
   else void win.loadFile(pagePath, diagnostics ? { query: { diagnostics: "1" } } : {});

@@ -296,3 +296,45 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     await launched.close();
   }
 });
+
+test("words are never lost: typing then closing the app at once, or reloading, or leaving a conflict unanswered, finds them again", async () => {
+  let id = "";
+  const launched = await launch({ before: async (home) => void (id = await seeded(home)) });
+  try {
+    let win = await launched.app.firstWindow();
+    await openStoicism(win);
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    // Typed and the window closed before the pause that saves.
+    await win.keyboard.type("last words");
+    win = await (await launched.reopen()).firstWindow();
+    await openStoicism(win);
+    await expect(editor(win, "space")).toContainText("last words");
+
+    // Typed and the page reloaded.
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type(" and after a reload");
+    await win.reload();
+    await openStoicism(win);
+    await expect(editor(win, "space")).toContainText("last words and after a reload");
+
+    // A conflict nobody answered: the learner's text is kept in the device folder and the same choice is there next time.
+    const file = join(seedDir(launched.home, id), "space.md");
+    await expect.poll(() => readFile(file, "utf8")).toContain("after a reload");
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type(" unanswered");
+    await writeFile(file, "# Stoicism\n\nfrom the phone\n");
+    await expect(panel(win).getByTestId("changed-elsewhere")).toBeVisible();
+    win = await (await launched.reopen()).firstWindow();
+    await openStoicism(win);
+    const choice = panel(win).getByTestId("changed-elsewhere");
+    await expect(choice).toBeVisible();
+    await expect(editor(win, "space")).toContainText("unanswered");
+    await choice.getByRole("button", { name: "Keep both" }).click();
+    await expect.poll(() => readFile(file, "utf8")).toContain("unanswered");
+  } finally {
+    await launched.close();
+  }
+});

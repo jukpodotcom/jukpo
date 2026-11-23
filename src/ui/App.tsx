@@ -82,7 +82,13 @@ function Window() {
     // Another device's changes arrive by sync while the window is away.
     const refresh = () => void workspace.refresh();
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    // A reload ends the page without asking: what was typed is saved, or kept in the device folder, as the page goes.
+    const flush = () => void workspace.flushNotes();
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("beforeunload", flush);
+    };
   }, []);
 
   useEffect(() => {

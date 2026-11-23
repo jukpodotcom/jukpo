@@ -77,7 +77,7 @@ const SHELL_METHODS = {
 const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfies Record<keyof UpdatesPort, readonly ArgType[]>;
 
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates">, readonly ArgType[]>;
+const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window">, readonly ArgType[]>;
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Record<string, readonly ArgType[]> = {
@@ -96,6 +96,10 @@ export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsP
 export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
 export const UPDATES_METHOD_NAMES = Object.keys(UPDATES_METHODS) as (keyof UpdatesPort)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
+
+/** The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks, the renderer answers once it has saved. */
+export const CLOSE_ASK = "window:before-close";
+export const CLOSE_DONE = "window:close-ready";
 
 const MAX_STRING = 64 * 1024 * 1024;
 

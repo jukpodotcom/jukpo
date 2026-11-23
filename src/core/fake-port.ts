@@ -264,5 +264,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: { beforeClose: () => undefined }, time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }

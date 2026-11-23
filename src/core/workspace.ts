@@ -131,6 +131,8 @@ export interface Workspace {
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
   readHome(): Promise<HomeView>;
+  /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
+  flushNotes(): Promise<void>;
   /** A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the Space does. */
   notebook(space: SpaceId): Notebook;
   /** Opens or closes the notes panel, and remembers it. */
@@ -280,6 +282,17 @@ export function createWorkspace(port: Port): Workspace {
     return nb;
   }
 
+  async function flushNotes(): Promise<void> {
+    const all = [...notebooks.values()];
+    // Kept first, before anything is waited for (a reload gives no time for that); a save that then succeeds clears it again.
+    const kept = all.map((nb) => nb.stash());
+    await Promise.all(all.map((nb) => nb.saveAll()));
+    await Promise.all(kept);
+    await notesDevice.flush();
+  }
+  // The window asks before it goes: what was typed is saved first.
+  port.window.beforeClose(flushNotes);
+
   function setNotesOpen(open: boolean): void {
     if (state.notesOpen === open) return;
     set({ notesOpen: open });
@@ -372,6 +385,7 @@ export function createWorkspace(port: Port): Workspace {
       return { state, bridges: out };
     },
     notebook,
+    flushNotes,
     setNotesOpen,
     async addNote(space, idea) {
       if (!record) return;

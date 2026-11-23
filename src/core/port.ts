@@ -284,6 +284,15 @@ export interface UpdatesPort {
   restart(): Promise<void>;
 }
 
+/**
+ * The window's life. `beforeClose` registers what must finish before the window
+ * goes (saving what was typed): the platform asks for it on close, waits a short,
+ * bounded time, and closes. Nothing here takes a path or a command.
+ */
+export interface WindowPort {
+  beforeClose(handler: () => Promise<void>): void;
+}
+
 /** What a platform adapter provides to the core. */
 export interface Port {
   /**
@@ -304,4 +313,5 @@ export interface Port {
   readonly models: ModelsPort;
   readonly shell: ShellPort;
   readonly updates: UpdatesPort;
+  readonly window: WindowPort;
 }

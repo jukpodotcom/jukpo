@@ -9,7 +9,7 @@
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "../desktop/bridge";
+import { CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "../desktop/bridge";
 import type { CompleteRequest, Completion, Port } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
@@ -31,7 +31,14 @@ function complete(request: CompleteRequest, onText: (text: string) => void): Com
 const models = { ...Object.fromEntries(MODELS_METHOD_NAMES.filter((m) => m !== "complete").map((m) => [m, call(`models:${m}`)])), complete };
 
 // Time and randomness are the renderer's own: Web Crypto for ids, the system clock for time.
+// The window asks before it closes: what was registered runs (saving what was typed), then it says it is ready.
+const closers: (() => Promise<void>)[] = [];
+ipcRenderer.on(CLOSE_ASK, () => {
+  void Promise.allSettled(closers.map((run) => run())).finally(() => ipcRenderer.send(CLOSE_DONE));
+});
+
 const port = {
+  window: { beforeClose: (handler: () => Promise<void>) => void closers.push(handler) },
   record: root("record", RECORD_METHOD_NAMES),
   device: root("device", DEVICE_METHOD_NAMES),
   machine: call("port:machine"),

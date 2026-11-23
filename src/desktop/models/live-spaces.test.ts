@@ -40,6 +40,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
         models: adapter,
         shell: new FakeShell(),
         updates: new FakeUpdates(),
+        window: { beforeClose: () => undefined },
       };
       const models = createModels(adapter);
       const drafting = createDrafting(models);
