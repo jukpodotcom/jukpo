@@ -81,7 +81,7 @@ test("Start with no break: a cold revisit, the half-read idea with its recap, an
 
 /** The lesson of a new idea read through: the problem skipped, each card's tap answered, Explain it marked, and Done. */
 async function readLesson(win: Page) {
-  await win.getByRole("button", { name: "Skip the problem" }).click();
+  await win.getByRole("button", { name: "Skip", exact: true }).click();
   for (const n of [1, 2]) {
     await win.getByText(`Right ${n}`, { exact: true }).click();
     await win.getByRole("button", { name: "Submit answer" }).click();

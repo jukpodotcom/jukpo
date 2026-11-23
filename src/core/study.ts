@@ -11,7 +11,7 @@
  * revisit, then `nextQuestion` from the bank); the tag before an answer
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
- * the device folder; that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
+ * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
  * misses in a row that end free study kindly; that an Explain it's words start
  * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
@@ -35,7 +35,7 @@
  *   does not ask for grading (the sitting's close does).
  */
 import { answer, claim } from "./answers";
-import { clearDraft, dispute, readDraft, report, writeDraft, type Objection } from "./grading";
+import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "./grading";
 import { quoted, succeeded } from "./learning/evidence";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
 import { startNoteFrom } from "./idea-note";
@@ -152,6 +152,8 @@ export interface IdeaSession {
   readonly error: string | null;
   /** The learner's take on a viewpoint, if they gave one. */
   readonly take: string | null;
+  /** The learner's first guess at the lesson's opening problem, kept on this device; "" if none. Never graded, never evidence. */
+  readonly guess: string;
   /** The two rules the answer boxes draw (the box's limit and the marks the ticks propose), as `rules.json` has them. */
   readonly rules: Pick<Rules, "selfMark" | "answerMaxChars">;
   /** How to say that reading the lesson makes answers practice for a while: "line" (the first three times), "icon", or nothing. */
@@ -185,6 +187,10 @@ export interface Study {
   /** From the opener on to the first card. */
   startCards(): Promise<void>;
   saveTake(text: string): Promise<void>;
+  /** The guess at the opening problem changed (kept on this device, not in the record). */
+  guess(text: string): void;
+  /** Skips the problem: the guess is dropped and the first card shown. */
+  skipProblem(): Promise<void>;
   /** The step's current question is answered with a tap. */
   answerTap(options: readonly OptionId[], guessing: boolean): Promise<void>;
   /** A typed answer is sent: the learner marks it next. */
@@ -419,9 +425,12 @@ export function createStudy(deps: StudyDeps): Study {
     work!.lesson = lesson;
     if (!r.view.opened) await spaceOf()!.set(session.idea, { opened: true }).catch(() => undefined);
     const started = r.view.progress !== null && r.view.progress.lesson === lesson.file;
-    if (started) return showCard(g, cardIndex(r.view, lesson));
+    if (started) {
+      publish({ guess: await readGuess(deps.device, session.idea, lesson.file) });
+      return showCard(g, cardIndex(r.view, lesson));
+    }
     shownCards(r);
-    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length }, { lesson: lessonStateOf() });
+    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, session.idea, lesson.file) });
     void settle();
   };
 
@@ -711,6 +720,21 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
+    guess(text) {
+      const lesson = work?.lesson;
+      if (!session || !lesson || session.step.kind !== "opener") return;
+      const idea = session.idea;
+      drafts = drafts.then(() => writeGuess(deps.device, idea, lesson.file, text));
+      publish({ guess: text });
+    },
+
+    async skipProblem() {
+      const c = current();
+      if (!c) return;
+      study.guess("");
+      await study.startCards();
+    },
+
     async saveTake(text) {
       const c = current();
       if (!c) return;
@@ -804,6 +828,9 @@ export function createStudy(deps: StudyDeps): Study {
         }
         if (step.kind === "explain") {
           deps.reads.hide(c.s.idea);
+          const lesson = c.w.lesson;
+          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.file, "");
+          publish({ guess: "" });
           return toHeadNow(c.g);
         }
         if (step.kind === "practise") {
@@ -956,7 +983,7 @@ export function createStudy(deps: StudyDeps): Study {
     await study.leave();
     const g = ++gen;
     work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
-    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
+    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, guess: "", hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     if (sitting !== null) return g;
     try {
