@@ -29,7 +29,7 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Done marking" }).click();
+    await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Done" }).click();
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
   } finally {
@@ -76,7 +76,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
     if (await box.isVisible()) {
       await box.fill("Only the keys near it move.");
       await win.keyboard.press("Control+Enter");
-      await win.getByRole("button", { name: "Done marking" }).click();
+      await win.getByRole("button", { name: "Save my marks" }).click();
     } else {
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
@@ -156,7 +156,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(async () => win.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("checkbox");
     await tabTo((a) => a.type === "checkbox");
     await win.keyboard.press("Space");
-    await tabTo((a) => a.text.includes("Done marking"));
+    await tabTo((a) => a.text.includes("Save my marks"));
     await win.keyboard.press("Enter");
     await expect(win.getByRole("button", { name: "Done", exact: true })).toBeVisible();
     await expect.poll(focused).toBe("Done");
@@ -182,7 +182,7 @@ test("at the third success with none typed the next question is typed; the fake 
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Done marking" }).click();
+    await win.getByRole("button", { name: "Save my marks" }).click();
     await expect(win.getByTestId("typed-feedback")).toBeVisible();
     // Leaving the idea hands what waits to the model, which agrees; the Space's list then says Learned.
     await win.getByRole("button", { name: "Back to this idea" }).click();
@@ -211,7 +211,7 @@ test("I already know this: a right answer for every key point and the transfer c
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Done marking" }).click();
+    await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Finish" }).click();
     await expect(win.getByTestId("know-passed")).toBeVisible({ timeout: 20_000 });
     await win.getByRole("button", { name: "Back to this idea" }).click();
@@ -251,7 +251,7 @@ test("a run of I already know this that misses says the answers count as usual, 
     await win.getByRole("button", { name: "Next question" }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("I do not know.");
     await win.keyboard.press("Control+Enter");
-    await win.getByRole("button", { name: "Done marking" }).click();
+    await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Finish" }).click();
     // No model is asked to read it here: the learner is not made to wait.
     await expect(win.getByRole("button", { name: "Continue without waiting" }).or(win.getByTestId("know-missed"))).toBeVisible();

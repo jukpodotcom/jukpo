@@ -63,7 +63,7 @@ export function TypedHarness() {
           {sent === null ? (
             <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} />
           ) : grade === null ? (
-            <SelfMark reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
+            <SelfMark answer={sent} reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
             <>
               <TypedFeedback points={feedback} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />

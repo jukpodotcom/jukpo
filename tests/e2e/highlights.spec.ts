@@ -204,7 +204,7 @@ test("the answer to Explain it starts the idea's note", async () => {
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Done marking" }).click();
+    await win.getByRole("button", { name: "Save my marks" }).click();
     await expect(win.getByTestId("notes-panel")).toContainText("Only the keys next to the new node move.");
   } finally {
     await close();

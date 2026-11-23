@@ -598,10 +598,12 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "78-typed-question", theme);
       await win.getByRole("button", { name: "Submit answer" }).click();
       const marking = harness.getByTestId("self-mark");
-      for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
+      // Nothing is ticked at first; the screen shows the learner partway through, one tick made.
+      await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
       await rest(win);
       await snap(win, "90-typed-self-mark", theme);
-      await marking.getByRole("button", { name: "Done marking" }).click();
+      for (const name of ["no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
+      await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
       await expect(harness.getByText("You did this").first()).toBeVisible();
       await rest(win);
@@ -611,7 +613,7 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("textbox", { name: "Your answer" }).fill("The keys near the new node move.");
       await win.getByRole("button", { name: "Submit answer" }).click();
       await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
-      await marking.getByRole("button", { name: "Done marking" }).click();
+      await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model disagrees" }).click();
       await expect(harness.getByTestId("reteach").first()).toBeVisible();
       await rest(win);
@@ -695,12 +697,12 @@ for (const [scheme, theme] of THEMES) {
       // Two misses in a row: stopped kindly. Each step waits for the next question before it answers.
       for (let i = 0; i < 2; i++) {
         await win.getByRole("button", { name: "Next question" }).click();
-        await expect(win.getByTestId("ask").getByRole("button", { name: "Submit answer" }).or(win.getByRole("button", { name: "Done marking" }))).toBeVisible();
+        await expect(win.getByTestId("ask").getByRole("button", { name: "Submit answer" }).or(win.getByRole("button", { name: "Save my marks" }))).toBeVisible();
         const box = win.getByRole("textbox", { name: "Your answer" });
         if (await box.isVisible()) {
           await box.fill("I do not know.");
           await win.getByRole("button", { name: "Submit answer" }).click();
-          await win.getByRole("button", { name: "Done marking" }).click();
+          await win.getByRole("button", { name: "Save my marks" }).click();
         } else {
           await win.getByText(/^Wrong \d$/).click();
           await win.getByRole("button", { name: "Submit answer" }).click();

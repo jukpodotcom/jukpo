@@ -43,3 +43,17 @@ export const GUESS = {
   comparing: "Comparing\u2026",
   next: "Continue",
 } as const;
+
+/** The self-marking step after a typed answer: what the learner is asked to do, in the order they do it. */
+export const SELF_MARK = {
+  title: "Mark your answer",
+  instruction: "Compare your answer with a good one. Tick each idea your answer included.",
+  yours: "Your answer",
+  good: "A good answer",
+  change: "Change",
+  save: "Save my marks",
+  grader: "A grader also reads your answer; if you two differ, the lower mark counts.",
+} as const;
+
+/** The mark a point's ticks work out to, in words beside the point: "→ Got it". */
+export const markResult = (word: string): string => `→ ${word}`;
