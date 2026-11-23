@@ -126,9 +126,11 @@ class Stopped extends Error {}
 interface Kept {
   readonly lesson: LessonWritten;
   readonly by: ModelRef;
-  /** The lesson the idea had when it was written: it is only kept for the same idea state. */
+  /** The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept for the same idea state. */
   readonly expect: string | null;
+  readonly points: string;
 }
+const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
 
 interface Job {
   state: LessonState;
@@ -259,7 +261,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!again && expect !== null) return "elsewhere";
     const rules = deps.rules();
 
-    let kept = job.kept?.expect === expect ? job.kept : null;
+    let kept = job.kept?.expect === expect && job.kept.points === pointsKey(idea) ? job.kept : null;
     if (!kept) {
       const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
       const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
@@ -276,7 +278,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         await handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] })));
         return "split";
       }
-      kept = { lesson: value, by, expect };
+      kept = { lesson: value, by, expect, points: pointsKey(idea) };
       job.kept = kept;
     }
     const lesson = kept.lesson;

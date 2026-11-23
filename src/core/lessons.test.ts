@@ -510,6 +510,23 @@ describe("trying again", () => {
     expect((await w.view(id)).lesson).not.toBeNull();
   });
 
+  it("asks for the lesson again when the key points changed after a bank failure", async () => {
+    let bad = true;
+    const w = await world({ reply: (r) => (r.task === "idea.bank" && bad ? bankReply({ questions: [question(9, 0)] }) : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("failed");
+    const [first] = (await w.view(id)).keyPoints;
+    await w.space.remove(first!.id);
+    bad = false;
+    await w.lessons.ensure(w.sid, id);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
+    expect(w.lessons.lessonState(id)?.phase).toMatch(/ready|failed/);
+    // The lesson written the second time is for the two key points that are left.
+    const idea = await w.view(id);
+    expect(idea.keyPoints).toHaveLength(2);
+  });
+
   it("leaves background work that failed alone until a pause that doubles has passed, but never makes the learner wait", async () => {
     const w = await world({ reply: (r) => (r.task === "idea.lesson" ? "nonsense" : undefined) });
     const id = await w.idea("A");
