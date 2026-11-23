@@ -27,19 +27,20 @@ function fakeUpdater(onCheck: (emit: (event: string, info?: { version: string })
   return updater;
 }
 
-const host = (over: Partial<UpdatesHost> = {}): UpdatesHost => ({ packaged: true, signed: true, platform: "win32", appImage: false, ...over });
+const host = (over: Partial<UpdatesHost> = {}): UpdatesHost => ({ packaged: true, enabled: true, platform: "win32", appImage: false, ...over });
 
 describe("whether a build may update", () => {
-  it("is off unpackaged, unsigned, and as a Linux install that is not the AppImage; on otherwise", () => {
+  it("is off unpackaged, not enabled, and as a Linux install that is not the AppImage; on otherwise", () => {
     expect(updatesOff(host({ packaged: false }))).toBe("unpackaged");
-    expect(updatesOff(host({ signed: false }))).toBe("unsigned");
+    expect(updatesOff(host({ enabled: false }))).toBe("unsigned");
+    expect(updatesOff(host({ enabled: false, platform: "linux", appImage: true }))).toBe("linux-off");
     expect(updatesOff(host({ platform: "linux" }))).toBe("package-type");
     expect(updatesOff(host({ platform: "linux", appImage: true }))).toBeNull();
     expect(updatesOff(host({ platform: "darwin" }))).toBeNull();
     expect(updatesOff(host())).toBeNull();
   });
   it("names the first thing that is wrong: a source copy is 'unpackaged' even though it is unsigned", () => {
-    expect(updatesOff(host({ packaged: false, signed: false }))).toBe("unpackaged");
+    expect(updatesOff(host({ packaged: false, enabled: false }))).toBe("unpackaged");
   });
   it("an off port says why and does nothing", async () => {
     const off = offUpdates("unsigned");

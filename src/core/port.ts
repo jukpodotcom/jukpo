@@ -245,7 +245,7 @@ export interface ShellPort {
 }
 
 /** Why updating is off in this build: the words for each are the About page's (`updateLine` in updates.ts). */
-export type UpdatesOff = "unpackaged" | "unsigned" | "package-type";
+export type UpdatesOff = "unpackaged" | "unsigned" | "linux-off" | "package-type" | "updater-missing";
 
 /** Where updating stands. `failed` carries no detail: a cause could name a path or an address. */
 export type UpdateStatus =

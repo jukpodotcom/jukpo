@@ -7,6 +7,8 @@ it("says updates are off, and why the button is disabled", () => {
   expect(line.checkDisabled).toMatch(/not signed/);
   expect(updateLine({ state: "off", why: "unpackaged" }).checkDisabled).toMatch(/source/);
   expect(updateLine({ state: "off", why: "package-type" }).checkDisabled).toMatch(/AppImage/);
+  expect(updateLine({ state: "off", why: "linux-off" }).checkDisabled).toMatch(/Linux build/);
+  expect(updateLine({ state: "off", why: "updater-missing" }).checkDisabled).toMatch(/could not be loaded/);
 });
 
 it("only a ready update offers a restart, and only a look or a download keeps the page looking", () => {

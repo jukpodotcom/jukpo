@@ -108,7 +108,7 @@ async function registerPort(): Promise<void> {
  * look again from About.
  */
 async function createUpdatesPort(adapter: ModelsAdapter) {
-  const host = { packaged: app.isPackaged, signed: __JUKPO_SIGNED__, platform: process.platform, appImage: Boolean(process.env["APPIMAGE"]) };
+  const host = { packaged: app.isPackaged, enabled: __JUKPO_UPDATES__, platform: process.platform, appImage: Boolean(process.env["APPIMAGE"]) };
   const why = updatesOff(host);
   if (why) {
     console.warn(`updates are off: ${why}`);
@@ -116,7 +116,7 @@ async function createUpdatesPort(adapter: ModelsAdapter) {
   }
   const loaded = (await import("electron-updater")) as unknown as { autoUpdater?: Updater; default?: { autoUpdater: Updater } };
   const updater = loaded.autoUpdater ?? loaded.default?.autoUpdater;
-  if (!updater) return offUpdates("unsigned");
+  if (!updater) return offUpdates("updater-missing");
   const updates = createUpdates(updater, async () => {
     await adapter.shutdown();
     shutDown = true;

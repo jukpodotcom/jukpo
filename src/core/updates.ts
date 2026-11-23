@@ -9,6 +9,8 @@ import type { UpdateStatus, UpdatesOff } from "./port";
 const OFF: Record<UpdatesOff, string> = {
   unpackaged: "this copy is running from source",
   unsigned: "this build is not signed",
+  "linux-off": "updates are not switched on for this Linux build; install new versions by hand",
+  "updater-missing": "the updater could not be loaded; please report this",
   "package-type": "this install type cannot update itself; use the AppImage, or install the new version by hand",
 };
 

@@ -6,7 +6,7 @@
 #
 # Signing is optional. Without the secrets listed in CONTRIBUTING.md ("Releasing") a
 # job builds UNSIGNED, says so in its log, and the app is built with auto-update off
-# (JUKPO_SIGNED is set only for a signed build). Actions are pinned by commit SHA.
+# (JUKPO_UPDATES is set only when the system's update trust is met). Actions are pinned by commit SHA.
 name: release
 
 on:
@@ -126,7 +126,7 @@ jobs:
         run: npm run package
         # Each system gets only its own secrets (the two certificates differ).
         env:
-          JUKPO_SIGNED: "1"
+          JUKPO_UPDATES: "1"
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}

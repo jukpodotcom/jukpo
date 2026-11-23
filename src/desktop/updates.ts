@@ -4,9 +4,9 @@
  * against the project's GitHub releases).
  *
  * Updates are off unless all of these hold, so a build that cannot update
- * safely never tries: it is packaged, it was built signed (a flag the release
- * workflow sets only when it has signing secrets), and its installer can
- * replace itself (not a .deb: only the AppImage on Linux). The renderer can
+ * safely never tries: it is packaged, its installer can replace itself (not a
+ * .deb: only the AppImage on Linux), and the build says its system's update
+ * trust is met (JUKPO_UPDATES; see `UpdatesHost.enabled`). The renderer can
  * ask for three fixed things and name nothing: where updates come from is the
  * updater's own configuration (written into the package at build time), and a
  * failure is reported as "failed" with no cause, which could carry a path or
@@ -29,8 +29,13 @@ export interface Updater {
 
 export interface UpdatesHost {
   packaged: boolean;
-  /** Built with the signing flag (see electron.vite.config.ts). */
-  signed: boolean;
+  /**
+   * Built with JUKPO_UPDATES=1 (electron.vite.config.ts). The release workflow sets it
+   * when this system's update trust is met: macOS and Windows installers signed,
+   * Linux when the owner switched it on. A statement the build makes, not something
+   * the app can check: whoever builds with it set vouches for it.
+   */
+  enabled: boolean;
   platform: NodeJS.Platform;
   /** Set by the AppImage runtime; its absence on Linux means a .deb or an unpacked build. */
   appImage: boolean;
@@ -39,8 +44,8 @@ export interface UpdatesHost {
 /** Why updating is off for this build, or null when it may be on. */
 export function updatesOff(host: UpdatesHost): UpdatesOff | null {
   if (!host.packaged) return "unpackaged";
-  if (!host.signed) return "unsigned";
   if (host.platform === "linux" && !host.appImage) return "package-type";
+  if (!host.enabled) return host.platform === "linux" ? "linux-off" : "unsigned";
   return null;
 }
 
