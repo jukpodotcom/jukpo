@@ -618,6 +618,17 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
     };
   };
+  /** Opened by the learner, or made by a split of an idea that was: a part of something begun has begun, so it is not New. */
+  const openedOf = (idea: string): boolean => {
+    const seen = new Set<string>();
+    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const own = get(cur)?.get<boolean>("opened");
+      if (own !== undefined) return own;
+      cur = get(cur)?.origin ?? null;
+    }
+    return false;
+  };
   const ideaView = (id: string): IdeaView => {
     const e = get(id)!;
     const { latest, earlier } = lessonsOf(id);
@@ -632,7 +643,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
       buildsOn: (accepted.get(id) ?? []) as IdeaId[],
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
-      opened: e.get<boolean>("opened") ?? false,
+      opened: openedOf(id),
       mastered: e.get<boolean>("mastered") ?? false,
       cardReads: cardReads.get(id) ?? [],
       frozen: isFrozen(id),

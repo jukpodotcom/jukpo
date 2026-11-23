@@ -31,6 +31,14 @@ describe("the rules", () => {
       notesHintShows: 3,
       holdingGapIndex: 3,
       answerMaxChars: 4000,
+      splitPoints: 5,
+      splitPartlyPoints: 2,
+      splitPartlyDays: 3,
+      mergeSuccesses: 3,
+      mergeWords: 3,
+      areaMaxIdeas: 8,
+      spaceMaxAreas: 15,
+      offerSnoozeDays: 30,
     });
   });
 

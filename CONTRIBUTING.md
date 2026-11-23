@@ -162,6 +162,18 @@ source** (a fenced block or a block of maths: while the cursor is anywhere in it
 to the parser (Pandoc's rules, so `$5 and $6` is text). The document is never
 changed by the preview: what is hidden is still there for copy, find and undo.
 
+## Splits and merges
+
+`src/core/learning/size.ts` is when a part of a Space is offered a split or a merge (every threshold is in
+`learning/rules.ts`) and what a change would do to the levels, worked out by `levelsOf` over the key points moved.
+`drafting/splits.ts` asks the model how to divide (labels in, indices out; a plan that does not place every key point,
+idea or area exactly once is refused whole). `src/core/splits.ts` is the store the window shows: **the model proposes, the
+learner says yes**, so a proposal writes nothing until `accept`. The record's own `splitIdea`, `mergeIdeas`, `splitArea` and
+`splitSpace` do the moving (evidence belongs to key points, so it goes with them; a Space split also copies each idea's note
+and the notebook, headed with where it came from; Unsorted ideas' notes go with them, and removed ideas' notes to the first new Space, and a copy that was cut short is made again when that Space's notes are read). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
+A proposal is applied only to what it was worked out from: the record checks, in its own queue, that the idea, area or Space still holds exactly what the plan placed, and otherwise writes nothing (`stale`: "This changed on another device. Ask again?"). New ideas' lessons are regenerated in the background through the `regenerate` seam of `createSplits`, which the workspace points at `lessons.regenerate`.
+`src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page; its `only` prop is the hook for the idea page, which does not mount it yet) and the dialog (Cancel writes nothing; the card's Not now is the 30 days).
+
 ## The record is an event log
 
 Every change to a Space is an event appended to this device's own log

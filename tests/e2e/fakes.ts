@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { SPACE_MARKER } from "../../src/core";
 import { L2_REPLIES } from "./canned/l2";
+import { L8_REPLIES } from "./canned/l8";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { L3_REPLIES } from "./canned/l3";
 
@@ -106,6 +107,7 @@ const SPACES_REPLIES = (delay: number) => [
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
   ...L2_REPLIES(pieces, delay),
+  ...L8_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
   ...L3_REPLIES(),
 ];

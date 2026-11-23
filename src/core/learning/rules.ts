@@ -69,6 +69,19 @@ export interface Rules {
   readonly holdingGapIndex: number;
   /** The most characters a typed answer may have: more is not accepted by the box, and a longer one already in the record is cut before it is graded. */
   readonly answerMaxChars: number;
+  /** An idea with this many key points or more is offered a split. */
+  readonly splitPoints: number;
+  /** Partly on at least this many key points on each of the last `splitPartlyDays` days of answers is "keeps being partly right". */
+  readonly splitPartlyPoints: number;
+  readonly splitPartlyDays: number;
+  /** An idea of one key point with this many confirmed successes and no miss is offered a merge, if its typed answers are no longer than `mergeWords`. */
+  readonly mergeSuccesses: number;
+  readonly mergeWords: number;
+  /** An area with more ideas than this is offered a split; a Space with more areas than `spaceMaxAreas` likewise. */
+  readonly areaMaxIdeas: number;
+  readonly spaceMaxAreas: number;
+  /** A dismissed offer comes back after this many days. */
+  readonly offerSnoozeDays: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -99,6 +112,14 @@ export const DEFAULT_RULES: Rules = {
   notesHintShows: 3,
   holdingGapIndex: 3,
   answerMaxChars: 4000,
+  splitPoints: 5,
+  splitPartlyPoints: 2,
+  splitPartlyDays: 3,
+  mergeSuccesses: 3,
+  mergeWords: 3,
+  areaMaxIdeas: 8,
+  spaceMaxAreas: 15,
+  offerSnoozeDays: 30,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -163,6 +184,14 @@ export function parseRules(text: string | null): Rules {
     retireQuoteFails: pick(raw["retireQuoteFails"], atLeastOne, d.retireQuoteFails),
     transferUnseen: pick(raw["transferUnseen"], whole, d.transferUnseen),
     notesHintShows: pick(raw["notesHintShows"], whole, d.notesHintShows),
+    splitPoints: pick(raw["splitPoints"], atLeastOne, d.splitPoints),
+    splitPartlyPoints: pick(raw["splitPartlyPoints"], atLeastOne, d.splitPartlyPoints),
+    splitPartlyDays: pick(raw["splitPartlyDays"], atLeastOne, d.splitPartlyDays),
+    mergeSuccesses: pick(raw["mergeSuccesses"], atLeastOne, d.mergeSuccesses),
+    mergeWords: pick(raw["mergeWords"], atLeastOne, d.mergeWords),
+    areaMaxIdeas: pick(raw["areaMaxIdeas"], atLeastOne, d.areaMaxIdeas),
+    spaceMaxAreas: pick(raw["spaceMaxAreas"], atLeastOne, d.spaceMaxAreas),
+    offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
   };

@@ -28,6 +28,7 @@ import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
 import { useSnapshot, useWork, useWorkspace } from "../workspace";
+import { Offers } from "../splits/Offers";
 import { AreasList } from "./AreasList";
 import { HistoryDialog } from "./HistoryDialog";
 import { ConnectModel, useHasModel } from "./ConnectModel";
@@ -236,6 +237,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
       ) : (
         <>
           {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
+          <Offers space={id} view={view} />
           {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => select(idea as IdeaId)} />}
           <section className="flex flex-col gap-2.5">
             <Eyebrow

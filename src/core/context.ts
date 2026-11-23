@@ -18,6 +18,7 @@ export type ErrorCode =
   | "damaged"     // the record's own marker does not parse: it is left alone and the record does not open
   | "missing"     // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty): nothing is made
   | "not-found"   // a Space that has no create in its logs
+  | "stale"       // a change asked for what the Space no longer holds (another device changed it): nothing is written
   | "invalid";    // an argument the core cannot act on
 
 export class RecordError extends Error {

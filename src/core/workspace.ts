@@ -38,6 +38,7 @@ import { createSpaceWork, type SpaceWorkApi } from "./spaces";
 import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
 import { createGrader, type Grader } from "./grader";
+import { createSplits, type Offer, type SplitsApi } from "./splits";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -47,7 +48,7 @@ import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type Spa
 import type { LearningRecord, SpaceEntry } from "./record";
 import { openRecord } from "./record";
 import { searchItems, type SearchItem, type SearchTarget } from "./search";
-import { addFolder, arrange, deleteFolder, dropOnto, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "./sidebar/folders";
+import { addFolder, arrange, deleteFolder, dropOnto, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "./sidebar/folders";
 import { orderSpaces, type SortId } from "./sidebar/order";
 import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "./sidebar/store";
 import type { Port } from "./port";
@@ -81,6 +82,8 @@ export interface SpaceView {
   /** How its ideas stand as of the minute it was read (learning/). */
   readonly learning: SpaceLearning;
   readonly bridges: readonly SpaceBridge[];
+  /** Splits and merges the Space is offered now (offers dismissed in the last 30 days left out); see splits.ts. */
+  readonly offers: readonly Offer[];
 }
 
 /** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
@@ -150,6 +153,8 @@ export interface Workspace {
     state: Grader["state"];
     subscribe: Grader["subscribe"];
   };
+  /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
+  readonly splits: SplitsApi;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -208,8 +213,28 @@ export function createWorkspace(port: Port): Workspace {
   const models = createModels(port.models);
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
-  const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf("standard"), rules: () => rules });
+  const drafting = createDrafting(models);
+  const splits = createSplits({
+    drafting,
+    record: () => record,
+    device: port.device,
+    now: () => port.clock.now(),
+    utcOffset: (at) => port.clock.utcOffset(at),
+    changed: () => read(),
+    // The ideas a split made, or a merge changed, get a lesson written afresh in the background; the old text stays readable until it arrives.
+    regenerate: (space, ideas) => {
+      for (const idea of ideas) void lessons.regenerate(space, idea).catch(() => undefined);
+    },
+    // A Space split may put its new Spaces in a folder named for the old one.
+    folder: (name, spaces) => {
+      const id = makeFolderId();
+      let next = addFolder(state.sidebar.folders, id, name);
+      for (const s of spaces) next = moveTo(next, s, id);
+      setSidebar({ ...state.sidebar, folders: next });
+    },
+  });
+  const spaceWork = createSpaceWork({ models, drafting, record: () => record, changed: () => read() });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -303,6 +328,7 @@ export function createWorkspace(port: Port): Workspace {
     // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
     set({ moveNotice });
+    await splits.load();
     try {
       record = await openRecord(port);
       rules = parseRules(await port.device.readText("rules.json").catch(() => null));
@@ -409,6 +435,7 @@ export function createWorkspace(port: Port): Workspace {
     },
 
     lessons,
+    splits,
     work: {
       ...spaceWork,
       async startNewSpace() {
@@ -436,7 +463,7 @@ export function createWorkspace(port: Port): Workspace {
         const other = elsewhere.get(otherEnd);
         if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
       }
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out, offers: splits.offers(state) };
     },
     notebook,
     flushNotes,
