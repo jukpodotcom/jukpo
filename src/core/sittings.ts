@@ -254,13 +254,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
     }
   };
 
-  /** A line of where a half-read lesson was left: the first sentence of the last card read. */
+  /** A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at (which is shown below it). Null at the first card. */
   const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
     const view = ideaOf(state, idea);
     const lesson = await spaceOf(r.space)?.lesson(idea).catch(() => null);
     if (!view?.progress || !lesson) return null;
-    const card = lesson.cards.find((c) => c.card === view.progress!.card);
-    return card ? firstSentence(card.text) : null;
+    const at = lesson.cards.findIndex((c) => c.card === view.progress!.card);
+    const before = at > 0 ? lesson.cards[at - 1] : undefined;
+    return before ? firstSentence(before.text) : null;
   };
 
   // ---- the close -------------------------------------------------------------------------------------

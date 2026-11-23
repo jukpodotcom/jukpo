@@ -252,6 +252,14 @@ describe("an idea's points together", () => {
   });
 });
 
+describe("a two-minute sitting with nothing ready", () => {
+  it("teaches the first card of the next idea rather than closing empty", async () => {
+    const w = await world([{ title: "Unread", readDaysAgo: null }]);
+    expect(kinds(run(ctx(w, 2)))).toEqual(["new", "close"]);
+    expect(kinds(run(ctx(w, 2, { request: { length: 2, revisitsOnly: true } })))).toEqual(["close"]);
+  });
+});
+
 describe("the big picture", () => {
   it("is the first item, once", async () => {
     const w = await world([{ title: "Due", readDaysAgo: 3 }]);
@@ -304,5 +312,32 @@ describe("time", () => {
     const c = ctx(w, 5, { elapsed: 300 });
     expect(nextItem(c, newProgress()).kind).toBe("close");
     expect(nextItem({ ...c, elapsed: 60 }, newProgress()).kind).toBe("question");
+  });
+});
+
+describe("the close, on answers not yet settled", () => {
+  async function typed(grades: (kp: KeyPointId) => import("../types").Grade[]) {
+    const w = await world([{ title: "A", points: 2, readDaysAgo: 3 }]);
+    const idea = w.state.areas[0]!.ideas[0]!;
+    const sitting = "t_000000000002" as never;
+    const whole = idea.keyPoints[0]!.bank.find((q) => q.form === "typed")!;
+    for (const k of idea.keyPoints) {
+      await w.space.recordAttempt({ idea: idea.id, keyPoints: [k.id], question: whole.id, prompt: "p", form: "typed", answer: { text: "my words here" }, counts: "cold", via: "sitting", sitting, grades: grades(k.id) });
+    }
+    const state = await w.space.state();
+    return closeOf({ id: sitting, state, before: w.learning, after: learningOf(state, R, NOW), now: NOW, away: null });
+  }
+  const learner = (kp: KeyPointId, mark: "gotIt" | "notYet"): import("../types").Grade => ({ by: { kind: "learner" }, points: { [kp]: { mark, ticked: [] } } });
+
+  it("names an answer the model has not read yet as still being read, and does not count it", async () => {
+    const close = await typed((kp) => [learner(kp, "gotIt")]);
+    expect(close.stuck).toBeNull();
+    expect(close.pending).toBe("2 answers are still being read, and are not counted yet.");
+  });
+
+  it("names an answer the learner and the grader read differently as being looked at again", async () => {
+    const close = await typed((kp) => [learner(kp, "gotIt"), { by: { kind: "model", provider: "openai", model: "m" }, points: { [kp]: { mark: "notYet", error: "wrong" } } }]);
+    expect(close.stuck).toBeNull();
+    expect(close.pending).toBe("2 answers are being looked at again: you and the grader read them differently.");
   });
 });

@@ -10,7 +10,8 @@
  * where the record stands. In order:
  * - a Space's first sitting opens with its big picture;
  * - a two-minute sitting is the rules' `twoMinuteQuestions` questions, most at
- *   risk first (no refreshers, no new material);
+ *   risk first (no refreshers, no new material; but with nothing ready at all,
+ *   the first cards of the half-read or next idea);
  * - otherwise, by time (`secondsPer`, never counts): refreshers and revisits
  *   take about the rules' `revisitShare` of the sitting, riskiest first, an
  *   idea's points together; then the half-finished idea (else the next new
@@ -217,7 +218,14 @@ export function nextItem(c: Context, progress: Progress): Item {
   if (request.length === LENGTHS[0]) {
     // Three questions, most at risk first; nothing else.
     const top = readyLeft[0];
-    return progress.questions < rules.twoMinuteQuestions && top ? question(c, progress, top.idea, top.point) : { kind: "close" };
+    if (progress.questions < rules.twoMinuteQuestions && top) return question(c, progress, top.idea, top.point);
+    // Nothing is ready at all (a Space of ideas not yet met): the first cards of the next idea, not an empty close. A lesson is paused at a card when the two minutes are up.
+    if (progress.questions === 0 && learning.ready.length === 0 && !request.revisitsOnly && spent < budget) {
+      const going = learning.inProgress.find((i) => !progress.done.has(i));
+      const next = going ?? (learning.nextNew && !progress.done.has(learning.nextNew) ? learning.nextNew : null);
+      if (next) return { kind: going ? "continue" : "new", idea: next };
+    }
+    return { kind: "close" };
   }
 
   // Revisits: the riskiest ready point's idea, its points together.
@@ -270,7 +278,7 @@ function question(c: Context, progress: Progress, idea: IdeaId, point: KeyPointI
 export interface Close {
   /** What stuck, first: "Back after 3 weeks: you still had 14 of 18 points." Null when no point was answered cold and confirmed. */
   readonly stuck: string | null;
-  /** Answers the model has not read yet: named, never counted in `stuck`. */
+  /** Cold answers the model has not read yet, and those you and the grader read differently: named, never counted in `stuck`. */
   readonly pending: string | null;
   /** Ideas that changed level. */
   readonly moved: readonly string[];
@@ -336,9 +344,14 @@ export function closeOf(input: {
   const settled = [...cold.values()].filter((v) => v.confirmed);
   const kept = settled.filter((v) => v.ok).length;
   const waiting = [...cold.values()].filter((v) => v.pending).length;
+  const unsettled = [...cold.values()].filter((v) => !v.confirmed && !v.pending).length;
   const lead = input.away !== null ? `Back after ${spanWord(input.away)}: you still had` : "You still had";
   const stuck = settled.length > 0 ? `${lead} ${kept} of ${settled.length} ${plural(settled.length, "point", "points")}.` : null;
-  const pending = waiting > 0 ? `${waiting} ${plural(waiting, "answer is", "answers are")} still being read, and ${plural(waiting, "is", "are")} not counted yet.` : null;
+  const sentences = [
+    waiting > 0 ? `${waiting} ${plural(waiting, "answer is", "answers are")} still being read, and ${plural(waiting, "is", "are")} not counted yet.` : null,
+    unsettled > 0 ? `${unsettled} ${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${plural(unsettled, "it", "them")} differently.` : null,
+  ].filter((x): x is string => x !== null);
+  const pending = sentences.length > 0 ? sentences.join(" ") : null;
 
   const moved: string[] = [];
   for (const [id, was] of before.ideas) {
