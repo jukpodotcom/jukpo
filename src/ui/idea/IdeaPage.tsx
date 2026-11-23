@@ -395,7 +395,18 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
           <Hint mode={session.hint} />
           <Prose text={step.opener} />
           {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
-          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={() => void study.next()}>Back to this idea</Button><Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button></div>
+          {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
+          <div className="flex flex-wrap gap-2">
+            {session.head && (session.head.action === "practise" || session.head.alsoPractise) ? (
+              <>
+                <Button variant="primary" autoFocus onClick={() => void study.practise()}>Practise</Button>
+                <Button variant="quiet" onClick={() => void study.next()}>Back to this idea</Button>
+              </>
+            ) : (
+              <Button variant="primary" autoFocus onClick={() => void study.next()}>Back to this idea</Button>
+            )}
+            <Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button>
+          </div>
         </section>
       );
     case "practise":

@@ -90,6 +90,9 @@ test("highlight a sentence, write beside another, and see both again when re-rea
     // Taken off.
     await win.getByRole("button", { name: /Remove highlight: Card one/ }).first().click();
     await expect(reading.getByTestId("highlights").first()).not.toContainText("Card one");
+    // After reading a finished lesson, the way on is practice, not only back.
+    await reading.getByRole("button", { name: "Practise", exact: true }).click();
+    await expect(win.getByRole("region", { name: "Practise" })).toBeVisible();
   } finally {
     await close();
   }
