@@ -823,8 +823,7 @@ for (const [scheme, theme] of THEMES) {
     const { app, close } = await launch({
       before: (home) => seed(home, (s) => sittingSpace(s, [
         { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
-        { title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [3] },
-        { title: "Replication", readDaysAgo: 0.1, half: true },
+        { title: "Virtual nodes", readDaysAgo: 8 },
       ]).then(() => undefined)),
     });
     try {
@@ -848,13 +847,29 @@ for (const [scheme, theme] of THEMES) {
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
-      await expect(win.getByTestId("sitting-recap")).toBeVisible();
-      await rest(win);
-      await snap(win, "123-sitting-continue-with-recap", theme);
-      await win.getByTestId("sitting-stop").click();
       await expect(win.getByTestId("sitting-close")).toBeVisible();
       await rest(win);
       await snap(win, "124-sitting-close", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the sitting goes on with a lesson in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.getByTestId("start-sitting").click();
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-recap")).toBeVisible();
+      await rest(win);
+      await snap(win, "123-sitting-continue-with-recap", theme);
     } finally {
       await close();
     }

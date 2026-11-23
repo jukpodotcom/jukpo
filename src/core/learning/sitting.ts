@@ -299,6 +299,9 @@ const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>>
   afterRefresher: "you had just been reminded",
 };
 
+/** One practice line: "4 answers were practice because notes were open." The one place the wording is made. */
+const practiceLine = (n: number, because: string): string => `${n} ${n === 1 ? "answer was" : "answers were"} practice because ${because}.`;
+
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
 /** How long, as a person says it: "3 weeks", "10 days". */
@@ -370,7 +373,7 @@ export function closeOf(input: {
     const because = PRACTICE_BECAUSE[a.why];
     if (because) why.set(because, (why.get(because) ?? 0) + 1);
   }
-  const practice = [...why].map(([because, n]) => `${n} ${plural(n, "answer was", "answers were")} practice because ${because}.`);
+  const practice = [...why].map(([because, n]) => practiceLine(n, because));
 
   return { stuck, pending, moved, next, practice, answered };
 }

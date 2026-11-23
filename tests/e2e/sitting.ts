@@ -8,7 +8,7 @@ export interface IdeaSpec {
   title: string;
   /** The lesson's cards were all read this many days ago (null: never opened). */
   readDaysAgo: number | null;
-  /** Only the first card was read (a lesson in progress). */
+  /** Only the first two of its three cards were read (a lesson in progress). */
   half?: boolean;
   /** Cold tap successes, this many days back each. */
   successesDaysAgo?: number[];
@@ -27,7 +27,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       prompt: `${spec.title}: which is right (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
     });
     await handle.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }], by: MODEL },
+      lesson: { opener: { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }, { text: `${spec.title} card three sums up.`, keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
       checklist: [],
       questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), tap(6), tap(7), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: `Explain ${spec.title}.`, reference: "Only nearby keys move." }],
@@ -37,7 +37,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       s.clock.now = now - spec.readDaysAgo * DAY;
       await handle.set(idea, { opened: true });
       const lesson = (await handle.lesson(idea))!;
-      for (const c of spec.half ? lesson.cards.slice(0, 1) : lesson.cards) await handle.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+      for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards) await handle.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     }
     const bank = (await handle.state()).areas[0]!.ideas.find((i) => i.id === idea)!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
     for (const [n, ago] of (spec.successesDaysAgo ?? []).entries()) {
