@@ -162,6 +162,27 @@ source** (a fenced block or a block of maths: while the cursor is anywhere in it
 to the parser (Pandoc's rules, so `$5 and $6` is text). The document is never
 changed by the preview: what is hidden is still there for copy, find and undo.
 
+## Model-written text
+
+One renderer draws every piece of text a model wrote (lesson cards and openers, questions and
+options, feedback, the tutor, the big picture): `src/ui/prose/`. `parse.ts` reads it (markdown-it
+with raw HTML off, plus the notes' maths rules, `src/ui/math.ts`) into a small tree that has no
+field for a URL or markup; `Prose.tsx` draws the tree with React, never as HTML. A link keeps its
+words, an image its description, a heading becomes a small one. Maths (`src/ui/katex.ts`), code
+highlighting (the notes editor's languages and `tok-*` classes, `highlight.ts`) and Mermaid
+(`diagram.ts`) are chunks fetched on first use, so the main chunk carries none of them; the source
+shows until they arrive and stays if drawing fails. Mermaid runs in `securityLevel: "strict"` with
+no HTML labels, its colours from the theme tokens, one render at a time; its SVG goes through
+`svg.ts`, a DOMPurify allow-list, before it is put in the page, and a diagram that does not parse
+shows its source with "This diagram couldn't be drawn." Highlights (L9) are marked in running text
+(paragraphs, list items, quotes, headings, table cells), not in code, maths or diagrams.
+
+What the app can show is said once, in `src/core/rich.ts`: the "what you can use" block every prompt
+carries (`CAPABILITIES`), the repairs a validator applies (`repairMarkdown`: tags, comments and images
+out, an open fence closed), and what a diagram may be (`diagramProblem`: the kinds listed in
+`DIAGRAM_KINDS`, a size bound, no click handlers). A lesson or big picture with a diagram too large
+to draw is refused. Add a diagram kind only after a test draws it (`tests/e2e/rich.spec.ts`).
+
 ## Splits and merges
 
 `src/core/learning/size.ts` is when a part of a Space is offered a split or a merge (every threshold is in

@@ -16,6 +16,7 @@ import { cx } from "../components/cx";
 import { ANSWERED } from "../words";
 import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
+import { Line } from "../prose/Prose";
 
 function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
   const from = ids.indexOf(id);
@@ -41,7 +42,7 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
           <li key={id} className={optionClass(state)}>
             <OptionContent state={state} indicator={null} tag={state === "right" ? ANSWERED.inPlace : m?.placed ? ANSWERED.placed(m.placed) : null}>
               <span aria-hidden className="mr-2 text-faint tabular-nums">{i + 1}.</span>
-              {text.get(id) ?? ""}
+              <Line text={text.get(id) ?? ""} />
             </OptionContent>
           </li>
         );
@@ -145,7 +146,7 @@ function Row({ id, index, total, text, register, onKey }: { id: OptionId; index:
           <GripVertical className="size-3.5" aria-hidden />
         </button>
       <span aria-hidden className="w-4 shrink-0 text-faint tabular-nums">{index + 1}.</span>
-      <span className="min-w-0 flex-1">{text}</span>
+      <span className="min-w-0 flex-1"><Line text={text} /></span>
     </li>
   );
 }

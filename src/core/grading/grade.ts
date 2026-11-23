@@ -32,6 +32,7 @@ import type { Completion } from "../port";
 import type { Grade, Mark } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
+import { CAPABILITIES, repairMarkdown } from "../rich";
 
 export const GRADE_TASK = "answer.grade";
 /** The phrase the e2e fake model matches the grading prompt on. */
@@ -73,7 +74,11 @@ For each answer also give "summary": one sentence on the answer as a whole.
 
 Reply with one JSON object and nothing else:
 {"answers":[{"answer":"A1","summary":"...","points":{"P1":{"mark":"gotIt","quote":"..."},"P2":{"mark":"notYet","missing":"...","tip":"..."}}}]}
-Include every answer and every key point exactly once, by its label.`;
+Include every answer and every key point exactly once, by its label.
+
+The "summary", "missing" and "tip" are shown as Markdown, but keep them to plain short sentences; use inline code or $maths$ only where the answer itself needs it, and no diagrams or tables here.
+
+${CAPABILITIES}`;
 
 const MARKS: readonly (Mark | "untested")[] = ["gotIt", "mostly", "partly", "notYet", "untested"];
 const refused = (why: string): ModelError => new ModelError("INVALID", `The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);
@@ -103,7 +108,7 @@ export function gradeMessage(asks: readonly GradeAsk[]): string {
 function optional(o: Record<string, unknown>, field: string, max: number): string | undefined {
   const v = o[field];
   if (v !== undefined && typeof v !== "string") throw refused(`${field} is not text`);
-  return typeof v === "string" && v.trim() !== "" ? sentence(v, max) : undefined;
+  return typeof v === "string" && v.trim() !== "" ? repairMarkdown(sentence(v, max)) : undefined;
 }
 
 /** A reply read against the batch it answers: one `Graded` per ask, or an `INVALID` `ModelError`. */

@@ -218,3 +218,9 @@ button, input { font: inherit; color: inherit; }
 
 /* Paper is the only theme that needs saying: Graphite is the default look. */
 @custom-variant light (:where([data-theme="light"]) &);
+
+/* Code in a fence, coloured by the classes of @lezer/highlight's classHighlighter: the notes editor and the lesson cards share them. */
+.tok-keyword, .tok-operatorKeyword, .tok-controlKeyword, .tok-definitionKeyword, .tok-moduleKeyword { color: var(--sage-ink); }
+.tok-string, .tok-string2, .tok-regexp, .tok-number, .tok-bool, .tok-null, .tok-atom { color: var(--amber); }
+.tok-comment, .tok-lineComment, .tok-blockComment { color: var(--faint); font-style: italic; }
+.tok-typeName, .tok-className, .tok-propertyName { color: var(--soft); }

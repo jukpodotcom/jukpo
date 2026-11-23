@@ -2,5 +2,5 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "allowImportingTsExtensions": true },
   "include": ["src/desktop", "src/preload", "src/**/*.test.ts", "scripts/*.mts", "electron.vite.config.ts", "playwright.config.ts", "playwright.packaged.config.ts", "playwright.screens.config.ts", "vitest.config.mts", "tests"],
-  "exclude": ["tests/purity/probes"]
+  "exclude": ["tests/purity/probes", "src/ui/prose"]
 }

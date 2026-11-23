@@ -28,7 +28,7 @@ import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Verdict, type Tone } from "../components/Marks";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
-import { Prose } from "../idea/Prose";
+import { Line, Prose } from "../prose/Prose";
 import { ANSWERED, WAITING } from "../words";
 import { QuietActions } from "./TapAsk";
 
@@ -73,13 +73,13 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
     <li data-testid="typed-point" className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1">
       <span className="pt-px">{showsQuote && credited(model.mark) ? <Verdict tone="right">You did this</Verdict> : shown && <Verdict tone={TONE[shown]}>{MARK_WORDS[shown]}</Verdict>}</span>
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-body font-medium text-ink">{p.text}</p>
+        <p className="text-body font-medium text-ink"><Line text={p.text} /></p>
         <div className="flex flex-col gap-1 text-small text-soft">
           {showsQuote && <q className="text-soft">{p.model!.quote}</q>}
           {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
           {credited(model?.mark ?? null) && !p.quoteOk && <p>The grader did not show your own words for this, so it counts as Partly.</p>}
-          {missing && <p>{missing}</p>}
-          {model?.tip && <p data-testid="point-tip" className="text-ink">{model.tip}</p>}
+          {missing && <p><Line text={missing} /></p>}
+          {model?.tip && <p data-testid="point-tip" className="text-ink"><Line text={model.tip} /></p>}
           {model === null && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
           {differs && (
             <p data-testid="differs" className="text-faint">
@@ -129,7 +129,7 @@ export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught
       </Part>
       {summary && read && (
         <Part>
-          <p data-testid="feedback-summary" className="text-body text-ink">{summary}</p>
+          <p data-testid="feedback-summary" className="text-body text-ink"><Line text={summary} /></p>
         </Part>
       )}
       {cards.length + include.length > 0 && (

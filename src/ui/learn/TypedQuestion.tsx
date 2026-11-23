@@ -16,6 +16,7 @@ import { Foot } from "../components/StepCard";
 import type { StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
 import { TYPED_HELP } from "../words";
+import { Prose } from "../prose/Prose";
 
 export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled, maxLength, head, leave }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode }) {
   const [guessing, setGuessing] = useState(false);
@@ -33,7 +34,7 @@ export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disable
       >
         {head && <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} />}
         {head?.context}
-        <p className="text-body font-medium text-ink">{prompt}</p>
+        <div className="font-medium text-ink"><Prose text={prompt} /></div>
         <label className="flex flex-col gap-1.5">
           <span className="text-small text-faint">{hint ?? "Answer in two or three sentences, in your own words."}</span>
           <TextArea

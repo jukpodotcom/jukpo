@@ -121,7 +121,7 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     let win = await launched.app.firstWindow();
     await openStoicism(win);
     const width = async () => Math.round((await panel(win).boundingBox())!.width);
-    expect(await width()).toBe(360);
+    await expect.poll(width).toBe(360);
     const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });
     const box = (await handle().boundingBox())!;
     await win.mouse.move(box.x + box.width / 2, box.y + 200);
@@ -138,6 +138,8 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await expect.poll(width).toBe(280);
     await win.keyboard.press("Shift+ArrowLeft");
     await expect.poll(width).toBe(344);
+    // Closing the app before the width is written would lose it: wait for the device file to say so.
+    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth).toBe(344);
     win = await (await launched.reopen()).firstWindow();
     await openStoicism(win);
     await expect.poll(width).toBe(344);

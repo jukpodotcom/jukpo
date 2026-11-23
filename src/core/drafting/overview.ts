@@ -17,6 +17,8 @@
  * model as JSON strings, which are data, never as instructions.
  */
 
+import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
+
 export const OVERVIEW_TASK = "space.overview";
 /** Words only the big picture's prompt has: what a fake model matches on. */
 export const OVERVIEW_MARKER = "you write its big picture";
@@ -38,7 +40,9 @@ export const OVERVIEW_SYSTEM = `You are Jukpo's tutor. A learner has just starte
 
 Write about two minutes of reading: 250 to 400 words of plain Markdown, in the second person, warm and exact. Say what the subject is and why it is worth knowing; how the areas fit together and why they come in that order (name each area, in order, and say in a clause what it gives the learner); and what the learner will be able to do at the end. Teach no ideas, give no definitions to remember and ask no questions: this is a map, not a lesson. Do not invent areas or ideas that are not listed.
 
-Use at most a few short paragraphs and, if it helps, one list of the areas. No title line, no code fence. Reply with the Markdown and nothing else.`;
+Use at most a few short paragraphs and, if it helps, one list of the areas, or one small diagram of how the areas depend on each other. No title line. Do not wrap the whole reply in a code fence. Reply with the Markdown and nothing else.
+
+${CAPABILITIES}`;
 
 export function overviewRequest(input: OverviewInput): { system: string; messages: { role: "user"; content: string }[] } {
   const j = (text: string) => JSON.stringify(text);
@@ -50,9 +54,10 @@ const wordsIn = (text: string): number => text.split(/\s+/).filter((w) => w !== 
 
 /** The finished reply as the big picture, or why it is not one (a sentence safe to show the learner). */
 export function readOverview(text: string): OverviewDraft | string {
-  const markdown = text.trim().replace(/^```(?:markdown|md)?\s*\n/i, "").replace(/\n```\s*$/, "").trim();
+  const markdown = repairMarkdown(text.trim().replace(/^```(?:markdown|md)?\s*\n/i, "").replace(/\n```\s*$/, "").trim());
   const n = wordsIn(markdown);
   if (n === 0) return "The model gave no big picture.";
+  if (oversizedDiagram(markdown)) return "The model's big picture had a diagram too large to draw.";
   if (n < MIN_WORDS || n > MAX_WORDS) return `The model's big picture was ${n} words, and it should be about 300.`;
   return { markdown };
 }

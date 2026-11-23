@@ -9,6 +9,7 @@
 import type { DraftAnswer, OptionId, TapLayout, TapQuestion, TapResult } from "../../core";
 import { ANSWERED } from "../words";
 import { OptionContent, optionClass, Radio, type OptionState } from "./Option";
+import { Line } from "../prose/Prose";
 
 export interface TapProps {
   question: TapQuestion;
@@ -39,7 +40,7 @@ export function TapChoose({ question, layout, value, onChange, result }: TapProp
           <label key={o.id} className={optionClass(state)}>
             <input type="radio" name={question.id} className="sr-only" checked={value.includes(o.id)} disabled={done} onChange={() => onChange([o.id])} />
             <OptionContent state={state} indicator={<Radio on={state === "picked"} />} feedback={result?.marks.get(o.id)?.feedback} tag={TAG[state]}>
-              {o.text}
+              <Line text={o.text} />
             </OptionContent>
           </label>
         );

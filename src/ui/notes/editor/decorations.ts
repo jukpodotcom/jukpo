@@ -12,12 +12,9 @@
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
+import { loadKatex, renderMath } from "../../katex";
 import { plan, type Piece } from "./plan";
 
-type Katex = typeof import("katex").default;
-let katex: Promise<Katex> | null = null;
-/** KaTeX and its styles, fetched once, on the first formula. */
-const loadKatex = (): Promise<Katex> => (katex ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([k]) => k.default));
 
 class MathWidget extends WidgetType {
   constructor(readonly tex: string, readonly display: boolean, readonly block: boolean) {
@@ -37,7 +34,7 @@ class MathWidget extends WidgetType {
       view.focus();
     });
     void loadKatex().then((k) => {
-      k.render(this.tex, el, { displayMode: this.display, throwOnError: false, output: "htmlAndMathml" });
+      renderMath(k, this.tex, el, this.display);
     });
     return el;
   }
