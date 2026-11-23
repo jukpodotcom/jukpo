@@ -271,9 +271,9 @@ Profile Signer" role on the account), then add:
 | `AZURE_SIGNING_PROFILE` | The certificate profile's name |
 | `WINDOWS_PUBLISHER_NAME` | The certificate's subject as shown in the profile (the verified publisher name); the updater refuses an update not signed by this name. Fill it when the profile exists |
 
-Trusted Signing is open only to organisations with a few years of verifiable history
-(and individuals) in a limited list of countries (the US, Canada, the EU and the UK at
-the time of writing); check Microsoft's current eligibility before relying on it.
+Trusted Signing is open only to some organisations and individuals, limited by how
+long the organisation has existed and by country; check Microsoft's current eligibility
+before relying on it.
 
 **Windows, alternative: a certificate file or a cloud HSM.** Certificate authorities
 rarely issue a plain `.pfx` now: new certificates must live on hardware. Cloud-HSM
