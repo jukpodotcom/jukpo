@@ -271,14 +271,20 @@ Profile Signer" role on the account), then add:
 | `AZURE_SIGNING_PROFILE` | The certificate profile's name |
 | `WINDOWS_PUBLISHER_NAME` | The certificate's subject as shown in the profile (the verified publisher name); the updater refuses an update not signed by this name. Fill it when the profile exists |
 
-**Windows, alternative: a certificate file** (for a certificate you already hold as a
-`.pfx` with no hardware token; an EV or HSM-held certificate cannot be used on a hosted
-runner): secrets `WIN_CSC_LINK` (the `.pfx`, base64 encoded) and `WIN_CSC_KEY_PASSWORD`,
+Trusted Signing is open only to organisations with a few years of verifiable history
+(and individuals) in a limited list of countries (the US, Canada, the EU and the UK at
+the time of writing); check Microsoft's current eligibility before relying on it.
+
+**Windows, alternative: a certificate file or a cloud HSM.** Certificate authorities
+rarely issue a plain `.pfx` now: new certificates must live on hardware. Cloud-HSM
+services (DigiCert KeyLocker, SSL.com eSigner) do work from hosted runners, but
+through their own signing tool, which this workflow does not yet call; adding it is a
+change to the Windows packaging step. For a `.pfx` you already hold (no hardware token): secrets `WIN_CSC_LINK` (the `.pfx`, base64 encoded) and `WIN_CSC_KEY_PASSWORD`,
 and, if the certificate's common name is not the name to check, the variable
 `WINDOWS_PUBLISHER_NAME`. These are not `CSC_*`, which are the macOS ones. The workflow
 uses Azure when its items are all there, else the certificate file.
 
-**Linux** has nothing to sign. The AppImage updates itself only when the repository
+**Linux** has nothing to sign, so its update trust is GitHub and the sha512 in `latest-linux.yml`: exactly as much as a first download from the releases page has. The AppImage updates itself only when the repository
 *variable* `JUKPO_LINUX_UPDATES` is `on`; the deb never updates itself (the system's
 package manager owns it). `GITHUB_TOKEN` needs nothing added: the workflow asks for
 `contents: write` in the release job only.
