@@ -137,6 +137,7 @@ export interface LearningRecord {
   /** The record was made by a newer Jukpo: nothing in it may be written. */
   readonly readOnly: boolean;
   /** The learning rules in force: the defaults with the learner's `rules.json` over them. */
+  /** The rules in force on this device: the defaults with `rules.json` over them, key by key. */
   readonly rules: Rules;
   /** Why this device's id changed since the app started, to say once; null if it did not. */
   deviceNotice(): "machine" | "clone" | null;
