@@ -1,19 +1,22 @@
 /**
- * The shortlist for bridges: which pairs of ideas in one Space are worth
- * asking a model about, worked out here, free, so the model only chooses from
+ * The shortlist for bridges: which pairs of ideas, one in the area just
+ * opened and one in another Space, are worth asking a model about, worked out here, free, so the model only chooses from
  * a few and a Space with nothing alike costs no call.
  *
  * Hides: how likeness is scored (the words two ideas share, rarer words
  * counting more, in their titles, sentences and key points) and the limits
  * that keep a request small.
  *
- * What a caller may rely on: the result is a pure function of its arguments
- * (the same Space gives the same pairs in the same order); every pair has one
- * idea of the opened area and one of another area, is not already a bridge in
- * any state (a dismissed one is not asked again) and is not a builds-on; and
- * there are at most `MAX_PAIRS`, at most 3 for any one new idea.
+ * A bridge joins ideas in different Spaces (the record's bridges are
+ * record-wide); inside a Space the links are builds-on, which drafting already
+ * makes. What a caller may rely on: the result is a pure function of its
+ * arguments (the same Spaces give the same pairs in the same order); every
+ * pair has one idea of the opened area and one of another live Space, is not
+ * already a bridge in any state (a dismissed one is not asked again) and is not
+ * a builds-on; and there are at most `MAX_PAIRS`, at most 3 for any one new
+ * idea. No other Space, or nothing alike, is no pair, so no model is asked.
  */
-import type { AreaId, IdeaId } from "../ids";
+import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { BridgeView } from "../record";
 import type { SpaceState } from "../replay";
 
@@ -22,6 +25,8 @@ export interface IdeaRef {
   readonly title: string;
   readonly area: string;
   readonly areaId: AreaId | "unsorted";
+  readonly space: SpaceId;
+  readonly spaceTitle: string;
   readonly afterThis: string;
   readonly keyPoints: readonly string[];
 }
@@ -49,10 +54,12 @@ export function wordsOf(text: string): Set<string> {
   return out;
 }
 
-export function shortlist(state: SpaceState, opened: AreaId, bridges: readonly BridgeView[]): Candidate[] {
-  const refs: IdeaRef[] = state.areas.flatMap((area) =>
-    area.ideas.map((idea) => ({ id: idea.id, title: idea.title, area: area.title, areaId: area.id, afterThis: idea.afterThis, keyPoints: idea.keyPoints.map((k) => k.text) })),
-  );
+export function shortlist(state: SpaceState, opened: AreaId, others: readonly SpaceState[], bridges: readonly BridgeView[]): Candidate[] {
+  const refsOf = (s: SpaceState): IdeaRef[] =>
+    s.areas.flatMap((area) => area.ideas.map((idea) => ({ id: idea.id, title: idea.title, area: area.title, areaId: area.id, space: s.id, spaceTitle: s.title, afterThis: idea.afterThis, keyPoints: idea.keyPoints.map((k) => k.text) })));
+  const fresh = refsOf(state).filter((r) => r.areaId === opened);
+  const elsewhere = others.filter((s) => s.id !== state.id && s.status === "live").flatMap(refsOf);
+  const refs = [...fresh, ...elsewhere];
   const words = new Map<IdeaId, Set<string>>(refs.map((r) => [r.id, wordsOf([r.title, r.title, r.afterThis, ...r.keyPoints].join(" "))]));
   // A word every idea has says nothing; a rare one says a lot.
   const spread = new Map<string, number>();
@@ -60,15 +67,13 @@ export function shortlist(state: SpaceState, opened: AreaId, bridges: readonly B
   const weight = (w: string) => Math.log(1 + refs.length / (spread.get(w) ?? 1));
 
   const buildsOn = new Set<string>();
-  for (const area of state.areas) for (const idea of area.ideas) for (const on of [...idea.buildsOn, ...idea.buildsOnElsewhere]) buildsOn.add(pairKey(idea.id, on));
+  for (const area of state.areas) for (const idea of area.ideas) for (const on of idea.buildsOnElsewhere) buildsOn.add(pairKey(idea.id, on));
   const taken = new Set(bridges.map((b) => pairKey(b.ends[0], b.ends[1])));
 
-  const fresh = refs.filter((r) => r.areaId === opened);
   const found: Candidate[] = [];
   for (const a of fresh) {
     const mine: Candidate[] = [];
-    for (const b of refs) {
-      if (b.areaId === opened) continue;
+    for (const b of elsewhere) {
       const key = pairKey(a.id, b.id);
       if (taken.has(key) || buildsOn.has(key)) continue;
       const shared = [...words.get(a.id)!].filter((w) => words.get(b.id)!.has(w));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "./fake-port";
-import type { FolderId, SpaceId } from "./ids";
+import type { AreaId, FolderId, SpaceId } from "./ids";
+import { openRecord } from "./record";
 import { createWorkspace, type Workspace } from "./workspace";
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
@@ -65,6 +66,32 @@ describe("Spaces", () => {
     expect(s.work.newSpace.open).toBe(false);
     const view = await w.readSpace(id!);
     expect(view.state.areas.map((a) => a.title)).toEqual(["Atoms"]);
+  });
+  it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
+    const { w, port } = await started();
+    const rec = await openRecord(port);
+    const make = async (title: string, idea: string) => {
+      const id = await rec.createSpace({ title, areas: [{ title: "Area" }] });
+      const [area] = (await rec.space(id).state()).areas;
+      const [i] = (await rec.space(id).addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+      return { id, idea: i! };
+    };
+    const plants = await make("Plants", "Proton gradient");
+    const cells = await make("Cells", "Proton pumps");
+    const third = await make("Music", "Rhythm");
+    await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
+    await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
+    await w.refresh();
+    const view = await w.readSpace(plants.id);
+    expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
+      expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
+    );
+    const back = await w.readSpace(cells.id);
+    expect(back.bridges).toHaveLength(1);
+    expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
+    // Deleting the other Space takes its bridges off the page.
+    await w.deleteSpace(cells.id);
+    expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("the record's revision moves when it is read again, not while work is in progress", async () => {
     const { w } = await started();

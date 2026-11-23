@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../../core/fake-port";
 import { openRecord } from "../../core/record";
-import { dimmedIdeas, layoutOf, searchIdeas, spaceGraph } from "./spaceGraph";
+import type { SpaceBridge } from "../../core";
+import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
 
 async function world() {
   const record = await openRecord(fakePort());
@@ -14,27 +15,38 @@ async function world() {
   const b = await space.addIdea(light, { title: "ATP synthase", kind: "concept" });
   const c = await space.addIdea(calvin, { title: "Carbon fixation", kind: "concept" });
   await space.setBuildsOn(b, a);
-  const bridge = await record.addBridge([a, c], "x");
-  const gone = await record.addBridge([b, c], "y");
-  await record.setBridge(gone, { state: "dismissed" });
-  return { record, space, ids: { a, b, c, light, calvin }, bridge, id };
+  const bridge = (n: number, idea: string, state: SpaceBridge["state"]): SpaceBridge => ({ id: `b_00000000000${n}` as never, sentence: "s", state, by: "model", mine: idea as never, other: { idea: "i_zzzzzzzzzzzz" as never, title: "Proton pumps", space: "s_zzzzzzzzzzzz" as never, spaceTitle: "Cell energy" } });
+  return { record, space, ids: { a, b, c, light, calvin }, bridges: [bridge(1, a, "suggested"), bridge(2, b, "dismissed"), bridge(3, c, "kept")], id };
 }
 
 describe("a Space as a graph", () => {
-  it("has the areas as groups (the empty one too), the ideas as nodes, builds-on and live bridges as links", async () => {
+  it("has the areas as groups (the empty one too), the ideas as nodes, builds-on as links, and a stub for each live bridge to another Space", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), await w.record.bridges());
+    const model = spaceGraph(await w.space.state(), w.bridges);
     expect(model.groups.map((g) => g.title)).toEqual(["Light reactions", "Calvin cycle", "Not opened yet"]);
     expect(model.nodes.map((n) => n.title)).toEqual(["Proton gradient", "ATP synthase", "Carbon fixation"]);
-    expect(model.links.map((l) => l.kind)).toEqual(["builds", "bridge"]);
-    expect(model.links[0]).toEqual({ source: w.ids.b, target: w.ids.a, kind: "builds" });
-    // The dismissed bridge (b to c) is not drawn; the live one joins a and c, whichever end the record lists first.
-    expect([model.links[1]!.source, model.links[1]!.target].sort()).toEqual([w.ids.a, w.ids.c].sort());
+    expect(model.links).toEqual([{ source: w.ids.b, target: w.ids.a, kind: "builds" }]);
+    // The dismissed bridge is not drawn; the others leave their own idea, labelled with the other Space.
+    expect(model.stubs.map((s) => [s.idea, s.label, s.state])).toEqual([[w.ids.a, "Cell energy", "suggested"], [w.ids.c, "Cell energy", "kept"]]);
+  });
+
+  it("does not lay out again, nor move the camera, when the Space is read again with the same structure: the signature is what decides", async () => {
+    const w = await world();
+    const first = spaceGraph(await w.space.state(), w.bridges);
+    // A bridge kept, a rename, a key point: new objects, the same picture.
+    await w.space.set(w.ids.light, { title: "Light" });
+    await w.space.addKeyPoint(w.ids.a as never, "another");
+    const again = spaceGraph(await w.space.state(), [{ ...w.bridges[0]!, state: "kept" }, ...w.bridges.slice(1)]);
+    expect(again).not.toBe(first);
+    expect(signatureOf(again)).toBe(signatureOf(first));
+    // An idea added, or one moved to another area, is a different picture.
+    await w.space.addIdea(w.ids.calvin, { title: "New", kind: "fact" });
+    expect(signatureOf(spaceGraph(await w.space.state(), w.bridges))).not.toBe(signatureOf(first));
   });
 
   it("lays out the same each time for a Space, and the ghost of the unopened area is there", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), await w.record.bridges());
+    const model = spaceGraph(await w.space.state(), w.bridges);
     const first = layoutOf(model, w.id);
     expect(layoutOf(model, w.id)).toEqual(first);
     expect(first.nodes.filter((n) => n.ghost)).toHaveLength(1);
@@ -42,7 +54,7 @@ describe("a Space as a graph", () => {
 
   it("searches by the start of every word, in the idea's title, its area and its sentence", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), await w.record.bridges());
+    const model = spaceGraph(await w.space.state(), w.bridges);
     const found = (q: string) => [...searchIdeas(model, q)].map((id) => model.nodes.find((n) => n.id === id)!.title);
     expect(found("prot")).toEqual(["Proton gradient"]);
     expect(found("light")).toEqual(["Proton gradient", "ATP synthase"]);
@@ -54,7 +66,7 @@ describe("a Space as a graph", () => {
 
   it("dims what the area filter and the search leave out, and nothing when neither is used", async () => {
     const w = await world();
-    const model = spaceGraph(await w.space.state(), await w.record.bridges());
+    const model = spaceGraph(await w.space.state(), w.bridges);
     expect(dimmedIdeas(model, new Set(), new Set(), false).size).toBe(0);
     expect([...dimmedIdeas(model, new Set([w.ids.calvin]), new Set(), false)]).toEqual([w.ids.a, w.ids.b]);
     expect([...dimmedIdeas(model, new Set(), new Set([w.ids.a]), true)]).toEqual([w.ids.b, w.ids.c]);

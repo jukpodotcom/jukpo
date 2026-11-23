@@ -5,7 +5,7 @@
  * "Open in its area" goes to the area on the Space's page.
  */
 import { Check, X } from "lucide-react";
-import type { BridgeView, IdeaId, IdeaView, SpaceView } from "../../core";
+import type { IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { useWorkspace } from "../workspace";
 
@@ -26,8 +26,7 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
   const title = (id: string) => all.find((x) => x.idea.id === id)?.idea.title ?? "an idea elsewhere";
   const buildsOn: IdeaView["id"][] = i.buildsOn;
   const builtOnBy = all.filter((x) => x.idea.buildsOn.includes(i.id)).map((x) => x.idea.id);
-  const bridges = view.bridges.filter((b) => b.state !== "dismissed" && (b.ends[0] === i.id || b.ends[1] === i.id));
-  const other = (b: BridgeView) => (b.ends[0] === i.id ? b.ends[1] : b.ends[0]);
+  const bridges: SpaceBridge[] = view.bridges.filter((b) => b.state !== "dismissed" && b.mine === i.id);
 
   const link = (id: IdeaId) => (
     <button type="button" className="text-sage-ink underline-offset-2 hover:underline" onClick={() => onSelect(id)}>
@@ -96,7 +95,12 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
           <ul className="space-y-2">
             {bridges.map((b) => (
               <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line p-2">
-                <div>{link(other(b))}</div>
+                <div>
+                  <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
+                    {b.other.title}
+                  </button>
+                  <span className="text-faint"> — in {b.other.spaceTitle}</span>
+                </div>
                 <p className="mt-0.5 text-soft">{b.sentence}</p>
                 <div className="mt-1.5 flex items-center gap-2 text-xs">
                   {b.state === "suggested" && (

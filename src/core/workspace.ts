@@ -54,10 +54,22 @@ export type SettingsSection = "appearance" | "model" | "storage" | "about";
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
 
-/** A Space's page: its state and the bridges (the record's; the page keeps those with an end in this Space). */
+/** A bridge as a Space's page sees it: from one of its ideas to an idea in another live Space. */
+export interface SpaceBridge {
+  readonly id: BridgeId;
+  readonly sentence: string;
+  readonly state: BridgeView["state"];
+  readonly by: BridgeView["by"];
+  /** The end in this Space. */
+  readonly mine: IdeaId;
+  /** The end in the other Space. */
+  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
+}
+
+/** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
 export interface SpaceView {
   readonly state: SpaceState;
-  readonly bridges: readonly BridgeView[];
+  readonly bridges: readonly SpaceBridge[];
 }
 
 /** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
@@ -274,7 +286,23 @@ export function createWorkspace(port: Port): Workspace {
     },
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
-      return { state: await record.space(id).state(), bridges: await record.bridges() };
+      const state = await record.space(id).state();
+      const mine = new Set(state.areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
+      const bridges = (await record.bridges()).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+      // The other end: found in the other live Spaces (a bridge whose other idea is gone is not listed by the record).
+      const elsewhere = new Map<string, SpaceBridge["other"]>();
+      if (bridges.length > 0) {
+        for (const e of all.filter((s) => s.status === "live" && s.id !== id)) {
+          for (const area of (await record.space(e.id).state()).areas) for (const i of area.ideas) elsewhere.set(i.id, { idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
+        }
+      }
+      const out: SpaceBridge[] = [];
+      for (const b of bridges) {
+        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
+        const other = elsewhere.get(otherEnd);
+        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
+      }
+      return { state, bridges: out };
     },
     async readHistory(id) {
       return record ? record.space(id).history() : [];

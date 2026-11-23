@@ -54,7 +54,7 @@ export interface Drafting {
   /** The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void): Drafted<IdeasDraft>;
   /** The bridges the model chooses among the shortlisted pairs (Fast tier). Asks nothing, and costs nothing, for no pairs. */
-  bridges(space: string, pairs: readonly Candidate[]): Drafted<BridgeDraft[]>;
+  bridges(pairs: readonly Candidate[]): Drafted<BridgeDraft[]>;
 }
 
 export function createDrafting(models: Models): Drafting {
@@ -87,9 +87,9 @@ export function createDrafting(models: Models): Drafting {
   return {
     space: (goal, onPartial) => run(SPACE_TASK, "standard", spaceRequest(goal), previewSpace, onPartial, readSpaceDraft),
     ideas: (input, onPartial) => run(IDEAS_TASK, "standard", ideasRequest(input), previewIdeas, onPartial, (t) => readIdeasDraft(t, input.known)),
-    bridges(space, pairs) {
+    bridges(pairs) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
-      return run(BRIDGES_TASK, "fast", bridgesRequest(space, pairs), null, () => {}, (t) => readBridgeDrafts(t, pairs));
+      return run(BRIDGES_TASK, "fast", bridgesRequest(pairs), null, () => {}, (t) => readBridgeDrafts(t, pairs));
     },
   };
 }

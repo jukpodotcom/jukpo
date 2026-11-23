@@ -143,21 +143,22 @@ describe("drafting an area's ideas", () => {
 });
 
 describe("drafting bridges", () => {
-  const ref = (n: number, title: string, area: string): IdeaRef => ({ id: tid("i", n), title, area, areaId: tid("a", area.length), afterThis: "", keyPoints: ["k"] });
+  const ref = (n: number, title: string, area: string, spaceTitle = "Biology"): IdeaRef => ({ id: tid("i", n), title, area, areaId: tid("a", area.length), space: tid("s", spaceTitle.length), spaceTitle, afterThis: "", keyPoints: ["k"] });
   const pairs: Candidate[] = [
-    { a: ref(1, "Osmosis", "Cells"), b: ref(2, "Diffusion", "Transport"), score: 3 },
-    { a: ref(3, "ATP", "Energy"), b: ref(4, "Proton gradient", "Light"), score: 2 },
+    { a: ref(1, "Osmosis", "Cells"), b: ref(2, "Diffusion", "Transport", "Chemistry"), score: 3 },
+    { a: ref(3, "ATP", "Energy"), b: ref(4, "Proton gradient", "Light", "Plants"), score: 2 },
   ];
 
   it("asks the Fast tier, offering each pair with an id, and nothing at all for no pairs", async () => {
     const { port, drafting } = await setup(() => ['{"bridges":[]}']);
-    expect(await drafting.bridges("S", []).result).toEqual([]);
+    expect(await drafting.bridges([]).result).toEqual([]);
     expect(port.models.requests).toHaveLength(0);
-    await drafting.bridges("S", pairs).result;
+    await drafting.bridges(pairs).result;
     expect(port.models.requests[0]).toMatchObject({ tier: "fast", json: true, task: "bridge.suggest" });
     const content = port.models.requests[0]!.messages[0]!.content;
-    expect(content).toContain("p1\n  A. Osmosis (area: Cells)");
-    expect(content).toContain("p2\n  A. ATP");
+    expect(content).toContain('p1\n  A. "Osmosis" (Space: "Biology"; area: "Cells")');
+    expect(content).toContain('B. "Diffusion" (Space: "Chemistry"; area: "Transport")');
+    expect(content).toContain("p2\n  A. \"ATP\"");
   });
 
   it("lets the model choose only from what it was shown", () => {

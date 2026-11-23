@@ -29,6 +29,8 @@ export interface CanvasProps {
   /** Nodes that match the search. */
   matches?: ReadonlySet<string>;
   selected?: string | null;
+  /** Bridges to ideas in other Spaces: a short stub out of the idea, labelled with the other Space. */
+  stubs?: readonly { id: string; idea: string; label: string; state: string }[];
   /** What can be chosen: the ideas, or only the groups (Home's picture, where an idea is too small to aim at). */
   choose: "nodes" | "groups";
   onChoose?(id: string | null): void;
@@ -51,7 +53,7 @@ const MIN_K = 0.15;
 const MAX_K = 3;
 const clamp = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
-export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, choose, onChoose, centre, label, compact, className }: CanvasProps) {
+export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, choose, onChoose, centre, label, compact, className }: CanvasProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, k: 1 });
@@ -209,6 +211,29 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
                 strokeDasharray={l.kind === "bridge" ? "6 4" : undefined}
                 opacity={faint ? 0.08 : touching ? 1 : l.kind === "bridge" ? 0.85 : 0.5}
               />
+            );
+          })}
+          {(stubs ?? []).map((st) => {
+            const node = byId.get(st.idea);
+            const group = node && layout.groups.find((g) => g.id === node.group);
+            if (!node || !group) return null;
+            // Out of the cluster, away from its middle.
+            const len = Math.hypot(node.x - group.x, node.y - group.y) || 1;
+            const ux = len === 1 && node.x === group.x && node.y === group.y ? 0 : (node.x - group.x) / len;
+            const uy = len === 1 && node.x === group.x && node.y === group.y ? -1 : (node.y - group.y) / len;
+            const x1 = node.x + ux * (NODE_RADIUS + 1);
+            const y1 = node.y + uy * (NODE_RADIUS + 1);
+            const x2 = node.x + ux * (NODE_RADIUS + 34);
+            const y2 = node.y + uy * (NODE_RADIUS + 34);
+            const faint = dimmed?.has(st.idea);
+            return (
+              <g key={st.id} data-stub={st.id} data-to={st.label} opacity={faint ? 0.1 : 1} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={2} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
+                <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
+                <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--ink-soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
+                  {`→ ${st.label.length > 22 ? `${st.label.slice(0, 21)}…` : st.label}`}
+                </text>
+              </g>
             );
           })}
           {layout.nodes.map((n) => {

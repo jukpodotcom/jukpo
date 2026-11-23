@@ -105,6 +105,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
             dimmed={dimmed}
             matches={searching ? matches : undefined}
             selected={selected}
+            stubs={model.stubs}
             choose="nodes"
             centre={centre}
             onChoose={(id) => {

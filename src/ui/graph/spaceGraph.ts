@@ -12,23 +12,40 @@
  * its bridges, so the layout built from it, seeded with the Space's id, is
  * the same each time.
  */
-import type { BridgeView, SpaceState } from "../../core";
+import type { SpaceBridge, SpaceState } from "../../core";
 import { layoutGraph, type Layout, type LayoutLink, type LayoutNode } from "./layout";
+
+/** A bridge to another Space, drawn as a short stub out of the idea. */
+export interface Stub {
+  readonly id: string;
+  readonly idea: string;
+  readonly label: string;
+  readonly state: SpaceBridge["state"];
+}
 
 export interface SpaceGraphModel {
   readonly groups: readonly { id: string; title: string }[];
   readonly nodes: readonly (LayoutNode & { title: string; area: string; text: string })[];
+  /** Only builds-on: the layout does not see bridges. */
   readonly links: readonly LayoutLink[];
+  readonly stubs: readonly Stub[];
 }
 
-export function spaceGraph(state: SpaceState, bridges: readonly BridgeView[]): SpaceGraphModel {
+export function spaceGraph(state: SpaceState, bridges: readonly SpaceBridge[]): SpaceGraphModel {
   const nodes = state.areas.flatMap((area) => area.ideas.map((idea) => ({ id: idea.id, group: area.id as string, title: idea.title, area: area.title, text: `${idea.title} ${area.title} ${idea.afterThis}` })));
   const ids = new Set(nodes.map((n) => n.id));
   const links: LayoutLink[] = [];
   for (const area of state.areas) for (const idea of area.ideas) for (const on of idea.buildsOn) if (ids.has(on)) links.push({ source: idea.id, target: on, kind: "builds" });
-  for (const b of bridges) if (b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1])) links.push({ source: b.ends[0], target: b.ends[1], kind: "bridge" });
-  return { groups: state.areas.map((a) => ({ id: a.id as string, title: a.title })), nodes, links };
+  const stubs = bridges.filter((b) => b.state !== "dismissed" && ids.has(b.mine)).map((b) => ({ id: b.id as string, idea: b.mine as string, label: b.other.spaceTitle, state: b.state }));
+  return { groups: state.areas.map((a) => ({ id: a.id as string, title: a.title })), nodes, links, stubs };
 }
+
+/**
+ * What the layout depends on, as one string: the groups, the nodes with their groups, and the links. Equal for equal structure
+ * whatever objects carry it, so a screen that reads the Space again (a bridge kept, a rename elsewhere) does not lay it out
+ * again, and the camera the learner set is not thrown away.
+ */
+export const signatureOf = (model: SpaceGraphModel): string => JSON.stringify([model.groups.map((g) => g.id), model.nodes.map((n) => [n.id, n.group]), model.links.map((l) => [l.source, l.target, l.kind])]);
 
 export const layoutOf = (model: SpaceGraphModel, seed: string): Layout => layoutGraph(model.groups, model.nodes, model.links, seed);
 

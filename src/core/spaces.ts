@@ -264,13 +264,13 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     },
   };
 
-  /** The Fast tier chooses among the pairs the core shortlisted. A failure is not shown: nobody asked. */
+  /** The Fast tier chooses among the pairs the core shortlisted between this Space and the others. A failure is not shown: nobody asked. */
   async function proposeBridges(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
     try {
-      const space = record.space(spaceId);
-      const current = await space.state();
-      const pairs = shortlist(current, areaId, await record.bridges());
-      const drafts = await deps.drafting.bridges(current.title, pairs).result;
+      const current = await record.space(spaceId).state();
+      const others = await Promise.all((await record.spaces()).filter((e) => e.status === "live" && e.id !== spaceId).map((e) => record.space(e.id).state()));
+      const pairs = shortlist(current, areaId, others, await record.bridges());
+      const drafts = await deps.drafting.bridges(pairs).result;
       for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
       if (drafts.length > 0) await deps.changed();
     } catch {

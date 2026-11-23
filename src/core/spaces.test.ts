@@ -198,8 +198,17 @@ describe("opening an area", () => {
     expect(w.work.state().opening).toEqual({});
   });
 
-  it("proposes bridges afterwards from the shortlist, on the Fast tier, as the model's and suggested", async () => {
+  /** Another Space the learner studies, with an idea about the same thing. */
+  const otherSpace = async (record: Awaited<ReturnType<typeof world>>["record"]) => {
+    const id = await record.createSpace({ title: "Cell energy", areas: [{ title: "Transport" }] });
+    const [area] = (await record.space(id).state()).areas;
+    await record.space(id).addIdeas(area!.id as AreaId, [{ title: "Proton pumps", kind: "concept", keyPoints: ["Pumps move protons across a membrane", "A gradient stores energy"] }]);
+    return id;
+  };
+
+  it("proposes bridges to ideas in OTHER Spaces afterwards, from the shortlist, on the Fast tier, as the model's and suggested", async () => {
     const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]));
+    const other = await otherSpace(w.record);
     await w.work.openArea(w.id, w.light);
     await w.settle();
     await w.settle();
@@ -209,10 +218,16 @@ describe("opening an area", () => {
     const bridges = await w.record.bridges();
     expect(bridges).toHaveLength(1);
     expect(bridges[0]).toMatchObject({ sentence: "Both rely on a gradient.", state: "suggested", by: "model" });
+    // One end is in each Space.
+    const mine = (await w.space.state()).areas.flatMap((a) => a.ideas.map((i) => i.id));
+    expect(bridges[0]!.ends.filter((e) => mine.includes(e))).toHaveLength(1);
+    expect(requests[0]!.messages[0]!.content).toContain('(Space: "Cell energy"');
+    expect(requests[0]!.messages[0]!.content).toContain('(Space: "Photosynthesis"');
   });
 
   it("a bridge request that fails is not shown", async () => {
     const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : new Error("FAILED: boom")));
+    await otherSpace(w.record);
     await w.work.openArea(w.id, w.light);
     await w.settle();
     await w.settle();
@@ -220,9 +235,17 @@ describe("opening an area", () => {
     expect(await w.record.bridges()).toEqual([]);
   });
 
+  it("asks no model for bridges when there is no other Space", async () => {
+    const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]));
+    await w.work.openArea(w.id, w.light);
+    await w.settle();
+    expect(w.port.models.requests.filter((r) => r.task === "bridge.suggest")).toHaveLength(0);
+  });
+
   it("asks no model for bridges when nothing in the Space is alike", async () => {
     const w = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [{ title: "Rhythm", keyPoints: ["Beats", "Bars"] }, { title: "Melody", keyPoints: ["Pitch", "Contour"] }, { title: "Harmony", keyPoints: ["Chords", "Keys"] }] })] : [BRIDGES]));
     const id = await w.record.createSpace({ title: "Music" });
+    await w.record.createSpace({ title: "Cooking" });
     const a = await w.record.space(id).addArea({ title: "Basics" });
     await w.work.openArea(id, a);
     await w.settle();
