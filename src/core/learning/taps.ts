@@ -1,0 +1,115 @@
+/**
+ * Taps: checking a tap question's answer against its key, the feedback a wrong
+ * answer earns, and the order its options are shown in.
+ *
+ * Hides: what "right" means for each of the four shapes, so no caller (and no
+ * component) compares ids itself. The key is read as the record defines it:
+ * - `choose`: exactly one right option; the answer is that one option.
+ * - `spot`: the wrong step or steps; the answer is right only when it names
+ *   exactly those, in any order (naming too many or too few is wrong).
+ * - `order`: the right order, first to last; the answer is the whole order,
+ *   and a partial or wrong order is wrong, never part credit.
+ * - `match`: for each left option in the order the question lists them, its
+ *   right partner's id; the answer is the right ids in that same left order.
+ *
+ * What a caller may rely on:
+ * - `checkTap` never throws: an answer that is empty, repeats an option or
+ *   names one the question lacks is simply wrong.
+ * - A tap is graded by code, whole: every key point it tests gets Got it or
+ *   Not yet (`tapGrade`). Whether the answer counts is decided elsewhere
+ *   (guessing and the rest of the cold rule are not this module's business).
+ * - `layoutTap` shows options in an order that depends only on the bytes the
+ *   random port gives, so a seeded port repeats it; an `order` question is
+ *   never shown already solved.
+ * - The feedback is only what the question carries (an option's `feedback`);
+ *   nothing is invented, and a right answer carries none.
+ */
+import type { OptionId } from "../ids";
+import type { RandomPort } from "../port";
+import type { AttemptAnswer, Grade, TapQuestion } from "../types";
+
+type Option = TapQuestion["options"][number];
+
+export interface TapResult {
+  readonly right: boolean;
+  /** The misconception text of each wrong option picked (a choice or a spot), in the order picked; empty when right or when the question has none. */
+  readonly feedback: readonly string[];
+  /** The right answer as text: one line per right option, per step in order, or per pair ("left → right"). */
+  readonly answer: readonly string[];
+}
+
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const distinct = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+export function checkTap(question: TapQuestion, given: readonly OptionId[]): TapResult {
+  const byId = new Map(question.options.map((o) => [o.id, o] as const));
+  const known = given.every((id) => byId.has(id)) && distinct(given);
+  const key = question.key;
+  let right: boolean;
+  switch (question.shape) {
+    case "order":
+    case "match":
+      right = known && same(given, key);
+      break;
+    case "choose":
+    case "spot":
+      right = known && given.length === key.length && key.every((k) => given.includes(k));
+      break;
+  }
+  const text = (id: OptionId) => byId.get(id)?.text ?? "";
+  const lefts = question.options.filter((o) => o.side === "left");
+  const answer = question.shape === "match" ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`) : key.map(text);
+  const feedback = right || question.shape === "match" || question.shape === "order" ? [] : given.filter((id) => !key.includes(id)).flatMap((id) => byId.get(id)?.feedback ?? []);
+  return { right, feedback, answer };
+}
+
+/** What the attempt records for this answer. */
+export function tapAnswer(given: readonly OptionId[]): AttemptAnswer {
+  return { options: [...given] };
+}
+
+/** The code's grade of the tap: whole, on every key point the question tests. */
+export function tapGrade(question: TapQuestion, result: TapResult): Grade {
+  const mark = result.right ? "gotIt" : "notYet";
+  return { by: { kind: "code" }, points: Object.fromEntries(question.keyPoints.map((k) => [k, { mark }])) };
+}
+
+export type TapLayout = { readonly shape: "match"; readonly left: readonly Option[]; readonly right: readonly Option[] } | { readonly shape: "choose" | "order" | "spot"; readonly options: readonly Option[] };
+
+/** A whole number in [0, n), uniform, from the port's bytes (rejection sampling on 16 bits). */
+function below(n: number, random: RandomPort): number {
+  const limit = 65536 - (65536 % n);
+  for (;;) {
+    const [hi = 0, lo = 0] = random.bytes(2);
+    const v = hi * 256 + lo;
+    if (v < limit) return v % n;
+  }
+}
+
+function shuffled<T>(items: readonly T[], random: RandomPort): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = below(i + 1, random);
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
+
+/** The options in the order to show them: shuffled once per showing; a match shuffles its right column and keeps the left as written. */
+export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout {
+  if (question.shape === "match") {
+    const left = question.options.filter((o) => o.side === "left");
+    const right = question.options.filter((o) => o.side !== "left");
+    return { shape: "match", left, right: shuffled(right, random) };
+  }
+  const options = question.options;
+  let shown = shuffled(options, random);
+  // An order must not arrive solved. Rotating is deterministic and cannot loop.
+  if (question.shape === "order" && options.length > 1 && same(shown.map((o) => o.id), question.key)) shown = [...shown.slice(1), shown[0] as Option];
+  return { shape: question.shape, options: shown };
+}
+
+/** The answer a question starts with: an order starts as it is shown (so it is always a whole answer); the others start empty. */
+export function startingAnswer(layout: TapLayout): OptionId[] {
+  return layout.shape === "order" ? layout.options.map((o) => o.id) : [];
+}
