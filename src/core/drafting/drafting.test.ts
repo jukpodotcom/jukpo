@@ -168,4 +168,11 @@ describe("drafting bridges", () => {
     expect(readBridgeDrafts('{"bridges":[]}', pairs)).toEqual([]);
     expect(readBridgeDrafts("none", pairs)).toMatch(/did not answer/);
   });
+
+  it("keeps at most four, the best-scored of those chosen (the offers are in score order)", () => {
+    const many: Candidate[] = Array.from({ length: 9 }, (_, i) => ({ a: ref(i * 2 + 1, `A${i}`, "X"), b: ref(i * 2 + 2, `B${i}`, "Y"), score: 9 - i }));
+    const reply = JSON.stringify({ bridges: many.map((_, i) => ({ pair: `p${9 - i}`, sentence: `s${9 - i}` })) });
+    const drafts = readBridgeDrafts(reply, many);
+    expect(typeof drafts === "string" ? [] : drafts.map((d) => d.sentence)).toEqual(["s1", "s2", "s3", "s4"]);
+  });
 });
