@@ -85,16 +85,16 @@ test("appearance: theme, text size, content width and reduce motion are applied 
   }
 });
 
-/** Stubs a main-process function of an electron module so a test sees what the app would have opened. */
-async function spy(app: ElectronApplication, module: "shell" | "dialog" | "clipboard") {
-  await app.evaluate((electron, name) => {
+/** Stubs what the app would do outside the window (open a link or a folder, write the clipboard) so a test sees the calls and nothing real happens: the real clipboard is never touched. */
+async function spy(app: ElectronApplication) {
+  await app.evaluate(({ shell, clipboard }) => {
     const g = globalThis as unknown as { __calls: Record<string, unknown[]> };
     g.__calls = {};
-    const target = electron[name as "shell"] as unknown as Record<string, unknown>;
-    for (const key of ["openExternal", "openPath"]) {
-      if (name === "shell") target[key] = async (arg: unknown) => ((g.__calls[key] ??= []).push(arg), "");
-    }
-  }, module);
+    const record = (key: string) => async (arg: unknown) => ((g.__calls[key] ??= []).push(arg), "");
+    (shell as unknown as Record<string, unknown>)["openExternal"] = record("openExternal");
+    (shell as unknown as Record<string, unknown>)["openPath"] = record("openPath");
+    (clipboard as unknown as Record<string, unknown>)["writeText"] = (text: string) => void (g.__calls["writeText"] ??= []).push(text);
+  });
 }
 const calls = (app: ElectronApplication, key: string) => app.evaluate((_e, k) => ((globalThis as unknown as { __calls: Record<string, unknown[]> }).__calls[k] ?? []), key);
 
@@ -104,7 +104,7 @@ test("providers: a row each in order with its state; install steps with a copyab
   try {
     const win = await app.firstWindow();
     await win.setViewportSize({ width: 1200, height: 1000 });
-    await spy(app, "shell");
+    await spy(app);
     await openSettings(win, "Model");
     const row = (id: string) => win.locator(`[data-provider="${id}"]`);
     const status = (id: string) => win.getByTestId(`status-${id}`);
@@ -127,7 +127,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     await expect(steps.nth(2)).toContainText("press Check again");
     await win.getByRole("button", { name: "Copy the install command" }).click();
     await expect(win.getByRole("button", { name: "Copy the install command" })).toHaveText("Copied");
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe("curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    expect(await calls(app, "writeText")).toEqual(["curl -fsSL https://antigravity.google/cli/install.sh | bash"]);
     await win.getByRole("button", { name: /antigravity.google\/docs\/cli/ }).click();
     await expect.poll(() => calls(app, "openExternal")).toEqual(["https://antigravity.google/docs/cli"]);
     await win.getByRole("button", { name: "Check again" }).click();
@@ -257,7 +257,7 @@ test("storage: Open folder, and Change… with what the next start will do by th
   const { app, home, userData, close } = await launch({ ownPlace: true });
   try {
     const win = await app.firstWindow();
-    await spy(app, "shell");
+    await spy(app);
     await openSettings(win, "Storage");
     const record = join(dirname(home), "data", "Jukpo", "record");
     await expect(win.getByTestId("record-folder")).toHaveText(record);
