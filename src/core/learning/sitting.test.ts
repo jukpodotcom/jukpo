@@ -77,7 +77,7 @@ const ctx = (w: { state: SpaceState; learning: ReturnType<typeof learningOf> }, 
   state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { revisitsOnly: false }, overviewToShow: false, readyAtStart: w.learning.ready.length, away: null, silence: null, ...extra,
 });
 
-/** Runs a sitting the way the service does, without answering anything wrong: each item is given, done and counted, up to "everything that counts today". */
+/** Runs a sitting the way the service does, without answering anything wrong: each item is given, done and counted, up to "everything due today". */
 function run(c: Context, progress: Progress = newProgress(), limit = 80): Item[] {
   const items: Item[] = [];
   for (let i = 0; i < limit; i++) {
@@ -162,7 +162,7 @@ describe("a sitting", () => {
   });
 });
 
-describe("everything that counts today, and Keep going", () => {
+describe("everything due today, and Keep going", () => {
   it("Keep going with a new idea gives one (the half-finished first), then says everything again", async () => {
     const w = await world([{ title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }, { title: "Later", readDaysAgo: null }]);
     const c = ctx(w);
@@ -298,7 +298,7 @@ describe("the close", () => {
     const state = await w.space.state();
     const close = closeOf({ id: sitting, state, before, after: learningOf(state, R, NOW), now: NOW, away: 21 });
     expect(close.stuck).toBe("Back after 3 weeks: you still had 1 of 1 point.");
-    expect(close.practice).toEqual(["1 answer was practice because notes were open."]);
+    expect(close.practice).toEqual(["1 answer was practice, because notes were open just before."]);
     expect(close.pending).toBeNull();
     expect(close.answered).toBe(2);
   });
@@ -328,7 +328,7 @@ describe("the close, on answers not yet settled", () => {
   it("names an answer the model has not read yet as still being read, and does not count it", async () => {
     const close = await typed((kp) => [learner(kp, "gotIt")]);
     expect(close.stuck).toBeNull();
-    expect(close.pending).toBe("2 answers are still being read, and are not counted yet.");
+    expect(close.pending).toBe("2 answers are still being read; your levels move once they are.");
   });
 
   it("names an answer the learner and the grader read differently as being looked at again", async () => {

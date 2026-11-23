@@ -1,7 +1,7 @@
 /**
  * Sittings: Start, and the sitting that follows, as one session
  * the sitting page draws (`state()`) and drives with intents. The page decides
- * nothing: which Space, what comes next, what stuck and what "everything that counts today" offers
+ * nothing: which Space, what comes next, what stuck and what "everything due today" offers
  * are all here (and in `learning/sitting.ts`, which this runs).
  *
  * Hides: that a sitting has no plan, only a next step (`nextItem`), asked again
@@ -10,7 +10,7 @@
  * `study.ts`, driven item by item, so a question or a lesson card here is the
  * one the idea page draws and writes the same evidence (with this sitting's id);
  * that a sitting has no length: it runs until the learner stops, and when
- * everything that counts today is done it says so and waits for Keep going or
+ * everything due today is done it says so and waits for Keep going or
  * Finish; that the big picture is shown once per device and Space
  * when the record has it at that Space's first Start (if not, it is asked for in
  * the background, for the next Start: a sitting never waits on a model); that the
@@ -52,7 +52,7 @@ export type SittingStep =
   | { readonly kind: "reask"; readonly idea: string }
   /** A half-read lesson or a new idea's: see `Study.state()`. `recap` is a line of where it was left. */
   | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
-  /** Everything that counts today is done: Keep going (what `more` offers) or Finish (Stop). */
+  /** Everything due today is done: Keep going (what `more` offers) or Finish (Stop). */
   | { readonly kind: "everything"; readonly more: More; readonly note: string | null }
   | { readonly kind: "close"; readonly close: Close };
 
@@ -80,7 +80,7 @@ export interface Sittings {
   begin(options: BeginOptions): Promise<boolean>;
   /** The learner is done with this step: on to the next. */
   next(): Promise<void>;
-  /** At "everything that counts today": another new idea, or practice on today's ideas. */
+  /** At "everything due today": another new idea, or practice on today's ideas. */
   keepGoing(choice: "new" | "practice"): Promise<void>;
   /** Ends the sitting here, with its close. */
   stop(): Promise<void>;

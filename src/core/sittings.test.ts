@@ -61,7 +61,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
 }
 
 describe("a sitting", () => {
-  it("every ready revisit is a cold answer carrying the sitting's id, then everything that counts today, then Finish gives the close that leads with what stuck", async () => {
+  it("every ready revisit is a cold answer carrying the sitting's id, then everything due today, then Finish gives the close that leads with what stuck", async () => {
     const w = await world(4);
     expect(await w.sittings.begin({ revisitsOnly: true })).toBe(true);
     for (let i = 0; i < 4; i++) {
@@ -190,7 +190,7 @@ describe("Keep going", () => {
     expect(w.sittings.state()!.step.kind).toBe("everything");
   });
 
-  it("does nothing outside everything that counts today", async () => {
+  it("does nothing outside everything due today", async () => {
     const w = await world(2);
     await w.sittings.begin({ revisitsOnly: true });
     await w.sittings.keepGoing("new");

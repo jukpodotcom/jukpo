@@ -3,7 +3,7 @@
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as
  * the idea page. It decides nothing: Next goes to the sitting, which plans
- * again; Stop goes to the close; at "everything that counts today", Keep going
+ * again; Stop goes to the close; at "everything due today", Keep going
  * and Finish are the learner's. The close is one card, as the idea page's
  * result card is: what stuck first, then what moved, what comes ready next,
  * and why some answers were practice. It never shows a count of what waits,
@@ -19,7 +19,7 @@ import { AskView } from "../idea/AskView";
 import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../idea/Prose";
 import { Foot, Part, StepCard } from "../components/StepCard";
-import { WAITING } from "../words";
+import { SITTING, WAITING } from "../words";
 import { useSitting, useStudy, useWorkspace } from "../workspace";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
@@ -66,7 +66,7 @@ function Bar({ sitting }: { sitting: SittingState }) {
     : step.kind === "question" ? `Revisit · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
-    : step.kind === "everything" ? "Everything that counts today"
+    : step.kind === "everything" ? SITTING.everything
     : "Getting ready";
   return (
     <div className="flex items-center gap-3 text-small text-faint">
@@ -171,21 +171,23 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
   );
 }
 
-/** Everything that counts today is done: Keep going (another new idea, or practice, as offered) or Finish. */
+/** Everything due today is done: Keep going (another new idea, or practice, as offered) or Finish. */
 function Everything({ more, note }: { more: Extract<SittingState["step"], { kind: "everything" }>["more"]; note: string | null }) {
   const ws = useWorkspace();
   return (
-    <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
-      <ActivityHeader kind="everything" />
-      <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
-      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practice today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practice today\u2019s ideas. Practice is not counted."}</p> : null}
-      {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
-      <div className="flex flex-wrap gap-2">
+    <StepCard label={SITTING.everything} testId="sitting-everything">
+      <Part>
+        <ActivityHeader kind="everything" />
+        <p className="text-title font-semibold">{SITTING.everythingDone}</p>
+        {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? SITTING.both : more.newIdea ? SITTING.newOnly : SITTING.practiceOnly}</p> : null}
+        {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
+      </Part>
+      <Foot>
         {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}
         {more.practice && <Button variant={more.newIdea ? "secondary" : "primary"} autoFocus={!more.newIdea} data-testid="keep-going-practice" onClick={() => void ws.sittings.keepGoing("practice")}>{more.newIdea ? "Practice today\u2019s ideas" : "Keep going: practice today\u2019s ideas"}</Button>}
         <Button variant={more.newIdea || more.practice ? "quiet" : "primary"} autoFocus={!more.newIdea && !more.practice} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
-      </div>
-    </section>
+      </Foot>
+    </StepCard>
   );
 }
 

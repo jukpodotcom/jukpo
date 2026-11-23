@@ -106,7 +106,7 @@ export interface Ask {
   readonly attempt: EventId | null;
   /** What the answer counted for. */
   readonly counted: { readonly counts: boolean; readonly why: ColdWhy | null } | null;
-  /** The answer just given used up what counts today: "That's what counts for today. More is practice." */
+  /** The answer just given used up what is due today: "That's everything due today." */
   readonly thatsToday: boolean;
   /** The model has not read it yet. */
   readonly pending: boolean;
@@ -974,7 +974,7 @@ export function createStudy(deps: StudyDeps): Study {
         // A question is retired and its answer cancelled; a card or the lesson freezes the idea until a new lesson is written.
         const frozen = objection.on !== "question";
         if (frozen) void deps.lessons.regenerate(c.s.space, idea);
-        await toHeadNow(c.g, { notice: frozen ? "Thank you. The lesson will be written again, and answers until then count for nothing." : "Thank you. That answer counts for nothing, and the question will not be asked again." });
+        await toHeadNow(c.g, { notice: frozen ? "Thank you. The lesson will be written again, and answers until then have been set aside." : "Thank you. That answer has been set aside, and the question won't be asked again." });
         void settle();
       } catch (e) {
         fail(c.g, e);

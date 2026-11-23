@@ -945,7 +945,7 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "76-idea-read-lesson-note-tutor", theme);
       await win.getByRole("button", { name: "Back to this idea" }).click();
       await win.getByRole("button", { name: "Practice" }).first().click();
-      await expect(win.getByTestId("practice-tag")).toContainText("you read this");
+      await expect(win.getByTestId("practice-tag")).toContainText("You read this");
       await rest(win);
       await snap(win, "77-idea-practice-notes-open", theme);
       await win.getByText(/^Right \d$/).click();

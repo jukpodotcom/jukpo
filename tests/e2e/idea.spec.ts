@@ -69,9 +69,9 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
-    await expect(win.getByTestId("thats-today")).toContainText("That's what counts for today");
+    await expect(win.getByTestId("thats-today")).toContainText("That’s everything due today");
     await win.getByRole("button", { name: "Next question" }).click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Not counted");
+    await expect(win.getByTestId("practice-tag")).toContainText("practice");
     const box = win.getByRole("textbox", { name: "Your answer" });
     if (await box.isVisible()) {
       await box.fill("Only the keys near it move.");
@@ -81,7 +81,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
     }
-    await expect(win.getByTestId("practice-note")).toContainText("change the idea's level");
+    await expect(win.getByTestId("practice-note")).toContainText(/Nicely done|Good to catch this now/);
   } finally {
     await close();
   }
@@ -95,9 +95,9 @@ test("a report on a card writes the lesson again and says so, and answers after 
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByRole("button", { name: "Report an error in this card" }).click();
-    await expect(win.getByTestId("idea-notice")).toContainText("answers until then count for nothing");
+    await expect(win.getByTestId("idea-notice")).toContainText("answers until then have been set aside");
     await win.getByRole("button", { name: "Practice" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Not counted");
+    await expect(win.getByTestId("practice-tag")).toContainText("practice");
   } finally {
     await close();
   }

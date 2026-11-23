@@ -16,6 +16,7 @@ import { Button, Keycap } from "../components/Button";
 import { cx } from "../components/cx";
 import { TextArea } from "../components/Controls";
 import { Steps } from "../components/Marks";
+import { WAITING } from "../words";
 import { Page } from "../components/Page";
 import { SpaceTile } from "../style/SpaceTile";
 import { ConnectModel } from "./ConnectModel";
@@ -158,7 +159,7 @@ function Sketch() {
         <Button variant="quiet" aria-label="Cancel" onClick={() => ws.work.stopDrafting()} disabled={f.phase === "saving"}>
           Cancel <Keycap>Esc</Keycap>
         </Button>
-        <p className="mt-2 px-2.5 text-tiny text-faint">You can leave this page. The space appears in the sidebar when it is ready.</p>
+        <p className="mt-2 px-2.5 text-tiny text-faint">{WAITING.newSpace}</p>
       </div>
     </div>
   );

@@ -22,7 +22,7 @@ import { Banner } from "../graph/Banner";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import { layoutGraph } from "../graph/layout";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { cardsLeft, rememberedFor, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../words";
 import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
@@ -324,6 +324,7 @@ function DraftAreas({ id }: { id: SpaceId }) {
     <section aria-label="Draft its areas" className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card">
         <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving areas"]} step={step} note={job.areas.length > 0 ? { at: 1, text: `${job.areas.length} so far` } : undefined} />
+        <p className="text-small text-faint">{WAITING.draftAreas}</p>
         {job.areas.length > 0 && (
           <ul aria-label="Areas so far" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well">
             {job.areas.map((a) => (

@@ -371,8 +371,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
           notify();
           return;
         }
-        setState(job, { phase: "ready", step: null, preview: null });
+        // The record is read again before "ready" is said, so Start the lesson, pressed at once, finds the lesson there.
         if (outcome === "written") await deps.changed();
+        setState(job, { phase: "ready", step: null, preview: null });
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
         detach(
           (async () => {

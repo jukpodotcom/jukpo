@@ -15,6 +15,7 @@ import { TextArea } from "../components/Controls";
 import { Foot } from "../components/StepCard";
 import type { StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
+import { TYPED_HELP } from "../words";
 
 export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled, maxLength, head, leave }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode }) {
   const [guessing, setGuessing] = useState(false);
@@ -51,7 +52,7 @@ export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disable
           <TapGuessing checked={guessing} disabled={disabled} onChange={setGuessing} />
           <span data-testid="answer-count" className="ml-auto text-small text-faint tabular-nums">{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
         </div>
-        <p className="text-small text-faint">"Mostly guessing" is optional: a right answer is then not counted. To dictate, use your system's dictation in this box.</p>
+        <p className="text-small text-faint">{TYPED_HELP}</p>
       </form>
       <Foot>
         <Button type="submit" form={form} variant="primary" disabled={!ready}>Submit answer</Button>

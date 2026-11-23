@@ -143,7 +143,7 @@ export function historyOf(events: readonly Event[]): HistoryEntry[] {
         const marks = e.grades.flatMap((g) => Object.values(g.points).flatMap((p) => (!p || p.mark === "untested" ? [] : [p.mark])));
         const worst = (["notYet", "partly", "mostly", "gotIt"] as const).find((m) => marks.includes(m));
         const prompt = e.prompt.length > 80 ? `${e.prompt.slice(0, 79)}…` : e.prompt;
-        push(e, "answer", `Answered ${quoted(prompt)}${worst ? ` · ${MARK_WORDS[worst]}` : ""} · ${e.counts === "cold" ? "counted" : "practice"}`);
+        push(e, "answer", `Answered ${quoted(prompt)}${worst ? ` · ${MARK_WORDS[worst]}` : ""} · ${e.counts === "cold" ? "recall" : "practice"}`);
         break;
       }
       case "space.delete":

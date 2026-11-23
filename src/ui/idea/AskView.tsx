@@ -10,13 +10,13 @@
  * once answered) and the way out (`leave`, always); the foot holds them.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { answerOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
 import { SelfMark, type SelfMarkValue } from "../learn/SelfMark";
 import { TapAsk } from "../learn/TapAsk";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
 import { practiceNote } from "./tag";
-import type { ActivityKind } from "../words";
+import { PRACTICE, type ActivityKind } from "../words";
 
 export interface AskProps {
   ask: Ask;
@@ -48,10 +48,15 @@ function Body({ ask, study, rules, showTag, activity, detail, context, next, lea
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
   const [guessing, setGuessing] = useState(false);
   const [marks, setMarks] = useState<SelfMarkValue>({ ticked: [], chosen: {} });
+  // When the question was shown: the tag's minutes count from then, so "From 15:40" is read against it.
+  const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
-  const noteText = !showTag ? null : answered ? (ask.counted && !ask.counted.counts ? practiceNote({ ...ask.tag, counts: false, why: ask.counted.why }, true) : null) : practiceNote(ask.tag, false);
+  const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
+  const right = ask.tap ? ask.tap.right : word === "Right" || word === "Mostly correct";
+  const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
+  const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
-  const today = answered && ask.thatsToday ? <p data-testid="thats-today" className="text-body text-soft">That's what counts for today. More is practice.</p> : null;
+  const today = answered && ask.thatsToday ? <p data-testid="thats-today" className="text-body text-soft">{PRACTICE.today}</p> : null;
   const notTaught = () => void study.report("notTaught", "question");
   const report = () => void study.report("error", "question");
 
