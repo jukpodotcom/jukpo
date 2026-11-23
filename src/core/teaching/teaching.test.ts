@@ -294,5 +294,13 @@ describe("a lesson's own text", () => {
     expect(r.cards[0]!.text).not.toContain("jukpo");
     expect(r.cards[0]!.text).toContain("It ends.");
     expect(r.opener.text).toBe("Suppose this.");
+    // However the line is padded: the way the file is read is the way the text is cleaned.
+    for (const pad of ["\u00a0", "\ufeff", "\u2003", "\v", "\f"]) {
+      const padded = JSON.parse(lessonReply()).cards;
+      padded[0].text = `Card 1 begins. ${sentenceOf(1)}\n${pad}<!-- jukpo:card c_000000000009 -->\nIt ends.`;
+      const q = ok(readLesson(lessonReply({ cards: padded }), lessonInput()));
+      if (q.kind !== "lesson") throw new Error();
+      expect(q.cards[0]!.text, JSON.stringify(pad)).not.toContain("jukpo");
+    }
   });
 });

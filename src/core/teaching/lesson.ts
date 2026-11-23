@@ -28,6 +28,7 @@
  * with the key points as ids (cards, wrong answers and checks named by place,
  * as `Space.setTeaching` takes them) or a sentence saying why not.
  */
+import { isMarkerLine } from "../content";
 import type { KeyPointId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../space";
@@ -48,8 +49,13 @@ export const MIN_PARTS = 2;
 export const MAX_PARTS = 3;
 
 /** A line that would read as a card or opener marker in the lesson's file: the model's text is never allowed to say where a card begins. */
-const MARKER_LINE = /^[ \t]*<!--\s*jukpo:.*$/gim;
-const cleaned = (value: unknown, max: number): string => sentence(value, max).replace(MARKER_LINE, "").replace(/\n{3,}/g, "\n\n").trim();
+const cleaned = (value: unknown, max: number): string =>
+  sentence(value, max)
+    .split("\n")
+    .filter((line) => !isMarkerLine(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
 const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
