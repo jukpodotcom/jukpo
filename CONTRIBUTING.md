@@ -237,26 +237,51 @@ app is the one started in the workflow's smoke test; the x64 one is built but no
 
 ### What the owner adds
 
-None of this exists yet, so every build is **unsigned** until the owner adds it. Each
-secret goes in the repository's Settings › Secrets and variables › Actions. A system
-whose secrets are all present is signed and has auto-update on; the job prints a
-notice either way (a warning "building UNSIGNED" naming what is missing, or a notice
+None of this exists yet, so every build is **unsigned**, with auto-update off, until
+the owner adds it. Secrets go in the repository's Settings › Secrets and variables ›
+Actions (the Secrets tab; the non-secret values below go in the Variables tab). A
+system whose items are all present is signed and has auto-update on; each job prints
+a notice either way (a warning "building UNSIGNED" naming what is missing, or a notice
 "building SIGNED").
 
-| Secret | For | Where it comes from |
-| --- | --- | --- |
-| `CSC_LINK` | macOS | The "Developer ID Application" certificate: an Apple Developer Program membership (paid), then Certificates, IDs & Profiles › create the certificate, install it in Keychain, export it with its private key as a `.p12`, and give the file base64 encoded (`base64 -i cert.p12`) |
-| `CSC_KEY_PASSWORD` | macOS | The password chosen when exporting that `.p12` |
-| `APPLE_ID` | macOS notarisation | The Apple ID email of the developer account |
-| `APPLE_APP_SPECIFIC_PASSWORD` | macOS notarisation | appleid.apple.com › Sign-In and Security › App-Specific Passwords |
-| `APPLE_TEAM_ID` | macOS notarisation | developer.apple.com › Membership details (ten characters) |
-| `WIN_CSC_LINK` | Windows | A code-signing certificate as a `.pfx`, base64 encoded, from a certificate authority (an EV certificate avoids SmartScreen's warning at once; a standard one earns reputation over time) |
-| `WIN_CSC_KEY_PASSWORD` | Windows | The `.pfx`'s password |
+**macOS** (needs the paid Apple Developer Program):
 
-Linux has nothing to sign. Its AppImage updates itself only when the repository
-*variable* (Variables tab, not Secrets) `JUKPO_LINUX_UPDATES` is `on`; the deb never
-updates itself (the system's package manager owns it). `GITHUB_TOKEN` needs nothing
-added: the workflow asks for `contents: write` in the release job only.
+| Secret | Where it comes from |
+| --- | --- |
+| `CSC_LINK` | The "Developer ID Application" certificate: Certificates, IDs & Profiles › create it, install it in Keychain, export it with its private key as a `.p12`, and give the file base64 encoded (`base64 -i cert.p12`) |
+| `CSC_KEY_PASSWORD` | The password chosen when exporting that `.p12` |
+| `APPLE_ID` | The Apple ID email of the developer account (notarisation) |
+| `APPLE_APP_SPECIFIC_PASSWORD` | appleid.apple.com › Sign-In and Security › App-Specific Passwords |
+| `APPLE_TEAM_ID` | developer.apple.com › Membership details (ten characters) |
+
+**Windows, recommended: Azure Trusted Signing** (no certificate file, no hardware
+token; a short-lived certificate from Microsoft, with an identity check of the
+publisher). In the Azure portal create a Trusted Signing account and a certificate
+profile (and a Microsoft Entra app registration with the "Trusted Signing Certificate
+Profile Signer" role on the account), then add:
+
+| Secret | Where it comes from |
+| --- | --- |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | The Entra app registration's tenant, application id and a client secret |
+
+| Variable | Where it comes from |
+| --- | --- |
+| `AZURE_SIGNING_ENDPOINT` | The Trusted Signing account's regional endpoint, e.g. `https://eus.codesigning.azure.net` |
+| `AZURE_SIGNING_ACCOUNT` | The Trusted Signing account's name |
+| `AZURE_SIGNING_PROFILE` | The certificate profile's name |
+| `WINDOWS_PUBLISHER_NAME` | The certificate's subject as shown in the profile (the verified publisher name); the updater refuses an update not signed by this name. Fill it when the profile exists |
+
+**Windows, alternative: a certificate file** (for a certificate you already hold as a
+`.pfx` with no hardware token; an EV or HSM-held certificate cannot be used on a hosted
+runner): secrets `WIN_CSC_LINK` (the `.pfx`, base64 encoded) and `WIN_CSC_KEY_PASSWORD`,
+and, if the certificate's common name is not the name to check, the variable
+`WINDOWS_PUBLISHER_NAME`. These are not `CSC_*`, which are the macOS ones. The workflow
+uses Azure when its items are all there, else the certificate file.
+
+**Linux** has nothing to sign. The AppImage updates itself only when the repository
+*variable* `JUKPO_LINUX_UPDATES` is `on`; the deb never updates itself (the system's
+package manager owns it). `GITHUB_TOKEN` needs nothing added: the workflow asks for
+`contents: write` in the release job only.
 
 **What stays unsigned until then:** all installers. macOS shows "cannot be opened
 because the developer cannot be verified" (open it with right-click › Open, or
@@ -266,20 +291,36 @@ unsigned release. In an unsigned build, About says "Updates are off in this buil
 "Check for updates" is disabled with the reason; people update by installing the new
 version over the old.
 
-### Auto-update
+### Auto-update, and why it trusts what it does
 
 `src/desktop/updates.ts` owns it (electron-updater, reading the project's GitHub
 releases; the address is in `electron-builder.yml`'s `publish`, written into the
 package at build time). The renderer gets three fixed operations through the
-`updates` port (`status`, `check`, `restart`) and names nothing. It is off when the
-app is unpackaged, when the build was not made with `JUKPO_SIGNED=1` (the workflow
-sets it only for a signed build; electron-vite bakes it into the main process), and
-on Linux unless it is an AppImage. When on, it looks once soon after start,
-downloads by itself, and installs at the next restart or when the learner chooses
-"Restart to update" in Settings › About.
+`updates` port (`status`, `check`, `restart`) and names nothing. It looks once soon
+after start, downloads by itself, and installs at the next restart or when the learner
+chooses "Restart to update" in Settings › About.
 
-To try it before there is a certificate, run a packaged build made with
-`JUKPO_SIGNED=1 npm run package:dir`; it can only update from a published release.
+The trust model: an update is code that runs with the learner's rights, so it is on
+only where something other than GitHub vouches for it. It is **off** when the app is
+unpackaged; on Linux when it is not an AppImage; and whenever the build was not
+made with `JUKPO_UPDATES=1` (electron-vite bakes it into the main process). The
+workflow sets `JUKPO_UPDATES=1` only when the system's trust is met: macOS and
+Windows installers signed (macOS notarised; on Windows the updater also checks the
+signer against the publisher name), Linux when the repository variable above is
+`on`. **The flag is a statement, not a check:** the app cannot tell whether it was
+really signed, so never build with `JUKPO_UPDATES=1` by hand for anything you give
+to anyone. It is for trying the feature on your own machine
+(`JUKPO_UPDATES=1 npm run package:dir`, which can only update from a published
+release) and for the workflow.
+
+### The repository must be public for updates
+
+The updater, and a learner downloading an installer, read the releases without a
+login. That works only while the repository (or a separate releases-only repository
+that `publish` in `electron-builder.yml` points at) is public. If the source is
+private, either make a small public repository just for releases and point `publish`
+and the workflow's `gh release create` at it, or accept that updates and downloads
+need a token, which we do not ship in the app: there would be no auto-update.
 
 `npm run package` for the deb needs a system `libcrypt.so.1` (on Arch:
 `libxcrypt-compat`) for fpm. Actions are pinned by SHA; lint the workflow with
