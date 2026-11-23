@@ -1,5 +1,5 @@
 /** Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real ones. */
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 
@@ -39,4 +39,69 @@ export async function fakeEnvironment(root: string, scene: Scene) {
   const home = join(root, "fakehome");
   await mkdir(home, { recursive: true });
   return { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home };
+}
+
+// ---- the Spaces' model: a fake claude that answers what the drafting module asks, with canned JSON -----------------------------
+
+const json = (value: unknown) => JSON.stringify(value);
+/** The reply cut into pieces, as a stream: the pieces are what makes partial results show. */
+const pieces = (text: string, n = 6) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
+
+export const CANNED = {
+  space: json({
+    title: "Photosynthesis",
+    areas: [
+      { title: "Light reactions", afterThis: "Explain how light becomes chemical energy." },
+      { title: "Calvin cycle", afterThis: "Trace how carbon dioxide becomes sugar." },
+      { title: "Chloroplast structure", afterThis: "Say where each stage happens." },
+      { title: "Limiting factors", afterThis: "Predict what slows photosynthesis." },
+    ],
+  }),
+  light: json({
+    ideas: [
+      { title: "Photosystem II", kind: "concept", afterThis: "Say how light starts the electron flow.", keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"], buildsOn: [] },
+      { title: "Electron transport", kind: "procedure", afterThis: "Follow the electrons to NADPH.", keyPoints: ["Electrons pass down a chain", "They end on NADPH, while a proton gradient builds for ATP"], buildsOn: ["Photosystem II"] },
+      { title: "Proton gradient", kind: "concept", afterThis: "Explain how protons store energy.", keyPoints: ["Protons are pumped into the thylakoid", "The gradient drives ATP synthase"], buildsOn: ["Electron transport"] },
+      { title: "ATP synthase", kind: "fact", afterThis: "Name what makes ATP.", keyPoints: ["Protons flow back through it"], buildsOn: ["Proton gradient"] },
+    ],
+  }),
+  calvin: json({
+    ideas: [
+      { title: "Carbon fixation", kind: "concept", afterThis: "Say how CO2 is captured.", keyPoints: ["RuBisCO attaches CO2 to RuBP"], buildsOn: [] },
+      { title: "Reduction phase", kind: "procedure", afterThis: "Show where ATP and NADPH are used.", keyPoints: ["ATP and NADPH from the light reactions reduce 3-PGA", "G3P is the sugar that leaves"], buildsOn: ["Carbon fixation"] },
+      { title: "Regeneration of RuBP", kind: "procedure", afterThis: "Explain how the cycle restarts.", keyPoints: ["ATP rebuilds RuBP from G3P"], buildsOn: ["Reduction phase"] },
+    ],
+  }),
+  bridges: json({ bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }] }),
+};
+
+/** The replies the drafting module's three requests get, told apart by words in their own prompts. */
+const SPACES_REPLIES = (delay: number) => [
+  { when: "You start a learner's Space", reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
+  { when: "Area to open: Light reactions", reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
+  { when: "Area to open: Calvin cycle", reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
+  { when: "look for real connections", reply: [CANNED.bridges] },
+];
+
+/** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */
+export async function fakeSpacesModel(root: string, delay = 70) {
+  const bin = join(root, "fakebin");
+  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay) });
+  const codex = join(bin, "codex");
+  await writeFile(codex, CODEX("null", "[]"));
+  await chmod(codex, 0o755);
+  const home = join(root, "fakehome");
+  await mkdir(home, { recursive: true });
+  return {
+    env: { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home },
+    claude,
+    /** Put in `launch({ before })`: the tiers' models, as Settings would keep them. */
+    async choose(device: string) {
+      const file = join(device, "settings.json");
+      const old = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
+      await mkdir(device, { recursive: true });
+      await writeFile(file, json({ ...old, models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } }));
+    },
+    replies: SPACES_REPLIES,
+  };
 }
