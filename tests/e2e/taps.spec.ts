@@ -18,8 +18,12 @@ test("each tap shape can be answered with the keyboard alone", async () => {
       if (await choose.getByRole("radio", { name: "Adding a node to a ring" }).isChecked()) break;
     }
     await expect(choose.getByRole("radio", { name: "Adding a node to a ring" })).toBeChecked();
+    // The guessing tick is reached and set from the keyboard, and the host reads it.
+    await choose.getByRole("checkbox", { name: "Mostly guessing" }).focus();
+    await key("Space");
     await choose.getByRole("button", { name: "Submit answer" }).focus();
     await key("Enter");
+    await expect(choose.getByTestId("guessing")).toHaveText("true");
     await expect(grade("choose")).toContainText("gotIt");
     await expect(choose.getByText("Right", { exact: true })).toBeVisible();
 

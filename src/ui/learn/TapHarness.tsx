@@ -11,6 +11,7 @@ import { checkTap, layoutTap, startingAnswer, tapGrade, type OptionId, type TapQ
 import { Button } from "../components/Button";
 import { TapChoose } from "./TapChoose";
 import { TapFeedback } from "./TapFeedback";
+import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
 import { TapSpot } from "./TapSpot";
@@ -31,6 +32,7 @@ function Sample({ question }: { question: TapQuestion }) {
   const layout = useMemo(() => layoutTap(question, window.jukpo.random), [question]);
   const [value, setValue] = useState<OptionId[]>(() => startingAnswer(layout));
   const [result, setResult] = useState<TapResult | null>(null);
+  const [guessing, setGuessing] = useState(false);
   const Shape = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch }[question.shape];
   return (
     <section aria-label={question.shape} data-testid={`tap-${question.shape}`} className="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
@@ -40,9 +42,11 @@ function Sample({ question }: { question: TapQuestion }) {
         <>
           <TapFeedback question={question} result={result} onNotTaught={() => undefined} onReport={() => undefined} />
           <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>
+          <output data-testid="guessing" className="sr-only">{String(guessing)}</output>
         </>
       ) : (
-        <div>
+        <div className="flex items-center justify-between gap-3">
+          <TapGuessing checked={guessing} onChange={setGuessing} />
           <Button variant="primary" disabled={value.length === 0} onClick={() => setResult(checkTap(question, value))}>Submit answer</Button>
         </div>
       )}
