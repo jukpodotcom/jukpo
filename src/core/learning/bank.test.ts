@@ -65,6 +65,15 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([t1], [at(t1, 50)])), [K], NOW, DEFAULT_RULES, { transfer: true })).toBeNull();
   });
 
+  it("gives nothing for a key point with no active questions (no question yet), not an error", () => {
+    // After a merge into an idea that shows another lesson, the moved points' tagged questions are inactive until it is regenerated.
+    const empty = point([]);
+    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES)).toBeNull();
+    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { typed: true })).toBeNull();
+    expect(nextQuestion(idea(empty), [K], NOW, DEFAULT_RULES, { transfer: true })).toBeNull();
+    expect(nextQuestion(idea(empty), [tid("k", 9)], NOW, DEFAULT_RULES)).toBeNull();
+  });
+
   it("gives a whole-idea question when two or more key points are asked together", () => {
     const k2 = tid("k", 2);
     const whole = q("apply", { keyPoints: [K, k2] });
