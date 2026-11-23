@@ -19,7 +19,7 @@ export interface TapProps {
 export function TapChoose({ question, layout, value, onChange, disabled }: TapProps) {
   if (layout.shape === "match") return null;
   return (
-    <div role="radiogroup" aria-label={question.prompt} className="flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label={question.prompt} className="flex flex-col items-start gap-2">
       {layout.options.map((o) => (
         <label
           key={o.id}
