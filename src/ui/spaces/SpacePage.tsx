@@ -21,7 +21,8 @@ import { ActivityGrid, localToday } from "../graph/Activity";
 import { Banner } from "../graph/Banner";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import { layoutGraph } from "../graph/layout";
-import { Mark, nextIdea, standingOf, STANDING_COLOUR, STANDING_WORD } from "../graph/Mark";
+import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
+import { rememberedFor, WORTH_REVISITING } from "../words";
 import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
@@ -94,7 +95,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   }
 
   const select = (idea: IdeaId | null) => ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
-  const next = view ? nextIdea(view.state.areas) : null;
+  const next = view ? nextOf(view.state, view.learning) : null;
   const tint = colourVar(colour);
   const counts = (() => {
     const by = new Map<string, number>();
@@ -168,11 +169,13 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     <Page title={title} testId="space-title" headingRef={heading} aside={aside}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
-          <Mark standing={standingOf(picked.i, picked.i.id === next?.idea.id)} size={20} />
+          <Mark standing={standingFor(view!.learning, picked.i.id)} size={20} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-body font-semibold">{picked.i.title}</p>
             <p className="truncate text-tiny text-faint">
-              {picked.a.title} · <span style={{ color: STANDING_COLOUR[standingOf(picked.i, picked.i.id === next?.idea.id)] }}>{STANDING_WORD[standingOf(picked.i, picked.i.id === next?.idea.id)]}</span>
+              {picked.a.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.i.id).level] }}>{standingWord(standingFor(view!.learning, picked.i.id))}</span>
+              {view!.learning.ideas.get(picked.i.id)?.rememberedFor ? <span> · {rememberedFor(view!.learning.ideas.get(picked.i.id)!.rememberedFor!)}</span> : null}
+              {view!.learning.ideas.get(picked.i.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
           <span className="shrink-0 text-tiny text-faint">Selected idea</span>
@@ -200,7 +203,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           )}
           {view && next && (
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-small text-faint">
-              <Mark standing="next" size={16} />
+              <Mark standing={{ level: "new", worth: false, next: true }} size={16} />
               <span>Next ·</span>
               <span className="text-ink">{next.idea.title}</span>
               <span>in {next.area.title}</span>
@@ -333,15 +336,13 @@ function DraftAreas({ id }: { id: SpaceId }) {
 
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
-  const { state } = view;
-  const next = nextIdea(state.areas)?.idea.id;
+  const { state, learning } = view;
   const nodes = state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: a.id as string })));
   const ids = new Set(nodes.map((n) => n.id));
   const layout = (() => {
     const links = state.areas.flatMap((a) => a.ideas.flatMap((i) => i.buildsOn.filter((on) => ids.has(on)).map((on) => ({ source: i.id as string, target: on as string, kind: "builds" as const }))));
     return layoutGraph(state.areas.map((a) => ({ id: a.id as string })), nodes, links, state.id, 3.5);
   })();
-  const standing = new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingOf(i, i.id === next)] as const)));
   if (nodes.length === 0) {
     const c = colourVar(state.colour);
     return (
@@ -355,7 +356,7 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
   }
   return (
     <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
-      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standing.get(i) ?? "none"} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="groups" />
+      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standingFor(learning, i)} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="groups" />
     </Banner>
   );
 }

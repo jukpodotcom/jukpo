@@ -22,7 +22,10 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useEffect, useMemo, 
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
-import { MarkAt, STANDING_WORD, type Standing } from "./Mark";
+import { MarkAt, standingWord, type Standing } from "./Mark";
+import { LEVEL_WORDS, WORTH_REVISITING } from "../words";
+
+const NEW: Standing = { level: "new", worth: false, next: false };
 
 export interface CanvasProps {
   layout: Layout;
@@ -328,7 +331,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
               <>
                 {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
-                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? "none"} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={compact || choose === "groups" ? colour : undefined} />
+                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={compact || choose === "groups" ? colour : undefined} />
                 {showLabel && !compact && (
                   <text x={n.x} y={n.y + markR + px(14)} textAnchor="middle" fontSize={px(11)} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
                     {text.length > 26 ? `${text.slice(0, 25)}…` : text}
@@ -397,7 +400,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
 
 /** "Legend ▸": what a mark's ring says, one mark per standing. */
 function Legend() {
-  const rows: Standing[] = ["holding", "learning", "next", "none"];
+  const rows: Standing[] = [{ level: "mastered", worth: false, next: false }, { level: "holding", worth: false, next: false }, { level: "learned", worth: false, next: false }, { level: "learning", worth: false, next: false }, { level: "holding", worth: true, next: false }, { level: "new", worth: false, next: true }, NEW];
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
@@ -406,13 +409,13 @@ function Legend() {
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-44 rounded-menu border border-line bg-page p-2 text-small shadow-float">
+        <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-56 rounded-menu border border-line bg-page p-2 text-small shadow-float">
           {rows.map((r) => (
-            <div key={r} className="flex h-6 items-center gap-2">
+            <div key={`${r.level}${r.worth}${r.next}`} className="flex h-6 items-center gap-2">
               <svg aria-hidden width={18} height={18} viewBox="0 0 32 32">
                 <MarkAt x={16} y={16} r={11} standing={r} />
               </svg>
-              {STANDING_WORD[r]}
+              {r.worth ? `${LEVEL_WORDS[r.level]} · ${WORTH_REVISITING.toLowerCase()}` : standingWord(r)}
             </div>
           ))}
           <div className="mt-1 border-t border-line pt-1.5 text-tiny text-faint">A dashed line is a bridge to another Space.</div>

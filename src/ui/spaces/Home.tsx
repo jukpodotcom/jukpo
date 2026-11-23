@@ -19,7 +19,7 @@ import { Banner } from "../graph/Banner";
 import { GraphCanvas, GraphControls, type CanvasControls } from "../graph/GraphCanvas";
 import { Inspector } from "../graph/Inspector";
 import { layoutGraph, type LayoutLink } from "../graph/layout";
-import { nextIdea, standingOf } from "../graph/Mark";
+import { nextOf, standingFor, type Standing } from "../graph/Mark";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
 import { WORDS } from "../words";
 import { useSnapshot, useWorkspace } from "../workspace";
@@ -103,7 +103,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
           className="h-full"
           label="All your Spaces"
           layout={layout}
-          standingOf={(id) => standings.get(id) ?? "none"}
+          standingOf={(id) => standings.get(id) ?? { level: "new", worth: false, next: false }}
           colourOf={(id) => colourVar(byId.get(id)?.colour ?? null)}
           groupLabel={(id) => byId.get(id)?.title ?? ""}
           nodeLabel={() => ""}
@@ -123,10 +123,10 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
           Spaces
         </Eyebrow>
         <Panel>
-          {rows.map(({ entry, state }) => {
+          {rows.map(({ entry, state, learning }) => {
             const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
             const opened = state.areas.filter((a) => a.ideas.length > 0).length;
-            const next = nextIdea(state.areas);
+            const next = nextOf(state, learning);
             const folder = snap_folder(ws, entry.id);
             return (
               <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
@@ -188,11 +188,8 @@ function useHomeGraph(home: HomeData, aspect: number) {
   }, [home.spaces, home.bridges, aspect]);
   const byId = useMemo(() => new Map(home.spaces.map((s) => [s.entry.id as string, s.entry])), [home.spaces]);
   const standings = useMemo(() => {
-    const m = new Map<string, ReturnType<typeof standingOf>>();
-    for (const s of home.spaces) {
-      const next = nextIdea(s.state.areas)?.idea.id;
-      for (const a of s.state.areas) for (const i of a.ideas) m.set(i.id, standingOf(i, i.id === next));
-    }
+    const m = new Map<string, Standing>();
+    for (const s of home.spaces) for (const a of s.state.areas) for (const i of a.ideas) m.set(i.id, standingFor(s.learning, i.id));
     return m;
   }, [home.spaces]);
   /** Every idea: its words (title, area, Space), its title and the Space it is in. */
@@ -295,7 +292,7 @@ function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) {
             controls={controls}
             label="All your Spaces"
             layout={layout}
-            standingOf={(id) => standings.get(id) ?? "none"}
+            standingOf={(id) => standings.get(id) ?? { level: "new", worth: false, next: false }}
             colourOf={(id) => colourVar(byId.get(id)?.colour ?? null)}
             groupLabel={(id) => byId.get(id)?.title ?? ""}
             nodeLabel={(id) => titles.get(id) ?? ""}

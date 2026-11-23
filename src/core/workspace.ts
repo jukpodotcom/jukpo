@@ -37,6 +37,7 @@ import { createSpaceWork, type SpaceWorkApi } from "./spaces";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
+import { learningOf, type SpaceLearning } from "./learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
 import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
@@ -73,12 +74,14 @@ export interface SpaceBridge {
 /** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
 export interface SpaceView {
   readonly state: SpaceState;
+  /** How its ideas stand as of the minute it was read (learning/). */
+  readonly learning: SpaceLearning;
   readonly bridges: readonly SpaceBridge[];
 }
 
 /** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
 export interface HomeView {
-  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState }[];
+  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
   readonly bridges: readonly BridgeView[];
   readonly activity: readonly { day: string; count: number }[];
   /** Today, for the person using it: "2026-11-22". */
@@ -241,7 +244,9 @@ export function createWorkspace(port: Port): Workspace {
       });
     }
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
-    const seen = await record.changeToken();
+    // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
+    const minute = Math.floor(port.clock.now() / 60_000);
+    const seen = `${await record.changeToken()}@${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
@@ -390,7 +395,7 @@ export function createWorkspace(port: Port): Workspace {
         const other = elsewhere.get(otherEnd);
         if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
       }
-      return { state, bridges: out };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out };
     },
     notebook,
     flushNotes,
@@ -423,7 +428,12 @@ export function createWorkspace(port: Port): Workspace {
       const today = dayOf(now, port.clock.utcOffset(now));
       if (!record) return { spaces: [], bridges: [], activity: [], today };
       const live = all.filter((s) => s.status === "live");
-      const states = await Promise.all(live.map(async (entry) => ({ entry, state: await record!.space(entry.id).state() })));
+      const states = await Promise.all(
+        live.map(async (entry) => {
+          const state = await record!.space(entry.id).state();
+          return { entry, state, learning: learningOf(state, record!.rules, now) };
+        }),
+      );
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), today };

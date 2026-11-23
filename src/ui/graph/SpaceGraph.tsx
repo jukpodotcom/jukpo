@@ -14,14 +14,14 @@ import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
 import { colourVar } from "../style/SpaceTile";
-import { nextIdea, standingOf } from "./Mark";
+import { standingFor } from "./Mark";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
 
 /** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
 export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {
-  const { state } = view;
+  const { state, learning } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
   // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
   const signature = signatureOf(model);
@@ -52,10 +52,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { vi
     return next;
   });
   const colour = colourVar(state.colour);
-  const standings = useMemo(() => {
-    const next = nextIdea(state.areas)?.idea.id;
-    return new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingOf(i, i.id === next)] as const)));
-  }, [state.areas]);
+  const standings = useMemo(() => new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingFor(learning, i.id)] as const))), [state.areas, learning]);
 
   const toolbar = (
     <>
@@ -126,7 +123,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { vi
           <GraphCanvas
             className="h-full"
             controls={controls}
-            standingOf={(id) => standings.get(id) ?? "none"}
+            standingOf={(id) => standings.get(id) ?? standingFor(learning, id)}
             label={`Graph of ${state.title}`}
             layout={layout}
             colourOf={() => colour}

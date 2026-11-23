@@ -61,8 +61,6 @@ export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
 export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, styleOf, searchIcons } from "./style";
 export type { IconEntry, Style } from "./style";
-export { nextIdea, standingOf } from "./standing";
-export type { Standing } from "./standing";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion } from "./learning/taps";
 export type { TapResult, TapLayout, DraftAnswer } from "./learning/taps";
 export type { RandomPort } from "./port";
@@ -70,5 +68,8 @@ export type { Notebook, NotebookView, CardView, Choice } from "./notebook";
 export { READ_WINDOW_MS, HINT_TEXT, recentRead } from "./reads";
 export type { Recent } from "./reads";
 export { firstLine, bodyOf } from "./note-text";
-export { hasReadyPoints } from "./standing";
 export type { ExportFile } from "./port";
+export { learningOf, nextNewIdea } from "./learning";
+export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learning";
+export { DEFAULT_RULES } from "./learning/rules";
+export type { Rules } from "./learning/rules";
