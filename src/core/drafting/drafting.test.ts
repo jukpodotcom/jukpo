@@ -371,7 +371,7 @@ describe("the size test, in code", () => {
 
   it("carries the size test and the three examples in the prompt, and previews a split reply's ideas", () => {
     const { system } = ideasRequest(input);
-    for (const text of ["Stoic ethics", "The dichotomy of control", "Zeno founded Stoicism", "sampleQuestion", "exactly three", '"areas"']) expect(system).toContain(text);
+    for (const text of ["Stoic ethics", "The dichotomy of control", "Zeno founded Stoicism", "sampleQuestion", "does not state or hint at its answer", "exactly three", '"areas"']) expect(system).toContain(text);
     expect(previewIdeas('{"areas":[{"title":"A","ideas":[{"title":"One","sampleQuestion":"Why?","keyPoints":["x"')).toEqual([{ title: "One", kind: "concept", afterThis: "", sampleQuestion: "Why?", keyPoints: ["x"], buildsOn: [] }]);
   });
 });

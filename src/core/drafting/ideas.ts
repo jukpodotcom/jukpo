@@ -123,7 +123,7 @@ For each idea give:
 - "title": a short name.
 - "kind": exactly one of "fact" (name or recall something), "concept" (explain something), "procedure" (do something) or "viewpoint" (argue a position). The statement's verb gives the kind. Two kinds that seem to belong together are two ideas.
 - "afterThis": one sentence beginning with one verb, saying what the learner can do after the idea. Do not join two skills with "and".
-- "sampleQuestion": one fair recall question for the idea, answered in one to three sentences.
+- "sampleQuestion": one fair recall question for the idea, the question alone: a single sentence ending in a question mark, which does not state or hint at its answer, and which can be answered in one to three sentences.
 - "keyPoints": 2 to 4 short, plain sentences: what must be known to hold the idea. A viewpoint has exactly three: the position, an objection to it, and what follows from it.
 - "buildsOn": the titles of ideas it cannot be learned without: earlier ones in your list, or ones the Space already has (listed in the message). Most ideas build on none or one. Use [] when there is none.
 
