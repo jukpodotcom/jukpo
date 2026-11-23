@@ -28,7 +28,7 @@ import { readEvents } from "./log";
 import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "./content";
 import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
-import { newId, type AreaId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
+import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
 import type { Scope } from "./log";
 import { copyNote, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
 import { hasReadyPoints } from "./standing";
@@ -106,6 +106,18 @@ export interface SpaceHandle {
   addQuestion(question: NewQuestion, by: ModelRef): Promise<QuestionId>;
   retireQuestion(question: QuestionId, why: "spent" | "disputed" | "reported" | "flagged"): Promise<void>;
 
+  /**
+   * Writes a lesson with everything written beside it, as one change: all of it or none. The lesson's file first, then, in one
+   * append, `lesson.set`; the must-haves and wrong answers of each key point named in `criteria` (replacing its old ones);
+   * the checklist (an item already there with the same words stays, with its tick); the questions (the idea's old unretired
+   * ones are retired as spent). Cards and wrong answers are named by their place in the lists given, and get their ids here.
+   * With `expect` (the file of the lesson the idea has now, or null for none) it writes nothing and answers null if the idea's
+   * lesson is not that one any more: two windows preparing one idea write one lesson. Otherwise answers the lesson's hash.
+   */
+  setTeaching(idea: IdeaId, teaching: Teaching, opts?: { expect?: Hash | null }): Promise<Hash | null>;
+  /** Adds questions (a refill) as one change. `cards` are the idea's lesson cards in order, which a question's card numbers index; a wrong answer is the key point's n-th as listed in `state()`. */
+  addQuestions(questions: readonly TeachingQuestion[], cards: readonly CardId[], by: ModelRef): Promise<QuestionId[]>;
+
   recordAttempt(attempt: AttemptInput): Promise<EventId>;
   addGrade(attempt: EventId, grade: Grade): Promise<void>;
   dispute(attempt: EventId, keyPoint?: KeyPointId): Promise<void>;
@@ -125,6 +137,42 @@ export interface SpaceHandle {
   removedNotes(): Promise<{ idea: IdeaId; title: string }[]>;
   /** Every note of the Space, as the notes panel lists them: the notebook, each idea's in order, then the removed ones (notes.ts). */
   notes(): Promise<NoteCard[]>;
+}
+
+/** A wrong answer of a key point, named by its place among that key point's (the n-th, counting from 0). */
+export interface WrongRef {
+  readonly keyPoint: KeyPointId;
+  readonly index: number;
+}
+interface TeachingBase {
+  readonly keyPoints: readonly KeyPointId[];
+  readonly type: Question["type"];
+  readonly context?: string;
+  /** `card` is the number of a lesson card (from 0). */
+  readonly taughtBy: { readonly card?: number; readonly sentence: string };
+  /** Set when it is that card's one-tap check. */
+  readonly card?: number;
+}
+/** A question before it has ids: its cards and wrong answers are named by place, and a tap question's key is the indexes of its right options. */
+export type TeachingQuestion =
+  | (TeachingBase & {
+      readonly form: "tap";
+      readonly shape: "choose" | "order" | "match" | "spot";
+      readonly prompt: string;
+      readonly options: readonly { readonly text: string; readonly wrong?: WrongRef; readonly feedback?: string; readonly side?: "left" | "right" }[];
+      readonly key: readonly number[];
+    })
+  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string });
+
+/** What a lesson is written with (see `setTeaching`). */
+export interface Teaching {
+  /** The lesson's cards, each with the key points it teaches; `by` is the model that wrote the lesson. */
+  readonly lesson: LessonDraft;
+  readonly criteria: readonly { readonly keyPoint: KeyPointId; readonly mustHaves: readonly string[]; readonly wrongs: readonly { readonly text: string; readonly why: string }[] }[];
+  readonly checklist: readonly string[];
+  readonly questions: readonly TeachingQuestion[];
+  /** The model that wrote the questions. */
+  readonly questionsBy: ModelRef;
 }
 
 /** An idea as a draft makes it: its key points and what it builds on come with it. */
@@ -176,6 +224,35 @@ const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.
 const findIdea = (state: SpaceState, idea: IdeaId) => ideasOf(state).find((i) => i.id === idea);
 const findArea = (state: SpaceState, area: AreaId): AreaView | undefined => state.areas.find((a) => a.id === area);
 const findKeyPoint = (state: SpaceState, kp: KeyPointId) => ideasOf(state).flatMap((i) => i.keyPoints).find((k) => k.id === kp);
+
+/** An item's words as a checklist compares them: case and spacing do not make a second one. */
+const sameWords = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
+
+type Mk = <P extends string>(prefix: P) => Id<P>;
+
+/**
+ * A question with its ids. `cards` are the lesson's cards in order; `wrongOf` finds the id of a named wrong answer (a name that
+ * finds none leaves the option with no misconception). A tap question's key is its right options' ids, in the order given.
+ */
+function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wrongOf: (ref: WrongRef) => WrongId | undefined): Question {
+  const card = (n: number | undefined): CardId | undefined => (n === undefined ? undefined : cards[n]);
+  const taughtCard = card(q.taughtBy.card);
+  const own = card(q.card);
+  const base = {
+    id: mk("q"),
+    keyPoints: [...q.keyPoints],
+    type: q.type,
+    ...(q.context !== undefined ? { context: q.context } : {}),
+    taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
+    ...(own ? { card: own } : {}),
+  };
+  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference };
+  const options = q.options.map((o) => {
+    const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
+    return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };
+  });
+  return { ...base, form: "tap", shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])) };
+}
 
 export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): SpaceHandle {
   const scope = (): Scope => ctx.scope(id);
@@ -431,6 +508,53 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return { drafts: [{ kind: "lesson.set", idea, file, opener: lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: lesson.by }], result: file };
       });
     },
+    setTeaching: (idea, teaching, { expect } = {}) =>
+      change(async (state, fold) => {
+        const view = findIdea(state, idea);
+        need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
+        if (expect !== undefined && (view?.lesson?.file ?? null) !== expect) return { drafts: [], result: null };
+        const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
+        // The file first, then the events naming it: a crash between leaves an unused file.
+        const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
+        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by }];
+        const known = new Map((view?.keyPoints ?? []).map((k) => [k.id, k]));
+        const wrongIds = new Map<KeyPointId, WrongId[]>();
+        for (const c of teaching.criteria) {
+          const old = known.get(c.keyPoint);
+          for (const m of old?.mustHaves ?? []) drafts.push({ kind: "mustHave.delete", mustHave: m.id });
+          for (const w of old?.wrongs ?? []) drafts.push({ kind: "wrong.delete", wrong: w.id });
+          const mustSlots = spread(c.mustHaves.length);
+          c.mustHaves.forEach((text, i) => drafts.push({ kind: "mustHave.create", mustHave: mk("m"), keyPoint: c.keyPoint, pos: mustSlots[i]!, text }));
+          const wrongSlots = spread(c.wrongs.length);
+          const ids = c.wrongs.map(() => mk("w"));
+          c.wrongs.forEach((w, i) => drafts.push({ kind: "wrong.create", wrong: ids[i]!, keyPoint: c.keyPoint, pos: wrongSlots[i]!, text: w.text, why: w.why }));
+          wrongIds.set(c.keyPoint, ids);
+        }
+        const keep = new Set(teaching.checklist.map(sameWords));
+        const have = new Set<string>();
+        for (const item of view?.checklist ?? []) {
+          if (keep.has(sameWords(item.text)) && !have.has(sameWords(item.text))) have.add(sameWords(item.text));
+          else drafts.push({ kind: "checklist.delete", item: item.id });
+        }
+        const fresh = teaching.checklist.filter((text) => !have.has(sameWords(text)));
+        const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameWords(c.text))).map((c) => c.id), fresh.length);
+        fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
+        const retired = new Set<QuestionId>();
+        for (const k of view?.keyPoints ?? []) for (const q of k.bank) retired.add(q.id);
+        for (const question of retired) drafts.push({ kind: "question.retire", question, why: "spent" });
+        for (const q of teaching.questions) {
+          need(fold, ...q.keyPoints);
+          drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: teaching.questionsBy });
+        }
+        return { drafts, result: file };
+      }),
+    addQuestions: (questions, cards, by) =>
+      change((state, fold) => {
+        need(fold, ...questions.flatMap((q) => q.keyPoints));
+        const wrongOf = (r: WrongRef) => findKeyPoint(state, r.keyPoint)?.wrongs[r.index]?.id;
+        const made = questions.map((q) => makeQuestion(mk, q, cards, wrongOf));
+        return { drafts: made.map((question) => ({ kind: "question.add" as const, question, by })), result: made.map((q) => q.id) };
+      }),
     lesson: (idea) =>
       read(async (state) => {
         const found = findIdea(state, idea);
