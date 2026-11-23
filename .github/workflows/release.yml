@@ -1,6 +1,12 @@
-# Builds installers for all three systems. Runs only on a version tag or by hand
-# (no CI on pull requests). Publishing a release is E6; for now the
-# installers are uploaded as workflow artifacts. Actions are pinned by commit SHA.
+# Builds, tests and packages Jukpo for Linux, macOS and Windows, and on a `v*` tag
+# creates a DRAFT GitHub release holding the installers and the update metadata
+# (latest*.yml). Runs only on a version tag or by hand (no CI on pull requests); a
+# hand run builds and uploads artifacts but creates no release. Nothing is ever
+# published by this file: the owner reads the draft and publishes it.
+#
+# Signing is optional. Without the secrets listed in CONTRIBUTING.md ("Releasing") a
+# job builds UNSIGNED, says so in its log, and the app is built with auto-update off
+# (JUKPO_SIGNED is set only for a signed build). Actions are pinned by commit SHA.
 name: release
 
 on:
@@ -16,6 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macos-latest is Apple silicon; its one job builds the x64 and the arm64 mac
+        # installers (one latest-mac.yml must list both) and tests the arm64 app.
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
@@ -47,29 +55,82 @@ jobs:
 
       - run: npm ci
 
+      # Is there everything needed to sign this system's installers? Secrets cannot be
+      # tested in an `if:`, so this step looks at them and sets `signed` for the rest.
+      #   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)
+      #            and APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID (notarisation)
+      #   Windows: WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD (code-signing certificate; its own
+      #            names because it is a different certificate from the macOS one)
+      #   Linux:   nothing to sign. Its AppImage updates itself only if the repository
+      #            variable JUKPO_LINUX_UPDATES is "on".
+      - name: signing
+        id: signing
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          LINUX_UPDATES: ${{ vars.JUKPO_LINUX_UPDATES }}
+        run: |
+          signed=no
+          missing=""
+          need() { for name in "$@"; do [ -n "${!name}" ] || missing="$missing $name"; done; }
+          case "$RUNNER_OS" in
+            macOS) need CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID ;;
+            Windows) need WIN_CSC_LINK WIN_CSC_KEY_PASSWORD ;;
+            Linux) [ "$LINUX_UPDATES" = "on" ] || missing=" JUKPO_LINUX_UPDATES (variable)" ;;
+          esac
+          [ -z "$missing" ] && signed=yes
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          if [ "$signed" = yes ]; then
+            echo "::notice title=Signing::$RUNNER_OS: building SIGNED; auto-update is ON in this build."
+          else
+            echo "::warning title=Unsigned build::$RUNNER_OS: building UNSIGNED (missing:$missing). Auto-update is OFF in this build. See CONTRIBUTING.md, Releasing."
+          fi
+
       # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox uses.
       # Relax that on the runner so the tests run with the sandbox ON (never --no-sandbox).
       - name: allow user namespaces (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # typecheck, lint, unit tests, build, e2e on the built app (a virtual display on Linux).
+      # Linux: typecheck, lint, unit tests, build, e2e on the built app (a virtual display).
       - name: verify (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run verify
-      - name: verify (macOS, Windows)
+      # macOS and Windows: what runs headless. The e2e specs fake the model CLIs with
+      # POSIX scripts and a display, so they run on Linux; here the packaged app below
+      # is the check that it starts.
+      - name: verify, headless parts (macOS, Windows)
         if: runner.os != 'Linux'
-        run: npm run verify
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
 
-      # No signing yet (E6). Uncomment and set secrets when there is a certificate:
-      #   CSC_LINK / CSC_KEY_PASSWORD                       (macOS and Windows code signing)
-      #   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID   (macOS notarisation)
-      - name: package
+      - name: package, unsigned
+        if: steps.signing.outputs.signed != 'yes'
         run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          # CSC_LINK: ${{ secrets.CSC_LINK }}
-          # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: package, signed
+        if: steps.signing.outputs.signed == 'yes'
+        run: npm run package
+        # Each system gets only its own secrets (the two certificates differ).
+        env:
+          JUKPO_SIGNED: "1"
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
 
       # Start the packaged app (dist/*-unpacked) and check it shows the round trip.
       - name: test the packaged app (Linux)
@@ -81,11 +142,47 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jukpo-${{ matrix.os }}
+          name: jukpo-${{ runner.os }}
           path: |
             dist/*.AppImage
             dist/*.deb
             dist/*.dmg
+            dist/*.zip
             dist/*.exe
+            dist/*.blockmap
+            dist/latest*.yml
             test-results/*.png
           if-no-files-found: error
+
+  # A draft release with every installer and latest*.yml, only for a tag and only when
+  # all three systems built and passed their tests. It is a draft: nothing is public
+  # until the owner publishes it (and the updater only sees published releases).
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: jukpo-*
+          path: artifacts
+          merge-multiple: true
+      - name: create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Notes: this version's section of CHANGELOG.md (written by `npm run release:prepare`), else GitHub's own.
+          awk -v v="$version" '/^## /{p = ($2 == v)} p' CHANGELOG.md > notes.md 2>/dev/null || : > notes.md
+          [ -s notes.md ] && notes=(--notes-file notes.md) || notes=(--generate-notes)
+          prerelease=()
+          case "$version" in *-*) prerelease=(--prerelease) ;; esac
+          files=()
+          for f in artifacts/*; do
+            case "$f" in *.png) ;; *) files+=("$f") ;; esac
+          done
+          ls -l "${files[@]}"
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --title "Jukpo $version" "${notes[@]}" "${prerelease[@]}"
