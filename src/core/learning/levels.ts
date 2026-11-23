@@ -118,16 +118,22 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   const tracks = new Map<KeyPointId, Track>();
   const last = new Map<KeyPointId, PointStanding["last"]>();
   const awaiting = new Set<KeyPointId>();
+  let answered = false;
   for (const k of points) {
     const outcomes = k.evidence.map((a) => outcomeOf(a, k.id));
     tracks.set(k.id, trackOf(k, frozen, rules, outcomes));
-    for (const [i, a] of k.evidence.entries()) {
+    for (let i = 0; i < k.evidence.length; i++) {
+      const a = k.evidence[i]!;
       const o = outcomes[i]!;
       if (o !== null && !a.cancelled) {
+        answered = true;
         last.set(k.id, { mark: o.mark, confirmed: o.confirmed, at: a.at });
-        const w = wholes.get(a.id) ?? { at: a.at, transfer: a.type === "transfer", run: a.via === "knowIt" ? a.sitting : null, outcomes: new Map() };
-        w.outcomes.set(k.id, o);
-        wholes.set(a.id, w);
+        // Only a transfer case or a run is judged as a whole answer; the rest are judged point by point.
+        if (a.type === "transfer" || a.via === "knowIt") {
+          const w = wholes.get(a.id) ?? { at: a.at, transfer: a.type === "transfer", run: a.via === "knowIt" ? a.sitting : null, outcomes: new Map() };
+          w.outcomes.set(k.id, o);
+          wholes.set(a.id, w);
+        }
         if (a.counts === "cold" && o.confirmed) cold.push({ at: a.at, id: a.id, kp: k.id, outcome: o, typed: a.form === "typed" });
         if (a.counts === "cold" && a.form === "typed" && o.pending) awaiting.add(k.id);
       }
@@ -150,7 +156,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   stream.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 
   const state = new Map<KeyPointId, P>(points.map((k) => [k.id, { succ: 0, typed: false, long: false, misses: 0, recover: false, lastSuccAt: null, longest: 0 }]));
-  const begun = idea.opened || wholes.size > 0 || idea.cardReads.length > 0;
+  const begun = idea.opened || answered || idea.cardReads.length > 0;
   let level: (typeof ORDER)[number] | "new" = begun ? "learning" : "new";
   let transfer = false;
   let everHolding = false;
