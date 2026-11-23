@@ -19,7 +19,7 @@ describe("what is a marker line", () => {
     expect(isMarkerLine("")).toBe(false);
   });
   it("is what parseLesson cuts on, so padded markers in a file are read the same way", () => {
-    const text = lessonMarkdown({ opener: { kind: "hook", text: "Hello" }, cards: [{ card: C, text: "Body" }] }).replace(`<!-- jukpo:card ${C} -->`, ` <!-- jukpo:card ${C} -->`);
+    const text = lessonMarkdown({ opener: { kind: "hook", text: "Hello" }, cards: [{ card: C, text: "Body" }] }).replace(`<!-- jukpo:card ${C} -->`, `\u00a0<!-- jukpo:card ${C} -->`);
     expect(parseLesson(text)?.cards).toEqual([{ card: C, text: "Body" }]);
   });
 });
