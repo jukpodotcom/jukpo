@@ -249,6 +249,25 @@ test("Move to… opens at the top like search, Cancel and Escape close it, and C
   }
 });
 
+test("Move to… gives the focus back to the Space that was moved, even when another has the same name", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await newSpace(win, "Twin");
+    await newSpace(win, "Twin");
+    const second = win.locator('aside [data-space="Twin"]').nth(1);
+    const id = await second.getAttribute("data-space-id");
+    await second.getByRole("button", { name: /^More for/ }).click();
+    await win.getByRole("menuitem", { name: "Move to…" }).click();
+    await win.keyboard.type("Pairs");
+    await win.keyboard.press("Enter");
+    await expectRows(win, ["[Pairs]", "  Twin", "Twin"]);
+    await expect(win.locator(`aside [data-space-id="${id}"] button`).first()).toBeFocused();
+  } finally {
+    await close();
+  }
+});
+
 test("the sort: each of the six options, folders first, and the choice is kept in the device folder", async () => {
   const day = (n: number) => Date.parse("2026-02-01T00:00:00Z") + n * 86_400_000;
   const { app, home, close } = await launch({

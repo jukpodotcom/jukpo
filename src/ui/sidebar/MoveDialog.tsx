@@ -13,8 +13,10 @@ import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
 import { useSnapshot, useWorkspace } from "../workspace";
 
-/** `title` is the Space's name, kept by the sidebar after the dialog closes: the focus goes back to that row. */
-export function MoveDialog({ space, title, onClose }: { space: SpaceId | null; title: string; onClose(): void }) {
+/** `returnTo` is the Space that was being moved, kept by the sidebar after the dialog closes: the focus goes back to its row (found by id, so a rename or a move does not lose it). */
+export function MoveDialog({ space, returnTo, onClose }: { space: SpaceId | null; returnTo: SpaceId | null; onClose(): void }) {
+  const snap = useSnapshot();
+  const title = snap.spaces.find((s) => s.id === space)?.title ?? "";
   return (
     <Dialog
       open={space !== null}
@@ -28,7 +30,7 @@ export function MoveDialog({ space, title, onClose }: { space: SpaceId | null; t
         setTimeout(() => {
           // A folder just made is being named: that field takes the focus, not the row.
           if (document.querySelector("aside input")) return;
-          document.querySelector<HTMLElement>(`aside [data-space="${CSS.escape(title)}"] button`)?.focus();
+          if (returnTo) document.querySelector<HTMLElement>(`aside [data-space-id="${CSS.escape(returnTo)}"] button`)?.focus();
         }, 0);
       }}
     >

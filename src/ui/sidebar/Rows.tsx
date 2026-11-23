@@ -110,6 +110,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
             dropRef(el);
           }}
           data-space={space.title}
+          data-space-id={space.id}
           data-selected={selected || undefined}
           className={cx(ROW, indent, selected ? "bg-selected" : "hover:bg-hover", isDragging && "opacity-40", isOver && !isDragging && "outline outline-2 outline-peach")}
           {...attributes}
