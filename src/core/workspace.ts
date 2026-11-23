@@ -158,6 +158,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
+  let lastSeen = "";
   const models = createModels(port.models);
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
@@ -198,7 +199,7 @@ export function createWorkspace(port: Port): Workspace {
   const makeFolderId = (): FolderId => newId("f", port.random);
 
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
-  async function read(): Promise<void> {
+  async function read(force = true): Promise<void> {
     if (!record) return;
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     all = await record.spaces();
@@ -207,7 +208,11 @@ export function createWorkspace(port: Port): Workspace {
     for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
     const route = state.route;
     const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
-    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", revision: state.revision + 1 });
+    // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
+    const seen = JSON.stringify([all.map((s) => [s.id, s.version, s.status]), (await record.bridges()).map((b) => [b.id, b.state, b.sentence])]);
+    const same = seen === lastSeen && state.status === "ready";
+    lastSeen = seen;
+    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
   }
 
   async function act(run: (r: LearningRecord) => Promise<void>): Promise<void> {
@@ -257,7 +262,7 @@ export function createWorkspace(port: Port): Workspace {
     },
     async refresh() {
       try {
-        await read();
+        await read(false);
       } catch (e) {
         fail(e);
       }

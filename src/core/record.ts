@@ -106,6 +106,8 @@ export interface SpaceEntry {
   readonly status: SpaceState["status"];
   readonly successor: SpaceId | null;
   readonly readOnly: boolean;
+  /** Moves whenever anything in the Space's logs is read that changes it: what a screen compares to know it need not read the Space again. */
+  readonly version: number;
   readonly title: string;
   readonly kind: SpaceState["kind"];
   readonly icon: string | null;
@@ -219,6 +221,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const scopes = makeScopes(port, identity, discover);
   const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), ...scopes };
   const handles = new Map<SpaceId, SpaceHandle>();
+  const activityKept = new Map<SpaceId, { version: number; days: { day: string; count: number }[] }>();
   const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
 
   const space = (sid: SpaceId): SpaceHandle => {
@@ -286,7 +289,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const state = await space(sid).state();
     const scope = ctx.scope(sid);
     const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
-    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, clockAhead, keptAside };
+    return { id: sid, version: scope.fold.version, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, clockAhead, keptAside };
   }
 
   const bridgeChange = <T>(draft: () => Parameters<typeof ctx.bridgeScope.append>[0], result: T): Promise<T> =>
@@ -363,11 +366,21 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     },
 
     async activity() {
-      const events = [];
+      // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
+      const days = new Map<string, number>();
       for (const e of (await spaces()).filter((s) => s.status === "live")) {
-        events.push(...(await ctx.serial(async () => (await ctx.scope(e.id).refresh(), readEvents(port, ctx.scope(e.id).homes)))));
+        const mine = await ctx.serial(async () => {
+          const scope = ctx.scope(e.id);
+          await scope.refresh();
+          const had = activityKept.get(e.id);
+          if (had && had.version === scope.fold.version) return had.days;
+          const fresh = activityOf(await readEvents(port, scope.homes));
+          activityKept.set(e.id, { version: scope.fold.version, days: fresh });
+          return fresh;
+        });
+        for (const d of mine) days.set(d.day, (days.get(d.day) ?? 0) + d.count);
       }
-      return activityOf(events);
+      return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     },
 
     async bridges() {

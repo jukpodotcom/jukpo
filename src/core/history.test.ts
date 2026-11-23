@@ -103,6 +103,20 @@ describe("activity", () => {
     expect(activityOf([{ at: 0, tz: 0 }, { at: 1, tz: 0 }])).toEqual([{ day: "1970-01-01", count: 2 }]);
   });
 
+  it("is kept until a Space's logs change: a second read reads no log, and a change is seen", async () => {
+    const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 9) });
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "A" });
+    expect(await record.activity()).toEqual([{ day: "2026-11-01", count: 1 }]);
+    const reads: string[] = [];
+    const real = port.record.readText.bind(port.record);
+    port.record.readText = async (p: string) => (reads.push(p), real(p));
+    expect(await record.activity()).toEqual([{ day: "2026-11-01", count: 1 }]);
+    expect(reads.filter((p) => p.includes("/log/"))).toEqual([]);
+    await record.space(id).addArea({ title: "x" });
+    expect(await record.activity()).toEqual([{ day: "2026-11-01", count: 2 }]);
+  });
+
   it("is a grid of whole weeks, Monday first, ending with this week, the rest of it marked future", () => {
     // 2026-11-22 is a Sunday.
     const grid = activityGrid([{ day: "2026-11-22", count: 3 }, { day: "2026-11-16", count: 1 }], "2026-11-22", 3);

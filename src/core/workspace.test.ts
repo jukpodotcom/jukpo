@@ -93,6 +93,19 @@ describe("Spaces", () => {
     await w.deleteSpace(cells.id);
     expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
+  it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
+    const { w, port } = await started();
+    await named(w, "A");
+    const rev = w.snapshot().revision;
+    await w.refresh();
+    await w.refresh();
+    expect(w.snapshot().revision).toBe(rev);
+    const rec = await openRecord(port);
+    await rec.createSpace({ title: "From elsewhere" });
+    await w.refresh();
+    expect(w.snapshot().revision).toBeGreaterThan(rev);
+    expect(titles(w).sort()).toEqual(["A", "From elsewhere"]);
+  });
   it("the record's revision moves when it is read again, not while work is in progress", async () => {
     const { w } = await started();
     const before = w.snapshot().revision;

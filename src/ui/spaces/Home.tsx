@@ -66,7 +66,6 @@ function Content({ home }: { home: NonNullable<ReturnType<typeof useHome>> }) {
   const ws = useWorkspace();
   const recent = home.spaces.slice(0, RECENT);
   const ideaCount = home.spaces.reduce((n, s) => n + s.state.areas.reduce((m, a) => m + a.ideas.length, 0), 0);
-  const total = home.activity.reduce((n, d) => n + d.count, 0);
 
   const layout = useMemo(() => {
     const groups = home.spaces.map((s) => ({ id: s.entry.id as string }));
@@ -80,6 +79,9 @@ function Content({ home }: { home: NonNullable<ReturnType<typeof useHome>> }) {
   const byId = useMemo(() => new Map(home.spaces.map((s) => [s.entry.id as string, s.entry])), [home.spaces]);
 
   const grid = useMemo(() => activityGrid(home.activity, home.today, WEEKS), [home.activity, home.today]);
+  // What the picture says in words is what it shows: the weeks in the grid, not the whole record.
+  const total = grid.reduce((n, c) => n + c.count, 0);
+  const days = grid.filter((c) => c.count > 0).length;
 
   return (
     <div className="flex flex-col gap-8">
@@ -108,14 +110,14 @@ function Content({ home }: { home: NonNullable<ReturnType<typeof useHome>> }) {
       <section aria-label="Activity">
         <h2 className="mb-2 text-base font-semibold">Activity</h2>
         <div className="rounded-panel border border-line bg-panel p-4">
-          <div data-testid="activity" role="img" aria-label={`${total} ${total === 1 ? "event" : "events"} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"} in the last ${WEEKS} weeks`} className="grid grid-flow-col grid-rows-7 gap-1">
+          <div data-testid="activity" role="img" aria-label={`${total} ${total === 1 ? "event" : "events"} on ${days} ${days === 1 ? "day" : "days"} in the last ${WEEKS} weeks`} className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${WEEKS}, 12px)`, gridAutoRows: "12px", width: "fit-content" }}>
             {grid.map((c) => (
               <span
                 key={c.day}
                 data-day={c.day}
                 data-count={c.count}
                 title={c.future ? undefined : `${c.count} ${c.count === 1 ? "event" : "events"} on ${c.day}`}
-                className={cx("aspect-square w-full rounded-[3px]", c.future ? "opacity-0" : c.count === 0 ? "bg-well" : "bg-sage")}
+                className={cx("size-3 rounded-[3px]", c.future ? "opacity-0" : c.count === 0 ? "bg-well" : "bg-sage")}
                 style={c.count > 0 ? { opacity: c.count >= 12 ? 1 : c.count >= 4 ? 0.7 : 0.45 } : undefined}
               />
             ))}
