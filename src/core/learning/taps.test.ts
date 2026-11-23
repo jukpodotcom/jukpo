@@ -13,7 +13,7 @@ const q = (shape: TapQuestion["shape"], options: Opt[], key: OptionId[]): TapQue
 const opt = (n: number, text: string, extra: Partial<Opt> = {}): Opt => ({ id: o(n), text, ...extra });
 
 const choose = q("choose", [opt(1, "a ring", { }), opt(2, "mod 9", { feedback: "Mod moves nearly every key." }), opt(3, "a seed", { feedback: "A new seed moves them all." })], [o(1)]);
-const spot = q("spot", [opt(1, "one"), opt(2, "two", { feedback: "Two is fine." }), opt(3, "three"), opt(4, "four")], [o(3), o(4)]);
+const spot = q("spot", [opt(1, "one"), opt(2, "two"), opt(3, "three", { feedback: "Three skips a step." }), opt(4, "four", { feedback: "Four repeats one." })], [o(3), o(4)]);
 const order = q("order", [opt(1, "first"), opt(2, "second"), opt(3, "third")], [o(2), o(3), o(1)]);
 const match = q("match", [opt(1, "L1", { side: "left" }), opt(2, "L2", { side: "left" }), opt(3, "R1", { side: "right" }), opt(4, "R2", { side: "right" })], [o(4), o(3)]);
 
@@ -25,10 +25,11 @@ describe("checking a tap", () => {
     expect(checkTap(choose, [o(1), o(2)]).right).toBe(false);
   });
 
-  it("spot: exactly the wrong steps, in any order", () => {
-    expect(checkTap(spot, [o(4), o(3)]).right).toBe(true);
-    expect(checkTap(spot, [o(3)]).right).toBe(false);
-    expect(checkTap(spot, [o(3), o(4), o(2)])).toMatchObject({ right: false, feedback: ["Two is fine."] });
+  it("spot: exactly the wrong steps, in any order; a wrong answer shows every wrong step's text, picked or missed", () => {
+    expect(checkTap(spot, [o(4), o(3)])).toMatchObject({ right: true, feedback: [] });
+    expect(checkTap(spot, [o(3)])).toMatchObject({ right: false, feedback: ["Three skips a step.", "Four repeats one."] });
+    expect(checkTap(spot, [o(3), o(4), o(2)])).toMatchObject({ right: false, feedback: ["Three skips a step.", "Four repeats one."] });
+    expect(checkTap(spot, [o(2)]).feedback).toEqual(["Three skips a step.", "Four repeats one."]);
   });
 
   it("order: only the whole right order; a partial or near order is wrong", () => {

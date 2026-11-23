@@ -6,7 +6,10 @@
  * component) compares ids itself. The key is read as the record defines it:
  * - `choose`: exactly one right option; the answer is that one option.
  * - `spot`: the wrong step or steps; the answer is right only when it names
- *   exactly those, in any order (naming too many or too few is wrong).
+ *   exactly those, in any order (naming too many or too few is wrong). The
+ *   misconception text lives on the wrong step (a key option): a wrong spot
+ *   shows it for every wrong step, whether the learner picked it or missed
+ *   it; a correct step carries none.
  * - `order`: the right order, first to last; the answer is the whole order,
  *   and a partial or wrong order is wrong, never part credit.
  * - `match`: for each left option in the order the question lists them, its
@@ -22,7 +25,8 @@
  *   random port gives, so a seeded port repeats it; an `order` question is
  *   never shown already solved.
  * - The feedback is only what the question carries (an option's `feedback`);
- *   nothing is invented, and a right answer carries none.
+ *   nothing is invented, and a right answer carries none. For `choose` it is
+ *   the picked wrong option's text; for `spot`, see above.
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";
@@ -59,7 +63,8 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
   const text = (id: OptionId) => byId.get(id)?.text ?? "";
   const lefts = question.options.filter((o) => o.side === "left");
   const answer = question.shape === "match" ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`) : key.map(text);
-  const feedback = right || question.shape === "match" || question.shape === "order" ? [] : given.filter((id) => !key.includes(id)).flatMap((id) => byId.get(id)?.feedback ?? []);
+  const feedbackFrom = question.shape === "choose" ? given.filter((id) => !key.includes(id)) : question.shape === "spot" ? key : [];
+  const feedback = right ? [] : feedbackFrom.flatMap((id) => byId.get(id)?.feedback ?? []);
   return { right, feedback, answer };
 }
 
