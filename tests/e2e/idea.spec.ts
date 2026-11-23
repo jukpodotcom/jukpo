@@ -332,16 +332,19 @@ test("a guess is acknowledged at once, kept above the cards, and compared with t
     // Keyboard: the guess is sent from the box, and the next step has the focus.
     await win.keyboard.press("Control+Enter");
     await expect(win.getByTestId("guess-back")).toContainText(ASKED);
+    // The question is shown with the guess, so a learner who forgot it still has it.
+    await expect(win.getByTestId("guess-back-text-problem")).toBeVisible();
     await expect(win.getByTestId("guess-back")).toContainText("Good \u2014 hold on to that.");
     await expect(win.getByTestId("lesson-card")).toHaveCount(0);
     await expect(win.getByRole("button", { name: "Start the lesson" })).toBeFocused();
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-card")).toContainText("Card one");
     const strip = win.getByTestId("guess-strip");
-    await expect(strip).toContainText("Your guess");
+    await expect(strip.locator("summary")).toHaveText("Your guess");
     await expect(strip.getByText(ASKED)).toBeHidden();
-    await strip.getByText("Your guess", { exact: true }).click();
+    await strip.locator("summary").click();
     await expect(strip.getByText(ASKED)).toBeVisible();
+    await expect(win.getByTestId("guess-strip-text-problem")).toBeVisible();
     await readCards(win);
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
@@ -370,7 +373,7 @@ test("with no model the comparison shows the guess and the problem, no error, an
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     const compare = win.getByTestId("compare");
     await expect(compare).toContainText(ASKED);
-    await expect(win.getByTestId("compare-problem")).toBeVisible();
+    await expect(win.getByTestId("compare-guess-problem")).toBeVisible();
     await expect(compare.getByRole("alert")).toHaveCount(0);
     await win.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(win.getByTestId("explain")).toBeVisible();

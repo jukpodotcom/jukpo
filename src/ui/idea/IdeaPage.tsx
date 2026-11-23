@@ -210,12 +210,20 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   );
 }
 
-/** The learner's first guess, shown back. */
-function GuessText({ guess, label, testId }: { guess: string; label: string; testId: string }) {
+/** The learner's first guess, shown back with the problem it answers, so the question is never lost. */
+function GuessText({ guess, problem, label, testId }: { guess: string; problem: string | null; label: string; testId: string }) {
   return (
-    <div data-testid={testId} className="flex flex-col gap-1 rounded-control border border-line p-3">
-      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{label}</p>
-      <p className="whitespace-pre-wrap text-small text-soft">{guess}</p>
+    <div data-testid={testId} className="flex flex-col gap-2 rounded-control border border-line p-3">
+      {problem && (
+        <div data-testid={`${testId}-problem`} className="flex flex-col gap-1">
+          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.problem}</p>
+          <div className="text-small text-soft"><Prose text={problem} /></div>
+        </div>
+      )}
+      <div className="flex flex-col gap-1">
+        <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{label}</p>
+        <p className="whitespace-pre-wrap text-small text-soft">{guess}</p>
+      </div>
     </div>
   );
 }
@@ -238,15 +246,9 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
   return (
     <>
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.compareTitle}</p>
-      <GuessText guess={guess} label={GUESS.label} testId="compare-guess" />
+      <GuessText guess={guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="compare-guess" />
       {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
       {streaming && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {GUESS.comparing}</p>}
-      {mine?.status === "failed" && (
-        <div data-testid="compare-problem" className="flex flex-col gap-1">
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.problem}</p>
-          <Prose text={step.opener} />
-        </div>
-      )}
       <div className="flex gap-2">
         <Button variant="primary" autoFocus onClick={() => void study.next()}>{GUESS.next}</Button>
         {leave}
@@ -334,7 +336,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "guessed":
       return (
         <section aria-label={GUESS.label} data-testid="guess-back" className={card}>
-          <GuessText guess={session.guess} label={GUESS.label} testId="guess-back-text" />
+          <GuessText guess={session.guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="guess-back-text" />
           <p role="status" className="text-body">{GUESS.held}</p>
           <div className="flex gap-2">
             <Button variant="primary" autoFocus onClick={() => void study.startCards()}>{GUESS.start}</Button>
@@ -354,7 +356,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
         {session.guess.trim() && (
           <details data-testid="guess-strip" className="rounded-control border border-line bg-card px-3 py-2 text-small">
             <summary className="cursor-pointer select-none text-faint">{GUESS.label}</summary>
-            <p className="mt-1.5 whitespace-pre-wrap text-soft">{session.guess}</p>
+            <div className="mt-1.5"><GuessText guess={session.guess} problem={session.problem} label={GUESS.label} testId="guess-strip-text" /></div>
           </details>
         )}
         <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
