@@ -936,6 +936,8 @@ export function createStudy(deps: StudyDeps): Study {
     beat() {
       const k = session?.step.kind;
       if (session && (k === "opener" || k === "card" || k === "reading" || k === "explain")) deps.reads.show(session.idea, session.hint !== null);
+      // The tag of a question on screen counts down, and says so when the window ends.
+      void study.retag();
     },
 
     async retry() {

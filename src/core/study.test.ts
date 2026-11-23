@@ -46,14 +46,14 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
   const deps = {
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons,
     grading: { answered: async () => undefined, leftIdea: async () => undefined, subscribe: () => () => undefined },
-    reads, changed: async () => undefined,
+    reads, noteStarted: () => undefined, changed: async () => undefined,
   };
   const study = createStudy(deps as never);
   const right = async () => {
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
   };
-  return { port, space, idea, study, spaceId, right, deps, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen };
+  return { port, space, idea, kp, study, spaceId, right, deps, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen };
 }
 
 describe("studying an idea", () => {
@@ -146,6 +146,46 @@ describe("the 30-minute rule, in one module", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.practise();
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
+  });
+
+  it("the tag of the question on screen counts down with each beat, and says it counts once the window is over", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const tag = () => (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; inMinutes: number | null } } }).ask.tag;
+    w.setReads({ [ideaKey(w.idea)]: { at: w.port.time.now - 12 * 60_000, open: false } });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practise();
+    expect(tag()).toMatchObject({ counts: false, inMinutes: 18 });
+    w.port.time.now += 7 * 60_000;
+    w.study.beat();
+    await w.study.retag();
+    expect(tag()).toMatchObject({ counts: false, inMinutes: 11 });
+    w.port.time.now += 12 * 60_000;
+    w.study.beat();
+    await w.study.retag();
+    expect(tag().counts).toBe(true);
+  });
+
+  it("Explain it, marked, starts the idea's note from the words typed, once; and highlighting wants a card on screen and does not repeat itself", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    const card = w.study.state()!.step;
+    if (card.kind !== "card") throw new Error("not a card");
+    await w.study.highlight(card.id, "  c1  ");
+    await w.study.highlight(card.id, "c1");
+    await w.study.highlight(card.id, "   ");
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.note])).toEqual([["c1", null]]);
+    await w.study.highlight(card.id, "c1", "why");
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
+    for (let i = 0; i < 3; i++) {
+      await w.right();
+      await w.study.next();
+    }
+    expect(w.study.state()!.step.kind).toBe("explain");
+    await w.study.sendTyped("Only the keys next to the new node move.", false);
+    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } });
+    expect((await w.space.readNote({ idea: w.idea })).text).toBe("# Ring\n\nOnly the keys next to the new node move.\n");
   });
 
   it("the opening line is shown the first three times a lesson is opened with a point ready, then the icon", async () => {
