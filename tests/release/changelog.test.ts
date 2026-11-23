@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertSection, mergedSince, parseVersion, section } from "../../scripts/changelog.mts";
+import { insertSection, lastRelease, mergedSince, parseVersion, section } from "../../scripts/changelog.mts";
 
 const pr = (number: number, title: string, mergedAt: string) => ({ number, title, mergedAt });
 
@@ -39,5 +39,13 @@ describe("the file", () => {
     expect(twice).toContain("2026-03-02");
     expect(twice).toContain("fix: b (#2)");
     expect(insertSection(twice, "1.0.0", section("1.0.0", "2026-03-02", [pr(1, "feat: a", "2026-01-01T00:00:00Z"), pr(2, "fix: b", "2026-01-02T00:00:00Z")]))).toBe(twice);
+  });
+});
+
+describe("the last release", () => {
+  it("is the highest release tag by number, ignoring pre-releases and other tags", () => {
+    expect(lastRelease(["v0.9.0", "v0.10.0", "v0.2.0", "v1.0.0-beta.1", "vnext", "", "nightly"])).toBe("v0.10.0");
+    expect(lastRelease(["v1.0.0-rc.1"])).toBeNull();
+    expect(lastRelease([""])).toBeNull();
   });
 });

@@ -22,6 +22,17 @@ export function parseVersion(input: string): string {
   return version;
 }
 
+/** The newest release tag (v1.2.3) among `tags`; pre-releases (v1.2.3-beta.1) are not releases, so they never start a changelog section. Null if none. */
+export function lastRelease(tags: readonly string[]): string | null {
+  const key = (t: string) => t.slice(1).split(".").map(Number);
+  const releases = tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+  releases.sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return (y[0]! - x[0]!) || (y[1]! - x[1]!) || (y[2]! - x[2]!);
+  });
+  return releases[0] ?? null;
+}
+
 /** Pull requests merged after `since` (an ISO time; null is all of them), oldest first. */
 export function mergedSince(prs: readonly MergedPr[], since: string | null): MergedPr[] {
   return prs.filter((pr) => since === null || Date.parse(pr.mergedAt) > Date.parse(since)).sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);

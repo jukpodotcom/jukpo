@@ -9,13 +9,19 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { insertSection, mergedSince, parseVersion, section, type MergedPr } from "./changelog.mts";
+import { insertSection, lastRelease, mergedSince, parseVersion, section, type MergedPr } from "./changelog.mts";
 
 const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 
+/** Tags are fetched first: a clone that lacks them would take every pull request as new. Fails if they cannot be fetched. */
 function lastTag(): { name: string; time: string } | null {
-  const name = run("git", ["tag", "--list", "v*", "--sort=-v:refname"]).split("\n")[0] ?? "";
-  return name === "" ? null : { name, time: run("git", ["log", "-1", "--format=%cI", name]) };
+  try {
+    run("git", ["fetch", "--tags", "--quiet", "origin"]);
+  } catch {
+    throw new Error("could not fetch the tags from origin; without them the changelog would list every pull request");
+  }
+  const name = lastRelease(run("git", ["tag", "--list", "v*"]).split("\n"));
+  return name === null ? null : { name, time: run("git", ["log", "-1", "--format=%cI", name]) };
 }
 
 function setVersion(file: string, version: string): void {
