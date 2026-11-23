@@ -34,7 +34,7 @@ function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: st
         onSend(note);
       }}
     >
-      <label className="flex items-center gap-2 text-small text-soft">
+      <label className="flex items-center gap-2 whitespace-nowrap text-small text-soft">
         {label}
         <TextInput autoFocus value={note} maxLength={REPORT_NOTE_MAX} placeholder={ANSWERED.noteHint} onChange={(e) => setNote(e.target.value)} className="w-72" data-testid="objection-note" />
       </label>
