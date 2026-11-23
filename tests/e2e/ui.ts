@@ -23,14 +23,14 @@ export async function openPlus(win: Page, item: "New space" | "New folder") {
   await win.getByRole("menuitem", { name: item }).click();
 }
 
-/** Makes a Space and names it: the new row opens straight into rename. */
+/** Makes a Space by hand through the New space dialog (no model needed): a title, and Create. */
 export async function newSpace(win: Page, name: string) {
   await openPlus(win, "New space");
-  const field = win.getByRole("textbox", { name: "Space name" });
-  await expect(field).toBeFocused();
-  await field.fill(name);
-  await field.press("Enter");
-  await expect(win.locator(`aside [data-space="${name}"]`)).toBeVisible();
+  const dialog = win.getByRole("dialog", { name: "New space" });
+  await dialog.getByRole("textbox", { name: "Space title" }).fill(name);
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(win.locator(`aside [data-space="${name}"]`).first()).toBeVisible();
 }
 
 /** Makes a folder and names it (or leaves "New folder" as it is when `name` is omitted). */
