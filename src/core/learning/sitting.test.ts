@@ -71,7 +71,7 @@ async function world(specs: Spec[]) {
 }
 
 const ctx = (w: { state: SpaceState; learning: ReturnType<typeof learningOf> }, length: Length, extra: Partial<Context> = {}): Context => ({
-  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { length, revisitsOnly: false }, overviewToShow: false, away: null, silence: null, ...extra,
+  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { length, revisitsOnly: false }, overviewToShow: false, away: null, silence: null, elapsed: 0, ...extra,
 });
 
 /** Runs a sitting the way the service does, without answering anything wrong: each question item is asked, answered, and counted. */
@@ -295,5 +295,14 @@ describe("the close", () => {
     const close = closeOf({ id: "t_000000000009" as never, state: w.state, before: w.learning, after: w.learning, now: NOW, away: null });
     expect(close).toMatchObject({ stuck: null, answered: 0 });
     expect(JSON.stringify(close)).not.toMatch(/waiting|overdue|streak/);
+  });
+});
+
+describe("time", () => {
+  it("is the larger of the estimates and the clock: a slow reader's sitting ends when its length has passed", async () => {
+    const w = await world(Array.from({ length: 10 }, (_, i) => ({ title: `Idea ${i}`, readDaysAgo: 3 + i * 0.1 })));
+    const c = ctx(w, 5, { elapsed: 300 });
+    expect(nextItem(c, newProgress()).kind).toBe("close");
+    expect(nextItem({ ...c, elapsed: 60 }, newProgress()).kind).toBe("question");
   });
 });

@@ -150,3 +150,16 @@ describe("Stop while a step is loading", () => {
     expect(w.sittings.state()).toBeNull();
   });
 });
+
+describe("time left", () => {
+  it("is the larger of the estimate and the clock", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ length: 5 });
+    expect(w.sittings.state()!.minutesLeft).toBe(5);
+    await w.right();
+    w.port.time.now += 200_000;
+    await w.sittings.next();
+    // One tap is estimated at 20 s, but 200 s really passed: 100 s are left.
+    expect(w.sittings.state()!.minutesLeft).toBe(2);
+  });
+});

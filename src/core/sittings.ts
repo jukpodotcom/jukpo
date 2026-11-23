@@ -9,8 +9,8 @@
  * done (`Progress`); that its questions and lessons are the idea session of
  * `study.ts`, driven item by item, so a question or a lesson card here is the
  * one the idea page draws and writes the same evidence (with this sitting's id);
- * how time is kept (estimated seconds per item, never a clock, so a test and a
- * learner agree); that a lesson is paused at a card when time is up, its place
+ * how time is kept (the larger of the estimated seconds per item, a card's tap
+ * counted, and the time really passed on the clock port); that a lesson is paused at a card when time is up, its place
  * kept by the lesson; that the big picture is shown once per device and Space
  * when the record has it at that Space's first Start (if not, it is asked for in
  * the background, for the next Start: a sitting never waits on a model); that the
@@ -133,6 +133,8 @@ interface Running {
   /** Cards (and the explain step) of this sitting's lesson already counted in time. */
   counted: Set<string>;
   closing: boolean;
+  /** When it began (the clock's), for the time really spent. */
+  startedAt: number;
 }
 
 export function createSittings(deps: SittingsDeps): Sittings {
@@ -155,7 +157,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (run === null || (run.gen === g && run.closing)) await deps.study.leave();
   };
   const budgetOf = (r: Running): number => r.request.length * 60;
-  const spentOf = (r: Running): number => r.progress.seconds.revisit + r.progress.seconds.fresh + r.progress.seconds.reask;
+  const elapsedOf = (r: Running): number => Math.max(0, (deps.now() - r.startedAt) / 1000);
+  /** The larger of what the items are estimated to take and the time that has really passed. */
+  const spentOf = (r: Running): number => Math.max(r.progress.seconds.revisit + r.progress.seconds.fresh + r.progress.seconds.reask, elapsedOf(r));
   const minutesLeft = (r: Running): number => Math.max(0, Math.ceil((budgetOf(r) - spentOf(r)) / 60));
 
   const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
@@ -199,7 +203,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
-    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence };
+    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence, elapsed: elapsedOf(r) };
     const item = nextItem(ctx, r.progress);
     r.item = item;
     r.lessonShown = false;
@@ -307,7 +311,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const key = step.kind === "card" ? `card:${step.index}` : step.kind === "opener" ? "opener" : step.kind === "explain" ? "explain" : null;
     if (key && !r.counted.has(`${item.idea}:${key}`)) {
       r.counted.add(`${item.idea}:${key}`);
-      r.progress.seconds.fresh += step.kind === "explain" ? per.typed : per.card;
+      // A card is read and then its tap answered: both take time.
+      r.progress.seconds.fresh += step.kind === "explain" ? per.typed : step.kind === "card" ? per.card + per.tap : per.card;
       publish({ minutesLeft: minutesLeft(r) });
     }
   });
@@ -363,7 +368,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           request: { length: options.length, revisitsOnly: options.revisitsOnly === true },
           before: found.learning, away: awayFor(found.state, rules, now), silence: found.state.lastActivity === null ? null : now - found.state.lastActivity, dayStart: dayStartOf(now), overviewToShow: false,
           progress: newProgress(),
-          item: null, lessonShown: false, counted: new Set(), closing: false,
+          item: null, lessonShown: false, counted: new Set(), closing: false, startedAt: now,
         };
         run = r;
         session = { space: found.id, title: found.title, length: options.length, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, minutesLeft: options.length, error: null };

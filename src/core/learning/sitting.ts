@@ -25,7 +25,9 @@
  *   in the Space), have no new material unless nothing at all is ready;
  * - with no new material to give, revisits may use the whole sitting.
  * An item is admitted if the sitting has time left when it begins, so the last
- * one may run over a little; a lesson is paused at a card, never cut.
+ * one may run over a little; a lesson is paused at a card, never cut. Time spent
+ * is the larger of the estimates and the clock, so a slow reader's sitting ends
+ * when its length has really passed.
  *
  * `chooseSpace` picks the one Space for a sitting: the most at-risk ready points
  * (the sum of their ranks). `closeOf` says what stuck and what moved, from
@@ -197,6 +199,8 @@ export interface Context {
   readonly away: number | null;
   /** Milliseconds since the Space's last answer when the sitting began, or null if it never had one: what a break is measured by. */
   readonly silence: number | null;
+  /** Real seconds since the sitting began (the clock's, not the estimates'). */
+  readonly elapsed: number;
 }
 
 /** The next thing to do. */
@@ -204,7 +208,7 @@ export function nextItem(c: Context, progress: Progress): Item {
   const { state, learning, rules, request } = c;
   const budget = request.length * 60;
   const { seconds } = progress;
-  const spent = seconds.revisit + seconds.fresh + seconds.reask;
+  const spent = Math.max(seconds.revisit + seconds.fresh + seconds.reask, c.elapsed);
 
   if (c.overviewToShow && !progress.overviewShown) return { kind: "overview" };
 
