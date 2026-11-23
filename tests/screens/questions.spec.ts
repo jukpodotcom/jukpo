@@ -6,6 +6,8 @@
  *
  * Like the other screens it asserts only that each state was reached; the pictures are for looking at.
  */
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { launch } from "../e2e/launch";
 import { open, ring } from "../e2e/ring";
@@ -220,6 +222,33 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next", exact: true })).toBeVisible();
       await snap(win, "52-sitting-recall-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the notes hidden while a question is answered, and shown, in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: async (home) => {
+        await seed(home, async (s) => {
+          await ring(s, { readCardsAt: Date.now() - 2 * DAY });
+          const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+          const idea = (await handle.state()).areas[0]!.ideas[0]!;
+          const note = await handle.startNote({ idea: idea.id });
+          await handle.writeNote({ idea: idea.id }, "# Ring\n\nKeys sit on a circle. A node owns the arc before it, so a new node only takes keys from its next neighbour.", note);
+        });
+        await writeFile(join(home, "notes.json"), `${JSON.stringify({ format: 1, panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} })}\n`);
+      },
+    });
+    try {
+      const win = await start(app, scheme);
+      await open(win);
+      await win.getByRole("button", { name: "Practice" }).first().click();
+      await expect(win.getByTestId("notes-cover")).toBeVisible();
+      await snap(win, "60-notes-covered", theme);
+      await win.getByRole("button", { name: "Show notes" }).click();
+      await expect(win.getByTestId("notes-cover")).toHaveCount(0);
+      await snap(win, "61-notes-shown-on-a-question", theme);
     } finally {
       await close();
     }
