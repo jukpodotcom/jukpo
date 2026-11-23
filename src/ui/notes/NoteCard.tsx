@@ -6,7 +6,7 @@
  * here, the rules are the core's.
  */
 import { ChevronDown, ChevronRight, Clock } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { HINT_TEXT, type CardView, type Notebook } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
@@ -19,7 +19,8 @@ export const SAVE_AFTER_MS = 800;
 
 const SAVE_WORDS = { saved: "Saved", unsaved: "Not saved yet", saving: "Saving…", failed: "Could not save" } as const;
 
-export function NoteCard({ card, notebook }: { card: CardView; notebook: Notebook }) {
+/** `under` is what sits below an open note: the idea's highlights. */
+export function NoteCard({ card, notebook, under }: { card: CardView; notebook: Notebook; under?: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const key = card.key;
   const save = () => {
@@ -103,8 +104,10 @@ export function NoteCard({ card, notebook }: { card: CardView; notebook: Noteboo
                 timer.current = setTimeout(save, SAVE_AFTER_MS);
               }}
               onBlur={save}
+              onFocus={() => notebook.touch(key)}
             />
           </Suspense>
+          {under}
         </div>
       )}
     </section>

@@ -12,7 +12,8 @@
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
  * the device folder; that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
- * misses in a row that end free study kindly; and how the model's late grade
+ * misses in a row that end free study kindly; that an Explain it's words start
+ * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
  * learning/ module decides: levels, readiness, cold, marks and grading are
  * asked of them, and a grader failure is never the learner's wait.
@@ -36,7 +37,8 @@
 import { answer, claim } from "./answers";
 import { clearDraft, dispute, readDraft, report, writeDraft, type Objection } from "./grading";
 import { quoted, succeeded } from "./learning/evidence";
-import { newId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
+import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
+import { startNoteFrom } from "./idea-note";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
 import type { ColdWhy } from "./learning/cold";
@@ -47,6 +49,7 @@ import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "./reads";
 import type { DeviceFiles, RandomPort } from "./port";
 import type { LearningRecord } from "./record";
+import type { Hash } from "./sha256";
 import type { IdeaView, KeyPointView, SpaceState } from "./replay";
 import type { SpaceHandle } from "./space";
 import type { AttemptAnswer, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
@@ -114,10 +117,10 @@ export type Step =
   /** The lesson is being written, or could not be: see `lesson`. */
   | { readonly kind: "writing" }
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number }
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly ask: Ask | null }
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly id: CardId; readonly file: Hash; readonly ask: Ask | null }
   | { readonly kind: "explain"; readonly ask: Ask }
   /** The lesson read through again, with no questions. */
-  | { readonly kind: "reading"; readonly cards: readonly string[]; readonly opener: string }
+  | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
   | { readonly kind: "practise"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
@@ -201,10 +204,16 @@ export interface Study {
   /** "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole. */
   report(what: "notTaught" | "error", on: "question" | "card" | "lesson"): Promise<void>;
   size(size: "tooBig" | "tooSmall"): Promise<void>;
+  /** Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it was made on. */
+  highlight(card: CardId, quote: string, note?: string): Promise<void>;
+  /** Takes a highlight (or margin note) off. */
+  unhighlight(highlight: EventId): Promise<void>;
   /** After an error: begins the page again. */
   retry(): Promise<void>;
-  /** A minute has passed: material on screen is still on screen (the rule's heartbeat). */
+  /** A minute has passed: material on screen is still on screen (the rule's heartbeat), and the tag of the question being asked is worked out again. */
   beat(): void;
+  /** What is read changed (a note opened or closed): the tag of the question being asked is worked out again. */
+  retag(): Promise<void>;
 }
 
 /** What study asks of reads.ts, through the workspace that owns the device's file. */
@@ -226,9 +235,15 @@ export interface StudyDeps {
   grading: { answered(space: SpaceId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
+  /** An idea's note was started from an Explain it, in this Space: its notes panel reads the notes again. */
+  noteStarted(space: SpaceId): void;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
 }
+
+/** What a highlight keeps: a sentence or two, and the words written beside it. Longer is cut, not refused. */
+export const MAX_QUOTE = 600;
+export const MAX_MARGIN_NOTE = 1000;
 
 // ---- the work ---------------------------------------------------------------------------------
 
@@ -386,7 +401,7 @@ export function createStudy(deps: StudyDeps): Study {
     const answered = q ? r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)) : false;
     const ask = q && !answered ? await asking(r.state, session.idea, q, true) : null;
     if (!live(g)) return;
-    setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, ask });
+    setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, id: card.card, file: lesson.file, ask });
     void settle();
   };
 
@@ -612,7 +627,7 @@ export function createStudy(deps: StudyDeps): Study {
         const r = await read();
         if (!live(c.g)) return;
         if (r) shownCards(r);
-        setStep({ kind: "reading", opener: lesson.opener.text, cards: lesson.cards.map((x) => x.text) });
+        setStep({ kind: "reading", opener: lesson.opener.text, file: lesson.file, cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })) });
       } catch (e) {
         fail(c.g, e);
       }
@@ -761,6 +776,7 @@ export function createStudy(deps: StudyDeps): Study {
         const explain = c.s.step.kind === "explain";
         // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is read in the background.
         if (!explain) void deps.grading.answered(c.s.space);
+        else if (await startNoteFrom(spaceOf()!, c.s.idea, after.view.title, ask.sent)) deps.noteStarted(c.s.space);
         await settleAnswer(c.g, ask, { attempt: ask.attempt, counts: ask.counted.counts ? "cold" : "practice", why: ask.counted.why }, { typed: fb.typed, pending: !explain && fb.pending, word: fb.word }, fb.word === "Incorrect");
       } catch (e) {
         fail(c.g, e);
@@ -809,6 +825,53 @@ export function createStudy(deps: StudyDeps): Study {
         fail(c.g, e);
       }
     }),
+
+    async retag() {
+      const c = current();
+      const ask = askOf();
+      if (!c || !ask || ask.stage !== "asking") return;
+      try {
+        const r = await read();
+        if (!live(c.g) || !r) return;
+        const tag = tagOf(r.state, c.s.idea, ask.question, inLessonStep());
+        const now = askOf();
+        // The question may have moved on while the tag was worked out.
+        if (!now || now.question.id !== ask.question.id || now.stage !== "asking") return;
+        if (JSON.stringify(tag) !== JSON.stringify(now.tag)) setAsk({ ...now, tag });
+      } catch {
+        // A tag that cannot be worked out stays as it was; answering works it out again.
+      }
+    },
+
+    async highlight(card, quote, note) {
+      const c = current();
+      const step = c?.s.step;
+      const file = step && (step.kind === "card" || step.kind === "reading") ? step.file : null;
+      const there = step?.kind === "card" ? step.id === card : step?.kind === "reading" ? step.cards.some((x) => x.id === card) : false;
+      const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
+      if (!c || !file || !there || words === "") return;
+      try {
+        const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
+        // The same words, with nothing beside them, are already highlighted.
+        const had = (await spaceOf()!.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === c.s.idea)?.highlights ?? [];
+        if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
+        await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
+        await deps.changed();
+      } catch (e) {
+        fail(c.g, e);
+      }
+    },
+
+    async unhighlight(highlight) {
+      const c = current();
+      if (!c) return;
+      try {
+        await spaceOf()!.unhighlight(highlight);
+        await deps.changed();
+      } catch (e) {
+        fail(c.g, e);
+      }
+    },
 
     async toHead() {
       const c = current();
@@ -873,6 +936,8 @@ export function createStudy(deps: StudyDeps): Study {
     beat() {
       const k = session?.step.kind;
       if (session && (k === "opener" || k === "card" || k === "reading" || k === "explain")) deps.reads.show(session.idea, session.hint !== null);
+      // The tag of a question on screen counts down, and says so when the window ends.
+      void study.retag();
     },
 
     async retry() {

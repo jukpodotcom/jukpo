@@ -438,4 +438,41 @@ describe("a write that succeeded but whose re-read failed", () => {
     expect(t.card(t.a)).toMatchObject({ save: "saved", elsewhere: null });
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nwritten, and more");
   });
+
+  it("a card that is open only because it is the default, or because the page showed it, is not read until the learner opens it", async () => {
+    const t = await setup();
+    const book = await t.space.readNote("space");
+    await t.space.writeNote("space", "# Stoicism\n\nplans", book);
+    await t.nb.add(t.a);
+    await t.space.writeNote({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.readNote({ idea: t.a }));
+    await t.nb.refresh();
+    t.nb.setOpen(t.a, false);
+    t.nb.setVisible(true);
+    // The notebook is open by default and has words, and the page then shows the idea's note: neither is read.
+    expect(t.card("space").open).toBe(true);
+    t.nb.reveal(t.a, { page: true });
+    expect(t.card(t.a).open).toBe(true);
+    expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a, focus: false });
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
+    // The cursor in the idea's note opens it for the learner: now it is read, and the notebook still is not.
+    t.nb.touch(t.a);
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toBeNull();
+    // A jump to the notebook, a click on its header and typing in it are the learner's own.
+    t.nb.reveal("space");
+    expect(t.nb.snapshot().revealed).toMatchObject({ key: "space", focus: true });
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+  });
+
+  it("closing a card the learner opened stops it counting as open, and reopening it from its header counts again", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.setVisible(true);
+    t.nb.setOpen(t.a, false);
+    t.nb.reveal(t.a, { page: true });
+    t.port.time.now = 5_000;
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: false });
+    t.nb.setOpen(t.a, true);
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+  });
 });

@@ -24,7 +24,7 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
-    await win.getByRole("button", { name: "Explain it" }).click();
+    await win.getByRole("button", { name: "Explain it", exact: true }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
@@ -125,7 +125,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(focused).toContain("Next card");
     // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practise.
     const tabTo = async (test: (active: { text: string; type: string | null }) => boolean) => {
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 30; i++) {
         if (test(await win.evaluate(() => ({ text: document.activeElement?.textContent ?? "", type: document.activeElement?.getAttribute("type") ?? null })))) return;
         await win.keyboard.press("Tab");
       }
@@ -145,6 +145,9 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.getByRole("textbox", { name: "Your answer" }).focus();
     await win.keyboard.type("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
+    // Sending writes the answer first: the ticks appear a moment later, and the focus is on the first of them when they do.
+    await expect(win.getByTestId("self-mark")).toBeVisible();
+    await expect.poll(async () => win.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("checkbox");
     await tabTo((a) => a.type === "checkbox");
     await win.keyboard.press("Space");
     await tabTo((a) => a.text.includes("Done marking"));

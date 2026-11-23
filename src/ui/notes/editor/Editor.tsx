@@ -32,15 +32,17 @@ export interface EditorProps {
   onChange(text: string): void;
   /** Called when the editor loses the focus: a good moment to save. */
   onBlur?(): void;
+  /** The cursor is in the editor (the learner clicked or tabbed in). */
+  onFocus?(): void;
   autoFocus?: boolean;
 }
 
-export default function Editor({ value, label, onChange, onBlur, autoFocus }: EditorProps) {
+export default function Editor({ value, label, onChange, onBlur, onFocus, autoFocus }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onBlur });
+  const handlers = useRef({ onChange, onBlur, onFocus });
   useEffect(() => {
-    handlers.current = { onChange, onBlur };
+    handlers.current = { onChange, onBlur, onFocus };
   });
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function Editor({ value, label, onChange, onBlur, autoFocus }: Ed
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.sliceDoc());
       }),
-      EditorView.domEventObservers({ blur: () => handlers.current.onBlur?.() }),
+      EditorView.domEventObservers({ blur: () => handlers.current.onBlur?.(), focus: () => handlers.current.onFocus?.() }),
     ];
     const v = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions }) });
     view.current = v;

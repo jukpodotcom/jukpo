@@ -63,7 +63,7 @@ export interface NotebookView {
   readonly error: string | null;
   readonly cards: readonly CardView[];
   /** A card to bring into view; `n` changes every time, so asking twice scrolls twice. */
-  readonly revealed: { readonly key: string; readonly n: number } | null;
+  readonly revealed: { readonly key: string; readonly n: number; /** The learner asked for it (a jump, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean } | null;
 }
 
 export type Choice = "mine" | "theirs" | "both";
@@ -82,8 +82,14 @@ export interface Notebook {
   setOpen(key: string, open: boolean): void;
   /** Whether the panel is showing: an open card counts as read only while it is. */
   setVisible(visible: boolean): void;
-  /** Opens the card and asks for it to be brought into view. */
-  reveal(key: string): void;
+  /**
+   * Opens the card and asks for it to be brought into view. The learner asked (a jump, a search result, Add a note): the card
+   * counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page shows its own note): the
+   * card is shown and scrolled to, and nothing counts or moves the focus until the learner touches it.
+   */
+  reveal(key: string, by?: { page: true }): void;
+  /** The learner put the cursor in the card: it counts as opened by them. */
+  touch(key: string): void;
   /** Makes an idea's note (with its title), opens it and brings it into view. */
   add(idea: IdeaId): Promise<void>;
   choose(key: string, choice: Choice): Promise<void>;
@@ -127,6 +133,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
   const open = new Set<string>(["space"]);
+  /** The cards the learner opened themselves (header, jump, search, cursor, typing). Only these are read: a card that is open because the page or the default left it so is not. */
+  const opened = new Set<string>();
   let visible = false;
   let revealed: NotebookView["revealed"] = null;
   let reveals = 0;
@@ -185,6 +193,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     const next = new Set<string>();
     if (visible) {
       for (const key of open) {
+        if (!opened.has(key)) continue;
         const e = entries.get(key);
         if (!e || (inView && !inView.has(key))) continue;
         // A notebook with only its title has nothing in it to have read.
@@ -331,9 +340,17 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         emit();
       }),
 
+    touch(key) {
+      if (!open.has(key) || opened.has(key)) return;
+      opened.add(key);
+      syncReads();
+      emit();
+    },
+
     edit(key, text) {
       const e = entries.get(key);
       if (!e) return;
+      opened.add(key);
       // Typed back to the note (or to what the other device wrote): nothing of the learner's is left, and nothing to choose against.
       e.draft = text === e.card.note.text || text === e.elsewhere?.text ? null : text;
       e.failed = false;
@@ -371,8 +388,13 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     unsaved: () => [...entries.values()].some((e) => e.draft !== null),
 
     setOpen(key, value) {
-      if (value) open.add(key);
-      else open.delete(key);
+      if (value) {
+        open.add(key);
+        opened.add(key);
+      } else {
+        open.delete(key);
+        opened.delete(key);
+      }
       syncReads();
       emit();
     },
@@ -382,9 +404,10 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       syncReads();
       emit();
     },
-    reveal(key) {
+    reveal(key, by) {
       open.add(key);
-      revealed = { key, n: ++reveals };
+      if (!by) opened.add(key);
+      revealed = { key, n: ++reveals, focus: !by };
       syncReads();
       emit();
     },

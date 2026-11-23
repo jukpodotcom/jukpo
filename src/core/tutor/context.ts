@@ -1,0 +1,30 @@
+/**
+ * What the tutor reads of the record for one idea: its title and key points,
+ * the lesson as the learner read it, their note and their highlights with
+ * margin notes. Read only; nothing is written.
+ *
+ * Hides: where each comes from (the Space's state, the lesson's file, the
+ * note's file, the idea's highlights) and that a note holding only its title
+ * line is no note. What a caller may rely on: null when the idea is not in
+ * the Space; a lesson or note that is missing reads as null, never an error.
+ */
+import type { IdeaId } from "../ids";
+import { bodyOf } from "../note-text";
+import type { SpaceHandle } from "../space";
+import type { TutorContext } from "./prompt";
+
+export async function readContext(space: Pick<SpaceHandle, "state" | "lesson" | "readNote">, idea: IdeaId): Promise<TutorContext | null> {
+  const state = await space.state();
+  const view = state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
+  if (!view) return null;
+  const [lesson, note] = await Promise.all([space.lesson(idea).catch(() => null), space.readNote({ idea }).catch(() => null)]);
+  const body = note ? bodyOf(note.text) : "";
+  return {
+    space: { title: state.title, kind: state.kind },
+    idea: { title: view.title, kind: view.kind, afterThis: view.afterThis },
+    points: view.keyPoints.map((k) => k.text),
+    lesson: lesson ? [lesson.opener.text, ...lesson.cards.map((c) => c.text)] : null,
+    note: body === "" ? null : (note?.text ?? null),
+    highlights: view.highlights.map((h) => ({ quote: h.quote, note: h.note })),
+  };
+}

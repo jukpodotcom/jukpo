@@ -6,19 +6,23 @@
  * the kind stop, or the error. It draws what `useStudy()` and the Space's
  * learning say and calls the session's intents; it decides nothing.
  */
-import { Clock, Loader2 } from "lucide-react";
+import { Clock, Loader2, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Marks";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
+import { Tooltip } from "../components/Tooltip";
+import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
 import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
+import { Highlightable } from "./Highlights";
 import { Prose } from "./Prose";
+import { Tutor } from "./Tutor";
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
 function Hint({ mode }: { mode: IdeaSession["hint"] }) {
@@ -29,6 +33,9 @@ function Hint({ mode }: { mode: IdeaSession["hint"] }) {
     <span data-testid="reads-hint" title={HINT_TEXT} className="inline-flex w-fit items-center gap-1 text-small text-faint"><Clock className="size-3.5" aria-label={HINT_TEXT} /></span>
   );
 }
+
+/** The highlights made on one card of one lesson. */
+const marksOn = (all: IdeaView["highlights"], file: string, card: string) => all.filter((h) => h.lesson === file && h.card === card);
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 
@@ -46,6 +53,7 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
   const found = view?.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === idea);
   const back = () => ws.go({ page: "space", space });
   const heading = useRef<HTMLHeadingElement>(null);
+  const notes = useSnapshot().notesOpen;
 
   // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
   useEffect(() => {
@@ -57,7 +65,19 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
   }, []);
 
   return (
-    <Frame title={found?.i.title ?? ""} testId="idea-title" headingRef={heading}>
+    <Frame
+      title={found?.i.title ?? ""}
+      testId="idea-title"
+      headingRef={heading}
+      actions={
+        <Tooltip label={notes ? "Close the notes" : "Open the notes"}>
+          <Button variant="quiet" icon aria-label="Notes" aria-pressed={notes} onClick={() => ws.setNotesOpen(!notes)}>
+            <PanelRight className="size-3.5" />
+          </Button>
+        </Tooltip>
+      }
+      aside={notes ? <NotesPanel space={space} idea={idea} /> : null}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           {view && found && (
@@ -155,6 +175,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
             <p className="text-body text-danger">{failed.message}</p>
           </section>
         )}
+        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
         {lessonBusy && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing a lesson…</p>}
         {head && (
           <div className="flex flex-wrap items-center gap-2">
@@ -183,12 +204,13 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
     <>
       <Head view={view} idea={idea} session={session} />
       {notice}
-      <StepBody step={step} session={session} study={study} leave={leave} onBack={onBack} />
+      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+      {(step.kind === "card" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
 
-export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; leave: ReactNode; onBack(): void }) {
+export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
   const answered = "ask" in step && step.ask?.stage === "answered";
@@ -234,7 +256,7 @@ export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSe
       return (
         <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
           <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Card {step.index + 1} of {step.of}</p>
-          <Prose text={step.text} />
+          <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
           <Hint mode={session.hint} />
           {step.ask && <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />}
           <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +282,7 @@ export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSe
         <section aria-label="The lesson" data-testid="lesson-reading" className={card}>
           <Hint mode={session.hint} />
           <Prose text={step.opener} />
-          {step.cards.map((c, i) => <Prose key={i} text={c} />)}
+          {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
           <div className="flex gap-2"><Button variant="primary" autoFocus onClick={() => void study.next()}>Back to this idea</Button><Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button></div>
         </section>
       );

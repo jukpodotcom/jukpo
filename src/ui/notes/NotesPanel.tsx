@@ -12,10 +12,11 @@
  */
 import { Download, PanelRightClose } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { SpaceId } from "../../core";
+import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Tooltip } from "../components/Tooltip";
 import { useWorkspace } from "../workspace";
+import { Gathered } from "../idea/Highlights";
 import { NoteCard } from "./NoteCard";
 import { useNotebook } from "./useNotebook";
 
@@ -89,6 +90,8 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
     const key = revealed.key;
     const card = () => document.querySelector(`[data-note="${CSS.escape(key)}"]`);
     card()?.scrollIntoView({ block: "start" });
+    // The page showing its own idea's note moves nothing else: the focus stays where the page put it.
+    if (!revealed.focus) return;
     let tries = 0;
     const find = setInterval(() => {
       const content = card()?.querySelector<HTMLElement>(".cm-content");
@@ -100,7 +103,7 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
 
   // An idea chosen on the page brings its note, if it has one, into view.
   useEffect(() => {
-    if (idea && view.cards.some((c) => c.key === idea)) notebook.reveal(idea);
+    if (idea && view.cards.some((c) => c.key === idea)) notebook.reveal(idea, { page: true });
     // Only a different idea does this, not every change of the cards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idea, notebook]);
@@ -174,7 +177,7 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
         {view.status === "failed" && <p role="alert" className="px-4 py-3 text-small text-danger">{view.error}</p>}
         {view.status === "loading" && <p className="px-4 py-3 text-small text-faint">Reading the notes…</p>}
         {view.cards.map((card) => (
-          <NoteCard key={card.key} card={card} notebook={notebook} />
+          <NoteCard key={card.key} card={card} notebook={notebook} under={card.kind === "idea" ? <Gathered space={space} idea={card.key as IdeaId} /> : undefined} />
         ))}
       </div>
     </aside>

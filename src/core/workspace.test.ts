@@ -331,6 +331,31 @@ describe("notes", () => {
     expect(w.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
   });
 
+  it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
+    const { w, port, id, idea } = await withNotes();
+    const script = port.models.script;
+    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    expect(w.recentRead(id, idea)).toBeNull();
+    await w.tutor.explain(id, idea as never);
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    port.time.now += 20 * 60_000;
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    w.tutor.clear();
+    port.time.now += 29 * 60_000;
+    expect(w.recentRead(id, idea)).not.toBeNull();
+    port.time.now += 2 * 60_000;
+    expect(w.recentRead(id, idea)).toBeNull();
+  });
+
+  it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
+    const { w, port, id, idea } = await withNotes();
+    const handle = (await openRecord(port)).space(id);
+    const h = await handle.highlight({ idea: idea as never, lesson: "a".repeat(32), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
+    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    await w.removeHighlight(id, h);
+    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+  });
+
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
     const { w, id, idea } = await withNotes();
     w.setNotesOpen(false);

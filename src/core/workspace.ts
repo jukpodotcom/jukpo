@@ -29,7 +29,7 @@ import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
-import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, type Recent } from "./reads";
+import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { dayOf } from "./calendar";
@@ -41,12 +41,13 @@ import { createGrader, type Grader } from "./grader";
 import { createSplits, type Offer, type SplitsApi } from "./splits";
 import { createStudy, type Study } from "./study";
 import { createSittings, type BeginOptions, type Sittings } from "./sittings";
+import { createTutor, readContext, type Tutor } from "./tutor";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
 import { learningOf, type SpaceLearning } from "./learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
-import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type SpaceId } from "./ids";
+import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
 import { openRecord } from "./record";
 import { searchItems, type SearchItem, type SearchTarget } from "./search";
@@ -167,6 +168,8 @@ export interface Workspace {
   readonly sittings: Sittings;
   /** Start: begins a sitting (in `options.space`, else the Space with the most at risk) and goes to it; a notice if nothing is there to do. */
   startSitting(options: BeginOptions): Promise<void>;
+  /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
+  readonly tutor: Tutor;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -179,6 +182,8 @@ export interface Workspace {
   setNotesOpen(open: boolean): void;
   /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
   addNote(space: SpaceId, idea: IdeaId): Promise<void>;
+  /** Takes a highlight off an idea of the Space (the notes panel lists them all, including those made on an earlier lesson). */
+  removeHighlight(space: SpaceId, highlight: EventId): Promise<void>;
   /** Writes the Space's notes as Markdown files into a folder the learner picks; where they went, or null if they cancelled or it failed (then `notice` says). */
   exportNotes(space: SpaceId): Promise<string | null>;
   /**
@@ -252,7 +257,8 @@ export function createWorkspace(port: Port): Workspace {
     if (!grader.state().grading) void read().catch(() => undefined);
   });
   /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
-  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
     grading: { answered: (space) => grader.answered(space), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
@@ -267,6 +273,7 @@ export function createWorkspace(port: Port): Workspace {
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => readNow(space, idea),
     },
+    noteStarted: (space) => void notebooks.get(space)?.refresh(),
     changed: () => read(),
   });
   const sittings = createSittings({
@@ -278,7 +285,19 @@ export function createWorkspace(port: Port): Workspace {
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
-  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }));
+  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
+  // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
+  let tutorShown: IdeaId | null = null;
+  const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
+  tutor.subscribe(() => {
+    const reply = tutor.state();
+    const idea = reply && reply.text !== "" ? reply.idea : null;
+    if (idea === tutorShown) return;
+    if (tutorShown) tutorRead(tutorShown, false);
+    tutorShown = idea;
+    if (idea) tutorRead(idea, true);
+    void study.retag();
+  });
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
@@ -364,6 +383,8 @@ export function createWorkspace(port: Port): Workspace {
   async function begin(): Promise<void> {
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
+    // The rules come first: the device's reads are kept for the window they name.
+    rules = parseRules(await port.device.readText("rules.json").catch(() => null));
     await notesDevice.load();
     set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen });
     // Reading it is optional: a shell that cannot say changes nothing.
@@ -372,7 +393,6 @@ export function createWorkspace(port: Port): Workspace {
     await splits.load();
     try {
       record = await openRecord(port);
-      rules = parseRules(await port.device.readText("rules.json").catch(() => null));
       set({ readOnly: record.readOnly });
       // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();
@@ -388,6 +408,13 @@ export function createWorkspace(port: Port): Workspace {
       if (!record) throw new Error("the record is not open");
       nb = createNotebook({ space: record.space(space), spaceId: space, device: notesDevice, now: () => port.clock.now() });
       notebooks.set(space, nb);
+      // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
+      let seen = notesDevice.get().reads;
+      nb.subscribe(() => {
+        if (notesDevice.get().reads === seen) return;
+        seen = notesDevice.get().reads;
+        void study.retag();
+      });
       void nb.refresh();
     }
     return nb;
@@ -421,6 +448,8 @@ export function createWorkspace(port: Port): Workspace {
     // An idea's page is a session: opened on entering it and ended on leaving it.
     if (route.page === "idea") void study.open(route.space, route.idea);
     else if (route.page !== "sitting" && study.state()) void study.leave();
+    // A reply belongs to the idea it was asked about.
+    if (tutor.state() && !(route.page === "idea" && route.idea === tutor.state()?.idea)) tutor.clear();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
   }
@@ -445,6 +474,7 @@ export function createWorkspace(port: Port): Workspace {
     },
     async refresh() {
       study.beat();
+      if (tutorShown) tutorRead(tutorShown, true);
       try {
         await read(false);
         // Notes are files another device may have changed: the record's change token does not cover them.
@@ -492,6 +522,7 @@ export function createWorkspace(port: Port): Workspace {
       if (started && now) go({ page: "sitting", space: now.space });
       else if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
     },
+    tutor,
     work: {
       ...spaceWork,
       async startNewSpace() {
@@ -528,6 +559,15 @@ export function createWorkspace(port: Port): Workspace {
       if (!record) return;
       setNotesOpen(true);
       await notebook(space).add(idea);
+    },
+    async removeHighlight(space, highlight) {
+      if (!record) return;
+      try {
+        await record.space(space).unhighlight(highlight);
+        await read();
+      } catch (e) {
+        set({ notice: messageOf(e) });
+      }
     },
     async exportNotes(space) {
       if (!record) return null;
