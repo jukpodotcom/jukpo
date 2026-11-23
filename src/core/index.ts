@@ -53,3 +53,6 @@ export type { Step, Tone } from "./providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
 export type { TierMenu, ModelEntry } from "./tiers";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
+
+export { ICONS, COLOURS, DEFAULT_ICON, DEFAULT_COLOUR, styleOf, searchIcons } from "./style";
+export type { IconEntry, ColourId, Style } from "./style";
