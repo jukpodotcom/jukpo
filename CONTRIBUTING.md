@@ -187,6 +187,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run screens` | Builds, then captures every main screen and state in both themes (1440×900, and 1000×700 for the narrow ones) into `test-results/screens/<nn>-<screen>-<graphite\|paper>.png`, against fake providers and a seeded record, so a review can compare quickly. Not part of `verify` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
 | `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
+| `npm run release:prepare <version>` | Sets the version and writes the changelog section; see Releasing. Tags nothing |
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |
 
 **`npm run verify` is required before every merge**, run on the branch rebased
@@ -205,14 +206,84 @@ start unless you add an AppArmor profile for it or relax that sysctl; prefer the
 The e2e tests pass `--no-sandbox` only when `CI` is set; the release workflow
 relaxes the sysctl on its runner instead and tests with the sandbox on.
 
-## Releases
+## Releasing
 
-`.github/workflows/release.yml` builds all three platforms on a `v*` tag (which must
-equal `package.json`'s version) or by hand, runs `npm run verify` and the packaged-app
-test on each, and uploads the installers as artifacts. Signing (placeholders
-are in the file) and publishing come in E6. Actions are pinned by SHA.
+The version is `package.json`'s `version`; a release is a `v<version>` tag on `main`.
+`.github/workflows/release.yml` does the rest, and only ever makes a **draft**.
+
+1. On a branch from an up-to-date `main`, run `npm run release:prepare <version>`
+   (for example `1.0.0`; `1.0.0-beta.1` becomes a pre-release). It needs the `gh` CLI
+   signed in (it only reads). It sets the version in `package.json` and
+   `package-lock.json` and writes a section of `CHANGELOG.md` from the titles of the
+   pull requests merged since the last `v*` tag. It makes no commit, tag or release.
+2. Read `CHANGELOG.md` and edit the section into something a learner would want to
+   read; commit (`chore: release 1.0.0`) and merge as any change, after
+   `npm run verify`.
+3. On `main`, tag and push: `git tag v1.0.0 && git push origin v1.0.0`. The tag must
+   equal `package.json`'s version or the workflow stops at its first step.
+4. The workflow builds on Linux, macOS and Windows (`npm ci`; on Linux the whole
+   `npm run verify`, on macOS and Windows typecheck, lint, unit tests and build; then
+   the packaged app is started and checked on all three), packages, and uploads
+   the installers as artifacts. If all three pass it creates a **draft** release named
+   "Jukpo 1.0.0" with the installers, their `.blockmap` files and the update
+   metadata `latest.yml`, `latest-mac.yml` and `latest-linux.yml`; its notes are the
+   changelog section. Running the workflow by hand does the same minus the release.
+5. Download and try the installers from the draft. Then publish it. Updates are
+   found only in published releases; a draft is invisible to the app.
+
+Installers: Linux `.deb` and `.AppImage`; macOS `.dmg` and `.zip` for x64 and arm64
+(the updater installs from the zip); Windows NSIS `.exe` (x64). The macOS arm64
+app is the one started in the workflow's smoke test; the x64 one is built but not run.
+
+### What the owner adds
+
+None of this exists yet, so every build is **unsigned** until the owner adds it. Each
+secret goes in the repository's Settings › Secrets and variables › Actions. A system
+whose secrets are all present is signed and has auto-update on; the job prints a
+notice either way (a warning "building UNSIGNED" naming what is missing, or a notice
+"building SIGNED").
+
+| Secret | For | Where it comes from |
+| --- | --- | --- |
+| `CSC_LINK` | macOS | The "Developer ID Application" certificate: an Apple Developer Program membership (paid), then Certificates, IDs & Profiles › create the certificate, install it in Keychain, export it with its private key as a `.p12`, and give the file base64 encoded (`base64 -i cert.p12`) |
+| `CSC_KEY_PASSWORD` | macOS | The password chosen when exporting that `.p12` |
+| `APPLE_ID` | macOS notarisation | The Apple ID email of the developer account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | macOS notarisation | appleid.apple.com › Sign-In and Security › App-Specific Passwords |
+| `APPLE_TEAM_ID` | macOS notarisation | developer.apple.com › Membership details (ten characters) |
+| `WIN_CSC_LINK` | Windows | A code-signing certificate as a `.pfx`, base64 encoded, from a certificate authority (an EV certificate avoids SmartScreen's warning at once; a standard one earns reputation over time) |
+| `WIN_CSC_KEY_PASSWORD` | Windows | The `.pfx`'s password |
+
+Linux has nothing to sign. Its AppImage updates itself only when the repository
+*variable* (Variables tab, not Secrets) `JUKPO_LINUX_UPDATES` is `on`; the deb never
+updates itself (the system's package manager owns it). `GITHUB_TOKEN` needs nothing
+added: the workflow asks for `contents: write` in the release job only.
+
+**What stays unsigned until then:** all installers. macOS shows "cannot be opened
+because the developer cannot be verified" (open it with right-click › Open, or
+System Settings › Privacy & Security › Open Anyway) and Windows shows SmartScreen's
+"unknown publisher" (More info › Run anyway). Say so in the release notes of an
+unsigned release. In an unsigned build, About says "Updates are off in this build" and
+"Check for updates" is disabled with the reason; people update by installing the new
+version over the old.
+
+### Auto-update
+
+`src/desktop/updates.ts` owns it (electron-updater, reading the project's GitHub
+releases; the address is in `electron-builder.yml`'s `publish`, written into the
+package at build time). The renderer gets three fixed operations through the
+`updates` port (`status`, `check`, `restart`) and names nothing. It is off when the
+app is unpackaged, when the build was not made with `JUKPO_SIGNED=1` (the workflow
+sets it only for a signed build; electron-vite bakes it into the main process), and
+on Linux unless it is an AppImage. When on, it looks once soon after start,
+downloads by itself, and installs at the next restart or when the learner chooses
+"Restart to update" in Settings › About.
+
+To try it before there is a certificate, run a packaged build made with
+`JUKPO_SIGNED=1 npm run package:dir`; it can only update from a published release.
+
 `npm run package` for the deb needs a system `libcrypt.so.1` (on Arch:
-`libxcrypt-compat`) for fpm.
+`libxcrypt-compat`) for fpm. Actions are pinned by SHA; lint the workflow with
+`actionlint` (a single binary from github.com/rhysd/actionlint) after changing it.
 
 ## Brand
 
