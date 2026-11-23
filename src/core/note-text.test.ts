@@ -17,6 +17,7 @@ describe("a note's text", () => {
     expect(firstLine("# T\n\n1. first step")).toBe("first step");
     expect(firstLine("# T\n\n\n\nafter blank lines")).toBe("after blank lines");
     expect(firstLine("# T\n\n```js\ncode\n```")).toBe("code");
+    expect(firstLine("# T\n\nA **bold** `code` and [a link](https://x.y)")).toBe("A bold code and a link");
     expect(firstLine("# T\n")).toBe("");
     expect(Array.from(firstLine(`# T\n\n${"x".repeat(300)}`)).length).toBe(140);
   });

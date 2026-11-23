@@ -26,8 +26,10 @@ const MARKS = /^(?:#{1,6}\s+|>+\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/;
  */
 export function firstLine(text: string): string {
   for (const line of bodyOf(text).split(/\r?\n/)) {
-    const plain = line.trim().replace(MARKS, "").trim();
-    if (plain !== "" && !/^(```|~~~|\$\$)/.test(plain)) return Array.from(plain).slice(0, 140).join("");
+    // Marks that only say how to draw (`**`, `` ` ``, `[text](address)`) are not part of what a closed card says.
+    if (/^\s*(```|~~~|\$\$)/.test(line)) continue;
+    const plain = line.trim().replace(MARKS, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`/g, "").trim();
+    if (plain !== "") return Array.from(plain).slice(0, 140).join("");
   }
   return "";
 }

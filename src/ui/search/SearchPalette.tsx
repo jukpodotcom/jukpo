@@ -25,7 +25,7 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
-  const { spaces } = useSnapshot();
+  const { spaces, revision } = useSnapshot();
   const [found, setItems] = useState<SearchItem[]>([]);
   const [noteItems, setNoteItems] = useState<SearchItem[]>([]);
   const items = useMemo(() => [...found, ...noteItems], [found, noteItems]);
@@ -42,7 +42,8 @@ function Palette({ onDone }: { onDone(): void }) {
     return () => {
       current = false;
     };
-  }, [ws]);
+    // Read again if the record is read again while it is open (it may have been opened a moment after the window).
+  }, [ws, revision]);
 
   const all = useMemo(() => search(items, query), [items, query]);
   const sections = useMemo(() => (tab ? all.filter((x) => x.group === tab) : all), [all, tab]);
