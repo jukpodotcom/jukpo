@@ -12,7 +12,7 @@ import { seed } from "./seed";
 const ANSWER = "Only the keys next to the new node move, and nothing else.";
 const sent = (win: import("@playwright/test").Page, mark?: "Mostly") =>
   (async () => {
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill(ANSWER);
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();

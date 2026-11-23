@@ -125,17 +125,17 @@ function StepView({ sitting }: { sitting: SittingState }) {
       );
     case "question":
     case "reask": {
-      const practise = session?.step.kind === "practise" ? session.step : null;
-      if (!session || !practise) return <Wait text={WAITING.sittingChoosing} />;
+      const practice = session?.step.kind === "practice" ? session.step : null;
+      if (!session || !practice) return <Wait text={WAITING.sittingChoosing} />;
       return (
         <StepCard label="Question" testId="sitting-question">
-          {practise.ask ? (
+          {practice.ask ? (
             <AskView
-              ask={practise.ask}
+              ask={practice.ask}
               study={ws.study}
               rules={session.rules}
               showTag
-              activity={step.kind === "question" && practise.ask.tag.counts ? "recall" : "practice"}
+              activity={step.kind === "question" && practice.ask.tag.counts ? "recall" : "practice"}
               context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
               next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
             />
@@ -178,7 +178,7 @@ function Everything({ more, note }: { more: Extract<SittingState["step"], { kind
     <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
       <ActivityHeader kind="everything" />
       <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
-      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practise today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
+      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practice today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practice today\u2019s ideas. Practice is not counted."}</p> : null}
       {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
       <div className="flex flex-wrap gap-2">
         {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}

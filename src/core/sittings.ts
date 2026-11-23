@@ -225,7 +225,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
-        if (step?.kind === "practise" && step.ask === null) {
+        if (step?.kind === "practice" && step.ask === null) {
           // No question to give this idea: it is passed over, and not asked for again.
           for (const p of points) (item.kind === "reask" ? r.progress.reasked : r.progress.asked).add(p);
           return advance(g);

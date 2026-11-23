@@ -65,7 +65,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
   try {
     const win = await app.firstWindow();
     await open(win);
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
@@ -96,7 +96,7 @@ test("a report on a card writes the lesson again and says so, and answers after 
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByRole("button", { name: "Report an error in this card" }).click();
     await expect(win.getByTestId("idea-notice")).toContainText("answers until then count for nothing");
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("Not counted");
   } finally {
     await close();
@@ -127,7 +127,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect(win.getByRole("button", { name: "Next card" })).toBeVisible();
     expect(picked).toMatch(/Right 1|Wrong 1/);
     await expect.poll(focused).toContain("Next card");
-    // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practise.
+    // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practice.
     const tabTo = async (test: (active: { text: string; type: string | null }) => boolean) => {
       for (let i = 0; i < 30; i++) {
         if (test(await win.evaluate(() => ({ text: document.activeElement?.textContent ?? "", type: document.activeElement?.getAttribute("type") ?? null })))) return;
@@ -162,7 +162,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(focused).toBe("Done");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
-    await expect.poll(focused).toContain("Practise");
+    await expect.poll(focused).toContain("Practice");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("ask")).toBeVisible();
   } finally {
@@ -178,7 +178,7 @@ test("at the third success with none typed the next question is typed; the fake 
     const win = await app.firstWindow();
     await open(win);
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();

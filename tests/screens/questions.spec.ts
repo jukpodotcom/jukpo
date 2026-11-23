@@ -109,7 +109,7 @@ for (const [scheme, theme] of THEMES) {
     try {
       const win = await start(app, scheme);
       await open(win);
-      await win.getByRole("button", { name: "Practise" }).first().click();
+      await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Right \d$/).click();
       await snap(win, "20-practice-asking", theme);
       await win.getByRole("button", { name: "Submit answer" }).click();
@@ -139,7 +139,7 @@ for (const [scheme, theme] of THEMES) {
     try {
       const win = await start(app, scheme);
       await open(win);
-      await win.getByRole("button", { name: "Practise" }).first().click();
+      await win.getByRole("button", { name: "Practice" }).first().click();
       const box = win.getByRole("textbox", { name: "Your answer" });
       await box.fill("Only the nearby keys move when a node joins.");
       await snap(win, "23-practice-typed-asking", theme);

@@ -91,8 +91,8 @@ test("highlight a sentence, write beside another, and see both again when re-rea
     await win.getByRole("button", { name: /Remove highlight: Card one/ }).first().click();
     await expect(reading.getByTestId("highlights").first()).not.toContainText("Card one");
     // After reading a finished lesson, the way on is practice, not only back.
-    await reading.getByRole("button", { name: "Practise", exact: true }).click();
-    await expect(win.getByRole("region", { name: "Practise" })).toBeVisible();
+    await reading.getByRole("button", { name: "Practice", exact: true }).click();
+    await expect(win.getByRole("region", { name: "Practice" })).toBeVisible();
   } finally {
     await close();
   }
@@ -105,8 +105,8 @@ test("a note the page shows beside the idea, and a notebook that is open by defa
     await open(win);
     // Both cards are open in the panel, the notebook with words in it; the page's own reveal left the focus on the page's own action.
     await expect(win.getByTestId("notes-panel").locator("[data-note][data-open='true']")).toHaveCount(2);
-    await expect(win.getByRole("button", { name: "Practise" }).first()).toBeFocused();
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await expect(win.getByRole("button", { name: "Practice" }).first()).toBeFocused();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
@@ -123,7 +123,7 @@ test("a question asked while the learner has the note open is practice, with the
     await open(win);
     // The learner puts the cursor in the idea's note: it is being read.
     await win.getByTestId("notes-panel").locator("[data-note]").nth(1).locator(".cm-content").click();
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("Not counted · you read this");
     await expect(win.getByTestId("practice-tag")).toContainText("counts again in");
     // Closing the panel before answering does not change this.
@@ -151,7 +151,7 @@ test("a note read 31 minutes back no longer makes an answer practice", async () 
     await open(win);
     // The panel is closed (as the seed left it): nothing is being read, and the last reading is outside the window.
     await expect(win.getByTestId("notes-panel")).toHaveCount(0);
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
@@ -171,7 +171,7 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
     await win.getByRole("button", { name: "Explain it simpler" }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(L9_EXPLAIN);
     // The reply on screen is the idea's material read: a question asked beside it is practice.
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("Not counted · you read this");
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("textbox", { name: "Ask anything" }).fill("Why only neighbours?");

@@ -162,7 +162,7 @@ describe("studying an idea", () => {
   it("practice a day on: the first answer counts and says what counts for today; the next is practice with its tag", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     const first = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
     expect(first.tag.counts).toBe(true);
     await w.right();
@@ -176,7 +176,7 @@ describe("studying an idea", () => {
   it("two misses in a row stop free study kindly", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     for (let i = 0; i < 2; i++) {
       const ask = (w.study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
       await w.study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
@@ -202,7 +202,7 @@ describe("the 30-minute rule, in one module", () => {
     w.port.time.now += 12 * 60_000;
     await w.study.toHead();
     w.port.time.now += 5 * 60_000;
-    await w.study.practise();
+    await w.study.practice();
     const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; why: string; minutes: number; again: number } } }).ask;
     expect(ask.tag).toMatchObject({ counts: false, why: "notesOpen", minutes: 5 });
     expect(ask.tag.again).toBe(w.port.time.now - 5 * 60_000 + 30 * 60_000);
@@ -213,12 +213,12 @@ describe("the 30-minute rule, in one module", () => {
     const now = w.port.time.now;
     w.setReads({ [spaceKey(w.spaceId)]: { at: now - 10 * 60_000, open: false } });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     expect((w.study.state()!.step as unknown as { ask: { tag: { why: string } } }).ask.tag.why).toBe("notesOpen");
     await w.study.leave();
     w.setReads({ [ideaKey(w.idea)]: { at: now - 30 * 60_000, open: false } });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
   });
 
@@ -227,7 +227,7 @@ describe("the 30-minute rule, in one module", () => {
     const tag = () => (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; inMinutes: number | null } } }).ask.tag;
     w.setReads({ [ideaKey(w.idea)]: { at: w.port.time.now - 12 * 60_000, open: false } });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     expect(tag()).toMatchObject({ counts: false, inMinutes: 18 });
     w.port.time.now += 7 * 60_000;
     w.study.beat();
@@ -279,14 +279,14 @@ describe("a typed answer", () => {
   it("is written as an attempt the moment it is sent, kept when the learner leaves, and marked when they come back", async () => {
     const w = await world({ readDaysAgo: 2, typedFirst: true });
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     await w.study.sendTyped("Only the keys next to it move", false);
     const evidence = async () => (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(await evidence()).toHaveLength(1);
     expect((await evidence())[0]!.grades).toEqual([]);
     await w.study.leave();
     await w.study.open(w.spaceId, w.idea);
-    await w.study.practise();
+    await w.study.practice();
     const ask = (w.study.state()!.step as unknown as { ask: { stage: string; sent: string } }).ask;
     expect(ask).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
     await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[(await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id, { mark: "gotIt" }]]) } as never);
@@ -336,7 +336,7 @@ describe("a report", () => {
     await w.study.startCards();
     await w.study.report("error", "card");
     expect(w.study.state()!.notice).toContain("written again");
-    await w.study.practise();
+    await w.study.practice();
     const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
     expect(ask.tag.counts).toBe(false);
   });

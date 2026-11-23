@@ -186,13 +186,13 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
         {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.background} />}
         {head && (
           <div className="flex flex-wrap items-center gap-2">
-            {head.action === "practise" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.practise()}>Practise</Button>
+            {head.action === "practice" ? (
+              <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
             ) : (
               <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
             )}
-            {head.alsoPractise && <Button variant="quiet" onClick={() => void study.practise()}>Practise</Button>}
-            {head.readLesson && head.action === "practise" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
+            {head.alsoPractice && <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>}
+            {head.readLesson && head.action === "practice" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
             {head.knowIt && <Button variant="quiet" onClick={() => void study.knowIt()}>I already know this</Button>}
             {nextIdea && <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: nextIdea.idea })}>Next: {nextIdea.title}</Button>}
             <Button variant="quiet" onClick={onBack}>Back to Space</Button>
@@ -212,7 +212,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       <Head view={view} idea={idea} session={session} />
       {notice}
       <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} points={idea.keyPoints.length} />
-      {(step.kind === "card" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
+      {(step.kind === "card" || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
@@ -456,9 +456,9 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
           </Part>
           {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
           <Foot quiet={<Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button>}>
-            {session.head && (session.head.action === "practise" || session.head.alsoPractise) ? (
+            {session.head && (session.head.action === "practice" || session.head.alsoPractice) ? (
               <>
-                <Button variant="primary" autoFocus onClick={() => void study.practise()}>Practise</Button>
+                <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
                 <Button variant="quiet" onClick={() => void study.next()}>Back to this idea</Button>
               </>
             ) : (
@@ -467,9 +467,9 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
           </Foot>
         </StepCard>
       );
-    case "practise":
+    case "practice":
       return (
-        <StepCard label="Practise">
+        <StepCard label="Practice">
           {step.ask ? (
             <AskView ask={step.ask} study={study} rules={session.rules} showTag activity="practice" next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>} leave={leave} />
           ) : (

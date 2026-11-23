@@ -232,7 +232,7 @@ export function nextItem(c: Context, progress: Progress): Item {
   };
 }
 
-/** A point of an idea worked on today to practise: the ones not yet practised first, the first of them in the Space's order. */
+/** A point of an idea worked on today to practice: the ones not yet practiced first, the first of them in the Space's order. */
 function practiceFor(c: Context, progress: Progress): { idea: IdeaId; point: KeyPointId } | null {
   const today = new Set<IdeaId>([...newToday(c.state, c.dayStart).map((i) => i.id), ...progress.done]);
   for (const area of c.state.areas) {

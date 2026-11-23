@@ -130,7 +130,7 @@ export type Step =
   | { readonly kind: "explain"; readonly ask: Ask }
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
-  | { readonly kind: "practise"; readonly ask: Ask | null }
+  | { readonly kind: "practice"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
   | { readonly kind: "stopped"; readonly next: { readonly idea: IdeaId; readonly title: string } | null };
@@ -138,9 +138,9 @@ export type Step =
 /** What the head offers, decided here: the one action, what else is offered, and what the idea builds on that is not Learned yet. */
 export interface Head {
   /** The one action: the lesson (not begun, or left halfway) or practice (the lesson is done). */
-  readonly action: "start" | "continue" | "practise";
+  readonly action: "start" | "continue" | "practice";
   /** Practice is offered too, beside a lesson that was left halfway. */
-  readonly alsoPractise: boolean;
+  readonly alsoPractice: boolean;
   readonly readLesson: boolean;
   readonly knowIt: boolean;
   readonly buildsOn: readonly string[];
@@ -193,7 +193,7 @@ export interface Study {
   continueLesson(): Promise<void>;
   /** The lesson once more, in full, with no questions. */
   readLesson(): Promise<void>;
-  practise(): Promise<void>;
+  practice(): Promise<void>;
   knowIt(): Promise<void>;
   /** From the opener on to the first card (from "guessed", the lesson itself). */
   startCards(): Promise<void>;
@@ -379,7 +379,7 @@ export function createStudy(deps: StudyDeps): Study {
     return handle.lesson(session.idea).catch(() => null);
   };
 
-  /** The head's one action (Start, Continue or Practise) and what is offered besides. */
+  /** The head's one action (Start, Continue or Practice) and what is offered besides. */
   const headOf = (r: NonNullable<Awaited<ReturnType<typeof read>>>): Head => {
     const standing = r.learning.ideas.get(r.view.id);
     const hasBank = r.view.keyPoints.some((k) => k.bank.length > 0);
@@ -388,7 +388,7 @@ export function createStudy(deps: StudyDeps): Study {
     const level = standing?.level ?? "new";
     const titles = new Map(r.state.areas.flatMap((a) => a.ideas).map((i) => [i.id, i.title] as const));
     const buildsOn = r.view.buildsOn.filter((b) => ["new", "learning"].includes(r.learning.ideas.get(b)?.level ?? "new")).flatMap((b) => titles.get(b) ?? []);
-    return { action: lessonFirst ? (readSome ? "continue" : "start") : "practise", alsoPractise: lessonFirst && hasBank && readSome, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning"), buildsOn };
+    return { action: lessonFirst ? (readSome ? "continue" : "start") : "practice", alsoPractice: lessonFirst && hasBank && readSome, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning"), buildsOn };
   };
 
   const toHeadNow = async (g: number, extra: Partial<IdeaSession> = {}): Promise<void> => {
@@ -499,14 +499,14 @@ export function createStudy(deps: StudyDeps): Study {
     if (!live(g) || !r || !session) return;
     const q = chooseQuestion(r);
     if (!q) {
-      setStep({ kind: "practise", ask: null });
+      setStep({ kind: "practice", ask: null });
       return;
     }
     work!.asked.add(q.id);
     deps.reads.hide(session.idea);
     const ask = await asking(r.state, session.idea, q, false);
     if (!live(g)) return;
-    setStep({ kind: "practise", ask });
+    setStep({ kind: "practice", ask });
   };
 
   /** Puts an Ask back into the step that holds it. */
@@ -516,7 +516,7 @@ export function createStudy(deps: StudyDeps): Study {
     switch (step.kind) {
       case "card": return { ...step, ask };
       case "explain": return { ...step, ask };
-      case "practise": return { ...step, ask };
+      case "practice": return { ...step, ask };
       case "know": return { ...step, ask };
       default: return null;
     }
@@ -670,7 +670,7 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
-    async practise() {
+    async practice() {
       const c = current();
       if (!c) return;
       try {
@@ -683,7 +683,7 @@ export function createStudy(deps: StudyDeps): Study {
         const left = r && device ? unmarked(r.view, device) : null;
         if (left && live(c.g)) {
           c.w.asked.add(left.question.id);
-          setStep({ kind: "practise", ask: left });
+          setStep({ kind: "practice", ask: left });
           return;
         }
         await askNext(c.g);
@@ -866,7 +866,7 @@ export function createStudy(deps: StudyDeps): Study {
           publish({ guess: "" });
           return toHeadNow(c.g);
         }
-        if (step.kind === "practise") {
+        if (step.kind === "practice") {
           if (c.w.misses >= deps.rules().stopAfterMisses) {
             const r = await read();
             if (!live(c.g) || !r) return;

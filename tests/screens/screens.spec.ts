@@ -688,7 +688,7 @@ for (const [scheme, theme] of THEMES) {
       await open(win);
       await rest(win);
       await snap(win, "idea-73-learning", theme);
-      await win.getByRole("button", { name: "Practise" }).first().click();
+      await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("thats-today")).toBeVisible();
@@ -944,7 +944,7 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "76-idea-read-lesson-note-tutor", theme);
       await win.getByRole("button", { name: "Back to this idea" }).click();
-      await win.getByRole("button", { name: "Practise" }).first().click();
+      await win.getByRole("button", { name: "Practice" }).first().click();
       await expect(win.getByTestId("practice-tag")).toContainText("you read this");
       await rest(win);
       await snap(win, "77-idea-practice-notes-open", theme);
