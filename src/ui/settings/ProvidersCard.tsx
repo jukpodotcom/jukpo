@@ -18,13 +18,13 @@ import { shell } from "../core";
 import type { Providers } from "./useProviders";
 
 const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };
-const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-line-strong" };
+const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-edge" };
 
 export function ProvidersCard({ providers }: { providers: Providers }) {
   const [open, setOpen] = useState<ProviderId | null>(null);
   return (
-    <Card title="Providers" help="Where replies come from. Turn on the ones you have.">
-      {providers.statuses === null && <div className="px-4 py-3 text-sm text-faint">Looking for providers…</div>}
+    <Card sub title="Providers" help="Where replies come from. Turn on the ones you have.">
+      {providers.statuses === null && <div className="px-4 py-3 text-body text-faint">Looking for providers…</div>}
       {providers.statuses?.map((status) => (
         <Row key={status.id} status={status} providers={providers} open={open === status.id} onToggle={() => setOpen(open === status.id ? null : status.id)} />
       ))}
@@ -41,21 +41,23 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
     <div data-provider={status.id} data-state={status.enabled ? status.state : "off"}>
       <div className="flex items-center gap-3 px-4 py-3">
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${GUIDES[status.id].name} details`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          {open ? <ChevronDown className="size-4 text-faint" /> : <ChevronRight className="size-4 text-faint" />}
-          <Icon className="size-5 shrink-0 text-soft" />
+          {open ? <ChevronDown className="size-3.5 text-faint" /> : <ChevronRight className="size-3.5 text-faint" />}
+          <Icon className="size-4 shrink-0 text-soft" />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{GUIDES[status.id].name}</span>
-            <span className="flex items-center gap-1.5 text-sm text-soft" data-testid={`status-${status.id}`}>
-              <span className={cx("size-2 shrink-0 rounded-full", DOT[line.tone])} />
-              <span className="truncate">{line.text}</span>
+            <span className="flex flex-wrap items-center gap-x-2.5">
+              <span className="text-body font-medium">{GUIDES[status.id].name}</span>
+              <span className="flex items-center gap-1.5 text-tiny text-faint" data-testid={`status-${status.id}`}>
+                <span className={cx("size-1.5 shrink-0 rounded-full", DOT[line.tone])} />
+                <span className="truncate">{line.text}</span>
+              </span>
             </span>
-            {line.detail && <span className={cx("block text-xs", line.tone === "error" ? "text-danger" : "text-faint")}>{line.detail}</span>}
+            {line.detail && <span className={cx("block text-tiny", line.tone === "error" ? "text-danger" : "text-faint")}>{line.detail}</span>}
           </span>
         </button>
         <Switch label={`Use ${GUIDES[status.id].name}`} checked={status.enabled} onCheckedChange={(enabled) => void providers.patch(status.id, { enabled })} />
       </div>
       {open && (
-        <div className="space-y-3 border-t border-line bg-well/50 py-3 pl-[3.25rem] pr-4 text-sm">
+        <div className="space-y-3 border-t border-line bg-recessed py-3 pl-[3.25rem] pr-4 text-body">
           <p className="text-soft">{GUIDES[status.id].about}</p>
           {isPlan(status.id) ? <PlanSteps status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
           {error && (
@@ -100,11 +102,11 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
               <p>{step.text}</p>
               {step.command && (
                 <div className="mt-2 flex items-start gap-2">
-                  <code data-testid="install-command" className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-well px-2.5 py-2 font-mono text-xs">
+                  <code data-testid="install-command" className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-recessed px-2.5 py-2 font-mono text-tiny">
                     {step.command}
                   </code>
                   <Button onClick={() => void attempt(() => shell.copyInstallCommand(status.id as Exclude<ProviderId, "openai">), () => setCopied(step.command!))} aria-label="Copy the install command">
-                    {copied === step.command ? <Check className="size-4 text-sage-ink" /> : <Copy className="size-4" />}
+                    {copied === step.command ? <Check className="size-3.5 text-sage-ink" /> : <Copy className="size-3.5" />}
                     {copied === step.command ? "Copied" : "Copy"}
                   </Button>
                 </div>
@@ -132,7 +134,7 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
             </Button>
           )}
           <Button onClick={() => void providers.check([status.id])}>
-            <RefreshCw className="size-4" />
+            <RefreshCw className="size-3.5" />
             Check again
           </Button>
         </div>
@@ -161,14 +163,14 @@ function ApiFields({ status, providers }: { status: ProviderStatus; providers: P
       }}
     >
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-soft">Base URL</span>
+        <span className="mb-1 block text-tiny font-medium text-soft">Base URL</span>
         <TextInput aria-label="Base URL" placeholder="https://api.openai.com/v1" value={shownUrl} onChange={(e) => setUrl(e.target.value)} />
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-soft">API key</span>
+        <span className="mb-1 block text-tiny font-medium text-soft">API key</span>
         <TextInput aria-label="API key" type="password" autoComplete="off" placeholder={status.hasKey ? "Stored" : "API key (not needed for Ollama or LM Studio)"} value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
-      <p className="text-xs text-faint">The key is kept on this computer and is never shown again.{status.hasKey && " Changing the address clears the saved key, unless you type a new one with it."}</p>
+      <p className="text-tiny text-faint">The key is kept on this computer and is never shown again.{status.hasKey && " Changing the address clears the saved key, unless you type a new one with it."}</p>
       <Button variant="primary" type="submit" disabled={!dirty || shownUrl.trim() === ""}>
         Save
       </Button>

@@ -1,19 +1,17 @@
 /**
- * How a Space looks: its icon and its colour, as the names the record stores
- * (`space.set` icon and colour are plain strings), and the search of the icon
- * catalogue.
+ * How a Space looks: its icon and its colour, as the strings the record stores
+ * (`space.set` icon and colour are plain strings), and the search of the icons.
  *
- * Hides: the catalogue (which icons are offered, what each is called, which
- * words find it) and the palette's names. What the colours and the icons
- * *look* like is the UI's (theme.css has each colour's value for both themes;
- * the UI maps an icon's id to its drawing): the core knows only the ids, so
- * adding an icon or a colour is one entry here and one there, and a test in
- * the UI proves the two agree.
+ * Hides: the catalogue (every Lucide icon, by name and tags: `icon-catalog.ts`,
+ * generated), what a stored icon means (a Lucide name; `"none"` is the learner's
+ * choice of no icon; anything else a record holds, from a newer Jukpo or an
+ * icon Lucide has dropped, is no icon), and the colour vocabulary (hues).
+ * What the colours and the icons *look* like is the UI's: the core knows only ids.
  *
- * What a caller may rely on: `styleOf` always answers with an icon and colour
- * this app has, whatever another device or a newer Jukpo wrote (an unknown
- * name is the default); `searchIcons` is a pure ranking, and an empty query
- * is the whole catalogue in its own order.
+ * What a caller may rely on: `styleOf` always answers (an icon that is in the
+ * catalogue or null, and a hue); `searchIcons` is a pure ranking, and an empty
+ * query is the whole catalogue in its own order; `iconShortlist` is a pure
+ * choice of candidates from words.
  */
 
 export interface IconEntry {
@@ -23,166 +21,92 @@ export interface IconEntry {
   readonly keywords: readonly string[];
 }
 
-const icon = (id: string, label: string, keywords = ""): IconEntry => ({ id, label, keywords: keywords.split(" ").filter(Boolean) });
+const labelOf = (id: string) => id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** The catalogue, in the order it is shown when nothing is searched: the learner's own subjects first, then things and places. */
-export const ICONS: readonly IconEntry[] = [
-  icon("layers", "Layers", "space default stack"),
-  icon("book-open", "Open book", "read study literature"),
-  icon("library", "Library", "books shelves"),
-  icon("graduation-cap", "Graduation cap", "school university degree exam"),
-  icon("brain", "Brain", "mind psychology neuroscience memory"),
-  icon("lightbulb", "Light bulb", "idea insight"),
-  icon("flask-conical", "Flask", "chemistry lab science experiment"),
-  icon("atom", "Atom", "physics chemistry particle"),
-  icon("microscope", "Microscope", "biology lab cells science"),
-  icon("dna", "DNA", "genes genetics biology"),
-  icon("leaf", "Leaf", "plants botany nature photosynthesis"),
-  icon("sprout", "Sprout", "growth garden seed"),
-  icon("flower-2", "Flower", "botany garden"),
-  icon("trees", "Trees", "forest ecology nature"),
-  icon("tree-pine", "Pine tree", "forest nature"),
-  icon("sun", "Sun", "light solar day astronomy"),
-  icon("moon", "Moon", "night astronomy"),
-  icon("cloud-rain", "Rain", "weather climate meteorology"),
-  icon("snowflake", "Snowflake", "winter ice cold"),
-  icon("flame", "Flame", "fire heat energy"),
-  icon("droplets", "Droplets", "water hydrology fluid"),
-  icon("mountain", "Mountain", "geology hiking climb"),
-  icon("globe", "Globe", "world geography earth countries"),
-  icon("map", "Map", "geography places cartography"),
-  icon("compass", "Compass", "navigation direction explore"),
-  icon("landmark", "Landmark", "history government politics civics"),
-  icon("scroll-text", "Scroll", "history law text manuscript"),
-  icon("pen-tool", "Pen tool", "design drawing vector"),
-  icon("pencil", "Pencil", "writing draw notes"),
-  icon("palette", "Palette", "art colour painting design"),
-  icon("music", "Music note", "song theory"),
-  icon("guitar", "Guitar", "music instrument"),
-  icon("piano", "Piano", "music instrument keys"),
-  icon("mic", "Microphone", "speaking singing podcast voice"),
-  icon("headphones", "Headphones", "listening audio music"),
-  icon("film", "Film", "cinema movies video"),
-  icon("camera", "Camera", "photography photo"),
-  icon("image", "Picture", "photo art image"),
-  icon("theater", "Theatre", "drama acting stage"),
-  icon("gamepad-2", "Game controller", "games video gaming"),
-  icon("dices", "Dice", "probability games chance"),
-  icon("puzzle", "Puzzle", "logic problem solving"),
-  icon("trophy", "Trophy", "competition win sport"),
-  icon("medal", "Medal", "award achievement"),
-  icon("target", "Target", "goal aim focus"),
-  icon("swords", "Swords", "fencing martial combat strategy"),
-  icon("shield", "Shield", "security safety defence"),
-  icon("lock", "Lock", "security privacy cryptography"),
-  icon("key", "Key", "cryptography access"),
-  icon("code", "Code", "programming software"),
-  icon("terminal", "Terminal", "command line shell programming"),
-  icon("cpu", "Chip", "computer hardware processor"),
-  icon("database", "Database", "data sql storage"),
-  icon("server", "Server", "backend infrastructure systems cloud"),
-  icon("network", "Network", "networking graph system design"),
-  icon("wifi", "Wi-Fi", "wireless networking"),
-  icon("smartphone", "Phone", "mobile apps"),
-  icon("laptop", "Laptop", "computer work"),
-  icon("bot", "Robot", "ai machine learning automation"),
-  icon("binary", "Binary", "bits computing digital"),
-  icon("braces", "Braces", "code json programming"),
-  icon("git-branch", "Branch", "git version control"),
-  icon("bug", "Bug", "debugging testing"),
-  icon("wrench", "Wrench", "repair tools engineering"),
-  icon("hammer", "Hammer", "build carpentry tools"),
-  icon("cog", "Cog", "engineering mechanics settings"),
-  icon("calculator", "Calculator", "maths arithmetic accounting"),
-  icon("sigma", "Sigma", "maths statistics sums"),
-  icon("pi", "Pi", "maths geometry"),
-  icon("function-square", "Function", "maths calculus algebra"),
-  icon("chart-bar", "Bar chart", "statistics data analytics"),
-  icon("chart-line", "Line chart", "statistics trends data"),
-  icon("chart-pie", "Pie chart", "statistics data"),
-  icon("trending-up", "Trending up", "economics growth markets"),
-  icon("coins", "Coins", "money finance economics"),
-  icon("banknote", "Banknote", "money cash finance"),
-  icon("wallet", "Wallet", "money budget personal finance"),
-  icon("briefcase", "Briefcase", "business career work"),
-  icon("building-2", "Building", "company architecture city"),
-  icon("scale", "Scales", "law justice ethics balance"),
-  icon("gavel", "Gavel", "law court legal"),
-  icon("heart-pulse", "Heartbeat", "medicine health cardiology"),
-  icon("stethoscope", "Stethoscope", "medicine nursing doctor clinical"),
-  icon("pill", "Pill", "pharmacology medicine drugs"),
-  icon("syringe", "Syringe", "medicine vaccine nursing"),
-  icon("activity", "Activity", "health fitness signal"),
-  icon("apple", "Apple", "nutrition food health"),
-  icon("utensils", "Cutlery", "food cooking meals"),
-  icon("chef-hat", "Chef hat", "cooking cuisine kitchen"),
-  icon("coffee", "Coffee", "drink cafe barista"),
-  icon("wine", "Wine", "drink sommelier"),
-  icon("languages", "Languages", "translation spanish french japanese german linguistics"),
-  icon("message-circle", "Speech bubble", "conversation talk communication"),
-  icon("messages-square", "Conversation", "dialogue discussion debate"),
-  icon("users", "People", "social community teams sociology"),
-  icon("baby", "Baby", "child development parenting"),
-  icon("dumbbell", "Dumbbell", "fitness strength training gym"),
-  icon("bike", "Bicycle", "cycling sport"),
-  icon("footprints", "Footprints", "walking running steps"),
-  icon("tent", "Tent", "camping outdoors"),
-  icon("plane", "Plane", "flying aviation travel"),
-  icon("car", "Car", "driving vehicles"),
-  icon("train", "Train", "rail transport"),
-  icon("ship", "Ship", "sailing maritime boats"),
-  icon("rocket", "Rocket", "space spaceflight launch startup"),
-  icon("satellite", "Satellite", "space orbit communications"),
-  icon("telescope", "Telescope", "astronomy stars space"),
-  icon("orbit", "Orbit", "astronomy planets physics"),
-  icon("star", "Star", "favourite astronomy"),
-  icon("sparkles", "Sparkles", "magic new"),
-  icon("zap", "Lightning", "electricity energy power"),
-  icon("gem", "Gem", "gemstone mineral jewellery"),
-  icon("crown", "Crown", "monarchy chess royalty"),
-  icon("bookmark", "Bookmark", "save reading"),
-  icon("flag", "Flag", "country milestone"),
-  icon("calendar", "Calendar", "dates planning schedule"),
-  icon("clock", "Clock", "time watch"),
-  icon("hourglass", "Hourglass", "time patience history"),
-  icon("lamp", "Lamp", "design interior light"),
-  icon("house", "House", "home architecture"),
-  icon("bird", "Bird", "ornithology birds nature"),
-  icon("fish", "Fish", "marine biology aquarium fishing"),
-  icon("cat", "Cat", "animals pets"),
-  icon("dog", "Dog", "animals pets"),
-  icon("paw-print", "Paw print", "animals zoology"),
-  icon("shell", "Shell", "sea marine beach"),
-];
+/** The icons offered first when nothing is searched: the ones a learner's subjects most often want (study, science, language, music, making, places), before the rest of Lucide. */
+const FEATURED: readonly string[] = ["layers", "book-open", "library", "graduation-cap", "brain", "lightbulb", "flask-conical", "atom", "microscope", "dna", "leaf", "sprout", "flower-2", "trees", "tree-pine", "sun", "moon", "cloud-rain", "snowflake", "flame", "droplets", "mountain", "globe", "map", "compass", "landmark", "scroll-text", "pen-tool", "pencil", "palette", "guitar", "piano", "mic", "headphones", "film", "camera", "image", "theater", "gamepad-2", "dices", "puzzle", "trophy", "medal", "target", "swords", "shield", "lock", "key", "code", "terminal", "cpu", "database", "server", "network", "wifi", "smartphone", "laptop", "bot", "binary", "braces", "git-branch", "bug", "wrench", "hammer", "cog", "calculator", "sigma", "pi", "chart-bar", "chart-line", "chart-pie", "trending-up", "coins", "banknote", "wallet", "briefcase", "scale", "gavel", "heart-pulse", "stethoscope", "pill", "syringe", "activity", "apple", "utensils", "chef-hat", "coffee", "wine", "languages", "message-circle", "messages-square", "users", "baby", "dumbbell", "bike", "footprints", "tent", "plane", "car", "ship", "rocket", "satellite", "telescope", "orbit", "star", "sparkles", "zap", "gem", "crown", "bookmark", "flag", "calendar", "clock", "hourglass", "lamp", "house", "bird", "fish", "cat", "dog", "paw-print", "shell", "list-music", "square-function", "building", "train-front"];
 
-export const DEFAULT_ICON = "layers";
+let loaded: { readonly all: readonly IconEntry[]; readonly byId: ReadonlyMap<string, IconEntry> } | null = null;
+let loading: Promise<void> | null = null;
 
-/** The palette's ids, in the order shown. Each has a value for Graphite and for Paper in `theme.css` (`--space-<id>`). */
-export const COLOURS = [
-  { id: "sage", label: "Sage" },
-  { id: "peach", label: "Peach" },
-  { id: "sky", label: "Sky" },
-  { id: "lilac", label: "Lilac" },
-  { id: "rose", label: "Rose" },
-  { id: "amber", label: "Amber" },
-  { id: "teal", label: "Teal" },
-  { id: "stone", label: "Stone" },
-] as const;
-export type ColourId = (typeof COLOURS)[number]["id"];
-/** A real hue, not the palette's grey: a Space nobody has coloured still reads as one. */
-export const DEFAULT_COLOUR: ColourId = "sage";
+/**
+ * Loads the icon catalogue (every Lucide icon's name and tags: a table of about 2,000 rows, kept out of
+ * the main bundle and read here, once, when first wanted). Resolves when `icons()`, `searchIcons` and
+ * `iconShortlist` can answer; asking again is the same promise. Until then `icons()` is empty and an icon
+ * name is taken at its shape (a Lucide name is lower-case words joined by hyphens).
+ */
+export function whenIconsLoaded(): Promise<void> {
+  loading ??= import("./icon-catalog").then(({ ICON_CATALOG }) => {
+    const all = ICON_CATALOG.map(([id, tags]) => ({ id, label: labelOf(id), keywords: tags.split(" ").filter(Boolean) }));
+    const featured = new Set(FEATURED);
+    const ordered = [...FEATURED.flatMap((id) => all.filter((i) => i.id === id)), ...all.filter((i) => !featured.has(i.id))];
+    loaded = { all: ordered, byId: new Map(ordered.map((i) => [i.id, i])) };
+  });
+  return loading;
+}
+export const iconsLoaded = (): boolean => loaded !== null;
+
+/** Every Lucide icon: the featured ones first, in their order, then the rest alphabetically. Empty until `whenIconsLoaded()` has resolved. */
+export const icons = (): readonly IconEntry[] => loaded?.all ?? [];
+
+/** What the record holds for "this Space has no icon": the learner took it off (a Space never given one holds nothing). */
+export const NO_ICON = "none";
+
+/** Names an earlier catalogue used that Lucide has since renamed. */
+const RENAMED: Readonly<Record<string, string>> = { music: "eighth-notes", "function-square": "square-function", "building-2": "building", train: "train-front" };
+
+/** The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have). */
+export function iconOf(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  const name = RENAMED[stored] ?? stored;
+  // Before the catalogue is loaded a name is judged by its shape; after, by the catalogue.
+  if (!loaded) return name !== NO_ICON && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) ? name : null;
+  return loaded.byId.has(name) ? name : null;
+}
+
+/**
+ * A Space's colour is a hue: the string `hue:<degrees>`, degrees 0 to 350 in steps of 10, so
+ * 36 to choose from around a ring. How a hue is drawn (its lightness and chroma, which differ
+ * by theme so each reads on its ground) is the UI's and `theme.css`'s.
+ *
+ * What is read: the eight named colours an earlier version stored (`sage`, `peach`, …) are read as
+ * their nearest hue, and the record is not rewritten; a hue between the steps is rounded to a
+ * step; anything else (a name nobody knows, a number out of range, nothing) is the default hue.
+ * Nothing here can fail, so a record written by a newer Jukpo cannot break a screen.
+ */
+export const HUES: readonly number[] = Array.from({ length: 36 }, (_, i) => i * 10);
+
+/** Sage's nearest hue: a Space nobody has coloured still reads as one. */
+export const DEFAULT_HUE = 130;
+
+const LEGACY: Readonly<Record<string, number>> = { sage: 130, peach: 20, sky: 210, lilac: 260, rose: 340, amber: 40, teal: 180, stone: 50 };
+
+/** The hue of whatever a record holds as a Space's colour. */
+export function hueOf(colour: string | null | undefined): number {
+  if (colour === null || colour === undefined) return DEFAULT_HUE;
+  const legacy = LEGACY[colour];
+  if (legacy !== undefined) return legacy;
+  const m = /^hue:(\d{1,3})$/.exec(colour);
+  if (!m) return DEFAULT_HUE;
+  const degrees = Number(m[1]);
+  return degrees <= 359 ? (Math.round(degrees / 10) * 10) % 360 : DEFAULT_HUE;
+}
+
+/** A hue as the string a record stores. */
+export const colourOfHue = (degrees: number): string => `hue:${(((Math.round(degrees / 10) * 10) % 360) + 360) % 360}`;
 
 export interface Style {
-  readonly icon: string;
-  readonly colour: ColourId;
+  /** A catalogue name, or null: the Space has no icon (its tile shows its first letter). */
+  readonly icon: string | null;
+  /** Always `hue:<degrees>`. */
+  readonly colour: string;
+  readonly hue: number;
 }
 
 /** A Space's icon and colour as this app shows them. */
 export function styleOf(space: { readonly icon: string | null; readonly colour: string | null }): Style {
-  return {
-    icon: ICONS.some((i) => i.id === space.icon) ? space.icon! : DEFAULT_ICON,
-    colour: COLOURS.find((c) => c.id === space.colour)?.id ?? DEFAULT_COLOUR,
-  };
+  const hue = hueOf(space.colour);
+  return { icon: iconOf(space.icon), colour: colourOfHue(hue), hue };
 }
 
 /**
@@ -192,9 +116,9 @@ export function styleOf(space: { readonly icon: string | null; readonly colour: 
  */
 export function searchIcons(query: string): readonly IconEntry[] {
   const words = query.toLowerCase().split(/[\s-]+/).filter(Boolean);
-  if (words.length === 0) return ICONS;
+  if (words.length === 0) return icons();
   const scored: { entry: IconEntry; score: number; order: number }[] = [];
-  ICONS.forEach((entry, order) => {
+  icons().forEach((entry, order) => {
     const name = entry.label.toLowerCase().split(/[\s-]+/).concat(entry.id.split("-"));
     let score = 0;
     for (const w of words) {
@@ -205,4 +129,38 @@ export function searchIcons(query: string): readonly IconEntry[] {
     scored.push({ entry, score, order });
   });
   return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.entry);
+}
+
+const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "who", "about", "into", "from", "that", "this", "are", "you", "your", "want", "learn", "learning", "basics", "introduction", "intro", "guide", "understand", "understanding", "study", "know", "need", "can", "get", "use", "using"]);
+
+/**
+ * The icons that might suit some words (what a learner wrote, a drafted title): up to `limit`
+ * catalogue names, best first. A word counts for an icon when it is a whole part of the
+ * icon's name (most), starts one (more than a tag), or is one of its tags; a plural is its
+ * singular. Nothing scores for words that match nothing, so the list can be empty.
+ */
+export function iconShortlist(text: string, limit = 40): readonly string[] {
+  const words = [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))];
+  if (words.length === 0) return [];
+  const scored: { id: string; score: number }[] = [];
+  for (const icon of icons()) {
+    const parts = icon.id.split("-");
+    let score = 0;
+    for (const w of words) {
+      if (icon.id === w) score += 8;
+      else if (parts.includes(w)) score += 5;
+      else if (parts.some((p) => p.startsWith(w))) score += 3;
+      else if (icon.keywords.includes(w)) score += 3;
+      else if (icon.keywords.some((k) => k.startsWith(w))) score += 1;
+    }
+    if (score > 0) scored.push({ id: icon.id, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map((s) => s.id);
+}
+
+/** A model's choice of icon, kept only if it is one of the candidates it was offered (and in the catalogue); otherwise null. */
+export function chosenIcon(proposed: unknown, candidates: readonly string[]): string | null {
+  if (typeof proposed !== "string") return null;
+  const name = proposed.trim().toLowerCase();
+  return candidates.includes(name) ? iconOf(name) : null;
 }

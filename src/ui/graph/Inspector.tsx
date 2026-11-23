@@ -11,17 +11,12 @@ import { useWorkspace } from "../workspace";
 
 const KIND = { fact: "Fact", concept: "Concept", procedure: "Procedure", viewpoint: "Viewpoint" } as const;
 
-export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onOpenArea(area: string): void }) {
+export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onClose(): void; onOpenArea(area: string, idea: string): void }) {
   const ws = useWorkspace();
   const all = view.state.areas.flatMap((area) => area.ideas.map((i) => ({ idea: i, area })));
   const found = all.find((x) => x.idea.id === idea);
-  if (!found) {
-    return (
-      <aside aria-label="Idea" data-testid="inspector" className="rounded-panel border border-line bg-panel p-4 text-sm text-soft">
-        Choose an idea in the graph to see its key points and bridges.
-      </aside>
-    );
-  }
+  // Nothing chosen: no panel, the graph has the whole window.
+  if (!found) return null;
   const { idea: i, area } = found;
   const title = (id: string) => all.find((x) => x.idea.id === id)?.idea.title ?? "an idea elsewhere";
   const buildsOn: IdeaView["id"][] = i.buildsOn;
@@ -35,20 +30,20 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
   );
 
   return (
-    <aside aria-label="Idea" data-testid="inspector" className="flex flex-col gap-4 rounded-panel border border-line bg-panel p-4 text-sm">
+    <aside aria-label="Idea" data-testid="inspector" className="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-card p-4 text-body">
       <div>
-        <div className="text-xs uppercase tracking-wide text-faint">{KIND[i.kind]}</div>
-        <h3 data-testid="inspector-title" className="mt-0.5 text-base font-semibold">
+        <div className="flex items-center justify-between text-eyebrow font-semibold uppercase tracking-wide text-faint"><span>Idea details</span><span className="flex items-center gap-2"><span>{KIND[i.kind]}</span><Button variant="quiet" icon aria-label="Close the details" onClick={onClose}><X className="size-3" /></Button></span></div>
+        <h3 data-testid="inspector-title" className="mt-0.5 text-heading font-semibold">
           {i.title}
         </h3>
-        <div className="mt-1 text-soft">
+        <div className="mt-1 text-small text-faint">
           In <span data-testid="inspector-area">{area.title}</span>
         </div>
         {i.afterThis && <p className="mt-2 text-soft">{i.afterThis}</p>}
       </div>
 
       <section aria-label="Key points">
-        <h4 className="mb-1 text-xs font-medium uppercase tracking-wide text-faint">Key points</h4>
+        <h4 className="mb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">Key points</h4>
         {i.keyPoints.length === 0 ? (
           <p className="text-faint">None yet.</p>
         ) : (
@@ -88,13 +83,13 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
       )}
 
       <section aria-label="Bridges">
-        <h4 className="mb-1 text-xs font-medium uppercase tracking-wide text-faint">Bridges</h4>
+        <h4 className="mb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">Bridges</h4>
         {bridges.length === 0 ? (
           <p className="text-faint">None.</p>
         ) : (
           <ul className="space-y-2">
             {bridges.map((b) => (
-              <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line p-2">
+              <li key={b.id} data-bridge={b.id} data-state={b.state} className="rounded-row border border-line bg-recessed p-2.5">
                 <div>
                   <button type="button" data-bridge-to={b.other.space} className="text-sage-ink underline-offset-2 hover:underline" onClick={() => ws.go({ page: "space", space: b.other.space, idea: b.other.idea })}>
                     {b.other.title}
@@ -102,18 +97,18 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
                   <span className="text-faint"> — in {b.other.spaceTitle}</span>
                 </div>
                 <p className="mt-0.5 text-soft">{b.sentence}</p>
-                <div className="mt-1.5 flex items-center gap-2 text-xs">
+                <div className="mt-1.5 flex items-center gap-2 text-tiny">
                   {b.state === "suggested" && (
                     <>
                       <span className="text-faint">Suggested</span>
-                      <Button className="h-6 px-2 text-xs" onClick={() => void ws.setBridge(b.id, { state: "kept" })}>
-                        <Check className="size-3.5" /> Keep
+                      <Button onClick={() => void ws.setBridge(b.id, { state: "kept" })}>
+                        <Check className="size-3" /> Keep
                       </Button>
                     </>
                   )}
                   {b.state === "kept" && <span className="text-sage-ink">Kept</span>}
-                  <Button variant="quiet" className="h-6 px-2 text-xs" onClick={() => void ws.setBridge(b.id, { state: "dismissed" })}>
-                    <X className="size-3.5" /> Dismiss
+                  <Button variant="quiet" onClick={() => void ws.setBridge(b.id, { state: "dismissed" })}>
+                    <X className="size-3" /> Dismiss
                   </Button>
                 </div>
               </li>
@@ -122,7 +117,7 @@ export function Inspector({ view, idea, onSelect, onOpenArea }: { view: SpaceVie
         )}
       </section>
 
-      <Button onClick={() => onOpenArea(area.id)}>Open in its area</Button>
+      <Button onClick={() => onOpenArea(area.id, i.id)}>Open in its area</Button>
     </aside>
   );
 }

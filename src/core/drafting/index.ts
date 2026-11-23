@@ -36,7 +36,7 @@ import type { Candidate } from "./shortlist";
 import { SPACE_TASK, previewSpace, readSpaceDraft, spaceRequest, type SpaceDraft, type SpacePreview } from "./space";
 
 export type { AreaDraft, SpaceDraft, SpacePreview } from "./space";
-export type { IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
+export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
 export type { BridgeDraft } from "./bridges";
 export type { Candidate, IdeaRef } from "./shortlist";
 export { shortlist, MAX_PAIRS } from "./shortlist";
@@ -85,8 +85,8 @@ export function createDrafting(models: Models): Drafting {
   }
 
   return {
-    space: (goal, onPartial) => run(SPACE_TASK, "standard", spaceRequest(goal), previewSpace, onPartial, readSpaceDraft),
-    ideas: (input, onPartial) => run(IDEAS_TASK, "standard", ideasRequest(input), previewIdeas, onPartial, (t) => readIdeasDraft(t, input.known)),
+    space: (goal, onPartial) => run(SPACE_TASK, "standard", spaceRequest(goal), previewSpace, onPartial, (t) => readSpaceDraft(t, goal)),
+    ideas: (input, onPartial) => run(IDEAS_TASK, "standard", ideasRequest(input), previewIdeas, onPartial, (t) => readIdeasDraft(t, input.known, input.links)),
     bridges(pairs) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
       return run(BRIDGES_TASK, "fast", bridgesRequest(pairs), null, () => {}, (t) => readBridgeDrafts(t, pairs));

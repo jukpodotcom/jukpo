@@ -47,7 +47,7 @@ describe("a saved choice", () => {
   it("is not repeated in the menu while a provider offers it", () => expect(tierMenu(statuses, { ...none, standard: { provider: "claude", model: "opus" } }, "standard").kept).toBeNull());
   it("stays, first, when none offers it, and is marked unavailable once the providers have answered, not before", () => {
     const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
-    expect(tierMenu(statuses, gone, "deep").kept).toEqual({ choice: gone.deep, label: "gpt-low · Codex", unavailable: true });
+    expect(tierMenu(statuses, gone, "deep").kept).toEqual({ choice: gone.deep, label: "GPT (Low) · Codex", unavailable: true });
     expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
   });
 });

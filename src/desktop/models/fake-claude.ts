@@ -66,7 +66,10 @@ if (args[0] === "auth" && args[1] === "status") {
     out({ type: "system", subtype: "init", model: (cfg.models || {})[model] || model });
     if (input === ".") { setInterval(() => {}, 1000); return; }
     const spec = (cfg.replies || []).find((r) => input.includes(r.when) || system.includes(r.when)) || cfg;
-    const pieces = spec.reply || ["ok"];
+    // A reply may say __GOAL__ where the asker words go (the JSON string the user message carries), so a test can have a Space named for what it asked for.
+    const asked = /string: ("(?:[^"\\\\]|\\\\.)*")/.exec(input);
+    const goal = asked ? asked[1].slice(1, -1) : "";
+    const pieces = (spec.reply || ["ok"]).map((p) => p.split("__GOAL__").join(goal));
     const delay = spec.pieceDelayMs !== undefined ? spec.pieceDelayMs : cfg.pieceDelayMs || 0;
     let i = 0;
     const next = () => {

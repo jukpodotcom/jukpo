@@ -2,7 +2,8 @@
  * Menus: Radix's dropdown menu (a button opens it) and context menu (a right
  * click opens it), styled once. Both primitives have the same parts, so
  * `menuKit` styles them from one description and a row's "…" menu and its
- * right-click menu are the same items.
+ * right-click menu are the same items. The look: page fill, hairline, radius 7,
+ * 3 px padding, 28 px items with a 14 px muted icon, a trailing check, hover fill.
  */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import * as Context from "@radix-ui/react-context-menu";
@@ -12,54 +13,57 @@ import { cx } from "./cx";
 
 type Kit = typeof Dropdown;
 
-const PANEL = "z-50 min-w-48 rounded-panel border border-line bg-panel p-1 text-sm text-ink shadow-float";
-const ITEM = "flex cursor-default select-none items-center gap-2 rounded-row px-2.5 py-1.5 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
+const PANEL = "z-50 min-w-47 rounded-menu border border-line bg-page p-[3px] text-small text-ink shadow-float";
+const ITEM = "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
+const ICON = "flex size-3.5 shrink-0 items-center justify-center text-faint";
 
 function menuKit(P: Kit) {
   function Content({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Content>) {
     return (
       <P.Portal>
-        <P.Content className={cx(PANEL, className)} {...rest} />
+        <P.Content collisionPadding={8} className={cx(PANEL, className)} {...rest} />
       </P.Portal>
     );
   }
   function Item({ icon, hint, danger, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.Item> & { icon?: ReactNode; hint?: string; danger?: boolean }) {
     return (
       <P.Item className={cx(ITEM, danger && "text-danger", className)} {...rest}>
-        {icon && <span className="flex size-4 items-center justify-center text-faint">{icon}</span>}
+        {icon && <span className={cx(ICON, danger && "text-danger")}>{icon}</span>}
         <span className="flex-1">{children}</span>
-        {hint && <span className="text-xs text-faint">{hint}</span>}
+        {hint && <span className="text-tiny text-faint">{hint}</span>}
       </P.Item>
     );
   }
   function RadioItem({ className, children, ...rest }: ComponentPropsWithoutRef<typeof P.RadioItem>) {
     return (
-      <P.RadioItem className={cx(ITEM, "pl-7 relative", className)} {...rest}>
-        <P.ItemIndicator className="absolute left-2 flex items-center">
-          <Check className="size-4 text-sage-ink" />
+      <P.RadioItem className={cx(ITEM, className)} {...rest}>
+        <span className="flex-1">{children}</span>
+        <P.ItemIndicator className="flex items-center">
+          <Check className="size-3.5 text-faint" />
         </P.ItemIndicator>
-        {children}
       </P.RadioItem>
     );
   }
   function SubTrigger({ icon, back, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode; /** The submenu opens leftwards: the chevron points that way. */ back?: boolean }) {
     return (
       <P.SubTrigger className={cx(ITEM, "data-[state=open]:bg-hover", className)} {...rest}>
-        {icon && <span className="flex size-4 items-center justify-center text-faint">{icon}</span>}
+        {icon && <span className={ICON}>{icon}</span>}
         <span className="flex-1">{children}</span>
-        {back ? <ChevronLeft className="size-4 text-faint" /> : <ChevronRight className="size-4 text-faint" />}
+        {back ? <ChevronLeft className="size-3.5 text-faint" /> : <ChevronRight className="size-3.5 text-faint" />}
       </P.SubTrigger>
     );
   }
   function SubContent({ className, ...rest }: ComponentPropsWithoutRef<typeof P.SubContent>) {
     return (
       <P.Portal>
-        <P.SubContent className={cx(PANEL, className)} {...rest} />
+        <P.SubContent collisionPadding={8} className={cx(PANEL, className)} {...rest} />
       </P.Portal>
     );
   }
-  const Separator = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Separator>) => <P.Separator className={cx("my-1 h-px bg-line", className)} {...rest} />;
-  return { Root: P.Root, Trigger: P.Trigger, Sub: P.Sub, RadioGroup: P.RadioGroup, Content, Item, RadioItem, SubTrigger, SubContent, Separator };
+  const Separator = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Separator>) => <P.Separator className={cx("-mx-[3px] my-[3px] h-px bg-line", className)} {...rest} />;
+  /** A group's label ("Colour"): 11 px muted. */
+  const Label = ({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Label>) => <P.Label className={cx("px-2 pb-1 pt-1.5 text-tiny text-faint", className)} {...rest} />;
+  return { Root: P.Root, Trigger: P.Trigger, Sub: P.Sub, RadioGroup: P.RadioGroup, Content, Item, RadioItem, SubTrigger, SubContent, Separator, Label };
 }
 
 /** The menu a button opens. */

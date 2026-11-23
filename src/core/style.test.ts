@@ -1,47 +1,117 @@
-import { describe, expect, it } from "vitest";
-import { COLOURS, DEFAULT_COLOUR, DEFAULT_ICON, ICONS, searchIcons, styleOf } from "./style";
+import { beforeAll, describe, expect, it } from "vitest";
+import { chosenIcon, colourOfHue, DEFAULT_HUE, hueOf, HUES, iconOf, icons, iconShortlist, whenIconsLoaded, NO_ICON, searchIcons, styleOf } from "./style";
+
+beforeAll(() => whenIconsLoaded());
 
 describe("the icon catalogue", () => {
   it("has distinct ids of the kebab-case lucide shape, and enough to choose from", () => {
-    expect(new Set(ICONS.map((i) => i.id)).size).toBe(ICONS.length);
-    for (const i of ICONS) expect(i.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-    expect(ICONS.length).toBeGreaterThanOrEqual(100);
-    expect(ICONS.some((i) => i.id === DEFAULT_ICON)).toBe(true);
+    expect(new Set(icons().map((i) => i.id)).size).toBe(icons().length);
+    for (const i of icons()) expect(i.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    expect(icons().length).toBeGreaterThanOrEqual(100);
+    expect(icons().some((i) => i.id === "layers")).toBe(true);
   });
 });
 
 describe("searching icons", () => {
   const ids = (q: string) => searchIcons(q).map((i) => i.id);
   it("is the whole catalogue for nothing, in its own order", () => {
-    expect(searchIcons("")).toBe(ICONS);
-    expect(searchIcons("   ")).toBe(ICONS);
+    expect(searchIcons("")).toBe(icons());
+    expect(searchIcons("   ")).toBe(icons());
   });
-  it("finds by name, by the start of a word, and by keyword, in that order", () => {
+  it("finds by name, by the start of a word, and by tag, in that order", () => {
     expect(ids("leaf")[0]).toBe("leaf");
-    expect(ids("micro")[0]).toBe("microscope");
-    expect(ids("genes")).toEqual(["dna"]);
-    expect(ids("gen")).toContain("dna"); // a prefix of the keywords "genes" and "genetics"
-    expect(ids("MUSIC")[0]).toBe("music");
-    expect(ids("music")).toEqual(expect.arrayContaining(["guitar", "piano", "headphones"]));
+    expect(ids("micro")).toContain("microscope");
+    expect(ids("sustainability")).toContain("leaf"); // a tag
+    expect(ids("heredity")).toContain("dna");
+    // A name comes before a tag: "guitar" the icon before icons only tagged with it.
+    expect(ids("guitar")[0]).toBe("guitar");
+    expect(ids("MUSIC")).toEqual(expect.arrayContaining(["guitar", "piano", "headphones"]));
   });
   it("needs every word of the query", () => {
-    expect(ids("music instrument")).toEqual(["guitar", "piano"]);
+    expect(ids("music instrument")).toEqual(expect.arrayContaining(["guitar", "piano"]));
+    expect(ids("music instrument").length).toBeLessThan(ids("music").length);
     expect(ids("zzzz")).toEqual([]);
   });
   it("puts a name match before a keyword match, and an exact id first", () => {
-    const found = ids("space");
-    expect(found.indexOf("layers")).toBeGreaterThanOrEqual(0);
     expect(ids("pi")[0]).toBe("pi");
+    // "copies" is only a tag of layers; "layers" is a name: asking for the name finds it first.
+    expect(ids("layers")[0]).toBe("layers");
+    expect(ids("copies")).toContain("layers");
   });
 });
 
 describe("a Space's style", () => {
   it("is what is stored when this app has it, else the defaults", () => {
-    expect(styleOf({ icon: "leaf", colour: "teal" })).toEqual({ icon: "leaf", colour: "teal" });
-    expect(styleOf({ icon: null, colour: null })).toEqual({ icon: DEFAULT_ICON, colour: DEFAULT_COLOUR });
-    expect(styleOf({ icon: "from-a-newer-jukpo", colour: "chartreuse" })).toEqual({ icon: DEFAULT_ICON, colour: DEFAULT_COLOUR });
+    expect(styleOf({ icon: "leaf", colour: "hue:180" })).toEqual({ icon: "leaf", colour: "hue:180", hue: 180 });
+    expect(styleOf({ icon: null, colour: null })).toEqual({ icon: null, colour: `hue:${DEFAULT_HUE}`, hue: DEFAULT_HUE });
+    expect(styleOf({ icon: "from-a-newer-jukpo", colour: "chartreuse" })).toEqual({ icon: null, colour: `hue:${DEFAULT_HUE}`, hue: DEFAULT_HUE });
   });
-  it("has distinct colours", () => {
-    expect(new Set(COLOURS.map((c) => c.id)).size).toBe(COLOURS.length);
+});
+
+describe("a Space's colour is a hue", () => {
+  it("has 36 hues, one every 10 degrees from the top of the ring", () => {
+    expect(HUES).toHaveLength(36);
+    expect(HUES[0]).toBe(0);
+    expect(HUES[35]).toBe(350);
+    for (const h of HUES) expect(hueOf(colourOfHue(h))).toBe(h);
+  });
+  it("reads the eight named colours of an earlier version as their nearest hue, without rewriting them", () => {
+    expect(hueOf("sage")).toBe(DEFAULT_HUE);
+    expect(["peach", "sky", "lilac", "rose", "amber", "teal", "stone"].map(hueOf)).toEqual([20, 210, 260, 340, 40, 180, 50]);
+  });
+  it("rounds a hue between the steps, and never fails: anything else is the default hue", () => {
+    expect(hueOf("hue:124")).toBe(120);
+    expect(hueOf("hue:125")).toBe(130);
+    expect(hueOf("hue:355")).toBe(0);
+    for (const odd of ["hue:360", "hue:-10", "hue:", "hue:abc", "hue:12.5", "HUE:120", "#ff0000", "", "chartreuse", null, undefined]) expect(hueOf(odd)).toBe(DEFAULT_HUE);
+  });
+  it("turns any number of degrees into a stored hue", () => {
+    expect(colourOfHue(-10)).toBe("hue:350");
+    expect(colourOfHue(364)).toBe("hue:0");
+    expect(colourOfHue(87)).toBe("hue:90");
+  });
+});
+
+describe("the stored icon", () => {
+  it("is a catalogue name, or no icon: nothing, \"none\" and anything unknown are no icon", () => {
+    expect(iconOf("leaf")).toBe("leaf");
+    expect(iconOf(NO_ICON)).toBeNull();
+    expect(iconOf(null)).toBeNull();
+    expect(iconOf("from-a-newer-jukpo")).toBeNull();
+    expect(iconOf("music")).toBe("eighth-notes"); // a name an earlier catalogue used (a note, as it was)
+  });
+  it("is the whole of Lucide's range, with its tags", () => {
+    expect(icons().length).toBeGreaterThan(1500);
+    expect(searchIcons("sustainability").map((i) => i.id)).toContain("leaf");
+  });
+});
+
+describe("the icon shortlist", () => {
+  it("finds candidates by a name part, a name start or a tag, best first, at most the limit", () => {
+    const list = iconShortlist("how do vaccines train the immune system");
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.length).toBeLessThanOrEqual(40);
+    expect(iconShortlist("the leaf and the guitar", 5)).toEqual(expect.arrayContaining(["leaf", "guitar"]));
+    expect(iconShortlist("photosynthesis plants")[0]).toBeDefined();
+  });
+  it("is empty for words that mean nothing to the catalogue, and treats a plural as its singular", () => {
+    expect(iconShortlist("")).toEqual([]);
+    expect(iconShortlist("the and for")).toEqual([]);
+    expect(iconShortlist("zzqx")).toEqual([]);
+    expect(iconShortlist("guitars")).toContain("guitar");
+  });
+  it("is the same for the same words", () => {
+    expect(iconShortlist("organic chemistry")).toEqual(iconShortlist("organic chemistry"));
+  });
+});
+
+describe("a model's choice of icon", () => {
+  it("is kept only when it was one of the candidates and is in the catalogue", () => {
+    expect(chosenIcon("leaf", ["leaf", "sprout"])).toBe("leaf");
+    expect(chosenIcon("  Leaf ", ["leaf"])).toBe("leaf");
+    expect(chosenIcon("sprout", ["leaf"])).toBeNull();
+    expect(chosenIcon("not-an-icon", ["not-an-icon"])).toBeNull();
+    expect(chosenIcon(42, ["leaf"])).toBeNull();
+    expect(chosenIcon(null, ["leaf"])).toBeNull();
   });
 });

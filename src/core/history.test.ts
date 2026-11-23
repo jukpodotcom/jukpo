@@ -121,12 +121,13 @@ describe("activity", () => {
     // 2026-11-22 is a Sunday.
     const grid = activityGrid([{ day: "2026-11-22", count: 3 }, { day: "2026-11-16", count: 1 }], "2026-11-22", 3);
     expect(grid).toHaveLength(21);
-    expect(grid[0]!.day).toBe("2026-11-02");
-    expect(grid[20]).toEqual({ day: "2026-11-22", count: 3, future: false });
+    // Weeks run Sunday to Saturday: today (a Sunday) opens the last week, whose other days are still to come.
+    expect(grid[0]!.day).toBe("2026-11-08");
+    expect(grid[14]).toEqual({ day: "2026-11-22", count: 3, future: false });
     expect(grid.find((c) => c.day === "2026-11-16")!.count).toBe(1);
-    expect(grid.every((c) => !c.future)).toBe(true);
+    expect(grid.map((c) => c.future)).toEqual([...Array(15).fill(false), ...Array(6).fill(true)]);
     const midweek = activityGrid([], "2026-11-18", 1); // a Wednesday
-    expect(midweek.map((c) => c.future)).toEqual([false, false, false, true, true, true, true].map((f, i) => (i <= 2 ? false : f)));
-    expect(midweek[0]!.day).toBe("2026-11-16");
+    expect(midweek.map((c) => c.future)).toEqual([false, false, false, false, true, true, true]);
+    expect(midweek[0]!.day).toBe("2026-11-15");
   });
 });

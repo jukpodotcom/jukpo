@@ -35,7 +35,7 @@ export default tseslint.config(
   { ignores: ["out/", "dist/", "node_modules/", "test-results/", "playwright-report/", "tests/purity/probes/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { files: ["src/desktop/**", "src/preload/**", "tests/**", "*.ts", "*.mts"], languageOptions: { globals: globals.node } },
+  { files: ["src/desktop/**", "src/preload/**", "tests/**", "scripts/**", "*.ts", "*.mts"], languageOptions: { globals: globals.node } },
   { files: ["src/ui/**/*.{ts,tsx}"], plugins: { "react-hooks": reactHooks }, languageOptions: { globals: globals.browser }, rules: reactHooks.configs.recommended.rules },
   { files: ["src/core/**/*.ts"], ignores: ["src/core/**/*.test.ts"], rules: corePurityRules },
 );

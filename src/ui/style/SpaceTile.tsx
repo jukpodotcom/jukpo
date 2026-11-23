@@ -1,30 +1,46 @@
 /**
- * A Space's tile: its icon on its colour. The only place a Space's look is
- * drawn, so the sidebar row, Home, the page's head and the dialog agree. The
- * colour is a CSS variable from theme.css (`--space-<id>`), never a literal.
+ * A Space's look, drawn in one place so the sidebar row, Home, the page's head
+ * and the dialog agree. In the sidebar (`xs`) a Space with no icon of its own is
+ * a 7 px dot in its colour, and one with an icon shows that icon, bare, in its
+ * colour. Everywhere else it is a tile: the icon (55% of the side) in the colour
+ * on an 8% tint of it, with the radius 22% of the side (the app icon's
+ * proportion), or the Space's first letter when it has no icon. A Space's colour is a hue; `hueCss` is the
+ * one place that turns it into CSS, with the lightness and chroma of the theme's `--hue-l` and `--hue-c`,
+ * so it repaints with the theme and every hue has the weight the contrast test checks.
  */
 import { styleOf } from "../../core";
 import { cx } from "../components/cx";
-import { ICON_COMPONENTS } from "./icons";
+import { Lucide } from "./Lucide";
 
-const SIZES = { xs: "size-5 rounded-chip [&>svg]:size-3.5", sm: "size-8 rounded-control [&>svg]:size-4", md: "size-10 rounded-row [&>svg]:size-5", lg: "size-14 rounded-panel [&>svg]:size-7" } as const;
+const SIDES = { md: 34, lg: 40, xl: 64 } as const;
 
-/** The CSS colour of a Space's colour id, for what is drawn outside a tile (a graph's cluster, a dot). */
-export const colourVar = (colour: string | null): string => `var(--space-${styleOf({ icon: null, colour }).colour})`;
+/** The CSS colour of a hue (degrees). */
+export const hueCss = (degrees: number): string => `oklch(var(--hue-l) var(--hue-c) ${degrees})`;
 
-export function SpaceTile({ space, size = "sm", className }: { space: { readonly icon: string | null; readonly colour: string | null }; size?: keyof typeof SIZES; className?: string }) {
+/** The CSS colour of a Space's stored colour, for what is drawn outside a tile (a graph's cluster, a dot). */
+export const colourVar = (colour: string | null): string => hueCss(styleOf({ icon: null, colour }).hue);
+
+export function SpaceTile({ space, size = "md", className }: { space: { readonly icon: string | null; readonly colour: string | null; readonly title?: string }; size?: "xs" | keyof typeof SIDES; className?: string }) {
   const style = styleOf(space);
-  const Icon = ICON_COMPONENTS[style.icon]!;
+  const colour = hueCss(style.hue);
+  const data = { "data-tile": "", "data-icon": style.icon ?? "none", "data-colour": style.colour, "aria-hidden": true as const };
+  if (size === "xs") {
+    return style.icon === null ? (
+      <span {...data} className={cx("size-[7px] shrink-0 rounded-full", className)} style={{ background: colour }} />
+    ) : (
+      <span {...data} className={cx("flex size-3.5 shrink-0 items-center justify-center [&>svg]:size-3.5", className)} style={{ color: colour }}>
+        <Lucide name={style.icon} />
+      </span>
+    );
+  }
+  const side = SIDES[size];
   return (
     <span
-      data-tile=""
-      data-icon={style.icon}
-      data-colour={style.colour}
-      aria-hidden="true"
-      className={cx("flex shrink-0 items-center justify-center", SIZES[size], className)}
-      style={{ color: `var(--space-${style.colour})`, background: `color-mix(in srgb, var(--space-${style.colour}) 18%, transparent)` }}
+      {...data}
+      className={cx("flex shrink-0 items-center justify-center font-semibold", className)}
+      style={{ width: side, height: side, borderRadius: Math.round(side * 0.22), color: colour, background: `color-mix(in srgb, ${colour} 8%, transparent)`, fontSize: Math.round(side * 0.41) }}
     >
-      <Icon />
+      {style.icon === null ? (space.title ?? "").trim().charAt(0).toUpperCase() : <Lucide name={style.icon} style={{ width: side * 0.55, height: side * 0.55 }} />}
     </span>
   );
 }

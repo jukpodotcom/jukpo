@@ -4,10 +4,9 @@
  * to Z with the current one marked, and last a way to make a folder from what
  * was typed. Up and Down skip the current folder; Enter picks.
  */
-import { Check, Folder, FolderPlus, FolderOutput } from "lucide-react";
+import { Folder, FolderPlus, FolderOutput } from "lucide-react";
 import { useMemo, useState } from "react";
 import { choosable, pickerRows, stepRow, type PickerRow, type SpaceId } from "../../core";
-import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
@@ -21,9 +20,10 @@ export function MoveDialog({ space, returnTo, onClose }: { space: SpaceId | null
     <Dialog
       open={space !== null}
       onOpenChange={(open) => !open && onClose()}
-      title={`Move “${title}” to…`}
+      title="Move to…"
+      subtitle={title}
       place="top"
-      className="w-[26rem] max-w-[calc(100vw-2rem)]"
+      className="w-[420px] h-[520px] max-h-[calc(100vh-96px)] max-w-[calc(100vw-2rem)]"
       // The menu that opened this is gone, so the focus goes to the Space's own row, wherever the move put it.
       onCloseAutoFocus={(e) => {
         e.preventDefault();
@@ -56,11 +56,11 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
   };
 
   return (
-    <div className="p-4 pt-3">
+    <div className="flex min-h-0 flex-col">
         <TextInput
           autoFocus
           aria-label="Search folders"
-          placeholder="Search or name a new folder"
+          placeholder="Find or create a folder"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -76,8 +76,8 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
             }
           }}
         />
-        {snap.sidebar.folders.folders.length === 0 && query.trim() === "" && <p className="mt-2 px-1 text-sm text-faint">No folders yet. Type a name to make one.</p>}
-        <ul role="listbox" aria-label="Folders" className="mt-2 max-h-72 overflow-y-auto">
+        {snap.sidebar.folders.folders.length === 0 && query.trim() === "" && <p className="mt-2 px-1 text-small text-faint">No folders yet. Type a name to make one.</p>}
+        <ul role="listbox" aria-label="Folders" className="mt-2.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {rows.map((row, i) => (
             <li
               key={row.kind === "folder" ? row.id : row.kind}
@@ -87,19 +87,23 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
               onMouseDown={(e) => e.preventDefault() /* keep the keyboard in the search field */}
               onMouseMove={() => choosable(row) && setAt(i)}
               onClick={() => choose(row)}
-              className={cx("flex items-center gap-2 rounded-row px-2.5 py-1.5 text-sm", choosable(row) ? "cursor-default" : "opacity-60", i === selected && "bg-hover")}
+              className={cx("flex h-8.5 shrink-0 items-center gap-2.5 rounded-menu px-2.5 text-body", choosable(row) ? "cursor-default" : "text-faint", i === selected && "bg-selected")}
             >
-              {row.kind === "none" && <FolderOutput className="size-4 text-faint" />}
-              {row.kind === "folder" && <Folder className="size-4 text-faint" />}
-              {row.kind === "new" && <FolderPlus className="size-4 text-faint" />}
+              {row.kind === "none" && <FolderOutput className="size-3.5 text-faint" />}
+              {row.kind === "folder" && <Folder className="size-3.5 text-faint" />}
+              {row.kind === "new" && <FolderPlus className="size-3.5 text-faint" />}
               <span className="flex-1 truncate">{row.kind === "none" ? "No folder" : row.kind === "folder" ? row.title : row.title ? `New folder “${row.title}”` : "New folder"}</span>
-              {row.kind === "folder" && row.current && <Check className="size-4 text-sage-ink" aria-label="Current folder" />}
+              {row.kind === "folder" && row.current && (
+                <>
+                  {" "}
+                  <span aria-label="Current folder" className="text-tiny text-faint">
+                    Current folder
+                  </span>
+                </>
+              )}
             </li>
           ))}
         </ul>
-        <div className="mt-3 flex justify-end">
-          <Button onClick={onClose}>Cancel</Button>
-        </div>
     </div>
   );
 }

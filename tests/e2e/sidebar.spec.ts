@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { launch } from "./launch";
 import { seed } from "./seed";
-import { drag, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "./ui";
+import { moveTo, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "./ui";
 
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 
@@ -89,7 +89,7 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await expectRows(win, ["[New folder]", "[Science]", "Biology"]);
 
     // A Space moved in shows under it, and folding hides it.
-    await drag(win, space(win, "Biology"), folder(win, "Science"));
+    await moveTo(win, "Biology", "Science");
     await expectRows(win, ["[New folder]", "[Science]", "  Biology"]);
     await win.getByRole("button", { name: "Close Science" }).click();
     await expectRows(win, ["[New folder]", "[Science]"]);
@@ -112,52 +112,6 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await win.getByRole("menuitem", { name: "Delete" }).click();
     await expectRows(win, ["Biology"]);
     await shot(win, "shell-folders");
-  } finally {
-    await close();
-  }
-});
-
-test("drag and drop: onto a folder or a Space in it goes in; onto the heading, Home or Move out of folder comes out", async () => {
-  const { app, close } = await launch();
-  try {
-    const win = await app.firstWindow();
-    for (const name of ["Art", "Biology", "Chemistry"]) await newSpace(win, name);
-    await newFolder(win, "Humanities");
-    await newFolder(win, "Sciences");
-
-    await drag(win, space(win, "Art"), folder(win, "Humanities"));
-    await expectRows(win, ["[Humanities]", "  Art", "[Sciences]", "Biology", "Chemistry"]);
-
-    // Onto a Space that is in a folder: into that folder.
-    await drag(win, space(win, "Biology"), space(win, "Art"));
-    await expectRows(win, ["[Humanities]", "  Art", "  Biology", "[Sciences]", "Chemistry"]);
-    // Folder to folder.
-    await drag(win, space(win, "Biology"), folder(win, "Sciences"));
-    await expectRows(win, ["[Humanities]", "  Art", "[Sciences]", "  Biology", "Chemistry"]);
-
-    // The dashed row is shown only while a Space that is in a folder is being dragged.
-    await expect(win.getByText("Move out of folder")).toHaveCount(0);
-    const from = (await space(win, "Biology").boundingBox())!;
-    await win.mouse.move(from.x + 40, from.y + from.height / 2);
-    await win.mouse.down();
-    await win.mouse.move(from.x + 60, from.y + from.height / 2 + 30, { steps: 4 });
-    await expect(win.getByText("Move out of folder")).toBeVisible();
-    await shot(win, "shell-dragging");
-    const out = (await win.getByText("Move out of folder").boundingBox())!;
-    await win.mouse.move(out.x + out.width / 2, out.y + out.height / 2, { steps: 8 });
-    await win.mouse.up();
-    await expectRows(win, ["[Humanities]", "  Art", "[Sciences]", "Biology", "Chemistry"]);
-    await expect(win.getByText("Move out of folder")).toHaveCount(0);
-
-    // Onto the heading, onto Home, and onto a Space at the top level: out. A Space not in a folder dropped on nothing stays put.
-    await drag(win, space(win, "Art"), win.getByText("Spaces", { exact: true }));
-    await expectRows(win, ["[Humanities]", "[Sciences]", "Art", "Biology", "Chemistry"]);
-    await drag(win, space(win, "Art"), folder(win, "Sciences"));
-    await drag(win, space(win, "Art"), win.getByRole("button", { name: "Home", exact: true }));
-    await expectRows(win, ["[Humanities]", "[Sciences]", "Art", "Biology", "Chemistry"]);
-    await drag(win, space(win, "Biology"), folder(win, "Sciences"));
-    await drag(win, space(win, "Biology"), space(win, "Chemistry"));
-    await expectRows(win, ["[Humanities]", "[Sciences]", "Art", "Biology", "Chemistry"]);
   } finally {
     await close();
   }
@@ -189,7 +143,7 @@ test("Move to…: a searchable picker with No folder first, the current folder m
     // In a folder: No folder first, the current one marked and not choosable; Down skips it; Enter picks.
     await space(win, "Organic").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Move to…" }).click();
-    await expect(options).toHaveText(["No folder", "Chemistry", "Physics", "Quantum", "New folder"]);
+    await expect(options).toHaveText(["No folder", "Chemistry", "Physics", "Quantum Current folder", "New folder"]);
     await expect(win.getByRole("option", { name: "Quantum" }).getByLabel("Current folder")).toBeVisible();
     await expect(win.getByRole("option", { name: "Quantum" })).toHaveAttribute("aria-disabled", "true");
     await win.getByRole("option", { name: "Quantum" }).click({ force: true }); // the current folder cannot be picked
@@ -224,7 +178,7 @@ test("Move to…: a searchable picker with No folder first, the current folder m
   }
 });
 
-test("Move to… opens at the top like search, Cancel and Escape close it, and Ctrl+K does not open search over it", async () => {
+test("Move to… opens at the top like search, Done and Escape close it, and Ctrl+K does not open search over it", async () => {
   const { app, close } = await launch();
   try {
     const win = await app.firstWindow();
@@ -237,7 +191,7 @@ test("Move to… opens at the top like search, Cancel and Escape close it, and C
     await win.keyboard.press("Control+k");
     await expect(win.getByRole("dialog")).toHaveCount(1);
     await expect(win.getByRole("textbox", { name: "Search folders" })).toBeVisible();
-    await win.getByRole("button", { name: "Cancel" }).click();
+    await win.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
     await expectRows(win, ["Organic"]);
@@ -322,7 +276,7 @@ test("the sidebar's width is dragged between 180 and 420 and remembered; it coll
     const win = await app.firstWindow();
     const sidebar = win.getByRole("complementary", { name: "Sidebar" });
     const width = async () => Math.round((await sidebar.boundingBox())!.width);
-    expect(await width()).toBe(264);
+    expect(await width()).toBe(232);
     const handle = win.getByRole("separator", { name: "Resize the sidebar" });
     /** Drags the handle to `x`, the way a person does: grab it where it is now, move in steps, let go. */
     const dragHandleTo = async (x: number) => {
@@ -365,7 +319,7 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     const win = await app.firstWindow();
     await expect(space(win, "Organic chemistry")).toBeVisible();
     await newFolder(win, "Science");
-    await drag(win, space(win, "Organic chemistry"), folder(win, "Science"));
+    await moveTo(win, "Organic chemistry", "Science");
     await win.getByRole("button", { name: "Close Science" }).click();
     await expectRows(win, ["[Science]", "Biology"]);
 
@@ -405,7 +359,7 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     // The sidebar's button opens it too; Escape closes it; nothing matching says so.
     await win.getByRole("button", { name: "Search", exact: true }).click();
     await win.getByRole("textbox", { name: /Search Spaces/ }).fill("zzzz");
-    await expect(win.getByText("Nothing matches.")).toBeVisible();
+    await expect(win.getByText("No results")).toBeVisible();
     await win.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
 

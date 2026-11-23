@@ -27,9 +27,10 @@ function useRead<T>(key: string, read: () => Promise<T>): T | null {
   return value && value.key === key ? value.value : null;
 }
 
-export function useSpaceView(id: SpaceId): SpaceView | null {
+/** `null` for no Space: nothing is read, and the answer is null. */
+export function useSpaceView(id: SpaceId | null): SpaceView | null {
   const ws = useWorkspace();
-  return useRead(`space:${id}`, () => ws.readSpace(id));
+  return useRead(`space:${id}`, () => (id ? ws.readSpace(id) : Promise.resolve(null))) as SpaceView | null;
 }
 
 export function useHistory(id: SpaceId): HistoryEntry[] | null {

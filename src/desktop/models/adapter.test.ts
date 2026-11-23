@@ -86,13 +86,17 @@ describe("the providers", () => {
   });
 
   it("a provider switched on while a check is under way is checked too, not left reading Checking…", async () => {
-    const slow = scripted({ status: async () => { await new Promise((r) => setTimeout(r, 40)); return available(["m"]); } });
+    // Every check waits at a gate the test opens: what is under way when Codex is switched on is the test's to say, not the clock's.
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const slow = scripted({ status: async () => { await gate; return available(["m"]); } });
     const models = adapter(all(slow));
     await models.setProvider("codex", { enabled: false });
-    const first = models.providers(true); // began with Codex off
-    await new Promise((r) => setTimeout(r, 5));
+    const first = models.providers(true); // began with Codex off, and is held at the gate
     await models.setProvider("codex", { enabled: true });
-    const list = await models.providers(true); // joins the first, then asks again for Codex
+    const joined = models.providers(true); // joins the first, then asks again for Codex
+    open();
+    const list = await joined;
     await first;
     expect(list.find((p) => p.id === "codex")?.state).toBe("available");
   });

@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "./fake-port";
 import type { AreaId, FolderId, SpaceId } from "./ids";
 import { openRecord } from "./record";
 import { createWorkspace, type Workspace } from "./workspace";
+import { whenIconsLoaded } from "./style";
+
+beforeAll(() => whenIconsLoaded());
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
 const rowNames = (w: Workspace) => w.snapshot().rows.map((r) => (r.kind === "folder" ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]` : r.folder ? `  ${r.space.title}` : r.space.title));
@@ -13,18 +16,27 @@ const editedFolder = (w: Workspace): FolderId => {
 };
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
+/** A model that answers a Space's sketch with a Space titled by what was asked for and one area, so a test can make a Space by naming it. */
+const echo = (request: { messages: readonly { content: string }[] }) => {
+  const asked = /string: ("(?:[^"\\]|\\.)*")/.exec(request.messages[0]!.content);
+  const title = asked ? (JSON.parse(asked[1]!) as string) : "Untitled";
+  return [JSON.stringify({ title, areas: [{ title: "First area", afterThis: "Say what it is." }] })];
+};
+
 async function started(port: FakePort = fakePort()) {
+  await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+  port.models.script = echo;
   const w = createWorkspace(port);
   await w.start();
   return { w, port };
 }
-/** A Space made by hand through the New space dialog. */
+/** A Space made on the New space page, by naming what it is for (the echo model gives it that title). */
 async function named(w: Workspace, title: string): Promise<SpaceId> {
   w.work.openNewSpace();
-  w.work.setTitle(title);
-  const id = await w.work.createNewSpace();
-  if (!id) throw new Error("the Space was not made");
-  return id;
+  w.work.setGoal(title);
+  const made = await w.work.startNewSpace();
+  if (!made) throw new Error("the Space was not made");
+  return made.id;
 }
 
 describe("starting", () => {
@@ -53,19 +65,29 @@ describe("starting", () => {
 });
 
 describe("Spaces", () => {
-  it("a Space made in the New space dialog is in the list, opens its page, and the dialog is gone", async () => {
+  it("a Space sketched on the New space page is saved, is in the list, opens its page, and the New space page is gone", async () => {
     const { w } = await started();
     w.work.openNewSpace();
     expect(w.work.state().newSpace.open).toBe(true);
-    w.work.setTitle("Chemistry");
-    w.work.setAreaTitle(w.work.state().newSpace.areas[0]!.key, "Atoms");
-    const id = await w.work.createNewSpace();
+    w.work.setGoal("Chemistry");
+    const made = await w.work.startNewSpace();
     const s = w.snapshot();
     expect(titles(w)).toEqual(["Chemistry"]);
-    expect(s.route).toEqual({ page: "space", space: id });
+    expect(s.route).toEqual({ page: "space", space: made!.id });
     expect(w.work.state().newSpace.open).toBe(false);
-    const view = await w.readSpace(id!);
-    expect(view.state.areas.map((a) => a.title)).toEqual(["Atoms"]);
+    const view = await w.readSpace(made!.id);
+    expect(view.state.areas.map((a) => a.title)).toEqual(["First area"]);
+  });
+  it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    const made = w.work.startNewSpace();
+    w.work.closeNewSpace();
+    w.go({ page: "settings" });
+    expect(await made).toMatchObject({ here: false });
+    expect(titles(w)).toEqual(["Chemistry"]);
+    expect(w.snapshot().route).toEqual({ page: "settings" });
   });
   it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
     const { w, port } = await started();
@@ -254,7 +276,7 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     w.moveTo(id, { kind: "new", title: "Science" });
     w.toggleFolder(w.snapshot().sidebar.folders.folders[0]!.id);
-    expect((await w.searchIndex()).map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
+    expect((await w.searchIndex()).filter((i) => i.group === "Spaces").map((i) => [...i.path, i.title].join(" › "))).toEqual(["Science › Chem"]);
   });
   it("a Space that another device deleted is replaced by Home on refresh", async () => {
     const port = fakePort();

@@ -1,54 +1,64 @@
 /**
- * A Space's page: its head (tile, title, rename, the "…" menu), then three
- * views of it: Areas (what to open next), Graph (how it fits together) and
- * History (what happened). Which idea or area is chosen is the route's, so a
- * search result opens straight onto it.
+ * A Space's page: its title bar (the name, Rename and the "…" menu), its head (tile, name,
+ * the next idea), a graph banner whose expand button opens the graph at full size, the card
+ * of areas, and this Space's activity with "View history ›" (a dialog). A page sent to an
+ * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
+ * no areas offers "Draft its areas". The full graph is a whole-window view with a breadcrumb;
+ * which view is shown, and which idea or area is chosen, is the route's, so a search result
+ * opens straight onto it.
  */
-import { MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Palette, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { DropdownMenu } from "../components/Menu";
-import { cx } from "../components/cx";
+import { Sprout, Steps } from "../components/Marks";
+import { Eyebrow, Frame, Page } from "../components/Page";
+import { ActivityGrid, localToday } from "../graph/Activity";
+import { Banner } from "../graph/Banner";
+import { GraphCanvas } from "../graph/GraphCanvas";
+import { layoutGraph } from "../graph/layout";
+import { Mark, nextIdea, standingOf, STANDING_COLOUR, STANDING_WORD } from "../graph/Mark";
 import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
-import { SpaceTile } from "../style/SpaceTile";
+import { SpaceTile, colourVar } from "../style/SpaceTile";
 import { useSnapshot, useWork, useWorkspace } from "../workspace";
 import { AreasList } from "./AreasList";
-import { HistoryView } from "./HistoryView";
-import { useSpaceView } from "./useRead";
-
-type Tab = "areas" | "graph" | "history";
-const TABS: readonly { id: Tab; label: string }[] = [
-  { id: "areas", label: "Areas" },
-  { id: "graph", label: "Graph" },
-  { id: "history", label: "History" },
-];
+import { HistoryDialog } from "./HistoryDialog";
+import { ConnectModel, useHasModel } from "./ConnectModel";
+import { ModelLink } from "./NewSpacePage";
+import { useHistory, useSpaceView } from "./useRead";
 
 export function SpacePage() {
   const snap = useSnapshot();
   const route = snap.route;
   const entry = route.page === "space" ? snap.spaces.find((s) => s.id === route.space) : undefined;
-  if (!entry || route.page !== "space") return <div className="px-8 py-10" />;
+  if (!entry || route.page !== "space") return <Page title="">{null}</Page>;
   // Keyed by Space: moving to another Space starts its page fresh.
-  return <Page key={entry.id} id={entry.id} title={entry.title} icon={entry.icon} colour={entry.colour} />;
+  return <SpaceBody key={entry.id} id={entry.id} title={entry.title} icon={entry.icon} colour={entry.colour} />;
 }
 
-function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: string | null; colour: string | null }) {
+function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; icon: string | null; colour: string | null }) {
   const snap = useSnapshot();
   const ws = useWorkspace();
   const route = snap.route.page === "space" ? snap.route : null;
   const view = useSpaceView(id);
+  const history = useHistory(id);
   const notice = useWork().notice;
-  const [tab, setTab] = useState<Tab>(route?.idea ? "graph" : "areas");
+  const hasModel = useHasModel();
+  const drafting = useWork().areaDrafts[id] !== undefined;
+  // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
+  const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
+  const [graph, setGraph] = useState(wantsGraph(route));
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [historic, setHistoric] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  // A page opened with the focus nowhere (a Space just made in a dialog that has closed) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
+  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
   useEffect(() => {
     const t = setTimeout(() => {
       const main = heading.current?.closest("main");
@@ -62,17 +72,87 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
   const [seen, setSeen] = useState(key);
   if (seen !== key) {
     setSeen(key);
-    if (route?.idea) setTab("graph");
-    else if (route?.area) setTab("areas");
+    setGraph(wantsGraph(route));
   }
 
   const select = (idea: IdeaId | null) => ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
+  const next = view ? nextIdea(view.state.areas) : null;
+  const tint = colourVar(colour);
+  const counts = (() => {
+    const by = new Map<string, number>();
+    for (const e of history ?? []) by.set(e.day, (by.get(e.day) ?? 0) + 1);
+    return [...by].map(([day, count]) => ({ day, count }));
+  })();
+
+  const dialogs = (
+    <>
+      <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
+      <HistoryDialog space={id} title={title} colour={colour} open={historic} onClose={() => setHistoric(false)} />
+      <Dialog open={deleting} onOpenChange={setDeleting} title={`Delete “${title}”?`} subtitle="The Space and everything in it are removed." done="Close" className="w-[420px] max-w-[calc(100vw-2rem)]">
+        <p className="text-body text-soft">Its ideas and evidence, and its bridges to other Spaces, will be removed. This cannot be undone.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button autoFocus onClick={() => setDeleting(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={() => void ws.deleteSpace(id)}>
+            Delete
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
+
+  // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
+  if (graph && view) {
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} />;
+  }
+
+  const rename = (
+    <>
+      <Button variant="secondary" onClick={() => setRenaming(true)}>
+        <Pencil className="size-3" /> Rename
+      </Button>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <Button variant="quiet" icon aria-label="Space actions">
+            <MoreHorizontal className="size-3.5" />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          <DropdownMenu.Item icon={<Pencil className="size-3.5" />} onSelect={() => setTimeout(() => setRenaming(true), 0)}>
+            Rename
+          </DropdownMenu.Item>
+          <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
+            Icon and colour
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item danger onSelect={() => setDeleting(true)}>
+            Delete
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </>
+  );
+
+  const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
 
   return (
-    <div className={cx("mx-auto w-full px-8 py-8", tab === "graph" ? "max-w-[76rem]" : "max-w-[var(--content-width)]")}>
-      <header className="mb-5 flex items-center gap-3">
+    <Page title={title} testId="space-title" headingRef={heading}>
+      {picked && (
+        <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
+          <Mark standing={standingOf(picked.i, picked.i.id === next?.idea.id)} size={20} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-body font-semibold">{picked.i.title}</p>
+            <p className="truncate text-tiny text-faint">
+              {picked.a.title} · <span style={{ color: STANDING_COLOUR[standingOf(picked.i, picked.i.id === next?.idea.id)] }}>{STANDING_WORD[standingOf(picked.i, picked.i.id === next?.idea.id)]}</span>
+            </p>
+          </div>
+          <span className="shrink-0 text-tiny text-faint">Selected idea</span>
+        </div>
+      )}
+      <header className="flex items-center gap-3.5">
         <button id="space-tile" type="button" aria-label="Icon and colour" title="Icon and colour" onClick={() => setStyling(true)} className="rounded-panel">
-          <SpaceTile space={{ icon, colour }} size="lg" />
+          <SpaceTile space={{ icon, colour, title }} size="lg" />
         </button>
         <div className="min-w-0 flex-1">
           {renaming ? (
@@ -88,38 +168,31 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
               />
             </div>
           ) : (
-            <h1 ref={heading} tabIndex={-1} data-testid="space-title" className="truncate rounded-chip text-2xl font-semibold tracking-tight outline-none focus-visible:outline-2" title={title}>
-              {title}
-            </h1>
+            <p title={title} className="truncate text-display font-semibold">{title}</p>
           )}
-          <p className="mt-0.5 text-sm text-soft">{view ? `${view.state.areas.length} areas · ${view.state.areas.reduce((n, a) => n + a.ideas.length, 0)} ideas` : " "}</p>
+          {view && next && (
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-small text-faint">
+              <Mark standing="next" size={16} />
+              <span>Next ·</span>
+              <span className="text-ink">{next.idea.title}</span>
+              <span>in {next.area.title}</span>
+            </p>
+          )}
+          {view && !next && view.state.areas.length > 0 && <p className="mt-0.5 text-small text-faint">Choose an area to start in</p>}
+          {view && view.state.areas.length === 0 && <p className="mt-0.5 text-small text-faint">This Space has no areas yet{!drafting && <> · Jukpo can sketch them from what you wrote. Nothing is tested.</>}</p>}
         </div>
-        <Button variant="secondary" onClick={() => setRenaming(true)}>
-          <Pencil className="size-3.5" /> Rename
-        </Button>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <Button variant="quiet" icon aria-label="Space actions">
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end">
-            <DropdownMenu.Item icon={<Pencil className="size-4" />} onSelect={() => setTimeout(() => setRenaming(true), 0)}>
-              Rename
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={<Palette className="size-4" />} onSelect={() => setStyling(true)}>
-              Icon and colour
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Item icon={<Trash2 className="size-4" />} danger onSelect={() => setDeleting(true)}>
-              Delete
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        {view && view.state.areas.length === 0 && !drafting && (
+          <Button variant="primary" onClick={() => void ws.work.draftAreas(id)}>
+            Draft its areas
+          </Button>
+        )}
+        {rename}
       </header>
 
+      {hasModel === false && <ConnectModel stacked testId="space-no-model" />}
+
       {notice && (
-        <div role="status" data-testid="work-notice" className="mb-4 flex items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm">
+        <div role="status" data-testid="work-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
           <p className="flex-1 text-soft">{notice}</p>
           <button type="button" className="text-faint hover:text-ink" onClick={() => ws.work.dismissNotice()}>
             Dismiss
@@ -127,58 +200,128 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
         </div>
       )}
 
-      <div role="tablist" aria-label="Views of this Space" className="mb-4 flex gap-1 border-b border-line">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-            onKeyDown={(e) => {
-              const at = TABS.findIndex((x) => x.id === tab);
-              const next = e.key === "ArrowRight" ? TABS[(at + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(at + TABS.length - 1) % TABS.length] : null;
-              if (!next) return;
-              e.preventDefault();
-              setTab(next.id);
-              setTimeout(() => document.getElementById(`tab-${next.id}`)?.focus(), 0);
-            }}
-            className={cx("-mb-px border-b-2 px-3 py-1.5 text-sm", tab === t.id ? "border-sage text-ink" : "border-transparent text-soft hover:text-ink")}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {!view ? (
+        <p className="text-body text-soft">Reading this Space…</p>
+      ) : (
+        <>
+          {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
+          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => select(idea as IdeaId)} />}
+          <section className="flex flex-col gap-2.5">
+            <Eyebrow
+              colour={tint}
+              action={
+                <Button variant="quiet" onClick={() => setHistoric(true)}>
+                  View history ›
+                </Button>
+              }
+            >
+              Activity · this space
+            </Eyebrow>
+            <ActivityGrid counts={counts} today={localToday()} colour={tint} label="Events in this Space over the last 52 weeks" />
+          </section>
+        </>
+      )}
+      {dialogs}
+    </Page>
+  );
+}
 
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {!view ? (
-          <p className="text-sm text-soft">Reading this Space…</p>
-        ) : tab === "areas" ? (
-          <AreasList view={view} focus={route?.area ?? null} onIdea={(idea) => select(idea as IdeaId)} />
-        ) : tab === "graph" ? (
-          <SpaceGraph view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onSelect={select} onOpenArea={(area) => ws.go({ page: "space", space: id, area: area as never })} />
-        ) : (
-          <HistoryView space={id} />
+/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
+function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, heading }: { id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
+  const ws = useWorkspace();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <Frame
+      title={title}
+      testId="space-title"
+      headingRef={heading}
+      onTitle={onBack}
+      after={
+        <>
+          <span aria-hidden className="text-faint">›</span>
+          <span className="text-title font-semibold">Graph</span>
+        </>
+      }
+      actions={<div ref={setSlot} className="flex items-center gap-1.5" />}
+    >
+      <div className="min-h-0 flex-1">
+        <SpaceGraph tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />
+      </div>
+      {dialogs}
+    </Frame>
+  );
+}
+
+/** A Space with no areas while the model sketches them: the steps and the areas as they arrive, Cancel under; or, if it failed, why, with the two ways on. (The invitation itself, "Draft its areas", is in the head.) */
+function DraftAreas({ id }: { id: SpaceId }) {
+  const ws = useWorkspace();
+  const job = useWork().areaDrafts[id];
+  if (!job) return null;
+  const step = job.phase === "writing" ? 2 : job.areas.length > 0 ? 1 : 0;
+  if (job.phase === "failed" && job.error)
+    return (
+      <section aria-label="Draft its areas" className="flex flex-col items-start gap-2.5 rounded-panel border border-line bg-card p-5 shadow-card">
+        <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Jukpo could not draft the areas</p>
+        <p role="alert" data-testid="areas-error" className="text-body leading-[1.6] text-faint">
+          {job.error.message} <ModelLink error={job.error} />
+        </p>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={() => { ws.work.stopAreaDraft(id); void ws.work.draftAreas(id); }}>
+            Try again
+          </Button>
+          <Button onClick={() => ws.work.stopAreaDraft(id)}>Cancel</Button>
+        </div>
+      </section>
+    );
+  return (
+    <section aria-label="Draft its areas" className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card">
+        <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving areas"]} step={step} note={job.areas.length > 0 ? { at: 1, text: `${job.areas.length} so far` } : undefined} />
+        {job.areas.length > 0 && (
+          <ul aria-label="Areas so far" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well">
+            {job.areas.map((a) => (
+              <li key={a.key} className="flex items-center gap-2">
+                <span aria-hidden className="size-1 shrink-0 rounded-full bg-soft" />
+                {a.title}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
+      <div>
+        <Button variant="quiet" aria-label="Stop drafting the areas" onClick={() => ws.work.stopAreaDraft(id)} disabled={job.phase === "writing"}>
+          Cancel
+        </Button>
+      </div>
+    </section>
+  );
+}
 
-      <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
-      <Dialog open={deleting} onOpenChange={setDeleting} title={`Delete “${title}”?`} description="The Space and everything in it are removed." className="w-[26rem] max-w-[calc(100vw-2rem)]">
-        <div className="p-4 pt-2">
-          <p className="text-sm text-soft">Its areas, ideas and bridges go with it. This cannot be undone.</p>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button autoFocus onClick={() => setDeleting(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={() => void ws.deleteSpace(id)}>
-              Delete
-            </Button>
-          </div>
+/** The Space's graph in a 132 px banner, with a way to open the full one. */
+function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
+  const { state } = view;
+  const next = nextIdea(state.areas)?.idea.id;
+  const nodes = state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: a.id as string })));
+  const ids = new Set(nodes.map((n) => n.id));
+  const layout = (() => {
+    const links = state.areas.flatMap((a) => a.ideas.flatMap((i) => i.buildsOn.filter((on) => ids.has(on)).map((on) => ({ source: i.id as string, target: on as string, kind: "builds" as const }))));
+    return layoutGraph(state.areas.map((a) => ({ id: a.id as string })), nodes, links, state.id, 3.5);
+  })();
+  const standing = new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingOf(i, i.id === next)] as const)));
+  if (nodes.length === 0) {
+    const c = colourVar(state.colour);
+    return (
+      <Banner height={196} expandLabel="Open the graph" onExpand={onExpand}>
+        <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+          <Sprout width={52} left={c} right={c} leftOpacity={0.45} rightOpacity={0.7} />
+          <p className="text-small text-faint">Open one below and its ideas gather here.</p>
         </div>
-      </Dialog>
-    </div>
+      </Banner>
+    );
+  }
+  return (
+    <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
+      <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standing.get(i) ?? "none"} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="groups" />
+    </Banner>
   );
 }
