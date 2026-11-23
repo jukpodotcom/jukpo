@@ -102,15 +102,15 @@ test("a question asked while the note is open is practice, with the tag and the 
     // The idea's note is open in the panel beside the page: it is being read.
     await expect(win.getByTestId("notes-panel").locator("[data-note]").nth(1)).toBeVisible();
     await win.getByRole("button", { name: "Practise" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read your notes");
+    await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read this");
     await expect(win.getByTestId("practice-tag")).toContainText("counts again in");
     // Closing the panel before answering does not change this.
     await win.getByRole("button", { name: "Notes", exact: true }).click();
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
-    await expect(win.getByTestId("notes-practice")).toContainText("this one doesn't change the idea's level");
+    await expect(win.getByTestId("practice-note")).toContainText("this one doesn't change the idea's level");
     await win.getByRole("button", { name: "Next question" }).click();
-    await expect(win.getByTestId("practice-tag")).toContainText("you read your notes");
+    await expect(win.getByTestId("practice-tag")).toContainText("you read this");
   } finally {
     await open1.close();
   }

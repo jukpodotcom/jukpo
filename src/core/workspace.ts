@@ -285,7 +285,7 @@ export function createWorkspace(port: Port): Workspace {
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
-  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }));
+  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
@@ -371,6 +371,8 @@ export function createWorkspace(port: Port): Workspace {
   async function begin(): Promise<void> {
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
+    // The rules come first: the device's reads are kept for the window they name.
+    rules = parseRules(await port.device.readText("rules.json").catch(() => null));
     await notesDevice.load();
     set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen });
     // Reading it is optional: a shell that cannot say changes nothing.
@@ -379,7 +381,6 @@ export function createWorkspace(port: Port): Workspace {
     await splits.load();
     try {
       record = await openRecord(port);
-      rules = parseRules(await port.device.readText("rules.json").catch(() => null));
       set({ readOnly: record.readOnly });
       // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();

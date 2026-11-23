@@ -28,7 +28,7 @@ export const DEFAULT_NOTES: DeviceNotes = { panelOpen: true, hintSeen: 0, reads:
 const FILE = "notes.json";
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
-export function parseNotes(text: string | null, now: number): DeviceNotes {
+export function parseNotes(text: string | null, now: number, windowMs?: number): DeviceNotes {
   let raw: unknown = null;
   try {
     raw = JSON.parse(text ?? "null");
@@ -44,7 +44,7 @@ export function parseNotes(text: string | null, now: number): DeviceNotes {
     panelOpen: typeof o["panelOpen"] === "boolean" ? o["panelOpen"] : DEFAULT_NOTES.panelOpen,
     hintSeen: typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0 ? o["hintSeen"] : 0,
     // A card open when the app ended is read until its last heartbeat, not still open.
-    reads: settle(reads, now),
+    reads: settle(reads, now, windowMs),
     dismissed,
   };
 }
@@ -85,12 +85,13 @@ export interface NotesDevice {
   flush(): Promise<void>;
 }
 
-export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void): NotesDevice {
+/** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
+export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
   return {
     async load() {
-      state = parseNotes(await device.readText(FILE).catch(() => null), now());
+      state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs?.());
     },
     get: () => state,
     update(change) {

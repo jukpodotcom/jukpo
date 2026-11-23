@@ -3,9 +3,9 @@ import { notesPracticeClose, practiceTag } from "../../src/ui/idea/tag";
 
 describe("the practice words", () => {
   it("a notes tag says how long ago and when it counts again", () => {
-    expect(practiceTag({ counts: false, why: "notesOpen", again: null, minutes: 12, left: 18 })).toBe("Practice · you read your notes 12 minutes ago · counts again in 18 minutes");
-    expect(practiceTag({ counts: false, why: "notesOpen", again: null, minutes: 0, left: 1 })).toBe("Practice · you read your notes just now · counts again in 1 minute");
-    expect(practiceTag({ counts: true, why: null, again: null, minutes: null, left: null })).toBeNull();
+    expect(practiceTag({ counts: false, why: "notesOpen", again: null, minutes: 12, inMinutes: 18 })).toBe("Practice · you read this 12 minutes ago · counts again in 18 minutes");
+    expect(practiceTag({ counts: false, why: "notesOpen", again: null, minutes: 0, inMinutes: 1 })).toBe("Practice · you read this just now · counts again in 1 minute");
+    expect(practiceTag({ counts: true, why: null, again: null, minutes: null, inMinutes: null })).toBeNull();
   });
 
   it("the close of a sitting says how many answers were practice because notes were open (for the sitting to show)", () => {

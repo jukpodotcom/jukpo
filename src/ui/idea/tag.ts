@@ -19,3 +19,6 @@ export function practiceTag(tag: Tag): string | null {
     default: return "Practice";
   }
 }
+
+/** The close of a sitting, when `n` of its answers were practice because notes were open. */
+export const notesPracticeClose = (n: number): string => `${n} answer${n === 1 ? " was" : "s were"} practice because notes were open.`;
