@@ -89,7 +89,7 @@ export { createGrader, waitingIn } from "./grader";
 export type { Grader, GraderState, GraderDeps, Waiting } from "./grader";
 export { quoted, succeeded, readAnswer } from "./learning/evidence";
 export type { Outcome } from "./learning/evidence";
-export type { Offer, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./splits";
+export type { Offer, Proposable, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./splits";
 export { offerKey } from "./learning/size";
 export { createStudy } from "./study";
 export { createTutor, ASK_MARKER, EXPLAIN_MARKER, ASK_TASK, EXPLAIN_TASK } from "./tutor";

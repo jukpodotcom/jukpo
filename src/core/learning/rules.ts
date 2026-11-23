@@ -71,9 +71,6 @@ export interface Rules {
   /** An idea of one key point with this many confirmed successes and no miss is offered a merge, if its typed answers are no longer than `mergeWords`. */
   readonly mergeSuccesses: number;
   readonly mergeWords: number;
-  /** An area with more ideas than this is offered a split; a Space with more areas than `spaceMaxAreas` likewise. */
-  readonly areaMaxIdeas: number;
-  readonly spaceMaxAreas: number;
   /** A dismissed offer comes back after this many days. */
   readonly offerSnoozeDays: number;
   /** Free study on one idea stops, kindly, after this many misses in a row. */
@@ -110,8 +107,6 @@ export const DEFAULT_RULES: Rules = {
   splitPartlyDays: 3,
   mergeSuccesses: 3,
   mergeWords: 3,
-  areaMaxIdeas: 8,
-  spaceMaxAreas: 15,
   offerSnoozeDays: 30,
   stopAfterMisses: 2,
 };
@@ -174,8 +169,6 @@ export function parseRules(text: string | null): Rules {
     splitPartlyDays: pick(raw["splitPartlyDays"], atLeastOne, d.splitPartlyDays),
     mergeSuccesses: pick(raw["mergeSuccesses"], atLeastOne, d.mergeSuccesses),
     mergeWords: pick(raw["mergeWords"], atLeastOne, d.mergeWords),
-    areaMaxIdeas: pick(raw["areaMaxIdeas"], atLeastOne, d.areaMaxIdeas),
-    spaceMaxAreas: pick(raw["spaceMaxAreas"], atLeastOne, d.spaceMaxAreas),
     offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),

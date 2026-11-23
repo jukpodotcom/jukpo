@@ -29,7 +29,11 @@ interface Made {
   bytes: number;
 }
 
-function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
+/** A position that sorts in order for up to 676 places. */
+const at2 = (n: number) => `${String.fromCharCode(97 + Math.floor(n / 26))}${String.fromCharCode(97 + (n % 26))}`;
+
+/** `areas` areas of `perArea` ideas each (no size limit: a Space is as large as its subject). */
+function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 10): Made {
   const lines = new Map<string, string[]>();
   let n = 0;
   let bytes = 0;
@@ -45,11 +49,11 @@ function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
   const prose = "Some things are up to us and some are not, and the whole of the Stoic discipline is to tell the two apart before acting. ";
   emit(0, { kind: "space.create", space: spaceId, title: "Stoicism" }, true);
   const keyPoints: string[] = [];
-  for (let a = 0; a < 10; a++) {
-    emit(0, { kind: "area.create", area: tid("a", a + 1), space: spaceId, pos: String.fromCharCode(97 + a), title: `Area ${a}`, afterThis: prose, by: "model" }, true);
-    for (let i = 0; i < ideas / 10; i++) {
+  for (let a = 0; a < areas; a++) {
+    emit(0, { kind: "area.create", area: tid("a", a + 1), space: spaceId, pos: at2(a), title: `Area ${a}`, afterThis: prose, by: "model" }, true);
+    for (let i = 0; i < perArea; i++) {
       const idea = tid("i", a * 100 + i + 1);
-      emit(0, { kind: "idea.create", idea, area: tid("a", a + 1), pos: String.fromCharCode(97 + i), title: `Idea ${a}.${i}`, ideaKind: "concept", afterThis: prose, by: "model" }, true);
+      emit(0, { kind: "idea.create", idea, area: tid("a", a + 1), pos: at2(i), title: `Idea ${a}.${i}`, ideaKind: "concept", afterThis: prose, by: "model" }, true);
       for (let k = 0; k < 4; k++) {
         const kp = tid("k", (a * 100 + i) * 10 + k + 1);
         keyPoints.push(kp);
@@ -77,6 +81,25 @@ function synthesize(spaceId: typeof S, attempts: number, ideas = 100): Made {
 const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}${q.slice(31)}`;
 
 const ms = (since: number) => Math.round(performance.now() - since);
+
+describe("a Space with no size limit", () => {
+  it("40 areas of 20 ideas replay, derive its levels and open within the same budget as the 100-idea Space", async () => {
+    const made = synthesize(S, 10_000, 20, 40);
+    const parsed = [...made.lines.values()].flat().map(parseLine);
+    let t = performance.now();
+    const state = replay(parsed, S);
+    const replayMs = ms(t);
+    expect(state.areas).toHaveLength(40);
+    expect(state.areas.every((a) => a.ideas.length === 20)).toBe(true);
+    t = performance.now();
+    const learning = learningOf(state, DEFAULT_RULES, START + 400 * 24 * HOUR);
+    const deriveMs = ms(t);
+    expect(learning.ideas.size).toBe(800);
+    if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ areas40x20: { events: made.count, replayMs, deriveMs } }));
+    expect(replayMs).toBeLessThan(5000);
+    expect(deriveMs).toBeLessThan(400);
+  }, 120_000);
+});
 
 describe("a large Space", () => {
   it("opens, refreshes and takes a new event fast enough that no snapshot is needed", async () => {

@@ -9,8 +9,8 @@
  *   that is Partly on 2 or more key points on each of its last 3 days of answers,
  *   is offered a split; an idea of one key point with 3 confirmed successes, no
  *   miss and typed answers of 3 words or fewer is offered a merge into its
- *   neighbour; an area of more than 8 ideas and a Space of more than 15 areas
- *   are offered a split;
+ *   neighbour. An area or a Space is never offered a split for its size: the
+ *   learner splits one from its menu (`Proposable` names them for the proposal dialog);
  * - who the neighbour is: an idea it builds on in its area, else the one before
  *   it, else the one after;
  * - that a dismissed offer is remembered by a key and a time, and is offered
@@ -35,17 +35,16 @@ import type { Rules } from "./rules";
 
 export type Offer =
   | { readonly kind: "splitIdea"; readonly idea: IdeaId; readonly why: "points" | "partly" }
-  | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId }
-  | { readonly kind: "splitArea"; readonly area: AreaId }
-  | { readonly kind: "splitSpace"; readonly space: SpaceId };
+  | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId };
+
+/** What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never offered). */
+export type Proposable = Offer | { readonly kind: "splitArea"; readonly area: AreaId } | { readonly kind: "splitSpace"; readonly space: SpaceId };
 
 /** What a dismissal is remembered by: the same offer has the same key. */
 export function offerKey(o: Offer): string {
   switch (o.kind) {
     case "splitIdea": return `splitIdea:${o.idea}`;
     case "mergeIdea": return `mergeIdea:${o.idea}`;
-    case "splitArea": return `splitArea:${o.area}`;
-    case "splitSpace": return `splitSpace:${o.space}`;
   }
 }
 
@@ -133,9 +132,7 @@ export function offers(state: SpaceState, rules: Rules, now: number, dismissed: 
         if (into) out.push({ kind: "mergeIdea", idea: idea.id, into });
       }
     }
-    if (area.id !== "unsorted" && area.ideas.length > rules.areaMaxIdeas) out.push({ kind: "splitArea", area: area.id });
   }
-  if (state.areas.filter((a) => a.id !== "unsorted").length > rules.spaceMaxAreas) out.push({ kind: "splitSpace", space: state.id });
   return out.filter((o) => {
     const at = dismissed[offerKey(o)];
     return at === undefined || !snoozed(at, now, rules);

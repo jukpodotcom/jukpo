@@ -30,7 +30,7 @@
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "./ids";
 import type { Drafting } from "./drafting";
 import { RecordError } from "./context";
-import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer } from "./learning/size";
+import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer, type Proposable } from "./learning/size";
 import type { Level } from "./learning/levels";
 import type { DeviceFiles, ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
@@ -40,7 +40,7 @@ import type { IdeaKind } from "./types";
 import { toModelError } from "./models";
 import { DEVICE_FILES } from "./device-files";
 
-export type { Offer } from "./learning/size";
+export type { Offer, Proposable } from "./learning/size";
 
 const DISMISSED = DEVICE_FILES.offers;
 
@@ -60,7 +60,7 @@ export interface ProposalPart {
 
 export interface Proposal {
   readonly space: SpaceId;
-  readonly offer: Offer;
+  readonly offer: Proposable;
   readonly phase: "drafting" | "ready" | "writing" | "failed";
   /** What is being divided or joined: the idea's, area's or Space's title. */
   readonly subject: string;
@@ -84,7 +84,7 @@ export interface SplitsApi {
   /** The offers a Space stands at now (dismissed ones left out). */
   offers(state: SpaceState): Offer[];
   /** Shows the plan for an offer: drafts it (a split) or works it out (a merge). Nothing is written. */
-  propose(space: SpaceId, offer: Offer): Promise<void>;
+  propose(space: SpaceId, offer: Proposable): Promise<void>;
   /** The learner says yes. `folder`: for a Space split, put the new Spaces in a folder named for the old one. */
   accept(options?: { folder?: boolean }): Promise<void>;
   /** Ends the draft or closes the proposal; nothing is written. */
@@ -148,10 +148,10 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
   };
   const rules = (): Rules | null => deps.record()?.rules ?? null;
 
-  const base = (space: SpaceId, offer: Offer, subject: string): Proposal => ({ space, offer, phase: "drafting", subject, parts: [], merge: null, error: null });
+  const base = (space: SpaceId, offer: Proposable, subject: string): Proposal => ({ space, offer, phase: "drafting", subject, parts: [], merge: null, error: null });
   const fail = (p: Proposal, e: unknown) => set({ proposal: { ...p, phase: "failed", error: failure(e) } });
 
-  async function propose(space: SpaceId, offer: Offer): Promise<void> {
+  async function propose(space: SpaceId, offer: Proposable): Promise<void> {
     const record = deps.record();
     const r = rules();
     if (!record || !r || state.proposal?.phase === "drafting" || state.proposal?.phase === "writing") return;

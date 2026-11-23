@@ -1,6 +1,7 @@
 /**
- * Splits: an idea of five key points is offered a split and, on yes, becomes two ideas whose levels show at once; a Space of
- * sixteen areas is offered a split and, on yes, becomes two Spaces in a folder named for it. Nothing happens without the yes.
+ * Splits: an idea of five key points is offered a split and, on yes, becomes two ideas whose levels show at once. An area
+ * and a Space are never offered a split for their size; the learner splits one from its menu, and on yes an area becomes two
+ * areas and a Space becomes two Spaces in a folder named for it. Nothing happens without the yes.
  * A fake `claude` answers the plans (canned/l8.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -68,7 +69,27 @@ test("an idea with five key points is offered a split: the plan is shown first, 
   );
 });
 
-test("a Space of sixteen areas is offered a split; yes makes two Spaces in a folder named for the old one", async () => {
+test("an area of ten ideas is not offered a split; \"Split this area…\" in its menu shows the plan, and yes makes two areas", async () => {
+  await withModel(
+    (home) =>
+      seed(home, async (s) => {
+        await s.space("Chemistry", { Bonds: Array.from({ length: 10 }, (_, n) => `Idea ${n + 1}`) });
+      }),
+    async (win) => {
+      await win.locator('[data-recent="Chemistry"]').click();
+      await expect(win.getByTestId("offer")).toHaveCount(0);
+      await win.getByRole("button", { name: "Actions for Bonds" }).click();
+      await win.getByRole("menuitem", { name: "Split this area…" }).click();
+      const parts = win.getByTestId("proposal-part");
+      await expect(parts).toHaveCount(2);
+      await expect(parts.first()).toContainText("Bonds"); // the learner made the area: its title stays on the first part
+      await win.getByRole("button", { name: "Yes, do it" }).click();
+      await expect(win.locator("[data-area] h3")).toHaveText(["Bonds", "Second half"]);
+    },
+  );
+});
+
+test("a Space split from its menu: yes makes two Spaces in a folder named for the old one; no size ever offers it", async () => {
   await withModel(
     (home) =>
       seed(home, async (s) => {
@@ -76,9 +97,9 @@ test("a Space of sixteen areas is offered a split; yes makes two Spaces in a fol
       }),
     async (win) => {
       await win.locator('[data-recent="Chemistry"]').click();
-      const offer = win.getByTestId("offer");
-      await expect(offer).toContainText("has grown large");
-      await offer.getByRole("button", { name: "Look at it" }).click();
+      await expect(win.getByTestId("offer")).toHaveCount(0); // sixteen areas: nothing is offered for size
+      await win.getByRole("button", { name: "Space actions" }).click();
+      await win.getByRole("menuitem", { name: "Split this Space…" }).click();
       const parts = win.getByTestId("proposal-part");
       await expect(parts).toHaveCount(2);
       await expect(parts.first()).toContainText("Organic");
