@@ -6,6 +6,7 @@
  * draft still arriving.
  */
 import { Loader2, RotateCcw, Square } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { AreaId, AreaView, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
@@ -37,6 +38,28 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
   const job = useWork().opening[area.id];
   const id = area.id as AreaId;
   const isOpened = area.ideas.length > 0;
+  const phase = job?.phase ?? null;
+
+  // Where the focus goes, after the learner opens, stops or retries: the button they pressed is replaced, and it must not leave the focus on nothing.
+  const acted = useRef(false);
+  const stop = useRef<HTMLButtonElement>(null);
+  const open = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const chip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!acted.current) return;
+    if (phase === "drafting" || phase === "queued") stop.current?.focus();
+    else if (phase === "failed") retry.current?.focus();
+    else if (phase === null) {
+      acted.current = false;
+      (isOpened ? chip.current : open.current)?.focus();
+    }
+  }, [phase, isOpened]);
+  const start = () => {
+    acted.current = true;
+    void ws.work.openArea(space, id);
+  };
+
   return (
     <li
       data-area={area.id}
@@ -50,23 +73,23 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">{area.title}</h3>
           {area.afterThis && <p className="mt-0.5 text-sm text-soft">{area.afterThis}</p>}
-          <p data-testid="area-status" className="mt-1 text-xs text-faint">
+          <p data-testid="area-status" role="status" aria-live="polite" className="mt-1 text-xs text-faint">
             {job?.phase === "queued" ? "Waiting for the area before it…" : job?.phase === "drafting" ? "Drafting its ideas…" : job?.phase === "writing" ? "Saving its ideas…" : job?.phase === "failed" ? "Could not be opened" : isOpened ? plural(area.ideas.length, "idea") : "Not opened"}
           </p>
         </div>
         {area.id !== "unsorted" && !isOpened && !job && (
-          <Button variant="primary" onClick={() => void ws.work.openArea(space, id)}>
+          <Button ref={open} variant="primary" aria-label={`Open area ${area.title}`} onClick={start}>
             Open area
           </Button>
         )}
         {(job?.phase === "drafting" || job?.phase === "queued") && (
-          <Button aria-label="Stop" onClick={() => ws.work.stopOpening(id)}>
+          <Button ref={stop} aria-label={`Stop drafting ${area.title}`} onClick={() => ws.work.stopOpening(id)}>
             <Square className="size-3.5" /> Stop
           </Button>
         )}
         {job?.phase === "writing" && <Loader2 className="size-4 animate-spin text-faint" aria-hidden="true" />}
         {job?.phase === "failed" && (
-          <Button onClick={() => void ws.work.openArea(space, id)}>
+          <Button ref={retry} aria-label={`Retry ${area.title}`} onClick={start}>
             <RotateCcw className="size-3.5" /> Retry
           </Button>
         )}
@@ -90,7 +113,7 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
         <ul aria-label="Ideas" className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">
           {area.ideas.map((i) => (
             <li key={i.id}>
-              <button type="button" data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="rounded-chip border border-line px-2 py-0.5 text-xs text-soft hover:bg-hover hover:text-ink">
+              <button ref={i === area.ideas[0] ? chip : undefined} type="button" data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="rounded-chip border border-line px-2 py-0.5 text-xs text-soft hover:bg-hover hover:text-ink">
                 {i.title}
               </button>
             </li>

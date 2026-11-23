@@ -31,9 +31,19 @@ function arrows(e: KeyboardEvent<HTMLElement>, step: number) {
   radios[Math.min(radios.length - 1, Math.max(0, at + by))]?.focus();
 }
 
-export function StyleDialog({ space, onClose }: { space: SpaceId | null; onClose(): void }) {
+/** `returnFocus` finds what takes the focus when the dialog closes: the menu that opened it is gone, so the tile or row of the Space does. */
+export function StyleDialog({ space, onClose, returnFocus }: { space: SpaceId | null; onClose(): void; returnFocus?(): HTMLElement | null }) {
   return (
-    <Dialog open={space !== null} onOpenChange={(open) => !open && onClose()} title="Icon and colour" place="top" className="w-[34rem] max-w-[calc(100vw-2rem)]">
+    <Dialog open={space !== null} onOpenChange={(open) => !open && onClose()} title="Icon and colour"
+      place="top"
+      className="w-[34rem] max-w-[calc(100vw-2rem)]"
+      onCloseAutoFocus={(e) => {
+        const target = returnFocus?.();
+        if (!target) return;
+        e.preventDefault();
+        setTimeout(() => target.focus(), 0);
+      }}
+    >
       {/* Mounted only while open, so each opening starts with an empty search. */}
       {space && <Chooser space={space} onClose={onClose} />}
     </Dialog>
@@ -76,7 +86,7 @@ function Chooser({ space, onClose }: { space: SpaceId; onClose(): void }) {
               data-icon-choice={i.id}
               tabIndex={i.id === stop ? 0 : -1}
               onClick={() => void ws.setStyle(space, { icon: i.id })}
-              className={cx("flex aspect-square items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink", chosen && "bg-selected text-ink outline outline-2 outline-sage")}
+              className={cx("flex aspect-square items-center justify-center rounded-control text-soft hover:bg-hover hover:text-ink focus-visible:outline-offset-2", chosen ? "bg-selected text-ink shadow-[inset_0_0_0_2px_var(--sage)]" : "")}
             >
               <Icon className="size-5" />
             </button>
@@ -97,7 +107,7 @@ function Chooser({ space, onClose }: { space: SpaceId; onClose(): void }) {
               data-colour-choice={c.id}
               tabIndex={chosen ? 0 : -1}
               onClick={() => void ws.setStyle(space, { colour: c.id })}
-              className={cx("flex size-8 items-center justify-center rounded-full outline-offset-2", chosen && "outline outline-2 outline-ink")}
+              className={cx("flex size-8 items-center justify-center rounded-full focus-visible:outline-offset-4", chosen && "shadow-[0_0_0_2px_var(--panel),0_0_0_4px_var(--ink)]")}
               style={{ background: `var(--space-${c.id})` }}
             >
               {chosen && <Check className="size-4 text-canvas" />}

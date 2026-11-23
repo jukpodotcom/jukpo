@@ -60,7 +60,7 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
   return (
     <div className={cx("mx-auto w-full px-8 py-8", tab === "graph" ? "max-w-[76rem]" : "max-w-[var(--content-width)]")}>
       <header className="mb-5 flex items-center gap-3">
-        <button type="button" aria-label="Icon and colour" title="Icon and colour" onClick={() => setStyling(true)} className="rounded-panel">
+        <button id="space-tile" type="button" aria-label="Icon and colour" title="Icon and colour" onClick={() => setStyling(true)} className="rounded-panel">
           <SpaceTile space={{ icon, colour }} size="lg" />
         </button>
         <div className="min-w-0 flex-1">
@@ -145,7 +145,7 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
         )}
       </div>
 
-      <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} />
+      <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
       <Dialog open={deleting} onOpenChange={setDeleting} title={`Delete “${title}”?`} description="The Space and everything in it are removed." className="w-[26rem] max-w-[calc(100vw-2rem)]">
         <div className="p-4 pt-2">
           <p className="text-sm text-soft">Its areas, ideas and bridges go with it. This cannot be undone.</p>
