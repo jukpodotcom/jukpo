@@ -376,3 +376,17 @@ describe("the first sitting back, re-reading the record after each answer", () =
     });
   }
 });
+
+describe("the next new idea", () => {
+  it("skips an idea this sitting has given even if it is still New, and goes on to the next", async () => {
+    const w = await world([{ title: "U1", readDaysAgo: null }, { title: "U2", readDaysAgo: null }]);
+    const progress = newProgress();
+    expect(nextItem(ctx(w), progress)).toMatchObject({ kind: "new", idea: w.ideas[0]!.id });
+    progress.done.add(w.ideas[0]!.id);
+    progress.more = "new";
+    expect(nextItem(ctx(w), progress)).toMatchObject({ kind: "new", idea: w.ideas[1]!.id });
+    progress.done.add(w.ideas[1]!.id);
+    progress.more = "new";
+    expect(nextItem(ctx(w), progress).kind).toBe("everything");
+  });
+});

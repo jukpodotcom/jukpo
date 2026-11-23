@@ -39,7 +39,7 @@ import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import type { AttemptView, IdeaView, SpaceState } from "../replay";
 import { succeeded } from "./evidence";
 import type { Level } from "./levels";
-import type { SpaceLearning } from "./index";
+import { nextNewIdea, type SpaceLearning } from "./index";
 import type { Rules } from "./rules";
 import { DAY_MS } from "./schedule";
 
@@ -203,8 +203,9 @@ export function nextItem(c: Context, progress: Progress): Item {
   const ideaForNew = (): { kind: "continue" | "new"; idea: IdeaId } | null => {
     const going = learning.inProgress.find((i) => !progress.done.has(i));
     if (going) return { kind: "continue", idea: going };
-    const next = learning.nextNew;
-    return next && !progress.done.has(next) ? { kind: "new", idea: next } : null;
+    // The next idea not yet met, past any this sitting has already given (one reported or left unread is still New).
+    const next = nextNewIdea(state, (id) => learning.ideas.get(id)?.level ?? "learning", progress.done);
+    return next ? { kind: "new", idea: next } : null;
   };
   // Once, and not on the first sitting back or with revisits only, unless nothing is ready at all.
   const wantsNew = progress.done.size === 0 && !request.revisitsOnly && (c.away === null || c.readyAtStart === 0);

@@ -35,11 +35,11 @@ export interface SpaceLearning {
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
  * Builds-on counts within the Space only.
  */
-export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level): IdeaId | null {
+export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level, skip: ReadonlySet<IdeaId> = new Set()): IdeaId | null {
   let first: IdeaId | null = null;
   for (const area of state.areas) {
     for (const idea of area.ideas) {
-      if (levelOf(idea.id) !== "new") continue;
+      if (levelOf(idea.id) !== "new" || skip.has(idea.id)) continue;
       first ??= idea.id;
       if (idea.buildsOn.every((b) => levelOf(b) !== "new")) return idea.id;
     }
