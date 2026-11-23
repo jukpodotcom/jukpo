@@ -788,7 +788,7 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "idea-90-guess-acknowledged", theme);
       await win.getByRole("button", { name: "Start the lesson" }).click();
-      await win.getByTestId("guess-strip").getByText("Your guess", { exact: true }).click();
+      await win.getByTestId("guess-strip").locator("summary").click();
       await rest(win);
       await snap(win, "idea-91-guess-strip", theme);
       for (const right of ["Right 1", "Right 2"]) {

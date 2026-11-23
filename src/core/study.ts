@@ -158,6 +158,8 @@ export interface IdeaSession {
   readonly take: string | null;
   /** The learner's first guess at the lesson's opening problem, kept on this device; "" if none. Never graded, never evidence. */
   readonly guess: string;
+  /** The opening problem the guess answers, shown with it wherever the guess is shown back; null when the lesson opens otherwise. */
+  readonly problem: string | null;
   /** The two rules the answer boxes draw (the box's limit and the marks the ticks propose), as `rules.json` has them. */
   readonly rules: Pick<Rules, "selfMark" | "answerMaxChars">;
   /** How to say that reading the lesson makes answers practice for a while: "line" (the first three times), "icon", or nothing. */
@@ -444,11 +446,11 @@ export function createStudy(deps: StudyDeps): Study {
     if (!r.view.opened) await spaceOf()!.set(session.idea, { opened: true }).catch(() => undefined);
     const started = r.view.progress !== null && r.view.progress.lesson === lesson.file;
     if (started) {
-      publish({ guess: await readGuess(deps.device, session.idea, lesson.file) });
+      publish({ guess: await readGuess(deps.device, session.idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
       return showCard(g, cardIndex(r.view, lesson));
     }
     shownCards(r);
-    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, session.idea, lesson.file) });
+    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, session.idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
     void settle();
   };
 
@@ -1003,7 +1005,7 @@ export function createStudy(deps: StudyDeps): Study {
     await study.leave();
     const g = ++gen;
     work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
-    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, guess: "", hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
+    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     if (sitting !== null) return g;
     try {
