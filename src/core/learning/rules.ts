@@ -69,6 +69,8 @@ export interface Rules {
   readonly holdingGapIndex: number;
   /** The most characters a typed answer may have: more is not accepted by the box, and a longer one already in the record is cut before it is graded. */
   readonly answerMaxChars: number;
+  /** Free study on one idea stops, kindly, after this many misses in a row. */
+  readonly stopAfterMisses: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -99,6 +101,7 @@ export const DEFAULT_RULES: Rules = {
   notesHintShows: 3,
   holdingGapIndex: 3,
   answerMaxChars: 4000,
+  stopAfterMisses: 2,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -165,5 +168,6 @@ export function parseRules(text: string | null): Rules {
     notesHintShows: pick(raw["notesHintShows"], whole, d.notesHintShows),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
+    stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
   };
 }

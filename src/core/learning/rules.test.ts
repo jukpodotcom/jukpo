@@ -31,6 +31,7 @@ describe("the rules", () => {
       notesHintShows: 3,
       holdingGapIndex: 3,
       answerMaxChars: 4000,
+      stopAfterMisses: 2,
     });
   });
 

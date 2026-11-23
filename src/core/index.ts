@@ -86,3 +86,7 @@ export { gradeAnswers, GRADE_TASK, GRADE_MARKER, quoteHolds, quoteFailures, fail
 export type { GradeAsk, GradedPoints, Objection } from "./grading";
 export { createGrader, waitingIn } from "./grader";
 export type { Grader, GraderState, GraderDeps, Waiting } from "./grader";
+export { createStudy } from "./study";
+export type { Study, IdeaSession, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
+export { createLooked } from "./looked";
+export type { Looked } from "./looked";

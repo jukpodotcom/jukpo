@@ -75,7 +75,8 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
     for (const idea of area.ideas)
       for (const k of idea.keyPoints)
         for (const e of k.evidence) {
-          if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.answer.text.trim() === "") continue;
+          // An "Explain it" in the lesson is the learner's own marking and practice: no model reads it.
+          if (e.form !== "typed" || e.via === "lesson" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.answer.text.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entry = found.get(e.id);
           const point = { id: k.id, text: k.text, mustHaves: k.mustHaves.map((m) => m.text) };

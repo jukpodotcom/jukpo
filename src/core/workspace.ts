@@ -38,6 +38,8 @@ import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
 import { DEFAULT_RULES } from "./learning/rules";
 import { createGrader, type Grader } from "./grader";
+import { createLooked } from "./looked";
+import { createStudy, type Study } from "./study";
 import type { ModelRef } from "./types";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
@@ -56,6 +58,8 @@ import type { Port } from "./port";
 export type Route =
   | { readonly page: "home" }
   | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
+  /** One idea, to study freely: see study.ts. */
+  | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId }
   | { readonly page: "settings" };
 
 /** The sections of the Settings page; the one last open is remembered while the window is. */
@@ -151,6 +155,8 @@ export interface Workspace {
     state: Grader["state"];
     subscribe: Grader["subscribe"];
   };
+  /** The idea being studied, if an idea's page is open: see study.ts. */
+  readonly study: Study;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -216,7 +222,12 @@ export function createWorkspace(port: Port): Workspace {
   const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), changed: () => read() });
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
   const grader = createGrader({ record: () => record, models, modelOf: () => standardModelOf(models), rules: () => record?.rules ?? DEFAULT_RULES });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
+  const study = createStudy({
+    record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
+    grading: { answered: (space) => grader.answered(space), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    looked: createLooked(port.device, () => port.clock.now(), () => (record?.rules ?? DEFAULT_RULES).notesMinutes),
+    changed: () => read(),
+  });
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
@@ -285,7 +296,8 @@ export function createWorkspace(port: Port): Workspace {
     lastSeen = seen;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const route = state.route;
-    const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
+    const gone = (route.page === "space" || route.page === "idea") && !all.some((s) => s.status === "live" && s.id === route.space);
+    if (gone && study.state()) void study.leave();
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
   }
 
@@ -351,7 +363,10 @@ export function createWorkspace(port: Port): Workspace {
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
-    const revealed = route.page === "space" ? reveal(folders(), route.space) : folders();
+    const revealed = route.page === "space" || route.page === "idea" ? reveal(folders(), route.space) : folders();
+    // An idea's page is a session: opened on entering it and ended on leaving it.
+    if (route.page === "idea") void study.open(route.space, route.idea);
+    else if (study.state()) void study.leave();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
   }
@@ -412,6 +427,7 @@ export function createWorkspace(port: Port): Workspace {
     },
 
     lessons,
+    study,
     work: {
       ...spaceWork,
       async startNewSpace() {
