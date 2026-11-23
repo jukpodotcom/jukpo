@@ -247,12 +247,18 @@ describe("the review's cases", () => {
     expect(learn(run({ guess: true }), D0 + 3 * HOUR).level).toBe("learning");
   });
 
-  it("a passed run takes each point to Holding's step: it comes back at the gap after it, and remembered for reads from that", () => {
+  it("a passed run takes each point to Holding's step and it comes back at the 14-day gap; remembered for waits for a real recall", () => {
     const s = learn(run(), D0 + 10 * DAY);
-    expect(s.points.map((p) => p.step)).toEqual([4, 4]);
+    expect(s.points.map((p) => p.step)).toEqual([3, 3]);
     expect(s).toMatchObject({ level: "holding", worthRevisiting: false });
-    expect(s.points[0]!.readyAt).toBeGreaterThan(D0 + 55 * DAY);
-    expect(s.rememberedFor).toBeGreaterThanOrEqual(13 * DAY);
+    expect(s.points[0]!.readyAt).toBeGreaterThan(D0 + 13 * DAY);
+    expect(s.points[0]!.readyAt).toBeLessThan(D0 + 15 * DAY);
+    expect(s.rememberedFor).toBeNull(); // until a real recall across a gap
+  });
+
+  it("a run on an already Learned idea changes neither its level nor its schedule", () => {
+    const e = [...toLearned(), transfer(902), answer(D0 + 6 * DAY, { sitting: "r2", via: "knowIt" }), answer(D0 + 6 * DAY, { form: "typed", sitting: "r2", via: "knowIt", q: 902 })];
+    expect(learn(e, D0 + 7 * DAY)).toMatchObject({ level: "learned", points: [{ step: 3 }] });
   });
 
   it("Holding is never reached on the answer that reaches Learned, nor on three answers", () => {

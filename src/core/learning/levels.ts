@@ -145,7 +145,6 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
           p.long = true;
           p.recover = false;
           p.misses = 0;
-          p.longest = Math.max(p.longest, holdGap);
         }
         transfer = true;
         level = "holding";

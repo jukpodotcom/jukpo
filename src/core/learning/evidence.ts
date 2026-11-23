@@ -108,6 +108,18 @@ export function quoted(text: string, quote: string | undefined): boolean {
 
 // ---- outcomes
 
+/** Quote-check results, by the grade (one per event) and the point: the answer's text is part of the key, so a re-read repeats no search. */
+const checked = new WeakMap<Grade, Map<KeyPointId, { text: string; ok: boolean }>>();
+function quotedIn(g: Grade, point: KeyPointId, text: string, quote: string | undefined): boolean {
+  const kept = checked.get(g)?.get(point);
+  if (kept && kept.text === text) return kept.ok;
+  const ok = quoted(text, quote);
+  const mine = checked.get(g) ?? new Map();
+  mine.set(point, { text, ok });
+  checked.set(g, mine);
+  return ok;
+}
+
 /** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
 export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome | null; leftOut: boolean } {
   let code: Mark | null = null;
@@ -128,7 +140,7 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
     else if (g.by.kind === "learner") learner = p.mark;
     else {
       // A later model grade replaces an earlier one; a quote that is not in the answer downgrades it.
-      model = succeeded(p.mark) && !quoted(text, p.quote) ? "partly" : p.mark;
+      model = succeeded(p.mark) && !quotedIn(g, point, text, p.quote) ? "partly" : p.mark;
       modelSilent = false;
     }
   }

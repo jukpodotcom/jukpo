@@ -16,7 +16,7 @@
  *   next step's gap too, two (never more).
  * - Partly holds the step; Not yet steps back one. Either brings the point back
  *   after `retryDays`.
- * - A passed "I already know this" run takes the point to Holding's step.
+ * - A passed "I already know this" run takes a point that is not yet Learned to Holding's step.
  * - A point never read and never answered has no readiness (`readyAt` null):
  *   it is not on the schedule, and nothing is held against its first cold answer.
  *
@@ -84,9 +84,10 @@ export function advance(t: Track, a: Answer, rules: Rules): Track {
   return retry({ ...t, step: a.timing === "notYet" ? Math.max(0, t.step - 1) : t.step, lastColdAt: a.at }, a.at, rules);
 }
 
-/** A passed "I already know this" run at `at`: the point is where Holding leaves it, and comes back at that step's gap. */
+/** A passed "I already know this" run at `at`: the point is at Holding's step (the 14-day gap), and comes back after it. Only a point not yet Learned (fewer successes than Learned needs) is moved. */
 export function knownAt(t: Track, at: number, rules: Rules): Track {
-  const step = Math.max(t.step, rules.holdingGapIndex + 1);
+  if (t.step >= rules.learnedSuccesses) return t;
+  const step = Math.max(t.step, rules.holdingGapIndex);
   return { ...t, step, lastColdAt: at, anchor: t.anchor ?? at, readyAt: at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
 }
 
