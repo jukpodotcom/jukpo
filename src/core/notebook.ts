@@ -281,16 +281,19 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   }
 
   /** Puts back what an earlier session kept: the words, and a conflict if the note changed since they were written. */
-  async function restore(): Promise<void> {
+  async function restore(): Promise<string[]> {
     restored = true;
+    const back: string[] = [];
     const kept = await device.readStash(spaceId);
     for (const [key, { text, base }] of Object.entries(kept)) {
       const e = entries.get(key);
       if (!e || e.draft !== null || text === e.card.note.text) continue;
       e.draft = text;
       if (hashText(e.card.note.text) !== base) e.elsewhere = e.card.note;
+      else back.push(key);
     }
     lastStash = JSON.stringify(kept);
+    return back;
   }
 
   const notebook: Notebook = {
@@ -307,7 +310,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       enqueue(async () => {
         try {
           merge(await space.notes());
-          if (!restored) await restore();
+          // What was typed before the window went is written now, unless the note changed meanwhile (then it is a choice).
+          if (!restored) for (const key of await restore()) void notebook.save(key);
           status = "ready";
           error = null;
         } catch (cause) {

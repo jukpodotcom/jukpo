@@ -150,3 +150,47 @@ describe("maths", () => {
     expect(pieces("a $ x$ b\n|x").out.filter((p) => p.kind === "math")).toEqual([]);
   });
 });
+
+describe("scope: a long note costs what is on screen", () => {
+  const long = `${Array.from({ length: 3000 }, (_, n) => `line ${n} with **bold** and [a link](https://x.y/${n})`).join("\n")}\n\n$$\nx^2\n$$\n\nend`;
+  const state = () => {
+    const s = EditorState.create({ doc: long, extensions: [markdownSupport()], selection: { anchor: long.length } });
+    ensureSyntaxTree(s, long.length, 20_000);
+    return s;
+  };
+  it("only the range asked for is worked out", () => {
+    const s = state();
+    const from = s.doc.line(100).from;
+    const to = s.doc.line(110).to;
+    const out = plan(s, { ranges: s.selection.ranges, focused: true }, { from, to, blocks: "skip" });
+    expect(out.length).toBeGreaterThan(0);
+    for (const p of out) {
+      const at = p.kind === "line" ? p.at : p.from;
+      expect(at).toBeGreaterThanOrEqual(from);
+      expect(at).toBeLessThanOrEqual(to);
+    }
+    // 11 lines, each with bold (2 hidden marks) and a link (2 hidden parts): bounded by the range, not by the note.
+    expect(out.length).toBeLessThan(150);
+  });
+  it("blocks of maths are the state field's alone, and the rest never contains them", () => {
+    const doc = `${Array.from({ length: 40 }, (_, n) => `line ${n} with **bold**`).join("\n")}\n\n$$\nx^2\n$$\n\nend`;
+    const s = EditorState.create({ doc, extensions: [markdownSupport()] });
+    ensureSyntaxTree(s, doc.length, 5000);
+    const where = { ranges: [{ from: 0, to: 0 }], focused: true };
+    expect(plan(s, where, { blocks: "only" }).map((p) => p.kind)).toEqual(["math"]);
+    expect(plan(s, where, { blocks: "skip" }).some((p) => p.kind === "math")).toBe(false);
+    expect(plan(s, where).filter((p) => p.kind === "math")).toHaveLength(1);
+  });
+  it("a block with the cursor in it is styled as source by the rest, and not drawn by the field", () => {
+    const s = EditorState.create({ doc: "$$\nx\n$$", extensions: [markdownSupport()], selection: { anchor: 4 } });
+    ensureSyntaxTree(s, 8, 5000);
+    const where = { ranges: s.selection.ranges, focused: true };
+    expect(plan(s, where, { blocks: "only" })).toEqual([]);
+    expect(plan(s, where, { blocks: "skip" }).map((p) => p.kind)).toEqual(["line", "line", "line"]);
+  });
+  it("a formula that runs over lines is not drawn in place from the plugin", () => {
+    const s = EditorState.create({ doc: "a $x\ny$ b\n\nlast", extensions: [markdownSupport()], selection: { anchor: 15 } });
+    ensureSyntaxTree(s, s.doc.length, 5000);
+    expect(plan(s, { ranges: s.selection.ranges, focused: true }, { blocks: "skip" }).some((p) => p.kind === "math")).toBe(false);
+  });
+});

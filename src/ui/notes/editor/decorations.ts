@@ -10,8 +10,8 @@
  * then is drawn), so the editor itself does not carry it.
  */
 import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { type Extension, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { plan, type Piece } from "./plan";
 
 type Katex = typeof import("katex").default;
@@ -113,22 +113,43 @@ export function toDecorations(pieces: readonly Piece[]): DecorationSet {
 
 const focusChanged = StateEffect.define<boolean>();
 
-function compute(state: EditorState, focused: boolean): DecorationSet {
-  return toDecorations(plan(state, { ranges: state.selection.ranges, focused }));
-}
+/** The blocks of maths drawn in place: from a state field, as CodeMirror requires, and found without walking the text of the note. */
+const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tree: unknown }>({
+  create: (state) => ({ set: toDecorations(plan(state, { ranges: state.selection.ranges, focused: false }, { blocks: "only" })), focused: false, tree: syntaxTree(state) }),
+  update(value, tr) {
+    let focused = value.focused;
+    for (const e of tr.effects) if (e.is(focusChanged)) focused = e.value;
+    const tree = syntaxTree(tr.state);
+    if (!tr.docChanged && !tr.selection && focused === value.focused && tree === value.tree) return value;
+    return { set: toDecorations(plan(tr.state, { ranges: tr.state.selection.ranges, focused }, { blocks: "only" })), focused, tree };
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.set),
+});
 
-/** The live preview: decorations from the plan, following the text, selection, syntax tree and focus. */
-export const livePreview: Extension = [
-  StateField.define<{ set: DecorationSet; focused: boolean; tree: unknown }>({
-    create: (state) => ({ set: compute(state, false), focused: false, tree: syntaxTree(state) }),
-    update(value, tr) {
-      let focused = value.focused;
-      for (const e of tr.effects) if (e.is(focusChanged)) focused = e.value;
-      const tree = syntaxTree(tr.state);
-      if (!tr.docChanged && !tr.selection && focused === value.focused && tree === value.tree) return value;
-      return { set: compute(tr.state, focused), focused, tree };
-    },
-    provide: (f) => EditorView.decorations.from(f, (v) => v.set),
-  }),
-  EditorView.focusChangeEffect.of((_state, focusing) => focusChanged.of(focusing)),
-];
+/** How much beyond the screen is decorated, in characters, so a short scroll shows no undecorated text. */
+const MARGIN = 2000;
+
+/** Everything else of the live preview, for the part of the note that is on screen (and a margin): a long note costs what the window shows. */
+const preview = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged || syntaxTree(update.state) !== syntaxTree(update.startState)) this.decorations = this.build(update.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const { state } = view;
+      const where = { ranges: state.selection.ranges, focused: view.hasFocus };
+      // One envelope of the visible ranges: separate ranges with margins would overlap and decorate twice.
+      const first = view.visibleRanges[0]?.from ?? 0;
+      const last = view.visibleRanges[view.visibleRanges.length - 1]?.to ?? state.doc.length;
+      return toDecorations(plan(state, where, { from: Math.max(0, first - MARGIN), to: Math.min(state.doc.length, last + MARGIN), blocks: "skip" }));
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+/** The live preview: the plan's pieces as decorations, following the text, selection, syntax tree, scroll and focus. */
+export const livePreview: Extension = [mathBlocks, preview, EditorView.focusChangeEffect.of((_state, focusing) => focusChanged.of(focusing))];

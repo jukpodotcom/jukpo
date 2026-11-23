@@ -45,8 +45,23 @@ export interface Where {
 
 const HEADING = /^ATXHeading([1-6])$/;
 
+/**
+ * What to work out: `from`/`to` limit it to a range of the document (the part that is on screen, so a long note costs what
+ * the window shows), and `blocks` splits the blocks of maths drawn in place (which CodeMirror only accepts from a state field)
+ * from everything else: "only" gives just those, quickly (without walking text), "skip" everything but them.
+ */
+export interface Scope {
+  readonly from?: number;
+  readonly to?: number;
+  readonly blocks?: "all" | "only" | "skip";
+}
+
+/** Nodes that hold text and no other block, so a walk for blocks of maths need not go into them. */
+const LEAVES = /^(Paragraph|FencedCode|CodeBlock|ATXHeading\d|SetextHeading\d|Table|HTMLBlock|LinkReference|CommentBlock|ProcessingInstructionBlock)$/;
+
 /** Every piece of the live preview for this state, in the order of the document. */
-export function plan(state: EditorState, where: Where): Piece[] {
+export function plan(state: EditorState, where: Where, scope: Scope = {}): Piece[] {
+  const blocks = scope.blocks ?? "all";
   const doc = state.doc;
   const out: Piece[] = [];
   // A construct shows its source if the selection touches any of its lines.
@@ -64,12 +79,25 @@ export function plan(state: EditorState, where: Where): Piece[] {
   const lineClass = (from: number, to: number, cls: (first: boolean, last: boolean) => string) => {
     const first = doc.lineAt(from).number;
     const last = doc.lineAt(to).number;
-    for (let n = first; n <= last; n++) out.push({ kind: "line", at: doc.line(n).from, cls: cls(n === first, n === last) });
+    // Only the lines in scope: a code block of ten thousand lines is not walked for the few that are showing.
+    const lo = scope.from === undefined ? first : Math.max(first, doc.lineAt(Math.min(scope.from, doc.length)).number);
+    const hi = scope.to === undefined ? last : Math.min(last, doc.lineAt(Math.min(scope.to, doc.length)).number);
+    for (let n = lo; n <= hi; n++) out.push({ kind: "line", at: doc.line(n).from, cls: cls(n === first, n === last) });
   };
 
   syntaxTree(state).iterate({
+    ...(scope.from === undefined ? {} : { from: scope.from }),
+    ...(scope.to === undefined ? {} : { to: scope.to }),
     enter(node) {
       const name = node.name;
+      if (blocks === "only") {
+        if (name !== "BlockMath") return LEAVES.test(name) ? false : undefined;
+      } else if (blocks === "skip" && name === "BlockMath") {
+        // Drawn in place only if closed and away from the cursor, and then it is the state field's; otherwise its source is styled here.
+        const text = doc.sliceString(node.from, node.to);
+        const inner = text.length >= 4 && text.startsWith("$$") && text.endsWith("$$") ? text.slice(2, -2).trim() : "";
+        if (inner !== "" && !active(node.from, node.to)) return false;
+      }
       const heading = HEADING.exec(name);
       if (heading) {
         out.push({ kind: "line", at: doc.lineAt(node.from).from, cls: `cm-lp-h${heading[1]}` });
@@ -164,7 +192,14 @@ export function plan(state: EditorState, where: Where): Piece[] {
           const d = display ? 2 : 1;
           const inner = text.length >= 2 * d && text.endsWith("$".repeat(d)) ? text.slice(d, -d).trim() : "";
           const closed = inner !== "";
-          if (closed && !active(node.from, node.to)) out.push({ kind: "math", from: node.from, to: node.to, tex: inner, display, block });
+          // A formula that runs over lines is drawn only as a block: a replacement over a line break is the state field's to make.
+          const oneLine = doc.lineAt(node.from).number === doc.lineAt(node.to).number;
+          const drawn = closed && !active(node.from, node.to) && (block || oneLine);
+          if (blocks === "only") {
+            if (drawn) out.push({ kind: "math", from: node.from, to: node.to, tex: inner, display, block });
+            return false;
+          }
+          if (drawn) out.push({ kind: "math", from: node.from, to: node.to, tex: inner, display, block });
           else if (block) lineClass(node.from, node.to, () => "cm-lp-math-src");
           else out.push({ kind: "mark", from: node.from, to: node.to, cls: "cm-lp-math-src" });
           return false;
