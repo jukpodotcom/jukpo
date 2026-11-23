@@ -56,14 +56,14 @@ describe("Spaces", () => {
   it("a Space made in the New space dialog is in the list, opens its page, and the dialog is gone", async () => {
     const { w } = await started();
     w.work.openNewSpace();
-    expect(w.snapshot().work.newSpace.open).toBe(true);
+    expect(w.work.state().newSpace.open).toBe(true);
     w.work.setTitle("Chemistry");
-    w.work.setAreaTitle(w.snapshot().work.newSpace.areas[0]!.key, "Atoms");
+    w.work.setAreaTitle(w.work.state().newSpace.areas[0]!.key, "Atoms");
     const id = await w.work.createNewSpace();
     const s = w.snapshot();
     expect(titles(w)).toEqual(["Chemistry"]);
     expect(s.route).toEqual({ page: "space", space: id });
-    expect(s.work.newSpace.open).toBe(false);
+    expect(w.work.state().newSpace.open).toBe(false);
     const view = await w.readSpace(id!);
     expect(view.state.areas.map((a) => a.title)).toEqual(["Atoms"]);
   });

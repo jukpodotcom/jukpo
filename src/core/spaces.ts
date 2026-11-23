@@ -25,7 +25,7 @@ import type { AreaId, SpaceId } from "./ids";
 import type { ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
 import { RecordError } from "./context";
-import { toModelError, type Models } from "./models";
+import { ModelError, toModelError, type Models } from "./models";
 import type { By } from "./types";
 
 export interface WorkError {
@@ -57,7 +57,7 @@ export interface NewSpaceState {
 
 /** An area being opened: what has been drafted so far, or why it stopped. */
 export interface OpeningState {
-  readonly phase: "drafting" | "writing" | "failed";
+  readonly phase: "queued" | "drafting" | "writing" | "failed";
   readonly ideas: readonly IdeaDraft[];
   readonly error: WorkError | null;
 }
@@ -91,6 +91,10 @@ export interface SpaceWorkApi {
   /** Ends an area's draft; nothing is written. */
   stopOpening(area: AreaId): void;
   dismissNotice(): void;
+  /** The Space is gone (deleted here or by sync): its areas' drafts are ended and their jobs dropped, and nothing they were doing is written. */
+  forgetSpace(space: SpaceId): void;
+  /** Called after any change to `state()`: the window's work has its own subscription, so a streamed chunk redraws only what shows it. */
+  subscribe(listener: () => void): () => void;
 }
 
 export interface WorkDeps {
@@ -99,8 +103,6 @@ export interface WorkDeps {
   record(): LearningRecord | null;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
-  /** The state changed. */
-  notify(): void;
 }
 
 const NONE: NewSpaceState = { open: false, goal: "", phase: "idle", title: "", areas: [], error: null, hasModel: null, creating: false };
@@ -128,10 +130,17 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   /** The generation of the dialog: a reply that comes after it was closed or drafted again is ignored. */
   let epoch = 0;
   const stops = new Map<string, () => void>();
+  const listeners = new Set<() => void>();
+  /** Which Space each area being opened is in, the line each Space's areas wait in, and how many of its areas are running or waiting. */
+  const owners = new Map<string, SpaceId>();
+  const queue = new Map<SpaceId, Promise<void>>();
+  const running = new Map<SpaceId, number>();
+  /** Areas whose job was ended by the learner or by their Space going: nothing they were doing may write or report. */
+  const dropped = new Set<string>();
 
   const set = (change: Partial<SpaceWork>) => {
     state = { ...state, ...change };
-    deps.notify();
+    for (const l of listeners) l();
   };
   const form = (change: Partial<NewSpaceState>) => set({ newSpace: { ...state.newSpace, ...change } });
   const job = (area: string, next: OpeningState | null) => {
@@ -216,53 +225,86 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       }
     },
 
-    async openArea(spaceId, areaId) {
+    openArea(spaceId, areaId) {
       const record = deps.record();
-      if (!record || (state.opening[areaId] && state.opening[areaId]!.phase !== "failed")) return;
-      const space = record.space(spaceId);
-      job(areaId, { phase: "drafting", ideas: [], error: null });
-      try {
-        const before = await space.state();
-        const area = before.areas.find((a) => a.id === areaId);
-        if (!area || area.ideas.length > 0) return job(areaId, null); // gone, or opened meanwhile: the page already shows what is true
-        const known = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
-        const draft = deps.drafting.ideas(
-          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known },
-          (ideas) => set({ opening: { ...state.opening, [areaId]: { phase: "drafting", ideas, error: null } } }),
-        );
-        stops.set(areaId, draft.stop);
-        const done = await draft.result.finally(() => stops.delete(areaId));
-        job(areaId, { phase: "writing", ideas: done.ideas, error: null });
-
-        // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still empty.
-        let written: unknown[] | null;
-        try {
-          written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true });
-        } catch (e) {
-          return job(areaId, { phase: "failed", ideas: [], error: saveError(e) });
-        }
-        if (!written) {
-          job(areaId, null);
-          set({ notice: `“${area.title}” was opened somewhere else while it was being drafted, so nothing was written.` });
-          return void (await deps.changed());
-        }
-        job(areaId, null);
-        await deps.changed();
-        void proposeBridges(record, spaceId, areaId);
-      } catch (e) {
-        const error = errorOf(e);
-        // A stop is the learner's: the area is as it was, not "failed".
-        if (error.code === "STOPPED") job(areaId, null);
-        else job(areaId, { phase: "failed", ideas: [], error });
-      }
+      const had = state.opening[areaId];
+      if (!record || (had && had.phase !== "failed")) return Promise.resolve();
+      owners.set(areaId, spaceId);
+      dropped.delete(areaId);
+      // Areas of one Space are opened one at a time, so each sees the ideas the one before wrote (they are the `known` it may build on).
+      const busy = (running.get(spaceId) ?? 0) > 0;
+      running.set(spaceId, (running.get(spaceId) ?? 0) + 1);
+      job(areaId, { phase: busy ? "queued" : "drafting", ideas: [], error: null });
+      const turn = (queue.get(spaceId) ?? Promise.resolve()).then(() => (dropped.has(areaId) ? undefined : openNow(record, spaceId, areaId)));
+      const settled = turn.catch(() => undefined).finally(() => running.set(spaceId, (running.get(spaceId) ?? 1) - 1));
+      queue.set(spaceId, settled);
+      return settled;
     },
     stopOpening(area) {
-      stops.get(area)?.();
+      // One that has not started is taken out of the line; one that is drafting is ended.
+      if (state.opening[area]?.phase === "queued") {
+        dropped.add(area);
+        job(area, null);
+      } else stops.get(area)?.();
+    },
+    forgetSpace(space) {
+      for (const [area, owner] of owners) {
+        if (owner !== space) continue;
+        dropped.add(area);
+        stops.get(area)?.();
+        if (state.opening[area]) job(area, null);
+        owners.delete(area);
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
     dismissNotice() {
       set({ notice: null });
     },
   };
+
+  /** One area's turn: draft its ideas, then write them in one change. Its `job` is already "queued" or "drafting". */
+  async function openNow(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
+    const space = record.space(spaceId);
+    job(areaId, { phase: "drafting", ideas: [], error: null });
+    try {
+      const before = await space.state();
+      const area = before.areas.find((a) => a.id === areaId);
+      if (!area || area.ideas.length > 0) return job(areaId, null); // gone, or opened meanwhile: the page already shows what is true
+      const known = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
+      const draft = deps.drafting.ideas(
+        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known },
+        (ideas) => !dropped.has(areaId) && set({ opening: { ...state.opening, [areaId]: { phase: "drafting", ideas, error: null } } }),
+      );
+      stops.set(areaId, draft.stop);
+      const done = await draft.result.finally(() => stops.delete(areaId));
+      if (dropped.has(areaId)) return job(areaId, null);
+      job(areaId, { phase: "writing", ideas: done.ideas, error: null });
+
+      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still empty.
+      let written: unknown[] | null;
+    try {
+        written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true });
+    } catch (e) {
+        return job(areaId, { phase: "failed", ideas: [], error: saveError(e) });
+      }
+      if (!written) {
+        job(areaId, null);
+        set({ notice: `“${area.title}” was opened somewhere else while it was being drafted, so nothing was written.` });
+        return void (await deps.changed());
+      }
+      job(areaId, null);
+      await deps.changed();
+      void proposeBridges(record, spaceId, areaId);
+    } catch (e) {
+      // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".
+      const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+      if (error.code === "STOPPED" || dropped.has(areaId)) job(areaId, null);
+      else job(areaId, { phase: "failed", ideas: [], error });
+  }
+  }
 
   /** The Fast tier chooses among the pairs the core shortlisted between this Space and the others. A failure is not shown: nobody asked. */
   async function proposeBridges(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {

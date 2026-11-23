@@ -10,7 +10,7 @@ import type { AreaId, AreaView, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { ModelLink } from "./NewSpaceDialog";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useWork, useWorkspace } from "../workspace";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -34,7 +34,7 @@ export function AreasList({ view, focus, onIdea }: { view: SpaceView; focus: str
 
 function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["id"]; area: AreaView; focused: boolean; onIdea(idea: string): void }) {
   const ws = useWorkspace();
-  const job = useSnapshot().work.opening[area.id];
+  const job = useWork().opening[area.id];
   const id = area.id as AreaId;
   const isOpened = area.ideas.length > 0;
   return (
@@ -51,7 +51,7 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
           <h3 className="text-sm font-semibold">{area.title}</h3>
           {area.afterThis && <p className="mt-0.5 text-sm text-soft">{area.afterThis}</p>}
           <p data-testid="area-status" className="mt-1 text-xs text-faint">
-            {job?.phase === "drafting" ? "Drafting its ideas…" : job?.phase === "writing" ? "Saving its ideas…" : job?.phase === "failed" ? "Could not be opened" : isOpened ? plural(area.ideas.length, "idea") : "Not opened"}
+            {job?.phase === "queued" ? "Waiting for the area before it…" : job?.phase === "drafting" ? "Drafting its ideas…" : job?.phase === "writing" ? "Saving its ideas…" : job?.phase === "failed" ? "Could not be opened" : isOpened ? plural(area.ideas.length, "idea") : "Not opened"}
           </p>
         </div>
         {area.id !== "unsorted" && !isOpened && !job && (
@@ -59,7 +59,7 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
             Open area
           </Button>
         )}
-        {job?.phase === "drafting" && (
+        {(job?.phase === "drafting" || job?.phase === "queued") && (
           <Button aria-label="Stop" onClick={() => ws.work.stopOpening(id)}>
             <Square className="size-3.5" /> Stop
           </Button>

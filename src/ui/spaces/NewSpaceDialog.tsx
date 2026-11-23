@@ -14,7 +14,7 @@ import type { WorkError } from "../../core";
 import { Button } from "../components/Button";
 import { TextArea, TextInput } from "../components/Controls";
 import { Dialog } from "../components/Dialog";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useWork, useWorkspace } from "../workspace";
 
 /** The errors that Settings › Model can fix. */
 const FIXABLE = new Set(["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"]);
@@ -38,7 +38,7 @@ export function ModelLink({ error, onGo }: { error: WorkError; onGo?(): void }) 
 }
 
 export function NewSpaceDialog() {
-  const { work } = useSnapshot();
+  const work = useWork();
   const ws = useWorkspace();
   const form = work.newSpace;
   return (
@@ -49,7 +49,7 @@ export function NewSpaceDialog() {
 }
 
 function Form() {
-  const { work } = useSnapshot();
+  const work = useWork();
   const ws = useWorkspace();
   const api = ws.work;
   const form = work.newSpace;

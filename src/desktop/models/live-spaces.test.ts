@@ -57,7 +57,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
       // Written, then the first area opened through the same work the window uses.
       const id = await record.createSpace({ title: draft.title });
       for (const a of draft.areas) await record.space(id).addArea({ title: a.title, afterThis: a.afterThis, by: "model" });
-      const work = createSpaceWork({ models, drafting, record: () => record, changed: async () => {}, notify: () => {} });
+      const work = createSpaceWork({ models, drafting, record: () => record, changed: async () => {} });
       const area = (await record.space(id).state()).areas[0]!;
       t = Date.now();
       await work.openArea(id, area.id as never);

@@ -14,7 +14,7 @@
  * is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
-import type { Snapshot, Workspace } from "../core";
+import type { Snapshot, SpaceWork, Workspace } from "../core";
 
 const Context = createContext<Workspace | null>(null);
 
@@ -31,4 +31,10 @@ export function useWorkspace(): Workspace {
 export function useSnapshot(): Snapshot {
   const workspace = useWorkspace();
   return useSyncExternalStore(workspace.subscribe, workspace.snapshot);
+}
+
+/** The work in progress (the New space form, areas being opened). Its own subscription: a streamed chunk redraws what shows it, not the sidebar and the window. */
+export function useWork(): SpaceWork {
+  const { work } = useWorkspace();
+  return useSyncExternalStore(work.subscribe, work.state);
 }

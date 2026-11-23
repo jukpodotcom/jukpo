@@ -29,7 +29,7 @@ import { createDrafting } from "./drafting";
 import { createModels } from "./models";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
-import { createSpaceWork, type SpaceWork, type SpaceWorkApi } from "./spaces";
+import { createSpaceWork, type SpaceWorkApi } from "./spaces";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -99,8 +99,6 @@ export interface Snapshot {
   readonly moveNotice: string | null;
   /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
   readonly revision: number;
-  /** The New space dialog and the areas being opened. */
-  readonly work: SpaceWork;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
 }
@@ -151,7 +149,7 @@ export interface Workspace {
 }
 
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
-type Parts = Omit<Snapshot, "spaces" | "rows" | "work">;
+type Parts = Omit<Snapshot, "spaces" | "rows">;
 
 const SIDEBAR = "sidebar.json";
 const APPEARANCE = "appearance.json";
@@ -161,7 +159,7 @@ export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
   const models = createModels(port.models);
-  const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read(), notify: () => set({}) });
+  const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -175,7 +173,7 @@ export function createWorkspace(port: Port): Workspace {
       if (e.kind === "folder" || e.folder === null) return true;
       return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
     });
-    return { ...parts, spaces, rows, work: spaceWork.state() };
+    return { ...parts, spaces, rows };
   }
 
   function set(change: Partial<Parts>): void {
@@ -202,7 +200,11 @@ export function createWorkspace(port: Port): Workspace {
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(): Promise<void> {
     if (!record) return;
+    const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     all = await record.spaces();
+    // A Space that sync took away (or another window deleted) takes its drafts with it.
+    for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
+    for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
     const route = state.route;
     const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", revision: state.revision + 1 });
@@ -330,6 +332,8 @@ export function createWorkspace(port: Port): Workspace {
       await act((r) => r.space(id).set(id, { title: text }));
     },
     async deleteSpace(id) {
+      // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
+      spaceWork.forgetSpace(id);
       await act((r) => r.deleteSpace(id));
     },
 

@@ -25,7 +25,11 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const record = await openRecord(port);
   const seen: SpaceWork[] = [];
   let changes = 0;
-  const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => void changes++, notify: () => { seen.push(work.state()); onChange?.(work); } });
+  const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => void changes++ });
+  work.subscribe(() => {
+    seen.push(work.state());
+    onChange?.(work);
+  });
   const settle = () => new Promise((r) => setTimeout(r, 0));
   return { port, record, work, seen, settle, changes: () => changes };
 }
@@ -77,7 +81,7 @@ describe("making a Space from a line", () => {
     const port = fakePort();
     const models = createModels(port.models);
     const record = await openRecord(port);
-    const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => {}, notify: () => {} });
+    const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => {} });
     work.openNewSpace();
     await new Promise((r) => setTimeout(r, 0));
     expect(work.state().newSpace.hasModel).toBe(false);
@@ -346,5 +350,94 @@ describe("addIdeas and createSpace in the record", () => {
     expect(ideas.map((i) => [i.title, i.keyPoints.map((k) => k.text), i.buildsOn.length])).toEqual([["One", ["1a", "1b"], 0], ["Two", ["2a", "2b"], 1]]);
     expect(await record.space(id).addIdeas(a!.id as AreaId, [{ title: "Three", kind: "fact", keyPoints: [] }], { ifEmpty: true })).toBeNull();
     expect((await record.space(id).state()).areas[0]!.ideas).toHaveLength(2);
+  });
+});
+
+describe("opening several areas, and a Space that goes", () => {
+  const LIGHT_ONLY = JSON.stringify({ ideas: [
+    { title: "Chloroplast", keyPoints: ["Two membranes", "Thylakoids"] },
+    { title: "Photosystem II", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["Chloroplast"] },
+    { title: "Proton gradient", keyPoints: ["Pumped in", "Stores energy"] },
+  ] });
+  const CALVIN_ONLY = JSON.stringify({ ideas: [
+    { title: "Carbon fixation", keyPoints: ["RuBisCO", "CO2"], buildsOn: ["Proton gradient"] },
+    { title: "Reduction", keyPoints: ["ATP", "NADPH"] },
+    { title: "Regeneration", keyPoints: ["RuBP", "G3P"] },
+  ] });
+  const script = (r: string) => (r === "area.open" ? [LIGHT_ONLY] : ['{"bridges":[]}']);
+
+  async function two(onChange?: (work: ReturnType<typeof createSpaceWork>) => void) {
+    const w = await world(script, onChange);
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }, { title: "Calvin" }] });
+    const [light, calvin] = (await w.record.space(id).state()).areas.map((a) => a.id as AreaId);
+    return { ...w, id, light: light!, calvin: calvin! };
+  }
+
+  it("opens one area at a time: the second waits, shows as queued, and sees the first's ideas as ones it may build on", async () => {
+    const w = await two();
+    w.port.models.script = (r) => (r.task === "area.open" ? (r.messages[0]!.content.includes('Area to open: "Calvin"') ? [CALVIN_ONLY] : [LIGHT_ONLY]) : ['{"bridges":[]}']);
+    const first = w.work.openArea(w.id, w.light);
+    const second = w.work.openArea(w.id, w.calvin);
+    expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
+    expect(w.work.state().opening[w.calvin]?.phase).toBe("queued");
+    await Promise.all([first, second]);
+    const asked = w.port.models.requests.filter((r) => r.task === "area.open");
+    expect(asked).toHaveLength(2);
+    expect(asked[0]!.messages[0]!.content).toContain('"Light"');
+    expect(asked[1]!.messages[0]!.content).toContain('- "Proton gradient"');
+    const state = await w.record.space(w.id).state();
+    // Its idea builds on the first area's: the title resolved to an id across areas.
+    const fixation = state.areas[1]!.ideas[0]!;
+    expect(fixation.buildsOn).toEqual([state.areas[0]!.ideas[2]!.id]);
+  });
+
+  it("Stop on a queued area takes it out of the line; nothing is asked or written for it", async () => {
+    const w = await two();
+    const first = w.work.openArea(w.id, w.light);
+    const second = w.work.openArea(w.id, w.calvin);
+    w.work.stopOpening(w.calvin);
+    expect(w.work.state().opening[w.calvin]).toBeUndefined();
+    await Promise.all([first, second]);
+    expect(w.port.models.requests.filter((r) => r.task === "area.open")).toHaveLength(1);
+    expect((await w.record.space(w.id).state()).areas[1]!.ideas).toEqual([]);
+  });
+
+  it("a Space deleted while its area drafts: the draft is ended, its job dropped, nothing written, no failure shown", async () => {
+    const pieces = Array.from({ length: 40 }, (_, i) => LIGHT_ONLY.slice(i * 8, i * 8 + 8));
+    let id = "";
+    let gone = false;
+    const w = await two((work) => {
+      if (!gone && id && Object.values(work.state().opening).some((o) => o.ideas.length > 0)) {
+        gone = true;
+        work.forgetSpace(id as never);
+      }
+    });
+    id = w.id;
+    w.port.models.script = () => pieces;
+    await w.work.openArea(w.id, w.light);
+    await w.record.deleteSpace(w.id);
+    expect(w.work.state().opening).toEqual({});
+    expect(w.work.state().notice).toBeNull();
+    expect((await w.record.space(w.id).state()).areas.flatMap((a) => a.ideas)).toEqual([]);
+  });
+
+  it("the work has its own subscription: it is told of every streamed chunk, and the workspace's snapshot is not", async () => {
+    const { createWorkspace } = await import("./workspace");
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.script = () => Array.from({ length: 30 }, (_, i) => IDEAS.slice(i * 8, i * 8 + 8));
+    const ws = createWorkspace(port);
+    await ws.start();
+    ws.work.openNewSpace();
+    await new Promise((r) => setTimeout(r, 0));
+    ws.work.setGoal("x");
+    let snapshots = 0;
+    let works = 0;
+    ws.subscribe(() => snapshots++);
+    ws.work.subscribe(() => works++);
+    ws.work.draftNewSpace();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(works).toBeGreaterThan(2);
+    expect(snapshots).toBe(0);
   });
 });
