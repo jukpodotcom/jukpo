@@ -663,7 +663,7 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
       { title: "Indexes", afterThis: "Speed up reads.", ideas: [idea("B-trees"), idea("Hashes"), idea("Covering", { buildsOn: ["Tables"] })] },
     ] });
     const w = await world((task) => (task === "area.open" ? [reply] : ['{"bridges":[]}']));
-    const id = await w.record.createSpace({ title: "Databases", areas: [{ title: "First" }, { title: "Databases" }, { title: "Last" }] });
+    const id = await w.record.createSpace({ title: "Databases", areas: [{ title: "First" }, { title: "Databases", by: "model" }, { title: "Last" }] });
     const areaId = (await w.record.space(id).state()).areas[1]!.id as AreaId;
     await w.work.openArea(id, areaId);
     expect(w.work.state().opening).toEqual({});
@@ -760,5 +760,23 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     await w.work.draftAreas(id);
     await w.settle();
     expect(await w.record.space(id).overview()).toBe(WORDS);
+  });
+
+  it("a split never renames an area the learner made: the first sibling keeps the learner's title and sentence, the others are the model's", async () => {
+    const reply = JSON.stringify({ areas: [
+      { title: "Model's first", afterThis: "Model sentence.", ideas: [idea("a"), idea("b"), idea("c")] },
+      { title: "Model's second", afterThis: "Second.", ideas: [idea("d"), idea("e"), idea("f")] },
+    ] });
+    const w = await world(() => [reply]);
+    const id = await w.record.createSpace({ title: "S", areas: [{ title: "Databases", afterThis: "Use a database." }] });
+    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
+    await w.work.openArea(id, area);
+    const areas = (await w.record.space(id).state()).areas;
+    expect(areas.map((a) => [a.title, a.afterThis])).toEqual([["Databases", "Use a database."], ["Model's second", "Second."]]);
+    // A model-made area is split with the model's own titles.
+    const m = await world(() => [reply]);
+    const mid = await m.record.createSpace({ title: "S", areas: [{ title: "Big", by: "model" }] });
+    await m.work.openArea(mid, (await m.record.space(mid).state()).areas[0]!.id as AreaId);
+    expect((await m.record.space(mid).state()).areas.map((a) => a.title)).toEqual(["Model's first", "Model's second"]);
   });
 });
