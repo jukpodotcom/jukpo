@@ -1,14 +1,17 @@
 /**
- * What a typed answer earned, point by point: the learner's mark and the
- * model's, "You did this" with the quote the learner really wrote, what was
- * missed, and on a Partly or Not yet the short re-teach (the point's lesson
- * card or cards and its missed must-haves, passed in: no model is asked). The
- * model's marks arrive later, so a point can be waiting; it is never a wait
- * for the learner.
+ * What a typed answer earned, as the grader read it: its one sentence on the
+ * whole answer, and per key point the mark, the learner's own words that earned
+ * it, what was missing and what to look at, with a quiet line where the
+ * learner's own mark differs, and on a Partly or Not yet the short re-teach
+ * (the point's lesson card or cards, passed in: no model is asked). Until the
+ * grader's reading is in, the learner's own marks stand, said to be provisional:
+ * "Reading your answer…" while it works, and "The grader will read it later."
+ * when it is not going to now (no model, a failure). It is never a wait for the
+ * learner.
  *
  * It only presents. Whether the two marks agree is the host's (from evidence:
  * `confirmed`); this draws what it is told, plus the whole answer's word from
- * the marks shown (the core's `overallWord`). The four buttons are the host's
+ * the marks shown (the core's `overallWord`). The three buttons are the host's
  * to handle; one with no handler is not shown.
  */
 import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
@@ -22,7 +25,7 @@ export interface PointFeedback {
   /** The learner's own mark, if they marked it. */
   learner: Mark | null;
   /** The model's reading, or null while it has not come. A quote or error is the model's words. */
-  model: { mark: Mark | "untested"; quote?: string; error?: string } | null;
+  model: { mark: Mark | "untested"; quote?: string; error?: string; missing?: string; tip?: string } | null;
   /** The quote is in the learner's text (the core's `quoteHolds`); a quote that is not is never shown as theirs. */
   quoteOk: boolean;
   /** The two marks agree, or code graded it (from evidence). */
@@ -43,25 +46,28 @@ const credited = (m: Mark | "untested" | null): boolean => m !== null && m !== "
 function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointId): void }) {
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
   const disagrees = p.learner !== null && model !== null && !p.confirmed;
-  const shown = p.mark ?? p.learner;
-  const showsQuote = credited(model?.mark ?? null) && p.quoteOk && !!p.model?.quote;
+  const differs = p.learner !== null && model !== null && p.learner !== model.mark;
+  const shown = model ? (p.mark ?? (model.mark as Mark)) : p.mark ?? p.learner;
+  const showsQuote = model !== null && p.quoteOk && !!model.quote && model.mark !== "notYet";
+  const missing = model && !credited(model.mark) ? (model.missing ?? model.error) : model?.missing;
   const reteach = (shown === "partly" || shown === "notYet") && p.reteach.length > 0;
   return (
     <li data-testid="typed-point" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {showsQuote ? <Chip colour="var(--sage-ink)">You did this</Chip> : shown && markChip(shown)}
+        {showsQuote && credited(model.mark) ? <Chip colour="var(--sage-ink)">You did this</Chip> : shown && markChip(shown)}
         <span className="text-body text-ink">{p.text}</span>
       </div>
       <div className="flex flex-col gap-1 pl-0.5 text-small text-soft">
         {showsQuote && <q>{p.model!.quote}</q>}
-        {p.model === null && <p className="text-faint">Still being read.</p>}
-        {credited(model?.mark ?? null) && !p.quoteOk && <p>The model did not show your own words for this, so it counts as Partly.</p>}
-        {model && !credited(model.mark) && model.error && <p>{model.error}</p>}
-        {!reteach && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
-        {disagrees && (
-          <p>
-            You marked {MARK_WORDS[p.learner!]}; the model marked {MARK_WORDS[model.mark as Mark]}. We read this differently, so we'll look at this again soon.{" "}
-            {onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
+        {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
+        {credited(model?.mark ?? null) && !p.quoteOk && <p>The grader did not show your own words for this, so it counts as Partly.</p>}
+        {missing && <p>{missing}</p>}
+        {model?.tip && <p data-testid="point-tip" className="text-ink">{model.tip}</p>}
+        {model === null && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
+        {differs && (
+          <p data-testid="differs" className="text-faint">
+            You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[model.mark as Mark]} {"\u2014"} the lower counts.{disagrees && " We\u2019ll look at this again soon."}{" "}
+            {disagrees && onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
           </p>
         )}
       </div>
@@ -78,14 +84,19 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
   );
 }
 
-export function TypedFeedback({ points, onDispute, onNotTaught, onReport }: { points: readonly PointFeedback[]; onDispute?(point: KeyPointId): void; onNotTaught?(): void; onReport?(): void }) {
+export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(): void; onReport?(): void }) {
   const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
+  const read = points.some((p) => p.model !== null);
   return (
     <section data-testid="typed-feedback" role="status" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <ActivityHeader kind="typedFeedback" />
         {word && <span data-testid="overall-word"><Chip colour={WORD_COLOUR[word]}>{word}</Chip></span>}
       </div>
+      {summary && read && <p data-testid="feedback-summary" className="text-body text-ink">{summary}</p>}
+      {!read && (
+        <p data-testid="feedback-state" className="text-small text-faint">{reading ? "Reading your answer\u2026" : "The grader will read it later."}</p>
+      )}
       <ul className="flex flex-col gap-3">
         {points.map((p) => (
           <Point key={p.id} p={p} {...(onDispute ? { onDispute } : {})} />

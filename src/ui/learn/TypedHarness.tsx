@@ -27,7 +27,7 @@ export function TypedHarness() {
   const [sent, setSent] = useState<string | null>(null);
   const [value, setValue] = useState<SelfMarkValue>({ ticked: [], chosen: {} });
   const [grade, setGrade] = useState<Grade | null>(null);
-  const [model, setModel] = useState<"pending" | "agrees" | "disagrees">("pending");
+  const [model, setModel] = useState<"pending" | "later" | "agrees" | "disagrees">("pending");
   const [notice, setNotice] = useState("");
 
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Typed harness</button>;
@@ -35,7 +35,12 @@ export function TypedHarness() {
   const feedback: PointFeedback[] = POINTS.map((p) => {
     const learner = (grade?.points[p.id]?.mark as Mark | undefined) ?? null;
     const said = model === "disagrees" ? "notYet" : learner;
-    const mod: PointFeedback["model"] = model === "pending" || !said ? null : said === "notYet" ? { mark: "notYet", error: "Not mentioned" } : { mark: said, quote: (sent ?? "").split(" ").slice(0, 4).join(" ") };
+    const mod: PointFeedback["model"] =
+      model === "pending" || model === "later" || !said
+        ? null
+        : said === "notYet"
+          ? { mark: "notYet", missing: "Your answer does not say where these keys go.", tip: "Look at what happens to the keys between the new node and its predecessor." }
+          : { mark: said, quote: (sent ?? "").split(" ").slice(0, 4).join(" "), ...(said === "gotIt" ? {} : { missing: "It leaves out that no other key moves.", tip: "Check what stays where it is." }) };
     // The marks as evidence reads them, as the real host does.
     const grades: Grade[] = [...(grade ? [grade] : []), ...(mod ? [{ by: { kind: "model" as const, provider: "claude-code" as const, model: "harness" }, points: { [p.id]: mod } }] : [])];
     const outcome = readAnswer({ form: "typed", answer: { text: sent ?? "" }, grades, disputed: false }, p.id).outcome;
@@ -66,11 +71,12 @@ export function TypedHarness() {
             <SelfMark answer={sent} reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
             <>
-              <TypedFeedback points={feedback} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
+              <TypedFeedback points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
               {notice && <p data-testid="harness-notice" className="text-small text-soft">{notice}</p>}
               <div className="flex gap-2">
                 <Button onClick={() => setModel("agrees")}>Model agrees</Button>
                 <Button onClick={() => setModel("disagrees")}>Model disagrees</Button>
+                <Button onClick={() => setModel("later")}>No model</Button>
               </div>
             </>
           )}

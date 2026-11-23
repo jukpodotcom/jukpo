@@ -64,7 +64,7 @@ function Body({ ask, study, rules, showTag, activity }: { ask: Ask; study: Study
         <SelfMark answer={ask.sent} reference={q.reference} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} />
       )}
       {q.form === "typed" && ask.stage === "answered" && ask.typed && (
-        <TypedFeedback points={ask.typed} onDispute={(k) => void study.dispute(k)} onNotTaught={() => void study.report("notTaught", "question")} onReport={() => void study.report("error", "question")} />
+        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} onDispute={(k) => void study.dispute(k)} onNotTaught={() => void study.report("notTaught", "question")} onReport={() => void study.report("error", "question")} />
       )}
 
       {ask.stage === "answered" && showTag && ask.counted && !ask.counted.counts && <p data-testid="practice-note" className="text-small text-faint">Practice: this one doesn't change the idea's level.</p>}

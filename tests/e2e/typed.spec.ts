@@ -39,18 +39,26 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
     await save.focus();
     await win.keyboard.press("Enter");
 
-    // The model has not answered yet: the answer is not waiting on it.
+    // The model has not answered yet: the answer is not waiting on it, and the learner's marks stand for now.
     const feedback = win.getByTestId("typed-feedback");
     await expect(feedback.getByTestId("overall-word")).toHaveText("Mostly correct");
-    await expect(feedback.getByText("Still being read.")).toHaveCount(2);
+    await expect(feedback.getByTestId("feedback-state")).toHaveText("Reading your answer\u2026");
+    await expect(feedback.getByText("Your mark, for now.")).toHaveCount(2);
 
-    // It agrees: its quote is shown as theirs.
+    // No model: the same marks, and the grader will read it later.
+    await win.getByRole("button", { name: "No model" }).click();
+    await expect(feedback.getByTestId("feedback-state")).toHaveText("The grader will read it later.");
+
+    // It agrees: its quote is shown as theirs, with its summary.
     await win.getByRole("button", { name: "Model agrees" }).click();
     await expect(feedback.getByText("You did this").first()).toBeVisible();
+    await expect(feedback.getByTestId("feedback-summary")).toBeVisible();
 
-    // It disagrees: the learner may say they did say it, or report.
+    // It disagrees: what was missing, what to look at, the line saying the marks differ, and the learner may say they did say it, or report.
     await win.getByRole("button", { name: "Model disagrees" }).click();
-    await expect(feedback.getByText(/we'll look at this again soon/).first()).toBeVisible();
+    await expect(feedback.getByTestId("point-tip").first()).toBeVisible();
+    await expect(feedback.getByTestId("differs").first()).toContainText(/You said .+; the grader read Not yet \u2014 the lower counts\./);
+    await expect(feedback.getByText(/look at this again soon/).first()).toBeVisible();
     await expect(feedback.getByTestId("reteach").first()).toBeVisible();
     await feedback.getByRole("button", { name: "I did say that" }).first().click();
     await expect(win.getByTestId("harness-notice")).toContainText("Disputed");

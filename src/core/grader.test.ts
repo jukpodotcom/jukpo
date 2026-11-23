@@ -4,6 +4,7 @@ import { gradingWorld, reply, REF } from "./grading/fixtures";
 import { DEFAULT_RULES } from "./learning/rules";
 import { fakePort } from "./fake-port";
 import { openRecord } from "./record";
+import type { EventId } from "./ids";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
@@ -24,37 +25,60 @@ const gradesOf = async (w: World) => {
   return ev.map((e) => e.grades.filter((g) => g.by.kind === "model").length);
 };
 
-describe("batching", () => {
-  it("answers of fewer than three wait; the third sends all three in one call", async () => {
+describe("answered: an answer is graded at once, alone", () => {
+  it("sends that answer alone, not the others waiting, and writes its feedback", async () => {
     const w = await gradingWorld();
-    generous(w);
+    w.script(() => JSON.stringify({ answers: [{ answer: "A1", summary: "You got the main idea.", points: { P1: { mark: "partly", quote: "word", missing: "No other key moves.", tip: "Look at the ring again." }, P2: { mark: "gotIt", quote: "word" } } }] }));
     const g = grader(w);
-    await w.answer("one two three", w.question, 1);
-    await g.answered(w.space);
-    await w.answer("four five six", w.question, 2);
-    await g.answered(w.space);
-    expect(w.port.models.requests).toHaveLength(0);
-    await w.answer("seven eight nine", w.question, 3);
-    await g.answered(w.space);
+    await w.answer("word one", w.question, 1);
+    const second = await w.answer("word two", w.question, 2);
+    await g.answered(w.space, second);
     expect(w.port.models.requests).toHaveLength(1);
-    expect(JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers).toHaveLength(3);
-    expect(await gradesOf(w)).toEqual([1, 1, 1]);
+    expect(JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers.map((a: { learner: string }) => a.learner)).toEqual(["word two"]);
+    expect(await gradesOf(w)).toEqual([0, 1]);
+    const written = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[1]!.grades.find((x) => x.by.kind === "model")!;
+    expect(written.summary).toBe("You got the main idea.");
+    expect(written.points[w.k1]).toEqual({ mark: "partly", quote: "word", missing: "No other key moves.", tip: "Look at the ring again." });
   });
-  it("a fourth waits for the next three", async () => {
+  it("is not held back by the batch size", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const a = await w.answer("word word one", w.question, 1);
+    await grader(w).answered(w.space, a);
+    expect(await gradesOf(w)).toEqual([1]);
+  });
+  it("leaves the answer waiting when the model fails, and the next flush grades it with the others in a batch", async () => {
+    const w = await gradingWorld();
+    w.script(() => "garbage");
+    const g = grader(w);
+    const a = await w.answer("word word one", w.question, 1);
+    await g.answered(w.space, a);
+    expect(await gradesOf(w)).toEqual([0]);
+    expect(g.state().failed).toMatchObject({ code: "INVALID" });
+    const b = await w.answer("word word two", w.question, 2);
+    generous(w);
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([1, 1]);
+    expect(b).toBeTruthy();
+    expect(JSON.parse(w.port.models.requests.at(-1)!.messages[0]!.content).answers).toHaveLength(2);
+  });
+  it("with no model chosen writes nothing and says why", async () => {
+    const w = await gradingWorld();
+    const g = grader(w, DEFAULT_RULES, async () => null);
+    const a = await w.answer("word word one", w.question, 1);
+    await g.answered(w.space, a);
+    expect(w.port.models.requests).toHaveLength(0);
+    expect(await gradesOf(w)).toEqual([0]);
+    expect(g.state().failed).toMatchObject({ code: "NO_MODEL" });
+  });
+  it("grades only an answer that is waiting: one already graded is not asked again", async () => {
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
-    for (const n of [1, 2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
-    await g.answered(w.space);
-    expect(await gradesOf(w)).toEqual([1, 1, 1, 0]);
-  });
-  it("the batch size is the rules' own", async () => {
-    const w = await gradingWorld();
-    generous(w);
-    const g = grader(w, { ...DEFAULT_RULES, gradeBatch: 1 });
-    await w.answer("word word one", w.question, 1);
-    await g.answered(w.space);
-    expect(await gradesOf(w)).toEqual([1]);
+    const a = await w.answer("word word one", w.question, 1);
+    await g.answered(w.space, a);
+    await g.answered(w.space, a);
+    expect(w.port.models.requests).toHaveLength(1);
   });
 });
 
@@ -222,7 +246,7 @@ describe("an answer the model cannot grade", () => {
     expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
     expect(g.state().failed).toMatchObject({ code: "INVALID" });
   });
-  it("is not asked about again in the same run, by answered or by flush", async () => {
+  it("is not asked about again in the same run by a flush, and a new run tries it again", async () => {
     const w = await gradingWorld();
     poisoned(w);
     await w.answer("poison one", w.question, 1);
@@ -230,13 +254,22 @@ describe("an answer the model cannot grade", () => {
     await g.flush(w.space);
     const calls = w.port.models.requests.length;
     for (const n of [2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
-    await g.answered(w.space);
     await g.flush();
     expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
     expect(w.port.models.requests.length - calls).toBe(1); // the three good ones in one batch, then nothing more
     // A new run (app start) tries it again.
     await grader(w).flush();
     expect(w.port.models.requests.length - calls).toBe(2);
+  });
+  it("one that failed when graded at once is not set aside: the next flush tries it", async () => {
+    const w = await gradingWorld();
+    poisoned(w);
+    const g = grader(w);
+    const bad = await w.answer("poison one", w.question, 1);
+    await g.answered(w.space, bad);
+    const calls = w.port.models.requests.length;
+    await g.flush(w.space);
+    expect(w.port.models.requests.length - calls).toBe(1);
   });
   it("does not stop the flush of the other Spaces", async () => {
     const w = await gradingWorld();
@@ -261,10 +294,10 @@ describe("a failure that is not about one answer", () => {
     const w = await gradingWorld();
     w.script(() => new Error("SIGNED_OUT: sign in"));
     const g = grader(w);
-    for (const n of [1, 2, 3]) await w.answer(`word word ${n}`, w.question, n);
-    await g.answered(w.space);
-    await w.answer("word word 4", w.question, 4);
-    await g.answered(w.space);
+    const ids: EventId[] = [];
+    for (const n of [1, 2, 3, 4]) ids.push(await w.answer(`word word ${n}`, w.question, n));
+    await g.answered(w.space, ids[0]!);
+    await g.answered(w.space, ids[3]!);
     expect(w.port.models.requests).toHaveLength(1);
     expect(g.state().failed).toMatchObject({ code: "SIGNED_OUT" });
     generous(w);

@@ -121,7 +121,10 @@ export type Grader = { readonly kind: "code" } | { readonly kind: "learner" } | 
 export interface Grade {
   by: Grader;
   independent?: boolean;
-  points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string }>>;
+  /** The model's one sentence on the whole answer. */
+  summary?: string;
+  /** `missing` and `tip` are the model's feedback: what the answer left out or got wrong, and what to look at. `error` is the older word for `missing`. */
+  points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }>>;
 }
 
 export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean };

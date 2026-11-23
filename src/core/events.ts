@@ -84,8 +84,8 @@ export type Question = Infer<typeof question>;
 const mark = oneOf("gotIt", "mostly", "partly", "notYet");
 const grader = either(obj({ kind: lit("code") }), obj({ kind: lit("learner") }), both(obj({ kind: lit("model") }), modelRef));
 const gradeSet = obj(
-  { by: grader, points: rec(id("k"), obj({ mark: either(mark, lit("untested")) }, { ticked: arr(id("m")), quote: str, error: str })) },
-  { independent: bool },
+  { by: grader, points: rec(id("k"), obj({ mark: either(mark, lit("untested")) }, { ticked: arr(id("m")), quote: str, error: str, missing: str, tip: str })) },
+  { independent: bool, summary: str },
 );
 export type GradeSet = Infer<typeof gradeSet>;
 export type Mark = Infer<typeof mark>;
