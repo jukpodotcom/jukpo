@@ -388,6 +388,13 @@ export function createWorkspace(port: Port): Workspace {
       if (!record) throw new Error("the record is not open");
       nb = createNotebook({ space: record.space(space), spaceId: space, device: notesDevice, now: () => port.clock.now() });
       notebooks.set(space, nb);
+      // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
+      let seen = notesDevice.get().reads;
+      nb.subscribe(() => {
+        if (notesDevice.get().reads === seen) return;
+        seen = notesDevice.get().reads;
+        void study.retag();
+      });
       void nb.refresh();
     }
     return nb;

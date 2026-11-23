@@ -203,8 +203,10 @@ export interface Study {
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /** After an error: begins the page again. */
   retry(): Promise<void>;
-  /** A minute has passed: material on screen is still on screen (the rule's heartbeat). */
+  /** A minute has passed: material on screen is still on screen (the rule's heartbeat), and the tag of the question being asked is worked out again. */
   beat(): void;
+  /** What is read changed (a note opened or closed): the tag of the question being asked is worked out again. */
+  retag(): Promise<void>;
 }
 
 /** What study asks of reads.ts, through the workspace that owns the device's file. */
@@ -809,6 +811,23 @@ export function createStudy(deps: StudyDeps): Study {
         fail(c.g, e);
       }
     }),
+
+    async retag() {
+      const c = current();
+      const ask = askOf();
+      if (!c || !ask || ask.stage !== "asking") return;
+      try {
+        const r = await read();
+        if (!live(c.g) || !r) return;
+        const tag = tagOf(r.state, c.s.idea, ask.question, inLessonStep());
+        const now = askOf();
+        // The question may have moved on while the tag was worked out.
+        if (!now || now.question.id !== ask.question.id || now.stage !== "asking") return;
+        if (JSON.stringify(tag) !== JSON.stringify(now.tag)) setAsk({ ...now, tag });
+      } catch {
+        // A tag that cannot be worked out stays as it was; answering works it out again.
+      }
+    },
 
     async toHead() {
       const c = current();
