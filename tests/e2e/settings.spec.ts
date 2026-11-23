@@ -259,7 +259,8 @@ test("storage: Open folder, and Change… with what the next start will do by th
     const win = await app.firstWindow();
     await spy(app);
     await openSettings(win, "Storage");
-    const record = join(dirname(home), "data", "Jukpo", "record");
+    // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
+    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(userData, "record");
     await expect(win.getByTestId("record-folder")).toHaveText(record);
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
