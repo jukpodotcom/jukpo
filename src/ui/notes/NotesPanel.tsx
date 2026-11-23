@@ -90,6 +90,8 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
     const key = revealed.key;
     const card = () => document.querySelector(`[data-note="${CSS.escape(key)}"]`);
     card()?.scrollIntoView({ block: "start" });
+    // The page showing its own idea's note moves nothing else: the focus stays where the page put it.
+    if (!revealed.focus) return;
     let tries = 0;
     const find = setInterval(() => {
       const content = card()?.querySelector<HTMLElement>(".cm-content");
@@ -101,7 +103,7 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
 
   // An idea chosen on the page brings its note, if it has one, into view.
   useEffect(() => {
-    if (idea && view.cards.some((c) => c.key === idea)) notebook.reveal(idea);
+    if (idea && view.cards.some((c) => c.key === idea)) notebook.reveal(idea, { page: true });
     // Only a different idea does this, not every change of the cards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idea, notebook]);

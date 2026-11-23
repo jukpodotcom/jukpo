@@ -104,6 +104,7 @@ export function NoteCard({ card, notebook, under }: { card: CardView; notebook: 
                 timer.current = setTimeout(save, SAVE_AFTER_MS);
               }}
               onBlur={save}
+              onFocus={() => notebook.touch(key)}
             />
           </Suspense>
           {under}
