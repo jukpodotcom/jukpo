@@ -73,7 +73,7 @@ export const ACTIVITIES = {
   practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says whether this one counts toward the idea\u2019s level." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
   selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
-  typedFeedback: { title: "How you did", why: "This shows what your answer covered for each key point, and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
+  typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
   prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it counts as Holding; if not, the lesson opens where you slipped." },
   refresher: { title: "Refresher", why: "After a break some of an idea fades, which is normal. A short reminder first, then a question, brings it back and makes it last longer." },
   everything: { title: "Done for today", why: "Learning sticks better in short sittings spread over days. Everything that counts today is done; anything more is optional, and extra practice isn\u2019t counted." },
