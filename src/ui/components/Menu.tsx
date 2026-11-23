@@ -6,7 +6,7 @@
  */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import * as Context from "@radix-ui/react-context-menu";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cx } from "./cx";
 
@@ -42,12 +42,12 @@ function menuKit(P: Kit) {
       </P.RadioItem>
     );
   }
-  function SubTrigger({ icon, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode }) {
+  function SubTrigger({ icon, back, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode; /** The submenu opens leftwards: the chevron points that way. */ back?: boolean }) {
     return (
       <P.SubTrigger className={cx(ITEM, "data-[state=open]:bg-hover", className)} {...rest}>
         {icon && <span className="flex size-4 items-center justify-center text-faint">{icon}</span>}
         <span className="flex-1">{children}</span>
-        <ChevronRight className="size-4 text-faint" />
+        {back ? <ChevronLeft className="size-4 text-faint" /> : <ChevronRight className="size-4 text-faint" />}
       </P.SubTrigger>
     );
   }

@@ -187,10 +187,10 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
     // Two levels of menu: provider, then model. The submenu opens to the left of the menu, never over it.
     // (Radix hides the other layers from the accessibility tree while one opens, so items are found by role attribute.)
     const items = win.locator('[role="menuitem"], [role="menuitemradio"]');
-    /** Opens a provider's submenu by keyboard (Left, since it opens leftwards), which does not depend on where the pointer passes. */
+    /** Opens a provider's submenu by keyboard (Right, as in any left-to-right menu, though it opens leftwards here), which does not depend on where the pointer passes. */
     const openProvider = async (name: string) => {
       await items.filter({ hasText: name }).focus();
-      await win.keyboard.press("ArrowLeft");
+      await win.keyboard.press("ArrowRight");
     };
     await win.getByRole("button", { name: "Standard model" }).click();
     await expect(items).toHaveText(["Codex"]);
