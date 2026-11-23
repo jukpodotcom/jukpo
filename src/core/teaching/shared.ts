@@ -17,8 +17,9 @@
  * thrown by `label`, for a reply that names something that is not there.
  */
 import type { KeyPointId, OptionId } from "../ids";
+import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
-import type { TapQuestion } from "../types";
+import type { FillGap, TapQuestion } from "../types";
 import type { WrongRef } from "../space";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../rich";
@@ -249,3 +250,30 @@ function textsOf(value: unknown): string[] | null {
 
 /** The `taughtBy` sentence of a raw question, trimmed; "" if none. */
 export const taughtSentence = (raw: Record<string, unknown>): string => sentence(raw["taughtBy"], 400);
+
+// ---- fill questions ------------------------------------------------------------------------------------------
+
+/**
+ * A fill question's prompt and gaps from `raw`, or why it is not one. A text gap is {"accepted": ["...", ...]}; a number gap is
+ * {"number": 4, "tolerance": 1, "unit": "km"} or a range {"min": 3, "max": 5, "unit": "km"}. The rules of what can be asked are
+ * the fill module's; this only reads what the model wrote into them.
+ */
+export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
+  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  if (prompt === "") return "no prompt";
+  const gaps: FillGap[] = [];
+  for (const g of objects(raw["gaps"])) {
+    const accepted = Array.isArray(g["accepted"]) ? g["accepted"].map((a) => shown(a, 80)) : null;
+    if (accepted !== null) {
+      gaps.push({ kind: "text", accepted });
+      continue;
+    }
+    const unit = typeof g["unit"] === "string" && g["unit"].trim() !== "" ? shown(g["unit"], 12) : undefined;
+    const lo = g["min"], hi = g["max"];
+    if (typeof lo === "number" && typeof hi === "number" && hi >= lo) gaps.push({ kind: "number", value: (lo + hi) / 2, tolerance: (hi - lo) / 2, ...(unit ? { unit } : {}) });
+    else if (typeof g["number"] === "number") gaps.push({ kind: "number", value: g["number"], tolerance: typeof g["tolerance"] === "number" ? g["tolerance"] : 0, ...(unit ? { unit } : {}) });
+    else return "a gap is neither words nor a number";
+  }
+  const problem = validateFillQuestion({ prompt, gaps });
+  return problem === null ? { prompt, gaps } : problem;
+}

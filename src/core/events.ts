@@ -76,7 +76,9 @@ const tapQuestion = obj({
   key: arr(id("o")),
 }, { diagram: str });
 const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
-const question = both(questionBase, either(tapQuestion, typedQuestion));
+const fillGap = either(obj({ kind: lit("text"), accepted: arr(str) }), obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }));
+const fillQuestion = obj({ form: lit("fill"), prompt: str, gaps: arr(fillGap) });
+const question = both(questionBase, either(tapQuestion, typedQuestion, fillQuestion));
 export type Question = Infer<typeof question>;
 
 // ---- evidence -------------------------------------------------------------------
@@ -157,7 +159,7 @@ const ACTS = {
       question: id("q"),
       prompt: str,
       form: oneOf("tap", "typed"),
-      answer: either(obj({ options: arr(id("o")) }), obj({ text: str }, { dictated: bool })),
+      answer: either(obj({ options: arr(id("o")) }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
       counts: oneOf("cold", "practice"),
       via: oneOf("lesson", "sitting", "free", "knowIt"),
       grades: arr(gradeSet),

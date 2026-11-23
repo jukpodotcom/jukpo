@@ -108,12 +108,19 @@ export type TapQuestion = QuestionBase & {
   readonly diagram?: string;
 };
 export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
-export type Question = TapQuestion | TypedQuestion;
+/** What goes in one gap of a fill question: words (any of those accepted) or a number (the value, give or take the tolerance). */
+export type FillGap =
+  | { readonly kind: "text"; readonly accepted: string[] }
+  | { readonly kind: "number"; readonly value: number; readonly tolerance: number; readonly unit?: string };
+/** A question answered by typing into one or two gaps, and checked by code. The prompt marks a gap `[[1]]`, `[[2]]`; a gap with no mark is drawn after it. */
+export type FillQuestion = QuestionBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] };
+export type Question = TapQuestion | TypedQuestion | FillQuestion;
 
 /** A question as a caller makes it: the core gives it its ids, and a tap question's key is the indexes of its right options. */
 export type NewQuestion =
   | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string; side?: "left" | "right" }[]; key: number[] })
-  | Omit<TypedQuestion, "id">;
+  | Omit<TypedQuestion, "id">
+  | Omit<FillQuestion, "id">;
 
 // ---- evidence ---------------------------------------------------------------------------------------
 
@@ -129,7 +136,7 @@ export interface Grade {
   points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }>>;
 }
 
-export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean };
+export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean } | { gaps: string[] };
 
 export interface AttemptInput {
   /** The idea at the time, for History; never used to join. */
@@ -137,6 +144,7 @@ export interface AttemptInput {
   keyPoints: KeyPointId[];
   question: QuestionId;
   prompt: string;
+  /** How the answer was graded: "tap" for every answer a code checks (a fill too), "typed" for one a grader reads. */
   form: "tap" | "typed";
   answer: AttemptAnswer;
   guessing?: boolean;

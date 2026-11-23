@@ -32,6 +32,7 @@ import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type I
 import type { Scope } from "./log";
 import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
 import { learningOf } from "./learning";
+import { validateFillQuestion } from "./learning/fill";
 import { validateTapQuestion } from "./learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
@@ -39,7 +40,7 @@ import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type Spa
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
-  MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
+  FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
 } from "./types";
 
 /**
@@ -177,7 +178,8 @@ export type TeachingQuestion =
       readonly key: readonly number[];
       readonly diagram?: string;
     })
-  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string });
+  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string })
+  | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
 
 /** What a lesson is written with (see `setTeaching`). */
 export interface Teaching {
@@ -266,6 +268,11 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     ...(own ? { card: own } : {}),
   };
   if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference };
+  if (q.form === "fill") {
+    const problem = validateFillQuestion(q);
+    if (problem !== null) throw new RecordError("invalid", problem);
+    return { ...base, form: "fill", prompt: q.prompt, gaps: q.gaps };
+  }
   const options = q.options.map((o) => {
     const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
     return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };

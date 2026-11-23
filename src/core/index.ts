@@ -65,6 +65,8 @@ export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, fallbackColour, styleOf, searchIcons } from "./style";
 export type { IconEntry, Style } from "./style";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion, blankMark, blanksOf, numberedDiagram, isPairing } from "./learning/taps";
+export { checkFill, fillAnswer, promptParts, validateFillQuestion } from "./learning/fill";
+export type { FillResult, GapResult } from "./learning/fill";
 export { kindOf } from "./learning/kinds";
 export type { QuestionKind } from "./learning/kinds";
 export type { TapResult, TapLayout, DraftAnswer, OptionMark } from "./learning/taps";

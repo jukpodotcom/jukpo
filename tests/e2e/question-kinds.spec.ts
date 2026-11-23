@@ -74,3 +74,37 @@ test("label the diagram: the blanks are numbered in the picture and paired with 
     await close();
   }
 });
+
+test("fill: a cloze and a number are typed into their boxes and checked by code, from the keyboard; a wrong one shows what was accepted", async () => {
+  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Fill harness" }).click();
+
+    // The cloze: two gaps in a sentence. Tab goes from box to box; Enter submits.
+    const cloze = win.getByTestId("fill-cloze");
+    await expect(cloze.getByRole("heading", { name: /^Fill the gap/ })).toBeVisible();
+    const submitCloze = cloze.getByRole("button", { name: "Submit answer" });
+    await expect(submitCloze).toBeDisabled();
+    await cloze.getByRole("textbox", { name: "Gap 1" }).fill("The NEXT");
+    await expect(submitCloze).toBeDisabled();
+    await win.keyboard.press("Tab");
+    await win.keyboard.type("one in n");
+    await win.keyboard.press("Enter");
+    await expect(cloze.getByText("Right", { exact: true }).first()).toBeVisible();
+    await expect(cloze.getByTestId("grade")).toContainText("gotIt");
+
+    // The number: right within its tolerance, the unit shown beside the box; a wrong one names the range that was accepted.
+    const number = win.getByTestId("fill-number");
+    await expect(number.getByRole("heading", { name: /^Give a number/ })).toBeVisible();
+    await expect(number.getByTestId("fill-unit")).toHaveText("keys");
+    await number.getByRole("textbox", { name: "Your answer" }).fill("250");
+    await number.getByRole("textbox", { name: "Your answer" }).press("Enter");
+    await expect(number.getByTestId("grade")).toContainText("notYet");
+    await expect(number.getByText("Not quite")).toBeVisible();
+    await expect(number.getByTestId("fill-mark")).toContainText("Right answer: between 80 and 120 keys");
+    await expect(number.getByRole("textbox", { name: "Your answer" })).toHaveJSProperty("readOnly", true);
+  } finally {
+    await close();
+  }
+});

@@ -46,6 +46,7 @@ import { cleanNote } from "./note";
 import { asked, type Offer } from "./learning/size";
 import { overallWord, type OverallWord } from "./learning/marks";
 import type { Rules } from "./learning/rules";
+import { checkFill, fillAnswer, type FillResult } from "./learning/fill";
 import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "./learning/taps";
 import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "./reads";
@@ -54,7 +55,7 @@ import type { LearningRecord } from "./record";
 import type { Hash } from "./sha256";
 import type { IdeaView, KeyPointView, SpaceState } from "./replay";
 import type { SpaceHandle } from "./space";
-import type { AttemptAnswer, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
+import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
 
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -104,6 +105,8 @@ export interface Ask {
   readonly sent: string | null;
   readonly markPoints: readonly MarkPoint[];
   readonly tap: TapResult | null;
+  /** A fill question's result, once answered. */
+  readonly fill: FillResult | null;
   readonly typed: readonly PointResult[] | null;
   readonly attempt: EventId | null;
   /** What the answer counted for. */
@@ -208,6 +211,8 @@ export interface Study {
   skipProblem(): Promise<void>;
   /** The step's current question is answered with a tap. */
   answerTap(options: readonly OptionId[], guessing: boolean): Promise<void>;
+  /** The step's current fill question is answered: the entries, one per gap. */
+  answerFill(entries: readonly string[], guessing: boolean): Promise<void>;
   /** A typed answer is sent: the learner marks it next. */
   sendTyped(text: string, guessing: boolean): Promise<void>;
   /** The typed draft changed. */
@@ -296,6 +301,7 @@ const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(
 const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
+const isFill = (q: Question): q is FillQuestion => q.form === "fill";
 const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
   const mark = g.find((x) => x.by.kind === "learner")?.points[k]?.mark;
   return mark && mark !== "untested" ? mark : null;
@@ -369,13 +375,14 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   const blank = (question: Question, tag: Tag, layout: TapLayout | null, draft: string): Ask => ({
-    question, layout, tag, draft, stage: "asking", sent: null, markPoints: [], tap: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null,
+    question, layout, tag, draft, stage: "asking", sent: null, markPoints: [], tap: null, fill: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null,
   });
 
   /** A question put to the learner: laid out once, with its tag and, for a typed one, the draft kept for it. */
   const asking = async (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean): Promise<Ask> => {
     const tag = tagOf(state, idea, question, inLesson);
     if (isTap(question)) return blank(question, tag, layoutTap(question, deps.random), "");
+    if (isFill(question)) return blank(question, tag, null, "");
     return blank(question, tag, null, await readDraft(deps.device, idea, question.id));
   };
 
@@ -820,6 +827,21 @@ export function createStudy(deps: StudyDeps): Study {
         const result = checkTap(ask.question, options);
         const done = await write(r, ask, tapAnswer(options), [tapGrade(ask.question, result)], guessing);
         await settleAnswer(c.g, ask, done, { tap: result }, !result.right);
+      } catch (e) {
+        fail(c.g, e);
+      }
+    },
+
+    async answerFill(entries, guessing) {
+      const c = current();
+      const ask = askOf();
+      if (!c || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
+      try {
+        const r = await read();
+        if (!live(c.g) || !r) return;
+        const result = checkFill(ask.question, entries);
+        const done = await write(r, ask, fillAnswer(entries), [tapGrade(ask.question, result)], guessing);
+        await settleAnswer(c.g, ask, done, { fill: result }, !result.right);
       } catch (e) {
         fail(c.g, e);
       }

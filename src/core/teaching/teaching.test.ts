@@ -291,6 +291,26 @@ describe("a bank reply", () => {
     expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["@2"]\n```' })).toBe(1);
   });
 
+  it("reads a fill question: a cloze with accepted answers, a number with a tolerance or a range; a transfer case or a whole-idea question may not be one", () => {
+    const fill = (over: Record<string, unknown>) => ({ ...question(1, 0), form: "fill", shape: undefined, options: undefined, prompt: "The [[1]] node owns it.", gaps: [{ accepted: ["next", "following"] }], ...over });
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const r = bank(JSON.stringify({ questions: [fill({}), fill({ prompt: "How many keys?", gaps: [{ number: 100, tolerance: 20, unit: "keys" }] }), fill({ prompt: "How many?", gaps: [{ min: 3, max: 5 }] })] }), one);
+    expect(r.questions.map((q) => (q.form === "fill" ? q.gaps : null))).toEqual([
+      [{ kind: "text", accepted: ["next", "following"] }],
+      [{ kind: "number", value: 100, tolerance: 20, unit: "keys" }],
+      [{ kind: "number", value: 4, tolerance: 1 }],
+    ]);
+    const dropped = (over: Record<string, unknown>) => bank(JSON.stringify({ questions: [fill(over), question(1, 3)] }), one).dropped.shape;
+    expect(dropped({ gaps: [] })).toBe(1);
+    expect(dropped({ gaps: [{ accepted: ["a"] }, { accepted: ["b"] }, { accepted: ["c"] }] })).toBe(1);
+    expect(dropped({ gaps: [{ accepted: ["The Ring", "ring"] }] })).toBe(1);
+    expect(dropped({ gaps: [{ nothing: 1 }] })).toBe(1);
+    expect(dropped({ prompt: "No marker and two gaps [[1]]", gaps: [{ accepted: ["a"] }, { accepted: ["b"] }] })).toBe(1);
+    expect(dropped({ gaps: [{ number: 1, tolerance: -1 }] })).toBe(1);
+    const t = bank(JSON.stringify({ questions: [fill({ type: "transfer", context: "the moon" }), whole({ form: "fill", gaps: [{ accepted: ["x"] }] }), question(1, 3)] }), bankInput());
+    expect(t.questions).toHaveLength(1);
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

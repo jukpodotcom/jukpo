@@ -32,7 +32,7 @@ import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";
 import { CAPABILITIES, repairMarkdown } from "../rich";
-import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
+import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";
 export const REFILL_TASK = "bank.refill";
@@ -103,7 +103,7 @@ export interface RefillResult {
   readonly dropped: Dropped;
 }
 
-const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
+const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
 Types: recall (state it), apply (use it in a case), tellApart (tell it from a neighbouring idea), spotError (find the mistake: a tap "spot" or a typed one), transfer. "context" is the situation the question is set in.`;
 
 /**
@@ -112,6 +112,7 @@ Types: recall (state it), apply (use it in a case), tellApart (tell it from a ne
  */
 const KINDS = `Besides the plain questions, you may use these kinds, each only where it really fits the key point, and never more than two of one kind for a key point (most of a key point's questions stay plain):
 - sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.
+- fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).
 - label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
 
 const GRID_RULES = `A transfer case is typed, on one key point, in a context found nowhere in the lesson and in no other question: a new situation in which the same idea has to be used.`;
@@ -255,7 +256,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const prompt = repairMarkdown(sentence(raw["prompt"], 500));
     const isWhole = on.length > 1;
     // Whole-idea: every key point of the idea, typed, never a transfer case (D17). Anything else is on one key point.
-    if (!type || (form !== "tap" && form !== "typed") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
+    if (!type || (form !== "tap" && form !== "typed" && form !== "fill") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
       dropped[type && isWhole ? "misplaced" : "shape"]++;
       continue;
     }
@@ -284,6 +285,13 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
         continue;
       }
       question = { ...base, form, prompt, reference };
+    } else if (form === "fill") {
+      const fill = readFill(raw);
+      if (typeof fill === "string") {
+        dropped.shape++;
+        continue;
+      }
+      question = { ...base, form, prompt: fill.prompt, gaps: fill.gaps };
     } else {
       const tap = readTap(raw, on, "bank");
       if (typeof tap === "string") {

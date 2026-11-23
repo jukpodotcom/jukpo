@@ -112,6 +112,34 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`fill the gap and give a number, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Fill harness" }).click();
+      const cloze = win.getByTestId("fill-cloze");
+      await cloze.getByRole("textbox", { name: "Gap 1" }).fill("previous");
+      await top(win, "fill-cloze");
+      await snap(win, "08-cloze-asking", theme);
+      await cloze.getByRole("textbox", { name: "Gap 2" }).fill("1/N");
+      await cloze.getByRole("button", { name: "Submit answer" }).click();
+      await expect(cloze.getByText("Right answer: next")).toBeVisible();
+      await top(win, "fill-cloze");
+      await snap(win, "09-cloze-wrong", theme);
+      const number = win.getByTestId("fill-number");
+      await number.getByRole("textbox", { name: "Your answer" }).fill("90");
+      await top(win, "fill-number");
+      await snap(win, "0a-number-asking", theme);
+      await number.getByRole("textbox", { name: "Your answer" }).fill("250");
+      await number.getByRole("button", { name: "Submit answer" }).click();
+      await expect(number.getByTestId("fill-mark")).toBeVisible();
+      await top(win, "fill-number");
+      await snap(win, "0b-number-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed answer, graded by the learner and then the grader, in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
     try {

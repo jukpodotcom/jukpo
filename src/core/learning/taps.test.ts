@@ -80,7 +80,7 @@ describe("checking a tap", () => {
 });
 
 describe("laying a tap out", () => {
-  const ids = (l: ReturnType<typeof layoutTap>) => (l.shape === "match" ? [...l.left, ...l.right] : l.options).map((x) => x.id);
+  const ids = (l: ReturnType<typeof layoutTap>) => ("left" in l ? [...l.left, ...l.right] : l.options).map((x) => x.id);
 
   it("shows every option once, and the same way for the same seed", () => {
     const a = layoutTap(spot, fakePort({}, { seed: 7 }).random);

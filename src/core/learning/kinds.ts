@@ -14,12 +14,13 @@
  */
 import type { Question } from "../types";
 
-export type QuestionKind = "sort" | "label";
+export type QuestionKind = "sort" | "label" | "cloze" | "number";
 
 export function kindOf(question: Question): QuestionKind | null {
   if (question.form === "tap") {
     if (question.shape === "sort") return "sort";
     if (question.shape === "label") return "label";
   }
+  if (question.form === "fill") return question.gaps.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
   return null;
 }

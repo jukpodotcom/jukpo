@@ -12,6 +12,7 @@
 import { useState, type ReactNode } from "react";
 import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
 import { SelfMark, type SelfMarkValue } from "../learn/SelfMark";
+import { FillAsk } from "../learn/FillAsk";
 import { TapAsk } from "../learn/TapAsk";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
@@ -50,13 +51,14 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
   const activity: ActivityKind = kind ?? given;
   const detail = kind ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
+  const [entries, setEntries] = useState<string[]>(() => (q.form === "fill" ? q.gaps.map(() => "") : []));
   const [guessing, setGuessing] = useState(false);
   const [marks, setMarks] = useState<SelfMarkValue>({ ticked: [], chosen: {} });
   // When the question was shown: the tag's minutes count from then, so "From 15:40" is read against it.
   const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
   const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
-  const right = ask.tap ? ask.tap.right : word === "Right" || word === "Mostly correct";
+  const right = ask.tap ? ask.tap.right : ask.fill ? ask.fill.right : word === "Right" || word === "Mostly correct";
   const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
@@ -76,6 +78,24 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
           guessing={guessing}
           onGuessing={setGuessing}
           onSubmit={() => void study.answerTap(answerOf(value) ?? [], guessing)}
+          head={{ kind: activity, ...(detail ? { detail } : {}), note, context }}
+          after={today}
+          next={next}
+          leave={leave}
+          quiet={quiet}
+          onNotTaught={notTaught}
+          onReport={report}
+        />
+      )}
+      {q.form === "fill" && (
+        <FillAsk
+          question={q}
+          value={entries}
+          onChange={setEntries}
+          result={ask.fill}
+          guessing={guessing}
+          onGuessing={setGuessing}
+          onSubmit={() => void study.answerFill(entries, guessing)}
           head={{ kind: activity, ...(detail ? { detail } : {}), note, context }}
           after={today}
           next={next}

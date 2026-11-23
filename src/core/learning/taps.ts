@@ -156,7 +156,7 @@ export function tapAnswer(given: readonly OptionId[]): AttemptAnswer {
 }
 
 /** The code's grade of the tap: whole, on every key point the question tests. */
-export function tapGrade(question: TapQuestion, result: TapResult): Grade {
+export function tapGrade(question: Pick<TapQuestion, "keyPoints">, result: Pick<TapResult, "right">): Grade {
   const mark = result.right ? "gotIt" : "notYet";
   return { by: { kind: "code" }, points: Object.fromEntries(question.keyPoints.map((k) => [k, { mark }])) };
 }
