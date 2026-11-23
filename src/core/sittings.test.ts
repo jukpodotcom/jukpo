@@ -209,6 +209,23 @@ describe("Keep going", () => {
   });
 });
 
+describe("stopping in a lesson", () => {
+  it("pauses at the card, keeps its place for the next sitting, and closes", async () => {
+    const w = await world(1, { unread: true });
+    await w.sittings.begin({});
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
+    await w.study.startCards();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    await w.sittings.stop();
+    expect(w.sittings.state()!.step.kind).toBe("close");
+    expect(w.study.state()).toBeNull();
+    // The card was read: the next sitting goes on from it.
+    await w.sittings.leave();
+    await w.sittings.begin({});
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: true });
+  });
+});
+
 describe("misses asked again", () => {
   it("come after the revisits, in a new form, and the answer is practice for the reason it is", async () => {
     const w = await world(2);
