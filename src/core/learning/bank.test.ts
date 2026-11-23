@@ -13,7 +13,7 @@ const q = (type: Question["type"], over: Record<string, unknown> = {}): Question
   ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
 const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
-const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence, contextsSeen: [] });
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence, contextsSeen: [], readAt: null, track: {} as KeyPointView["track"] });
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
 
 describe("which question next", () => {

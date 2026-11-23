@@ -228,6 +228,7 @@ export function createWorkspace(port: Port): Workspace {
     looked: createLooked(port.device, () => port.clock.now(), () => (record?.rules ?? DEFAULT_RULES).notesMinutes),
     changed: () => read(),
   });
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
