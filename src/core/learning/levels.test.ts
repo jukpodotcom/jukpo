@@ -34,8 +34,8 @@ const world = (points = [K1], read: number | null = D0): Event[] => [
 ];
 
 const code = (marks: Record<string, Mark>): Grade => ({ by: { kind: "code" }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark }])) });
-const learner = (marks: Record<string, Mark>): Grade => ({ by: { kind: "learner" }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark }])) });
-const model = (marks: Record<string, Mark>, quote = "my own words"): Grade => ({ by: { kind: "model", ...MODEL }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark, quote }])) });
+const learner = (marks: Record<string, Mark | "untested">): Grade => ({ by: { kind: "learner" }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark }])) });
+const model = (marks: Record<string, Mark | "untested">, quote = "my own words"): Grade => ({ by: { kind: "model", ...MODEL }, points: Object.fromEntries(Object.entries(marks).map(([k, mark]) => [k, { mark, quote }])) });
 
 interface Give {
   form?: "tap" | "typed";

@@ -8,7 +8,7 @@ import type { Grade, TapQuestion } from "./types";
 
 const DAY = 86_400_000;
 const START = 1_000 * DAY;
-const code = (kp: string): Grade => ({ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } });
+const code = (kp: Parameters<typeof tid<"k">>[1] | string): Grade => ({ by: { kind: "code" }, points: { [kp as `k_${string}`]: { mark: "gotIt" as const } } });
 
 async function world() {
   const port = fakePort({}, { now: START });
