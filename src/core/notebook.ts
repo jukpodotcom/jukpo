@@ -113,6 +113,8 @@ interface Entry {
   elsewhere: Note | null;
   saving: boolean;
   failed: boolean;
+  /** The card's version is what the file is (false after a write whose re-read failed: it is read again before the next write). */
+  versionKnown: boolean;
 }
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -206,7 +208,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     for (const card of cards) {
       const had = entries.get(card.key);
       if (!had) {
-        next.set(card.key, { card, draft: null, elsewhere: null, saving: false, failed: false });
+        next.set(card.key, { card, draft: null, elsewhere: null, saving: false, failed: false, versionKnown: true });
         continue;
       }
       const changed = card.note.text !== had.card.note.text;
@@ -217,6 +219,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       } else {
         had.card = card;
         had.elsewhere = null;
+        had.versionKnown = true;
       }
       next.set(card.key, had);
     }
@@ -244,7 +247,10 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       const done = await space.writeNote(e.card.ref, text, expected);
       const fresh = await reread(e);
       if (done) {
+        // The text just written is what is on disk: if it cannot be read back, that is the card's text and its version is read again later.
         if (fresh) e.card = { ...e.card, note: fresh };
+        else e.card = { ...e.card, note: { ...e.card.note, text, inherited: false } };
+        e.versionKnown = fresh !== null;
         e.elsewhere = null;
         if (e.draft === text) e.draft = null;
         // A change that landed between the write and the read is the other device's: the learner's text is theirs to keep.
@@ -341,6 +347,18 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       enqueue(async () => {
         const e = entries.get(key);
         if (!e || e.draft === null || e.elsewhere) return;
+        if (!e.versionKnown) {
+          const fresh = await reread(e);
+          if (fresh && fresh.text === e.card.note.text) {
+            e.card = { ...e.card, note: fresh };
+            e.versionKnown = true;
+          } else if (fresh) {
+            e.elsewhere = fresh;
+            void persist(false);
+            emit();
+            return;
+          } else return;
+        }
         await write(e, e.draft, e.card.note);
         void persist(false);
         emit();

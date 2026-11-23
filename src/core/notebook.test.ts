@@ -413,3 +413,29 @@ describe("many notes are listed once, and read only when they changed", () => {
     expect(t.nb.snapshot().cards[1]!.text).toBe("# changed\n\nelsewhere");
   });
 });
+
+describe("a write that succeeded but whose re-read failed", () => {
+  it("shows the text that was written, and reads again before the next save", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    const realRead = t.space.readNote.bind(t.space);
+    let failNext = true;
+    t.space.readNote = async (ref) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error("EIO: a hiccup");
+      }
+      return realRead(ref);
+    };
+    t.nb.edit(t.a, "# Dichotomy\n\nwritten");
+    await t.nb.save(t.a);
+    // It is what is on disk, so it is what the card shows; nothing is a draft or a conflict.
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nwritten");
+    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nwritten", save: "saved", elsewhere: null });
+    // The next save reads the version first, so it is neither refused nor a false conflict.
+    t.nb.edit(t.a, "# Dichotomy\n\nwritten, and more");
+    await t.nb.save(t.a);
+    expect(t.card(t.a)).toMatchObject({ save: "saved", elsewhere: null });
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nwritten, and more");
+  });
+});
