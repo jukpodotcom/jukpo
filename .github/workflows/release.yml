@@ -140,9 +140,10 @@ jobs:
         if: runner.os != 'Linux'
         run: npx playwright test -c playwright.packaged.config.ts
 
+      # Installers and the screenshot are separate artifacts: the release takes only the first.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jukpo-${{ runner.os }}
+          name: jukpo-installers-${{ runner.os }}
           path: |
             dist/*.AppImage
             dist/*.deb
@@ -151,8 +152,12 @@ jobs:
             dist/*.exe
             dist/*.blockmap
             dist/latest*.yml
-            test-results/*.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jukpo-screenshot-${{ runner.os }}
+          path: test-results/*.png
+          if-no-files-found: warn
 
   # A draft release with every installer and latest*.yml, only for a tag and only when
   # all three systems built and passed their tests. It is a draft: nothing is public
@@ -165,9 +170,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: jukpo-*
+          pattern: jukpo-installers-*
           path: artifacts
           merge-multiple: true
       - name: create the draft release
@@ -180,9 +188,6 @@ jobs:
           [ -s notes.md ] && notes=(--notes-file notes.md) || notes=(--generate-notes)
           prerelease=()
           case "$version" in *-*) prerelease=(--prerelease) ;; esac
-          files=()
-          for f in artifacts/*; do
-            case "$f" in *.png) ;; *) files+=("$f") ;; esac
-          done
-          ls -l "${files[@]}"
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --title "Jukpo $version" "${notes[@]}" "${prerelease[@]}"
+          # Picks the installers and update metadata and fails if any is missing (scripts/collect-release.mts).
+          node scripts/collect-release.mts artifacts release-files
+          gh release create "$GITHUB_REF_NAME" release-files/* --draft --verify-tag --title "Jukpo $version" "${notes[@]}" "${prerelease[@]}"
