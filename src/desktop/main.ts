@@ -8,7 +8,7 @@
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CLOSE_ASK, CLOSE_DONE, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
@@ -20,6 +20,7 @@ import { DEVICE_VISIBLE } from "../core/device-files";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { createClosing } from "./closing";
+import { contextMenuFor } from "./context-menu";
 import { resolvePlaces } from "./places";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
@@ -187,6 +188,20 @@ function openWindow(): void {
     if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) closing.done();
   });
   win.setMenuBarVisibility(false);
+  // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
+  win.webContents.on("context-menu", (_event, params) => {
+    const entries = contextMenuFor(params);
+    if (entries.length === 0) return;
+    const menu = Menu.buildFromTemplate(
+      entries.map((e): Electron.MenuItemConstructorOptions => {
+        if (e.kind === "separator") return { type: "separator" };
+        if (e.kind === "role") return { role: e.role, enabled: e.enabled };
+        if (e.kind === "suggestion") return { label: e.word, click: () => win.webContents.replaceMisspelling(e.word) };
+        return { label: "Add to dictionary", click: () => win.webContents.session.addWordToSpellCheckerDictionary(e.word) };
+      }),
+    );
+    menu.popup({ window: win });
+  });
   if (devUrl) void win.loadURL(diagnostics ? `${devUrl}?diagnostics` : devUrl);
   else void win.loadFile(pagePath, diagnostics ? { query: { diagnostics: "1" } } : {});
 }
