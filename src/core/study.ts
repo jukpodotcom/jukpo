@@ -328,7 +328,7 @@ export function createStudy(deps: StudyDeps): Study {
     return handle.lesson(session.idea).catch(() => null);
   };
 
-  /** Learning-flow 6a: Continue the lesson or Practise, and what is offered besides. */
+  /** The head's one action (Start, Continue or Practise) and what is offered besides. */
   const headOf = (r: NonNullable<Awaited<ReturnType<typeof read>>>): Head => {
     const standing = r.learning.ideas.get(r.view.id);
     const hasBank = r.view.keyPoints.some((k) => k.bank.length > 0);
