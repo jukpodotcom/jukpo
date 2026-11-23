@@ -49,7 +49,7 @@ export function MarkAt({ x, y, r, standing, ring, centre, scale = 1 }: { x: numb
   const colour = standing.worth ? "var(--amber)" : LIT[standing.level];
   const w = Math.max(1.3, r * scale * 0.24) / scale;
   return (
-    <g>
+    <g data-level={standing.level} data-worth={standing.worth || undefined}>
       {ring && <circle cx={x} cy={y} r={r + w + (ring === "selected" ? 2.2 : 1.6) / scale} fill="none" stroke={ring === "selected" ? "var(--ink)" : "var(--peach)"} strokeWidth={(ring === "selected" ? 1.3 : 0.6) / scale * 2} strokeDasharray={ring === "selected" ? undefined : `${1.5 / scale} ${2 / scale}`} />}
       {[-90, 0, 90, 180].map((d, i) => (
         <path key={d} d={quarter(x, y, r, d)} fill="none" stroke={i < lit ? colour : "var(--soft)"} strokeOpacity={i < lit ? 1 : 0.27} strokeWidth={w} strokeLinecap="round" />

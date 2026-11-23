@@ -13,7 +13,7 @@ const typed = (kp: string, mark: Mark): Grade[] => [
   { by: { kind: "model", ...MODEL }, points: { [kp]: { mark, quote: "my own words" } } },
 ];
 
-test("the areas list shows each idea's level, and what is worth revisiting", async () => {
+test("the areas list and the graph show each idea's level, and what is worth revisiting", async () => {
   const { app, close } = await launch({
     before: (home) =>
       seed(home, async (s) => {
@@ -63,6 +63,12 @@ test("the areas list shows each idea's level, and what is worth revisiting", asy
     await expect(row("Lenses")).toContainText("Next");
     await expect(row("Prisms")).toContainText("New");
     await shot(win, "levels-areas");
+    // The graph draws the same marks.
+    await win.getByRole("button", { name: "Open the graph" }).click();
+    const graph = win.getByRole("group", { name: "Graph of Optics" });
+    await expect(graph.locator('[data-level="learned"]')).toHaveCount(1);
+    await expect(graph.locator('[data-level="holding"][data-worth="true"]')).toHaveCount(1);
+    await expect(graph.locator('[data-level="new"]')).toHaveCount(2);
   } finally {
     await close();
   }

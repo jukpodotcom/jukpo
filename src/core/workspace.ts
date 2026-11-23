@@ -245,8 +245,9 @@ export function createWorkspace(port: Port): Workspace {
     }
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
-    const minute = Math.floor(port.clock.now() / 60_000);
-    const seen = `${await record.changeToken()}@${minute}`;
+    // Only where marks are drawn (not Settings).
+    const minute = state.route.page === "settings" ? "" : `@${Math.floor(port.clock.now() / 60_000)}`;
+    const seen = `${await record.changeToken()}${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
