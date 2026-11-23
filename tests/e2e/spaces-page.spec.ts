@@ -449,6 +449,10 @@ test("in Graphite the colours, the graph and the inspector read as well as in Pa
       await win.getByRole("menuitem", { name: "Icon and colour" }).click();
       await win.getByRole("radio", { name: "Sky" }).click();
       await win.getByRole("radio", { name: "Telescope" }).click();
+      // The preview in the dialog's own head follows the choice before the picture is taken.
+      const preview = win.getByRole("dialog", { name: "Icon and colour" }).locator("[data-tile]");
+      await expect(preview).toHaveAttribute("data-icon", "telescope");
+      await expect(preview).toHaveAttribute("data-colour", "sky");
       await shot(win, "spaces-style-dialog-dark");
       await win.getByRole("button", { name: "Done" }).click();
       await win.getByRole("tab", { name: "Graph" }).click();
