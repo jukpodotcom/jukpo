@@ -208,7 +208,7 @@ describe("opening an area", () => {
 
   it("proposes bridges to ideas in OTHER Spaces afterwards, from the shortlist, on the Fast tier, as the model's and suggested", async () => {
     const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]));
-    const other = await otherSpace(w.record);
+    await otherSpace(w.record);
     await w.work.openArea(w.id, w.light);
     await w.settle();
     await w.settle();
