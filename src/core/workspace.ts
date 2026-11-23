@@ -25,8 +25,16 @@
  * and the change is not shown as made. A selected Space that is deleted, or
  * that sync takes away, is replaced by Home.
  */
+import { createDrafting } from "./drafting";
+import { createModels } from "./models";
+import { dayOf } from "./calendar";
+import type { HistoryEntry } from "./history";
+import { createSpaceWork, type SpaceWorkApi } from "./spaces";
+import type { BridgeChange, SpaceChange } from "./types";
+import type { BridgeView } from "./record";
+import type { SpaceState } from "./replay";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
-import { newId, type AreaId, type FolderId, type IdeaId, type SpaceId } from "./ids";
+import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
 import { openRecord } from "./record";
 import { searchItems, type SearchItem, type SearchTarget } from "./search";
@@ -46,6 +54,33 @@ export type SettingsSection = "appearance" | "model" | "storage" | "about";
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
 
+/** A bridge as a Space's page sees it: from one of its ideas to an idea in another live Space. */
+export interface SpaceBridge {
+  readonly id: BridgeId;
+  readonly sentence: string;
+  readonly state: BridgeView["state"];
+  readonly by: BridgeView["by"];
+  /** The end in this Space. */
+  readonly mine: IdeaId;
+  /** The end in the other Space. */
+  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
+}
+
+/** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
+export interface SpaceView {
+  readonly state: SpaceState;
+  readonly bridges: readonly SpaceBridge[];
+}
+
+/** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
+export interface HomeView {
+  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState }[];
+  readonly bridges: readonly BridgeView[];
+  readonly activity: readonly { day: string; count: number }[];
+  /** Today, for the person using it: "2026-11-22". */
+  readonly today: string;
+}
+
 export interface Snapshot {
   readonly status: "loading" | "ready" | "failed";
   /** Why the record did not open, for "failed"; safe to show. */
@@ -62,6 +97,8 @@ export interface Snapshot {
   readonly editing: Editing;
   /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
   readonly moveNotice: string | null;
+  /** Bumped every time the record is read again: what a screen that shows a Space or Home reads again for. (Work in progress does not bump it.) */
+  readonly revision: number;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
 }
@@ -80,7 +117,16 @@ export interface Workspace {
   /** Everything findable, in the sidebar's order; read when the search opens. */
   searchIndex(): Promise<SearchItem[]>;
 
-  createSpace(): Promise<void>;
+  /** The New space dialog, and opening areas: see spaces.ts. Making a Space from the dialog goes to its page. */
+  readonly work: SpaceWorkApi;
+  /** A Space as its page shows it, and its History, read now. */
+  readSpace(id: SpaceId): Promise<SpaceView>;
+  readHistory(id: SpaceId): Promise<HistoryEntry[]>;
+  readHome(): Promise<HomeView>;
+  /** The learner keeps or dismisses a bridge (or changes its sentence). */
+  setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
+  /** Changes a Space's icon and colour (names from style.ts). */
+  setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
   renameSpace(id: SpaceId, title: string): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
   createFolder(): void;
@@ -112,7 +158,10 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, notice: null };
+  let lastSeen = "";
+  const models = createModels(port.models);
+  const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   let writes: Promise<void> = Promise.resolve();
@@ -150,20 +199,20 @@ export function createWorkspace(port: Port): Workspace {
   const makeFolderId = (): FolderId => newId("f", port.random);
 
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
-  async function read(): Promise<void> {
+  async function read(force = true): Promise<void> {
     if (!record) return;
+    const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     all = await record.spaces();
+    // A Space that sync took away (or another window deleted) takes its drafts with it.
+    for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
+    for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
     const route = state.route;
     const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
-    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready" });
-  }
-
-  /** The lowest-numbered "New space", "New space 2"… no live Space has. */
-  function newSpaceTitle(): string {
-    const titles = new Set(state.spaces.map((s) => s.title));
-    let title = "New space";
-    for (let n = 2; titles.has(title); n++) title = `New space ${n}`;
-    return title;
+    // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
+    const seen = await record.changeToken();
+    const same = seen === lastSeen && state.status === "ready";
+    lastSeen = seen;
+    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
   }
 
   async function act(run: (r: LearningRecord) => Promise<void>): Promise<void> {
@@ -213,7 +262,7 @@ export function createWorkspace(port: Port): Workspace {
     },
     async refresh() {
       try {
-        await read();
+        await read(false);
       } catch (e) {
         fail(e);
       }
@@ -234,11 +283,52 @@ export function createWorkspace(port: Port): Workspace {
       return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
     },
 
-    async createSpace() {
-      await act(async (r) => {
-        const id = await r.createSpace({ title: newSpaceTitle() });
-        set({ route: { page: "space", space: id }, editing: { kind: "space", id } });
-      });
+    work: {
+      ...spaceWork,
+      async createNewSpace() {
+        const id = await spaceWork.createNewSpace();
+        if (id) go({ page: "space", space: id });
+        return id;
+      },
+    },
+    async readSpace(id) {
+      if (!record) throw new Error("the record is not open");
+      const state = await record.space(id).state();
+      const mine = new Set(state.areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
+      const bridges = (await record.bridges()).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+      // The other end: found in the other live Spaces (a bridge whose other idea is gone is not listed by the record).
+      const elsewhere = new Map<string, SpaceBridge["other"]>();
+      if (bridges.length > 0) {
+        for (const e of all.filter((s) => s.status === "live" && s.id !== id)) {
+          for (const area of (await record.space(e.id).state()).areas) for (const i of area.ideas) elsewhere.set(i.id, { idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
+        }
+      }
+      const out: SpaceBridge[] = [];
+      for (const b of bridges) {
+        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
+        const other = elsewhere.get(otherEnd);
+        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
+      }
+      return { state, bridges: out };
+    },
+    async readHistory(id) {
+      return record ? record.space(id).history() : [];
+    },
+    async readHome() {
+      const now = port.clock.now();
+      const today = dayOf(now, port.clock.utcOffset(now));
+      if (!record) return { spaces: [], bridges: [], activity: [], today };
+      const live = all.filter((s) => s.status === "live");
+      const states = await Promise.all(live.map(async (entry) => ({ entry, state: await record!.space(entry.id).state() })));
+      const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
+      states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
+      return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), today };
+    },
+    async setBridge(bridge, change) {
+      await act((r) => r.setBridge(bridge, change));
+    },
+    async setStyle(id, style) {
+      await act((r) => r.space(id).set(id, style));
     },
     async renameSpace(id, title) {
       const text = title.trim();
@@ -247,6 +337,8 @@ export function createWorkspace(port: Port): Workspace {
       await act((r) => r.space(id).set(id, { title: text }));
     },
     async deleteSpace(id) {
+      // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
+      spaceWork.forgetSpace(id);
       await act((r) => r.deleteSpace(id));
     },
 

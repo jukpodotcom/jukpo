@@ -7,6 +7,11 @@
  *
  * Brand: ink #1e1e1e, snow #ececec, sage #8fc39a (focus, selection, "good"),
  * peach #ff9e7d (highlights: a match, a drop target). The app sets
+ * The Space colours (`--space-<id>`, ids from src/core/style.ts) are the one
+ * place a Space's colour is decided: the sidebar row, the tile and the graphs
+ * all read these. Each is at least 3:1 on the canvas and the panel in its
+ * theme (src/ui/style/palette.test.ts checks it); the light ones are the dark
+ * ones made deeper, not new hues.
  * `data-theme` (light or dark, already resolved from System), `data-text`,
  * `data-width` and `data-motion` on <html>; nothing else changes what it looks like.
  */
@@ -35,6 +40,14 @@
   --danger: #f0705f;
   --on-accent: #151515;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.55);
+  --space-sage: #8fc39a;
+  --space-peach: #ff9e7d;
+  --space-sky: #7fb4e8;
+  --space-lilac: #b69cf0;
+  --space-rose: #f08aa8;
+  --space-amber: #e5b84c;
+  --space-teal: #5cc7c0;
+  --space-stone: #a3a29d;
 }
 
 :root[data-theme="light"] {
@@ -60,6 +73,14 @@
   --danger: #c93c2c;
   --on-accent: #1e1e1e;
   --shadow: 0 12px 40px rgb(30 30 30 / 0.18);
+  --space-sage: #3b7a4d;
+  --space-peach: #bf4f2a;
+  --space-sky: #2b6cb0;
+  --space-lilac: #6d45c2;
+  --space-rose: #b43660;
+  --space-amber: #8a6400;
+  --space-teal: #1b766f;
+  --space-stone: #66655f;
 }
 
 :root {

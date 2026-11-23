@@ -22,6 +22,9 @@ export function createCore(port: Port): Core {
 
 export { RecordError } from "./record";
 export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceHandle } from "./record";
+export type { HistoryEntry, HistoryDay, HistoryKind } from "./history";
+export { groupByDay, activityGrid } from "./history";
+export { dayOf } from "./calendar";
 export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef } from "./replay";
 export type { NoteRef, Note, NoteVersion } from "./notes";
 export type * from "./types";
@@ -35,7 +38,9 @@ export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
 
 export { createWorkspace } from "./workspace";
-export type { Workspace, Snapshot, Route, Editing, SettingsSection } from "./workspace";
+export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, SpaceBridge, HomeView } from "./workspace";
+export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces";
+export type { IdeaDraft } from "./drafting";
 export { SORTS, validSort } from "./sidebar/order";
 export type { SortId } from "./sidebar/order";
 export { MIN_WIDTH, MAX_WIDTH, clampWidth } from "./sidebar/store";
@@ -50,3 +55,6 @@ export type { Step, Tone } from "./providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
 export type { TierMenu, ModelEntry } from "./tiers";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
+
+export { ICONS, COLOURS, DEFAULT_ICON, DEFAULT_COLOUR, styleOf, searchIcons } from "./style";
+export type { IconEntry, ColourId, Style } from "./style";

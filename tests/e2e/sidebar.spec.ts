@@ -41,9 +41,9 @@ test("a Space is made, renamed, selected and deleted in place; Home and the Spac
     await win.keyboard.press("Enter");
     await expect(space(win, "Chemistry")).toBeVisible();
 
-    // The menu has the stub for icon and colour, which cannot be chosen yet.
+    // The menu offers Icon and colour (its own spec, spaces.spec.ts, covers choosing).
     await win.getByRole("button", { name: "More for Chemistry" }).click();
-    await expect(win.getByRole("menuitem", { name: /Icon and colour/ })).toHaveAttribute("data-disabled", "");
+    await expect(win.getByRole("menuitem", { name: /Icon and colour/ })).not.toHaveAttribute("data-disabled", "");
     await win.keyboard.press("Escape");
 
     // Home goes Home; a Space goes back to its page.

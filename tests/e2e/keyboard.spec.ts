@@ -26,7 +26,12 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await key("Enter");
     await expect(win.getByRole("menuitem", { name: "New space" })).toBeFocused();
     await key("Enter");
-    await expect(win.getByRole("textbox", { name: "Space name" })).toBeFocused();
+    // The dialog opens on "What do you want to learn?"; with no model the draft button is disabled, so Tab goes to the link to Settings › Model, then the title, and Enter makes the Space.
+    await expect(win.getByRole("textbox", { name: "What do you want to learn?" })).toBeFocused();
+    await key("Tab");
+    await expect(win.getByRole("button", { name: "Open Settings › Model" })).toBeFocused();
+    await key("Tab");
+    await expect(win.getByRole("textbox", { name: "Space title" })).toBeFocused();
     await win.keyboard.type("Chemistry");
     await key("Enter");
     await expectRows(win, ["Chemistry"]);
@@ -49,7 +54,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expect(win.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
 
     // Move to… a new folder named in the picker; the focus comes back to the Space.
-    await menuTo("More for Organic", "Move to…", ["Rename"]); // "Icon and colour" cannot be chosen, so it is passed over
+    await menuTo("More for Organic", "Move to…", ["Rename", "Icon and colour"]);
     await expect(win.getByRole("textbox", { name: "Search folders" })).toBeFocused();
     await expect(win.getByText("No folders yet. Type a name to make one.")).toBeVisible();
     await shot(win, "shell-move-to-empty");
@@ -59,7 +64,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
 
     // Escape closes Move to… without moving anything, and so does Cancel.
-    await menuTo("More for Organic", "Move to…", ["Rename"]);
+    await menuTo("More for Organic", "Move to…", ["Rename", "Icon and colour"]);
     await expect(win.getByRole("dialog")).toBeVisible();
     await key("Escape");
     await expect(win.getByRole("dialog")).toHaveCount(0);
@@ -84,13 +89,13 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expectRows(win, ["Organic"]);
 
     // The same for a Space.
-    await menuTo("More for Organic", "Delete", ["Rename", "Move to…"]);
+    await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
     await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
     await key("Escape");
     await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
     await key("Enter"); // opens its page
     await expect(win.getByTestId("space-title")).toHaveText("Organic");
-    await menuTo("More for Organic", "Delete", ["Rename", "Move to…"]);
+    await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
     await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
     await key("Shift+Tab");
     await expect(win.getByRole("alertdialog").getByRole("button", { name: "Delete" })).toBeFocused();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "./fake-port";
-import type { FolderId, SpaceId } from "./ids";
+import type { AreaId, FolderId, SpaceId } from "./ids";
+import { openRecord } from "./record";
 import { createWorkspace, type Workspace } from "./workspace";
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
@@ -17,12 +18,13 @@ async function started(port: FakePort = fakePort()) {
   await w.start();
   return { w, port };
 }
+/** A Space made by hand through the New space dialog. */
 async function named(w: Workspace, title: string): Promise<SpaceId> {
-  await w.createSpace();
-  const route = w.snapshot().route;
-  if (route.page !== "space") throw new Error("not on a Space");
-  await w.renameSpace(route.space, title);
-  return route.space;
+  w.work.openNewSpace();
+  w.work.setTitle(title);
+  const id = await w.work.createNewSpace();
+  if (!id) throw new Error("the Space was not made");
+  return id;
 }
 
 describe("starting", () => {
@@ -51,14 +53,80 @@ describe("starting", () => {
 });
 
 describe("Spaces", () => {
-  it("a new Space is New space, then New space 2, opens, and is being renamed", async () => {
+  it("a Space made in the New space dialog is in the list, opens its page, and the dialog is gone", async () => {
     const { w } = await started();
-    await w.createSpace();
-    await w.createSpace();
-    expect(titles(w)).toEqual(["New space", "New space 2"]);
+    w.work.openNewSpace();
+    expect(w.work.state().newSpace.open).toBe(true);
+    w.work.setTitle("Chemistry");
+    w.work.setAreaTitle(w.work.state().newSpace.areas[0]!.key, "Atoms");
+    const id = await w.work.createNewSpace();
     const s = w.snapshot();
-    expect(s.route).toMatchObject({ page: "space" });
-    expect(s.editing).toMatchObject({ kind: "space" });
+    expect(titles(w)).toEqual(["Chemistry"]);
+    expect(s.route).toEqual({ page: "space", space: id });
+    expect(w.work.state().newSpace.open).toBe(false);
+    const view = await w.readSpace(id!);
+    expect(view.state.areas.map((a) => a.title)).toEqual(["Atoms"]);
+  });
+  it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
+    const { w, port } = await started();
+    const rec = await openRecord(port);
+    const make = async (title: string, idea: string) => {
+      const id = await rec.createSpace({ title, areas: [{ title: "Area" }] });
+      const [area] = (await rec.space(id).state()).areas;
+      const [i] = (await rec.space(id).addIdeas(area!.id as AreaId, [{ title: idea, kind: "concept", keyPoints: ["a", "b"] }]))!;
+      return { id, idea: i! };
+    };
+    const plants = await make("Plants", "Proton gradient");
+    const cells = await make("Cells", "Proton pumps");
+    const third = await make("Music", "Rhythm");
+    await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
+    await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
+    await w.refresh();
+    const view = await w.readSpace(plants.id);
+    expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
+      expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
+    );
+    const back = await w.readSpace(cells.id);
+    expect(back.bridges).toHaveLength(1);
+    expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
+    // Deleting the other Space takes its bridges off the page.
+    await w.deleteSpace(cells.id);
+    expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+  });
+  it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
+    const { w, port } = await started();
+    await named(w, "A");
+    const rev = w.snapshot().revision;
+    await w.refresh();
+    await w.refresh();
+    expect(w.snapshot().revision).toBe(rev);
+    const rec = await openRecord(port);
+    await rec.createSpace({ title: "From elsewhere" });
+    await w.refresh();
+    expect(w.snapshot().revision).toBeGreaterThan(rev);
+    expect(titles(w).sort()).toEqual(["A", "From elsewhere"]);
+  });
+  it("the record's revision moves when it is read again, not while work is in progress", async () => {
+    const { w } = await started();
+    const before = w.snapshot().revision;
+    w.work.openNewSpace();
+    w.work.setGoal("x");
+    expect(w.snapshot().revision).toBe(before);
+    await named(w, "A");
+    expect(w.snapshot().revision).toBeGreaterThan(before);
+  });
+  it("the icon and colour are set in the record, and Home reads the Spaces newest first with today's date", async () => {
+    const { w, port } = await started();
+    const a = await named(w, "A");
+    port.time.now += 1000;
+    const b = await named(w, "B");
+    await w.setStyle(a, { icon: "leaf", colour: "sage" });
+    expect(w.snapshot().spaces.find((s) => s.id === a)).toMatchObject({ icon: "leaf", colour: "sage" });
+    const home = await w.readHome();
+    expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
+    expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(home.activity.reduce((n, d) => n + d.count, 0)).toBeGreaterThan(0);
+    void b;
   });
   it("renaming changes the title in the record; a blank name changes nothing", async () => {
     const { w } = await started();

@@ -95,6 +95,34 @@ and a test answers the folder picker, the clipboard and the browser through
 `app.evaluate` on Electron's own modules. Screenshots of the main screens are
 saved to `test-results/`.
 
+## Spaces: drafting, the page, the graph
+
+`src/core/drafting/` is the one place that knows what a model is asked and how
+it must answer: every prompt, every reply's schema, the preview of a reply still
+streaming (`json.ts` reads a JSON prefix) and the checks a finished reply passes.
+The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so the
+learning design's phase L (drafting by idea kind) replaces that directory and
+nothing else. Standard drafts a Space's title and areas and an area's ideas;
+Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
+free: no pair, no call). `src/core/spaces.ts` is the work in progress the window
+shows (the New space form, the areas being opened): **a reply never reaches the
+record until it has been validated whole, and only if the area is still empty**; a
+stopped or failed draft writes nothing. `history.ts` turns a Space's events into
+the lines of its History and the days of Home's activity grid; `style.ts` is the
+icon catalogue and the colour names (a colour's value is `--space-<id>` in
+`theme.css`, the one place, checked for contrast in both themes by
+`tests/ui/palette.test.ts`).
+
+In the UI, `src/ui/spaces/` is Home, a Space's page and the New space dialog;
+`src/ui/graph/` is the layout (`layout.ts`, d3-force run to rest with a seed, so
+a Space always draws the same), the SVG canvas with its camera, and the
+inspector; `src/ui/style/` is the tile and the Icon and colour dialog. The
+graph's selection is the route's (`route.idea`), so search opens an idea selected.
+
+The spec `tests/e2e/spaces-page.spec.ts` runs against a fake `claude`
+(`fakeSpacesModel` in `fakes.ts`, whose canned JSON is told apart by words in the
+prompts) and saves a screenshot of each screen to `test-results/`.
+
 ## The record is an event log
 
 Every change to a Space is an event appended to this device's own log

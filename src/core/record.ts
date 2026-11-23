@@ -21,6 +21,7 @@
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
  *   await record.bridges() / addBridge / setBridge / deleteBridge
+ *   await record.activity()                            // { day, count }[]: the days any live Space had events
  *
  * What it hides (each is one decision in one place):
  * - the event log: that every change is an event appended to this device's own
@@ -79,10 +80,12 @@ import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "./device";
 import { compareEvents } from "./events";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "./ids";
-import { linesAfter, spaceHome } from "./log";
+import { activityOf } from "./history";
+import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { DEFAULT_RULES, type Rules, type SpaceState } from "./replay";
+import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
 const MARKER = "jukpo-record.json";
@@ -90,6 +93,8 @@ const FORMAT = 1;
 
 export interface NewSpace {
   title: string;
+  /** Areas made with the Space, in this order, in the same write: the Space is never found with only some of them. */
+  areas?: { title: string; afterThis?: string; by?: By }[];
   kind?: SpaceKind;
   icon?: string;
   colour?: string;
@@ -139,6 +144,16 @@ export interface LearningRecord {
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
+
+  /**
+   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
+   * mean nothing new. It is local to this device and says nothing about the record's content, so it is never part of a Space's
+   * entry (two devices with the same events would differ); a screen only compares it with the last one it saw.
+   */
+  changeToken(): Promise<string>;
+
+  /** How many events each day had across the live Spaces, oldest first: what Home's activity grid draws. A day is the writer's own (their offset from UTC). */
+  activity(): Promise<{ day: string; count: number }[]>;
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
@@ -211,6 +226,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const scopes = makeScopes(port, identity, discover);
   const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), ...scopes };
   const handles = new Map<SpaceId, SpaceHandle>();
+  const activityKept = new Map<SpaceId, { version: number; days: { day: string; count: number }[] }>();
   const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
 
   const space = (sid: SpaceId): SpaceHandle => {
@@ -301,14 +317,16 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     spaces,
     space,
 
-    async createSpace({ title, kind, icon, colour }) {
+    async createSpace({ title, kind, icon, colour, areas = [] }) {
       guard();
       const sid = mk("s");
+      const places = spread(areas.length);
       await ctx.serial(async () => {
         await ctx.refreshAll();
         return ctx.scope(sid).append([
           { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
           ...(icon !== undefined || colour !== undefined ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}) } }] : []),
+          ...areas.map((a, i) => ({ kind: "area.create" as const, area: mk("a"), space: sid, pos: places[i]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? ("learner" as const) })),
         ]);
       });
       return sid;
@@ -352,6 +370,32 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       });
     },
 
+    async changeToken() {
+      const ids = (await spaces()).map((e) => e.id);
+      return ctx.serial(async () => {
+        await ctx.bridgeScope.refresh();
+        return [...ids.map((id) => `${id}:${ctx.scope(id).fold.version}`), `bridges:${ctx.bridgeScope.fold.version}`].join(",");
+      });
+    },
+
+    async activity() {
+      // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
+      const days = new Map<string, number>();
+      for (const e of (await spaces()).filter((s) => s.status === "live")) {
+        const mine = await ctx.serial(async () => {
+          const scope = ctx.scope(e.id);
+          await scope.refresh();
+          const had = activityKept.get(e.id);
+          if (had && had.version === scope.fold.version) return had.days;
+          const fresh = activityOf(await readEvents(port, scope.homes));
+          activityKept.set(e.id, { version: scope.fold.version, days: fresh });
+          return fresh;
+        });
+        for (const d of mine) days.set(d.day, (days.get(d.day) ?? 0) + d.count);
+      }
+      return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    },
+
     async bridges() {
       const live = (await spaces()).filter((e) => e.status === "live");
       const liveIdeas = new Set<string>();
@@ -385,5 +429,5 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
 }
 
-export type { SpaceHandle } from "./space";
+export type { SpaceHandle, NewIdea } from "./space";
 export { RecordError } from "./context";

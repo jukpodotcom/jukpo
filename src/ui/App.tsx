@@ -15,7 +15,9 @@ import { useSystemReducesMotion } from "./systemMotion";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
-import { Home, SpacePage } from "./pages/Pages";
+import { Home } from "./spaces/Home";
+import { SpacePage } from "./spaces/SpacePage";
+import { NewSpaceDialog } from "./spaces/NewSpaceDialog";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
@@ -114,6 +116,7 @@ function Window() {
         )}
         {showDiagnostics && <Diagnostics models={core.models} />}
       </main>
+      <NewSpaceDialog />
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );

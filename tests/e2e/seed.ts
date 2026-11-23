@@ -30,7 +30,8 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
   const port: Port = {
     record: createRecordFiles(join(home, "record")),
     device: createDeviceFiles(device),
-    clock: { now: () => clock.now, utcOffset: () => 0 },
+    // This machine's own offset, so a day in the seed is the day the window shows.
+    clock: { now: () => clock.now, utcOffset: () => -new Date(clock.now).getTimezoneOffset() },
     random: { bytes: (n) => randomFillSync(new Uint8Array(n)) },
     machine: async () => "seed-machine",
     models: new FakeModels(),
