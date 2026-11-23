@@ -26,4 +26,13 @@ describe("an idea's note starts from the explanation", () => {
     expect(await startNoteFrom(space, idea, "Ring", "Second.")).toBe(false);
     expect((await space.readNote({ idea })).text).toBe("# Ring\n\nFirst.\n");
   });
+
+  it("a note that has only its title is no note: the words go under that title, not under a second one", async () => {
+    const { space, idea } = await world();
+    // "Add a note" made the file with its title; the learner then changed the title.
+    await space.startNote({ idea });
+    await space.writeNote({ idea }, "# My ring\n\n", await space.readNote({ idea }));
+    expect(await startNoteFrom(space, idea, "Ring", "Only neighbours move.")).toBe(true);
+    expect((await space.readNote({ idea })).text).toBe("# My ring\n\nOnly neighbours move.\n");
+  });
 });
