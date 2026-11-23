@@ -14,6 +14,7 @@ import { cx } from "../components/cx";
 import { ANSWERED } from "../words";
 import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
+import { Line } from "../prose/Prose";
 
 export function TapMatch(props: TapProps) {
   return props.result ? <Answered question={props.question} result={props.result} /> : <Asking {...props} />;
@@ -31,7 +32,7 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
         return (
           <li key={l.id} className={optionClass(state)}>
             <OptionContent state={state} indicator={null} tag={ANSWERED.yourPair} feedback={state === "wrong" && m?.partner ? ANSWERED.goesWith(text(m.partner)) : null}>
-              {l.text} <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) || "\u2014"}
+              <Line text={l.text} /> <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "\u2014"}
             </OptionContent>
           </li>
         );
@@ -84,7 +85,7 @@ function Asking({ question, layout, value, onChange }: TapProps) {
         className={cx(optionClass(active || n !== null ? "picked" : "idle"), "items-center")}
       >
         <span aria-hidden className={cx("inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border text-eyebrow tabular-nums", n !== null ? "border-ring text-ink" : "border-transparent")}>{n}</span>
-        <span className="min-w-0 flex-1">{label}</span>
+        <span className="min-w-0 flex-1"><Line text={label} /></span>
       </button>
     </li>
   );

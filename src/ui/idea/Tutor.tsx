@@ -8,7 +8,7 @@ import { useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { useTutor, useWorkspace } from "../workspace";
-import { Prose } from "./Prose";
+import { Prose } from "../prose/Prose";
 
 export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const { tutor } = useWorkspace();

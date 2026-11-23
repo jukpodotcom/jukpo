@@ -17,7 +17,7 @@ import type { CardId, EventId, IdeaId, SpaceId, Study } from "../../core";
 import { Button } from "../components/Button";
 import { useSpaceView } from "../spaces/useRead";
 import { useWorkspace } from "../workspace";
-import { Prose } from "./Prose";
+import { Prose } from "../prose/Prose";
 
 export interface Marked {
   readonly id: EventId;
