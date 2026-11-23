@@ -38,12 +38,56 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
 const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
 const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer");
 
-/** How many more a key point's bank needs: practice questions (to bring its unseen ones back to the rules' `bankMin`) and a transfer case; null if it is not short. */
-export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
-  const fresh = practiceOf(point).filter((q) => unseen(point, q.id, now, rules)).length;
-  const practice = fresh < rules.refillBelow ? rules.bankMin - fresh : 0;
-  const transfer = transfersOf(point).filter((q) => answers(point, q.id).length === 0).length < rules.transferUnseen;
+/** A key point's practice questions are asked over at least this many types. */
+export const MIN_TYPES = 3;
+
+/** What of a question the counting needs: both a bank's `Question` and one not yet written have it. */
+export interface Counted {
+  readonly type: Question["type"];
+  readonly keyPoints: readonly KeyPointId[];
+}
+
+/** What a key point's bank holds, as the shortfall is worked out. */
+export interface BankHave {
+  /** Practice questions (one key point, not a transfer case). */
+  readonly practice: number;
+  /** Of those, unseen in the rules' `seenDays`. */
+  readonly fresh: number;
+  /** Distinct types among the practice questions. */
+  readonly types: number;
+  /** Transfer cases never used. */
+  readonly transfers: number;
+}
+
+/**
+ * How many more a key point needs, the one place that says so: practice questions, enough to bring its total up to the rules'
+ * `bankMin`, its unseen ones up to the same, and its types up to `MIN_TYPES` (the largest of the three); and a transfer case if it
+ * keeps fewer unused ones than the rules say. Null if it is not short.
+ */
+export function needOf(have: BankHave, rules: Rules): { practice: number; transfer: boolean } | null {
+  const practice = Math.max(rules.bankMin - have.practice, have.fresh < rules.refillBelow ? rules.bankMin - have.fresh : 0, have.types < MIN_TYPES ? MIN_TYPES - have.types : 0, 0);
+  const transfer = have.transfers < rules.transferUnseen;
   return practice > 0 || transfer ? { practice, transfer } : null;
+}
+
+/** What `questions` give key point `id`; `fresh` and `unused` say which are unseen in the window and which transfer cases were never asked. */
+export function haveOf<Q extends Counted>(id: KeyPointId, questions: readonly Q[], fresh: (q: Q) => boolean, unused: (q: Q) => boolean): BankHave {
+  const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id);
+  const practice = mine.filter((q) => q.type !== "transfer");
+  return { practice: practice.length, fresh: practice.filter(fresh).length, types: new Set(practice.map((q) => q.type)).size, transfers: mine.filter((q) => q.type === "transfer" && unused(q)).length };
+}
+
+/** How many more a key point of the idea's bank needs; null if it is not short. */
+export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
+  return needOf(
+    haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0),
+    rules,
+  );
+}
+
+/** Whether an idea of two or more key points has no whole-idea question to ask when they are revisited together. */
+export function needsWhole(idea: Pick<IdeaView, "keyPoints">): boolean {
+  return idea.keyPoints.length > 1 && !idea.keyPoints.some((k) => k.bank.some((q) => q.keyPoints.length > 1 && q.form === "typed"));
 }
 
 const lowest: Record<string, number> = { gotIt: 3, mostly: 2, partly: 1, notYet: 0 };

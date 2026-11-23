@@ -99,6 +99,9 @@ export function appearsIn(quoted: string, text: string): boolean {
   return false;
 }
 
+/** The words of a text as one key: case, spacing and punctuation do not make two. */
+export const wordKey = (text: string): string => wordsOf(text).join(" ");
+
 /** The same words, so two contexts or titles that differ only in case or spacing are one. */
 export const sameWords = (a: string, b: string): boolean => wordsOf(a).join(" ") === wordsOf(b).join(" ");
 

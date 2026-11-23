@@ -105,6 +105,8 @@ export interface KeyPointView {
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
+  /** Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer case avoids them all. */
+  readonly contextsSeen: string[];
   readonly evidence: AttemptView[];
 }
 
@@ -298,7 +300,10 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   // ---- the banks
   // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
   const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
+  const contexts = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
+    const context = e.question.context;
+    if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
     if (fold.retiredQuestions.has(e.question.id)) continue;
     for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
@@ -480,6 +485,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       mustHaves: sorted(mustHavesIn, id).filter((m) => active(get(m.id)?.get<string>("lesson"))).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
       wrongs: sorted(wrongsIn, id).filter((w) => active(get(w.id)?.get<string>("lesson"))).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
       bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
+      contextsSeen: contexts.get(id) ?? [],
       evidence: evidence.get(id) ?? [],
     };
   };

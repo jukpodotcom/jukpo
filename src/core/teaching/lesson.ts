@@ -21,7 +21,8 @@
  *   otherwise: the model's is ignored);
  * - or a split: 2 or 3 parts, each a title, kind, statement and key points,
  *   every key point in exactly one part.
- * A label that names nothing refuses the reply.
+ * A label that names nothing refuses the reply. A line in the opener or a card that looks like a lesson file's own marker
+ * (`<!-- jukpo: ... -->`) is removed, so a reply cannot cut a card short or say where one begins.
  *
  * What a caller may rely on: `readLesson` never throws and returns the lesson
  * with the key points as ids (cards, wrong answers and checks named by place,
@@ -45,6 +46,10 @@ export const MAX_WRONGS = 3;
 export const MAX_CHECKLIST = 5;
 export const MIN_PARTS = 2;
 export const MAX_PARTS = 3;
+
+/** A line that would read as a card or opener marker in the lesson's file: the model's text is never allowed to say where a card begins. */
+const MARKER_LINE = /^[ \t]*<!--\s*jukpo:.*$/gim;
+const cleaned = (value: unknown, max: number): string => sentence(value, max).replace(MARKER_LINE, "").replace(/\n{3,}/g, "\n\n").trim();
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
 const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
@@ -168,7 +173,7 @@ function readSplit(raw: unknown, points: readonly PointInfo[]): LessonSplit {
 function readCards(value: Record<string, unknown>, input: LessonInput, points: readonly PointInfo[]): LessonWritten {
   const expected = OPENER[input.idea.kind];
   const opener = asObject(value["opener"]);
-  const openerText = sentence(opener?.["text"], 4000);
+  const openerText = cleaned(opener?.["text"], 4000);
   if (openerText === "") throw new ReplyError("The model wrote a lesson with no opening.");
   if (opener?.["kind"] !== expected) throw new ReplyError(`The model opened a ${input.idea.kind} the wrong way (it should open with ${expected === "hook" ? "a hook" : expected === "problem" ? "a problem" : expected === "worked" ? "a worked example" : "the learner's take"}).`);
   if (expected === "hook" && openerText.includes("?")) throw new ReplyError("The model opened a fact with a question; a fact is told, not asked.");
@@ -196,7 +201,7 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   const checks: TeachingQuestion[] = [];
   const covered = new Set<KeyPointId>();
   cardList.forEach((card, n) => {
-    const text = sentence(card["text"], 4000);
+    const text = cleaned(card["text"], 4000);
     if (text === "") throw new ReplyError("The model wrote an empty card.");
     const on = labels(card["points"], info);
     on.forEach((p) => covered.add(p.id));
