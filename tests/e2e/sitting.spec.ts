@@ -128,6 +128,8 @@ test("Home offers Start for the Space with the most at risk, and the path is key
       // Answered: the focus is on Next.
       await expect.poll(focused).toContain("Next");
       await win.keyboard.press("Enter");
+      // The answered question is gone (the next one, or the close, has replaced it) before the loop looks again.
+      await expect(win.getByRole("button", { name: "Next" })).toHaveCount(0);
       await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-close"))).toBeVisible();
     }
     await expect(win.getByTestId("sitting-close")).toBeVisible();
