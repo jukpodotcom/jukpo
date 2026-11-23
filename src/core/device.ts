@@ -24,8 +24,9 @@
 import { isId, newId, type DeviceId, type EventId } from "./ids";
 import { compareHlc, type Hlc } from "./events";
 import type { Port } from "./port";
+import { DEVICE_FILES } from "./device-files";
 
-const FILE = "device.json";
+const FILE = DEVICE_FILES.device;
 
 interface DeviceFile {
   id: DeviceId;

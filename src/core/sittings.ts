@@ -36,6 +36,7 @@ import type { DeviceFiles, RandomPort } from "./port";
 import type { LearningRecord } from "./record";
 import type { SpaceState } from "./replay";
 import type { Study } from "./study";
+import { DEVICE_FILES } from "./device-files";
 
 export type { Close } from "./learning/sitting";
 
@@ -103,7 +104,7 @@ export interface SittingsDeps {
   grading: { sittingClosed(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
 }
 
-const FILE = "sittings.json";
+const FILE = DEVICE_FILES.sittings;
 const DAY = 86_400_000;
 const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
 

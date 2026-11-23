@@ -14,6 +14,7 @@
  */
 import type { DeviceFiles } from "./port";
 import { settle, type Reads } from "./reads";
+import { DEVICE_FILES } from "./device-files";
 
 export interface DeviceNotes {
   readonly panelOpen: boolean;
@@ -25,7 +26,7 @@ export interface DeviceNotes {
 
 export const DEFAULT_NOTES: DeviceNotes = { panelOpen: true, hintSeen: 0, reads: {}, dismissed: {} };
 
-const FILE = "notes.json";
+const FILE = DEVICE_FILES.notes;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 export function parseNotes(text: string | null, now: number, windowMs?: number): DeviceNotes {
