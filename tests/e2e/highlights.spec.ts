@@ -25,7 +25,7 @@ async function open(win: Page) {
 }
 
 /** The ring idea read two days ago, with a note of the learner's own; `readNoteAt` says when the note was last read on this device (null: never). */
-async function seeded(home: string, readNoteAt: number | null) {
+async function seeded(home: string, readNoteAt: number | null, options: { notebook?: boolean } = {}) {
   await seed(home, async (s) => {
     await ring(s, { readCardsAt: Date.now() - 2 * DAY });
     const spaces = await s.record.spaces();
@@ -33,6 +33,7 @@ async function seeded(home: string, readNoteAt: number | null) {
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
     const note = await handle.startNote({ idea: idea.id });
     await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", note);
+    if (options.notebook) await handle.writeNote("space", "# Hashing\n\nLinks and plans.", await handle.readNote("space"));
     if (readNoteAt !== null) await writeFile(join(home, "notes.json"), `${JSON.stringify({ format: 1, panelOpen: false, hintSeen: 0, reads: { [`idea:${idea.id}`]: { at: readNoteAt, open: false } }, dismissed: {} })}\n`);
   });
 }
@@ -94,13 +95,31 @@ test("highlight a sentence, write beside another, and see both again when re-rea
   }
 });
 
-test("a question asked while the note is open is practice, with the tag and the feedback line, and closing the panel changes nothing", async () => {
+test("a note the page shows beside the idea, and a notebook that is open by default, are not read until the learner opens them", async () => {
+  const { app, close } = await launch({ before: (h) => seeded(h, null, { notebook: true }) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    // Both cards are open in the panel, the notebook with words in it; the page's own reveal left the focus on the page's own action.
+    await expect(win.getByTestId("notes-panel").locator("[data-note][data-open='true']")).toHaveCount(2);
+    await expect(win.getByRole("button", { name: "Practise" }).first()).toBeFocused();
+    await win.getByRole("button", { name: "Practise" }).first().click();
+    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
+    await win.getByText(/^Right \d$/).click();
+    await win.getByRole("button", { name: "Submit answer" }).click();
+    await expect(win.getByTestId("thats-today")).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test("a question asked while the learner has the note open is practice, with the tag and the feedback line, and closing the panel changes nothing", async () => {
   const open1 = await launch({ before: (h) => seeded(h, null) });
   try {
     const win = await open1.app.firstWindow();
     await open(win);
-    // The idea's note is open in the panel beside the page: it is being read.
-    await expect(win.getByTestId("notes-panel").locator("[data-note]").nth(1)).toBeVisible();
+    // The learner puts the cursor in the idea's note: it is being read.
+    await win.getByTestId("notes-panel").locator("[data-note]").nth(1).locator(".cm-content").click();
     await win.getByRole("button", { name: "Practise" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read this");
     await expect(win.getByTestId("practice-tag")).toContainText("counts again in");
@@ -148,6 +167,10 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
     await open(win);
     await win.getByRole("button", { name: "Explain it simpler" }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(L9_EXPLAIN);
+    // The reply on screen is the idea's material read: a question asked beside it is practice.
+    await win.getByRole("button", { name: "Practise" }).first().click();
+    await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read this");
+    await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("textbox", { name: "Ask anything" }).fill("Why only neighbours?");
     await win.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(L9_ASK);
@@ -171,6 +194,7 @@ test("the answer to Explain it starts the idea's note", async () => {
     await win.getByRole("button", { name: "Next card" }).click();
     await win.getByText("Right 2", { exact: true }).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
+    await win.getByRole("button", { name: "Next card" }).click();
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     // The words are the learner's own: no tutor beside the box whose text starts the note.
     await expect(win.getByTestId("tutor")).toHaveCount(0);

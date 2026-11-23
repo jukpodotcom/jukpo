@@ -125,7 +125,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(focused).toContain("Next card");
     // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practise.
     const tabTo = async (test: (active: { text: string; type: string | null }) => boolean) => {
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 30; i++) {
         if (test(await win.evaluate(() => ({ text: document.activeElement?.textContent ?? "", type: document.activeElement?.getAttribute("type") ?? null })))) return;
         await win.keyboard.press("Tab");
       }
