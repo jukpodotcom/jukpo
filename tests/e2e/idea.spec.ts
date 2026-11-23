@@ -145,6 +145,9 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.getByRole("textbox", { name: "Your answer" }).focus();
     await win.keyboard.type("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
+    // Sending writes the answer first: the ticks appear a moment later, and the focus is on the first of them when they do.
+    await expect(win.getByTestId("self-mark")).toBeVisible();
+    await expect.poll(async () => win.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("checkbox");
     await tabTo((a) => a.type === "checkbox");
     await win.keyboard.press("Space");
     await tabTo((a) => a.text.includes("Done marking"));

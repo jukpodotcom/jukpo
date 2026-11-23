@@ -51,9 +51,9 @@ export function SelfMark({ reference, points, value, onChange, onDone, rules }: 
         return (
           <fieldset key={p.id} className="flex flex-col gap-2" data-testid="self-mark-point">
             <legend className="mb-1 text-body font-medium text-ink">{p.text}</legend>
-            {p.mustHaves.map((h) => (
+            {p.mustHaves.map((h, j) => (
               <label key={h.id} className="flex items-start gap-2 text-body text-soft">
-                <input type="checkbox" className="mt-1 accent-sage" checked={value.ticked.includes(h.id)} onChange={() => toggle(h.id)} />
+                <input type="checkbox" autoFocus={i === 0 && j === 0} className="mt-1 accent-sage" checked={value.ticked.includes(h.id)} onChange={() => toggle(h.id)} />
                 {h.text}
               </label>
             ))}
