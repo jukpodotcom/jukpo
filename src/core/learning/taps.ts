@@ -21,6 +21,9 @@
  * - A tap is graded by code, whole: every key point it tests gets Got it or
  *   Not yet (`tapGrade`). Whether the answer counts is decided elsewhere
  *   (guessing and the rest of the cold rule are not this module's business).
+ * - `validateTapQuestion` says whether a question's key fits its shape, for
+ *   whoever writes questions to call before keeping one; `checkTap` itself
+ *   trusts nothing and needs no valid question.
  * - `layoutTap` shows options in an order that depends only on the bytes the
  *   random port gives, so a seeded port repeats it; an `order` question is
  *   never shown already solved.
@@ -132,4 +135,38 @@ export function startingAnswer(layout: TapLayout): DraftAnswer {
 export function answerOf(draft: DraftAnswer): OptionId[] | null {
   const given = draft.filter((x): x is OptionId => x !== null);
   return given.length > 0 && given.length === draft.length ? given : null;
+}
+
+/**
+ * Why a tap question cannot be asked, as a sentence, or null when its key fits its shape:
+ * - at least two options, with distinct ids;
+ * - `choose`: exactly one key, an option;
+ * - `spot`: one or more keys (the wrong steps), distinct options;
+ * - `order`: the key is every option once (a full permutation);
+ * - `match`: every option has a side, the sides are equal and at least two each, and the key
+ *   names one right option per left option, each used once; no other shape has sides.
+ */
+export function validateTapQuestion(question: TapQuestion): string | null {
+  const { options, key, shape } = question;
+  const ids = options.map((o) => o.id);
+  if (options.length < 2) return "A tap question needs at least two options.";
+  if (!distinct(ids)) return "Two options share an id.";
+  if (!distinct(key) || !key.every((k) => ids.includes(k))) return "The key must name distinct options of the question.";
+  if (shape !== "match" && options.some((o) => o.side !== undefined)) return "Only a match has a side on its options.";
+  switch (shape) {
+    case "choose":
+      return key.length === 1 ? null : "A choice has exactly one right option.";
+    case "spot":
+      return key.length >= 1 ? null : "A spot names at least one wrong step.";
+    case "order":
+      return key.length === options.length ? null : "An order's key must list every option once.";
+    case "match": {
+      if (options.some((o) => o.side === undefined)) return "Every option of a match is on a side.";
+      const lefts = options.filter((o) => o.side === "left");
+      const rights = options.filter((o) => o.side === "right");
+      if (lefts.length !== rights.length || lefts.length < 2) return "A match has the same number of options on each side, at least two.";
+      if (key.length !== lefts.length) return "A match's key names one right option for each left option.";
+      return key.every((k) => rights.some((r) => r.id === k)) ? null : "A match's key must name right-hand options.";
+    }
+  }
 }

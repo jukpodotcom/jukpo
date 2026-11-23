@@ -3,7 +3,7 @@ import { fakePort } from "../fake-port";
 import type { OptionId } from "../ids";
 import { tid } from "../testkit";
 import type { TapQuestion } from "../types";
-import { checkTap, layoutTap, tapAnswer, tapGrade } from "./taps";
+import { checkTap, layoutTap, tapAnswer, tapGrade, validateTapQuestion } from "./taps";
 
 const o = (n: number) => tid("o", n) as OptionId;
 type Opt = TapQuestion["options"][number];
@@ -89,5 +89,38 @@ describe("laying a tap out", () => {
       const l = layoutTap(order, fakePort({}, { seed }).random);
       expect(ids(l)).not.toEqual(order.key);
     }
+  });
+});
+
+describe("validating a tap question", () => {
+  const bad = (question: TapQuestion) => validateTapQuestion(question);
+  it("accepts a question whose key fits its shape", () => {
+    for (const x of [choose, spot, order, match]) expect(validateTapQuestion(x)).toBeNull();
+  });
+  it("choose: exactly one key", () => {
+    expect(bad({ ...choose, key: [] })).not.toBeNull();
+    expect(bad({ ...choose, key: [o(1), o(2)] })).not.toBeNull();
+    expect(bad({ ...choose, key: [o(9)] })).not.toBeNull();
+  });
+  it("spot: at least one key, all options", () => {
+    expect(bad({ ...spot, key: [] })).not.toBeNull();
+    expect(bad({ ...spot, key: [o(3), o(3)] })).not.toBeNull();
+    expect(bad({ ...spot, key: [o(9)] })).not.toBeNull();
+  });
+  it("order: a full permutation", () => {
+    expect(bad({ ...order, key: [o(1), o(2)] })).not.toBeNull();
+    expect(bad({ ...order, key: [o(1), o(2), o(2)] })).not.toBeNull();
+    expect(bad({ ...order, key: [o(1), o(2), o(9)] })).not.toBeNull();
+  });
+  it("match: equal sides, one right partner per left, each once, right-hand only", () => {
+    expect(bad({ ...match, key: [o(4)] })).not.toBeNull();
+    expect(bad({ ...match, key: [o(4), o(4)] })).not.toBeNull();
+    expect(bad({ ...match, key: [o(1), o(3)] })).not.toBeNull();
+    expect(bad({ ...match, options: [opt(1, "L1", { side: "left" }), opt(2, "L2", { side: "left" }), opt(3, "R1", { side: "right" })], key: [o(3), o(3)] })).not.toBeNull();
+    expect(bad({ ...match, options: match.options.map((x) => (x.id === o(4) ? opt(4, "R2") : x)) })).not.toBeNull();
+  });
+  it("sides belong to a match only, and a question has two options at least", () => {
+    expect(bad({ ...choose, options: choose.options.map((x, i) => (i === 0 ? { ...x, side: "left" as const } : x)) })).not.toBeNull();
+    expect(bad({ ...choose, options: [choose.options[0]!], key: [o(1)] })).not.toBeNull();
   });
 });
