@@ -158,7 +158,7 @@ function Everything({ more, note }: { more: Extract<SittingState["step"], { kind
   return (
     <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
       <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
-      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
+      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practise today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
       {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
       <div className="flex flex-wrap gap-2">
         {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}
