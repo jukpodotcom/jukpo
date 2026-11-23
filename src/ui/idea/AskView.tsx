@@ -58,7 +58,7 @@ function Body({ ask, study, rules, showTag }: { ask: Ask; study: Study; rules: I
         <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} />
       )}
       {q.form === "typed" && ask.stage === "marking" && (
-        <SelfMark reference={q.reference} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} />
+        <SelfMark answer={ask.sent} reference={q.reference} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} />
       )}
       {q.form === "typed" && ask.stage === "answered" && ask.typed && (
         <TypedFeedback points={ask.typed} onDispute={(k) => void study.dispute(k)} onNotTaught={() => void study.report("notTaught", "question")} onReport={() => void study.report("error", "question")} />
