@@ -156,7 +156,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
             Icon and colour
           </DropdownMenu.Item>
-          {view && view.state.areas.length > 1 && (
+          {view && view.state.areas.filter((a) => a.id !== "unsorted").length > 1 && (
             <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
               Split this Space…
             </DropdownMenu.Item>
