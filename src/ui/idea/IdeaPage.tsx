@@ -20,6 +20,7 @@ import { useSnapshot, useStudy, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
 import { Prose } from "./Prose";
+import { Tutor } from "./Tutor";
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
 function Hint({ mode }: { mode: IdeaSession["hint"] }) {
@@ -159,6 +160,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
             <p className="text-body text-danger">{failed.message}</p>
           </section>
         )}
+        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
         {lessonBusy && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing a lesson…</p>}
         {head && (
           <div className="flex flex-wrap items-center gap-2">
@@ -188,6 +190,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       <Head view={view} idea={idea} session={session} />
       {notice}
       <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+      {(step.kind === "card" || step.kind === "explain" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }

@@ -41,6 +41,7 @@ import { createGrader, type Grader } from "./grader";
 import { createSplits, type Offer, type SplitsApi } from "./splits";
 import { createStudy, type Study } from "./study";
 import { createSittings, type BeginOptions, type Sittings } from "./sittings";
+import { createTutor, readContext, type Tutor } from "./tutor";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -167,6 +168,8 @@ export interface Workspace {
   readonly sittings: Sittings;
   /** Start: begins a sitting (in `options.space`, else the Space with the most at risk) and goes to it; a notice if nothing is there to do. */
   startSitting(options: BeginOptions): Promise<void>;
+  /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
+  readonly tutor: Tutor;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -253,6 +256,7 @@ export function createWorkspace(port: Port): Workspace {
   });
   /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
   const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
     grading: { answered: (space) => grader.answered(space), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
@@ -429,6 +433,8 @@ export function createWorkspace(port: Port): Workspace {
     // An idea's page is a session: opened on entering it and ended on leaving it.
     if (route.page === "idea") void study.open(route.space, route.idea);
     else if (route.page !== "sitting" && study.state()) void study.leave();
+    // A reply belongs to the idea it was asked about.
+    if (tutor.state() && !(route.page === "idea" && route.idea === tutor.state()?.idea)) tutor.clear();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
   }
@@ -500,6 +506,7 @@ export function createWorkspace(port: Port): Workspace {
       if (started && now) go({ page: "sitting", space: now.space });
       else if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
     },
+    tutor,
     work: {
       ...spaceWork,
       async startNewSpace() {

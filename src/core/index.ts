@@ -92,6 +92,8 @@ export type { Outcome } from "./learning/evidence";
 export type { Offer, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./splits";
 export { offerKey } from "./learning/size";
 export { createStudy } from "./study";
+export { createTutor, ASK_MARKER, EXPLAIN_MARKER, ASK_TASK, EXPLAIN_TASK } from "./tutor";
+export type { Tutor, TutorState, TutorContext } from "./tutor";
 export type { Study, IdeaSession, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
 export { createSittings } from "./sittings";
 export type { Sittings, SittingState, SittingStep, BeginOptions, Close } from "./sittings";
