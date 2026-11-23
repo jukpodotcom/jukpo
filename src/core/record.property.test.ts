@@ -24,7 +24,7 @@ const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.
  * of events outside its replay set (the test's error, not the core's); a
  * successor merged into another Space losing the logs of its own lineage.
  */
-const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }];
+const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }, { seed: -604541792, path: "244" }];
 const model = { provider: "openai", model: "m" } as const;
 const DAY = 86_400_000;
 

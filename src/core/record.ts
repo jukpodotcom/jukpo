@@ -106,8 +106,6 @@ export interface SpaceEntry {
   readonly status: SpaceState["status"];
   readonly successor: SpaceId | null;
   readonly readOnly: boolean;
-  /** Moves whenever anything in the Space's logs is read that changes it: what a screen compares to know it need not read the Space again. */
-  readonly version: number;
   readonly title: string;
   readonly kind: SpaceState["kind"];
   readonly icon: string | null;
@@ -146,6 +144,13 @@ export interface LearningRecord {
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
+
+  /**
+   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
+   * mean nothing new. It is local to this device and says nothing about the record's content, so it is never part of a Space's
+   * entry (two devices with the same events would differ); a screen only compares it with the last one it saw.
+   */
+  changeToken(): Promise<string>;
 
   /** How many events each day had across the live Spaces, oldest first: what Home's activity grid draws. A day is the writer's own (their offset from UTC). */
   activity(): Promise<{ day: string; count: number }[]>;
@@ -289,7 +294,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const state = await space(sid).state();
     const scope = ctx.scope(sid);
     const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
-    return { id: sid, version: scope.fold.version, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, clockAhead, keptAside };
+    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, clockAhead, keptAside };
   }
 
   const bridgeChange = <T>(draft: () => Parameters<typeof ctx.bridgeScope.append>[0], result: T): Promise<T> =>
@@ -362,6 +367,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const sources = scope.fold.mergedInto(sid) as SpaceId[];
         await scope.append([{ kind: "space.delete", space: sid }]);
         for (const source of sources) await ctx.scope(source).append([{ kind: "space.delete", space: source }]);
+      });
+    },
+
+    async changeToken() {
+      const ids = (await spaces()).map((e) => e.id);
+      return ctx.serial(async () => {
+        await ctx.bridgeScope.refresh();
+        return [...ids.map((id) => `${id}:${ctx.scope(id).fold.version}`), `bridges:${ctx.bridgeScope.fold.version}`].join(",");
       });
     },
 

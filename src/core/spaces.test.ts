@@ -322,7 +322,7 @@ describe("writes are all or nothing", () => {
     await new Promise((r) => setTimeout(r, 0));
     const ideas = (await w.record.space(id).state()).areas[0]!.ideas;
     expect(ideas.map((i) => i.title)).toEqual(["Theirs"]);
-    expect(w.work.state().notice).toBe("“Light” was opened somewhere else while it was being drafted, so nothing was written.");
+    expect(w.work.state().notice).toBe("“Light” was opened or removed somewhere else while it was being drafted, so nothing was written.");
     expect(w.work.state().opening).toEqual({});
     w.work.dismissNotice();
     expect(w.work.state().notice).toBeNull();
@@ -439,5 +439,44 @@ describe("opening several areas, and a Space that goes", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(works).toBeGreaterThan(2);
     expect(snapshots).toBe(0);
+  });
+});
+
+describe("a Space that goes, or an area removed, while its ideas are drafted", () => {
+  const pieces = Array.from({ length: 40 }, (_, i) => IDEAS.slice(i * 14, i * 14 + 14));
+
+  it("when the Space is forgotten as the reply ends: no failed job, no notice, no write, no bridge request", async () => {
+    const w = await world((t) => (t === "area.open" ? [IDEAS] : [BRIDGES]));
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+    await w.record.createSpace({ title: "Other", areas: [{ title: "Proton gradient things" }] });
+    const area = (await w.record.space(id as never).state()).areas[0]!.id as AreaId;
+    // The Space is deleted while the write is in flight: forgetting it, then the write failing as read-only.
+    const opening = w.work.openArea(id as never, area);
+    await w.record.deleteSpace(id as never);
+    w.work.forgetSpace(id as never);
+    await opening;
+    await w.settle();
+    expect(w.work.state().opening).toEqual({});
+    expect(w.work.state().notice).toBeNull();
+    expect(w.port.models.requests.filter((r) => r.task === "bridge.suggest")).toEqual([]);
+  });
+
+  it("an area another device removed meanwhile: nothing is written, and the learner is told", async () => {
+    let id = "";
+    let area = "";
+    let removed = false;
+    const w = await world(() => pieces, (work) => {
+      if (!removed && id && (work.state().opening[area]?.ideas.length ?? 0) > 0) {
+        removed = true;
+        void w2.record.space(id as never).remove(area as never);
+      }
+    });
+    const w2 = w;
+    id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }, { title: "Other" }] });
+    area = (await w.record.space(id as never).state()).areas[0]!.id;
+    await w.work.openArea(id as never, area as AreaId);
+    await w.settle();
+    expect(w.work.state().notice).toBe("“Light” was opened or removed somewhere else while it was being drafted, so nothing was written.");
+    expect((await w.record.space(id as never).state()).areas.flatMap((a) => a.ideas)).toEqual([]);
   });
 });

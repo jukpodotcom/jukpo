@@ -119,7 +119,7 @@ const saveError = (e: unknown): WorkError => ({
     e instanceof RecordError && e.code === "not-found"
       ? "That Space or area is no longer there, so nothing was saved."
       : e instanceof RecordError && e.code === "read-only"
-        ? "This Space cannot be changed now (it may have been deleted, or made by a newer Jukpo), so nothing was saved."
+        ? "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved."
         : "Something went wrong while saving, so nothing was changed. Try again.",
 });
 
@@ -283,16 +283,18 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (dropped.has(areaId)) return job(areaId, null);
       job(areaId, { phase: "writing", ideas: done.ideas, error: null });
 
-      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still empty.
+      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty.
       let written: unknown[] | null;
-    try {
+      try {
         written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true });
-    } catch (e) {
-        return job(areaId, { phase: "failed", ideas: [], error: saveError(e) });
+      } catch (e) {
+        // A Space that went meanwhile has nothing to report.
+        return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });
       }
+      if (dropped.has(areaId)) return job(areaId, null);
       if (!written) {
         job(areaId, null);
-        set({ notice: `“${area.title}” was opened somewhere else while it was being drafted, so nothing was written.` });
+        set({ notice: `“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.` });
         return void (await deps.changed());
       }
       job(areaId, null);
@@ -303,7 +305,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const error = e instanceof ModelError ? errorOf(e) : saveError(e);
       if (error.code === "STOPPED" || dropped.has(areaId)) job(areaId, null);
       else job(areaId, { phase: "failed", ideas: [], error });
-  }
+    }
   }
 
   /** The Fast tier chooses among the pairs the core shortlisted between this Space and the others. A failure is not shown: nobody asked. */

@@ -322,7 +322,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     addIdeas: (area, ideas, { ifEmpty = false } = {}) =>
       change((state, fold) => {
         need(fold, area);
-        if (ifEmpty && (findArea(state, area)?.ideas.length ?? 0) > 0) return { drafts: [], result: null };
+        // The area must be there and empty now: another device may have opened it, or removed it.
+        if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
         const ids = ideas.map(() => mk("i"));
         const places = after(fold, ideaOrder(state, area), ideas.length);
         const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));

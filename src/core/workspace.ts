@@ -209,7 +209,7 @@ export function createWorkspace(port: Port): Workspace {
     const route = state.route;
     const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
-    const seen = JSON.stringify([all.map((s) => [s.id, s.version, s.status]), (await record.bridges()).map((b) => [b.id, b.state, b.sentence])]);
+    const seen = await record.changeToken();
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
