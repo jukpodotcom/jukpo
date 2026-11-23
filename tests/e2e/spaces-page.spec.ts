@@ -684,3 +684,12 @@ test("the big picture is written once, in the background, after a Space is made;
     expect(await win.getByRole("alert").count()).toBe(0);
   });
 });
+
+test("an idea the size test refuses is redrafted once before anything is written: the area opens with the corrected idea", async () => {
+  await withModel(async ({ win, home }) => {
+    await draftPhotosynthesis(win);
+    await win.locator('[data-area]:has(h3:text-is("Limiting factors"))').getByRole("button", { name: "Open area" }).click();
+    await expect(win.locator('[data-area]:has(h3:text-is("Limiting factors"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
+    expect((await events(home)).filter((e) => e.kind === "idea.create").map((e) => e["title"])).toEqual(["Light intensity", "Carbon dioxide level", "Temperature"]);
+  });
+});

@@ -1,7 +1,8 @@
 /** Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real ones. */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { OVERVIEW_MARKER, SPACE_MARKER } from "../../src/core";
+import { SPACE_MARKER } from "../../src/core";
+import { L2_REPLIES } from "./canned/l2";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 
 const CODEX = (account: string, models: string) => `#!/usr/bin/env node
@@ -95,15 +96,6 @@ export const CANNED = {
       { title: "Regeneration of RuBP", kind: "procedure", afterThis: "Explain how the cycle restarts.", sampleQuestion: "How does the cycle restart?", keyPoints: ["ATP rebuilds RuBP from G3P", "Five of every six G3P are recycled"], buildsOn: ["Reduction phase"] },
     ],
   }),
-  /** An area too big for one: the model answers with two sibling areas of five ideas each, ten in all. */
-  big: json({
-    areas: [
-      { title: "Membranes", afterThis: "Say what the membranes do.", ideas: ["Outer membrane", "Inner membrane", "Thylakoid membrane", "Lumen", "Stroma"].map((title, i) => ({ title, kind: "fact", afterThis: `Name what ${title.toLowerCase()} holds.`, sampleQuestion: `What does the ${title.toLowerCase()} hold?`, keyPoints: [`${title} is one place`, `It has its own job`], buildsOn: i > 0 ? [["Outer membrane", "Inner membrane", "Thylakoid membrane", "Lumen"][i - 1]] : [] })) },
-      { title: "Stages", afterThis: "Say where each stage happens.", ideas: ["Light capture site", "Electron chain site", "ATP making site", "Carbon fixing site", "Sugar exit"].map((title) => ({ title, kind: "concept", afterThis: `Explain why ${title.toLowerCase()} is where it is.`, sampleQuestion: `Why is the ${title.toLowerCase()} there?`, keyPoints: [`The ${title.toLowerCase()} needs its place`, "The place suits the job"], buildsOn: [] })) },
-    ],
-  }),
-  /** The big picture: about 300 words. */
-  overview: Array.from({ length: 15 }, (_, i) => `Plants turn light into food, and part ${i + 1} of the map shows how the stages hand over to each other.`).join(" "),
   bridges: json({ bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }] }),
 };
 
@@ -112,8 +104,7 @@ const SPACES_REPLIES = (delay: number) => [
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
-  { when: 'Area to open: "Chloroplast structure"', reply: pieces(CANNED.big, 8), pieceDelayMs: delay },
-  { when: OVERVIEW_MARKER, reply: [CANNED.overview] },
+  ...L2_REPLIES(pieces, delay),
   { when: "look for real connections", reply: [CANNED.bridges] },
 ];
 

@@ -8,6 +8,9 @@
  * text. Nothing here writes the record: that is `../spaces.ts`, once, after the
  * whole reply has been validated.
  *
+ * The Markdown is a model's, stored as it came (one file under its hash, `overview.set`) and rendered later by the
+ * screen that shows it: that renderer must not render raw HTML and must not load remote images or links.
+ *
  * What a caller may rely on: `readOverview` returns a draft whose Markdown is 150 to 500 words
  * (the prompt asks for 250 to 400) with any code fence the model wrapped it in
  * removed, or says why not (a sentence safe to show). The Space's words reach the

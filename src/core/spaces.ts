@@ -400,7 +400,8 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const by = await deps.models.modelOf("standard");
       if (!by) return;
       const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
-      // Inside the record's queue: if another window wrote one meanwhile, nothing is written.
+      // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
+      // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
       if (await space.setOverview(draft.markdown, by, { ifMissing: true })) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
