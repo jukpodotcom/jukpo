@@ -10,8 +10,8 @@ const SPACE = JSON.stringify({ title: "Photosynthesis", areas: [{ title: "Light 
 const IDEAS = JSON.stringify({
   ideas: [
     { title: "Chloroplast", kind: "concept", afterThis: "Locate the reactions.", keyPoints: ["Two membranes", "Thylakoids"], buildsOn: [] },
-    { title: "Proton gradient", kind: "concept", afterThis: "Follow the protons.", keyPoints: ["Pumped into the thylakoid"], buildsOn: ["Chloroplast"] },
-    { title: "ATP synthase", kind: "procedure", afterThis: "Say how ATP is made.", keyPoints: ["Gradient turns it"], buildsOn: ["Proton gradient"] },
+    { title: "Proton gradient", kind: "concept", afterThis: "Follow the protons.", keyPoints: ["Pumped into the thylakoid", "Stores energy"], buildsOn: ["Chloroplast"] },
+    { title: "ATP synthase", kind: "procedure", afterThis: "Say how ATP is made.", keyPoints: ["Gradient turns it", "Makes ATP"], buildsOn: ["Proton gradient"] },
   ],
 });
 const BRIDGES = '{"bridges":[{"pair":"p1","sentence":"Both rely on a gradient."}]}';
@@ -221,7 +221,7 @@ describe("opening an area", () => {
   });
 
   it("asks no model for bridges when nothing in the Space is alike", async () => {
-    const w = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [{ title: "Rhythm", keyPoints: ["Beats"] }, { title: "Melody", keyPoints: ["Pitch"] }] })] : [BRIDGES]));
+    const w = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [{ title: "Rhythm", keyPoints: ["Beats", "Bars"] }, { title: "Melody", keyPoints: ["Pitch", "Contour"] }, { title: "Harmony", keyPoints: ["Chords", "Keys"] }] })] : [BRIDGES]));
     const id = await w.record.createSpace({ title: "Music" });
     const a = await w.record.space(id).addArea({ title: "Basics" });
     await w.work.openArea(id, a);

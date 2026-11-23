@@ -110,7 +110,7 @@ test("New space drafts the areas as they stream, lets them be edited, and Create
     await expect(win.getByTestId("areas-summary")).toHaveText("4 areas · 1 opened");
     const ideas = (await events(home)).filter((e) => e.kind === "idea.create");
     expect(ideas.map((e) => [e["title"], e["by"], e["ideaKind"]])).toEqual([["Photosystem II", "model", "concept"], ["Electron transport", "model", "procedure"], ["Proton gradient", "model", "concept"], ["ATP synthase", "model", "fact"]]);
-    expect((await events(home)).filter((e) => e.kind === "keyPoint.create")).toHaveLength(7);
+    expect((await events(home)).filter((e) => e.kind === "keyPoint.create")).toHaveLength(8);
     expect((await events(home)).filter((e) => e.kind === "buildsOn.set")).toHaveLength(3);
 
     // The Standard tier drafted it, with Sonnet; nothing yet asked the Fast tier, because there was nothing alike to put to it.
@@ -240,7 +240,7 @@ test("Stop ends an area's draft and writes nothing; a failure says why and Retry
 
     // A reply that starts and never ends: Stop is the only way out.
     const config = await claude.config();
-    await claude.configure({ ...config, replies: [{ when: "Area to open: Light reactions", reply: [CANNED_START], pieceDelayMs: 30, hang: true }, ...(config.replies ?? [])] });
+    await claude.configure({ ...config, replies: [{ when: 'Area to open: "Light reactions"', reply: [CANNED_START], pieceDelayMs: 30, hang: true }, ...(config.replies ?? [])] });
     await light.getByRole("button", { name: "Open area" }).click();
     await expect(light.locator("[data-arriving-idea]").first()).toBeVisible({ timeout: 10_000 });
     await light.getByRole("button", { name: "Stop" }).click();
@@ -250,7 +250,7 @@ test("Stop ends an area's draft and writes nothing; a failure says why and Retry
     expect((await events(home)).length).toBe(before);
 
     // A reply that is not what was asked for: nothing is written, the reason is shown, Retry is offered.
-    await claude.configure({ ...config, replies: [{ when: "Area to open: Light reactions", reply: ["I cannot do that, sorry."] }, ...(config.replies ?? [])] });
+    await claude.configure({ ...config, replies: [{ when: 'Area to open: "Light reactions"', reply: ["I cannot do that, sorry."] }, ...(config.replies ?? [])] });
     await light.getByRole("button", { name: "Open area" }).click();
     await expect(light.getByTestId("area-error")).toContainText("did not answer with the ideas", { timeout: 10_000 });
     await expect(light.getByTestId("area-status")).toHaveText("Could not be opened");
@@ -258,7 +258,7 @@ test("Stop ends an area's draft and writes nothing; a failure says why and Retry
     await shot(win, "spaces-opening-failed");
 
     // The model failing is a failure too, and a signed-out one links to Settings › Model.
-    await claude.configure({ ...config, replies: [{ when: "Area to open: Light reactions", reply: [], error: "the service is busy" }, ...(config.replies ?? [])] });
+    await claude.configure({ ...config, replies: [{ when: 'Area to open: "Light reactions"', reply: [], error: "the service is busy" }, ...(config.replies ?? [])] });
     await light.getByRole("button", { name: "Retry" }).click();
     await expect(light.getByTestId("area-error")).toContainText("the service is busy", { timeout: 10_000 });
     await claude.configure({ ...config });
