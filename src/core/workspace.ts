@@ -30,7 +30,7 @@ import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
 import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
-import { createModels, type Models } from "./models";
+import { createModels } from "./models";
 import { DEFAULT_RULES } from "./learning/rules";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
@@ -39,7 +39,6 @@ import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { createGrader, type Grader } from "./grader";
-import type { ModelRef } from "./types";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -203,12 +202,6 @@ const SIDEBAR = "sidebar.json";
 const APPEARANCE = "appearance.json";
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The model that answers the Standard tier, as the record names it. */
-async function standardModelOf(models: Models): Promise<ModelRef | null> {
-  const choice = (await models.tiers().catch(() => null))?.standard;
-  return choice ? { provider: choice.provider === "claude" ? "claude-code" : choice.provider, model: choice.model } : null;
-}
-
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
@@ -217,7 +210,7 @@ export function createWorkspace(port: Port): Workspace {
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
-  const grader = createGrader({ record: () => record, models, modelOf: () => standardModelOf(models), rules: () => record?.rules ?? DEFAULT_RULES });
+  const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf("standard"), rules: () => record?.rules ?? DEFAULT_RULES });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
