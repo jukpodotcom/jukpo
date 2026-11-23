@@ -87,7 +87,7 @@ import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { parseRules, type Rules } from "./learning/rules";
-import type { SpaceState } from "./replay";
+import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -147,7 +147,7 @@ export interface LearningRecord {
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
   /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it; the notes of the ideas that move, and the notebook, are copied to the Space that takes them. */
-  splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[]): Promise<SpaceId[]>;
+  splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[], opts?: { expect?: readonly AreaId[] }): Promise<SpaceId[]>;
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
@@ -336,7 +336,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return sid;
     },
 
-    async splitSpace(source, parts) {
+    async splitSpace(source, parts, opts) {
       guard();
       const into = parts.map(() => mk("s"));
       const before = await space(source).state();
@@ -344,6 +344,11 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // One event retires the source and makes every successor: a crash cannot leave one without the other.
       await ctx.serial(async () => {
         await ctx.refreshAll();
+        // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
+        if (opts?.expect) {
+          const now = view(ctx.scope(source).fold, source, ctx.rules).areas.filter((a) => a.id !== "unsorted").map((a) => a.id as string);
+          if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a))) throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
+        }
         await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }]);
         for (const id of into) ctx.scope(id).seed(source);
       });

@@ -110,11 +110,15 @@ export interface SplitsDeps {
   folder?(name: string, spaces: readonly SpaceId[]): void;
 }
 
+const STALE = "This changed on another device. Ask again?";
+
 const failure = (e: unknown): SplitsError => {
   if (e instanceof RecordError) {
     return {
       code: "RECORD",
-      message: e.code === "not-found" || e.code === "read-only"
+      message: e.code === "stale"
+        ? STALE
+        : e.code === "not-found" || e.code === "read-only"
         ? "That is no longer there, or can no longer be changed, so nothing was changed."
         : "Something went wrong while saving, so nothing was changed. Try again.",
     };
@@ -180,7 +184,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           const ids = await handle.splitIdea(idea.id, plan.parts.map((p, i) => ({
             title: titles[i]!, kind: p.kind as IdeaKind, afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis, keyPoints: groups[i]!,
-          })));
+          })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) } });
           // Each part builds on the one before it (the order the points are best learned in). The links are a courtesy: if one cannot be made, the split stands.
           for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => undefined);
           deps.regenerate?.(space, ids);
@@ -196,7 +200,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         const level = mergeLevels(small, into, r, now);
         opening = base(space, offer, small.title);
         writer = async () => {
-          await handle.mergeIdeas([small.id], into.id);
+          await handle.mergeIdeas([small.id], into.id, { expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) } });
           deps.regenerate?.(space, [into.id]);
         };
         set({
@@ -223,7 +227,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           await handle.splitArea(area.id as AreaId, plan.parts.map((p, i) => ({
             title: titles[i]!, afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis, ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
-          })));
+          })), { expect: { [area.id]: area.ideas.map((x) => x.id) } });
         };
         set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(area.ideas, p.ideas).map((x) => x.title), level: null })) } });
         return;
@@ -238,7 +242,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const plan = await draft.result;
       if (!live()) return;
       writer = async (options) => {
-        const made = await record.splitSpace(space, plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })));
+        const made = await record.splitSpace(space, plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })), { expect: areas.map((a) => a.id as AreaId) });
         // The new Spaces take the old one's colour and icon.
         for (const id of made) {
           const style = { ...(current.colour ? { colour: current.colour } : {}), ...(current.icon ? { icon: current.icon } : {}) };

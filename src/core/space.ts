@@ -41,6 +41,15 @@ import type {
   MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
 } from "./types";
 
+/**
+ * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held. Checked in the
+ * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or merged
+ * something) nothing is written and the call throws `RecordError("stale")`.
+ */
+export interface Held {
+  readonly expect?: Readonly<Record<string, readonly string[]>>;
+}
+
 export interface SpaceHandle {
   readonly id: SpaceId;
   /** The Space as it is on disk now. */
@@ -98,13 +107,13 @@ export interface SpaceHandle {
   moveIdea(idea: IdeaId, area: AreaId, at?: Placement): Promise<void>;
   moveKeyPoint(keyPoint: KeyPointId, idea: IdeaId, at?: Placement): Promise<void>;
   /** Splits an area into new ones, each taking the listed ideas (in that order); ideas not listed follow the first new area. */
-  splitArea(area: AreaId, parts: { title: string; afterThis?: string; ideas: IdeaId[] }[]): Promise<AreaId[]>;
+  splitArea(area: AreaId, parts: { title: string; afterThis?: string; ideas: IdeaId[] }[], opts?: Held): Promise<AreaId[]>;
   /** Merges areas into `into`: their ideas follow it, after its own. `into` among `from` is left out. */
   mergeAreas(from: AreaId[], into: AreaId): Promise<void>;
   /** Splits an idea into new ones, each taking the listed key points; the source's note is copied to each. Others follow the first. */
-  splitIdea(idea: IdeaId, parts: { title: string; kind?: IdeaKind; afterThis?: string; keyPoints: KeyPointId[] }[]): Promise<IdeaId[]>;
+  splitIdea(idea: IdeaId, parts: { title: string; kind?: IdeaKind; afterThis?: string; keyPoints: KeyPointId[] }[], opts?: Held): Promise<IdeaId[]>;
   /** Merges ideas into `into`: their key points follow it, after its own, and their notes are appended to its note. `into` among `from` is left out. */
-  mergeIdeas(from: IdeaId[], into: IdeaId): Promise<void>;
+  mergeIdeas(from: IdeaId[], into: IdeaId, opts?: Held): Promise<void>;
 
   /** Writes the lesson's file once under its hash, then says so; returns the file's hash. */
   setLesson(idea: IdeaId, lesson: LessonDraft): Promise<Hash>;
@@ -352,6 +361,13 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       need(fold, ...ids);
       return { drafts: drafts(fold), result: undefined };
     });
+  /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
+  const holds = (state: SpaceState, opts: Held | undefined) => {
+    for (const [container, items] of Object.entries(opts?.expect ?? {})) {
+      const now = container.startsWith("i_") ? findIdea(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
+      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
+    }
+  };
   const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id);
   const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
   const keyPointOrder = (state: SpaceState, idea: IdeaId) => findIdea(state, idea)?.keyPoints.map((k) => k.id) ?? [];
@@ -421,9 +437,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       return change((state, fold) => ({ drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area }));
     },
     moveArea: (area, at) => change((state, fold) => (need(fold, area), { drafts: [{ kind: "area.place", area, space: id, pos: placeAmong(fold, areaOrder(state), at, area) }], result: undefined })),
-    splitArea: (area, parts) => {
+    splitArea: (area, parts, opts) => {
       const areas = parts.map(() => mk("a"));
       return change((state, fold) => {
+        holds(state, opts);
         need(fold, area, ...parts.flatMap((p) => p.ideas));
         // The new areas take the old one's place, in order: after it, before its next sibling.
         const here = areaOrder(state);
@@ -491,9 +508,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       });
     },
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
-    splitIdea: (idea, parts) => {
+    splitIdea: (idea, parts, opts) => {
       const ideas = parts.map(() => mk("i"));
       return change((state, fold) => {
+        holds(state, opts);
         need(fold, idea, ...parts.flatMap((p) => p.keyPoints));
         const source = findIdea(state, idea);
         const order = state.areas.find((a) => a.ideas.some((i) => i.id === idea))?.ideas.map((i) => i.id) ?? [];
@@ -511,8 +529,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         };
       });
     },
-    mergeIdeas: (from, into) =>
+    mergeIdeas: (from, into, opts) =>
       change((state, fold) => {
+        holds(state, opts);
         need(fold, into, ...from);
         const sources = from.filter((i) => i !== into);
         const moving = sources.flatMap((i) => keyPointOrder(state, i));
