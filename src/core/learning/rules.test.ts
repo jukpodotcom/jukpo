@@ -33,8 +33,6 @@ describe("the rules", () => {
       splitPartlyDays: 3,
       mergeSuccesses: 3,
       mergeWords: 3,
-      areaMaxIdeas: 8,
-      spaceMaxAreas: 15,
       offerSnoozeDays: 30,
       stopAfterMisses: 2,
     });

@@ -101,17 +101,12 @@ describe("when an idea is offered a merge", () => {
   });
 });
 
-describe("when an area and a Space are offered a split", () => {
-  it("an area of more than 8 ideas, a Space of more than 15 areas", async () => {
+describe("a split of an area or a Space is never offered for its size", () => {
+  it("40 ideas in an area and 40 areas in a Space offer nothing", async () => {
     const w = await world();
-    for (let n = 0; n < 8; n++) await w.space.addIdea(w.area, { title: `i${n}`, kind: "fact" });
+    for (let n = 0; n < 40; n++) await w.space.addIdea(w.area, { title: `i${n}`, kind: "fact" });
+    await w.space.addAreas(Array.from({ length: 40 }, (_, n) => ({ title: `a${n}` })));
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
-    await w.space.addIdea(w.area, { title: "ninth", kind: "fact" });
-    expect(offers(await w.state(), R, w.port.time.now)).toEqual([{ kind: "splitArea", area: w.area }]);
-    await w.space.addAreas(Array.from({ length: 14 }, (_, n) => ({ title: `a${n}` })));
-    expect(offers(await w.state(), R, w.port.time.now).map((o) => o.kind)).toEqual(["splitArea"]); // 15 areas
-    await w.space.addAreas([{ title: "sixteenth" }]);
-    expect(offers(await w.state(), R, w.port.time.now).map((o) => o.kind)).toEqual(["splitArea", "splitSpace"]);
   });
 
   it("nothing for a Space that is retired", async () => {
@@ -125,14 +120,14 @@ describe("when an area and a Space are offered a split", () => {
 
 describe("dismissed offers", () => {
   it("come back after offerSnoozeDays; the file reads and writes whole, and a bad file is nothing", () => {
-    const offer = { kind: "splitArea", area: "a_000000000001" } as never;
+    const offer = { kind: "splitIdea", idea: "i_000000000001", why: "points" } as never;
     const d = dismiss({}, offer, 100, R);
     expect(d[offerKey(offer)]).toBe(100);
     expect(parseDismissed(serializeDismissed(d))).toEqual(d);
     for (const bad of [null, "", "{torn", "[]", "7"]) expect(parseDismissed(bad)).toEqual({});
     expect(parseDismissed('{"a":1,"b":"x"}')).toEqual({ a: 1 });
     // Old dismissals are dropped when a new one is added.
-    expect(Object.keys(dismiss(d, { kind: "splitSpace", space: "s_000000000001" } as never, 100 + 31 * DAY, R))).toEqual(["splitSpace:s_000000000001"]);
+    expect(Object.keys(dismiss(d, { kind: "mergeIdea", idea: "i_000000000002", into: "i_000000000001" } as never, 100 + 31 * DAY, R))).toEqual(["mergeIdea:i_000000000002"]);
   });
 });
 

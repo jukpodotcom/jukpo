@@ -7,11 +7,12 @@
  * if that fails, why, with Try again and Cancel. What is shown while it works is the
  * workspace's (`useWork().opening`), so leaving the page and coming back finds the draft still arriving.
  */
-import { Loader2 } from "lucide-react";
+import { Loader2, MoreHorizontal, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AreaId, AreaView, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { Panel } from "../components/Card";
+import { DropdownMenu } from "../components/Menu";
 import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
 import { useNoted } from "../notes/useNotebook";
@@ -135,6 +136,20 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
           {isOpened && !job && holding > 0 && ` · ${holding} holding`}
           {isOpened && !job && learning > 0 && ` · ${learning} learning`}
         </p>
+        {area.id !== "unsorted" && isOpened && !job && area.ideas.length > 1 && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button variant="quiet" icon aria-label={`Actions for ${area.title}`}>
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(space, { kind: "splitArea", area: id })}>
+                Split this area…
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        )}
         {area.id !== "unsorted" && !isOpened && !job && (
           <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={start}>
             Open

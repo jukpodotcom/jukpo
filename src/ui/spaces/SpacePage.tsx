@@ -7,7 +7,7 @@
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
  * opens straight onto it.
  */
-import { MoreHorizontal, Palette, Pencil, PanelRight } from "lucide-react";
+import { MoreHorizontal, Palette, Pencil, PanelRight, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -156,6 +156,11 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
             Icon and colour
           </DropdownMenu.Item>
+          {view && view.state.areas.filter((a) => a.id !== "unsorted").length > 1 && (
+            <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
+              Split this Space…
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator />
           <DropdownMenu.Item danger onSelect={() => setDeleting(true)}>
             Delete

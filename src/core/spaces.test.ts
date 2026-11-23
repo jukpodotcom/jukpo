@@ -622,7 +622,7 @@ describe("a Space that goes, or an area removed, while its ideas are drafted", (
   });
 });
 
-describe("drafting by kind: contexts, sample questions, sibling areas and the big picture", () => {
+describe("drafting by kind: contexts, sample questions and the big picture", () => {
   const idea = (title: string, extra: Record<string, unknown> = {}) => ({ title, kind: "concept", afterThis: "Explain it.", sampleQuestion: `Why ${title}?`, keyPoints: ["a", "b"], buildsOn: [], ...extra });
   const WORDS = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
   const CONTEXTS = ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"];
@@ -648,6 +648,29 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     expect(state.areas).toHaveLength(2);
   });
 
+  it("a large Space (30 areas) and a 20-idea area are drafted and written whole", async () => {
+    const areas = Array.from({ length: 30 }, (_, n) => ({ title: `Chapter ${n + 1}`, afterThis: "Explain it." }));
+    const space = JSON.stringify({ title: "A Big Book", contexts: CONTEXTS, areas });
+    const twenty = JSON.stringify({ ideas: Array.from({ length: 20 }, (_, n) => idea(`Idea ${n + 1}`)) });
+    const w = await world((task) => (task === "space.create" ? [space] : task === "area.open" ? [twenty] : [WORDS]));
+    const id = await w.record.createSpace({ title: "A Big Book" });
+    await w.work.draftAreas(id);
+    const made = (await w.record.space(id).state()).areas;
+    expect(made).toHaveLength(30);
+    await w.work.openArea(id, made[0]!.id as AreaId);
+    expect((await w.record.space(id).state()).areas[0]!.ideas).toHaveLength(20);
+  });
+
+  it("a reply past the sanity cap saves the first ideas and tells the learner", async () => {
+    const big = JSON.stringify({ ideas: Array.from({ length: 70 }, (_, n) => idea(`Idea ${n + 1}`)) });
+    const w = await world((task) => (task === "area.open" ? [big] : ['{"bridges":[]}']));
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
+    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
+    await w.work.openArea(id, area);
+    expect((await w.record.space(id).state()).areas[0]!.ideas).toHaveLength(60);
+    expect(w.work.state().notice).toMatch(/more ideas than Jukpo keeps in one area; the first 60 are saved\. You can split the area from its menu/);
+  });
+
   it("keeps each idea's sample question with it", async () => {
     const w = await world((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
@@ -657,51 +680,7 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     expect(ideas.map((i) => i.sampleQuestion)).toEqual(["Why?", "Why?", "Why?"]);
   });
 
-  it("an area with more than 8 ideas comes back as sibling areas, written as a split in the area's place, with their ideas, in one change", async () => {
-    const reply = JSON.stringify({ areas: [
-      { title: "Relational basics", afterThis: "Model tables.", ideas: [idea("Tables"), idea("Keys"), idea("Joins")] },
-      { title: "Indexes", afterThis: "Speed up reads.", ideas: [idea("B-trees"), idea("Hashes"), idea("Covering", { buildsOn: ["Tables"] })] },
-    ] });
-    const w = await world((task) => (task === "area.open" ? [reply] : ['{"bridges":[]}']));
-    const id = await w.record.createSpace({ title: "Databases", areas: [{ title: "First" }, { title: "Databases", by: "model" }, { title: "Last" }] });
-    const areaId = (await w.record.space(id).state()).areas[1]!.id as AreaId;
-    await w.work.openArea(id, areaId);
-    expect(w.work.state().opening).toEqual({});
-    const areas = (await w.record.space(id).state()).areas;
-    expect(areas.map((a) => [a.title, a.ideas.map((i) => i.title)])).toEqual([
-      ["First", []],
-      ["Relational basics", ["Tables", "Keys", "Joins"]],
-      ["Indexes", ["B-trees", "Hashes", "Covering"]],
-      ["Last", []],
-    ]);
-    expect(areas[2]!.ideas[2]!.buildsOn).toHaveLength(1);
-    expect(areas[1]!.afterThis).toBe("Model tables.");
-  });
-
-  it("a split area is written only if the area is still empty", async () => {
-    const reply = JSON.stringify({ areas: [
-      { title: "One", ideas: [idea("a"), idea("b"), idea("c")] },
-      { title: "Two", ideas: [idea("d"), idea("e"), idea("f")] },
-    ] });
-    let opened = false;
-    const w = await world(() => [reply]);
-    const id = await w.record.createSpace({ title: "S", areas: [{ title: "Big" }] });
-    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
-    const rival = w.record.space(id);
-    w.work.subscribe(() => {
-      if (!opened && w.work.state().opening[area]?.phase === "writing") {
-        opened = true;
-        void rival.addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["x", "y"] }]);
-      }
-    });
-    await w.work.openArea(id, area);
-    await w.settle();
-    const areas = (await w.record.space(id).state()).areas;
-    expect(areas.map((a) => a.title)).toEqual(["Big"]);
-    expect(areas[0]!.ideas.map((i) => i.title)).toEqual(["Theirs"]);
-  });
-
-  it("refused ideas are redrafted once before anything is written; a refusal that cannot be repaired writes nothing", async () => {
+  it("refused ideas are redrafted once before anything is written; an area with nothing left writes nothing", async () => {
     const broad = idea("Broad", { keyPoints: ["1", "2", "3", "4", "5"] });
     const w = await world((task) => (task === "area.redraft" ? [JSON.stringify({ ideas: [idea("Narrower")] })] : task === "area.open" ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })] : ['{"bridges":[]}']));
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
@@ -709,7 +688,7 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     await w.work.openArea(id, area);
     expect((await w.record.space(id).state()).areas[0]!.ideas.map((i) => i.title)).toEqual(["A", "B", "Narrower"]);
 
-    const bad = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [idea("A"), idea("B"), broad] })] : ["no"]));
+    const bad = await world((task) => (task === "area.open" ? [JSON.stringify({ ideas: [broad] })] : ["no"]));
     const id2 = await bad.record.createSpace({ title: "P", areas: [{ title: "Light" }] });
     const area2 = (await bad.record.space(id2).state()).areas[0]!.id as AreaId;
     await bad.work.openArea(id2, area2);
@@ -760,23 +739,5 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     await w.work.draftAreas(id);
     await w.settle();
     expect(await w.record.space(id).overview()).toBe(WORDS);
-  });
-
-  it("a split never renames an area the learner made: the first sibling keeps the learner's title and sentence, the others are the model's", async () => {
-    const reply = JSON.stringify({ areas: [
-      { title: "Model's first", afterThis: "Model sentence.", ideas: [idea("a"), idea("b"), idea("c")] },
-      { title: "Model's second", afterThis: "Second.", ideas: [idea("d"), idea("e"), idea("f")] },
-    ] });
-    const w = await world(() => [reply]);
-    const id = await w.record.createSpace({ title: "S", areas: [{ title: "Databases", afterThis: "Use a database." }] });
-    const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
-    await w.work.openArea(id, area);
-    const areas = (await w.record.space(id).state()).areas;
-    expect(areas.map((a) => [a.title, a.afterThis])).toEqual([["Databases", "Use a database."], ["Model's second", "Second."]]);
-    // A model-made area is split with the model's own titles.
-    const m = await world(() => [reply]);
-    const mid = await m.record.createSpace({ title: "S", areas: [{ title: "Big", by: "model" }] });
-    await m.work.openArea(mid, (await m.record.space(mid).state()).areas[0]!.id as AreaId);
-    expect((await m.record.space(mid).state()).areas.map((a) => a.title)).toEqual(["Model's first", "Model's second"]);
   });
 });

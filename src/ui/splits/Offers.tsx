@@ -1,6 +1,6 @@
 /**
- * The offer card: what a Space is offered when a part of it has grown too big or
- * is too small, one row each, with "Look at it" (which asks for the plan; nothing
+ * The offer card: what a Space is offered from the learner's evidence (an idea that
+ * may be two, or one that could join its neighbour), one row each, with "Look at it" (which asks for the plan; nothing
  * changes until the learner says yes in the dialog) and "Not now" (not offered
  * again on this device for 30 days). Nothing is shown when there is nothing to offer.
  *
@@ -31,10 +31,6 @@ export function offerSentence(view: View, offer: Offer): string {
     }
     case "mergeIdea":
       return `“${ideaTitle(view, offer.idea)}” is one key point you know well. It could join “${ideaTitle(view, offer.into)}”.`;
-    case "splitArea":
-      return `“${view.state.areas.find((a) => a.id === offer.area)?.title ?? ""}” has grown large. It could be sibling areas.`;
-    case "splitSpace":
-      return `“${view.state.title}” has grown large. It could be more than one Space.`;
   }
 }
 

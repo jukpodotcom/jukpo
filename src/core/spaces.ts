@@ -22,7 +22,7 @@
  * drafts does nothing; opening it after a failure is Retry).
  */
 import type { Drafting, IdeaDraft } from "./drafting";
-import { shortlist } from "./drafting";
+import { SANE_IDEAS, shortlist } from "./drafting";
 import type { AreaId, SpaceId } from "./ids";
 import type { ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
@@ -363,10 +363,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       let written: unknown[] | null;
       try {
         const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-        // An area too big for one is replaced by its sibling areas in the same change that writes their ideas.
-        written = done.siblings
-          ? await space.addIdeasAsAreas(areaId, done.siblings.map((s) => ({ title: s.title, afterThis: s.afterThis, ideas: model(s.ideas) })), { ifEmpty: true, backlinks: done.backlinks })
-          : await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
+        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
         return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });
@@ -378,6 +375,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         return void (await deps.changed());
       }
       job(areaId, null);
+      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
       await deps.changed();
       void proposeBridges(record, spaceId, areaId);
     } catch (e) {

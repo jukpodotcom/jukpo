@@ -38,12 +38,13 @@ import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, areaSplitRequest, i
 import { SPACE_TASK, previewSpace, readSpaceDraft, spaceRequest, type SpaceDraft, type SpacePreview } from "./space";
 
 export type { AreaDraft, SpaceDraft, SpacePreview } from "./space";
-export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput, SiblingArea } from "./ideas";
+export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
 export type { OverviewDraft, OverviewInput } from "./overview";
 export type { BridgeDraft } from "./bridges";
 export type { Candidate, IdeaRef } from "./shortlist";
 export { shortlist, MAX_PAIRS } from "./shortlist";
 export { MAX_TITLE, SPACE_MARKER } from "./space";
+export { SANE_IDEAS } from "./ideas";
 export type { AreaSplitInput, AreaSplitPlan, IdeaSplitInput, IdeaSplitPlan, SpaceSplitInput, SpaceSplitPlan } from "./splits";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "./splits";
 export { OVERVIEW_MARKER } from "./overview";
@@ -60,7 +61,7 @@ export interface Drafting {
   space(goal: string, onPartial: (draft: SpacePreview) => void): Drafted<SpaceDraft>;
   /**
    * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the size test are
-   * redrafted once, in a second call; what is still refused is dropped. An area of more than 8 ideas comes back as sibling areas.
+   * redrafted once, in a second call; what is still refused is dropped.
    */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void): Drafted<IdeasDraft>;
   /** The Space's big picture, about two minutes of reading (Standard tier). */

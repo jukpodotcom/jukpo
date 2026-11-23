@@ -91,13 +91,6 @@ export interface SpaceHandle {
    * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
    */
   addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
-  /**
-   * Opens an area that turned out to be several: the area is replaced, in its place and in order, by one new area per part,
-   * and each part's ideas are written into its area, all as one change (all of it or none). With `ifEmpty` the area must
-   * have no ideas *now*, else nothing is written and this answers null. An area the learner made keeps their title and sentence
-   * on the first new area; the model's titles name the others. Answers the ideas' ids in order, across the parts.
-   */
-  addIdeasAsAreas(area: AreaId, parts: { title: string; afterThis?: string; ideas: NewIdea[] }[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -517,22 +510,6 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
         return { drafts, result: ids };
       }),
-    addIdeasAsAreas: (area, parts, { ifEmpty = false, backlinks = [] } = {}) => {
-      const areas = parts.map(() => mk("a"));
-      return change((state, fold) => {
-        need(fold, area);
-        if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
-        // The new areas take the old one's place, in order, as a split does; the ideas are then written into them.
-        const here = areaOrder(state);
-        const slots = slotsAfter(fold, area, here[here.indexOf(area) + 1], parts.length);
-        // An area the learner made keeps their words on its first part: opening it never renames it.
-        const own = findArea(state, area);
-        const named = (part: { title: string; afterThis?: string }, i: number) => (i === 0 && own?.by === "learner" ? { title: own.title, afterThis: own.afterThis !== "" ? own.afterThis : (part.afterThis ?? "") } : { title: part.title, afterThis: part.afterThis ?? "" });
-        const split: Draft = { kind: "area.split", from: area, into: parts.map((part, i) => ({ area: areas[i]!, pos: slots[i]!, ...named(part, i), ideas: [] })) };
-        const { drafts, ids } = ideaDrafts(state, fold, parts.map((part, i) => ({ area: areas[i]!, ideas: part.ideas })), backlinks);
-        return { drafts: [split, ...drafts], result: ids };
-      });
-    },
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
     splitIdea: (idea, parts, opts) => {
       const ideas = parts.map(() => mk("i"));

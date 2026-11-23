@@ -8,7 +8,7 @@
  * a finished one acceptable. The UI sees only `SpaceDraft`.
  *
  * What a caller may rely on: `readSpaceDraft` returns a draft that is whole
- * (a title, 1 to 15 areas with distinct titles, and 6 to 10 distinct contexts: the settings the
+ * (a title, 1 or more areas with distinct titles, and 6 to 10 distinct contexts: the settings the
  * question bank draws its cases from) or says why not; it
  * repairs what cannot mislead (blank or repeated areas are dropped, a missing
  * sentence is empty) and refuses what can (no title, no areas, no JSON). The
@@ -36,7 +36,8 @@ export interface SpaceDraft {
 export const MAX_TITLE = 80;
 export const MIN_CONTEXTS = 6;
 export const MAX_CONTEXTS = 10;
-export const MAX_AREAS = 15;
+/** A sanity cap, not a design limit: a reply with more areas than this is nonsense, and the rest are dropped. */
+export const SANE_AREAS = 200;
 
 export const SPACE_TASK = "space.create";
 /** The words every Space prompt starts with: what a fake model matches on. */
@@ -48,7 +49,7 @@ They may type messily: misspelt, lower-case, rambling. Read through it to what t
 
 Title: a short, correctly spelt noun phrase in title case, without "learn", "how to" or "I want". Leave a book, course, year or other qualifier out of the title unless the subject needs it.
 
-Areas: the parts of the subject, in the order a learner should meet them, core first (an area called "Origins" or "History" is not first; the heart of the subject is). Each has a short name that differs from the others and does not restate the title, and "afterThis": one sentence beginning with a verb that says what the learner can do after the area. Give as many areas as the subject really has, at most 15 and usually 5 to 12: do not pad a small subject and do not squeeze a large one. If the request names a source with a structure of its own (a book's chapters), follow that structure.
+Areas: the parts of the subject, in the order a learner should meet them, core first (an area called "Origins" or "History" is not first; the heart of the subject is). Each has a short name that differs from the others and does not restate the title, and "afterThis": one sentence beginning with a verb that says what the learner can do after the area. Give as many areas as the subject has; follow a named source's structure, e.g. a book's chapters. Do not pad a small subject and do not squeeze a large one.
 
 Contexts: 6 to 10 different settings in which a question about this subject could be set, for the question writer to draw on: a place, a job, a situation, an everyday use, a short phrase each ("a hospital ward", "planning a garden"), chosen so that each fits the subject and none repeats another. They are not areas and not topics.
 
@@ -94,7 +95,7 @@ export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
     if (name === "" || seen.has(sameKey(name))) continue;
     seen.add(sameKey(name));
     areas.push({ title: name, afterThis: sentence(area["afterThis"], 300) });
-    if (areas.length === MAX_AREAS) break;
+    if (areas.length === SANE_AREAS) break;
   }
   if (areas.length === 0) return "The model gave no areas.";
   // One line each; a repeat (by case and spacing) adds nothing; a runaway list is cut to the first 10.
