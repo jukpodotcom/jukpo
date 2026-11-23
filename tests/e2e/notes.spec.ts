@@ -338,3 +338,30 @@ test("words are never lost: typing then closing the app at once, or reloading, o
     await launched.close();
   }
 });
+
+test("a note with Windows line ends keeps them: opening it is not an edit, and typing in it changes nothing else", async () => {
+  let id = "";
+  const crlf = "# Stoicism\r\n\r\nline one\r\nline two\r\n";
+  const launched = await launch({
+    before: async (home) => {
+      id = await seeded(home);
+      await mkdir(seedDir(home, id), { recursive: true });
+      await writeFile(join(seedDir(home, id), "space.md"), crlf);
+    },
+  });
+  try {
+    const win = await launched.app.firstWindow();
+    await openStoicism(win);
+    await expect(editor(win, "space")).toContainText("line two");
+    // Undo straight after opening has nothing to undo, so nothing is written back.
+    await editor(win, "space").click();
+    await win.keyboard.press("Control+z");
+    await win.waitForTimeout(1500);
+    expect(await readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(crlf);
+    await win.keyboard.press("Control+End");
+    await win.keyboard.type("x");
+    await expect.poll(() => readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(`${crlf}x`);
+  } finally {
+    await launched.close();
+  }
+});

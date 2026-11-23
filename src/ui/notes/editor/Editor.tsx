@@ -8,11 +8,14 @@
  * the document without calling `onChange`; the editor's own changes do not loop
  * back. Undo and redo, find in note (Ctrl/Cmd+F), Markdown's list keys and
  * Ctrl/Cmd+B, I, E and Enter (tick a task) are bound; Tab is left alone, so the
- * keyboard can always leave the editor.
+ * keyboard can always leave the editor. A note with Windows line ends keeps them,
+ * and text arriving from outside is not an undo step (so undo never reverts to,
+ * or writes back, what the learner did not type; after "Take theirs", undo does
+ * not bring the learner's old text back: it was theirs to give up).
  */
 import { closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { type Extension, Annotation, EditorState } from "@codemirror/state";
+import { type Extension, Annotation, EditorState, Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { useEffect, useRef } from "react";
@@ -42,6 +45,8 @@ export default function Editor({ value, label, onChange, onBlur, autoFocus }: Ed
 
   useEffect(() => {
     const extensions: Extension[] = [
+      // A note keeps the line ends it came with: CodeMirror would otherwise write every line back with "\n".
+      ...(value.includes("\r\n") ? [EditorState.lineSeparator.of("\r\n")] : []),
       history(),
       drawSelection(),
       closeBrackets(),
@@ -56,7 +61,7 @@ export default function Editor({ value, label, onChange, onBlur, autoFocus }: Ed
       EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true" }),
       keymap.of([...noteKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.doc.toString());
+        if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.sliceDoc());
       }),
       EditorView.domEventObservers({ blur: () => handlers.current.onBlur?.() }),
     ];
@@ -73,7 +78,7 @@ export default function Editor({ value, label, onChange, onBlur, autoFocus }: Ed
 
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: external.of(true) });
+    if (v && v.state.sliceDoc() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: [external.of(true), Transaction.addToHistory.of(false)] });
   }, [value]);
 
   return <div ref={host} data-testid="note-editor" />;
