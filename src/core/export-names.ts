@@ -10,10 +10,20 @@
 /** The longest a file or folder name an export makes may be, in UTF-8 bytes. */
 export const MAX_NAME_BYTES = 200;
 
-const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i;
 
-/** Whether `name` is (or, with an extension, starts with) a name Windows reserves for a device. */
-export const isReserved = (name: string): boolean => RESERVED.test(name.split(".")[0] ?? "");
+/** The part of a name before its first dot, without the spaces Windows ignores at its end: what decides whether it is a device's name. */
+const stemOf = (name: string): string => (name.split(".")[0] ?? "").replace(/ +$/, "");
+
+/** Whether `name` is, or starts (before its first dot) with, a name Windows reserves for a device ("con", "Con. law", "nul.txt", "con .md"). */
+export const isReserved = (name: string): boolean => RESERVED.test(stemOf(name));
+
+/** `name` with a reserved stem made safe by an underscore on the stem itself ("Con. law" becomes "Con_. law"), so that `isReserved` is false for what comes back. */
+export function unreserved(name: string): string {
+  if (!isReserved(name)) return name;
+  const stem = stemOf(name);
+  return `${stem}_${name.slice(stem.length)}`;
+}
 
 export function utf8Length(text: string): number {
   let bytes = 0;

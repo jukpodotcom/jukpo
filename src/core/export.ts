@@ -12,7 +12,7 @@
  * and `index` kept for themselves. The notes' text is written as it is, so what
  * Obsidian opens is exactly what the record holds.
  */
-import { collisionKey, cutBytes, isReserved } from "./export-names";
+import { collisionKey, cutBytes, unreserved } from "./export-names";
 import type { ExportFile } from "./port";
 import type { NoteCard } from "./notes";
 
@@ -27,7 +27,7 @@ export function safeName(title: string, max = FILE_BYTES): string {
   let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
   name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
   if (name === "") name = "Untitled";
-  return isReserved(name) ? `${name}_` : name;
+  return unreserved(name);
 }
 
 /** The names, unique ignoring case: a repeat gets " 2", " 3"… before ".md". `taken` are names already used (lower case). */
