@@ -261,3 +261,56 @@ describe("dismissing an offer", () => {
     expect(w.splits.offers(await s.space.state())).toEqual([]);
   });
 });
+
+describe("the notes of a Space split", () => {
+  async function split() {
+    const reply = JSON.stringify({ spaces: [{ title: "One", areas: ["A1", "A2"] }, { title: "Two", areas: ["A3", "A4"] }] });
+    const w = await world(() => reply);
+    const id = await w.record.createSpace({ title: "Big" });
+    const space = w.record.space(id);
+    const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }, { title: "gone" }]))!;
+    const note = async (idea: IdeaId, text: string) => {
+      const n = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${n.text}${text}\n`, n);
+    };
+    const book = await space.startNote("space");
+    await space.writeNote("space", `${book.text}notebook words\n`, book);
+    const orphan = await space.addIdea(areas[4]!, { title: "Orphan", kind: "fact" });
+    await note(orphan, "orphan note");
+    await space.remove(areas[4]!); // the orphan is now Unsorted, and goes to the first new Space
+    const removed = await space.addIdea(areas[0]!, { title: "Removed", kind: "fact" });
+    await note(removed, "removed note");
+    await space.remove(removed);
+    return { w, id, space, orphan, removed };
+  }
+
+  it("copies the notes of Unsorted ideas, and those of removed ideas go to the first new Space", async () => {
+    const { w, orphan, removed, id } = await split();
+    await w.splits.propose(id, { kind: "splitSpace", space: id });
+    await w.splits.accept();
+    const live = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort();
+    expect(live).toHaveLength(2);
+    expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
+    const first = await w.record.space(live[0]!).removedNotes();
+    expect(first.map((r) => r.idea)).toEqual([removed]);
+    expect((await w.record.space(live[0]!).readNote({ idea: removed })).text).toContain("removed note");
+  });
+
+  it("a copy that could not be made at the time is made when the Space is next read", async () => {
+    const { w, orphan, id } = await split();
+    const files = w.port.record;
+    const write = files.writeText.bind(files);
+    // The write of any copy fails, as if the app had stopped right after the split event.
+    files.writeText = async (path: string, text: string, expect: Parameters<typeof write>[2]) => {
+      if (path.includes("/notes/") && !path.startsWith(`spaces/${id}/`)) throw new Error("stopped");
+      return write(path, text, expect);
+    };
+    await w.splits.propose(id, { kind: "splitSpace", space: id });
+    await w.splits.accept();
+    expect(w.splits.state().proposal).toBeNull(); // the split itself stands
+    files.writeText = write;
+    const live = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort();
+    expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
+    expect((await w.record.space(live[0]!).readNote("space")).text).toContain("Copied from the Big notebook");
+  });
+});

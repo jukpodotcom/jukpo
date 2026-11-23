@@ -30,9 +30,10 @@ import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
 import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
 import type { Scope } from "./log";
-import { copyNote, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
+import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
 import { learningOf } from "./learning";
 import { validateTapQuestion } from "./learning/taps";
+import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
@@ -410,6 +411,31 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const homes = () => scope().homes;
   const home = `spaces/${id}`;
 
+  /**
+   * A Space made by a Space split holds the notes of what the split gave it: each live idea's note, the notebook, and (in the first of
+   * the new Spaces, by id) the notes of removed ideas. They are copied when the split is written and again, only where missing, whenever
+   * this Space's notes are read, so a copy that was cut short, or a device that had not seen the split, loses nothing.
+   */
+  const catchUpSplitNotes = async (state: SpaceState, fold: Fold): Promise<void> => {
+    if (state.status !== "live" || state.readOnly || ctx.frozen) return;
+    const source = [...fold.splitInto].find(([, into]) => into.has(id))?.[0];
+    if (!source) return;
+    const siblings = [...(fold.splitInto.get(source) ?? [])].sort();
+    const mine = new Set(ideasOf(state).map((i) => i.id as string));
+    const elsewhere = new Set<string>();
+    for (const sibling of siblings) {
+      if (sibling === id) continue;
+      await ctx.scope(sibling).refresh();
+      for (const i of ideasOf(view(ctx.scope(sibling).fold, sibling, rules))) elsewhere.add(i.id);
+    }
+    await ctx.scope(source).refresh();
+    const origin = view(ctx.scope(source).fold, source, rules);
+    const firstOfSiblings = siblings[0] === id;
+    const wanted = (await ideaNotes(ctx.port, `spaces/${source}`)).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
+    const created = state.created ?? ctx.port.clock.now();
+    await copyNotesToSplitSpace(ctx.port, { home: `spaces/${source}`, title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
+  };
+
   /** The idea this one was split from, whose note it shows until it has its own. */
   const originOf = (fold: Fold, idea: IdeaId): IdeaId | null => (fold.entities.get(idea)?.origin as IdeaId | null | undefined) ?? null;
 
@@ -687,11 +713,12 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return { drafts: [{ kind: "highlight", ...highlight }], result: (events: Event[]) => events[0]!.id };
       }),
 
-    readNote: (ref) => read((_state, fold) => readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea))),
-    startNote: (ref) => read((state, fold) => startNote(ctx.port, home, ref, ref === "space" ? state.title : (findIdea(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea))),
+    readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
+    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (findIdea(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
     notes: () =>
       read(async (state, fold) => {
+        await catchUpSplitNotes(state, fold);
         const learning = learningOf(state, rules, ctx.port.clock.now());
         const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
         const live = new Set(ideas.map((i) => i.id));
@@ -700,6 +727,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       }),
     removedNotes: () =>
       read(async (state, fold) => {
+        await catchUpSplitNotes(state, fold);
         const live = new Set(ideasOf(state).map((i) => i.id));
         return (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
       }),
