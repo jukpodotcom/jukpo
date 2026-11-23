@@ -852,6 +852,9 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c || !file || !there || words === "") return;
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
+        // The same words, with nothing beside them, are already highlighted.
+        const had = (await spaceOf()!.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === c.s.idea)?.highlights ?? [];
+        if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
         await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
         await deps.changed();
       } catch (e) {

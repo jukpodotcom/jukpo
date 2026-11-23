@@ -5,19 +5,14 @@
  * the learner did not see as text.
  */
 import type { ReactNode } from "react";
+import { markSpans } from "./spans";
 
 /** A plain run with each highlighted passage in it marked; a passage that spans markup (a bold word in the middle) is found only in the list below the card. */
 function marked(text: string, marks: readonly string[], key: number): ReactNode[] {
-  const spans: [number, number][] = [];
-  for (const m of marks) {
-    const at = text.indexOf(m);
-    if (at >= 0 && m !== "") spans.push([at, at + m.length]);
-  }
-  spans.sort((a, b) => a[0] - b[0]);
+  const spans = markSpans(text, marks);
   const out: ReactNode[] = [];
   let last = 0;
   for (const [from, to] of spans) {
-    if (from < last) continue;
     if (from > last) out.push(text.slice(last, from));
     out.push(<mark key={`${key}-${from}`} data-testid="highlight" className="rounded-chip bg-amber/25 text-ink">{text.slice(from, to)}</mark>);
     last = to;
