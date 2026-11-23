@@ -23,7 +23,6 @@ export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disable
       }}
     >
       <div>
-        <p className="mb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">Question</p>
         <p className="text-body text-ink">{prompt}</p>
       </div>
       <label className="flex flex-col gap-1.5">

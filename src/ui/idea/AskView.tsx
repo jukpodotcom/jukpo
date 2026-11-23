@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 import { answerOf, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { SelfMark, type SelfMarkValue } from "../learn/SelfMark";
 import { TapChoose } from "../learn/TapChoose";
@@ -17,15 +18,16 @@ import { TapSpot } from "../learn/TapSpot";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
 import { practiceTag } from "./tag";
+import type { ActivityKind } from "../words";
 
 const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch };
 
-export function AskView({ ask, study, rules, showTag }: { ask: Ask; study: Study; rules: IdeaSession["rules"]; showTag: boolean }) {
+export function AskView({ ask, study, rules, showTag, activity }: { ask: Ask; study: Study; rules: IdeaSession["rules"]; showTag: boolean; /** The header over the question, or `null` when the step has already drawn one. Self-marking and feedback draw their own. */ activity: ActivityKind | null }) {
   // Keyed by question: the next question starts fresh.
-  return <Body key={ask.question.id} ask={ask} study={study} rules={rules} showTag={showTag} />;
+  return <Body key={ask.question.id} ask={ask} study={study} rules={rules} showTag={showTag} activity={activity} />;
 }
 
-function Body({ ask, study, rules, showTag }: { ask: Ask; study: Study; rules: IdeaSession["rules"]; showTag: boolean }) {
+function Body({ ask, study, rules, showTag, activity }: { ask: Ask; study: Study; rules: IdeaSession["rules"]; showTag: boolean; activity: ActivityKind | null }) {
   const q = ask.question;
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
   const [guessing, setGuessing] = useState(false);
@@ -35,6 +37,7 @@ function Body({ ask, study, rules, showTag }: { ask: Ask; study: Study; rules: I
 
   return (
     <section aria-label="Question" data-testid="ask" className="flex flex-col gap-4">
+      {activity && (q.form === "tap" || ask.stage === "asking") && <ActivityHeader kind={activity} />}
       {(tag ?? afterTag) && <p data-testid="practice-tag" className="text-small text-faint">{tag ?? afterTag}</p>}
 
       {q.form === "tap" && ask.layout && (() => {

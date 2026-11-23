@@ -12,9 +12,10 @@
  */
 import { MARK_WORDS, selfGrade, selfMarks, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
 import { useState } from "react";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Controls";
-import { markResult, SELF_MARK } from "../words";
+import { ACTIVITIES, markResult, SELF_MARK } from "../words";
 
 export interface SelfMarkPoint {
   id: KeyPointId;
@@ -43,9 +44,9 @@ export function SelfMark({ answer, reference, points, value, onChange, onDone, r
     onChange({ ticked, chosen });
   };
   return (
-    <section data-testid="self-mark" aria-label={SELF_MARK.title} className="flex flex-col gap-4">
+    <section data-testid="self-mark" aria-label={ACTIVITIES.selfMark.title} className="flex flex-col gap-4">
       <div>
-        <h2 className="text-body font-semibold text-ink">{SELF_MARK.title}</h2>
+        <ActivityHeader kind="selfMark" />
         <p className="text-small text-soft">{SELF_MARK.instruction}</p>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

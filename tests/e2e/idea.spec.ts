@@ -349,7 +349,7 @@ test("a guess is acknowledged at once, kept above the cards, and compared with t
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     const compare = win.getByTestId("compare");
-    await expect(compare).toContainText("Your guess, and what the lesson says");
+    await expect(compare).toContainText("Your guess vs the lesson");
     await expect(compare).toContainText(ASKED);
     await expect(win.getByTestId("compare-comment")).toContainText(L9_COMPARE);
     await expect(win.getByTestId("tutor")).toHaveCount(0);
@@ -394,6 +394,30 @@ test("Skip leaves no guess: no acknowledgement, no strip and no comparison", asy
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     await expect(win.getByTestId("compare")).toHaveCount(0);
     await expect(win.getByTestId("explain")).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test("a step's header has an (i) that opens with the keyboard, says why, and closes with Escape", async () => {
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    const opener = win.getByTestId("opener");
+    await expect(opener.getByRole("heading", { name: "Warm-up" })).toBeVisible();
+    const why = opener.getByRole("button", { name: "Why this?" });
+    await why.focus();
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("activity-why")).toContainText("Trying before you’re taught primes your mind");
+    await win.keyboard.press("Escape");
+    await expect(win.getByTestId("activity-why")).toHaveCount(0);
+    await expect(why).toBeFocused();
+    await win.keyboard.press("Space");
+    await expect(win.getByTestId("activity-why")).toBeVisible();
+    await win.keyboard.press("Escape");
+    await expect(why).toBeFocused();
   } finally {
     await close();
   }
