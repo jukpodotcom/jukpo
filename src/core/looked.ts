@@ -91,7 +91,10 @@ export function createLooked(device: Pick<DeviceFiles, "readText" | "writeText">
     async hide(idea, source) {
       const all = await load();
       let changed = false;
-      for (const e of all) if (e.idea === idea && e.to === null && (!source || e.source === source)) (e.to = now()), (changed = true);
+      for (const e of all) if (e.idea === idea && e.to === null && (!source || e.source === source)) {
+          e.to = now();
+          changed = true;
+        }
       if (changed) await save();
     },
     async since(idea, within) {

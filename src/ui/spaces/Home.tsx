@@ -112,6 +112,30 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         />
       </Banner>
 
+      {(() => {
+        const going = home.spaces.flatMap(({ entry, state, learning }) =>
+          learning.inProgress.flatMap((id) => {
+            const idea = state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
+            const lesson = learning.ideas.get(id)?.lesson;
+            return idea && lesson ? [{ space: entry.id, spaceTitle: entry.title, idea, left: lesson.cards - lesson.cardsRead }] : [];
+          }),
+        );
+        if (going.length === 0) return null;
+        return (
+          <section aria-label="Continue" data-testid="home-continue" className="flex flex-col gap-2.5">
+            <Eyebrow>Continue</Eyebrow>
+            <Panel>
+              {going.map((g) => (
+                <button key={g.idea.id} type="button" onClick={() => ws.go({ page: "idea", space: g.space, idea: g.idea.id })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
+                  <span className="min-w-0 flex-1 truncate text-body">{g.idea.title}<span className="ml-2 text-small text-faint">{g.spaceTitle}</span></span>
+                  <span className="shrink-0 text-tiny text-faint">In progress · {g.left} card{g.left === 1 ? "" : "s"} left</span>
+                </button>
+              ))}
+            </Panel>
+          </section>
+        );
+      })()}
+
       <section aria-label="Spaces" className="flex flex-col gap-2.5">
         <Eyebrow
           action={
