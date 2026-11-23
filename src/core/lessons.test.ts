@@ -181,9 +181,9 @@ describe("preparing ahead", () => {
     const b = await w.idea("B", "concept", "A");
     const c = await w.idea("C");
     const state = await w.space.state();
-    expect(nextNewIdeas(state, 2)).toEqual([a, b]);
+    expect(nextNewIdeas(state, 2, DEFAULT_RULES, w.port.time.now)).toEqual([a, b]);
     await w.space.set(a, { opened: true });
-    expect(nextNewIdeas(await w.space.state(), 2)).toEqual([b, c]);
+    expect(nextNewIdeas(await w.space.state(), 2, DEFAULT_RULES, w.port.time.now)).toEqual([b, c]);
   });
 
   it("writes at most two at once, each idea once, however often it is asked for", async () => {

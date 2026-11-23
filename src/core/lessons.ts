@@ -35,6 +35,7 @@ import type { IdeaId, KeyPointId, SpaceId } from "./ids";
 import { ModelError, toModelError, type Models } from "./models";
 import { RecordError } from "./context";
 import { haveOf, needOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
+import { learningOf, nextNewIdea } from "./learning";
 import type { Rules } from "./learning/rules";
 import type { ModelErrorCode } from "./port";
 import type { IdeaView, SpaceState } from "./replay";
@@ -91,8 +92,6 @@ export interface LessonsDeps {
   now(): number;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
-  /** The Space's next `count` New ideas, first to prepare first. Until the levels package provides it, `nextNewIdeas` below. */
-  newIdeas?(state: SpaceState, count: number): IdeaId[];
 }
 
 /** Most model calls in flight at once, anywhere. */
@@ -110,14 +109,18 @@ const errorOf = (e: unknown): LessonError => {
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
-/** The first New idea whose builds-on ideas are all opened, else the first New; then the New ones after it in the Space's order. */
-export function nextNewIdeas(state: SpaceState, count: number): IdeaId[] {
-  const all = ideasOf(state);
-  const opened = new Set(all.filter((i) => i.opened || i.mastered).map((i) => i.id));
-  const fresh = all.filter((i) => !opened.has(i.id) && i.keyPoints.length > 0);
-  const first = fresh.find((i) => i.buildsOn.every((b) => opened.has(b))) ?? fresh[0];
-  if (!first) return [];
-  return [first, ...fresh.filter((i) => i !== first)].slice(0, count).map((i) => i.id);
+/** The Space's next `count` New ideas to prepare: the levels' `nextNew`, then the one after it by the same rule, and so on. */
+export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now: number): IdeaId[] {
+  const standing = learningOf(state, rules, now).ideas;
+  const taken = new Set<IdeaId>();
+  const out: IdeaId[] = [];
+  while (out.length < count) {
+    const next = nextNewIdea(state, (id) => (taken.has(id) ? "learning" : (standing.get(id)?.level ?? "learning")));
+    if (next === null) break;
+    taken.add(next);
+    out.push(next);
+  }
+  return out;
 }
 
 class Stopped extends Error {}
@@ -475,8 +478,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const handle = handleOf(space);
       if (!handle) return;
       const state = await handle.state();
-      const pick = (deps.newIdeas ?? nextNewIdeas)(state, deps.rules().prepareAhead);
-      await Promise.all(pick.filter((i) => find(state, i)?.lesson === null).map((i) => start(space, i, false, 1)));
+      const pick = nextNewIdeas(state, deps.rules().prepareAhead, deps.rules(), deps.now());
+      await Promise.all(pick.filter((i) => find(state, i)?.lesson === null && (find(state, i)?.keyPoints.length ?? 0) > 0).map((i) => start(space, i, false, 1)));
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
