@@ -37,7 +37,7 @@
 import { answer, claim } from "./answers";
 import { clearDraft, dispute, readDraft, report, writeDraft, type Objection } from "./grading";
 import { quoted, succeeded } from "./learning/evidence";
-import { newId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
+import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
 import { startNoteFrom } from "./idea-note";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
@@ -49,6 +49,7 @@ import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "./reads";
 import type { DeviceFiles, RandomPort } from "./port";
 import type { LearningRecord } from "./record";
+import type { Hash } from "./sha256";
 import type { IdeaView, KeyPointView, SpaceState } from "./replay";
 import type { SpaceHandle } from "./space";
 import type { AttemptAnswer, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
@@ -116,10 +117,10 @@ export type Step =
   /** The lesson is being written, or could not be: see `lesson`. */
   | { readonly kind: "writing" }
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number }
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly ask: Ask | null }
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly id: CardId; readonly file: Hash; readonly ask: Ask | null }
   | { readonly kind: "explain"; readonly ask: Ask }
   /** The lesson read through again, with no questions. */
-  | { readonly kind: "reading"; readonly cards: readonly string[]; readonly opener: string }
+  | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
   | { readonly kind: "practise"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
@@ -203,6 +204,10 @@ export interface Study {
   /** "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole. */
   report(what: "notTaught" | "error", on: "question" | "card" | "lesson"): Promise<void>;
   size(size: "tooBig" | "tooSmall"): Promise<void>;
+  /** Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it was made on. */
+  highlight(card: CardId, quote: string, note?: string): Promise<void>;
+  /** Takes a highlight (or margin note) off. */
+  unhighlight(highlight: EventId): Promise<void>;
   /** After an error: begins the page again. */
   retry(): Promise<void>;
   /** A minute has passed: material on screen is still on screen (the rule's heartbeat), and the tag of the question being asked is worked out again. */
@@ -235,6 +240,10 @@ export interface StudyDeps {
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
 }
+
+/** What a highlight keeps: a sentence or two, and the words written beside it. Longer is cut, not refused. */
+export const MAX_QUOTE = 600;
+export const MAX_MARGIN_NOTE = 1000;
 
 // ---- the work ---------------------------------------------------------------------------------
 
@@ -392,7 +401,7 @@ export function createStudy(deps: StudyDeps): Study {
     const answered = q ? r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)) : false;
     const ask = q && !answered ? await asking(r.state, session.idea, q, true) : null;
     if (!live(g)) return;
-    setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, ask });
+    setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, id: card.card, file: lesson.file, ask });
     void settle();
   };
 
@@ -618,7 +627,7 @@ export function createStudy(deps: StudyDeps): Study {
         const r = await read();
         if (!live(c.g)) return;
         if (r) shownCards(r);
-        setStep({ kind: "reading", opener: lesson.opener.text, cards: lesson.cards.map((x) => x.text) });
+        setStep({ kind: "reading", opener: lesson.opener.text, file: lesson.file, cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })) });
       } catch (e) {
         fail(c.g, e);
       }
@@ -831,6 +840,33 @@ export function createStudy(deps: StudyDeps): Study {
         if (JSON.stringify(tag) !== JSON.stringify(now.tag)) setAsk({ ...now, tag });
       } catch {
         // A tag that cannot be worked out stays as it was; answering works it out again.
+      }
+    },
+
+    async highlight(card, quote, note) {
+      const c = current();
+      const step = c?.s.step;
+      const file = step && (step.kind === "card" || step.kind === "reading") ? step.file : null;
+      const there = step?.kind === "card" ? step.id === card : step?.kind === "reading" ? step.cards.some((x) => x.id === card) : false;
+      const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
+      if (!c || !file || !there || words === "") return;
+      try {
+        const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
+        await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
+        await deps.changed();
+      } catch (e) {
+        fail(c.g, e);
+      }
+    },
+
+    async unhighlight(highlight) {
+      const c = current();
+      if (!c) return;
+      try {
+        await spaceOf()!.unhighlight(highlight);
+        await deps.changed();
+      } catch (e) {
+        fail(c.g, e);
       }
     },
 

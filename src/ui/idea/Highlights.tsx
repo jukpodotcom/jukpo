@@ -1,0 +1,116 @@
+/**
+ * Highlights and margin notes on a lesson's cards: select words in a card, then
+ * highlight them or write beside them. A card shows its highlights in place and
+ * lists them under it with their margin notes; the notes panel gathers every
+ * highlight of an idea under its note (`Gathered`).
+ *
+ * The selection is the browser's; what is kept is its text (`study.highlight`
+ * decides the rest). The buttons keep the selection when they are pressed, so a
+ * keyboard (Shift + arrows, then Tab to the bar) works as the mouse does.
+ */
+import { Highlighter, StickyNote, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { CardId, EventId, IdeaId, SpaceId, Study } from "../../core";
+import { Button } from "../components/Button";
+import { useSpaceView } from "../spaces/useRead";
+import { Prose } from "./Prose";
+
+export interface Marked {
+  readonly id: EventId;
+  readonly quote: string;
+  readonly note: string | null;
+}
+
+/** The text of the selection if it lies inside `root`, else null. */
+function selectedIn(root: HTMLElement | null): string | null {
+  const sel = window.getSelection();
+  if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const text = sel.toString().replace(/\s+/g, " ").trim();
+  return text === "" ? null : text;
+}
+
+/** A card's text with its highlights: select to highlight, or to write beside it; what was kept is listed below and can be taken off. */
+export function Highlightable({ study, card, text, highlights }: { study: Study; card: CardId; text: string; highlights: readonly Marked[] }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [margin, setMargin] = useState("");
+
+  useEffect(() => {
+    const look = () => {
+      const now = selectedIn(root.current);
+      // Pressing a button inside the bar moves the focus, not the selection; the quote stays while the bar is in use.
+      if (now !== null) setSelected(now);
+      else if (!root.current?.parentElement?.contains(document.activeElement)) setSelected(null);
+    };
+    document.addEventListener("selectionchange", look);
+    return () => document.removeEventListener("selectionchange", look);
+  }, []);
+
+  const done = () => {
+    setSelected(null);
+    setWriting(false);
+    setMargin("");
+    window.getSelection()?.removeAllRanges();
+  };
+  const keep = (note?: string) => {
+    if (selected !== null) void study.highlight(card, selected, note);
+    done();
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div ref={root} data-testid="card-text"><Prose text={text} marks={highlights.map((h) => h.quote)} /></div>
+      {selected !== null && (
+        <div role="toolbar" aria-label="Highlight" data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
+          <span className="max-w-[28ch] truncate text-small text-faint">“{selected}”</span>
+          {!writing && (
+            <>
+              <Button onMouseDown={(e) => e.preventDefault()} onClick={() => keep()}><Highlighter className="size-3.5" aria-hidden /> Highlight</Button>
+              <Button onMouseDown={(e) => e.preventDefault()} onClick={() => setWriting(true)}><StickyNote className="size-3.5" aria-hidden /> Write beside it</Button>
+            </>
+          )}
+          {writing && (
+            <>
+              <textarea aria-label="Beside it" autoFocus rows={2} value={margin} onChange={(e) => setMargin(e.target.value)} className="min-w-[16rem] flex-1 rounded-control border border-line bg-card p-2 text-body" />
+              <Button variant="primary" onClick={() => keep(margin)}>Keep</Button>
+              <Button variant="quiet" onClick={done}>Cancel</Button>
+            </>
+          )}
+        </div>
+      )}
+      {highlights.length > 0 && <HighlightList highlights={highlights} onRemove={(id) => void study.unhighlight(id)} />}
+    </div>
+  );
+}
+
+function HighlightList({ highlights, onRemove }: { highlights: readonly Marked[]; onRemove?: (id: EventId) => void }) {
+  return (
+    <ul aria-label="Your highlights" data-testid="highlights" className="flex flex-col gap-1.5">
+      {highlights.map((h) => (
+        <li key={h.id} className="flex items-start gap-2 border-l-2 border-amber pl-2.5 text-small">
+          <span className="min-w-0 flex-1">
+            <span className="text-ink">{h.quote}</span>
+            {h.note && <span data-testid="margin-note" className="mt-0.5 block text-soft">{h.note}</span>}
+          </span>
+          {onRemove && <Button icon variant="quiet" aria-label={`Remove highlight: ${h.quote}`} onClick={() => onRemove(h.id)}><X className="size-3" aria-hidden /></Button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Every highlight of an idea, for the notes panel to show under its note. */
+export function Gathered({ space, idea }: { space: SpaceId; idea: IdeaId }) {
+  const view = useSpaceView(space);
+  const found = view?.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
+  if (!found || found.highlights.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-col gap-1.5">
+      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Highlights</p>
+      <HighlightList highlights={found.highlights} />
+    </div>
+  );
+}

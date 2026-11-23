@@ -18,6 +18,7 @@ import { useSpaceView } from "../spaces/useRead";
 import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
+import { Highlightable } from "./Highlights";
 import { Prose } from "./Prose";
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
@@ -29,6 +30,9 @@ function Hint({ mode }: { mode: IdeaSession["hint"] }) {
     <span data-testid="reads-hint" title={HINT_TEXT} className="inline-flex w-fit items-center gap-1 text-small text-faint"><Clock className="size-3.5" aria-label={HINT_TEXT} /></span>
   );
 }
+
+/** The highlights made on one card of one lesson. */
+const marksOn = (all: IdeaView["highlights"], file: string, card: string) => all.filter((h) => h.lesson === file && h.card === card);
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 
@@ -183,12 +187,12 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
     <>
       <Head view={view} idea={idea} session={session} />
       {notice}
-      <StepBody step={step} session={session} study={study} leave={leave} onBack={onBack} />
+      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
     </>
   );
 }
 
-export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; leave: ReactNode; onBack(): void }) {
+export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
   const answered = "ask" in step && step.ask?.stage === "answered";
@@ -234,7 +238,7 @@ export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSe
       return (
         <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
           <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Card {step.index + 1} of {step.of}</p>
-          <Prose text={step.text} />
+          <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
           <Hint mode={session.hint} />
           {step.ask && <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />}
           <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +264,7 @@ export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSe
         <section aria-label="The lesson" data-testid="lesson-reading" className={card}>
           <Hint mode={session.hint} />
           <Prose text={step.opener} />
-          {step.cards.map((c, i) => <Prose key={i} text={c} />)}
+          {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
           <div className="flex gap-2"><Button variant="primary" autoFocus onClick={() => void study.next()}>Back to this idea</Button><Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button></div>
         </section>
       );
