@@ -41,6 +41,8 @@ export interface Limits {
   readonly signIn: number;
   /** The most text one reply may have, in characters; past it the reply is stopped and fails. */
   readonly maxReply: number;
+  /** A reply that has said nothing for this long is stopped; each piece of text starts the wait again. */
+  readonly idle: number;
 }
 
 export interface AdapterOptions {
@@ -65,7 +67,7 @@ export interface ModelsAdapter extends ModelsPort {
 }
 
 const MINUTE = 60_000;
-const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000 };
+const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000, idle: 90_000 };
 
 /** An `AbortController` that aborts itself with `timeout` after `ms`. */
 function deadline(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
@@ -219,6 +221,13 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       const stopped = new Fault("STOPPED", "Stopped.");
       const { controller, done } = deadline(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
       active.add(controller);
+      // The total above is the most a reply may take; this is the most it may be silent.
+      let silence: ReturnType<typeof setTimeout>;
+      const wait = () => {
+        clearTimeout(silence);
+        silence = setTimeout(() => controller.abort(new Fault("TIMEOUT", `The model said nothing for ${seconds(limits.idle)}.`)), limits.idle);
+      };
+      wait();
       const result = (async () => {
         const settings = await store.settings();
         const choice = settings.tiers[request.tier];
@@ -229,6 +238,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         try {
           await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
             text += piece;
+            wait();
             if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
             else onText(piece);
           }, controller.signal);
@@ -242,6 +252,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         return text;
       })().finally(() => {
         done();
+        clearTimeout(silence);
         active.delete(controller);
       });
       result.catch(() => undefined);

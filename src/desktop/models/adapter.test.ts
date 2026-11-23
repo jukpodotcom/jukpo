@@ -109,6 +109,23 @@ describe("the providers", () => {
     expect(list.find((p) => p.id === "codex")?.state).toBe("available");
   });
 
+  it("a reply silent for the idle time is stopped, and each piece of text starts the wait again; the total still ends a slow one", async () => {
+    const hangAfter = (pieces: number, every: number) => scripted({
+      stream: (_job, onText, signal) => new Promise<void>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
+      }),
+    });
+    const request = { tier: "standard" as const, system: "s", messages: [{ role: "user" as const, content: "u" }], task: "t" };
+    const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
+    await silent.setTier("standard", { provider: "claude", model: "m1" });
+    await expect(silent.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 60 ms.");
+    // Pieces every 40 ms keep a 60 ms idle limit alive past it; only the 150 ms total ends it.
+    const steady = adapter(all(hangAfter(20, 40)), { limits: { idle: 60, reply: 150 } });
+    await steady.setTier("standard", { provider: "claude", model: "m1" });
+    await expect(steady.complete(request, () => undefined).result).rejects.toThrow(/took longer than/);
+  });
+
   it("an unexpected throw is an error without its message (which could hold a path)", async () => {
     const models = adapter({ ...all(scripted()), codex: scripted({ status: async () => { throw new Error("EACCES /home/kay/secret"); } }) });
     expect((await models.providers(true)).find((p) => p.id === "codex")).toMatchObject({ state: "error", detail: "Codex did not answer." });
