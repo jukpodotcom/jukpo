@@ -32,6 +32,7 @@ import { createNotesDevice } from "./notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
+import { DEVICE_FILES } from "./device-files";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWorkApi } from "./spaces";
@@ -219,8 +220,8 @@ export interface Workspace {
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
 type Parts = Omit<Snapshot, "spaces" | "rows">;
 
-const SIDEBAR = "sidebar.json";
-const APPEARANCE = "appearance.json";
+const SIDEBAR = DEVICE_FILES.sidebar;
+const APPEARANCE = DEVICE_FILES.appearance;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createWorkspace(port: Port): Workspace {
@@ -384,7 +385,7 @@ export function createWorkspace(port: Port): Workspace {
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     // The rules come first: the device's reads are kept for the window they name.
-    rules = parseRules(await port.device.readText("rules.json").catch(() => null));
+    rules = parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
     await notesDevice.load();
     set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen });
     // Reading it is optional: a shell that cannot say changes nothing.

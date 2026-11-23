@@ -16,6 +16,7 @@ import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } 
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
+import { DEVICE_VISIBLE } from "../core/device-files";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { createClosing } from "./closing";
@@ -48,11 +49,11 @@ function isOwnPage(event: IpcMainInvokeEvent): boolean {
 let models: ModelsAdapter | null = null;
 
 /**
- * What the renderer may reach in the device folder: not Chromium's files, not
- * the adapter's secrets, and not settings.json, which says where the record is
- * (only the adapter changes that, so the renderer cannot redirect the record).
+ * What the renderer may reach in the device folder is the core's own list
+ * (DEVICE_VISIBLE): not Chromium's files, not the adapter's secrets, and not
+ * settings.json, which says where the record is (only the adapter changes that,
+ * so the renderer cannot redirect the record).
  */
-const DEVICE_VISIBLE = ["device.json", "sidebar.json", "appearance.json", "notes.json", "rules.json", "drafts", "cache", "orphans", "damaged"];
 
 async function registerPort(): Promise<void> {
   const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });

@@ -38,10 +38,11 @@ import type { IdeaView, SpaceState } from "./replay";
 import type { Rules } from "./learning/rules";
 import type { IdeaKind } from "./types";
 import { toModelError } from "./models";
+import { DEVICE_FILES } from "./device-files";
 
 export type { Offer } from "./learning/size";
 
-const DISMISSED = "offers.json";
+const DISMISSED = DEVICE_FILES.offers;
 
 export interface SplitsError {
   readonly code: ModelErrorCode | "RECORD";

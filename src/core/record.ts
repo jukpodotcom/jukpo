@@ -85,6 +85,7 @@ import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { parseRules, type Rules } from "./learning/rules";
+import { DEVICE_FILES } from "./device-files";
 import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
@@ -169,7 +170,7 @@ export interface LearningRecord {
 
 /** The learner's `rules.json` over the app's rules, key by key (see `parseRules`). */
 async function loadRules(port: Port): Promise<Rules> {
-  return parseRules(await port.device.readText("rules.json").catch(() => null));
+  return parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
 }
 
 /**

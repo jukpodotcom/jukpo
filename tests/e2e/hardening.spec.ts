@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import type { Port } from "../../src/core/port";
+import { DEVICE_VISIBLE } from "../../src/core/device-files";
 import { launch } from "./launch";
 import { windowUp } from "./ui";
 
@@ -47,7 +48,11 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     expect(await win.evaluate(() => window.jukpo.device.writeText("drafts/x.json", "{}").then(() => "ok"))).toBe("ok");
     expect(await win.evaluate(() => window.jukpo.machine().then((m) => m.length))).toBe(32);
     const seen = await win.evaluate(async () => (await window.jukpo.device.list("")).map((e) => e.name));
-    expect(seen.every((n) => ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
+    expect(seen.every((n) => DEVICE_VISIBLE.includes(n))).toBe(true);
+    // Every file the core keeps on the device is one the renderer may write (a name left off the list was refused silently).
+    for (const name of DEVICE_VISIBLE.filter((n) => n.endsWith(".json"))) {
+      expect(await win.evaluate((n) => window.jukpo.device.readText(n).then(() => "ok", (e: Error) => (e.message.includes("DENIED") ? "DENIED" : "ok")), name), name).toBe("ok");
+    }
 
     // The shell's operations are fixed: no path, command or address goes in, and the clipboard is given a provider, never a text.
     expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "cancelRecordFolder", "chooseRecordFolder", "copyInstallCommand", "exportNotes", "openGuide", "openRecordFolder", "storage"]);
