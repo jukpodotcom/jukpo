@@ -35,8 +35,10 @@ export interface TutorContext {
   readonly highlights: readonly { readonly quote: string; readonly note: string | null }[];
 }
 
-/** How much of the learner's note and lesson is sent: more is cut, from the end. */
+/** How much is sent: a longer note or lesson is cut from the end; of more highlights, the latest are kept. */
 export const MAX_NOTE_CHARS = 8_000;
+export const MAX_LESSON_CHARS = 20_000;
+export const MAX_HIGHLIGHTS = 50;
 export const MAX_QUESTION_CHARS = 1_000;
 
 const RULES = `
@@ -66,6 +68,19 @@ directly, first sentence first, using the lesson and the learner's note.${RULES}
 
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
 
+/** The lesson's pieces, whole ones first, until the limit: the last piece that fits is cut. */
+function lessonWithin(pieces: readonly string[] | null): string[] | null {
+  if (pieces === null) return null;
+  const out: string[] = [];
+  let room = MAX_LESSON_CHARS;
+  for (const p of pieces) {
+    if (room <= 0) break;
+    out.push(cut(p, room));
+    room -= p.length;
+  }
+  return out;
+}
+
 const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessage[] => [
   {
     role: "user",
@@ -73,9 +88,9 @@ const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessag
       space: context.space,
       idea: context.idea,
       keyPoints: context.points,
-      lesson: context.lesson,
+      lesson: lessonWithin(context.lesson),
       learnersNote: context.note === null ? null : cut(context.note, MAX_NOTE_CHARS),
-      learnersHighlights: context.highlights,
+      learnersHighlights: context.highlights.slice(-MAX_HIGHLIGHTS),
       ...extra,
     }),
   },

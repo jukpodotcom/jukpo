@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakePort } from "../fake-port";
 import { createModels } from "../models";
 import { openRecord } from "../record";
+import { request, MAX_HIGHLIGHTS, MAX_LESSON_CHARS } from "./prompt";
 import { ASK_MARKER, EXPLAIN_MARKER, createTutor, readContext } from "./index";
 
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -98,5 +99,16 @@ describe("the tutor", () => {
   it("an idea that is gone has no context", async () => {
     const w = await world();
     expect(await readContext(w.space, "i_000000000000" as never)).toBeNull();
+  });
+
+  it("sends no more than the last highlights, and no more lesson or note than the limits", () => {
+    const base = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: ["p"] };
+    const highlights = Array.from({ length: MAX_HIGHLIGHTS + 20 }, (_, i) => ({ quote: `quote ${i}`, note: null }));
+    const lesson = ["x".repeat(MAX_LESSON_CHARS), "tail"];
+    const data = JSON.parse(request.explain({ ...base, lesson, note: null, highlights }).messages[0]!.content);
+    expect(data.learnersHighlights).toHaveLength(MAX_HIGHLIGHTS);
+    expect(data.learnersHighlights.at(-1).quote).toBe(`quote ${MAX_HIGHLIGHTS + 19}`);
+    expect(data.lesson.join("").length).toBeLessThanOrEqual(MAX_LESSON_CHARS);
+    expect(data.lesson).not.toContain("tail");
   });
 });
