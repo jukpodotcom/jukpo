@@ -34,6 +34,7 @@ import { BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from
 import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
 import { OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
 import type { Candidate } from "./shortlist";
+import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest, type AreaSplitInput, type AreaSplitPlan, type IdeaSplitInput, type IdeaSplitPlan, type SpaceSplitInput, type SpaceSplitPlan } from "./splits";
 import { SPACE_TASK, previewSpace, readSpaceDraft, spaceRequest, type SpaceDraft, type SpacePreview } from "./space";
 
 export type { AreaDraft, SpaceDraft, SpacePreview } from "./space";
@@ -43,6 +44,8 @@ export type { BridgeDraft } from "./bridges";
 export type { Candidate, IdeaRef } from "./shortlist";
 export { shortlist, MAX_PAIRS } from "./shortlist";
 export { MAX_TITLE, SPACE_MARKER } from "./space";
+export type { AreaSplitInput, AreaSplitPlan, IdeaSplitInput, IdeaSplitPlan, SpaceSplitInput, SpaceSplitPlan } from "./splits";
+export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "./splits";
 export { OVERVIEW_MARKER } from "./overview";
 export { REDRAFT_MARKER } from "./ideas";
 
@@ -62,6 +65,10 @@ export interface Drafting {
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void): Drafted<IdeasDraft>;
   /** The Space's big picture, about two minutes of reading (Standard tier). */
   overview(input: OverviewInput): Drafted<OverviewDraft>;
+  /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
+  splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
+  splitArea(input: AreaSplitInput): Drafted<AreaSplitPlan>;
+  splitSpace(input: SpaceSplitInput): Drafted<SpaceSplitPlan>;
   /** The bridges the model chooses among the shortlisted pairs (Fast tier). Asks nothing, and costs nothing, for no pairs. */
   bridges(pairs: readonly Candidate[]): Drafted<BridgeDraft[]>;
 }
@@ -121,6 +128,9 @@ export function createDrafting(models: Models): Drafting {
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
     overview: (input) => run(OVERVIEW_TASK, "standard", overviewRequest(input), null, () => {}, readOverview, false),
+    splitIdea: (input) => run(IDEA_SPLIT_TASK, "standard", ideaSplitRequest(input), null, () => {}, (t) => readIdeaSplit(t, input)),
+    splitArea: (input) => run(AREA_SPLIT_TASK, "standard", areaSplitRequest(input), null, () => {}, (t) => readAreaSplit(t, input)),
+    splitSpace: (input) => run(SPACE_SPLIT_TASK, "standard", spaceSplitRequest(input), null, () => {}, (t) => readSpaceSplit(t, input)),
     bridges(pairs) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
       return run(BRIDGES_TASK, "fast", bridgesRequest(pairs), null, () => {}, (t) => readBridgeDrafts(t, pairs));

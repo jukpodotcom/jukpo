@@ -89,3 +89,5 @@ export { createGrader, waitingIn } from "./grader";
 export type { Grader, GraderState, GraderDeps, Waiting } from "./grader";
 export { quoted, succeeded, readAnswer } from "./learning/evidence";
 export type { Outcome } from "./learning/evidence";
+export type { Offer, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./splits";
+export { offerKey } from "./learning/size";

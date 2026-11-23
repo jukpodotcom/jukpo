@@ -180,3 +180,20 @@ const ideaFiles = (listing: readonly DirEntry[]): IdeaId[] => listing.flatMap((e
 export async function ideaNotes(port: Port, home: string): Promise<IdeaId[]> {
   return ideaFiles(await port.record.list(`${home}/notes/ideas`));
 }
+
+/**
+ * A Space split's notes for one new Space: each of the listed ideas' notes is copied to the new Space (the record cannot move a file,
+ * so the old Space keeps its own, readable), and the old notebook is copied, headed "Copied from the <Space> notebook when it was split
+ * on <day>.", so no note is lost or renamed. Only where the new Space has no such note yet, so it can be run again.
+ */
+export async function copyNotesToSplitSpace(port: Port, from: { home: string; title: string }, to: { home: string; title: string }, ideas: readonly IdeaId[], day: string): Promise<void> {
+  for (const idea of ideas) {
+    const text = await port.record.readText(notePath(from.home, { idea }));
+    if (text !== null) await port.record.writeText(notePath(to.home, { idea }), text, "absent");
+  }
+  const book = await port.record.readText(notePath(from.home, "space"));
+  if (book === null) return;
+  const body = book.replace(/^# .*\n?/, "").trim();
+  if (body === "") return;
+  await port.record.writeText(notePath(to.home, "space"), `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`, "absent");
+}

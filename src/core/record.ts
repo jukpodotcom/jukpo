@@ -80,6 +80,8 @@ import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "./device";
 import { compareEvents } from "./events";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "./ids";
+import { dayOf } from "./calendar";
+import { copyNotesToSplitSpace } from "./notes";
 import { activityOf } from "./history";
 import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
@@ -337,13 +339,21 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     async splitSpace(source, parts) {
       guard();
       const into = parts.map(() => mk("s"));
-      const { kind } = await space(source).state();
+      const before = await space(source).state();
+      const { kind } = before;
       // One event retires the source and makes every successor: a crash cannot leave one without the other.
       await ctx.serial(async () => {
         await ctx.refreshAll();
         await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }]);
         for (const id of into) ctx.scope(id).seed(source);
       });
+      // Notes follow: each idea's note and the notebook are copied to the Space that takes the idea (nothing is moved, renamed or lost).
+      const now = ctx.port.clock.now();
+      const day = dayOf(now, ctx.port.clock.utcOffset(now));
+      for (const [n, part] of parts.entries()) {
+        const ideas = before.areas.filter((a) => part.areas.includes(a.id as AreaId)).flatMap((a) => a.ideas.map((i) => i.id));
+        await copyNotesToSplitSpace(ctx.port, { home: `spaces/${source}`, title: before.title }, { home: `spaces/${into[n]!}`, title: part.title }, ideas, day);
+      }
       return into;
     },
 
