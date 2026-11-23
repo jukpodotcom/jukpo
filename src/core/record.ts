@@ -85,6 +85,7 @@ import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { DEFAULT_RULES, type Rules, type SpaceState } from "./replay";
+import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
 const MARKER = "jukpo-record.json";
@@ -92,6 +93,8 @@ const FORMAT = 1;
 
 export interface NewSpace {
   title: string;
+  /** Areas made with the Space, in this order, in the same write: the Space is never found with only some of them. */
+  areas?: { title: string; afterThis?: string; by?: By }[];
   kind?: SpaceKind;
   icon?: string;
   colour?: string;
@@ -306,14 +309,16 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     spaces,
     space,
 
-    async createSpace({ title, kind, icon, colour }) {
+    async createSpace({ title, kind, icon, colour, areas = [] }) {
       guard();
       const sid = mk("s");
+      const places = spread(areas.length);
       await ctx.serial(async () => {
         await ctx.refreshAll();
         return ctx.scope(sid).append([
           { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
           ...(icon !== undefined || colour !== undefined ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}) } }] : []),
+          ...areas.map((a, i) => ({ kind: "area.create" as const, area: mk("a"), space: sid, pos: places[i]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? ("learner" as const) })),
         ]);
       });
       return sid;
@@ -398,5 +403,5 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
 }
 
-export type { SpaceHandle } from "./space";
+export type { SpaceHandle, NewIdea } from "./space";
 export { RecordError } from "./context";

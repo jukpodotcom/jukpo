@@ -64,6 +64,13 @@ export interface SpaceHandle {
 
   addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }): Promise<AreaId>;
   addIdea(area: AreaId, idea: { title: string; kind: IdeaKind; afterThis?: string; sampleQuestion?: string; by?: By; at?: Placement }): Promise<IdeaId>;
+  /**
+   * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list or
+   * ideas the Space has; a title that names nothing is left out), as one change: all of it is written or none of it.
+   * With `ifEmpty` the area must have no ideas *now*, inside the record's queue, else nothing is written and this
+   * answers null (another device, or another window, opened it first). Otherwise answers the ideas' ids, in order.
+   */
+  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -106,6 +113,17 @@ export interface SpaceHandle {
   writeNote(ref: NoteRef, text: string, read: Note): Promise<boolean>;
   /** Ideas that have a note but are no longer in the Space, for "Notes from removed ideas". */
   removedNotes(): Promise<{ idea: IdeaId; title: string }[]>;
+}
+
+/** An idea as a draft makes it: its key points and what it builds on come with it. */
+export interface NewIdea {
+  title: string;
+  kind: IdeaKind;
+  afterThis?: string;
+  keyPoints: readonly string[];
+  /** Titles of ideas this one builds on. */
+  buildsOn?: readonly string[];
+  by?: By;
 }
 
 interface Plan<T> {
@@ -301,6 +319,27 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         result: idea,
       }));
     },
+    addIdeas: (area, ideas, { ifEmpty = false } = {}) =>
+      change((state, fold) => {
+        need(fold, area);
+        if (ifEmpty && (findArea(state, area)?.ideas.length ?? 0) > 0) return { drafts: [], result: null };
+        const ids = ideas.map(() => mk("i"));
+        const places = after(fold, ideaOrder(state, area), ideas.length);
+        const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));
+        const drafts: Draft[] = [];
+        ideas.forEach((idea, n) => {
+          const by = idea.by ?? "learner";
+          drafts.push({ kind: "idea.create", idea: ids[n]!, area, space: id, pos: places[n]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", by });
+          const slots = spread(idea.keyPoints.length);
+          idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: ids[n]!, pos: slots[k]!, text, by }));
+          byTitle.set(idea.title, ids[n]!);
+          for (const on of idea.buildsOn ?? []) {
+            const target = byTitle.get(on);
+            if (target && target !== ids[n]) drafts.push({ kind: "buildsOn.set", idea: ids[n]!, on: target, value: true });
+          }
+        });
+        return { drafts, result: ids };
+      }),
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
     splitIdea: (idea, parts) => {
       const ideas = parts.map(() => mk("i"));

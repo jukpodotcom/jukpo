@@ -24,6 +24,7 @@ import { shortlist } from "./drafting";
 import type { AreaId, SpaceId } from "./ids";
 import type { ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
+import { RecordError } from "./context";
 import { toModelError, type Models } from "./models";
 import type { By } from "./types";
 
@@ -63,6 +64,8 @@ export interface OpeningState {
 
 export interface SpaceWork {
   readonly newSpace: NewSpaceState;
+  /** Something to tell once about work that finished without writing (an area opened somewhere else meanwhile); cleared by `dismissNotice`. */
+  readonly notice: string | null;
   /** Areas being opened, by id. An area not here is not being opened. */
   readonly opening: Readonly<Record<string, OpeningState>>;
 }
@@ -87,6 +90,7 @@ export interface SpaceWorkApi {
   openArea(space: SpaceId, area: AreaId): Promise<void>;
   /** Ends an area's draft; nothing is written. */
   stopOpening(area: AreaId): void;
+  dismissNotice(): void;
 }
 
 export interface WorkDeps {
@@ -106,8 +110,19 @@ const errorOf = (e: unknown): WorkError => {
   return { code: m.code, message: m.message };
 };
 
+/** A failure to write, in words for the learner: never a record message (it names ids) or a system one (it names paths). */
+const saveError = (e: unknown): WorkError => ({
+  code: "RECORD",
+  message:
+    e instanceof RecordError && e.code === "not-found"
+      ? "That Space or area is no longer there, so nothing was saved."
+      : e instanceof RecordError && e.code === "read-only"
+        ? "This Space cannot be changed now (it may have been deleted, or made by a newer Jukpo), so nothing was saved."
+        : "Something went wrong while saving, so nothing was changed. Try again.",
+});
+
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
-  let state: SpaceWork = { newSpace: NONE, opening: {} };
+  let state: SpaceWork = { newSpace: NONE, notice: null, opening: {} };
   let keys = 0;
   let drafting: { stop(): void } | null = null;
   /** The generation of the dialog: a reply that comes after it was closed or drafted again is ignored. */
@@ -190,18 +205,13 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (!record || title === "" || form0.phase === "drafting" || form0.creating) return null;
       form({ creating: true, error: null });
       try {
-        const id = await record.createSpace({ title });
-        const space = record.space(id);
-        for (const a of form0.areas) {
-          const name = a.title.trim();
-          if (name !== "") await space.addArea({ title: name, afterThis: a.afterThis, by: a.by });
-        }
+        const id = await record.createSpace({ title, areas: form0.areas.filter((a) => a.title.trim() !== "").map((a) => ({ title: a.title.trim(), afterThis: a.afterThis, by: a.by })) });
         epoch++;
         set({ newSpace: NONE });
         await deps.changed();
         return id;
       } catch (e) {
-        form({ creating: false, error: { code: "RECORD", message: e instanceof Error ? e.message : String(e) } });
+        form({ creating: false, error: saveError(e) });
         return null;
       }
     },
@@ -224,21 +234,18 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         const done = await draft.result.finally(() => stops.delete(areaId));
         job(areaId, { phase: "writing", ideas: done.ideas, error: null });
 
-        // Only now does anything reach the record, and only if the area is still empty.
-        const now = (await space.state()).areas.find((a) => a.id === areaId);
-        if (!now || now.ideas.length > 0) return job(areaId, null);
-        const ids = new Map<string, Awaited<ReturnType<typeof space.addIdea>>>();
-        for (const idea of done.ideas) {
-          const id = await space.addIdea(areaId, { title: idea.title, kind: idea.kind, afterThis: idea.afterThis, by: "model" });
-          ids.set(idea.title, id);
-          for (const point of idea.keyPoints) await space.addKeyPoint(id, point, { by: "model" });
+        // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still empty.
+        let written: unknown[] | null;
+        try {
+          written = await space.addIdeas(areaId, done.ideas.map((i) => ({ ...i, by: "model" as const })), { ifEmpty: true });
+        } catch (e) {
+          return job(areaId, { phase: "failed", ideas: [], error: saveError(e) });
         }
-        const existing = new Map(before.areas.flatMap((a) => a.ideas.map((i) => [i.title, i.id] as const)));
-        for (const idea of done.ideas)
-          for (const on of idea.buildsOn) {
-            const target = ids.get(on) ?? existing.get(on);
-            if (target && target !== ids.get(idea.title)) await space.setBuildsOn(ids.get(idea.title)!, target);
-          }
+        if (!written) {
+          job(areaId, null);
+          set({ notice: `“${area.title}” was opened somewhere else while it was being drafted, so nothing was written.` });
+          return void (await deps.changed());
+        }
         job(areaId, null);
         await deps.changed();
         void proposeBridges(record, spaceId, areaId);
@@ -251,6 +258,9 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     },
     stopOpening(area) {
       stops.get(area)?.();
+    },
+    dismissNotice() {
+      set({ notice: null });
     },
   };
 
