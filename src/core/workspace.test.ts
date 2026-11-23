@@ -20,7 +20,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 const echo = (request: { messages: readonly { content: string }[] }) => {
   const asked = /string: ("(?:[^"\\]|\\.)*")/.exec(request.messages[0]!.content);
   const title = asked ? (JSON.parse(asked[1]!) as string) : "Untitled";
-  return [JSON.stringify({ title, areas: [{ title: "First area", afterThis: "Say what it is." }] })];
+  return [JSON.stringify({ title, contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"], areas: [{ title: "First area", afterThis: "Say what it is." }] })];
 };
 
 async function started(port: FakePort = fakePort()) {
@@ -415,5 +415,30 @@ describe("notes", () => {
     expect(w.recentRead(id, idea)).toMatchObject({ open: false });
     port.time.now += 2 * 60_000;
     expect(w.recentRead(id, idea)).toBeNull();
+  });
+});
+
+describe("the big picture of a Space that has none", () => {
+  const WORDS = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
+  it("is asked for, once and in the background, when a Space without one is opened, and exposed as work.ensureOverview", async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    // The model is not able to write it when the Space is made (a bad reply), so the Space has none.
+    let able = false;
+    port.models.script = (r) => (r.task === "space.overview" ? (able ? [WORDS] : ["too short"]) : echo(r));
+    const w = createWorkspace(port);
+    await w.start();
+    const id = await named(w, "Old");
+    await settle();
+    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
+    able = true;
+    w.go({ page: "space", space: id });
+    w.go({ page: "space", space: id });
+    for (let i = 0; i < 20; i++) await settle();
+    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
+    w.go({ page: "space", space: id });
+    for (let i = 0; i < 5; i++) await settle();
+    expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
+    expect(typeof w.work.ensureOverview).toBe("function");
   });
 });

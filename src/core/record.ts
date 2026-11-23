@@ -99,6 +99,8 @@ export interface NewSpace {
   kind?: SpaceKind;
   icon?: string;
   colour?: string;
+  /** The settings the question bank draws on, written with the Space. */
+  contexts?: readonly string[];
 }
 
 /** What the list of Spaces needs of each: no areas, no ideas. */
@@ -315,7 +317,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     spaces,
     space,
 
-    async createSpace({ title, kind, icon, colour, areas = [] }) {
+    async createSpace({ title, kind, icon, colour, contexts, areas = [] }) {
       guard();
       const sid = mk("s");
       const places = spread(areas.length);
@@ -323,7 +325,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         await ctx.refreshAll();
         return ctx.scope(sid).append([
           { kind: "space.create", space: sid, title, ...(kind ? { spaceKind: kind } : {}) },
-          ...(icon !== undefined || colour !== undefined ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}) } }] : []),
+          ...(icon !== undefined || colour !== undefined || (contexts && contexts.length > 0)
+            ? [{ kind: "space.set" as const, space: sid, set: { ...(icon !== undefined ? { icon } : {}), ...(colour !== undefined ? { colour } : {}), ...(contexts && contexts.length > 0 ? { contexts: [...contexts] } : {}) } }]
+            : []),
           ...areas.map((a, i) => ({ kind: "area.create" as const, area: mk("a"), space: sid, pos: places[i]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? ("learner" as const) })),
         ]);
       });

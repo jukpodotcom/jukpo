@@ -26,7 +26,8 @@ async function events(home: string): Promise<{ kind: string; [k: string]: unknow
   for (const space of await readdir(spaces).catch(() => [])) {
     const logs = join(spaces, space, "log");
     const mine: { kind: string; title?: string }[] = [];
-    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) mine.push(JSON.parse(line));
+    // The big picture is written in the background a moment after the Space; a test that counts what one append wrote would race it, so it is left out here (its own test reads it).
+    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) if (!line.includes('"kind":"overview.set"')) mine.push(JSON.parse(line));
     if (!mine.some((e) => e.kind === "space.create" && e.title === "Cell energy")) out.push(...mine);
   }
   return out;
@@ -82,8 +83,10 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis", { timeout: 15_000 });
     await expect(dialog(win)).toHaveCount(0);
     const written = await events(home);
-    expect(written.map((e) => e.kind)).toEqual(["space.create", "area.create", "area.create", "area.create", "area.create"]);
-    expect(written.slice(1).map((e) => [e["title"], e["by"]])).toEqual([["Light reactions", "model"], ["Calvin cycle", "model"], ["Chloroplast structure", "model"], ["Limiting factors", "model"]]);
+    // One write: the Space, its settings (the contexts) and its areas.
+    expect(written.map((e) => e.kind)).toEqual(["space.create", "space.set", "area.create", "area.create", "area.create", "area.create"]);
+    expect(written[1]).toMatchObject({ set: { contexts: expect.arrayContaining(["a greenhouse"]) } });
+    expect(written.slice(2).map((e) => [e["title"], e["by"]])).toEqual([["Light reactions", "model"], ["Calvin cycle", "model"], ["Chloroplast structure", "model"], ["Limiting factors", "model"]]);
     const areas = win.getByRole("list", { name: "Areas" }).locator("> li");
     await expect(areas).toHaveCount(4);
     await expect(areas.first().getByTestId("area-status")).toHaveText("Not opened");
@@ -123,7 +126,8 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.locator("[data-stub]")).toHaveCount(1, { timeout: 10_000 });
     await expect(win.locator("[data-stub]")).toHaveAttribute("data-to", "Cell energy");
     const models = () => claude.calls().then((calls) => calls.filter((c) => c.input).map((c) => c.args[c.args.indexOf("--model") + 1]));
-    expect(await models()).toEqual(["sonnet", "sonnet", "haiku"]);
+    // The Space, its big picture (written in the background once it was made), the area, then the bridges.
+    expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku"]);
 
     // Open the second area, from the page (back by the breadcrumb); its bridge is proposed too.
     await backToSpace(win);
@@ -131,7 +135,7 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
     await openGraph(win);
     await expect(win.locator("[data-stub]")).toHaveCount(2, { timeout: 10_000 });
-    expect(await models()).toEqual(["sonnet", "sonnet", "haiku", "sonnet", "haiku"]);
+    expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku", "sonnet", "haiku"]);
 
     // A stub's idea shows the bridge in the inspector, naming the other Space.
     const first = win.locator("[data-stub]").first();
@@ -273,7 +277,7 @@ test("Icon and colour: searched, chosen, and applied to the sidebar row, the pag
     await win.getByRole("button", { name: "Done" }).click();
 
     // It is in the record, and Home's tile has it.
-    expect((await events(home)).filter((e) => e.kind === "space.set")).toMatchObject([{ set: { icon: "leaf" } }, { set: { colour: "hue:180" } }]);
+    expect((await events(home)).filter((e) => e.kind === "space.set")).toMatchObject([{ set: { contexts: expect.any(Array) } }, { set: { icon: "leaf" } }, { set: { colour: "hue:180" } }]);
     await win.getByRole("button", { name: "Home", exact: true }).click();
     await expect(win.locator('[data-recent="Photosynthesis"] [data-tile]')).toHaveAttribute("data-icon", "leaf");
     await expect(win.locator('[data-recent="Photosynthesis"] [data-tile]')).toHaveAttribute("data-colour", "hue:180");
@@ -613,7 +617,7 @@ test("an area opened later can make an idea of one opened earlier build on its n
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
 
     // Then Light reactions, whose reply says that "Reduction phase" cannot be learned without "ATP synthase" (and adds a bad one, which is left out).
-    const idea = (title: string, buildsOn: string[]) => ({ title, kind: "concept", afterThis: "Say it.", keyPoints: ["a point", "another point"], buildsOn });
+    const idea = (title: string, buildsOn: string[]) => ({ title, kind: "concept", afterThis: "Say it.", sampleQuestion: "Why?", keyPoints: ["a point", "another point"], buildsOn });
     const light = JSON.stringify({
       ideas: [idea("Photosystem II", []), idea("Electron transport", ["Photosystem II"]), idea("Proton gradient", ["Electron transport"]), idea("ATP synthase", ["Proton gradient"])],
       backlinks: [{ from: "Reduction phase", to: "ATP synthase" }, { from: "Reduction phase", to: "Carbon fixation" }, { from: "Nobody", to: "ATP synthase" }],
@@ -632,5 +636,60 @@ test("an area opened later can make an idea of one opened earlier build on its n
     await expect(win.getByRole("region", { name: "Builds on" })).toContainText("ATP synthase");
     await expect(win.getByRole("region", { name: "Builds on" })).toContainText("Carbon fixation");
     await expect(win.getByTestId("inspector-area")).toHaveText("Calvin cycle");
+  });
+});
+
+test("an area the model finds too big comes back as two areas that take its place, with their ideas, while an ordinary area opens as before", async () => {
+  await withModel(async ({ win, home }) => {
+    await draftPhotosynthesis(win);
+    const titles = (...expected: string[]) => expect(win.locator("[data-area] h3")).toHaveText(expected);
+    await titles(...["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
+
+    // An ordinary area still opens as itself.
+    await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
+    await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
+    await titles(...["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
+
+    // The one whose reply holds ten ideas is replaced by two areas of five, in its place.
+    await win.locator('[data-area]:has(h3:text-is("Chloroplast structure"))').getByRole("button", { name: "Open area" }).click();
+    await expect(win.locator('[data-area]:has(h3:text-is("Membranes"))').getByTestId("area-status")).toHaveText("5 ideas", { timeout: 15_000 });
+    await expect(win.locator('[data-area]:has(h3:text-is("Stages"))').getByTestId("area-status")).toHaveText("5 ideas");
+    await titles(...["Light reactions", "Calvin cycle", "Membranes", "Stages", "Limiting factors"]);
+
+    // The split and the ten ideas came together (the area is never left empty and split), with their sample questions.
+    const written = await events(home);
+    const at = written.findIndex((e) => e.kind === "area.split");
+    const created = written.filter((e) => e.kind === "idea.create").slice(-10);
+    expect(created).toHaveLength(10);
+    expect(written.indexOf(created[0]!)).toBeGreaterThan(at);
+    expect(created.every((e) => typeof e["sampleQuestion"] === "string" && e["sampleQuestion"] !== "")).toBe(true);
+  });
+});
+
+test("the big picture is written once, in the background, after a Space is made; the learner is not told", async () => {
+  await withModel(async ({ win, home }) => {
+    await draftPhotosynthesis(win);
+    const overview = async () => {
+      const spaces = join(home, "record", "spaces");
+      const lines: string[] = [];
+      for (const space of await readdir(spaces)) {
+        const logs = join(spaces, space, "log");
+        for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) lines.push(...(await readFile(join(logs, dev, file), "utf8")).trim().split("\n"));
+      }
+      return lines.map((l) => JSON.parse(l)).filter((e) => e.kind === "overview.set");
+    };
+    await expect.poll(async () => (await overview()).length, { timeout: 15_000 }).toBe(1);
+    const [written] = await overview();
+    expect(written.by).toEqual({ provider: "claude-code", model: "sonnet" });
+    expect(await win.getByRole("alert").count()).toBe(0);
+  });
+});
+
+test("an idea the size test refuses is redrafted once before anything is written: the area opens with the corrected idea", async () => {
+  await withModel(async ({ win, home }) => {
+    await draftPhotosynthesis(win);
+    await win.locator('[data-area]:has(h3:text-is("Limiting factors"))').getByRole("button", { name: "Open area" }).click();
+    await expect(win.locator('[data-area]:has(h3:text-is("Limiting factors"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
+    expect((await events(home)).filter((e) => e.kind === "idea.create").map((e) => e["title"])).toEqual(["Light intensity", "Carbon dioxide level", "Temperature"]);
   });
 });

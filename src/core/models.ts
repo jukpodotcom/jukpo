@@ -12,6 +12,7 @@
  * rejects; `stop()` is safe at any moment, including before the reply has
  * started; and no provider, key or address is visible here.
  */
+import type { ModelRef } from "./types";
 import type { ChatMessage, Completion, ModelChoice, ModelErrorCode, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "./port";
 
 const CODES: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"];
@@ -43,6 +44,8 @@ export interface AskOptions {
 export interface Models {
   /** One reply from the model of `tier` (Standard's if that tier has none). */
   ask(task: string, tier: Tier, system: string, messages: readonly ChatMessage[], options?: AskOptions): Completion;
+  /** The model that answers `tier` (Standard's if that tier has none), as the record names a model; null if none is chosen. */
+  modelOf(tier: Tier): Promise<ModelRef | null>;
   providers(check?: boolean): Promise<ProviderStatus[]>;
   setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
   signIn(id: Exclude<ProviderId, "openai">): Promise<void>;
@@ -58,7 +61,14 @@ const guard = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** How the record names a provider (the port's `claude` is the record's `claude-code`). */
+const refOf = (choice: ModelChoice): ModelRef => ({ provider: choice.provider === "claude" ? "claude-code" : choice.provider, model: choice.model });
+
 export function createModels(port: ModelsPort): Models {
+  const modelOf = (tiers: Tiers, tier: Tier): ModelRef | null => {
+    const choice = tiers[tier] ?? tiers.standard;
+    return choice ? refOf(choice) : null;
+  };
   return {
     ask(task, tier, system, messages, options = {}) {
       let stopped = false;
@@ -84,6 +94,7 @@ export function createModels(port: ModelsPort): Models {
     providers: (check) => guard(() => port.providers(check)),
     setProvider: (id, patch) => guard(() => port.setProvider(id, patch)),
     signIn: (id) => guard(() => port.signIn(id)),
+    modelOf: (tier) => guard(async () => modelOf(await port.tiers(), tier)),
     tiers: () => guard(() => port.tiers()),
     setTier: (tier, choice) => guard(() => port.setTier(tier, choice)),
   };

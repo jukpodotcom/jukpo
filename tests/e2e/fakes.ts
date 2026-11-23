@@ -1,6 +1,8 @@
 /** Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real ones. */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { SPACE_MARKER } from "../../src/core";
+import { L2_REPLIES } from "./canned/l2";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 
 const CODEX = (account: string, models: string) => `#!/usr/bin/env node
@@ -76,20 +78,22 @@ export const CANNED = {
       { title: "Chloroplast structure", afterThis: "Say where each stage happens." },
       { title: "Limiting factors", afterThis: "Predict what slows photosynthesis." },
     ],
+    // After the areas, so the areas are what streams first.
+    contexts: ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"],
   }),
   light: json({
     ideas: [
-      { title: "Photosystem II", kind: "concept", afterThis: "Say how light starts the electron flow.", keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"], buildsOn: [] },
-      { title: "Electron transport", kind: "procedure", afterThis: "Follow the electrons to NADPH.", keyPoints: ["Electrons pass down a chain", "They end on NADPH, while a proton gradient builds for ATP"], buildsOn: ["Photosystem II"] },
-      { title: "Proton gradient", kind: "concept", afterThis: "Explain how protons store energy.", keyPoints: ["Protons are pumped into the thylakoid", "The gradient drives ATP synthase"], buildsOn: ["Electron transport"] },
-      { title: "ATP synthase", kind: "fact", afterThis: "Name what makes ATP.", keyPoints: ["Protons flow back through it", "It joins ADP and phosphate"], buildsOn: ["Proton gradient"] },
+      { title: "Photosystem II", kind: "concept", afterThis: "Say how light starts the electron flow.", sampleQuestion: "How does light start the electron flow?", keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"], buildsOn: [] },
+      { title: "Electron transport", kind: "procedure", afterThis: "Follow the electrons to NADPH.", sampleQuestion: "Where do the electrons end up?", keyPoints: ["Electrons pass down a chain", "They end on NADPH, while a proton gradient builds for ATP"], buildsOn: ["Photosystem II"] },
+      { title: "Proton gradient", kind: "concept", afterThis: "Explain how protons store energy.", sampleQuestion: "How do protons store energy?", keyPoints: ["Protons are pumped into the thylakoid", "The gradient drives ATP synthase"], buildsOn: ["Electron transport"] },
+      { title: "ATP synthase", kind: "fact", afterThis: "Name what makes ATP.", sampleQuestion: "What makes ATP?", keyPoints: ["Protons flow back through it", "It joins ADP and phosphate"], buildsOn: ["Proton gradient"] },
     ],
   }),
   calvin: json({
     ideas: [
-      { title: "Carbon fixation", kind: "concept", afterThis: "Say how CO2 is captured.", keyPoints: ["RuBisCO attaches CO2 to RuBP", "The product splits into two 3-PGA"], buildsOn: [] },
-      { title: "Reduction phase", kind: "procedure", afterThis: "Show where ATP and NADPH are used.", keyPoints: ["ATP and NADPH from the light reactions reduce 3-PGA", "G3P is the sugar that leaves"], buildsOn: ["Carbon fixation"] },
-      { title: "Regeneration of RuBP", kind: "procedure", afterThis: "Explain how the cycle restarts.", keyPoints: ["ATP rebuilds RuBP from G3P", "Five of every six G3P are recycled"], buildsOn: ["Reduction phase"] },
+      { title: "Carbon fixation", kind: "concept", afterThis: "Say how CO2 is captured.", sampleQuestion: "How is CO2 captured?", keyPoints: ["RuBisCO attaches CO2 to RuBP", "The product splits into two 3-PGA"], buildsOn: [] },
+      { title: "Reduction phase", kind: "procedure", afterThis: "Show where ATP and NADPH are used.", sampleQuestion: "Where are ATP and NADPH used?", keyPoints: ["ATP and NADPH from the light reactions reduce 3-PGA", "G3P is the sugar that leaves"], buildsOn: ["Carbon fixation"] },
+      { title: "Regeneration of RuBP", kind: "procedure", afterThis: "Explain how the cycle restarts.", sampleQuestion: "How does the cycle restart?", keyPoints: ["ATP rebuilds RuBP from G3P", "Five of every six G3P are recycled"], buildsOn: ["Reduction phase"] },
     ],
   }),
   bridges: json({ bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }] }),
@@ -97,9 +101,10 @@ export const CANNED = {
 
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
 const SPACES_REPLIES = (delay: number) => [
-  { when: "You start a learner's Space", reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
+  { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
+  ...L2_REPLIES(pieces, delay),
   { when: "look for real connections", reply: [CANNED.bridges] },
 ];
 

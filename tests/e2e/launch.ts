@@ -40,7 +40,7 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
     models = { PATH: `${bin}:${dirname(process.execPath)}`, HOME: fakehome };
   } else if (!models && !opts.executablePath) {
     const bin = join(root, "fakebin");
-    await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: [{ when: "You start a learner's Space", reply: ['{"title":"__GOAL__","areas":[{"title":"First area","afterThis":"Say what it is."}]}'] }] });
+    await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: [{ when: "You start a learner's Space", reply: ['{"title":"__GOAL__","contexts":["a lab","a garden","a classroom","a farm","a kitchen","a hospital"],"areas":[{"title":"First area","afterThis":"Say what it is."}]}'] }] });
     const codex = join(bin, "codex");
     await writeFile(codex, "#!/usr/bin/env node\nprocess.exit(1)\n");
     await chmod(codex, 0o755);
