@@ -118,13 +118,18 @@ export const TAP_FORMS = `A tap question has a "shape". Each shape is written li
 - "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", "wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the option expresses. Make each wrong option a believable form of that mistake, never a joke and never one that gives the answer away.
 - "order": "items" lists 3 to 5 steps in their RIGHT order (the app scrambles them).
 - "match": "pairs" lists 3 to 5 {"left": "...", "right": "..."} that belong together (the app scrambles the right side).
-- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": true} for the wrong one or ones and {"text": "..."} for the rest. At least one is wrong and at least one is right.`;
+- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones (naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the rest. At least one is wrong and at least one is right.`;
 
 /**
  * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key points
  * whose wrong answers a "choose" option may name (the question's own).
  */
 export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
+  const tap = readShape(raw, among);
+  return typeof tap === "string" || tapFits(tap) ? tap : "its key does not fit its shape";
+}
+
+function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
   const shape = raw["shape"];
   const prompt = sentence(raw["prompt"], 500);
   if (prompt === "") return "no prompt";
@@ -169,11 +174,34 @@ export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[
     const items = objects(raw["items"]);
     const texts = items.map((i) => line(i["text"], 300));
     if (items.length < MIN_OPTIONS || items.length > MAX_ITEMS || texts.some((t) => t === "") || new Set(texts.map((t) => t.toLowerCase())).size !== items.length) return "spot needs 3 to 5 distinct steps";
-    const key = items.flatMap((item, i) => (item["wrong"] === true ? [i] : []));
+    const key = items.flatMap((item, i) => (item["wrong"] === true || typeof item["wrong"] === "string" ? [i] : []));
     if (key.length === 0 || key.length === items.length) return "spot needs at least one wrong step and one right one";
-    return { shape, prompt, options: texts.map((text) => ({ text })), key };
+    // A wrong step may name the misconception it expresses; its why is the feedback, as for a wrong "choose" option.
+    const options = texts.map((text, i) => {
+      const named = typeof items[i]!["wrong"] === "string" ? wrongOf(items[i]!["wrong"], among) : null;
+      return named ? { text, wrong: named.ref, feedback: named.why } : { text };
+    });
+    return { shape, prompt, options, key };
   }
   return "no known shape";
+}
+
+/**
+ * Whether a tap question's key fits its shape: choose exactly one; order every option once; match each left option to a distinct
+ * right one (equal sides); spot some but not all. Everything `readTap` builds fits by construction; this is the check that says so
+ * (the same rule the taps module applies when the learner answers), so a question that could not be answered never gets stored.
+ */
+export function tapFits(tap: TapParts): boolean {
+  const n = tap.options.length;
+  const inRange = tap.key.every((i) => Number.isInteger(i) && i >= 0 && i < n);
+  const distinct = new Set(tap.key).size === tap.key.length;
+  if (!inRange || !distinct) return false;
+  if (tap.shape === "choose") return tap.key.length === 1;
+  if (tap.shape === "order") return tap.key.length === n;
+  if (tap.shape === "spot") return tap.key.length >= 1 && tap.key.length < n;
+  const left = tap.options.flatMap((o, i) => (o.side === "left" ? [i] : []));
+  const right = new Set(tap.options.flatMap((o, i) => (o.side === "right" ? [i] : [])));
+  return left.length > 0 && left.length === right.size && left.length + right.size === n && tap.key.length === left.length && tap.key.every((i) => right.has(i));
 }
 
 /** The distinct, non-empty strings of a list of strings (case ignored), or null if there is a blank or a repeat. */

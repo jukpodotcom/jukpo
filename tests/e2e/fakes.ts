@@ -2,6 +2,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
+import { L3_REPLIES } from "./canned/l3";
 
 const CODEX = (account: string, models: string) => `#!/usr/bin/env node
 if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
@@ -101,6 +102,7 @@ const SPACES_REPLIES = (delay: number) => [
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
   { when: "look for real connections", reply: [CANNED.bridges] },
+  ...L3_REPLIES(),
 ];
 
 /** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */

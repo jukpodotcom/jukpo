@@ -67,7 +67,7 @@ async function world(options: Options = {}) {
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
   await space.set(sid, { contexts: CONTEXTS });
-  const area = (await space.state()).areas[0]!.id;
+  const area = (await space.state()).areas[0]!.id as never;
   const idea = async (title: string, kind: IdeaKind = "concept", on?: string) => {
     const id = await space.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
     for (const n of [1, 2, 3]) await space.addKeyPoint(id, `${title} key point ${n}`);

@@ -172,7 +172,7 @@ describe("a bank reply", () => {
 
   it("drops a transfer case that is a tap, and a question on two key points that is not a whole-idea one", () => {
     const base = [1, 2, 3].flatMap((n) => [0, 1, 2, 3, 4, 5].map((i) => question(n, i)));
-    const r = bank(JSON.stringify({ questions: [...base, transfer(1, { form: "tap", ...question(1, 0), type: "transfer", context: "the moon" }), { ...question(1, 2), points: ["P1", "P2"] }, whole({ form: "tap" }), whole(), whole({ prompt: "Second whole." }), whole({ prompt: "Third whole." })] }));
+    const r = bank(JSON.stringify({ questions: [...base, { ...question(1, 0), type: "transfer", context: "the moon" }, { ...question(1, 2), points: ["P1", "P2"] }, whole({ form: "tap" }), whole(), whole({ prompt: "Second whole." }), whole({ prompt: "Third whole." })] }));
     expect(r.dropped.shape + r.dropped.misplaced).toBe(4);
     expect(r.questions.filter((q) => q.keyPoints.length === 3)).toHaveLength(2);
   });
@@ -199,7 +199,7 @@ describe("a bank reply", () => {
     const taps = [
       { ...question(1, 0), shape: "order", options: undefined, items: ["first", "second", "third"], prompt: "Order." },
       { ...question(1, 2), shape: "match", options: undefined, pairs: [{ left: "a", right: "1" }, { left: "b", right: "2" }, { left: "c", right: "3" }], prompt: "Match." },
-      { ...question(1, 4), shape: "spot", options: undefined, items: [{ text: "ok" }, { text: "bad", wrong: true }, { text: "fine" }], prompt: "Spot." },
+      { ...question(1, 4), shape: "spot", options: undefined, items: [{ text: "ok" }, { text: "bad", wrong: "P1.W2" }, { text: "fine" }], prompt: "Spot." },
     ];
     const r = bank(JSON.stringify({ questions: taps }), bankInput({ points: bankInput().points.slice(0, 1) }));
     const [order, match, spot] = r.questions as unknown as { options: { text: string; side?: string }[]; key: number[] }[];
@@ -209,6 +209,7 @@ describe("a bank reply", () => {
     expect(match!.options.map((o) => [o.side, o.text])).toEqual([["left", "a"], ["left", "b"], ["left", "c"], ["right", "2"], ["right", "3"], ["right", "1"]]);
     expect(match!.key.map((i) => match!.options[i]!.text)).toEqual(["1", "2", "3"]);
     expect(spot!.key).toEqual([1]);
+    expect(spot!.options[1]).toMatchObject({ wrong: { keyPoint: K[0], index: 1 }, feedback: "y2" });
   });
 
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
@@ -221,7 +222,7 @@ describe("a bank reply", () => {
 });
 
 describe("a refill reply", () => {
-  const input = (over = {}) => ({ ...bankInput(), point: { id: K[0], text: "Key point 1", mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] }, others: [], need: { practice: 2, transfer: true }, have: { types: ["recall"], prompts: ["Practice 1.0: which is true?"], contexts: ["a bus ride"] }, ...over });
+  const input = (over = {}) => ({ ...bankInput(), point: { id: K[0]!, text: "Key point 1", mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] }, others: [], need: { practice: 2, transfer: true }, have: { types: ["recall"], prompts: ["Practice 1.0: which is true?"], contexts: ["a bus ride"] }, ...over });
   it("keeps the same rules for one key point, no more than asked for, and none that repeat a prompt it has", () => {
     const r = readRefill(refillReply(1, 4, true), input());
     if (typeof r === "string") throw new Error(r);
