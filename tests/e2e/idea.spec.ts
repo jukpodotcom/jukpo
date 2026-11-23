@@ -37,7 +37,7 @@ async function ring(s: Seeder, options: { readCardsAt?: number } = {}) {
 async function open(win: Page) {
   await windowUp(win);
   await win.locator('[data-recent="Hashing"]').click();
-  await win.getByRole("button", { name: "Ring" }).click();
+  await win.getByRole("button", { name: "Ring", exact: true }).click();
   await expect(win.getByTestId("idea-head")).toBeVisible();
 }
 
