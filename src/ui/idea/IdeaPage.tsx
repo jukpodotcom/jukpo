@@ -6,7 +6,7 @@
  * the kind stop, or the error. It draws what `useStudy()` and the Space's
  * learning say and calls the session's intents; it decides nothing.
  */
-import { Clock, Loader2, PanelRight } from "lucide-react";
+import { Clock, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
@@ -17,8 +17,7 @@ import { Chip, Verdict } from "../components/Marks";
 import { Eyebrow, Foot, Part, StepCard } from "../components/StepCard";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
-import { Tooltip } from "../components/Tooltip";
-import { NotesPanel } from "../notes/NotesPanel";
+import { Notes } from "../notes/Notes";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
 import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
@@ -60,7 +59,6 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
   const found = view?.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === idea);
   const back = () => ws.go({ page: "space", space });
   const heading = useRef<HTMLHeadingElement>(null);
-  const notes = useSnapshot().notesOpen;
 
   // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
   useEffect(() => {
@@ -76,14 +74,7 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
       title={found?.i.title ?? ""}
       testId="idea-title"
       headingRef={heading}
-      actions={
-        <Tooltip label={notes ? "Close the notes" : "Open the notes"}>
-          <Button variant="quiet" icon aria-label="Notes" aria-pressed={notes} onClick={() => ws.setNotesOpen(!notes)}>
-            <PanelRight className="size-3.5" />
-          </Button>
-        </Tooltip>
-      }
-      aside={notes ? <NotesPanel space={space} idea={idea} /> : null}
+      aside={<Notes space={space} idea={idea} />}
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">

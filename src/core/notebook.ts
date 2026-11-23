@@ -1,11 +1,11 @@
 /**
  * A Space's notebook as the panel beside its pages shows it: one list of
- * cards (the Space notebook, then one per idea with a note, then "Notes from"
- * ideas that were removed), what the learner has typed that is not saved yet,
- * which cards are open, and everything that can go wrong with saving. One
+ * notes (the Space notebook, then one per idea with a note, then "Notes from"
+ * ideas that were removed), which one is shown, what the learner has typed
+ * that is not saved yet, and everything that can go wrong with saving. One
  * session per Space, kept by the workspace while the window lives, so the
- * panel can be drawn again on another page of the Space and find its drafts,
- * open cards and scroll as they were.
+ * panel can be drawn again on another page of the Space and find its drafts
+ * and the note it showed as they were.
  *
  * The rules it keeps, in one place:
  * - **A note is only ever written if it is still what was read** (notes.ts's
@@ -22,8 +22,13 @@
  * - **Sync copies** (conflict files a sync tool left) are shown in the card until
  *   dismissed on this device; the learner keeps one, adds it to the note, or
  *   dismisses it. They are never merged.
- * - **Reading is recorded** (reads.ts): a card counts as read while it is open and
- *   the panel is showing, with a heartbeat (`tick`) while it stays open.
+ * - **One note is shown at a time** (`current`), and it may be an idea that has
+ *   no note yet (the panel offers to start one).
+ * - **Reading is recorded** (reads.ts): the shown note counts as read only while
+ *   the panel is showing and only if the learner chose it themselves (picked it,
+ *   asked for it from a search or "Add a note", or put the cursor in it). A note
+ *   shown because it is the default, or because the page is about its idea, is
+ *   not read until then. A heartbeat (`tick`) keeps the time near while it is.
  *
  * What a caller may rely on: no method throws; a failure is `error` in the view
  * (or a card's `save: "failed"`) and the draft is kept.
@@ -44,9 +49,8 @@ export interface CardView {
   readonly area: string | null;
   /** What the learner sees: their draft, or the note. */
   readonly text: string;
-  /** The first line of the body, for a closed card. */
+  /** The first line of the body: a preview in the note picker; empty when nothing is written under the title. */
   readonly firstLine: string;
-  readonly open: boolean;
   /** The text is another idea's, not yet this idea's own: editing makes it this one's. */
   readonly inherited: boolean;
   readonly save: "saved" | "unsaved" | "saving" | "failed";
@@ -54,16 +58,18 @@ export interface CardView {
   readonly elsewhere: string | null;
   /** Conflict copies a sync tool left, not dismissed. */
   readonly copies: readonly { readonly name: string; readonly text: string }[];
-  /** The 30-minute rule's line for this card: shown, shrunk to an icon, or not at all. */
-  readonly hint: "line" | "icon" | null;
 }
 
 export interface NotebookView {
   readonly status: "loading" | "ready" | "failed";
   readonly error: string | null;
   readonly cards: readonly CardView[];
-  /** A card to bring into view; `n` changes every time, so asking twice scrolls twice. */
-  readonly revealed: { readonly key: string; readonly n: number; /** The learner asked for it (a jump, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean } | null;
+  /** The note shown: "space" or an idea's id, which may have no card yet (no note: the panel offers to start one). */
+  readonly current: string;
+  /** The 30-minute rule's line for the shown note: shown, shrunk to an icon, or not at all. */
+  readonly hint: "line" | "icon" | null;
+  /** The last time a note was asked for; `n` changes every time. */
+  readonly revealed: { readonly key: string; readonly n: number; /** The learner asked for it (picked it, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean } | null;
 }
 
 export type Choice = "mine" | "theirs" | "both";
@@ -79,24 +85,22 @@ export interface Notebook {
   saveAll(): Promise<void>;
   /** Whether any card has text not yet written (for the window to ask before it goes). */
   unsaved(): boolean;
-  setOpen(key: string, open: boolean): void;
-  /** Whether the panel is showing: an open card counts as read only while it is. */
+  /** Whether the panel is showing: the shown note counts as read only while it is. */
   setVisible(visible: boolean): void;
   /**
-   * Opens the card and asks for it to be brought into view. The learner asked (a jump, a search result, Add a note): the card
-   * counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page shows its own note): the
-   * card is shown and scrolled to, and nothing counts or moves the focus until the learner touches it.
+   * Shows a note ("space" or an idea's id, with a note or not). The learner asked (picked it, a search result, Add a note): it
+   * counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page shows its own note): it
+   * is shown, and nothing counts or moves the focus until the learner touches it; the note already shown stays as the learner
+   * left it.
    */
-  reveal(key: string, by?: { page: true }): void;
-  /** The learner put the cursor in the card: it counts as opened by them. */
+  show(key: string, by?: { page: true }): void;
+  /** The learner put the cursor in the shown note: it counts as chosen by them. */
   touch(key: string): void;
-  /** Makes an idea's note (with its title), opens it and brings it into view. */
+  /** Makes an idea's note (with its title) and shows it, as the learner's. */
   add(idea: IdeaId): Promise<void>;
   choose(key: string, choice: Choice): Promise<void>;
   /** A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed, and the note is saved. */
   keepCopy(key: string, name: string, how: "replace" | "append"): Promise<void>;
-  /** Which cards the learner can see in the panel (null: no word, all count). Only those that are open and in view count as read. */
-  setInView(keys: ReadonlySet<string> | null): void;
   /**
    * Keeps every unsaved draft in the device folder (the window is about to go): `saveAll` first, then this, for what could
    * not be written. A draft that cannot be written (changed elsewhere, a failed save) is kept as soon as that is known,
@@ -108,11 +112,8 @@ export interface Notebook {
   /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
   noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
-  /** The heartbeat of an open card; the UI calls it about once a minute. */
+  /** The heartbeat of the note being read; the UI calls it about once a minute. */
   tick(): void;
-  /** Where the panel was scrolled: the UI's, kept here so it survives the panel being drawn again. */
-  scrolled(): number;
-  scrollTo(top: number): void;
 }
 
 interface Entry {
@@ -132,17 +133,15 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   let entries = new Map<string, Entry>();
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
-  const open = new Set<string>(["space"]);
-  /** The cards the learner opened themselves (header, jump, search, cursor, typing). Only these are read: a card that is open because the page or the default left it so is not. */
-  const opened = new Set<string>();
+  let current = "space";
+  /** The learner chose the shown note themselves (picked, searched, cursor, typing). Only then is it read: a note shown by default or by the page is not. */
+  let chosen = false;
   let visible = false;
   let revealed: NotebookView["revealed"] = null;
   let reveals = 0;
   let queue: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
   let reading = new Set<string>();
-  let scroll = 0;
-  let inView: ReadonlySet<string> | null = null;
   let lastStash = "";
   let restored = false;
   let noted: ReadonlySet<string> = new Set();
@@ -153,13 +152,15 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   function view(): NotebookView {
     const dismissed = device.get().dismissed;
     const seen = device.get().hintSeen;
+    const shown = entries.get(current);
     return {
       status,
       error,
       revealed,
+      current,
+      hint: shown ? hintMode(seen, shown.card.ready) : null,
       cards: [...entries.values()].map((e) => {
         const text = textOf(e);
-        const isOpen = open.has(e.card.key);
         return {
           key: e.card.key,
           kind: e.card.kind,
@@ -167,12 +168,10 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           area: e.card.area,
           text,
           firstLine: firstLine(text),
-          open: isOpen,
           inherited: e.card.note.inherited && e.draft === null,
           save: e.saving ? "saving" : e.failed ? "failed" : e.draft !== null ? "unsaved" : "saved",
           elsewhere: e.elsewhere?.text ?? null,
           copies: e.card.note.conflicts.filter((c) => dismissed[copyKey(e.card.key, c.name)] !== hashText(c.text)),
-          hint: isOpen ? hintMode(seen, e.card.ready) : null,
         };
       }),
     };
@@ -188,19 +187,12 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   const readKey = (key: string) => (key === "space" ? spaceKey(spaceId) : ideaKey(key as IdeaId));
   const readKeys = () => new Set([...reading].map(readKey));
 
-  /** What is being read now, for the 30-minute rule: the open cards, while the panel shows, written down when that changes. */
+  /** What is being read now, for the 30-minute rule: the shown note, if the learner chose it and the panel shows, written down when that changes. */
   function syncReads(): void {
     const next = new Set<string>();
-    if (visible) {
-      for (const key of open) {
-        if (!opened.has(key)) continue;
-        const e = entries.get(key);
-        if (!e || (inView && !inView.has(key))) continue;
-        // A notebook with only its title has nothing in it to have read.
-        if (key === "space" && bodyOf(textOf(e)) === "") continue;
-        next.add(key);
-      }
-    }
+    const e = entries.get(current);
+    // A notebook with only its title has nothing in it to have read.
+    if (visible && chosen && e && !(current === "space" && bodyOf(textOf(e)) === "")) next.add(current);
     const fresh = [...next].filter((key) => !reading.has(key));
     const gone = [...reading].some((key) => !next.has(key));
     reading = next;
@@ -319,8 +311,6 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    scrolled: () => scroll,
-    scrollTo: (top) => void (scroll = top),
 
     // In the queue with the saves: a list read before a save must not land after it and put old text back.
     refresh: () =>
@@ -341,8 +331,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       }),
 
     touch(key) {
-      if (!open.has(key) || opened.has(key)) return;
-      opened.add(key);
+      if (key !== current || chosen) return;
+      chosen = true;
       syncReads();
       emit();
     },
@@ -350,7 +340,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     edit(key, text) {
       const e = entries.get(key);
       if (!e) return;
-      opened.add(key);
+      if (key === current) chosen = true;
       // Typed back to the note (or to what the other device wrote): nothing of the learner's is left, and nothing to choose against.
       e.draft = text === e.card.note.text || text === e.elsewhere?.text ? null : text;
       e.failed = false;
@@ -358,7 +348,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         e.card = { ...e.card, note: e.elsewhere };
         e.elsewhere = null;
       }
-      if (key === "space") syncReads();
+      syncReads();
       emit();
     },
 
@@ -387,26 +377,16 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     },
     unsaved: () => [...entries.values()].some((e) => e.draft !== null),
 
-    setOpen(key, value) {
-      if (value) {
-        open.add(key);
-        opened.add(key);
-      } else {
-        open.delete(key);
-        opened.delete(key);
-      }
-      syncReads();
-      emit();
-    },
     setVisible(value) {
       if (visible === value) return;
       visible = value;
       syncReads();
       emit();
     },
-    reveal(key, by) {
-      open.add(key);
-      if (!by) opened.add(key);
+    show(key, by) {
+      if (by && key === current) return;
+      current = key;
+      chosen = !by;
       revealed = { key, n: ++reveals, focus: !by };
       syncReads();
       emit();
@@ -415,7 +395,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       try {
         await space.startNote({ idea });
         await notebook.refresh();
-        notebook.reveal(idea);
+        notebook.show(idea);
       } catch (cause) {
         error = messageOf(cause);
         emit();
@@ -448,10 +428,6 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       e.draft = text === e.card.note.text ? null : text;
       notebook.dismissCopy(key, name);
       await notebook.save(key);
-    },
-    setInView(keys) {
-      inView = keys;
-      syncReads();
     },
     stash: () => persist(true),
     async orphan() {

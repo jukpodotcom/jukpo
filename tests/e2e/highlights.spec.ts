@@ -38,6 +38,12 @@ async function seeded(home: string, readNoteAt: number | null, options: { notebo
   });
 }
 
+/** Opens the notes panel from its rail (it starts closed). */
+async function openNotes(win: Page) {
+  await win.getByTestId("notes-rail").getByRole("button").click();
+  await expect(win.getByTestId("notes-panel")).toBeVisible();
+}
+
 const select = (win: Page, from: number, to: number) =>
   win.evaluate(([a, b]) => {
     const p = document.querySelector('[data-testid="card-text"] p')!;
@@ -55,6 +61,7 @@ test("highlight a sentence, write beside another, and see both again when re-rea
   try {
     const win = await app.firstWindow();
     await open(win);
+    await openNotes(win);
     await win.getByRole("button", { name: "Read the lesson" }).click();
     // The note's editor is loaded beside the page first: mounting it would clear a selection made before.
     await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
@@ -98,14 +105,15 @@ test("highlight a sentence, write beside another, and see both again when re-rea
   }
 });
 
-test("a note the page shows beside the idea, and a notebook that is open by default, are not read until the learner opens them", async () => {
+test("the rail, opening the panel, and the note the page shows beside the idea are not read until the learner chooses it", async () => {
   const { app, close } = await launch({ before: (h) => seeded(h, null, { notebook: true }) });
   try {
     const win = await app.firstWindow();
     await open(win);
-    // Both cards are open in the panel, the notebook with words in it; the page's own reveal left the focus on the page's own action.
-    await expect(win.getByTestId("notes-panel").locator("[data-note][data-open='true']")).toHaveCount(2);
-    await expect(win.getByRole("button", { name: "Practice" }).first()).toBeFocused();
+    // The panel opened from its rail shows the idea's note, by the page's doing: the focus is on the picker, not in the note.
+    await openNotes(win);
+    await expect(win.getByTestId("notes-panel").locator("[data-note] .cm-content")).toContainText("My words about the ring.");
+    await expect(win.getByTestId("note-picker")).toBeFocused();
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
@@ -121,13 +129,14 @@ test("a question asked while the learner has the note open is practice, with the
   try {
     const win = await open1.app.firstWindow();
     await open(win);
+    await openNotes(win);
     // The learner puts the cursor in the idea's note: it is being read.
-    await win.getByTestId("notes-panel").locator("[data-note]").nth(1).locator(".cm-content").click();
+    await win.getByTestId("notes-panel").locator("[data-note] .cm-content").click();
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("You read this");
     await expect(win.getByTestId("practice-tag")).toContainText("it’s a recall again");
     // Closing the panel before answering does not change this.
-    await win.getByRole("button", { name: "Notes", exact: true }).click();
+    await win.getByRole("button", { name: "Close the notes" }).click();
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("practice-note")).toContainText("Nicely done");
@@ -203,6 +212,7 @@ test("the answer to Explain it starts the idea's note", async () => {
     await expect(win.getByTestId("tutor")).toHaveCount(0);
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("Control+Enter");
+    await openNotes(win);
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
     await expect(win.getByTestId("notes-panel")).toContainText("Only the keys next to the new node move.");

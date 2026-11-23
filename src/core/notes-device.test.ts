@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "./fake-port";
-import { createNotesDevice, DEFAULT_NOTES, parseNotes } from "./notes-device";
+import { createNotesDevice, DEFAULT_NOTES, PANEL_WIDTH, parseNotes } from "./notes-device";
 
 describe("what the notes keep on this device", () => {
   it("a missing, torn or odd file is the defaults, field by field", () => {
     expect(parseNotes(null, 0)).toEqual(DEFAULT_NOTES);
     expect(parseNotes("{ torn", 0)).toEqual(DEFAULT_NOTES);
     expect(parseNotes('{"panelOpen":"yes","hintSeen":-3,"reads":5,"dismissed":[1]}', 0)).toEqual(DEFAULT_NOTES);
-    expect(parseNotes('{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},"dismissed":{"k":"h","j":3}}', 100)).toEqual({ panelOpen: false, hintSeen: 2, reads: { "idea:a": { at: 100, open: false } }, dismissed: { k: "h" } });
+    expect(parseNotes('{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},"dismissed":{"k":"h","j":3}}', 100)).toEqual({ panelOpen: false, panelWidth: 360, hintSeen: 2, reads: { "idea:a": { at: 100, open: false } }, dismissed: { k: "h" } });
+  });
+  it("a width out of bounds is the nearest bound, and one that is not a number the initial width", () => {
+    expect(parseNotes('{"panelWidth":10}', 0).panelWidth).toBe(PANEL_WIDTH.min);
+    expect(parseNotes('{"panelWidth":5000}', 0).panelWidth).toBe(PANEL_WIDTH.max);
+    expect(parseNotes('{"panelWidth":412.4}', 0).panelWidth).toBe(412);
+    expect(parseNotes('{"panelWidth":"wide"}', 0).panelWidth).toBe(PANEL_WIDTH.initial);
+    expect(DEFAULT_NOTES.panelOpen).toBe(false);
   });
   it("reads older than the window are forgotten at a start", () => {
     expect(parseNotes('{"reads":{"idea:a":{"at":0,"open":false}}}', 31 * 60_000).reads).toEqual({});

@@ -155,24 +155,45 @@ for (const [scheme, theme] of THEMES) {
       await win.emulateMedia({ colorScheme: scheme });
       await openSpace(win, A);
       const panel = win.getByTestId("notes-panel");
-      await win.getByRole("button", { name: "Notes", exact: true }).click();
-      await expect(panel).toHaveCount(0);
+      await expect(win.getByTestId("notes-rail")).toBeVisible();
       await rest(win);
-      await snap(win, "70-notes-panel-closed", theme);
-      await win.getByRole("button", { name: "Notes", exact: true }).click();
+      await snap(win, "70-notes-rail-closed", theme);
+      await win.getByTestId("notes-rail").getByRole("button").click();
       await expect(panel.locator("[data-note='space'] .katex").first()).toBeVisible();
       await rest(win);
       await snap(win, "71-notes-panel-space-notebook-open", theme);
-      await panel.getByRole("button", { name: /Leader election/ }).last().click();
-      await expect(panel.locator("[data-note]").nth(1)).toHaveAttribute("data-open", "true");
-      await panel.locator("[data-note]").nth(0).getByRole("button", { name: /Space notebook/ }).click();
+      await panel.getByTestId("note-picker").click();
+      await expect(win.getByRole("listbox", { name: "Notes" })).toBeVisible();
+      await win.mouse.move(1400, 880);
+      await snap(win, "71-notes-picker-open", theme);
+      await win.keyboard.type("lead");
+      await expect(win.getByRole("listbox", { name: "Notes" }).getByRole("option")).toHaveCount(2);
+      await snap(win, "71-notes-picker-search", theme);
+      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader election/ }).click();
+      await expect(panel.getByTestId("note-picker")).toContainText("Leader election");
       await rest(win);
-      await snap(win, "72-notes-panel-idea-card-open", theme);
+      await snap(win, "72-notes-panel-idea-note-open", theme);
+      // Resizing: the pointer held on the edge, halfway through a drag.
+      const edge = (await panel.getByRole("separator", { name: "Resize the notes" }).boundingBox())!;
+      await win.mouse.move(edge.x + edge.width / 2, edge.y + 300);
+      await win.mouse.down();
+      await win.mouse.move(edge.x - 120, edge.y + 300, { steps: 6 });
+      await expect(panel).toHaveAttribute("data-resizing", "true");
+      await snap(win, "72-notes-panel-resizing", theme);
+      await win.mouse.up();
+      await panel.getByRole("separator", { name: "Resize the notes" }).dblclick();
+      await panel.getByTestId("note-picker").click();
+      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader and followers/ }).click();
+      await expect(panel.getByTestId("no-note")).toBeVisible();
+      await rest(win);
+      await snap(win, "72-notes-panel-no-note-yet", theme);
+      await panel.getByTestId("note-picker").click();
+      await win.getByRole("listbox", { name: "Notes" }).getByRole("option", { name: /^Leader election/ }).click();
       // The file changes underneath, as another device would: the learner's text is kept and the choice shown.
-      await panel.locator("[data-note]").nth(1).locator(".cm-content").click();
+      await panel.locator("[data-note] .cm-content").click();
       await win.keyboard.press("Control+End");
       await win.keyboard.type(" Terms only grow.");
-      await expect(panel.locator("[data-note]").nth(1).getByTestId("note-status")).toHaveText("Saved");
+      await expect(panel.getByTestId("note-status")).toHaveText("Saved");
       await writeFile(join(home, "record", "spaces", ids.space, "notes", "ideas", `${ids.idea}.md`), `${LEADER}\nAdded on the phone.\n`);
       await win.keyboard.type(" Votes are one per term.");
       await expect(panel.getByTestId("changed-elsewhere")).toBeVisible();
@@ -921,6 +942,7 @@ for (const [scheme, theme] of THEMES) {
       if (await fold.isVisible()) await fold.click();
       await win.locator("[data-idea-chip]").first().click();
       await expect(win.getByTestId("idea-head")).toBeVisible();
+      await win.getByTestId("notes-rail").getByRole("button").click();
       await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
       await win.getByRole("button", { name: "Read the lesson" }).click();
       // The note's editor settling can clear a selection: select again until the bar stays.
@@ -953,6 +975,13 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("practice-note")).toBeVisible();
       await rest(win);
       await snap(win, "77-idea-practice-notes-answered", theme);
+      // The notes put away: the rail beside the next question.
+      await win.getByRole("button", { name: "Close the notes" }).click();
+      await expect(win.getByTestId("notes-rail")).toBeVisible();
+      await win.getByRole("button", { name: "Next question" }).click();
+      await expect(win.getByTestId("practice-tag")).toBeVisible();
+      await rest(win);
+      await snap(win, "77-idea-question-notes-collapsed", theme);
     } finally {
       await close();
     }

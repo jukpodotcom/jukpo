@@ -29,11 +29,13 @@ describe("a Space's notebook", () => {
   it("lists the Space notebook first, then an idea's card once it has a note, in area and idea order", async () => {
     const t = await setup();
     expect(t.keys()).toEqual(["space"]);
-    expect(t.card("space")).toMatchObject({ title: "Space notebook", text: "# Stoicism\n\n", open: true, save: "saved", firstLine: "" });
+    expect(t.card("space")).toMatchObject({ title: "Space notebook", text: "# Stoicism\n\n", save: "saved", firstLine: "" });
+    expect(t.nb.snapshot().current).toBe("space");
     await t.nb.add(t.c);
     await t.nb.add(t.a);
     expect(t.keys()).toEqual(["space", t.a, t.c]);
-    expect(t.card(t.a)).toMatchObject({ title: "Dichotomy", area: "Control", text: "# Dichotomy\n\n", open: true });
+    expect(t.card(t.a)).toMatchObject({ title: "Dichotomy", area: "Control", text: "# Dichotomy\n\n" });
+    expect(t.nb.snapshot().current).toBe(t.a);
     expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a });
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\n");
   });
@@ -246,23 +248,33 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
   });
 
-  it("an idea's card counts for that idea only, and only while it is open", async () => {
+  it("an idea's note counts for that idea only, and only while it is the one shown", async () => {
     const t = await setup();
     await t.nb.add(t.a);
     await t.nb.add(t.b);
-    t.nb.setOpen("space", false);
-    t.nb.setOpen(t.a, false);
-    t.nb.setOpen(t.b, false);
+    t.nb.show("space");
     t.nb.setVisible(true);
     t.port.time.now = 10_000;
-    // Scrolling past closed cards makes nothing practice.
+    // The notebook, empty, is shown: nothing is practice.
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
-    t.nb.setOpen(t.a, true);
+    t.nb.show(t.a);
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`, `space:${t.spaceId}`], t.port.time.now)).toMatchObject({ open: true });
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`, `space:${t.spaceId}`], t.port.time.now)).toBeNull();
     t.port.time.now = 20_000;
-    t.nb.setOpen(t.a, false);
+    t.nb.show(t.b);
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`], 20_000)).toMatchObject({ open: false, at: 20_000 });
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], 20_000)).toMatchObject({ open: true });
+  });
+
+  it("an idea with no note can be shown (the panel offers to start one), and nothing is read until it has one", async () => {
+    const t = await setup();
+    t.nb.setVisible(true);
+    t.nb.show(t.c);
+    expect(t.nb.snapshot()).toMatchObject({ current: t.c, hint: null });
+    expect(t.keys()).toEqual(["space"]);
+    expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toBeNull();
+    await t.nb.add(t.c);
+    expect(recentRead(t.device.get().reads, [`idea:${t.c}`], t.port.time.now)).toMatchObject({ open: true });
   });
 
   it("the heartbeat keeps an open card's last-read time near, so a crash loses little", async () => {
@@ -280,7 +292,7 @@ describe("reading is recorded while a card is open and the panel shows", () => {
   it("the practice line is not shown for an idea with no ready points, and counts nothing", async () => {
     const t = await setup();
     t.nb.setVisible(true);
-    expect(t.card("space").hint).toBeNull();
+    expect(t.nb.snapshot().hint).toBeNull();
     expect(t.device.get().hintSeen).toBe(0);
   });
 });
@@ -322,13 +334,12 @@ describe("what is read for the 30-minute rule", () => {
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now)).toMatchObject({ open: true });
   });
 
-  it("only the cards in view count, not every card that is open", async () => {
+  it("only the note shown counts, not the others the learner opened before", async () => {
     const t = await setup();
+    t.nb.setVisible(true);
     await t.nb.add(t.a);
     await t.nb.add(t.b);
-    t.nb.setInView(new Set([t.b]));
-    t.nb.setVisible(true);
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now)).toBeNull();
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now)).toMatchObject({ open: false });
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now)).toMatchObject({ open: true });
   });
 });
@@ -446,33 +457,36 @@ describe("a write that succeeded but whose re-read failed", () => {
     await t.nb.add(t.a);
     await t.space.writeNote({ idea: t.a }, "# Dichotomy\n\nwords", await t.space.readNote({ idea: t.a }));
     await t.nb.refresh();
-    t.nb.setOpen(t.a, false);
+    t.nb.show("space", { page: true });
     t.nb.setVisible(true);
-    // The notebook is open by default and has words, and the page then shows the idea's note: neither is read.
-    expect(t.card("space").open).toBe(true);
-    t.nb.reveal(t.a, { page: true });
-    expect(t.card(t.a).open).toBe(true);
-    expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a, focus: false });
+    // The notebook is shown by default and has words, and the page then shows the idea's note: neither is read.
+    expect(t.nb.snapshot().current).toBe("space");
+    t.nb.show(t.a, { page: true });
+    expect(t.nb.snapshot()).toMatchObject({ current: t.a, revealed: { key: t.a, focus: false } });
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
     // The cursor in the idea's note opens it for the learner: now it is read, and the notebook still is not.
     t.nb.touch(t.a);
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toBeNull();
-    // A jump to the notebook, a click on its header and typing in it are the learner's own.
-    t.nb.reveal("space");
+    // Picking the notebook, and typing in it, are the learner's own.
+    t.nb.show("space");
     expect(t.nb.snapshot().revealed).toMatchObject({ key: "space", focus: true });
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
   });
 
-  it("closing a card the learner opened stops it counting as open, and reopening it from its header counts again", async () => {
+  it("the page showing the note the learner already chose leaves it theirs; the page showing another is not read until picked", async () => {
     const t = await setup();
     await t.nb.add(t.a);
+    await t.nb.add(t.b);
+    t.nb.show(t.a);
     t.nb.setVisible(true);
-    t.nb.setOpen(t.a, false);
-    t.nb.reveal(t.a, { page: true });
-    t.port.time.now = 5_000;
-    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: false });
-    t.nb.setOpen(t.a, true);
+    t.nb.show(t.a, { page: true });
     expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+    t.port.time.now = 5_000;
+    t.nb.show(t.b, { page: true });
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: false });
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toBeNull();
+    t.nb.show(t.b);
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
   });
 });

@@ -311,15 +311,16 @@ describe("notes", () => {
     return { w, port, id, idea };
   }
 
-  it("the panel's state is remembered on this device", async () => {
+  it("the panel starts closed, and its open state and width are remembered on this device", async () => {
     const { w, port } = await started();
-    expect(w.snapshot().notesOpen).toBe(true);
-    w.setNotesOpen(false);
-    expect(w.snapshot().notesOpen).toBe(false);
+    expect(w.snapshot()).toMatchObject({ notesOpen: false, notesWidth: 360 });
+    w.setNotesOpen(true);
+    w.setNotesWidth(10_000);
+    expect(w.snapshot()).toMatchObject({ notesOpen: true, notesWidth: 640 });
     await settle();
     const again = createWorkspace(port);
     await again.start();
-    expect(again.snapshot().notesOpen).toBe(false);
+    expect(again.snapshot()).toMatchObject({ notesOpen: true, notesWidth: 640 });
   });
 
   it("one session per Space, kept: its drafts and open cards are there when asked for again", async () => {
@@ -368,16 +369,15 @@ describe("notes", () => {
     expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
   });
 
-  it("choosing a note result goes to the Space page and opens its card", async () => {
+  it("choosing a note result goes to the Space page, opens the panel and shows the note", async () => {
     const { w, id, idea } = await withNotes();
     await w.addNote(id, idea);
-    w.notebook(id).setOpen(idea, false);
+    w.notebook(id).show("space");
     w.go({ page: "home" });
     w.setNotesOpen(false);
     w.open({ space: id, note: idea });
     expect(w.snapshot()).toMatchObject({ route: { page: "space", space: id }, notesOpen: true });
-    expect(w.notebook(id).snapshot().cards.find((c) => c.key === idea)).toMatchObject({ open: true });
-    expect(w.notebook(id).snapshot().revealed).toMatchObject({ key: idea });
+    expect(w.notebook(id).snapshot()).toMatchObject({ current: idea, revealed: { key: idea, focus: true } });
   });
 
   it("exports the Space through the shell's fixed operation, after saving what was typed", async () => {
