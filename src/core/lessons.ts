@@ -408,7 +408,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const first = find(await handle.state(), ideaId);
         if (!first?.lesson || first.frozen) return;
         const read = await textOf(handle, ideaId);
-        if (!read) return;
+        // The lesson the idea shows has not arrived yet (its file is still syncing): what is written now would be tied to an older lesson.
+        if (!read || read.lesson.syncing || read.lesson.file !== first.lesson.file) return;
         for (const p of first.keyPoints) for (const q of spentTransfers(p)) await handle.retireQuestion(q, "spent");
         const state = await handle.state();
         const idea = find(state, ideaId)!;
