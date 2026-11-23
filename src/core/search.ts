@@ -17,21 +17,28 @@
  * - Folding: case and accents are removed one character at a time and only
  *   where that keeps the text's length, so a position found in the folded
  *   text is the same position in the text drawn, and bold is never misplaced.
+ * - Notes: found by the words in their text (an idea's name or a Space's alone already finds
+ *   the idea or the Space), listed as "Space › idea" with a snippet of the text around the
+ *   first match; a word that is in the name or path but not the text still counts, below
+ *   one in the text, and at least one word must be in the text.
  * - Shortening: the path is cut to fit a line, the middle parts first, then
  *   the first; the name is never cut.
  */
 import type { AreaId, IdeaId, SpaceId } from "./ids";
 import { folderTitleOf, type Folders } from "./sidebar/folders";
+import { bodyOf } from "./note-text";
+import type { NoteCard } from "./notes";
 import type { SpaceState } from "./replay";
 
-export const GROUPS = ["Spaces", "Areas", "Ideas"] as const;
+export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];
 
-/** Where choosing a result goes: a Space, and for an area or an idea that one. */
+/** Where choosing a result goes: a Space, and for an area or an idea that one; for a note, the Space with that note's card open ("space" is the notebook). */
 export interface SearchTarget {
   readonly space: SpaceId;
   readonly area?: AreaId;
   readonly idea?: IdeaId;
+  readonly note?: string;
 }
 
 export interface SearchItem {
@@ -41,17 +48,21 @@ export interface SearchItem {
   /** The folder (if any), the Space, and for an idea its area. Empty for a Space in no folder. */
   readonly path: readonly string[];
   readonly target: SearchTarget;
+  /** A note's text under its title line; only for a note. */
+  readonly body?: string;
 }
 
 /**
  * Everything findable in `spaces` (given in the order the sidebar lists them):
- * all the Spaces, then all the areas, then all the ideas, so each group lists
- * in the sidebar's order. Only live Spaces are findable.
+ * all the Spaces, then all the areas, then all the ideas, then the notes that
+ * have any text (`notes`, by Space), so each group lists in the sidebar's
+ * order. Only live Spaces are findable.
  */
-export function searchItems(spaces: readonly SpaceState[], folders: Folders): SearchItem[] {
+export function searchItems(spaces: readonly SpaceState[], folders: Folders, notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map()): SearchItem[] {
   const spaceItems: SearchItem[] = [];
   const areaItems: SearchItem[] = [];
   const ideaItems: SearchItem[] = [];
+  const noteItems: SearchItem[] = [];
   for (const space of spaces) {
     if (space.status !== "live") continue;
     const folder = folderTitleOf(folders, space.id);
@@ -64,8 +75,12 @@ export function searchItems(spaces: readonly SpaceState[], folders: Folders): Se
         ideaItems.push({ key: `idea:${idea.id}`, group: "Ideas", title: idea.title, path: real ? [...path, area.title] : path, target: { space: space.id, ...(real ? { area: area.id as AreaId } : {}), idea: idea.id } });
       }
     }
+    for (const card of notes.get(space.id) ?? []) {
+      const body = bodyOf(card.note.text);
+      if (body !== "") noteItems.push({ key: `note:${space.id}:${card.key}`, group: "Notes", title: card.title, path, body, target: { space: space.id, note: card.key } });
+    }
   }
-  return [...spaceItems, ...areaItems, ...ideaItems];
+  return [...spaceItems, ...areaItems, ...ideaItems, ...noteItems];
 }
 
 /** One character without case or accents, if that is still one character (the same length), else lower case, else itself. */
@@ -91,6 +106,17 @@ function score(item: SearchItem, typed: readonly string[]): number | null {
   const title = folded(item.title);
   const path = item.path.map(folded);
   let total = 0;
+  if (item.body !== undefined) {
+    const body = folded(item.body);
+    let inText = false;
+    for (const word of typed) {
+      if (body.includes(word)) inText = true;
+      else if (title.includes(word)) total += 1;
+      else if (path.some((part) => part.includes(word))) total += 2;
+      else return null;
+    }
+    return typed.length > 0 && !inText ? null : total;
+  }
   for (const word of typed) {
     if (title.startsWith(word)) total += 0;
     else if (startsAWord(title, word)) total += 1;
@@ -104,6 +130,44 @@ function score(item: SearchItem, typed: readonly string[]): number | null {
 export interface Hit {
   readonly item: SearchItem;
   readonly label: Label;
+  /** For a note: a piece of its text around the match, drawn under the line. */
+  readonly snippet: Snippet | null;
+}
+
+/** A piece of text and the ranges of it to draw bold. */
+export interface Snippet {
+  readonly text: string;
+  readonly bold: readonly (readonly [start: number, end: number])[];
+}
+
+/** Characters of a note's text a snippet shows, and how many of them may come before the first match. */
+const SNIPPET_CHARS = 100;
+const SNIPPET_LEAD = 30;
+
+/**
+ * About 100 characters of `body` around the first place any of `typed` occurs
+ * (the start, if none or nothing was typed), line breaks as spaces, cut with
+ * "…" where it does not reach the ends, and the matches in it. Positions are
+ * found in the folded text, which is the same length as the text (see `fold`).
+ */
+export function snippet(body: string, typed: readonly string[]): Snippet {
+  const flat = body.replace(/\s/g, " ");
+  const lower = folded(flat);
+  let first = -1;
+  for (const word of typed) {
+    const at = word ? lower.indexOf(word) : -1;
+    if (at !== -1 && (first === -1 || at < first)) first = at;
+  }
+  let from = first === -1 ? 0 : Math.max(0, first - SNIPPET_LEAD);
+  // Start at a word, not in the middle of one.
+  if (from > 0) {
+    const space = flat.indexOf(" ", from);
+    if (space !== -1 && space < first) from = space + 1;
+  }
+  const to = Math.min(flat.length, from + SNIPPET_CHARS);
+  const piece = flat.slice(from, to);
+  const lead = from > 0 ? "…" : "";
+  return { text: `${lead}${piece}${to < flat.length ? "…" : ""}`, bold: highlights(piece, typed).map(([a, b]) => [a + lead.length, b + lead.length] as const) };
 }
 
 export interface Section {
@@ -129,7 +193,7 @@ export function search(items: readonly SearchItem[], query: string, cap = GROUP_
     }
     ranked.sort((a, b) => a.score - b.score); // stable: equal scores keep the order given
     if (ranked.length === 0) continue;
-    sections.push({ group, hits: ranked.slice(0, cap).map(({ item }) => ({ item, label: label(shorten(item.path, item.title, LINE_CHARS), item.title, typed) })), more: Math.max(0, ranked.length - cap) });
+    sections.push({ group, hits: ranked.slice(0, cap).map(({ item }) => ({ item, label: label(shorten(item.path, item.title, LINE_CHARS), item.title, typed), snippet: item.body === undefined ? null : snippet(item.body, typed) })), more: Math.max(0, ranked.length - cap) });
   }
   return sections;
 }

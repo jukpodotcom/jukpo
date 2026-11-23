@@ -30,7 +30,8 @@ import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
 import { newId, type AreaId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
 import type { Scope } from "./log";
-import { copyNote, ideaNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteRef } from "./notes";
+import { copyNote, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
+import { hasReadyPoints } from "./standing";
 import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
@@ -122,6 +123,8 @@ export interface SpaceHandle {
   writeNote(ref: NoteRef, text: string, read: Note): Promise<boolean>;
   /** Ideas that have a note but are no longer in the Space, for "Notes from removed ideas". */
   removedNotes(): Promise<{ idea: IdeaId; title: string }[]>;
+  /** Every note of the Space, as the notes panel lists them: the notebook, each idea's in order, then the removed ones (notes.ts). */
+  notes(): Promise<NoteCard[]>;
 }
 
 /** An idea as a draft makes it: its key points and what it builds on come with it. */
@@ -502,6 +505,13 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     readNote: (ref) => read((_state, fold) => readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea))),
     startNote: (ref) => read((state, fold) => startNote(ctx.port, home, ref, ref === "space" ? state.title : (findIdea(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
+    notes: () =>
+      read(async (state, fold) => {
+        const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: hasReadyPoints(i) })));
+        const live = new Set(ideas.map((i) => i.id));
+        const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
+        return listNotes(ctx.port, home, state, ideas, removed);
+      }),
     removedNotes: () =>
       read(async (state, fold) => {
         const live = new Set(ideasOf(state).map((i) => i.id));

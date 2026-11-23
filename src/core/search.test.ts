@@ -109,3 +109,44 @@ describe("shortening", () => {
     expect(out.length).toBe(2);
   });
 });
+
+describe("notes", () => {
+  const card = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") => ({ key, ref: kind === "space" ? "space" : { idea: key }, kind, title, area: null, ready: false, note: { text, version: "absent", inherited: false, conflicts: [] } }) as never;
+  const withNotes = searchItems([chem, bio], folders, new Map([
+    [s(1), [card("space", "Space notebook", "# Organic chemistry\n\nRemember to ask about Grignard reagents, and the SN2 mechanism.", "space"), card(i(101), "Substitution", "# Substitution\n\n")]],
+    [s(2), [card(i(201), "Organelles", "# Organelles\n\nThe mitochondria is the powerhouse of the cell — see also Substitution.")]],
+  ]));
+  const notes = (q: string) => search(withNotes, q).find((x) => x.group === "Notes")?.hits.map((h) => `${h.label.text} :: ${h.snippet?.text}`) ?? [];
+
+  it("only notes with text beyond their title are findable, listed last, as Space › idea", () => {
+    expect(notes("")).toEqual([
+      "Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism.",
+      "Biology › Organelles :: The mitochondria is the powerhouse of the cell — see also Substitution.",
+    ]);
+    expect(search(withNotes, "").map((x) => x.group)).toEqual(["Spaces", "Areas", "Ideas", "Notes"]);
+  });
+  it("is found by the words in its text, with a snippet around the match, and not by a name alone", () => {
+    expect(notes("grignard")).toEqual(["Chemistry › Organic chemistry › Space notebook :: Remember to ask about Grignard reagents, and the SN2 mechanism."]);
+    // "Organelles" names the idea, so the Ideas group finds it; the note has no such word in its text.
+    expect(notes("organelles")).toEqual([]);
+    expect(notes("Substitution")).toEqual(["Biology › Organelles :: …of the cell — see also Substitution."]);
+  });
+  it("a word of the name or path may join a word of the text, below a text-only match, and at least one word must be in the text", () => {
+    expect(notes("mitochondria biology")).toHaveLength(1);
+    expect(notes("biology")).toEqual([]);
+  });
+  it("the snippet starts near the match, cut with an ellipsis, and marks it", () => {
+    const long = `${"word ".repeat(40)}needle ${"tail ".repeat(40)}`;
+    const items = searchItems([chem], folders, new Map([[s(1), [card(i(101), "Substitution", `# S\n\n${long}`)]]]));
+    const hit = search(items, "needle").find((x) => x.group === "Notes")!.hits[0]!;
+    const snip = hit.snippet!;
+    expect(snip.text.startsWith("…")).toBe(true);
+    expect(snip.text.endsWith("…")).toBe(true);
+    expect(snip.text.length).toBeLessThanOrEqual(104);
+    expect(snip.bold.map(([a, b]) => snip.text.slice(a, b))).toEqual(["needle"]);
+  });
+  it("choosing a note goes to its Space with that card", () => {
+    expect(withNotes.find((x) => x.key === `note:${s(2)}:${i(201)}`)!.target).toEqual({ space: s(2), note: i(201) });
+    expect(withNotes.find((x) => x.group === "Notes" && x.title === "Space notebook")!.target).toEqual({ space: s(1), note: "space" });
+  });
+});

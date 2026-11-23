@@ -14,8 +14,8 @@
  * - **conflict copies** a sync tool leaves (`<name> (conflicted copy …).md`,
  *   `<name>.sync-conflict-….md`) come back with the note, as they are. They
  *   are never merged: the learner keeps one or both by writing the text they want.
- *   There is no way here to dismiss a conflict copy, and the record's port cannot
- *   remove one: dismissing them is left to the notes work (E5);
+ *   The record's port cannot remove a file, so a copy is dismissed per device
+ *   (notebook.ts keeps which, by the copy's name and hash);
  * - an idea made by a split shows its source's note, read-only (`inherited`),
  *   until it has a note of its own, so a split whose copies have not arrived
  *   loses nothing;
@@ -23,6 +23,7 @@
  */
 import type { IdeaId } from "./ids";
 import type { Expect, Port } from "./port";
+import { headingOf } from "./note-text";
 import { hashText } from "./sha256";
 
 export type NoteRef = "space" | { readonly idea: IdeaId };
@@ -96,6 +97,55 @@ export async function mergeNotes(port: Port, home: string, into: { idea: IdeaId;
     const head = unwrap(read.version) === "absent" ? `# ${into.title}\n\n` : `${read.text.replace(/\n*$/, "")}\n\n`;
     if (await writeNote(port, home, { idea: into.idea }, head + sections.join("\n"), read)) return;
   }
+}
+
+/**
+ * One note as the notes panel lists it. `key` is "space" or the idea's id, and
+ * is what the panel names a card by. A Space's notebook is always listed (with
+ * only its title line while it has no file); an idea is listed once it has a
+ * note (its own file, or one it inherits from the idea it was split from);
+ * "removed" notes belong to ideas no longer in the Space.
+ */
+export interface NoteCard {
+  readonly key: string;
+  readonly ref: NoteRef;
+  readonly kind: "space" | "idea" | "removed";
+  /** "Space notebook", the idea's title, or "Notes from <title>". */
+  readonly title: string;
+  /** The idea's area (null for the notebook, a removed idea and an idea in no area). */
+  readonly area: string | null;
+  /** The idea has points ready to be asked; the notebook is ready if any idea is. */
+  readonly ready: boolean;
+  readonly note: Note;
+}
+
+export interface ListedIdea {
+  readonly id: IdeaId;
+  readonly title: string;
+  readonly area: string | null;
+  readonly origin: IdeaId | null;
+  readonly ready: boolean;
+}
+
+/** Every note of a Space in the order the panel shows them: the notebook, then each idea's in area and idea order, then the removed ones. */
+export async function listNotes(port: Port, home: string, space: { title: string }, ideas: readonly ListedIdea[], removed: readonly { idea: IdeaId; title: string }[]): Promise<NoteCard[]> {
+  const files = new Set(await ideaNotes(port, home));
+  const notebook = await readNote(port, home, "space", null);
+  const out: NoteCard[] = [
+    // No file yet: the notebook is offered with the title line a new note starts with, so its first write has one.
+    { key: "space", ref: "space", kind: "space", title: "Space notebook", area: null, ready: ideas.some((i) => i.ready), note: unwrap(notebook.version) === "absent" && notebook.text === "" ? { ...notebook, text: `# ${space.title}\n\n` } : notebook },
+  ];
+  for (const idea of ideas) {
+    if (!files.has(idea.id) && !(idea.origin && files.has(idea.origin))) continue;
+    out.push({ key: idea.id, ref: { idea: idea.id }, kind: "idea", title: idea.title, area: idea.area, ready: idea.ready, note: await readNote(port, home, { idea: idea.id }, idea.origin) });
+  }
+  const live = new Set(ideas.map((i) => i.id));
+  for (const r of removed) {
+    if (live.has(r.idea)) continue;
+    const note = await readNote(port, home, { idea: r.idea }, null);
+    out.push({ key: r.idea, ref: { idea: r.idea }, kind: "removed", title: `Notes from ${r.title || headingOf(note.text) || "a removed idea"}`, area: null, ready: false, note });
+  }
+  return out;
 }
 
 /** Ideas that have a note file, for the caller to set against the live ideas: "Notes from removed ideas". */

@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { exportNotes, safeName } from "./export";
+import type { NoteCard } from "./notes";
+import type { Note } from "./notes";
+
+const note = (text: string) => ({ text, version: "absent", inherited: false, conflicts: [] }) as unknown as Note;
+const card = (key: string, kind: NoteCard["kind"], title: string, text: string, area: string | null = null): NoteCard => ({ key, ref: kind === "space" ? "space" : ({ idea: key } as never), kind, title, area, ready: false, note: note(text) });
+
+describe("export names", () => {
+  it("a title is made safe", () => {
+    expect(safeName("A/B testing: what?")).toBe("A-B testing- what-");
+    expect(safeName("  ..hidden.. ")).toBe("hidden");
+    expect(safeName("")).toBe("Untitled");
+    expect(safeName("///")).toBe("---");
+    expect(safeName("con")).toBe("con_");
+    expect(safeName("LPT3")).toBe("LPT3_");
+    expect(safeName("link [[x]] #tag ^ref")).toBe("link --x-- -tag -ref");
+    expect(Array.from(safeName("é".repeat(200))).length).toBe(80);
+    expect(safeName("tab\tand\nnewline")).toBe("tab-and-newline");
+  });
+
+  it("names are unique whatever the case, and keep space.md and index.md for themselves", () => {
+    const out = exportNotes("Stoicism", [
+      card("space", "space", "Space notebook", "# Stoicism\n\nlinks"),
+      card("i1", "idea", "Index", "# Index\n\na"),
+      card("i2", "idea", "index", "# index\n\nb"),
+      card("i3", "idea", "Space", "# Space\n\nc"),
+      card("i4", "idea", "Dichotomy", "# Dichotomy\n\nd"),
+      card("i5", "idea", "dichotomy", "# dichotomy\n\ne"),
+    ]);
+    expect(out.files.map((f) => f.name)).toEqual(["space.md", "Index 2.md", "index 3.md", "Space 2.md", "Dichotomy.md", "dichotomy 2.md", "index.md"]);
+    expect(new Set(out.files.map((f) => f.name.toLowerCase())).size).toBe(out.files.length);
+  });
+
+  it("holds each note's text as it is, and an index that links them", () => {
+    const out = exportNotes("A/B tests", [card("space", "space", "Space notebook", "# A/B tests\n\nplans"), card("i1", "idea", "Sample [size]", "# Sample [size]\n\nn = $\\frac{1}{2}$", "Power"), card("r", "removed", "Notes from Gone", "# Gone\n\nold")]);
+    expect(out.folder).toBe("A-B tests");
+    expect(out.files.find((f) => f.name === "space.md")!.text).toBe("# A/B tests\n\nplans");
+    expect(out.files.find((f) => f.name === "Sample -size-.md")!.text).toBe("# Sample [size]\n\nn = $\\frac{1}{2}$");
+    expect(out.files.find((f) => f.name === "index.md")!.text).toBe(
+      "# A/B tests\n\n- [Space notebook](space.md)\n\n## Ideas\n\n- [Sample \\[size\\]](Sample%20-size-.md) (Power)\n\n## Notes from removed ideas\n\n- [Notes from Gone](Notes%20from%20Gone.md)\n",
+    );
+  });
+
+  it("a Space with no ideas still exports its notebook and an index", () => {
+    const out = exportNotes("Empty", [card("space", "space", "Space notebook", "# Empty\n\n")]);
+    expect(out.files.map((f) => f.name)).toEqual(["space.md", "index.md"]);
+  });
+});
