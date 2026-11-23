@@ -169,8 +169,8 @@ export class FakeShell implements ShellPort {
   async about(): Promise<AppInfo> {
     return { version: "0.0.0", platform: this.platform };
   }
-  async copyText(text: string) {
-    this.copied.push(text);
+  async copyInstallCommand(provider: string) {
+    this.copied.push(provider);
   }
   async openGuide(provider: string) {
     this.guides.push(provider);

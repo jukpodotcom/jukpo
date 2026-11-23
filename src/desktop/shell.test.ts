@@ -42,11 +42,13 @@ describe("the shell", () => {
     expect(h.opened).toEqual(["https://code.claude.com/docs/en/setup"]);
     await expect(createShell(h).openGuide("openai" as "claude")).rejects.toThrow(/EINVAL/);
   });
-  it("copies the text and opens the record folder in use", async () => {
+  it("copies a provider's install command for this system, nothing else, and opens the record folder in use", async () => {
     const h = host();
-    await createShell(h).copyText("echo hi");
+    await createShell(h).copyInstallCommand("claude");
+    await createShell(host({ ...h, platform: "win32" })).copyInstallCommand("claude");
+    await expect(createShell(h).copyInstallCommand("openai" as "claude")).rejects.toThrow(/EINVAL/);
     await createShell(h).openRecordFolder();
-    expect([h.copied, h.paths]).toEqual([["echo hi"], [join(root, "record")]]);
+    expect([h.copied, h.paths]).toEqual([["curl -fsSL https://claude.ai/install.sh | bash", "irm https://claude.ai/install.ps1 | iex"], [join(root, "record")]]);
   });
   it("shows the home folder as ~", () => {
     expect(display(join(root, "a", "b"), root)).toBe(join("~", "a", "b"));

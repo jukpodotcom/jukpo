@@ -227,8 +227,8 @@ export interface StorageInfo {
  */
 export interface ShellPort {
   about(): Promise<AppInfo>;
-  /** Puts `text` on the clipboard (a command to paste, which the learner can see). */
-  copyText(text: string): Promise<void>;
+  /** Puts a CLI provider's install command for this computer's system on the clipboard; the main process picks the command, so the renderer cannot put anything else there. */
+  copyInstallCommand(provider: Exclude<ProviderId, "openai">): Promise<void>;
   /** Opens a CLI provider's install guide in the system browser. */
   openGuide(provider: Exclude<ProviderId, "openai">): Promise<void>;
   storage(): Promise<StorageInfo>;

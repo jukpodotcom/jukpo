@@ -116,6 +116,9 @@ const TERMINAL: Record<Platform, string> = {
   linux: "Open a terminal: on most systems, press Ctrl+Alt+T.",
 };
 
+/** The install command for `platform`: PowerShell's on Windows, the shell's elsewhere. */
+export const installCommand = (install: { unix: string; windows: string }, platform: Platform): string => (platform === "windows" ? install.windows : install.unix);
+
 /** The numbered steps under an open plan's advice, for someone who has never used a terminal. Empty when there is nothing to do. */
 export function connectSteps(status: ProviderStatus, platform: Platform): Step[] {
   const cli = GUIDES[status.id]?.cli;
@@ -124,7 +127,7 @@ export function connectSteps(status: ProviderStatus, platform: Platform): Step[]
     const copy = platform === "macos" ? "⌘C" : "Ctrl+C";
     return [
       { text: TERMINAL[platform] },
-      { text: `Copy the line below (the Copy button, or select it and press ${copy}). Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. It downloads and installs; this can take a minute.`, command: platform === "windows" ? cli.install.windows : cli.install.unix },
+      { text: `Copy the line below (the Copy button, or select it and press ${copy}). Paste it in that window (right-click, and choose Paste if a menu opens), then press Enter. It downloads and installs; this can take a minute.`, command: installCommand(cli.install, platform) },
       { text: "When it says it has finished, come back here and press Check again." },
       { text: "If it did not work, read the install guide.", guide: cli.guide },
     ];

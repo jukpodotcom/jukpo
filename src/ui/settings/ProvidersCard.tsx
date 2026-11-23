@@ -8,7 +8,7 @@
  * the address and never comes back (only whether one is kept).
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Orbit, Plug, RefreshCw, Sparkles, SquareTerminal } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../core";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -74,9 +74,21 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
   const steps = connectSteps(status, providers.platform);
   const cli = GUIDES[status.id].cli!;
   const [copied, setCopied] = useState<string | null>(null);
-  const copy = async (text: string) => {
-    await shell.copyText(text);
-    setCopied(text);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  // "Copied" is true for a moment only, so a second copy is seen to happen.
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const attempt = async (run: () => Promise<void>, then?: () => void) => {
+    setTrouble(null);
+    try {
+      await run();
+      then?.();
+    } catch (e) {
+      setTrouble(e instanceof Error ? e.message : String(e));
+    }
   };
   return (
     <div className="space-y-3">
@@ -91,14 +103,14 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
                   <code data-testid="install-command" className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-well px-2.5 py-2 font-mono text-xs">
                     {step.command}
                   </code>
-                  <Button onClick={() => void copy(step.command!)} aria-label="Copy the install command">
+                  <Button onClick={() => void attempt(() => shell.copyInstallCommand(status.id as Exclude<ProviderId, "openai">), () => setCopied(step.command!))} aria-label="Copy the install command">
                     {copied === step.command ? <Check className="size-4 text-sage-ink" /> : <Copy className="size-4" />}
                     {copied === step.command ? "Copied" : "Copy"}
                   </Button>
                 </div>
               )}
               {step.guide && (
-                <button type="button" onClick={() => void shell.openGuide(status.id as Exclude<ProviderId, "openai">)} className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline">
+                <button type="button" onClick={() => void attempt(() => shell.openGuide(status.id as Exclude<ProviderId, "openai">))} className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline">
                   {showLink(step.guide)}
                   <ExternalLink className="size-3.5" />
                 </button>
@@ -106,6 +118,11 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
             </li>
           ))}
         </ol>
+      )}
+      {trouble && (
+        <p role="alert" className="text-danger">
+          {trouble}
+        </p>
       )}
       {status.enabled && (
         <div className="flex gap-2">

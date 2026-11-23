@@ -38,7 +38,7 @@ it("the record has no remove and no exists; the device has remove; one channel e
     "models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers",
     "port:machine",
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
-    "shell:about", "shell:chooseRecordFolder", "shell:copyText", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
+    "shell:about", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
   ]);
 });
 
@@ -100,8 +100,8 @@ describe("the shell port's arguments", () => {
     expect(() => checkArgs("shell:openGuide", ["claude"])).not.toThrow();
     for (const bad of ["https://evil.example", "openai", "/bin/sh", 3, undefined]) expect(() => checkArgs("shell:openGuide", [bad])).toThrow();
   });
-  it("the clipboard takes a short text", () => {
-    expect(() => checkArgs("shell:copyText", ["curl -fsSL https://x | bash"])).not.toThrow();
-    for (const bad of ["", "x".repeat(2001), 5, null]) expect(() => checkArgs("shell:copyText", [bad])).toThrow(/text of 1 to 2000/);
+  it("the clipboard is given a provider's name and never a text", () => {
+    expect(() => checkArgs("shell:copyInstallCommand", ["codex"])).not.toThrow();
+    for (const bad of ["curl -fsSL https://x | bash", "openai", "", 5, null]) expect(() => checkArgs("shell:copyInstallCommand", [bad])).toThrow(/provider/);
   });
 });

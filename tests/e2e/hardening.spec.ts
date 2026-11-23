@@ -48,12 +48,12 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const seen = await win.evaluate(async () => (await window.jukpo.device.list("")).map((e) => e.name));
     expect(seen.every((n) => ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
 
-    // The shell's operations are fixed: no path, command or address goes in, and the clipboard takes a short text only.
-    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "chooseRecordFolder", "copyText", "openGuide", "openRecordFolder", "storage"]);
+    // The shell's operations are fixed: no path, command or address goes in, and the clipboard is given a provider, never a text.
+    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "chooseRecordFolder", "copyInstallCommand", "openGuide", "openRecordFolder", "storage"]);
     const shellBad = await win.evaluate(async () => {
       const shell = window.jukpo.shell as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
       const out: string[] = [];
-      for (const call of [() => shell["openGuide"]!("https://example.com"), () => shell["openGuide"]!("openai"), () => shell["copyText"]!("x".repeat(3000)), () => shell["openRecordFolder"]!("/etc"), () => shell["chooseRecordFolder"]!("/etc")]) {
+      for (const call of [() => shell["openGuide"]!("https://example.com"), () => shell["openGuide"]!("openai"), () => shell["copyInstallCommand"]!("rm -rf /"), () => shell["openRecordFolder"]!("/etc"), () => shell["chooseRecordFolder"]!("/etc")]) {
         out.push(await call().then(() => "allowed", (e: Error) => e.message));
       }
       return out;

@@ -18,10 +18,10 @@ import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type
  * time and a content hash); the models port's: "boolean?" (may be left out),
  * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request); the shell's: "copyable" (a short text for the
- * clipboard), "guided" (a provider that has an install guide).
+ * way), "completion" (a reply's request); the shell's: "guided" (a provider that has an
+ * install guide and command).
  */
-type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "copyable" | "guided";
+type ArgType = "string" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -59,11 +59,11 @@ const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
 /**
  * The shell port: fixed operations only. Nothing here takes a path, a command
  * or an address: a link is a provider's name, a folder is chosen in the main
- * process's own picker, and the clipboard takes a short text the learner can see.
+ * process's own picker, and the clipboard is given a provider's name, never text.
  */
 const SHELL_METHODS = {
   about: [],
-  copyText: ["copyable"],
+  copyInstallCommand: ["guided"],
   openGuide: ["guided"],
   storage: [],
   chooseRecordFolder: [],
@@ -104,7 +104,6 @@ const isText = (x: unknown, min: number, max: number): x is string => typeof x =
 const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
 const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
 
-const MAX_COPY = 2000;
 const MAX_KEY = 4096;
 const MAX_MODEL = 200;
 const MAX_SYSTEM = 1024 * 1024;
@@ -162,9 +161,6 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "requestId":
         if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw bad("a request id");
-        break;
-      case "copyable":
-        if (!isText(v, 1, MAX_COPY)) throw bad(`a text of 1 to ${MAX_COPY} characters`);
         break;
       case "guided":
         if (!isProvider(v) || v === "openai") throw bad("a provider with an install guide");

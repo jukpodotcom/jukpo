@@ -16,7 +16,7 @@
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
-import { GUIDES } from "../core/providers";
+import { GUIDES, installCommand } from "../core/providers";
 import { describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
 
 export interface ShellHost {
@@ -43,6 +43,7 @@ export function display(path: string, home: string): string {
 
 export function createShell(host: ShellHost): ShellPort {
   const home = host.home ?? homedir();
+  const platform: Platform = SYSTEMS[host.platform] ?? "linux";
 
   async function storage(): Promise<StorageInfo> {
     const pending = await pendingRecordFolder(host.device);
@@ -52,10 +53,12 @@ export function createShell(host: ShellHost): ShellPort {
 
   return {
     async about(): Promise<AppInfo> {
-      return { version: host.version, platform: SYSTEMS[host.platform] ?? "linux" };
+      return { version: host.version, platform };
     },
-    async copyText(text) {
-      host.clipboardWrite(text);
+    async copyInstallCommand(provider: Exclude<ProviderId, "openai">) {
+      const install = GUIDES[provider]?.cli?.install;
+      if (!install) throw new Error("EINVAL: that provider has no install command");
+      host.clipboardWrite(installCommand(install, platform));
     },
     async openGuide(provider: Exclude<ProviderId, "openai">) {
       const url = GUIDES[provider]?.cli?.guide;
