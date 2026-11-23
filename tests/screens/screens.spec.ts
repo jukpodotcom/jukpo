@@ -825,6 +825,56 @@ for (const [scheme, theme] of THEMES) {
         { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
         { title: "Virtual nodes", readDaysAgo: 8 },
       ]).then(() => undefined)),
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await expect(win.getByTestId("start")).toContainText("in Hashing");
+      await rest(win);
+      await snap(win, "120-sitting-start-on-home", theme);
+      await win.getByTestId("start-sitting").click();
+      await expect(win.getByTestId("sitting-refresher")).toBeVisible();
+      await rest(win);
+      await snap(win, "121-sitting-refresher", theme);
+      await win.getByRole("button", { name: "Ask me" }).click();
+      await expect(win.getByTestId("practice-tag")).toBeVisible();
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await rest(win);
+      await snap(win, "122-sitting-question-answered", theme);
+      await win.getByRole("button", { name: "Next" }).click();
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-close")).toBeVisible();
+      await rest(win);
+      await snap(win, "124-sitting-close", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the sitting goes on with a lesson in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.getByTestId("start-sitting").click();
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-recap")).toBeVisible();
+      await rest(win);
+      await snap(win, "123-sitting-continue-with-recap", theme);
+    } finally {
+      await close();
+    }
+  });
+}
 
 // An idea's note, highlights and the tutor (beside reference screen 76, "Ask anything about this", and the idea page with the notes panel open): the lesson read through with a highlight and a margin note, the tutor's reply, and a question that is practice because the note is open.
 for (const [scheme, theme] of THEMES) {
