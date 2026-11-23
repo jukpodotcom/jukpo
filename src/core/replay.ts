@@ -40,8 +40,9 @@ import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } f
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
 import { DEFAULT_RULES, type Rules } from "./learning/rules";
-import { foldPoint, type ColdWhy, type PointAnswer } from "./learning/cold";
-import { outcomeOf } from "./learning/evidence";
+import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "./learning/cold";
+import { passedRun, readAnswer, type Outcome, type RunAnswer } from "./learning/evidence";
+import { start, type Track } from "./learning/schedule";
 
 
 const MAX_STEPS = 16;
@@ -63,6 +64,10 @@ export interface AttemptView {
   readonly guessing: boolean;
   /** After the cold rule (learning/cold.ts): the device's claim, corrected for this key point. */
   readonly counts: "cold" | "practice";
+  /** What the answer says of this key point, worked out once here (learning/evidence.ts): null while no grade names it. */
+  readonly outcome: Outcome | null;
+  /** The lesson its idea showed when it was given had been blamed by then: on hold, it counts for nothing. */
+  readonly frozen: boolean;
   readonly claimed: "cold" | "practice";
   /** Why it is practice, when the rule says: the device's reason, or the rule's own. */
   readonly why: ColdWhy | null;
@@ -115,6 +120,8 @@ export interface KeyPointView {
   readonly evidence: AttemptView[];
   /** When a card that teaches this key point was first read, on any device; null if none was. The clock of its first return. */
   readonly readAt: number | null;
+  /** Where the point stands on the gap table after its evidence (learning/schedule.ts). */
+  readonly track: Track;
 }
 
 export interface IdeaView {
@@ -139,6 +146,8 @@ export interface IdeaView {
    * was blamed by a report of an error or "not taught" on a card or on no question, or by a failed independent check of it.
    */
   readonly frozen: boolean;
+  /** When each "I already know this" run of the idea that passed ended (ms). */
+  readonly passedRuns: number[];
   readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
   readonly take: string | null;
   readonly size: "tooBig" | "tooSmall" | null;
@@ -278,72 +287,6 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   };
   if (status !== "live") return { ...base, lastActivity: null, areas: [] };
 
-  // ---- the evidence, per key point, with the cold rule (learning/cold.ts decides it; this gathers the facts)
-  const cancelled = new Set<EventId>();
-  for (const r of fold.reports) if (r.what === "error" && r.attempt) cancelled.add(r.attempt);
-  const types = new Map<QuestionId, Question["type"]>();
-  for (const e of fold.questions.values()) types.set(e.question.id, e.question.type);
-
-  // Frozen: each blaming event (a report on a card or on no question, or a failed check) blames the lesson its named idea showed at
-  // that point in the order; an idea is frozen while the lesson it shows now, its own or inherited, is a blamed one.
-  const lessonsBefore = (idea: string, before?: Stamp): EventOf<"lesson.set"> | null => {
-    const seen = new Set<string>();
-    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
-      seen.add(cur);
-      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])].filter((l) => !before || compareEvents(l, before) < 0).sort(compareEvents);
-      if (own.length > 0) return own[own.length - 1]!;
-      cur = get(cur)?.origin ?? null;
-    }
-    return null;
-  };
-  const blamed = new Set<EventId>();
-  const blame = (idea: string, e: Stamp, lesson?: Hash) => {
-    const shown = lessonsBefore(idea, e);
-    if (shown && (lesson === undefined || shown.file === lesson)) blamed.add(shown.id);
-  };
-  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
-  for (const c of fold.checks) if (!c.ok) blame(c.idea, c, c.lesson);
-  const isFrozen = (idea: string) => blamed.has(lessonsBefore(idea)?.id as EventId);
-
-  // When each key point was first read: the earliest read of a card (of any lesson of any idea it was in) that teaches it.
-  const readAt = new Map<string, number>();
-  for (const r of fold.reads) {
-    const card = (fold.lessons.get(r.idea) ?? []).find((l) => l.file === r.lesson)?.cards.find((c) => c.card === r.card);
-    for (const kp of card?.keyPoints ?? []) readAt.set(kp, Math.min(readAt.get(kp) ?? Infinity, r.at));
-  }
-
-  type Raw = { a: (typeof fold.attempts extends Map<EventId, infer A> ? A : never); seenAt: number | null; grades: Grade[]; disputed: boolean };
-  const raw = new Map<string, Raw[]>();
-  const answered = new Map<QuestionId, number>();
-  for (const a of [...fold.attempts.values()].sort(compareEvents)) {
-    const seenAt = answered.get(a.question) ?? null;
-    if (!cancelled.has(a.id)) answered.set(a.question, a.at);
-    const grades = [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)];
-    const disputed = (fold.disputes.get(a.id)?.length ?? 0) > 0;
-    for (const kp of new Set(a.keyPoints)) {
-      const list = raw.get(kp) ?? [];
-      list.push({ a, seenAt, grades, disputed });
-      raw.set(kp, list);
-    }
-  }
-  const evidence = new Map<string, AttemptView[]>();
-  for (const [kp, list] of raw) {
-    const answers: PointAnswer[] = list.map(({ a, seenAt, grades, disputed }) => ({
-      at: a.at, form: a.form, claimed: a.counts, ...(a.why ? { claimedWhy: a.why } : {}), cancelled: cancelled.has(a.id), guessing: a.guessing === true, seenAt,
-      outcome: outcomeOf({ form: a.form, answer: a.answer, grades, disputed }, kp as KeyPointId),
-      leftOut: grades.some((g) => g.points[kp as KeyPointId]?.mark === "untested") && !grades.some((g) => g.points[kp as KeyPointId] !== undefined && g.points[kp as KeyPointId]!.mark !== "untested"),
-    }));
-    const idea = resolve(placeOf(kp)?.parent);
-    const { verdicts } = foldPoint(answers, readAt.get(kp) ?? null, idea !== null && isFrozen(idea), rules);
-    evidence.set(
-      kp,
-      list.map(({ a, grades, disputed }, i) => ({
-        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
-        counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), disputed, grades,
-      })),
-    );
-  }
-
   // ---- the banks
   const banks = new Map<string, Question[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
@@ -419,6 +362,129 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     else if (id.startsWith("w_")) attach(wrongsIn, id, place.parent, place.pos);
   }
   const sorted = (m: Map<string, Sib[]>, key: string) => [...(m.get(key) ?? [])].sort(byPosThenId);
+
+  // ---- the evidence, per key point, with the cold rule (learning/cold.ts decides it; this gathers the facts)
+  // "Report an error" and "This wasn't taught" on an answer both cancel it.
+  const cancelled = new Set<EventId>();
+  for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
+  const types = new Map<QuestionId, Question["type"]>();
+  for (const e of fold.questions.values()) types.set(e.question.id, e.question.type);
+
+  // Frozen: each blaming event (a report on a card or on no question, or a failed check) blames the lesson its named idea showed at
+  // that point in the order. An idea is frozen while the lesson it shows now, its own or inherited, is a blamed one; an answer
+  // is frozen if the lesson its idea showed when it was given had already been blamed by then. Evidence before a blame stays.
+  const lessonsBefore = (idea: string, before?: Stamp): EventOf<"lesson.set"> | null => {
+    const seen = new Set<string>();
+    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const own = [...(fold.lessons.get(cur as IdeaId) ?? [])].filter((l) => !before || compareEvents(l, before) < 0).sort(compareEvents);
+      if (own.length > 0) return own[own.length - 1]!;
+      cur = get(cur)?.origin ?? null;
+    }
+    return null;
+  };
+  const blamed = new Map<EventId, Stamp>();
+  const blame = (idea: string, e: Stamp, lesson?: Hash) => {
+    const shown = lessonsBefore(idea, e);
+    if (!shown || (lesson !== undefined && shown.file !== lesson)) return;
+    const earlier = blamed.get(shown.id);
+    if (!earlier || compareEvents(e, earlier) < 0) blamed.set(shown.id, e);
+  };
+  for (const r of fold.reports) if (r.card !== undefined || (r.question === undefined && r.attempt === undefined)) blame(r.idea, r);
+  for (const c of fold.checks) if (!c.ok) blame(c.idea, c, c.lesson);
+  const isFrozen = (idea: string) => blamed.has(lessonsBefore(idea)?.id as EventId);
+  const frozenAt = (idea: string, at: Stamp) => {
+    const shown = lessonsBefore(idea, at);
+    const by = shown ? blamed.get(shown.id) : undefined;
+    return by !== undefined && compareEvents(by, at) < 0;
+  };
+
+  // When each key point was first read: the earliest read of a card that teaches it, in the lesson the read names (its own, or the
+  // one a split idea inherited).
+  const readAt = new Map<string, number>();
+  const lessonFile = (idea: string, file: Hash): EventOf<"lesson.set"> | undefined => {
+    const seen = new Set<string>();
+    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      const found = (fold.lessons.get(cur as IdeaId) ?? []).find((l) => l.file === file);
+      if (found) return found;
+      cur = get(cur)?.origin ?? null;
+    }
+    return undefined;
+  };
+  for (const r of fold.reads) {
+    const card = lessonFile(r.idea, r.lesson)?.cards.find((c) => c.card === r.card);
+    for (const kp of card?.keyPoints ?? []) readAt.set(kp, Math.min(readAt.get(kp) ?? Infinity, r.at));
+  }
+
+  type Attempt = EventOf<"attempt">;
+  interface Raw { a: Attempt; ord: number; seenAt: number | null; grades: Grade[]; disputed: boolean; frozen: boolean; outcome: Outcome | null; leftOut: boolean }
+  const raw = new Map<string, (Raw | (RunPassed & { ord: number }))[]>();
+  const rawOf = new Map<EventId, Map<KeyPointId, Raw>>();
+  const answered = new Map<QuestionId, number>();
+  const sortedAttempts = [...fold.attempts.values()].sort(compareEvents);
+  sortedAttempts.forEach((a, ord) => {
+    const seenAt = answered.get(a.question) ?? null;
+    if (!cancelled.has(a.id)) answered.set(a.question, a.at);
+    const grades = [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)];
+    const disputed = (fold.disputes.get(a.id)?.length ?? 0) > 0;
+    const frozen = frozenAt(a.idea, a);
+    const mine = new Map<KeyPointId, Raw>();
+    for (const kp of new Set(a.keyPoints)) {
+      const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed }, kp);
+      const entry: Raw = { a, ord, seenAt, grades, disputed, frozen, outcome, leftOut };
+      mine.set(kp, entry);
+      const list = raw.get(kp) ?? [];
+      list.push(entry);
+      raw.set(kp, list);
+    }
+    rawOf.set(a.id, mine);
+  });
+  // "I already know this" runs: the answers that share a sitting, judged against the key points the idea has now.
+  const runs = new Map<string, Attempt[]>();
+  for (const a of sortedAttempts) if (a.via === "knowIt" && a.sitting) runs.set(a.sitting, [...(runs.get(a.sitting) ?? []), a]);
+  const passedRuns = new Map<string, number[]>();
+  for (const members of runs.values()) {
+    const idea = resolve(members[0]!.idea);
+    const points = idea === null ? [] : (kpsIn.get(idea) ?? []).map((k) => k.id as KeyPointId);
+    const answersOf: RunAnswer[] = members.map((a) => ({
+      transfer: types.get(a.question) === "transfer",
+      counts: !cancelled.has(a.id) && a.guessing !== true && !frozenAt(a.idea, a),
+      outcomes: new Map([...rawOf.get(a.id)!].map(([kp, r]) => [kp, r.outcome])),
+    }));
+    if (idea === null || !passedRun(answersOf, points)) continue;
+    const last = members[members.length - 1]!;
+    const ord = sortedAttempts.indexOf(last) + 0.5;
+    for (const kp of points) {
+      const list = raw.get(kp) ?? [];
+      list.push({ passed: true, at: last.at, ord });
+      raw.set(kp, list);
+    }
+    passedRuns.set(idea, [...(passedRuns.get(idea) ?? []), last.at]);
+  }
+  const evidence = new Map<string, AttemptView[]>();
+  const tracks = new Map<string, Track>();
+  for (const [kp, list] of raw) {
+    list.sort((x, y) => x.ord - y.ord);
+    const items = list.map((r): PointAnswer | RunPassed =>
+      "passed" in r
+        ? r
+        : { at: r.a.at, form: r.a.form, claimed: r.a.counts, ...(r.a.why ? { claimedWhy: r.a.why } : {}), cancelled: cancelled.has(r.a.id), frozen: r.frozen, guessing: r.a.guessing === true, seenAt: r.seenAt, outcome: r.outcome, leftOut: r.leftOut },
+    );
+    const { verdicts, track } = foldPoint(items, readAt.get(kp) ?? null, rules);
+    tracks.set(kp, track);
+    const views: AttemptView[] = [];
+    list.forEach((r, i) => {
+      if ("passed" in r) return;
+      const a = r.a;
+      views.push({
+        id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
+        counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), frozen: r.frozen, disputed: r.disputed, grades: r.grades, outcome: r.outcome,
+      });
+    });
+    evidence.set(kp, views);
+  }
+
 
   const highlights = new Map<string, IdeaView["highlights"]>();
   for (const h of [...fold.highlights.values()].sort(compareEvents)) {
@@ -507,6 +573,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     bank: banks.get(id) ?? [],
     evidence: evidence.get(id) ?? [],
     readAt: readAt.get(id) ?? null,
+    track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
   });
   const ideaView = (id: string): IdeaView => {
     const e = get(id)!;
@@ -526,6 +593,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       mastered: e.get<boolean>("mastered") ?? false,
       cardReads: cardReads.get(id) ?? [],
       frozen: isFrozen(id),
+      passedRuns: passedRuns.get(id) ?? [],
       progress: e.get<{ lesson: Hash; card: CardId }>("progress") ?? null,
       take: e.get<string>("take") ?? null,
       size: e.get<"tooBig" | "tooSmall">("size") ?? null,

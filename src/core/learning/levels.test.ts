@@ -47,6 +47,10 @@ interface Give {
   via?: "lesson" | "sitting" | "free" | "knowIt";
   sitting?: string;
   counts?: "cold" | "practice";
+  why?: string;
+  id?: string;
+  dev?: string;
+  idea?: string;
 }
 /** One answer at `when`: a tap graded by code, or a typed answer graded by the learner and a model that agree. */
 function answer(when: number, g: Give = {}): Event {
@@ -56,11 +60,11 @@ function answer(when: number, g: Give = {}): Event {
   const grades = g.grades ?? (form === "tap" ? [code(marks)] : [learner(marks), model(marks)]);
   return ev(
     {
-      kind: "attempt", idea: I1, keyPoints: points as never, question: tid("q", g.q ?? ++n + 1000), prompt: "p", form,
+      kind: "attempt", idea: (g.idea ?? I1) as never, keyPoints: points as never, question: tid("q", g.q ?? ++n + 1000), prompt: "p", form,
       answer: form === "tap" ? { options: [tid("o", 1)] } : { text: "here are my own words about it" },
-      counts: g.counts ?? "cold", via: g.via ?? "sitting", grades, ...(g.guessing ? { guessing: true } : {}), ...(g.sitting ? { sitting: tid("t", g.sitting) } : {}),
+      counts: g.counts ?? "cold", ...(g.why ? { why: g.why } : {}), via: g.via ?? "sitting", grades, ...(g.guessing ? { guessing: true } : {}), ...(g.sitting ? { sitting: tid("t", g.sitting) } : {}),
     } as Draft,
-    at(when),
+    { ...at(when), ...(g.dev ? { dev: g.dev } : {}), ...(g.id ? { id: g.id } : {}) },
   );
 }
 const transfer = (id: number): Event => ev({ kind: "question.add", question: { id: tid("q", id), keyPoints: [K1], type: "transfer", taughtBy: { sentence: "s" }, form: "typed", prompt: "p", reference: "r" }, by: MODEL }, { h: 12 });
@@ -106,7 +110,7 @@ describe("levels", () => {
     expect(step("partly").step).toBe(1);
     expect(step("notYet").step).toBe(0);
     const partly = step("partly");
-    expect(partly.readyAt).toBe(D0 + 4 * DAY); // back in a day
+    expect(partly.readyAt).toBe(D0 + 3 * DAY + 16 * HOUR); // back in a day: the 16 hours a day is
   });
 
   it("a return after a gap that covers the next step too advances two steps (D9), never more", () => {
@@ -129,10 +133,11 @@ describe("levels", () => {
   });
 
   it("more than twice the gap past ready marks worth revisiting; merely ready shows nothing", () => {
-    const events = toLearned(); // next gap 14 days from day 5: ready day 19
-    expect(learn(events, D0 + 19 * DAY)).toMatchObject({ worthRevisiting: false, points: [{ ready: true }] });
-    expect(learn(events, D0 + 19 * DAY + 2 * 14 * DAY).worthRevisiting).toBe(false);
-    expect(learn(events, D0 + 19 * DAY + 2 * 14 * DAY + HOUR).worthRevisiting).toBe(true);
+    const events = toLearned(); // the next gap is 14 days from day 5
+    const ready = learn(events, D0 + 30 * DAY).points[0]!.readyAt!;
+    expect(learn(events, ready)).toMatchObject({ worthRevisiting: false, points: [{ ready: true }] });
+    expect(learn(events, ready + 2 * 14 * DAY).worthRevisiting).toBe(false);
+    expect(learn(events, ready + 2 * 14 * DAY + HOUR).worthRevisiting).toBe(true);
   });
 
   const toHolding = (): Event[] => [...toLearned(), transfer(900), answer(D0 + 19 * DAY, { form: "typed", q: 900 })];
@@ -190,10 +195,16 @@ describe("levels", () => {
     expect(learn(bad, D0 + DAY).points[0]!.last).toMatchObject({ mark: "partly", confirmed: false });
   });
 
-  it("a frozen idea counts nothing and is never ready; a new lesson thaws it", () => {
-    const frozen = [...toLearned(), ev({ kind: "report", what: "error", idea: I1 }, at(D0 + 6 * DAY))];
-    expect(learn(frozen, D0 + 30 * DAY)).toMatchObject({ frozen: true, level: "learning", countsToday: false });
-    expect(learn(frozen, D0 + 30 * DAY).points[0]!.ready).toBe(false);
+  it("a frozen idea keeps the level it stood at, is never ready, and counts nothing given while frozen", () => {
+    const frozen = [...toLearned(), ev({ kind: "report", what: "error", idea: I1, card: C1 } as never, at(D0 + 6 * DAY))];
+    expect(learn(frozen, D0 + 30 * DAY)).toMatchObject({ frozen: true, level: "learned", countsToday: false, points: [{ ready: false }] });
+    // A device that had not seen the report claims cold; it is practice, and stays so after a new lesson.
+    const during = answer(D0 + 19 * DAY, { dev: "b", id: "late" });
+    const relesson = ev({ kind: "lesson.set", idea: I1, file: hashText("two"), opener: "hook", cards: [{ card: C1, keyPoints: [K1] }], by: MODEL }, at(D0 + 25 * DAY));
+    const verdicts = (e: Event[]) => make(e).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((x) => x.counts);
+    expect(verdicts([...frozen, during])).toEqual(["cold", "cold", "cold", "practice"]);
+    expect(verdicts([...frozen, during, relesson])).toEqual(["cold", "cold", "cold", "practice"]);
+    expect(learn([...frozen, during, relesson], D0 + 30 * DAY).frozen).toBe(false);
   });
 
   it("the next new idea builds on opened ones, and Continue lists lessons part read", () => {
@@ -211,5 +222,112 @@ describe("levels", () => {
     const l = learningOf(make([...world([K1, K2]), answer(D0 + DAY, { points: [K1] })]), DEFAULT_RULES, D0 + 10 * DAY);
     expect(l.ready.map((r) => r.point)).toEqual([K2, K1]);
     expect(l.minutesReady).toBe(1);
+  });
+});
+
+describe("the review's cases", () => {
+  const toHolding = (): Event[] => [...toLearned(), transfer(900), answer(D0 + 19 * DAY, { form: "typed", q: 900 })];
+  const run = (opts: { guess?: boolean } = {}): Event[] => [
+    ...world([K1, K2], null), transfer(901),
+    answer(D0 + 2 * HOUR, { points: [K1], sitting: "run", via: "knowIt" }),
+    answer(D0 + 2 * HOUR, { points: [K2], sitting: "run", via: "knowIt", guessing: opts.guess }),
+    answer(D0 + 2 * HOUR, { form: "typed", points: [K1], sitting: "run", via: "knowIt", q: 901 }),
+  ];
+  const verdicts = (e: Event[], kp = K1) => make(e).areas[0]!.ideas[0]!.keyPoints.find((k) => k.id === kp)!.evidence.map((x) => [x.counts, x.why ?? null]);
+
+  it("a day is 16 hours: read at 20:00, an answer at 19:00 next day is cold; drifting times still reach Learned on day 5", () => {
+    expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 19 * HOUR)])).toEqual([["cold", null]]);
+    expect(verdicts([...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 11 * HOUR)])).toEqual([["practice", "notReady"]]);
+    const drifting = [...world([K1], D0 + 20 * HOUR), answer(D0 + DAY + 21 * HOUR, { form: "typed" }), answer(D0 + 3 * DAY + 13 * HOUR), answer(D0 + 5 * DAY + 6 * HOUR)];
+    expect(learn(drifting, D0 + 5 * DAY + 22 * HOUR).level).toBe("learned");
+  });
+
+  it("a guessed tap fails an I already know this run", () => {
+    expect(learn(run(), D0 + 3 * HOUR).level).toBe("holding");
+    expect(learn(run({ guess: true }), D0 + 3 * HOUR).level).toBe("learning");
+  });
+
+  it("a passed run takes each point to Holding's step: it comes back at the gap after it, and remembered for reads from that", () => {
+    const s = learn(run(), D0 + 10 * DAY);
+    expect(s.points.map((p) => p.step)).toEqual([4, 4]);
+    expect(s).toMatchObject({ level: "holding", worthRevisiting: false });
+    expect(s.points[0]!.readyAt).toBeGreaterThan(D0 + 55 * DAY);
+    expect(s.rememberedFor).toBeGreaterThanOrEqual(13 * DAY);
+  });
+
+  it("Holding is never reached on the answer that reaches Learned, nor on three answers", () => {
+    const e = [...world(), transfer(900), answer(D0 + DAY, { form: "typed" }), answer(D0 + 3 * DAY), answer(D0 + 20 * DAY, { form: "typed", q: 900 })];
+    expect(learn(e, D0 + 20 * DAY)).toMatchObject({ level: "learned", transferPassed: true });
+    expect(learn([...e, answer(D0 + 90 * DAY)], D0 + 90 * DAY).level).toBe("holding");
+  });
+
+  it("a transfer case answered as practice does not pass", () => {
+    const e = [...toLearned(), transfer(900), answer(D0 + 6 * DAY, { form: "typed", q: 900 })];
+    expect(verdicts(e).at(-1)).toEqual(["practice", "notReady"]);
+    expect(learn(e, D0 + 6 * DAY)).toMatchObject({ level: "learned", transferPassed: false });
+  });
+
+  it("after a drop from Holding the long-gap success is needed again, counted from the recovery", () => {
+    const dropped = [...toHolding(), answer(D0 + 80 * DAY, { marks: "notYet" }), answer(D0 + 81 * DAY + HOUR, { marks: "notYet" })];
+    expect(learn(dropped, D0 + 82 * DAY).level).toBe("learned");
+    const recovered = [...dropped, answer(D0 + 82 * DAY + 2 * HOUR)];
+    expect(learn(recovered, D0 + 83 * DAY).level).toBe("learned");
+    expect(learn([...recovered, answer(D0 + 97 * DAY)], D0 + 97 * DAY).level).toBe("holding");
+  });
+
+  it("misses made before the idea reached its level are forgotten when it does", () => {
+    const e = [...world(), answer(D0 + DAY, { marks: "notYet" }), answer(D0 + 3 * DAY, { form: "typed" }), answer(D0 + 5 * DAY), answer(D0 + 7 * DAY)];
+    expect(learn(e, D0 + 7 * DAY)).toMatchObject({ level: "learned", worthRevisiting: false });
+  });
+
+  it("a Mastered idea does not drop", () => {
+    const m = [...toHolding(), ev({ kind: "mastered", idea: I1, on: true }, { h: D0 + 30 * DAY }), answer(D0 + 80 * DAY, { marks: "notYet" }), answer(D0 + 82 * DAY, { marks: "notYet" })];
+    expect(learn(m, D0 + 83 * DAY).level).toBe("mastered");
+  });
+
+  it("a model's untested against a learner's mark settles, and does not wait for a grade", () => {
+    const e = [...world(), answer(D0 + DAY, { form: "typed", grades: [learner({ [K1]: "gotIt" }), model({ [K1]: "untested" })] })];
+    expect(learn(e, D0 + 2 * DAY).points[0]).toMatchObject({ last: { mark: "gotIt", confirmed: false } });
+    const two = [...world(), answer(D0 + DAY, { form: "typed", grades: [learner({ [K1]: "gotIt" }), model({ [K1]: "untested" })] }), answer(D0 + 3 * DAY, { form: "typed", grades: [learner({ [K1]: "gotIt" }), model({ [K1]: "untested" })] })];
+    expect(learn(two, D0 + 4 * DAY).points[0]!.needsTyped).toBe(false);
+    const left = [...world(), answer(D0 + DAY, { form: "typed", grades: [model({ [K1]: "untested" })] })];
+    expect(verdicts(left)).toEqual([["practice", null]]);
+  });
+
+  it("the quote check: swaps are one typo, tiny quotes are refused, and a huge answer is bounded", () => {
+    expect(quoted("the cache is written first", "the cahce is written")).toBe(true);
+    expect(quoted("write through the cache", "wirte through")).toBe(true);
+    expect(quoted("banana", "a")).toBe(false);
+    expect(quoted("this is wrong", "is")).toBe(false);
+    expect(quoted("photosynthesis is how plants eat", "photosynthesis")).toBe(true);
+    const huge = "word ".repeat(40_000);
+    const t = performance.now();
+    expect(quoted(huge, "something the learner never said at all, quite long indeed")).toBe(false);
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+
+  it("a split idea showing its inherited lesson starts the clock when a card of it is read there", () => {
+    const e: Event[] = [
+      ...world([K1, K2], null),
+      ev({ kind: "idea.split", from: I1, into: [
+        { idea: I2, pos: "y", title: "J", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: K1, pos: "a" }] },
+        { idea: tid("i", 3), pos: "z", title: "K", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: K2, pos: "a" }] },
+      ] } as never, { h: D0 - DAY }),
+      ev({ kind: "read", idea: I2, lesson: FILE, card: C1 } as never, at(D0)),
+      answer(D0 + HOUR, { idea: I2 }),
+    ];
+    const kp = make(e).areas[0]!.ideas.find((i) => i.id === I2)!.keyPoints[0]!;
+    expect(kp.readAt).toBe(D0);
+    expect(kp.evidence[0]).toMatchObject({ counts: "practice", why: "notReady" });
+  });
+
+  it("\"This wasn't taught\" on an answer cancels it, like an error", () => {
+    const e = [...world(), answer(D0 + DAY, { id: "nt" }), ev({ kind: "report", what: "notTaught", idea: I1, attempt: tid("e", "nt") } as never, at(D0 + DAY + 1))];
+    expect(make(e).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]).toMatchObject({ cancelled: true, counts: "practice" });
+  });
+
+  it("a practice claim for a reason the record can work out is worked out again", () => {
+    expect(verdicts([...world(), answer(D0 + DAY, { counts: "practice", why: "notReady" })])).toEqual([["cold", null]]);
+    expect(verdicts([...world(), answer(D0 + DAY, { counts: "practice", why: "reAsk" })])).toEqual([["practice", "reAsk"]]);
   });
 });

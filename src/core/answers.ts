@@ -2,11 +2,11 @@
  * Answers: recording one answer with the device's claim of whether it counts.
  *
  * Hides how the claim is made: the same rule replay applies (learning/cold.ts)
- * run on this key point's evidence as it stands, plus what only this device
- * knows and the caller says in `practice` (notes were open, a refresher came
- * just before, it is a re-ask). The claim is not final: replay corrects it
- * from the whole record, so two devices cannot both be right about the same
- * day. What the caller gets back is what to tell the learner now.
+ * run on each key point's place on the gap table as the record stands, plus
+ * what only this device knows and the caller says in `practice` (notes were
+ * open, a refresher came just before, it is a re-ask). The claim is not final:
+ * replay works out again every reason the record knows and keeps only the
+ * device's own, so two devices cannot both be right about the same day. What the caller gets back is what to tell the learner now.
  *
  * What a caller may rely on: `answer` writes exactly one attempt event, and
  * returns its id with the claim and, for practice, the reason when the rule
@@ -18,18 +18,19 @@ import type { IdeaView, SpaceState } from "./replay";
 import type { AttemptAnswer, Grade, Question } from "./types";
 import type { SpaceHandle } from "./space";
 import { judge, type ColdWhy } from "./learning/cold";
-import { trackOf } from "./learning/levels";
 import type { Rules } from "./learning/rules";
 
-export interface AnswerOptions {
-  readonly via: "lesson" | "sitting" | "free" | "knowIt";
-  /** The sitting, or the "I already know this" run, the answer belongs to. A run needs one. */
-  readonly sitting?: SittingId;
+interface AnswerBase {
   readonly guessing?: boolean;
   /** What only this device knows makes the answer practice. */
   readonly practice?: "notesOpen" | "afterRefresher" | "reAsk";
   readonly grades: Grade[];
 }
+export type AnswerOptions =
+  | (AnswerBase & { readonly via: "lesson" | "free"; readonly sitting?: SittingId })
+  | (AnswerBase & { readonly via: "sitting"; readonly sitting?: SittingId })
+  /** An "I already know this" run is the answers that share its id: without one it can never pass. */
+  | (AnswerBase & { readonly via: "knowIt"; readonly sitting: SittingId });
 
 export interface Answered {
   readonly attempt: EventId;
@@ -61,7 +62,7 @@ export async function answer(
         at: now, form: question.form, claimed: options.practice ? "practice" : "cold", ...(options.practice ? { claimedWhy: options.practice } : {}),
         cancelled: false, frozen: view!.frozen, guessing: options.guessing === true, seenAt: seen, speaksTo: true,
       },
-      trackOf(k, view!.frozen, rules),
+      k.track,
       rules,
     );
     if (verdict.counts === "cold") {

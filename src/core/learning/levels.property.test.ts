@@ -14,7 +14,7 @@ import { replay, type SpaceState } from "../replay";
 import { hashText } from "../sha256";
 import type { Grade, Mark } from "../types";
 import { learningOf } from "./index";
-import { outcomeOf, succeeded } from "./evidence";
+import { succeeded } from "./evidence";
 import { DEFAULT_RULES } from "./rules";
 
 /** JUKPO_PROP_RUNS=2000 for a long soak. Seeds of failures found are kept as `examples` below (none so far). */
@@ -95,11 +95,13 @@ describe("derived learning, as properties", () => {
     const count = (s: SpaceState) =>
       s.areas
         .flatMap((a) => a.ideas.flatMap((i) => i.keyPoints))
-        .flatMap((k) => k.evidence.filter((e) => e.counts === "cold" && succeeded(outcomeOf(e, k.id)?.mark ?? "notYet") && outcomeOf(e, k.id)?.confirmed))
+        .flatMap((k) => k.evidence.filter((e) => e.counts === "cold" && e.outcome !== null && e.outcome.confirmed && succeeded(e.outcome.mark)))
         .length;
     run(
-      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), (steps) => {
-        const events = [...base(), ...attempts(steps)];
+      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), fc.option(fc.integer({ min: 0, max: 130 }), { nil: null }), (steps, reportDay) => {
+        // Some runs have the idea's card reported (so it is frozen from then), whatever is merged or split after.
+        const report = reportDay === null ? [] : [ev({ kind: "report", what: "error", idea: I1, card: tid("c", 1) }, { h: D0 + reportDay * DAY, at: D0 + reportDay * DAY, id: "rpt" })];
+        const events = [...base(), ...attempts(steps), ...report];
         const before = count(replay(parsedOf(events), S));
         const split = ev({ kind: "idea.split", from: I1, into: [
           { idea: I2, pos: "y", title: "J", kind: "concept", afterThis: "", keyPoints: [{ keyPoint: KS[0]!, pos: "a" }, { keyPoint: KS[1]!, pos: "b" }] },

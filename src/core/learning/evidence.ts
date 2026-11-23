@@ -1,25 +1,33 @@
 /**
  * Evidence: what one answer says about one key point, and whether that is
- * settled. The one place that decides "is this grade confirmed?".
+ * settled. The one place that decides "is this grade confirmed?", "did the
+ * answer leave this point out?" and "is this quote in the answer?", and
+ * whether an "I already know this" run passed.
  *
  * Hides how the marks of an answer are combined: a tap is graded by code and
  * is confirmed at once; a typed answer is confirmed only when the learner's
  * mark and the model's agree (same class: Got it or Mostly / Partly / Not
  * yet), and then the lower of the two stands. A model's Got it or Mostly
- * that does not quote the learner's words reads as Partly (the quote check,
- * loose about case, spacing, punctuation and small typos). A key point an
- * answer leaves out ("untested") says nothing.
+ * that does not quote the learner's words reads as Partly (the quote check).
+ * A model that says "untested" about a point the learner marked leaves the
+ * learner's mark unconfirmed, and final: nothing waits for a grade that will
+ * not come. A point every grade leaves out is left out: not an attempt at it.
  *
- * What a caller may rely on: `outcomeOf` never throws and is a pure function
- * of the answer's grades, its text and whether the learner disputed it. Its
- * `mark` is what a level may use (only when `confirmed`); its `timing` is what
- * schedules the point's return, which uses what is known even while a typed
- * answer waits for its model grade or the two disagree (the lower mark).
+ * The quote check is loose about case, spacing, punctuation and about one typo
+ * in eight letters (a swap of two letters is one typo). It refuses a quote of
+ * fewer than 3 words and under 12 characters, and is bounded: the quote is cut
+ * at 400 characters, and the fuzzy search reads at most 20,000 characters of the
+ * answer and verifies only where a piece of the quote is found exactly.
+ *
+ * What a caller may rely on: everything here is pure and never throws. An
+ * outcome's `mark` is what a level may use (only when `confirmed`); its
+ * `timing` is what schedules the point's return, which uses what is known even
+ * while a typed answer waits for its model grade or the two disagree.
  */
 import type { KeyPointId } from "../ids";
 import type { AttemptAnswer, Grade, Mark } from "../types";
 
-/** What `outcomeOf` needs of an answer; an `AttemptView` has all of it. */
+/** What `readAnswer` needs of an answer. */
 export interface Answered {
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
@@ -47,56 +55,109 @@ export const succeeded = (m: Mark): boolean => m === "gotIt" || m === "mostly";
 const classOf = (m: Mark): 0 | 1 | 2 => (succeeded(m) ? 2 : m === "partly" ? 1 : 0);
 const lower = (a: Mark, b: Mark): Mark => (RANK[a] <= RANK[b] ? a : b);
 
-const squash = (s: string): string =>
-  s
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+// ---- the quote check
 
-/** Whether `quote` is in `text`, loosely: case, spacing, punctuation and about one typo in eight characters ignored. */
-export function quoted(text: string, quote: string | undefined): boolean {
-  const q = squash(quote ?? "");
-  if (q === "") return false;
-  const t = squash(text);
-  if (t.includes(q)) return true;
-  const allowed = Math.floor(q.length / 8);
-  if (allowed === 0) return false;
-  // Approximate substring match (Sellers): the least edits turning `q` into some part of `t`.
-  let prev = Array.from({ length: t.length + 1 }, () => 0);
+const MIN_CHARS = 12;
+const MIN_WORDS = 3;
+const MAX_QUOTE = 400;
+const MAX_TEXT = 20_000;
+
+const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The least edits (insert, delete, substitute, swap two neighbours) turning `q` into some part of `w`. */
+function within(q: string, w: string, allowed: number): boolean {
+  let two = new Array<number>(w.length + 1).fill(0);
+  let one = new Array<number>(w.length + 1).fill(0);
   for (let i = 1; i <= q.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= t.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (q[i - 1] === t[j - 1] ? 0 : 1));
-    prev = row;
+    const row = new Array<number>(w.length + 1);
+    row[0] = i;
+    for (let j = 1; j <= w.length; j++) {
+      let d = Math.min(one[j]! + 1, row[j - 1]! + 1, one[j - 1]! + (q[i - 1] === w[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && q[i - 1] === w[j - 2] && q[i - 2] === w[j - 1]) d = Math.min(d, two[j - 2]! + 1);
+      row[j] = d;
+    }
+    two = one;
+    one = row;
   }
-  return Math.min(...prev) <= allowed;
+  return Math.min(...one) <= allowed;
 }
 
-/** What the answer says about `point`, or null when it says nothing (no grade names it, or it was left out). */
-export function outcomeOf(a: Answered, point: KeyPointId): Outcome | null {
+/** Whether `quote` is in `text`, loosely (see the module's opening). */
+export function quoted(text: string, quote: string | undefined): boolean {
+  let q = squash(quote ?? "");
+  if (q.length < MIN_CHARS && q.split(" ").length < MIN_WORDS) return false;
+  const full = squash(text);
+  if (full.includes(q)) return true;
+  if (q.length > MAX_QUOTE) q = q.slice(0, MAX_QUOTE);
+  const t = full.length > MAX_TEXT ? full.slice(0, MAX_TEXT) : full;
+  const k = Math.floor(q.length / 8);
+  if (k === 0) return false;
+  // If at most k edits make the quote, one of k + 1 pieces of it is in the text untouched: look for those only.
+  const size = Math.floor(q.length / (k + 1));
+  for (let piece = 0; piece <= k; piece++) {
+    const from = piece * size;
+    const part = q.slice(from, piece === k ? q.length : from + size);
+    let found = 0;
+    for (let at = t.indexOf(part); at !== -1 && found < 20; at = t.indexOf(part, at + 1), found++) {
+      const start = Math.max(0, at - from - k);
+      if (within(q, t.slice(start, Math.min(t.length, at - from + q.length + k)), k)) return true;
+    }
+  }
+  return false;
+}
+
+// ---- outcomes
+
+/** What the answer says about `point`: its outcome (null while no grade names it) and whether every grade leaves it out. */
+export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome | null; leftOut: boolean } {
   let code: Mark | null = null;
   let learner: Mark | null = null;
   let model: Mark | null = null;
+  let modelSilent = false;
   let error = false;
+  let skipped = false;
+  const text = "text" in a.answer ? a.answer.text : "";
   for (const g of a.grades) {
     const p = g.points[point];
     if (!p) continue;
     if (p.error) error = true;
-    if (p.mark === "untested") continue;
-    if (g.by.kind === "code") code = p.mark;
+    if (p.mark === "untested") {
+      skipped = true;
+      if (g.by.kind === "model") modelSilent = true;
+    } else if (g.by.kind === "code") code = p.mark;
     else if (g.by.kind === "learner") learner = p.mark;
     else {
       // A later model grade replaces an earlier one; a quote that is not in the answer downgrades it.
-      const text = "text" in a.answer ? a.answer.text : "";
       model = succeeded(p.mark) && !quoted(text, p.quote) ? "partly" : p.mark;
+      modelSilent = false;
     }
   }
-  if (code !== null) return { mark: code, confirmed: true, pending: false, timing: code, error };
-  if (learner !== null && model !== null) {
-    const low = lower(learner, model);
-    const agree = classOf(learner) === classOf(model);
-    return { mark: low, confirmed: agree, pending: false, timing: a.disputed ? learner : low, error };
-  }
-  const only = learner ?? model;
-  if (only === null) return null;
-  return { mark: only, confirmed: false, pending: model === null, timing: only, error };
+  const outcome = ((): Outcome | null => {
+    if (code !== null) return { mark: code, confirmed: true, pending: false, timing: code, error };
+    if (learner !== null && model !== null) {
+      const low = lower(learner, model);
+      return { mark: low, confirmed: classOf(learner) === classOf(model), pending: false, timing: a.disputed ? learner : low, error };
+    }
+    const only = learner ?? model;
+    if (only === null) return null;
+    return { mark: only, confirmed: false, pending: model === null && !modelSilent, timing: only, error };
+  })();
+  return { outcome, leftOut: outcome === null && skipped };
+}
+
+// ---- "I already know this"
+
+/** One answer of a run: what it says of each key point, and whether it may count (not guessed, cancelled or frozen). */
+export interface RunAnswer {
+  readonly transfer: boolean;
+  readonly counts: boolean;
+  readonly outcomes: ReadonlyMap<KeyPointId, Outcome | null>;
+}
+
+/** A run passes when every key point of the idea, and a transfer case, were answered right and confirmed. */
+export function passedRun(run: readonly RunAnswer[], points: readonly KeyPointId[]): boolean {
+  const ok = (o: Outcome | null | undefined) => o !== null && o !== undefined && o.confirmed && succeeded(o.mark);
+  const all = (a: RunAnswer) => a.counts && [...a.outcomes.values()].every(ok);
+  const covered = points.length > 0 && points.every((k) => run.some((a) => a.counts && ok(a.outcomes.get(k))));
+  return covered && run.some((a) => a.transfer && all(a));
 }
