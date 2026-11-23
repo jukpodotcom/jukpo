@@ -26,11 +26,7 @@
  *   learning/cold.ts, from every fact the record holds (readiness, the cold
  *   window, a tap seen in 21 days, guessing, a frozen idea), in the order of
  *   events, whichever device's answers arrive first; a reported error cancels
- *   only that answer.
- * - an attempt's `counts` is its device's claim, corrected per key point: of
- *   two cold attempts on one key point within the cold window (16 hours), the
- *   later in the order is practice, whichever device's answers arrive first;
- *   a reported error cancels only that answer;
+ *   only that answer;
  * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
  *
  * What a caller may rely on: every live idea is in a live area or Unsorted,
@@ -316,17 +312,8 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
 
   // ---- the banks
-  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
-  const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
-  const contexts = new Map<string, string[]>();
-  for (const e of [...fold.questions.values()].sort(compareEvents)) {
-    const context = e.question.context;
-    if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
-    if (fold.retiredQuestions.has(e.question.id)) continue;
-    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
-  // A question is retired too once enough of its answers were disputed ("I did say that"): derived here so devices agree after sync.
-  // A question is retired too once enough of its answers were disputed ("I did say that"), or a model credited too many of them
-  // with words the answer does not hold (the quote check): derived here, from the record, so devices agree after sync.
+  // A question is out of its bank once retired, once enough of its answers were disputed ("I did say that"), or once a model credited too many of
+  // them with words the answer does not hold (the quote check): derived here, from the record, so devices agree after sync.
   const disputedOn = new Map<QuestionId, number>();
   const flaggedOn = new Map<QuestionId, number>();
   const bump = (m: Map<QuestionId, number>, q: QuestionId) => m.set(q, (m.get(q) ?? 0) + 1);
@@ -335,11 +322,15 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     if ((fold.disputes.get(a.id)?.length ?? 0) > 0) bump(disputedOn, a.question);
     if (a.form === "typed" && creditedWithoutQuote({ answer: a.answer, grades: [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)] })) bump(flaggedOn, a.question);
   }
-  const banks = new Map<string, Question[]>();
+  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
+  const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
+  const contexts = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
     const q = e.question.id;
+    const context = e.question.context;
+    if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
     if (fold.retiredQuestions.has(q) || (disputedOn.get(q) ?? 0) >= rules.retireDisputes || (flaggedOn.get(q) ?? 0) >= rules.retireQuoteFails) continue;
-    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), e.question]);
+    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
 
   // ---- areas of this Space

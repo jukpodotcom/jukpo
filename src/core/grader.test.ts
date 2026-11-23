@@ -93,6 +93,28 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
   });
 });
 
+describe("the criteria an answer is graded against", () => {
+  it("are those of the lesson its question was written with, after the lesson is written again", async () => {
+    const w = await gradingWorld();
+    const teaching = (must: string, prompt: string) => ({
+      lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
+      criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [] }],
+      checklist: [],
+      questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }],
+      questionsBy: REF,
+    });
+    await w.handle.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
+    const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((q) => q.prompt === "old question?")!;
+    await w.handle.setTeaching(w.idea, teaching("NEW criterion", "new question?"));
+    await w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: oldQuestion.id, prompt: "old question?", form: "typed", answer: { text: "word word one" }, counts: "cold", via: "free", grades: [] });
+    generous(w);
+    await grader(w).flush(w.space);
+    const sent = JSON.parse(w.port.models.requests[0]!.messages[0]!.content).answers[0].points[0].mustHaves;
+    // The two must-haves the fixture wrote by hand name no lesson, so they belong to every lesson.
+    expect(sent).toEqual(["keys between the new node and its predecessor", "no other key moves", "OLD criterion"]);
+  });
+});
+
 describe("a very long answer", () => {
   it("is cut to the rules' length before it goes to the model", async () => {
     const w = await gradingWorld();

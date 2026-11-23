@@ -28,7 +28,8 @@
  * - a Got it or Mostly without a quote is written as the model said it; replay
  *   reads it as Partly.
  */
-import type { EventId, IdeaId, QuestionId, SpaceId } from "./ids";
+import type { EventId, IdeaId, KeyPointId, SpaceId } from "./ids";
+import type { Hash } from "./sha256";
 import { gradeAnswers, type GradeAsk, type GradedPoints } from "./grading";
 import type { Rules } from "./learning/rules";
 import { ModelError, toModelError, type Models } from "./models";
@@ -71,8 +72,17 @@ export interface Waiting {
 }
 
 /** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
-/** The criteria an answer is graded against for one key point: the must-haves in force now. The one place to change when a question carries the lesson it was asked under. */
-const criteriaFor = (point: SpaceState["areas"][number]["ideas"][number]["keyPoints"][number], question: QuestionId): string[] => (question ? point.mustHaves.map((m) => m.text) : []);
+/**
+ * The criteria an answer is graded against for one key point: the must-haves of the lesson its question was written with (and those that belong to
+ * every lesson), even when the idea's lesson has been written again since. A question that names no lesson is graded against the must-haves in force now.
+ */
+function criteriaFor(state: SpaceState, point: { readonly id: KeyPointId; readonly mustHaves: readonly { readonly text: string }[] }, lesson: Hash | null): string[] {
+  if (lesson === null) return point.mustHaves.map((m) => m.text);
+  const asked = Object.values(state.criteria)
+    .filter((c) => c.kind === "mustHave" && c.keyPoint === point.id && (c.lesson === null || c.lesson === lesson))
+    .map((c) => c.text);
+  return asked.length > 0 ? asked : point.mustHaves.map((m) => m.text);
+}
 
 export function waitingIn(state: SpaceState, device: string, maxChars = Infinity): Waiting[] {
   const found = new Map<EventId, Waiting>();
@@ -83,7 +93,7 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
           if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.answer.text.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entry = found.get(e.id);
-          const point = { id: k.id, text: k.text, mustHaves: criteriaFor(k, e.question) };
+          const point = { id: k.id, text: k.text, mustHaves: criteriaFor(state, k, e.questionLesson) };
           if (entry) {
             (entry.ask.points as GradeAsk["points"][number][]).push(point);
             continue;
