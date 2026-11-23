@@ -39,13 +39,15 @@ test("each tap shape can be answered with the keyboard alone", async () => {
     const order = win.getByTestId("tap-order");
     const want = ["Place the node on the ring", "Find the keys it now owns", "Move only those keys"];
     for (const [target, text] of want.entries()) {
+      const handle = order.getByRole("button", { name: new RegExp(`^${text}, position`) });
+      await handle.focus();
+      // The focus is focused once; every further arrow press must find it where the last one left it.
       for (let guard = 0; guard < 4; guard++) {
-        const rows = await order.getByRole("listitem").allInnerTexts();
-        const at = rows.findIndex((r) => r.includes(text));
+        const at = Number(/position (\d+) of/.exec((await win.locator(":focus").getAttribute("aria-label")) ?? "")?.[1]) - 1;
         if (at === target) break;
-        await order.getByRole("button", { name: new RegExp(`^${text}, position`) }).focus();
         await key(at > target ? "ArrowUp" : "ArrowDown");
       }
+      await expect(win.locator(":focus")).toHaveAttribute("aria-label", new RegExp(`^${text}, position ${target + 1} of 3`));
     }
     await order.getByRole("button", { name: "Submit answer" }).focus();
     await key("Enter");

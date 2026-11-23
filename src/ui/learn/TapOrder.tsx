@@ -6,7 +6,7 @@
  */
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { answerOf, type OptionId } from "../../core";
 import { cx } from "../components/cx";
 import type { TapProps } from "./TapChoose";
@@ -22,14 +22,19 @@ function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
 export function TapOrder({ question, layout, value: draft, onChange, disabled }: TapProps) {
   const value = answerOf(draft) ?? [];
   const [announce, setAnnounce] = useState("");
+  const hint = `${useId()}-hint`;
   const focusId = useRef<OptionId | null>(null);
   const handles = useRef(new Map<OptionId, HTMLButtonElement>());
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const texts = new Map((layout.shape === "match" ? [] : layout.options).map((o) => [o.id, o.text] as const));
 
   // A moved row is a new place in the list; keep the keyboard where it was.
+  // The focus is given back once, and only if the move lost it.
   useEffect(() => {
-    if (focusId.current) handles.current.get(focusId.current)?.focus();
+    const id = focusId.current;
+    focusId.current = null;
+    const handle = id ? handles.current.get(id) : undefined;
+    if (handle && (document.activeElement === document.body || document.activeElement === null)) handle.focus();
   });
 
   const move = (id: OptionId, to: number, byKey: boolean) => {
@@ -40,32 +45,46 @@ export function TapOrder({ question, layout, value: draft, onChange, disabled }:
     onChange(next);
   };
 
+  // dnd-kit's own announcements name ids; these say the step's words and its place.
+  const say = (id: unknown, verb: string, over?: unknown) => {
+    const name = texts.get(id as OptionId) ?? "";
+    const at = value.indexOf((over ?? id) as OptionId) + 1;
+    return `${verb} ${name}${at ? `, position ${at} of ${value.length}` : ""}`;
+  };
+  const announcements = {
+    onDragStart: ({ active }: { active: { id: unknown } }) => say(active.id, "Picked up"),
+    onDragOver: ({ active, over }: { active: { id: unknown }; over: { id: unknown } | null }) => (over ? say(active.id, "Over position of", over.id) : ""),
+    onDragEnd: ({ active }: { active: { id: unknown } }) => say(active.id, "Dropped"),
+    onDragCancel: ({ active }: { active: { id: unknown } }) => say(active.id, "Put back"),
+  };
+
   const dropped = (e: DragEndEvent) => {
     if (e.over && e.active.id !== e.over.id) move(e.active.id as OptionId, value.indexOf(e.over.id as OptionId), false);
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={dropped}>
-      <ol aria-label={question.prompt} className="flex flex-col gap-2">
+    <DndContext sensors={sensors} onDragEnd={dropped} accessibility={{ announcements, screenReaderInstructions: { draggable: "" } }}>
+      <ol aria-label={question.prompt} aria-describedby={hint} className="flex flex-col gap-2">
         {value.map((id, i) => (
           <Row
             key={id}
             id={id}
             index={i}
+            total={value.length}
             text={texts.get(id) ?? ""}
             disabled={disabled}
             register={(el) => (el ? handles.current.set(id, el) : handles.current.delete(id))}
             onKey={(k) => move(id, i + (k === "ArrowUp" ? -1 : 1), true)}
-            onBlur={() => focusId.current === id && (focusId.current = null)}
           />
         ))}
       </ol>
+      <p id={hint} className="sr-only">Drag a step, or focus its handle and press the up or down arrow to move it.</p>
       <p role="status" className="sr-only">{announce}</p>
     </DndContext>
   );
 }
 
-function Row({ id, index, text, disabled, register, onKey, onBlur }: { id: OptionId; index: number; text: string; disabled: boolean | undefined; register(el: HTMLButtonElement | null): void; onKey(k: "ArrowUp" | "ArrowDown"): void; onBlur(): void }) {
+function Row({ id, index, total, text, disabled, register, onKey }: { id: OptionId; index: number; total: number; text: string; disabled: boolean | undefined; register(el: HTMLButtonElement | null): void; onKey(k: "ArrowUp" | "ArrowDown"): void }) {
   const drop = useDroppable({ id });
   const drag = useDraggable({ id, disabled });
   return (
@@ -85,8 +104,7 @@ function Row({ id, index, text, disabled, register, onKey, onBlur }: { id: Optio
           }}
           {...drag.listeners}
           disabled={disabled}
-          aria-label={`${text}, position ${index + 1}. Press the up or down arrow to move it.`}
-          onBlur={onBlur}
+          aria-label={`${text}, position ${index + 1} of ${total}`}
           onKeyDown={(e) => {
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
               e.preventDefault();
