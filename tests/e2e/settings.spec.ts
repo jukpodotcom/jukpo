@@ -259,7 +259,8 @@ test("storage: Open folder, and Change… with what the next start will do by th
     const win = await app.firstWindow();
     await spy(app);
     await openSettings(win, "Storage");
-    const record = join(dirname(home), "data", "Jukpo", "record");
+    // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
+    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(userData, "record");
     await expect(win.getByTestId("record-folder")).toHaveText(record);
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
@@ -373,6 +374,11 @@ test("about: the version, the licence and the brand note", async () => {
     const win = await app.firstWindow();
     await openSettings(win, "About");
     await expect(win.getByTestId("version")).toHaveText("Version 0.0.0");
+    // An unpackaged app never updates itself: it says so, and says why.
+    await expect(win.getByTestId("update-status")).toHaveText("Updates are off in this build");
+    await expect(win.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+    await expect(win.getByText("this copy is running from source")).toBeVisible();
+    await expect(win.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
     await expect(win.getByText("The code is open source under the MIT licence.")).toBeVisible();
     await expect(win.getByText(/name, logo, wordmark and app icons are all rights reserved/)).toBeVisible();
     await shot(win, "shell-settings-about");

@@ -10,7 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers } from "./port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -191,6 +191,25 @@ export class FakeShell implements ShellPort {
   }
 }
 
+/** The updates port with nothing behind it: off, unless a test sets `status`. `check` answers `afterCheck` when set. */
+export class FakeUpdates implements UpdatesPort {
+  status_: UpdateStatus = { state: "off", why: "unpackaged" };
+  afterCheck: UpdateStatus | null = null;
+  checks = 0;
+  restarts = 0;
+  async status() {
+    return this.status_;
+  }
+  async check() {
+    this.checks++;
+    if (this.status_.state !== "off" && this.afterCheck) this.status_ = this.afterCheck;
+    return this.status_;
+  }
+  async restart() {
+    this.restarts++;
+  }
+}
+
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
@@ -203,11 +222,13 @@ export interface FakeOptions {
   machine?: string;
   models?: FakeModels;
   shell?: FakeShell;
+  updates?: FakeUpdates;
 }
 
 export interface FakePort extends Port {
   readonly models: FakeModels;
   readonly shell: FakeShell;
+  readonly updates: FakeUpdates;
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly time: { now: number };
@@ -235,5 +256,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }

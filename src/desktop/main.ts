@@ -11,7 +11,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES } from "./bridge";
+import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
@@ -20,6 +20,7 @@ import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { resolvePlaces } from "./places";
 import { createShell } from "./shell";
+import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
 
 app.setName("Jukpo");
 
@@ -89,6 +90,8 @@ async function registerPort(): Promise<void> {
     },
   });
   for (const m of SHELL_METHOD_NAMES) handlers[`shell:${m}`] = theShell[m] as (...args: never[]) => unknown;
+  const updates = await createUpdatesPort(adapter);
+  for (const m of UPDATES_METHOD_NAMES) handlers[`updates:${m}`] = updates[m] as (...args: never[]) => unknown;
   for (const [channel, run] of Object.entries(handlers)) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
@@ -97,6 +100,29 @@ async function registerPort(): Promise<void> {
     });
   }
   registerReplies(adapter);
+}
+
+/**
+ * Updating, off unless this build may (see updates.ts). The updater library is
+ * loaded only then; it looks once, a little after start, and the learner can
+ * look again from About.
+ */
+async function createUpdatesPort(adapter: ModelsAdapter) {
+  const host = { packaged: app.isPackaged, enabled: __JUKPO_UPDATES__, platform: process.platform, appImage: Boolean(process.env["APPIMAGE"]) };
+  const why = updatesOff(host);
+  if (why) {
+    console.warn(`updates are off: ${why}`);
+    return offUpdates(why);
+  }
+  const loaded = (await import("electron-updater")) as unknown as { autoUpdater?: Updater; default?: { autoUpdater: Updater } };
+  const updater = loaded.autoUpdater ?? loaded.default?.autoUpdater;
+  if (!updater) return offUpdates("updater-missing");
+  const updates = createUpdates(updater, async () => {
+    await adapter.shutdown();
+    shutDown = true;
+  });
+  setTimeout(() => void updates.check(), 15_000);
+  return updates;
 }
 
 /** `models:complete` and `models:stop`; see replies.ts. */

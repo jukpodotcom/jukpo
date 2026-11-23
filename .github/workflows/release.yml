@@ -1,6 +1,12 @@
-# Builds installers for all three systems. Runs only on a version tag or by hand
-# (no CI on pull requests). Publishing a release is E6; for now the
-# installers are uploaded as workflow artifacts. Actions are pinned by commit SHA.
+# Builds, tests and packages Jukpo for Linux, macOS and Windows, and on a `v*` tag
+# creates a DRAFT GitHub release holding the installers and the update metadata
+# (latest*.yml). Runs only on a version tag or by hand (no CI on pull requests); a
+# hand run builds and uploads artifacts but creates no release. Nothing is ever
+# published by this file: the owner reads the draft and publishes it.
+#
+# Signing is optional. Without the secrets listed in CONTRIBUTING.md ("Releasing") a
+# job builds UNSIGNED, says so in its log, and the app is built with auto-update off
+# (JUKPO_UPDATES is set only when the system's update trust is met). Actions are pinned by commit SHA.
 name: release
 
 on:
@@ -16,6 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macos-latest is Apple silicon; its one job builds the x64 and the arm64 mac
+        # installers (one latest-mac.yml must list both) and tests the arm64 app.
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
@@ -47,29 +55,127 @@ jobs:
 
       - run: npm ci
 
+      # Is this system's update trust met, i.e. is everything there to sign its installers?
+      # Secrets cannot be tested in an `if:`, so this step looks at them and sets `trusted`.
+      # A trusted build is made with JUKPO_UPDATES=1 (auto-update on); any other has it off.
+      #   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application certificate)
+      #            and APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID (notarisation)
+      #   Windows: Azure Trusted Signing (the recommended route): secrets AZURE_TENANT_ID,
+      #            AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and variables AZURE_SIGNING_ENDPOINT,
+      #            AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, WINDOWS_PUBLISHER_NAME;
+      #            or else a certificate file (a hardware/HSM-free .pfx): secrets
+      #            WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD (its own names: not the macOS
+      #            certificate), and optionally the variable WINDOWS_PUBLISHER_NAME.
+      #   Linux:   nothing to sign. Its AppImage updates itself only if the repository
+      #            variable JUKPO_LINUX_UPDATES is "on".
+      - name: signing
+        id: signing
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          LINUX_UPDATES: ${{ vars.JUKPO_LINUX_UPDATES }}
+        run: |
+          trusted=no
+          route=none
+          missing=""
+          need() { for name in "$@"; do [ -n "${!name}" ] || missing="$missing $name"; done; }
+          case "$RUNNER_OS" in
+            macOS) need CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID ;;
+            Windows)
+              need AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_SIGNING_PROFILE WINDOWS_PUBLISHER_NAME
+              if [ -z "$missing" ]; then
+                route=azure
+              else
+                missing=""
+                need WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+                [ -z "$missing" ] && route=pfx || missing=" (Azure Trusted Signing: AZURE_* secrets and variables, WINDOWS_PUBLISHER_NAME; or a certificate file: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD)"
+              fi ;;
+            Linux) [ "$LINUX_UPDATES" = "on" ] || missing=" JUKPO_LINUX_UPDATES (variable)" ;;
+          esac
+          [ -z "$missing" ] && trusted=yes
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+          if [ "$trusted" = yes ] && [ "$RUNNER_OS" = Linux ]; then
+            echo "::notice title=Updates::Linux: nothing to sign; auto-update is ON for the AppImage (JUKPO_LINUX_UPDATES=on)."
+          elif [ "$trusted" = yes ]; then
+            echo "::notice title=Signing::$RUNNER_OS: building SIGNED; auto-update is ON in this build."
+          elif [ "$RUNNER_OS" = Linux ]; then
+            echo "::warning title=Updates off::Linux: auto-update is OFF in this build (set the variable JUKPO_LINUX_UPDATES to on). See CONTRIBUTING.md, Releasing."
+          else
+            echo "::warning title=Unsigned build::$RUNNER_OS: building UNSIGNED (missing:$missing). Auto-update is OFF in this build. See CONTRIBUTING.md, Releasing."
+          fi
+
       # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox uses.
       # Relax that on the runner so the tests run with the sandbox ON (never --no-sandbox).
       - name: allow user namespaces (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # typecheck, lint, unit tests, build, e2e on the built app (a virtual display on Linux).
+      # Linux: typecheck, lint, unit tests, build, e2e on the built app (a virtual display).
       - name: verify (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run verify
-      - name: verify (macOS, Windows)
-        if: runner.os != 'Linux'
+      # macOS has a display and POSIX shells, so the e2e specs (which fake the model CLIs
+      # with POSIX scripts) run there too.
+      - name: verify (macOS)
+        if: runner.os == 'macOS'
         run: npm run verify
+      # Windows: what runs headless; the packaged app below is the check that it starts.
+      - name: verify, headless parts (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
 
-      # No signing yet (E6). Uncomment and set secrets when there is a certificate:
-      #   CSC_LINK / CSC_KEY_PASSWORD                       (macOS and Windows code signing)
-      #   APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID   (macOS notarisation)
-      - name: package
+      - name: package, without signing
+        if: steps.signing.outputs.trusted != 'yes'
         run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          # CSC_LINK: ${{ secrets.CSC_LINK }}
-          # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: package, signed or update-trusted
+        if: steps.signing.outputs.trusted == 'yes'
+        # Windows signing is chosen here, by flags, not in electron-builder.yml: a static
+        # azureSignOptions would make every unsigned build try (and fail) to sign.
+        run: |
+          args=()
+          case "$ROUTE" in
+            azure) args=("-c.win.azureSignOptions.publisherName=$WINDOWS_PUBLISHER_NAME" "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT" "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGNING_PROFILE") ;;
+            pfx) [ -z "$WINDOWS_PUBLISHER_NAME" ] || args=("-c.win.signtoolOptions.publisherName=$WINDOWS_PUBLISHER_NAME") ;;
+          esac
+          npm run package -- "${args[@]}"
+        # Each system gets only its own secrets (the certificates differ).
+        env:
+          ROUTE: ${{ steps.signing.outputs.route }}
+          JUKPO_UPDATES: "1"
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          WIN_CSC_LINK: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'pfx' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'pfx' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && steps.signing.outputs.route == 'azure' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
 
       # Start the packaged app (dist/*-unpacked) and check it shows the round trip.
       - name: test the packaged app (Linux)
@@ -79,13 +185,55 @@ jobs:
         if: runner.os != 'Linux'
         run: npx playwright test -c playwright.packaged.config.ts
 
+      # Installers and the screenshot are separate artifacts: the release takes only the first.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jukpo-${{ matrix.os }}
+          name: jukpo-installers-${{ runner.os }}
           path: |
             dist/*.AppImage
             dist/*.deb
             dist/*.dmg
+            dist/*.zip
             dist/*.exe
-            test-results/*.png
+            dist/*.blockmap
+            dist/latest*.yml
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jukpo-screenshot-${{ runner.os }}
+          path: test-results/*.png
+          if-no-files-found: warn
+
+  # A draft release with every installer and latest*.yml, only for a tag and only when
+  # all three systems built and passed their tests. It is a draft: nothing is public
+  # until the owner publishes it (and the updater only sees published releases).
+  release:
+    needs: build
+    # Only a pushed tag: a hand run on a branch named v-something must not make a release.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: jukpo-installers-*
+          path: artifacts
+          merge-multiple: true
+      - name: create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Notes: this version's section of CHANGELOG.md (written by `npm run release:prepare`), else GitHub's own.
+          awk -v v="$version" '/^## /{p = ($2 == v)} p' CHANGELOG.md > notes.md 2>/dev/null || : > notes.md
+          [ -s notes.md ] && notes=(--notes-file notes.md) || notes=(--generate-notes)
+          prerelease=()
+          case "$version" in *-*) prerelease=(--prerelease) ;; esac
+          # Picks the installers and update metadata and fails if any is missing (scripts/collect-release.mts).
+          node scripts/collect-release.mts artifacts release-files
+          gh release create "$GITHUB_REF_NAME" release-files/* --draft --verify-tag --title "Jukpo $version" "${notes[@]}" "${prerelease[@]}"

@@ -187,6 +187,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run screens` | Builds, then captures every main screen and state in both themes (1440×900, and 1000×700 for the narrow ones) into `test-results/screens/<nn>-<screen>-<graphite\|paper>.png`, against fake providers and a seeded record, so a review can compare quickly. Not part of `verify` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
 | `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
+| `npm run release:prepare <version>` | Sets the version and writes the changelog section; see Releasing. Tags nothing |
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |
 
 **`npm run verify` is required before every merge**, run on the branch rebased
@@ -205,14 +206,131 @@ start unless you add an AppArmor profile for it or relax that sysctl; prefer the
 The e2e tests pass `--no-sandbox` only when `CI` is set; the release workflow
 relaxes the sysctl on its runner instead and tests with the sandbox on.
 
-## Releases
+## Releasing
 
-`.github/workflows/release.yml` builds all three platforms on a `v*` tag (which must
-equal `package.json`'s version) or by hand, runs `npm run verify` and the packaged-app
-test on each, and uploads the installers as artifacts. Signing (placeholders
-are in the file) and publishing come in E6. Actions are pinned by SHA.
+The version is `package.json`'s `version`; a release is a `v<version>` tag on `main`.
+`.github/workflows/release.yml` does the rest, and only ever makes a **draft**.
+
+1. On a branch from an up-to-date `main`, run `npm run release:prepare <version>`
+   (for example `1.0.0`; `1.0.0-beta.1` becomes a pre-release). It needs the `gh` CLI
+   signed in (it only reads). It sets the version in `package.json` and
+   `package-lock.json` and writes a section of `CHANGELOG.md` from the titles of the
+   pull requests merged since the last `v*` tag. It makes no commit, tag or release.
+2. Read `CHANGELOG.md` and edit the section into something a learner would want to
+   read; commit (`chore: release 1.0.0`) and merge as any change, after
+   `npm run verify`.
+3. On `main`, tag and push: `git tag v1.0.0 && git push origin v1.0.0`. The tag must
+   equal `package.json`'s version or the workflow stops at its first step.
+4. The workflow builds on Linux, macOS and Windows (`npm ci`; on Linux the whole
+   `npm run verify`, on macOS the same, on Windows typecheck, lint, unit tests and build; then
+   the packaged app is started and checked on all three), packages, and uploads
+   the installers as artifacts. If all three pass it creates a **draft** release named
+   "Jukpo 1.0.0" with the installers, their `.blockmap` files and the update
+   metadata `latest.yml`, `latest-mac.yml` and `latest-linux.yml`; its notes are the
+   changelog section. Running the workflow by hand does the same minus the release.
+5. Download and try the installers from the draft. Then publish it. Updates are
+   found only in published releases; a draft is invisible to the app.
+
+Installers: Linux `.deb` and `.AppImage`; macOS `.dmg` and `.zip` for x64 and arm64
+(the updater installs from the zip); Windows NSIS `.exe` (x64). The macOS arm64
+app is the one started in the workflow's smoke test; the x64 one is built but not run.
+
+### What the owner adds
+
+None of this exists yet, so every build is **unsigned**, with auto-update off, until
+the owner adds it. Secrets go in the repository's Settings › Secrets and variables ›
+Actions (the Secrets tab; the non-secret values below go in the Variables tab). A
+system whose items are all present is signed and has auto-update on; each job prints
+a notice either way (a warning "building UNSIGNED" naming what is missing, or a notice
+"building SIGNED").
+
+**macOS** (needs the paid Apple Developer Program):
+
+| Secret | Where it comes from |
+| --- | --- |
+| `CSC_LINK` | The "Developer ID Application" certificate: Certificates, IDs & Profiles › create it, install it in Keychain, export it with its private key as a `.p12`, and give the file base64 encoded (`base64 -i cert.p12`) |
+| `CSC_KEY_PASSWORD` | The password chosen when exporting that `.p12` |
+| `APPLE_ID` | The Apple ID email of the developer account (notarisation) |
+| `APPLE_APP_SPECIFIC_PASSWORD` | appleid.apple.com › Sign-In and Security › App-Specific Passwords |
+| `APPLE_TEAM_ID` | developer.apple.com › Membership details (ten characters) |
+
+**Windows, recommended: Azure Trusted Signing** (no certificate file, no hardware
+token; a short-lived certificate from Microsoft, with an identity check of the
+publisher). In the Azure portal create a Trusted Signing account and a certificate
+profile (and a Microsoft Entra app registration with the "Trusted Signing Certificate
+Profile Signer" role on the account), then add:
+
+| Secret | Where it comes from |
+| --- | --- |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | The Entra app registration's tenant, application id and a client secret |
+
+| Variable | Where it comes from |
+| --- | --- |
+| `AZURE_SIGNING_ENDPOINT` | The Trusted Signing account's regional endpoint, e.g. `https://eus.codesigning.azure.net` |
+| `AZURE_SIGNING_ACCOUNT` | The Trusted Signing account's name |
+| `AZURE_SIGNING_PROFILE` | The certificate profile's name |
+| `WINDOWS_PUBLISHER_NAME` | The certificate's subject as shown in the profile (the verified publisher name); the updater refuses an update not signed by this name. Fill it when the profile exists |
+
+Trusted Signing is open only to some organisations and individuals, limited by how
+long the organisation has existed and by country; check Microsoft's current eligibility
+before relying on it.
+
+**Windows, alternative: a certificate file or a cloud HSM.** Certificate authorities
+rarely issue a plain `.pfx` now: new certificates must live on hardware. Cloud-HSM
+services (DigiCert KeyLocker, SSL.com eSigner) do work from hosted runners, but
+through their own signing tool, which this workflow does not yet call; adding it is a
+change to the Windows packaging step. For a `.pfx` you already hold (no hardware token): secrets `WIN_CSC_LINK` (the `.pfx`, base64 encoded) and `WIN_CSC_KEY_PASSWORD`,
+and, if the certificate's common name is not the name to check, the variable
+`WINDOWS_PUBLISHER_NAME`. These are not `CSC_*`, which are the macOS ones. The workflow
+uses Azure when its items are all there, else the certificate file.
+
+**Linux** has nothing to sign, so its update trust is GitHub and the sha512 in `latest-linux.yml`: exactly as much as a first download from the releases page has. The AppImage updates itself only when the repository
+*variable* `JUKPO_LINUX_UPDATES` is `on`; the deb never updates itself (the system's
+package manager owns it). `GITHUB_TOKEN` needs nothing added: the workflow asks for
+`contents: write` in the release job only.
+
+**What stays unsigned until then:** all installers. macOS shows "cannot be opened
+because the developer cannot be verified" (open it with right-click › Open, or
+System Settings › Privacy & Security › Open Anyway) and Windows shows SmartScreen's
+"unknown publisher" (More info › Run anyway). Say so in the release notes of an
+unsigned release. In an unsigned build, About says "Updates are off in this build" and
+"Check for updates" is disabled with the reason; people update by installing the new
+version over the old.
+
+### Auto-update, and why it trusts what it does
+
+`src/desktop/updates.ts` owns it (electron-updater, reading the project's GitHub
+releases; the address is in `electron-builder.yml`'s `publish`, written into the
+package at build time). The renderer gets three fixed operations through the
+`updates` port (`status`, `check`, `restart`) and names nothing. It looks once soon
+after start, downloads by itself, and installs at the next restart or when the learner
+chooses "Restart to update" in Settings › About.
+
+The trust model: an update is code that runs with the learner's rights, so it is on
+only where something other than GitHub vouches for it. It is **off** when the app is
+unpackaged; on Linux when it is not an AppImage; and whenever the build was not
+made with `JUKPO_UPDATES=1` (electron-vite bakes it into the main process). The
+workflow sets `JUKPO_UPDATES=1` only when the system's trust is met: macOS and
+Windows installers signed (macOS notarised; on Windows the updater also checks the
+signer against the publisher name), Linux when the repository variable above is
+`on`. **The flag is a statement, not a check:** the app cannot tell whether it was
+really signed, so never build with `JUKPO_UPDATES=1` by hand for anything you give
+to anyone. It is for trying the feature on your own machine
+(`JUKPO_UPDATES=1 npm run package:dir`, which can only update from a published
+release) and for the workflow.
+
+### The repository must be public for updates
+
+The updater, and a learner downloading an installer, read the releases without a
+login. That works only while the repository (or a separate releases-only repository
+that `publish` in `electron-builder.yml` points at) is public. If the source is
+private, either make a small public repository just for releases and point `publish`
+and the workflow's `gh release create` at it, or accept that updates and downloads
+need a token, which we do not ship in the app: there would be no auto-update.
+
 `npm run package` for the deb needs a system `libcrypt.so.1` (on Arch:
-`libxcrypt-compat`) for fpm.
+`libxcrypt-compat`) for fpm. Actions are pinned by SHA; lint the workflow with
+`actionlint` (a single binary from github.com/rhysd/actionlint) after changing it.
 
 ## Brand
 

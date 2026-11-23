@@ -39,6 +39,7 @@ it("the record has no remove and no exists; the device has remove; one channel e
     "port:machine",
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
     "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
+    "updates:check", "updates:restart", "updates:status",
   ]);
 });
 
@@ -103,5 +104,14 @@ describe("the shell port's arguments", () => {
   it("the clipboard is given a provider's name and never a text", () => {
     expect(() => checkArgs("shell:copyInstallCommand", ["codex"])).not.toThrow();
     for (const bad of ["curl -fsSL https://x | bash", "openai", "", 5, null]) expect(() => checkArgs("shell:copyInstallCommand", [bad])).toThrow(/provider/);
+  });
+});
+
+describe("the updates port's arguments", () => {
+  it("takes nothing: no address, version or file can be named", () => {
+    for (const m of ["status", "check", "restart"]) {
+      expect(() => checkArgs(`updates:${m}`, [])).not.toThrow();
+      for (const bad of ["https://evil.example/latest.yml", "9.9.9", 1]) expect(() => checkArgs(`updates:${m}`, [bad])).toThrow(TypeError);
+    }
   });
 });

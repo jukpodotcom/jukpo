@@ -7,6 +7,8 @@ files:
   - out/**
   - package.json
 asar: true
+# One predictable name for every installer: update metadata (latest*.yml) links to these, and GitHub rewrites spaces in uploaded names.
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 linux:
   target: [deb, AppImage] # deb is primary; AppImage is secondary (see CONTRIBUTING: sandbox caveat)
   category: Education
@@ -16,8 +18,20 @@ mac:
   target:
     - target: dmg
       arch: [x64, arm64]
+    - target: zip # the macOS updater installs from the zip, not the dmg
+      arch: [x64, arm64]
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   category: public.app-category.education
   icon: icon.icns
 win:
   target: nsis
   icon: icon.ico
+publish:
+  # Where the app looks for updates and what latest*.yml points at. Releases are
+  # created as drafts by the release workflow; nothing is published by electron-builder itself.
+  provider: github
+  owner: jukpodotcom
+  repo: jukpo
+  releaseType: draft

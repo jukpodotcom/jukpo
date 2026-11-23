@@ -1,6 +1,6 @@
 /**
  * The preload: the ONE object the renderer gets, `window.jukpo`, which is the
- * platform port itself: the two file roots, `machine`, the models and the shell are
+ * platform port itself: the two file roots, `machine`, the models, the shell and the updates are
  * carried over IPC to the desktop adapter; the clock and random bytes are the
  * renderer's own. A reply's text comes back as `models:text` events tied to a
  * request id, which `complete` turns into its `onText`.
@@ -9,7 +9,7 @@
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES } from "../desktop/bridge";
+import { DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "../desktop/bridge";
 import type { CompleteRequest, Completion, Port } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
@@ -37,6 +37,7 @@ const port = {
   machine: call("port:machine"),
   models,
   shell: Object.fromEntries(SHELL_METHOD_NAMES.map((m) => [m, call(`shell:${m}`)])),
+  updates: Object.fromEntries(UPDATES_METHOD_NAMES.map((m) => [m, call(`updates:${m}`)])),
   clock: { now: () => Date.now(), utcOffset: (at: number) => -new Date(at).getTimezoneOffset() },
   random: { bytes: (count: number) => crypto.getRandomValues(new Uint8Array(count)) },
 } as unknown as Port;

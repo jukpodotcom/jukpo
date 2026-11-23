@@ -10,6 +10,9 @@ export const workspace = createWorkspace(window.jukpo);
 /** The window's own fixed operations (clipboard, links, folder picker). */
 export const shell = window.jukpo.shell;
 
+/** Updating the app itself (three fixed operations). */
+export const updates = window.jukpo.updates;
+
 /** The operating system, asked once. */
 const system = shell.about().then((a) => a.platform);
 
