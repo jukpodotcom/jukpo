@@ -1,8 +1,9 @@
 /**
  * Small drawn things: the leaf sprout (the logo's two leaves, from its own
- * geometry) and the empty state built on it, a chip, and the filled-pill tabs.
+ * geometry) and the empty state built on it, a chip, the verdict chip, and the
+ * filled-pill tabs.
  */
-import { Check } from "lucide-react";
+import { Check, Minus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 
@@ -32,6 +33,28 @@ export function EmptyState({ heading, hint, height, children, className, testId 
 export function Chip({ colour, children }: { colour: string; children: ReactNode }) {
   return (
     <span className="inline-flex h-4.5 items-center rounded-chip px-1.5 text-tiny font-medium" style={{ color: colour, background: `color-mix(in srgb, ${colour} 14%, transparent)` }}>
+      {children}
+    </span>
+  );
+}
+
+/** How something went, in one of four tones. The tone owns the colour and the icon, so no caller picks either. */
+export type Tone = "right" | "partly" | "wrong" | "pending";
+export const TONE_COLOUR: Record<Tone, string> = { right: "var(--sage-ink)", partly: "var(--amber)", wrong: "var(--danger)", pending: "var(--faint)" };
+const TONE_ICON = { right: Check, partly: Minus, wrong: X, pending: null } as const;
+
+/** The icon of a tone, at the size of the text beside it; hidden from screen readers (the word beside it says it). */
+export function ToneIcon({ tone, className }: { tone: Tone; className?: string }) {
+  const Icon = TONE_ICON[tone];
+  return Icon ? <Icon aria-hidden className={cx("size-3 shrink-0", className)} strokeWidth={2.5} style={{ color: TONE_COLOUR[tone] }} /> : null;
+}
+
+/** A verdict: a chip with the tone's icon and a word ("Right", "Not yet"), so it never rests on colour alone. */
+export function Verdict({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const colour = TONE_COLOUR[tone];
+  return (
+    <span className="inline-flex h-4.5 shrink-0 items-center gap-1 rounded-chip px-1.5 text-tiny font-medium" style={{ color: colour, background: `color-mix(in srgb, ${colour} 14%, transparent)` }}>
+      <ToneIcon tone={tone} className="size-2.5" />
       {children}
     </span>
   );

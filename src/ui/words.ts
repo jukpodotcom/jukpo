@@ -66,18 +66,104 @@ export const ACTIVITIES = {
   worked: { title: "A worked example", why: "Watching a problem solved step by step shows how the pieces fit before you try it yourself. Follow each step and ask why it was taken." },
   take: { title: "Your take", why: "Some ideas are a point of view, not a fact. Saying where you stand first lets you notice where the lesson agrees or differs. It\u2019s kept for you and never graded." },
   lessonCard: { title: "Lesson", why: "The lesson comes in short cards so you take in one thing at a time. Read a card, then check yourself before moving on." },
-  quickCheck: { title: "Quick check", why: "Answering right after reading makes you pull the idea back at once, which helps it stick more than reading it again. It\u2019s practice and doesn\u2019t change the idea\u2019s level." },
+  quickCheck: { title: "Quick check", why: "Answering right after reading makes you pull the idea back at once, which helps it stick more than reading it again. It\u2019s practice: it strengthens the idea, and the level moves later, at a recall after a gap." },
   explain: { title: "Explain it in your words", why: "Putting an idea into your own words shows you what you really understand and what is still vague. Explaining is one of the best ways to learn." },
   guessCompare: { title: "Your guess vs the lesson", why: "Setting your first guess beside what the lesson says shows you the gap, or the match, while it matters. A wrong guess isn\u2019t a failure: it\u2019s what makes the answer stay." },
   reading: { title: "The lesson", why: "The whole lesson to read through again, with no questions. It works best as a refresh before you try to recall it." },
-  practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says whether this one counts toward the idea\u2019s level." },
+  practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
   selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
   typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
-  prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it counts as Holding; if not, the lesson opens where you slipped." },
+  prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it becomes Holding; if not, the lesson opens where you slipped." },
   refresher: { title: "Refresher", why: "After a break some of an idea fades, which is normal. A short reminder first, then a question, brings it back and makes it last longer." },
-  everything: { title: "Done for today", why: "Learning sticks better in short sittings spread over days. Everything that counts today is done; anything more is optional, and extra practice isn\u2019t counted." },
+  everything: { title: "Done for today", why: "Learning sticks better in short sittings spread over days. Everything due today is done. Anything more is extra practice: welcome, and it strengthens ideas; levels move at the next recall." },
   close: { title: "Your sitting", why: "A look back at what moved and what comes next. Stopping here is fine: the gap before the next sitting is part of what makes it last." },
 } as const;
 export type ActivityKind = keyof typeof ACTIVITIES;
 export const WHY_THIS = "Why this?";
+
+/**
+ * The practice note in a question's head, before and after the answer. Practice is never dismissed: it strengthens
+ * the idea, and the level moves at the next recall, after a gap. `next` is when that is, if known ("24 Nov", "15:40").
+ */
+export const PRACTICE = {
+  extra: (on: string | null) => `Extra practice \u2014 it strengthens the idea. Your level moves at your next recall${on ? `, from ${on}` : ""}.`,
+  read: (ago: number | null, at: string | null) => `You read this ${ago ? `${ago} minute${ago === 1 ? "" : "s"} ago` : "just now"}, so this is practice.${at ? ` From ${at} it\u2019s a recall again.` : ""}`,
+  reminded: "You were just reminded of this, so this is practice \u2014 it strengthens the idea.",
+  guess: "Marked as a guess, so this is practice \u2014 it still strengthens the idea.",
+  right: (on: string | null) => `Nicely done. Your level moves at your next recall${on ? `, from ${on}` : ""}.`,
+  rightAfterReading: (at: string | null) => `Nicely done. ${at ? `From ${at} it\u2019s a recall again.` : "Your level moves at your next recall."}`,
+  wrong: "Good to catch this now \u2014 it\u2019ll come back to you sooner.",
+  today: "That\u2019s everything due today. Extra practice is welcome; levels move at the next recall.",
+} as const;
+
+/** What an answered question says, in one place: the verdict, the word beside each option, and the lines at the head and foot. */
+export const ANSWERED = {
+  /** The whole tap's verdict. */
+  right: "Right",
+  wrong: "Not quite",
+  /** What a screen reader hears after a row's word. */
+  saidRight: ", right",
+  saidWrong: ", wrong",
+  /** Choose: the learner's pick, and the right answer when it was not picked. */
+  yours: "Your answer",
+  theRight: "The right answer",
+  /** Spot: a wrong step rightly ticked, a fine step ticked, and a wrong step missed. */
+  spotted: "You spotted it",
+  fine: "This step is fine",
+  missedStep: "The wrong step",
+  /** Order: where the learner had a step that is out of place. */
+  inPlace: "In place",
+  placed: (n: number) => `You had it ${n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`}`,
+  /** Match: the learner's pair, and the right partner of a wrongly paired item. */
+  yourPair: "Your pair",
+  goesWith: (partner: string) => `Goes with: ${partner}`,
+  /** The re-teach under a typed answer's points, and its list of what to include. */
+  reteach: "Once more, short",
+  include: "A full answer also says",
+  /** The quiet actions at the foot. */
+  notTaught: "This wasn't taught",
+  report: "Report an error",
+} as const;
+
+/**
+ * Every wait in the learning flow says three things: what is happening, roughly how long, and what the learner
+ * can do meanwhile. Never a dead end: each says the way on.
+ */
+export const WAITING = {
+  writing: {
+    title: "Writing your lesson",
+    steps: ["Writing the lesson", "Getting your questions ready"],
+    cardsSoFar: (n: number, about: number) => (n === 0 ? "the first card is on its way" : `card ${n} of about ${Math.max(n, about)}`),
+    lesson: "Cards appear below as they’re written; you can read them now.",
+    questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",
+    meanwhile: "You can go back to the Space: it keeps going in the background, and the lesson will be ready here when you come back.",
+    ready: "Your lesson is ready.",
+    readyHint: "Start with the opening question, then the cards, one at a time.",
+    start: "Start the lesson",
+    background: "This idea’s lesson is being written in the background, usually within a minute. Start now to watch it arrive, or open another idea meanwhile.",
+  },
+  compare: "Comparing your guess with the lesson… a few seconds. You can go on without waiting; the comment is not graded.",
+  grading: "Usually a few seconds. Your own marks stand for now; you can go on.",
+  gradingLater: "When a model is connected. Your own marks stand until then.",
+  knowReading: "Reading your answers… usually under a minute. You can go on: the result will show on this idea’s page.",
+  noQuestion: "There is no question to ask yet: the questions are still being written, or none is due. Read the lesson again meanwhile, or come back later.",
+  newSpace: "Usually under a minute. You can leave this page: the space appears in the sidebar when it is ready.",
+  draftAreas: "Usually under a minute. You can leave this page: the areas appear here when they are ready.",
+  openArea: "Usually under a minute. You can open other ideas meanwhile; the ideas appear here as they are written.",
+  sittingPlanning: "Getting ready… choosing what to look at today, a few seconds.",
+  sittingChoosing: "Choosing a question… a moment.",
+  sittingOpening: "Opening the lesson… a moment.",
+} as const;
+
+/** The sitting's own words at "everything due today". */
+export const SITTING = {
+  everything: "Everything due today",
+  everythingDone: "That\u2019s everything due today.",
+  both: "You can stop here, go on with another new idea, or practice today\u2019s ideas. Extra practice is welcome; levels move at the next recall.",
+  newOnly: "You can stop here, or go on with another new idea.",
+  practiceOnly: "You can stop here, or practice today\u2019s ideas. Extra practice is welcome; levels move at the next recall.",
+} as const;
+
+/** The help line under a typed answer's box. */
+export const TYPED_HELP = "\u201cMostly guessing\u201d is optional: a right answer then becomes practice, which still strengthens the idea. To dictate, use your system\u2019s dictation in this box.";

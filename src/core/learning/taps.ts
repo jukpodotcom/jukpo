@@ -30,6 +30,9 @@
  * - The feedback is only what the question carries (an option's `feedback`);
  *   nothing is invented, and a right answer carries none. For `choose` it is
  *   the picked wrong option's text; for `spot`, see above.
+ * - `marks` says how each option came out, so a screen can mark the options
+ *   themselves (what was picked, what was right, the misconception beside the
+ *   option it belongs to) without knowing what "right" means for a shape.
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";
@@ -43,6 +46,27 @@ export interface TapResult {
   readonly feedback: readonly string[];
   /** The right answer as text: one line per right option, per step in order, or per pair ("left → right"). */
   readonly answer: readonly string[];
+  /** The answer as given: what a screen draws once it is answered. */
+  readonly given: readonly OptionId[];
+  /** How each option came out, by its id (a match: its left options only). An option the question lacks has none. */
+  readonly marks: ReadonlyMap<OptionId, OptionMark>;
+}
+
+/**
+ * How one option came out.
+ * - `choose` and `spot`: "right" was picked and is the answer (for `spot`, a wrong step rightly spotted), "wrong"
+ *   was picked and is not, "missed" is the answer and was not picked, null is neither.
+ * - `order`: "right" when the learner put the step in its place, else "wrong"; `placed` is where they put it.
+ * - `match` (a left option): "right" when paired with its partner, else "wrong"; `partner` is the right partner.
+ */
+export interface OptionMark {
+  readonly verdict: "right" | "wrong" | "missed" | null;
+  /** The misconception text to show beside this option: only on a wrong answer, and only where the module's rules put it. */
+  readonly feedback: string | null;
+  /** `order`: the place (1-based) the learner gave the step; null when they did not place it. */
+  readonly placed: number | null;
+  /** `match`: the left option's right partner. */
+  readonly partner: OptionId | null;
 }
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -67,8 +91,31 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
   const lefts = question.options.filter((o) => o.side === "left");
   const answer = question.shape === "match" ? lefts.map((l, i) => `${l.text} → ${text(key[i] as OptionId)}`) : key.map(text);
   const feedbackFrom = question.shape === "choose" ? given.filter((id) => !key.includes(id)) : question.shape === "spot" ? key : [];
+  const shown = new Set(right ? [] : feedbackFrom);
   const feedback = right ? [] : feedbackFrom.flatMap((id) => byId.get(id)?.feedback ?? []);
-  return { right, feedback, answer };
+  const marks = new Map<OptionId, OptionMark>();
+  const mark = (id: OptionId, verdict: OptionMark["verdict"], extra: Partial<OptionMark> = {}) =>
+    marks.set(id, { verdict, feedback: shown.has(id) ? (byId.get(id)?.feedback ?? null) : null, placed: null, partner: null, ...extra });
+  switch (question.shape) {
+    case "choose":
+    case "spot":
+      for (const o of question.options) {
+        const picked = given.includes(o.id);
+        const inKey = key.includes(o.id);
+        mark(o.id, picked && inKey ? "right" : picked ? "wrong" : inKey ? "missed" : null);
+      }
+      break;
+    case "order":
+      for (const o of question.options) {
+        const at = given.indexOf(o.id);
+        mark(o.id, at >= 0 && at === key.indexOf(o.id) ? "right" : "wrong", { placed: at >= 0 ? at + 1 : null });
+      }
+      break;
+    case "match":
+      lefts.forEach((l, i) => mark(l.id, given[i] !== undefined && given[i] === key[i] ? "right" : "wrong", { partner: (key[i] as OptionId | undefined) ?? null }));
+      break;
+  }
+  return { right, feedback, answer, given: [...given], marks };
 }
 
 /** What the attempt records for this answer. */

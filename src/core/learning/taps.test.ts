@@ -19,7 +19,7 @@ const match = q("match", [opt(1, "L1", { side: "left" }), opt(2, "L2", { side: "
 
 describe("checking a tap", () => {
   it("choose: the one right option is right, any other is wrong with its misconception", () => {
-    expect(checkTap(choose, [o(1)])).toEqual({ right: true, feedback: [], answer: ["a ring"] });
+    expect(checkTap(choose, [o(1)])).toMatchObject({ right: true, feedback: [], answer: ["a ring"] });
     expect(checkTap(choose, [o(2)])).toMatchObject({ right: false, feedback: ["Mod moves nearly every key."], answer: ["a ring"] });
     expect(checkTap(choose, []).right).toBe(false);
     expect(checkTap(choose, [o(1), o(2)]).right).toBe(false);
@@ -40,9 +40,29 @@ describe("checking a tap", () => {
   });
 
   it("match: the right partners in the left order; a swap is wrong", () => {
-    expect(checkTap(match, [o(4), o(3)])).toEqual({ right: true, feedback: [], answer: ["L1 → R2", "L2 → R1"] });
+    expect(checkTap(match, [o(4), o(3)])).toMatchObject({ right: true, feedback: [], answer: ["L1 → R2", "L2 → R1"] });
     expect(checkTap(match, [o(3), o(4)]).right).toBe(false);
     expect(checkTap(match, [o(4)]).right).toBe(false);
+  });
+
+  it("marks each option: what was picked, what was right, and the misconception beside its own option", () => {
+    const verdicts = (r: ReturnType<typeof checkTap>) => Object.fromEntries([...r.marks].map(([id, m]) => [id, m.verdict]));
+    const wrong = checkTap(choose, [o(2)]);
+    expect(verdicts(wrong)).toEqual({ [o(1)]: "missed", [o(2)]: "wrong", [o(3)]: null });
+    expect(wrong.marks.get(o(2))!.feedback).toBe("Mod moves nearly every key.");
+    expect(wrong.marks.get(o(3))!.feedback).toBeNull();
+    expect(wrong.given).toEqual([o(2)]);
+    expect(verdicts(checkTap(choose, [o(1)]))).toEqual({ [o(1)]: "right", [o(2)]: null, [o(3)]: null });
+    // A spot puts the misconception on every wrong step, picked or missed, and none when right.
+    const spotted = checkTap(spot, [o(3), o(2)]);
+    expect(verdicts(spotted)).toEqual({ [o(1)]: null, [o(2)]: "wrong", [o(3)]: "right", [o(4)]: "missed" });
+    expect([...spotted.marks.values()].map((m) => m.feedback)).toEqual([null, null, "Three skips a step.", "Four repeats one."]);
+    expect([...checkTap(spot, [o(3), o(4)]).marks.values()].every((m) => m.feedback === null)).toBe(true);
+    // An order says where each step was put; a match names each left option's right partner.
+    const ordered = checkTap(order, [o(2), o(1), o(3)]);
+    expect([...ordered.marks].map(([id, m]) => [id, m.verdict, m.placed])).toEqual([[o(1), "wrong", 2], [o(2), "right", 1], [o(3), "wrong", 3]]);
+    const matched = checkTap(match, [o(4), o(4)]);
+    expect([...matched.marks].map(([id, m]) => [id, m.verdict, m.partner])).toEqual([[o(1), "right", o(4)], [o(2), "wrong", o(3)]]);
   });
 
   it("an answer that repeats an option or names a stranger is wrong, never a throw", () => {

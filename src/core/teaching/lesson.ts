@@ -121,7 +121,7 @@ For every key point write "mustHaves": 1 to 4 short phrases that a right answer 
 
 ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON object and nothing else, no code fence:
 {"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "check": {"shape": "choose", "type": "recall", "prompt": "...", "options": [...], "taughtBy": "..."}}], "points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
-"type" of a check is one of recall, apply, tellApart, spotError. Include "checklist" (1 to 5 things the learner does outside the app to practise, each a short sentence) only when the message asks for one.`;
+"type" of a check is one of recall, apply, tellApart, spotError. Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the message asks for one.`;
 
 export function lessonRequest(input: LessonInput): { system: string; messages: { role: "user"; content: string }[] } {
   const j = (text: string) => JSON.stringify(text);
@@ -134,7 +134,7 @@ export function lessonRequest(input: LessonInput): { system: string; messages: {
     "Key points:",
     ...points.map((p) => `- ${p.label}: ${j(p.text)}`),
   ];
-  if (checklistWanted(input)) lines.push("Include a checklist: this is a procedure in a skill, so the learner also practises it outside the app.");
+  if (checklistWanted(input)) lines.push("Include a checklist: this is a procedure in a skill, so the learner also practices it outside the app.");
   if (input.again) lines.push(`An earlier lesson for this idea was reported as wrong${input.again.why ? ` or failed a check (${j(input.again.why)})` : ""}. Write it afresh and take great care that every statement is true.`);
   return { system: SYSTEM(input.again !== undefined), messages: [{ role: "user", content: lines.join("\n") }] };
 }
@@ -240,7 +240,7 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   let checklist: string[] = [];
   if (checklistWanted(input)) {
     checklist = strings(value["checklist"], 200, MAX_CHECKLIST);
-    if (checklist.length === 0) throw new ReplyError("The model wrote no checklist for a procedure that is practised outside the app.");
+    if (checklist.length === 0) throw new ReplyError("The model wrote no checklist for a procedure that is practiced outside the app.");
   }
   return { kind: "lesson", opener: { kind: expected, text: openerText }, cards, criteria, checklist, checks };
 }

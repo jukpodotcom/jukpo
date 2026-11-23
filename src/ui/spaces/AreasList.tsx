@@ -17,7 +17,7 @@ import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
 import { useNoted } from "../notes/useNotebook";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { cardsLeft, rememberedFor, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../words";
 import type { SpaceLearning } from "../../core";
 import { ModelLink } from "./NewSpacePage";
 import { useWork, useWorkspace } from "../workspace";
@@ -162,6 +162,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
           {phase !== "queued" && (
             <Steps className="text-small" labels={steps} step={step} note={job ? { at: 1, text: `${job.ideas.length} so far` } : undefined} />
           )}
+          <p className="text-small text-faint">{WAITING.openArea}</p>
           {job && job.ideas.length > 0 && (
             <ul aria-label="Ideas arriving" className="flex list-disc flex-col gap-1.5 rounded-row border border-line bg-recessed py-2.5 pl-8 pr-3 text-body shadow-well marker:text-faint">
               {job.ideas.map((i, n) => (

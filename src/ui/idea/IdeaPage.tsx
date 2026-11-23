@@ -11,14 +11,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Marks";
+import { TextArea } from "../components/Controls";
+import * as Marks from "../components/Marks";
+import { Chip, Verdict } from "../components/Marks";
+import { Eyebrow, Foot, Part, StepCard } from "../components/StepCard";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
 import { Tooltip } from "../components/Tooltip";
 import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
-import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
+import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
@@ -180,16 +183,16 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
           </section>
         )}
         {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
-        {lessonBusy && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing a lesson…</p>}
+        {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.background} />}
         {head && (
           <div className="flex flex-wrap items-center gap-2">
-            {head.action === "practise" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.practise()}>Practise</Button>
+            {head.action === "practice" ? (
+              <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
             ) : (
               <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
             )}
-            {head.alsoPractise && <Button variant="quiet" onClick={() => void study.practise()}>Practise</Button>}
-            {head.readLesson && head.action === "practise" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
+            {head.alsoPractice && <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>}
+            {head.readLesson && head.action === "practice" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
             {head.knowIt && <Button variant="quiet" onClick={() => void study.knowIt()}>I already know this</Button>}
             {nextIdea && <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: nextIdea.idea })}>Next: {nextIdea.title}</Button>}
             <Button variant="quiet" onClick={onBack}>Back to Space</Button>
@@ -208,26 +211,36 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
     <>
       <Head view={view} idea={idea} session={session} />
       {notice}
-      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
-      {(step.kind === "card" || step.kind === "reading" || step.kind === "practise") && <Tutor space={session.space} idea={idea.id} />}
+      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} points={idea.keyPoints.length} />
+      {(step.kind === "card" || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
 
-/** The learner's first guess, shown back with the problem it answers, so the question is never lost. */
+/** The learner's first guess, shown back with the problem it answers, so the question is never lost: a recessed part of the step's card. */
 function GuessText({ guess, problem, label, testId }: { guess: string; problem: string | null; label: string; testId: string }) {
   return (
-    <div data-testid={testId} className="flex flex-col gap-2 rounded-control border border-line p-3">
+    <Part recessed testId={testId}>
       {problem && (
         <div data-testid={`${testId}-problem`} className="flex flex-col gap-1">
-          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.problem}</p>
+          <Eyebrow>{GUESS.problem}</Eyebrow>
           <div className="text-small text-soft"><Prose text={problem} /></div>
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{label}</p>
+        <Eyebrow>{label}</Eyebrow>
         <p className="whitespace-pre-wrap text-small text-soft">{guess}</p>
       </div>
+    </Part>
+  );
+}
+
+/** A wait, said in full: a spinner and what is happening, then (muted) how long and what to do meanwhile. */
+function Waiting({ what, hint }: { what: string; hint?: string }) {
+  return (
+    <div role="status" className="flex flex-col gap-0.5">
+      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {what}</p>
+      {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );
 }
@@ -248,77 +261,116 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
   }, [tutor, space, idea, guess]);
   const streaming = !mine || mine.status === "streaming";
   return (
-    <>
-      <ActivityHeader kind="guessCompare" />
+    <StepCard label={ACTIVITIES.guessCompare.title} testId="compare">
+      <Part><ActivityHeader kind="guessCompare" /></Part>
       <GuessText guess={guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="compare-guess" />
-      {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
-      {streaming && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {GUESS.comparing}</p>}
-      <div className="flex gap-2">
+      {(mine?.text || streaming) && (
+        <Part>
+          {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
+          {streaming && <Waiting what={GUESS.comparing} hint={WAITING.compare} />}
+        </Part>
+      )}
+      <Foot>
         <Button variant="primary" autoFocus onClick={() => void study.next()}>{GUESS.next}</Button>
         {leave}
-      </div>
-    </>
+      </Foot>
+    </StepCard>
   );
 }
 
-export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
+/** The lesson being written: the two stages with how long each has taken, what each is, what to do meanwhile, and the cards as they come. When it is ready, Start the lesson is there, focused. */
+function Writing({ session, study, onBack, points }: { session: IdeaSession; study: Study; onBack(): void; points: number }) {
+  const l = session.lesson;
+  const start = useRef<HTMLButtonElement>(null);
+  const ready = !l || l.phase === "ready";
+  useEffect(() => {
+    if (ready) start.current?.focus();
+  }, [ready]);
+  if (l?.phase === "failed")
+    return (
+      <StepCard label="The lesson could not be written" testId="lesson-error" role="alert">
+        <Part>
+          <Eyebrow>Something went wrong</Eyebrow>
+          <p className="text-body text-danger">{l.error?.message}</p>
+        </Part>
+        <Foot><Button onClick={() => void study.continueLesson()}>Try again</Button><Button variant="quiet" onClick={onBack}>Back to Space</Button></Foot>
+      </StepCard>
+    );
+  const stage = l?.step === "lesson" ? 0 : 1;
+  const cards = l?.preview?.cards ?? [];
+  const about = Math.min(6, Math.max(2, points));
+  return (
+    <StepCard label={WAITING.writing.title} testId="lesson-writing">
+      <Part>
+        <h2 className="text-heading font-semibold text-ink">{ready ? WAITING.writing.ready : WAITING.writing.title}</h2>
+        {ready ? (
+          <p className="text-small text-soft">{WAITING.writing.readyHint}</p>
+        ) : (
+          <>
+            <Marks.Steps labels={WAITING.writing.steps} step={stage} note={{ at: 0, text: WAITING.writing.cardsSoFar(cards.length, about) }} className="text-body" />
+            <div role="status" className="flex flex-col gap-1 text-small text-soft">
+              <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
+              <p className="text-faint">{WAITING.writing.meanwhile}</p>
+            </div>
+          </>
+        )}
+      </Part>
+      {!ready && (l?.preview?.opener || cards.length > 0) && (
+        <Part>
+          {l?.preview?.opener && <Prose text={l.preview.opener} />}
+          {cards.map((c, i) => <Prose key={i} text={c} />)}
+        </Part>
+      )}
+      <Foot>
+        {ready && <Button ref={start} variant="primary" autoFocus onClick={() => void study.continueLesson()}>{WAITING.writing.start}</Button>}
+        <Button variant={ready ? "quiet" : "secondary"} onClick={onBack}>Back to Space</Button>
+      </Foot>
+    </StepCard>
+  );
+}
+
+export function StepBody({ step, session, study, highlights = [], leave, onBack, points = 3 }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void; /** How many key points the idea has: how many cards its lesson will have, roughly. */ points?: number }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
-  const answered = "ask" in step && step.ask?.stage === "answered";
   switch (step.kind) {
     case "head":
       return null;
-    case "writing": {
-      const l = session.lesson;
-      if (l?.phase === "failed")
-        return (
-          <section role="alert" data-testid="lesson-error" className="flex flex-col gap-2.5 rounded-panel border border-danger bg-card p-5 shadow-card">
-            <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Something went wrong</p>
-            <p className="text-body text-danger">{l.error?.message}</p>
-            <div className="flex gap-2"><Button onClick={() => void study.continueLesson()}>Try again</Button><Button variant="quiet" onClick={onBack}>Back to Space</Button></div>
-          </section>
-        );
-      return (
-        <section aria-label="Writing the lesson" data-testid="lesson-writing" className={card}>
-          <p role="status" className="flex items-center gap-2 text-small font-medium"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing the lesson</p>
-          {l?.preview?.opener && <Prose text={l.preview.opener} />}
-          {l?.preview?.cards.map((c, i) => <Prose key={i} text={c} />)}
-        </section>
-      );
-    }
+    case "writing":
+      return <Writing session={session} study={study} onBack={onBack} points={points} />;
     case "opener":
       return (
-        <section aria-label="Opener" data-testid="opener" className={card}>
-          <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
-          {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
-          <Prose text={step.opener.text} />
-          <Hint mode={session.hint} />
-          {step.opener.kind === "take" ? (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-small text-faint">Your take (kept, never graded)</span>
-              <textarea aria-label="Your take" rows={3} value={take} onChange={(e) => setTake(e.target.value)} className="rounded-control border border-line bg-card p-2 text-body" />
-            </label>
-          ) : null}
-          {step.opener.kind === "problem" ? (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-small text-faint">What do you think?</span>
-              <textarea
-                aria-label="What do you think?"
-                rows={3}
-                autoFocus
-                value={session.guess}
-                onChange={(e) => study.guess(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
-                    e.preventDefault();
-                    void study.submitGuess();
-                  }
-                }}
-                className="rounded-control border border-line bg-card p-2 text-body"
-              />
-            </label>
-          ) : null}
-          <div className="flex gap-2">
+        <StepCard label="Opener" testId="opener">
+          <Part>
+            <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
+            {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
+            <Prose text={step.opener.text} />
+            <Hint mode={session.hint} />
+            {step.opener.kind === "take" ? (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-small text-faint">Your take (kept, never graded)</span>
+                <TextArea aria-label="Your take" rows={3} value={take} onChange={(e) => setTake(e.target.value)} />
+              </label>
+            ) : null}
+            {step.opener.kind === "problem" ? (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-small text-faint">What do you think?</span>
+                <TextArea
+                  aria-label="What do you think?"
+                  rows={3}
+                  autoFocus
+                  value={session.guess}
+                  onChange={(e) => study.guess(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
+                      e.preventDefault();
+                      void study.submitGuess();
+                    }
+                  }}
+                />
+              </label>
+            ) : null}
+          </Part>
+          <Foot>
             {step.opener.kind === "take" ? (
               <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
             ) : step.opener.kind === "problem" ? (
@@ -330,130 +382,155 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
               <Button variant="primary" autoFocus onClick={() => void study.startCards()}>Read the lesson</Button>
             )}
             {leave}
-          </div>
-        </section>
+          </Foot>
+        </StepCard>
       );
     case "guessed":
       return (
-        <section aria-label={GUESS.label} data-testid="guess-back" className={card}>
-          <ActivityHeader kind="warmUp" />
+        <StepCard label={GUESS.label} testId="guess-back">
+          <Part><ActivityHeader kind="warmUp" /></Part>
           <GuessText guess={session.guess} problem={session.problem ?? step.opener} label={GUESS.label} testId="guess-back-text" />
-          <p role="status" className="text-body">{GUESS.held}</p>
-          <div className="flex gap-2">
+          <Part><p role="status" className="text-body">{GUESS.held}</p></Part>
+          <Foot>
             <Button variant="primary" autoFocus onClick={() => void study.startCards()}>{GUESS.start}</Button>
             {leave}
-          </div>
-        </section>
+          </Foot>
+        </StepCard>
       );
     case "compare":
-      return (
-        <section aria-label={ACTIVITIES.guessCompare.title} data-testid="compare" className={card}>
-          <Compare step={step} session={session} study={study} leave={leave} />
-        </section>
-      );
-    case "card":
+      return <Compare step={step} session={session} study={study} leave={leave} />;
+    case "card": {
+      const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next card" : "Explain it"}</Button>;
+      const reportCard = <Button variant="quiet" onClick={() => void study.report("error", "card")}>Report an error in this card</Button>;
       return (
         <>
         {session.guess.trim() && (
           <details data-testid="guess-strip" className="rounded-control border border-line bg-card px-3 py-2 text-small">
             <summary className="cursor-pointer select-none text-faint">{GUESS.label}</summary>
-            <div className="mt-1.5"><GuessText guess={session.guess} problem={session.problem} label={GUESS.label} testId="guess-strip-text" /></div>
+            <div className="mt-1.5 overflow-hidden rounded-control border border-line"><GuessText guess={session.guess} problem={session.problem} label={GUESS.label} testId="guess-strip-text" /></div>
           </details>
         )}
-        <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
-          <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
-          <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
-          <Hint mode={session.hint} />
-          {step.ask && <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="quickCheck" />}
-          <div className="flex flex-wrap items-center gap-2">
-            {(!step.ask || answered) && <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next card" : "Explain it"}</Button>}
-            {leave}
-            <Button variant="quiet" onClick={() => void study.report("error", "card")}>Report an error in this card</Button>
-          </div>
-        </section>
+        <StepCard label={`Card ${step.index + 1} of ${step.of}`} testId="lesson-card">
+          <Part>
+            <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
+            <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
+            <Hint mode={session.hint} />
+          </Part>
+          {step.ask ? (
+            <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="quickCheck" next={nextCard} leave={leave} quiet={reportCard} />
+          ) : (
+            <Foot quiet={reportCard}>{nextCard}{leave}</Foot>
+          )}
+        </StepCard>
         </>
       );
+    }
     case "explain":
       return (
-        <section aria-label="Explain it" data-testid="explain" className={card}>
-          {session.guess.trim() && (
-            <div data-testid="first-guess" className="flex flex-col gap-1 rounded-control border border-line p-3">
-              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Your first guess</p>
-              <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
-            </div>
-          )}
-          <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="explain" />
-          <div className="flex gap-2">
-            {answered && <Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>}
-            {leave}
-          </div>
-        </section>
+        <StepCard label="Explain it" testId="explain">
+          <AskView
+            ask={step.ask}
+            study={study}
+            rules={session.rules}
+            showTag={false}
+            activity="explain"
+            context={session.guess.trim() ? (
+              <div data-testid="first-guess" className="flex flex-col gap-1 rounded-control bg-recessed px-3 py-2.5">
+                <Eyebrow>Your first guess</Eyebrow>
+                <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
+              </div>
+            ) : undefined}
+            next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>}
+            leave={leave}
+          />
+        </StepCard>
       );
     case "reading":
       return (
-        <section aria-label="The lesson" data-testid="lesson-reading" className={card}>
-          <ActivityHeader kind="reading" />
-          <Hint mode={session.hint} />
-          <Prose text={step.opener} />
-          {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
+        <StepCard label="The lesson" testId="lesson-reading">
+          <Part>
+            <ActivityHeader kind="reading" />
+            <Hint mode={session.hint} />
+            <Prose text={step.opener} />
+            {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
+          </Part>
           {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
-          <div className="flex flex-wrap gap-2">
-            {session.head && (session.head.action === "practise" || session.head.alsoPractise) ? (
+          <Foot quiet={<Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button>}>
+            {session.head && (session.head.action === "practice" || session.head.alsoPractice) ? (
               <>
-                <Button variant="primary" autoFocus onClick={() => void study.practise()}>Practise</Button>
+                <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
                 <Button variant="quiet" onClick={() => void study.next()}>Back to this idea</Button>
               </>
             ) : (
               <Button variant="primary" autoFocus onClick={() => void study.next()}>Back to this idea</Button>
             )}
-            <Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button>
-          </div>
-        </section>
+          </Foot>
+        </StepCard>
       );
-    case "practise":
+    case "practice":
       return (
-        <section aria-label="Practise" className={card}>
-          {step.ask ? <AskView ask={step.ask} study={study} rules={session.rules} showTag activity="practice" /> : <p className="text-body text-soft">There is no question to ask yet.</p>}
-          <div className="flex gap-2">
-            {(answered || !step.ask) && step.ask && <Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>}
-            {leave}
-          </div>
-        </section>
+        <StepCard label="Practice">
+          {step.ask ? (
+            <AskView ask={step.ask} study={study} rules={session.rules} showTag activity="practice" next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>} leave={leave} />
+          ) : (
+            <>
+              <Part>
+                <ActivityHeader kind="practice" />
+                <p data-testid="no-question" className="text-body text-soft">{WAITING.noQuestion}</p>
+              </Part>
+              <Foot>
+                <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>Read the lesson</Button>
+                {leave}
+              </Foot>
+            </>
+          )}
+        </StepCard>
       );
     case "know":
       return (
-        <section aria-label="I already know this" data-testid="know" className={card}>
+        <StepCard label="I already know this" testId="know">
           {step.result === null && step.ask && (
+            <AskView
+              ask={step.ask}
+              study={study}
+              rules={session.rules}
+              showTag={false}
+              activity="prove"
+              detail={`${step.index + 1} of ${step.of}`}
+              next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>}
+              leave={leave}
+            />
+          )}
+          {step.result !== null && (
             <>
-              <ActivityHeader kind="prove" detail={`${step.index + 1} of ${step.of}`} />
-              <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity={null} />
+              <Part>
+                <ActivityHeader kind="prove" status={step.result === "passed" ? <Verdict tone="right">Holding</Verdict> : step.result === "missed" ? <Verdict tone="partly">Not all of it yet</Verdict> : undefined} />
+                {step.result === "reading" && <Waiting what="Reading your answers…" hint={WAITING.knowReading} />}
+                {step.result === "passed" && <p data-testid="know-passed" role="status" className="text-body">You already know this. It now counts as Holding.</p>}
+                {step.result === "missed" && <p data-testid="know-missed" role="status" className="text-body">Not all of it yet. Your answers count as usual. The lesson opens at the first point you missed.</p>}
+              </Part>
+              <Foot>
+                {step.result === "reading" && <Button variant="primary" autoFocus onClick={() => void study.toHead()}>Continue without waiting</Button>}
+                {step.result === "passed" && <Button variant="primary" autoFocus onClick={() => void study.toHead()}>Back to this idea</Button>}
+                {step.result === "missed" && <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>Open the lesson at that point</Button>}
+                {step.result === "missed" && <Button variant="quiet" onClick={() => void study.toHead()}>Back to this idea</Button>}
+              </Foot>
             </>
           )}
-          {step.result === "reading" && <p role="status" className="flex items-center gap-2 text-body text-soft"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Reading your answers…</p>}
-          {step.result === "reading" && <div><Button variant="primary" autoFocus onClick={() => void study.toHead()}>Continue without waiting</Button></div>}
-          {step.result === "passed" && <p data-testid="know-passed" role="status" className="text-body">You already know this. It now counts as Holding.</p>}
-          {step.result === "missed" && <p data-testid="know-missed" role="status" className="text-body">Not all of it yet. Your answers count as usual. The lesson opens at the first point you missed.</p>}
-          <div className="flex gap-2">
-            {step.result === null && step.ask?.stage === "answered" && <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>}
-            {step.result === "passed" && <Button variant="primary" autoFocus onClick={() => void study.toHead()}>Back to this idea</Button>}
-            {step.result === "missed" && <Button variant="primary" autoFocus onClick={() => void study.lessonAtMissed()}>Open the lesson at that point</Button>}
-            {step.result === "missed" && <Button variant="quiet" onClick={() => void study.toHead()}>Back to this idea</Button>}
-            {step.result === null && leave}
-          </div>
-        </section>
+        </StepCard>
       );
     case "stopped":
       return (
-        <>
-          <section data-testid="stopped" role="status" className={card}>
+        <StepCard label="Stopped for now" testId="stopped" role="status">
+          <Part>
             <p className="text-body text-soft">That is enough on this one for now. It will come back in a later sitting, when it has had time to settle.</p>
-          </section>
-          <div className="flex gap-2">
+          </Part>
+          <Foot>
             {step.next ? <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: step.next!.idea })}>Next: {step.next.title}</Button> : null}
             <Button variant={step.next ? "secondary" : "primary"} autoFocus={!step.next} onClick={onBack}>Back to Space</Button>
             <Button variant="quiet" onClick={() => void study.toHead()}>This idea</Button>
-          </div>
-        </>
+          </Foot>
+        </StepCard>
       );
   }
 }

@@ -65,13 +65,13 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
   try {
     const win = await app.firstWindow();
     await open(win);
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
-    await expect(win.getByTestId("thats-today")).toContainText("That's what counts for today");
+    await expect(win.getByTestId("thats-today")).toContainText("That’s everything due today");
     await win.getByRole("button", { name: "Next question" }).click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Practice");
+    await expect(win.getByTestId("practice-tag")).toContainText("practice");
     const box = win.getByRole("textbox", { name: "Your answer" });
     if (await box.isVisible()) {
       await box.fill("Only the keys near it move.");
@@ -81,7 +81,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
     }
-    await expect(win.getByTestId("practice-note")).toContainText("this one doesn't change the idea's level");
+    await expect(win.getByTestId("practice-note")).toContainText(/Nicely done|Good to catch this now/);
   } finally {
     await close();
   }
@@ -95,9 +95,9 @@ test("a report on a card writes the lesson again and says so, and answers after 
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByRole("button", { name: "Report an error in this card" }).click();
-    await expect(win.getByTestId("idea-notice")).toContainText("answers until then count for nothing");
-    await win.getByRole("button", { name: "Practise" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Practice");
+    await expect(win.getByTestId("idea-notice")).toContainText("answers until then have been set aside");
+    await win.getByRole("button", { name: "Practice" }).first().click();
+    await expect(win.getByTestId("practice-tag")).toContainText("practice");
   } finally {
     await close();
   }
@@ -127,7 +127,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect(win.getByRole("button", { name: "Next card" })).toBeVisible();
     expect(picked).toMatch(/Right 1|Wrong 1/);
     await expect.poll(focused).toContain("Next card");
-    // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practise.
+    // To the end, from the keyboard alone: card two, card three, Explain it, marking, Done, and Practice.
     const tabTo = async (test: (active: { text: string; type: string | null }) => boolean) => {
       for (let i = 0; i < 30; i++) {
         if (test(await win.evaluate(() => ({ text: document.activeElement?.textContent ?? "", type: document.activeElement?.getAttribute("type") ?? null })))) return;
@@ -162,7 +162,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(focused).toBe("Done");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
-    await expect.poll(focused).toContain("Practise");
+    await expect.poll(focused).toContain("Practice");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("ask")).toBeVisible();
   } finally {
@@ -178,7 +178,7 @@ test("at the third success with none typed the next question is typed; the fake 
     const win = await app.firstWindow();
     await open(win);
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
-    await win.getByRole("button", { name: "Practise" }).first().click();
+    await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
     await win.keyboard.press("Control+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
@@ -222,7 +222,7 @@ test("I already know this: a right answer for every key point and the transfer c
   }
 });
 
-test("a lesson that is not yet written is written when the learner starts it, and then opens", async () => {
+test("a lesson that is not yet written is written when the learner starts it, and opens when they start it", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
@@ -231,7 +231,14 @@ test("a lesson that is not yet written is written when the learner starts it, an
     await open(win, "Vnodes");
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await expect(win.getByTestId("opener").or(win.getByTestId("lesson-writing"))).toBeVisible();
-    await expect(win.getByTestId("opener")).toBeVisible({ timeout: 20_000 });
+    // The waiting screen never jumps ahead: once the lesson is ready, Start the lesson is there, focused.
+    const ready = win.getByTestId("lesson-writing").getByRole("button", { name: "Start the lesson" });
+    await expect(win.getByTestId("opener").or(ready)).toBeVisible({ timeout: 20_000 });
+    if (await ready.isVisible()) {
+      await expect(ready).toBeFocused();
+      await ready.click();
+    }
+    await expect(win.getByTestId("opener")).toBeVisible();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(win.getByTestId("lesson-card")).toBeVisible();
   } finally {

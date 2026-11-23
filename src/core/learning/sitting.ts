@@ -21,7 +21,7 @@
  *   first sitting back (`firstBackDays` with no answer in the Space) or on
  *   "revisits only", unless nothing at all was ready when the sitting began;
  * - then today's misses, asked again in a new form;
- * - then "that's everything that counts today", which offers Keep going: the
+ * - then "that's everything due today", which offers Keep going: the
  *   next new idea (with a quiet note once several are new today) or practice
  *   on today's ideas. What Keep going chose is `progress.more`, and the
  *   planner says "everything" again when that is done.
@@ -62,7 +62,7 @@ export type Item =
   | { readonly kind: "new"; readonly idea: IdeaId }
   /** A key point missed earlier today, asked again in a new form: practice only. */
   | { readonly kind: "reask"; readonly idea: IdeaId; readonly point: KeyPointId }
-  /** Everything that counts today is done: the learner may Keep going or finish. */
+  /** everything due today is done: the learner may Keep going or finish. */
   | { readonly kind: "everything"; readonly more: More };
 
 /** What Keep going can offer. */
@@ -87,7 +87,7 @@ export interface Progress {
   readonly done: Set<IdeaId>;
   /** The big picture has been shown. */
   overviewShown: boolean;
-  /** What the learner chose at "everything that counts today", until it is given. */
+  /** What the learner chose at "everything due today", until it is given. */
   more: "new" | "practice" | null;
 }
 
@@ -232,7 +232,7 @@ export function nextItem(c: Context, progress: Progress): Item {
   };
 }
 
-/** A point of an idea worked on today to practise: the ones not yet practised first, the first of them in the Space's order. */
+/** A point of an idea worked on today to practice: the ones not yet practiced first, the first of them in the Space's order. */
 function practiceFor(c: Context, progress: Progress): { idea: IdeaId; point: KeyPointId } | null {
   const today = new Set<IdeaId>([...newToday(c.state, c.dayStart).map((i) => i.id), ...progress.done]);
   for (const area of c.state.areas) {
@@ -277,14 +277,14 @@ export interface Close {
   readonly moved: readonly string[];
   /** When this Space has something ready again. */
   readonly next: string | null;
-  /** "4 answers were practice because notes were open." */
+  /** "4 answers were practice, because notes were open just before." */
   readonly practice: readonly string[];
   /** How many questions were answered. */
   readonly answered: number;
 }
 
 const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>> = {
-  notesOpen: "notes were open",
+  notesOpen: "notes were open just before",
   notFirstToday: "the point had already been answered today",
   notReady: "the point was not due yet",
   seenRecently: "the question had been seen lately",
@@ -292,8 +292,8 @@ const PRACTICE_BECAUSE: Partial<Record<NonNullable<AttemptView["why"]>, string>>
   afterRefresher: "you had just been reminded",
 };
 
-/** One practice line: "4 answers were practice because notes were open." The one place the wording is made. */
-const practiceLine = (n: number, because: string): string => `${n} ${n === 1 ? "answer was" : "answers were"} practice because ${because}.`;
+/** One practice line: "4 answers were practice, because notes were open just before." The one place the wording is made. */
+const practiceLine = (n: number, because: string): string => `${n} ${n === 1 ? "answer was" : "answers were"} practice, because ${because}.`;
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
@@ -344,7 +344,7 @@ export function closeOf(input: {
   const lead = input.away !== null ? `Back after ${spanWord(input.away)}: you still had` : "You still had";
   const stuck = settled.length > 0 ? `${lead} ${kept} of ${settled.length} ${plural(settled.length, "point", "points")}.` : null;
   const sentences = [
-    waiting > 0 ? `${waiting} ${plural(waiting, "answer is", "answers are")} still being read, and ${plural(waiting, "is", "are")} not counted yet.` : null,
+    waiting > 0 ? `${waiting} ${plural(waiting, "answer is", "answers are")} still being read; your levels move once ${plural(waiting, "it is", "they are")}.` : null,
     unsettled > 0 ? `${unsettled} ${plural(unsettled, "answer is", "answers are")} being looked at again: you and the grader read ${plural(unsettled, "it", "them")} differently.` : null,
   ].filter((x): x is string => x !== null);
   const pending = sentences.length > 0 ? sentences.join(" ") : null;

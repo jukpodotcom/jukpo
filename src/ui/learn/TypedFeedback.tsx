@@ -13,11 +13,24 @@
  * `confirmed`); this draws what it is told, plus the whole answer's word from
  * the marks shown (the core's `overallWord`). The three buttons are the host's
  * to handle; one with no handler is not shown.
+ *
+ * It draws the parts of a step card, each thing said once: the head (How you
+ * did, the whole answer's word, the grader's state and the practice note),
+ * one row per key point (its mark, the learner's words or what was missing,
+ * what to look at), the grader's sentence, the short re-teach once for every
+ * point that needs it (its cards and what a full answer also says, each said
+ * once however many points share them), and the foot.
  */
+import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Marks";
+import { Verdict, type Tone } from "../components/Marks";
+import { Eyebrow, Foot, Part } from "../components/StepCard";
+import { Prose } from "../idea/Prose";
+import { ANSWERED, WAITING } from "../words";
+import { QuietActions } from "./TapAsk";
 
 export interface PointFeedback {
   id: KeyPointId;
@@ -38,76 +51,104 @@ export interface PointFeedback {
   reteach: string[];
 }
 
-const COLOUR: Record<Mark, string> = { gotIt: "var(--sage-ink)", mostly: "var(--sage-ink)", partly: "var(--amber)", notYet: "var(--danger)" };
-const WORD_COLOUR: Record<OverallWord, string> = { Right: "var(--sage-ink)", "Mostly correct": "var(--sage-ink)", "Somewhat correct": "var(--amber)", Incorrect: "var(--danger)" };
-const markChip = (m: Mark) => <Chip colour={COLOUR[m]}>{MARK_WORDS[m]}</Chip>;
+const TONE: Record<Mark, Tone> = { gotIt: "right", mostly: "right", partly: "partly", notYet: "wrong" };
+const WORD_TONE: Record<OverallWord, Tone> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
 const credited = (m: Mark | "untested" | null): boolean => m !== null && m !== "untested" && succeeded(m);
+
+/** What a point is shown as now: the grader's mark once it has read it, else the learner's. */
+function shownMark(p: PointFeedback): Mark | null {
+  const model = p.model && p.model.mark !== "untested" ? p.model : null;
+  return model ? (p.mark ?? (model.mark as Mark)) : (p.mark ?? p.learner);
+}
+const needsReteach = (p: PointFeedback) => { const m = shownMark(p); return m === "partly" || m === "notYet"; };
 
 function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointId): void }) {
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
   const disagrees = p.learner !== null && model !== null && !p.confirmed;
   const differs = p.learner !== null && model !== null && p.learner !== model.mark;
-  const shown = model ? (p.mark ?? (model.mark as Mark)) : p.mark ?? p.learner;
+  const shown = shownMark(p);
   const showsQuote = model !== null && p.quoteOk && !!model.quote && model.mark !== "notYet";
   const missing = model && !credited(model.mark) ? (model.missing ?? model.error) : model?.missing;
-  const reteach = (shown === "partly" || shown === "notYet") && p.reteach.length > 0;
   return (
-    <li data-testid="typed-point" className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {showsQuote && credited(model.mark) ? <Chip colour="var(--sage-ink)">You did this</Chip> : shown && markChip(shown)}
-        <span className="text-body text-ink">{p.text}</span>
-      </div>
-      <div className="flex flex-col gap-1 pl-0.5 text-small text-soft">
-        {showsQuote && <q>{p.model!.quote}</q>}
-        {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
-        {credited(model?.mark ?? null) && !p.quoteOk && <p>The grader did not show your own words for this, so it counts as Partly.</p>}
-        {missing && <p>{missing}</p>}
-        {model?.tip && <p data-testid="point-tip" className="text-ink">{model.tip}</p>}
-        {model === null && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
-        {differs && (
-          <p data-testid="differs" className="text-faint">
-            You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[model.mark as Mark]} {"\u2014"} the lower counts.{disagrees && " We\u2019ll look at this again soon."}{" "}
-            {disagrees && onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
-          </p>
-        )}
-      </div>
-      {reteach && (
-        <div data-testid="reteach" className="mt-1 rounded-control bg-recessed p-3 text-body text-ink">
-          <p className="mb-1 text-eyebrow font-semibold uppercase tracking-wide text-faint">Once more, short</p>
-          {p.reteach.map((t) => (
-            <p key={t}>{t}</p>
-          ))}
-          {p.missed.length > 0 && <ul className="mt-1 list-disc pl-5">{p.missed.map((m) => <li key={m}>{m}</li>)}</ul>}
+    <li data-testid="typed-point" className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1">
+      <span className="pt-px">{showsQuote && credited(model.mark) ? <Verdict tone="right">You did this</Verdict> : shown && <Verdict tone={TONE[shown]}>{MARK_WORDS[shown]}</Verdict>}</span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="text-body font-medium text-ink">{p.text}</p>
+        <div className="flex flex-col gap-1 text-small text-soft">
+          {showsQuote && <q className="text-soft">{p.model!.quote}</q>}
+          {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
+          {credited(model?.mark ?? null) && !p.quoteOk && <p>The grader did not show your own words for this, so it counts as Partly.</p>}
+          {missing && <p>{missing}</p>}
+          {model?.tip && <p data-testid="point-tip" className="text-ink">{model.tip}</p>}
+          {model === null && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
+          {differs && (
+            <p data-testid="differs" className="text-faint">
+              You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[model.mark as Mark]} {"\u2014"} the lower counts.{disagrees && " We\u2019ll look at this again soon."}{" "}
+              {disagrees && onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
+            </p>
+          )}
         </div>
-      )}
+      </div>
     </li>
   );
 }
 
-export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(): void; onReport?(): void }) {
+/** Each thing once, in the order first met. */
+const once = (xs: readonly string[]) => [...new Set(xs)];
+
+export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(): void; onReport?(): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
   const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
   const read = points.some((p) => p.model !== null);
+  const again = points.filter(needsReteach);
+  const cards = once(again.flatMap((p) => p.reteach));
+  const include = once(again.flatMap((p) => p.missed));
   return (
-    <section data-testid="typed-feedback" role="status" className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <ActivityHeader kind="typedFeedback" />
-        {word && <span data-testid="overall-word"><Chip colour={WORD_COLOUR[word]}>{word}</Chip></span>}
-      </div>
-      {summary && read && <p data-testid="feedback-summary" className="text-body text-ink">{summary}</p>}
-      {!read && (
-        <p data-testid="feedback-state" className="text-small text-faint">{reading ? "Reading your answer\u2026" : "The grader will read it later."}</p>
+    <section data-testid="typed-feedback" aria-label="How you did" className="divide-y divide-line">
+      <Part>
+        <ActivityHeader
+          kind="typedFeedback"
+          status={word && <span data-testid="overall-word" className="inline-flex"><Verdict tone={WORD_TONE[word]}>{word}</Verdict></span>}
+          note={(!read || note) && (
+            <div className="flex flex-col gap-0.5">
+              {!read && (
+                <p className="flex flex-wrap items-center gap-x-1.5">
+                  {reading && <Loader2 className="size-3 animate-spin" aria-hidden />}
+                  <span data-testid="feedback-state" className="text-soft">{reading ? "Reading your answer\u2026" : "The grader will read it later."}</span>
+                  <span>{reading ? WAITING.grading : WAITING.gradingLater}</span>
+                </p>
+              )}
+              {note}
+            </div>
+          )}
+        />
+        <ul className="flex flex-col gap-3">
+          {points.map((p) => (
+            <Point key={p.id} p={p} {...(onDispute ? { onDispute } : {})} />
+          ))}
+        </ul>
+      </Part>
+      {summary && read && (
+        <Part>
+          <p data-testid="feedback-summary" className="text-body text-ink">{summary}</p>
+        </Part>
       )}
-      <ul className="flex flex-col gap-3">
-        {points.map((p) => (
-          <Point key={p.id} p={p} {...(onDispute ? { onDispute } : {})} />
-        ))}
-      </ul>
-      {(onNotTaught || onReport) && (
-        <div className="flex gap-1.5">
-          {onNotTaught && <Button variant="quiet" onClick={onNotTaught}>This wasn't taught</Button>}
-          {onReport && <Button variant="quiet" onClick={onReport}>Report an error</Button>}
-        </div>
+      {cards.length + include.length > 0 && (
+        <Part recessed testId="reteach">
+          <Eyebrow>{ANSWERED.reteach}</Eyebrow>
+          {cards.map((t) => <Prose key={t} text={t} />)}
+          {include.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-small text-faint">{ANSWERED.include}</p>
+              <ul className="list-disc pl-5 text-body text-ink">{include.map((m) => <li key={m}>{m}</li>)}</ul>
+            </div>
+          )}
+        </Part>
       )}
+      {after && <Part>{after}</Part>}
+      <Foot quiet={<QuietActions {...(onNotTaught ? { onNotTaught } : {})} {...(onReport ? { onReport } : {})} />}>
+        {next}
+        {leave}
+      </Foot>
     </section>
   );
 }

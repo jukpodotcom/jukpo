@@ -3,7 +3,7 @@
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as
  * the idea page. It decides nothing: Next goes to the sitting, which plans
- * again; Stop goes to the close; at "everything that counts today", Keep going
+ * again; Stop goes to the close; at "everything due today", Keep going
  * and Finish are the learner's. The close is one card, as the idea page's
  * result card is: what stuck first, then what moved, what comes ready next,
  * and why some answers were practice. It never shows a count of what waits,
@@ -18,6 +18,8 @@ import { Frame } from "../components/Page";
 import { AskView } from "../idea/AskView";
 import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../idea/Prose";
+import { Foot, Part, StepCard } from "../components/StepCard";
+import { SITTING, WAITING } from "../words";
 import { useSitting, useStudy, useWorkspace } from "../workspace";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
@@ -64,7 +66,7 @@ function Bar({ sitting }: { sitting: SittingState }) {
     : step.kind === "question" ? `Revisit · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
-    : step.kind === "everything" ? "Everything that counts today"
+    : step.kind === "everything" ? SITTING.everything
     : "Getting ready";
   return (
     <div className="flex items-center gap-3 text-small text-faint">
@@ -72,6 +74,11 @@ function Bar({ sitting }: { sitting: SittingState }) {
       <Button variant="quiet" data-testid="sitting-stop" onClick={() => void ws.sittings.stop()}>Stop</Button>
     </div>
   );
+}
+
+/** A short wait: what is happening and roughly how long. */
+function Wait({ text }: { text: string }) {
+  return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {text}</p>;
 }
 
 function ErrorCard({ message }: { message: string }) {
@@ -97,35 +104,45 @@ function StepView({ sitting }: { sitting: SittingState }) {
 
   switch (step.kind) {
     case "planning":
-      return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Getting ready…</p>;
+      return <Wait text={WAITING.sittingPlanning} />;
     case "overview":
       return (
-        <section aria-label="The big picture" data-testid="sitting-overview" className={card}>
-          <Prose text={step.markdown} />
-          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Start</Button></div>
-        </section>
+        <StepCard label="The big picture" testId="sitting-overview">
+          <Part><Prose text={step.markdown} /></Part>
+          <Foot><Button variant="primary" autoFocus onClick={next}>Start</Button></Foot>
+        </StepCard>
       );
     case "refresher":
       return (
-        <section aria-label="A reminder" data-testid="sitting-refresher" className={card}>
-          <ActivityHeader kind="refresher" />
-          <p className="text-small text-faint">{step.idea}</p>
-          <p className="text-body font-medium">{step.point}</p>
-          {step.cards.map((c, i) => <Prose key={i} text={c} />)}
-          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Ask me</Button></div>
-        </section>
+        <StepCard label="A reminder" testId="sitting-refresher">
+          <Part>
+            <ActivityHeader kind="refresher" note={step.idea} />
+            <p className="text-body font-medium">{step.point}</p>
+            {step.cards.map((c, i) => <Prose key={i} text={c} />)}
+          </Part>
+          <Foot><Button variant="primary" autoFocus onClick={next}>Ask me</Button></Foot>
+        </StepCard>
       );
     case "question":
     case "reask": {
-      const practise = session?.step.kind === "practise" ? session.step : null;
-      if (!session || !practise) return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Choosing a question…</p>;
-      const answered = practise.ask?.stage === "answered";
+      const practice = session?.step.kind === "practice" ? session.step : null;
+      if (!session || !practice) return <Wait text={WAITING.sittingChoosing} />;
       return (
-        <section aria-label="Question" data-testid="sitting-question" className={card}>
-          {step.kind === "reask" && <p className="text-small text-faint">In a new form. This one is practice.</p>}
-          {practise.ask && <AskView ask={practise.ask} study={ws.study} rules={session.rules} showTag activity={step.kind === "question" && practise.ask.tag.counts ? "recall" : "practice"} />}
-          {answered && <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Next</Button></div>}
-        </section>
+        <StepCard label="Question" testId="sitting-question">
+          {practice.ask ? (
+            <AskView
+              ask={practice.ask}
+              study={ws.study}
+              rules={session.rules}
+              showTag
+              activity={step.kind === "question" && practice.ask.tag.counts ? "recall" : "practice"}
+              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
+              next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
+            />
+          ) : (
+            <Part><p className="text-body text-soft">{WAITING.noQuestion}</p></Part>
+          )}
+        </StepCard>
       );
     }
     case "lesson":
@@ -148,27 +165,29 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
       {session && session.step.kind !== "head" ? (
         session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} leave={stop} onBack={() => void ws.sittings.stop()} />
       ) : (
-        <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Opening the lesson…</p>
+        <Wait text={WAITING.sittingOpening} />
       )}
     </>
   );
 }
 
-/** Everything that counts today is done: Keep going (another new idea, or practice, as offered) or Finish. */
+/** Everything due today is done: Keep going (another new idea, or practice, as offered) or Finish. */
 function Everything({ more, note }: { more: Extract<SittingState["step"], { kind: "everything" }>["more"]; note: string | null }) {
   const ws = useWorkspace();
   return (
-    <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
-      <ActivityHeader kind="everything" />
-      <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
-      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practise today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
-      {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
-      <div className="flex flex-wrap gap-2">
+    <StepCard label={SITTING.everything} testId="sitting-everything">
+      <Part>
+        <ActivityHeader kind="everything" />
+        <p className="text-title font-semibold">{SITTING.everythingDone}</p>
+        {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? SITTING.both : more.newIdea ? SITTING.newOnly : SITTING.practiceOnly}</p> : null}
+        {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
+      </Part>
+      <Foot>
         {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}
         {more.practice && <Button variant={more.newIdea ? "secondary" : "primary"} autoFocus={!more.newIdea} data-testid="keep-going-practice" onClick={() => void ws.sittings.keepGoing("practice")}>{more.newIdea ? "Practice today\u2019s ideas" : "Keep going: practice today\u2019s ideas"}</Button>}
         <Button variant={more.newIdea || more.practice ? "quiet" : "primary"} autoFocus={!more.newIdea && !more.practice} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
-      </div>
-    </section>
+      </Foot>
+    </StepCard>
   );
 }
 
