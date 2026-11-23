@@ -6,7 +6,7 @@
  */
 import { ChevronDown, Orbit, Plug, Sparkles, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { sameChoice, tierMenu, tierSummary, TIER_INFO, type ModelChoice, type ProviderId, type ProviderStatus, type Tier, type Tiers } from "../../core";
+import { isModel, levelsOf, sameChoice, tierMenu, tierSummary, TIER_INFO, type ModelChoice, type ProviderId, type ProviderStatus, type Tier, type Tiers } from "../../core";
 import { Card, SettingRow } from "../components/Card";
 import { Button } from "../components/Button";
 import { DropdownMenu } from "../components/Menu";
@@ -46,66 +46,84 @@ export function TiersCard({ statuses }: { statuses: readonly ProviderStatus[] | 
   );
 }
 
+/** The key a radio item in the menu has: "same", "kept", or "<provider>/<model>". */
+const keyOf = (provider: ProviderId, label: string) => `${provider}/${label}`;
+
 function TierSelect({ tier, label, statuses, tiers, onChoose }: { tier: Tier; label: string; statuses: readonly ProviderStatus[] | null; tiers: Tiers; onChoose(choice: ModelChoice | null): void }) {
-  const [open, setOpen] = useState(false);
   const menu = tierMenu(statuses, tiers, tier);
   const current = tiers[tier];
-  const pick = (choice: ModelChoice | null) => {
-    setOpen(false);
-    onChoose(choice);
+  const levels = levelsOf(menu, current);
+  const currentKey = (() => {
+    if (current === null) return "same";
+    for (const p of menu.providers) for (const e of p.entries) if (isModel(e, current)) return keyOf(p.id, e.label);
+    return "kept";
+  })();
+  const byKey = (key: string): ModelChoice | null => {
+    if (key === "kept") return menu.kept?.choice ?? null;
+    for (const p of menu.providers) for (const e of p.entries) if (keyOf(p.id, e.label) === key) return e.usual;
+    return null;
   };
-  const chosen = (choice: ModelChoice) => (sameChoice(choice, current) ? "✓" : undefined);
   return (
-    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger asChild>
-        <Button className="min-w-56 justify-between" aria-label={`${label} model`}>
-          <span className="truncate">{tierSummary(statuses, tiers, tier)}</span>
-          <ChevronDown className="size-4 text-faint" />
-        </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end">
-        {menu.same && (
-          <DropdownMenu.Item hint={current === null ? "✓" : undefined} onSelect={() => pick(null)}>
-            Same as Standard
-          </DropdownMenu.Item>
-        )}
-        {menu.kept && (
-          <DropdownMenu.Item hint={menu.kept.unavailable ? "(unavailable)" : undefined} onSelect={() => pick(menu.kept!.choice)}>
-            {menu.kept.label}
-          </DropdownMenu.Item>
-        )}
-        {(menu.same || menu.kept) && menu.providers.length > 0 && <DropdownMenu.Separator />}
-        {menu.providers.length === 0 && !menu.kept && !menu.same && <div className="px-2.5 py-1.5 text-sm text-faint">Turn on a provider first.</div>}
-        {menu.providers.map((p) => {
-          const Icon = ICONS[p.id];
-          return (
-            <DropdownMenu.Sub key={p.id}>
-              <DropdownMenu.SubTrigger icon={<Icon className="size-4" />}>{p.name}</DropdownMenu.SubTrigger>
-              <DropdownMenu.SubContent>
-                {p.entries.map((entry) =>
-                  entry.kind === "model" ? (
-                    <DropdownMenu.Item key={entry.choice.model} hint={chosen(entry.choice)} onSelect={() => pick(entry.choice)}>
-                      {entry.label}
-                    </DropdownMenu.Item>
-                  ) : (
-                    <DropdownMenu.Sub key={entry.label}>
-                      {/* Clicking the model itself picks its usual level; hovering opens the levels. */}
-                      <DropdownMenu.SubTrigger onClick={() => pick(entry.usual)}>{entry.label}</DropdownMenu.SubTrigger>
-                      <DropdownMenu.SubContent>
-                        {entry.levels.map((level) => (
-                          <DropdownMenu.Item key={level.choice.model} hint={chosen(level.choice)} onSelect={() => pick(level.choice)}>
-                            {level.label}
-                          </DropdownMenu.Item>
-                        ))}
-                      </DropdownMenu.SubContent>
-                    </DropdownMenu.Sub>
-                  ),
-                )}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Sub>
-          );
-        })}
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
+    <div className="flex items-center gap-2">
+      {/* Radix opens a submenu on the side its direction reads from, so this menu is right-to-left for placement only (its text is set back to left-to-right). */}
+      <DropdownMenu.Root dir="rtl">
+        <DropdownMenu.Trigger asChild>
+          <Button className="min-w-56 justify-between" aria-label={`${label} model`}>
+            <span className="truncate">{tierSummary(statuses, tiers, tier)}</span>
+            <ChevronDown className="size-4 text-faint" />
+          </Button>
+        </DropdownMenu.Trigger>
+        {/* The button sits at the window's right edge: the menu is right-aligned and its submenu opens leftwards, so neither is flipped over the other. */}
+        <DropdownMenu.Content align="end">
+          <DropdownMenu.RadioGroup dir="ltr" value={currentKey} onValueChange={(key) => onChoose(key === "same" ? null : byKey(key))}>
+            {menu.same && <DropdownMenu.RadioItem value="same">Same as Standard</DropdownMenu.RadioItem>}
+            {menu.kept && (
+              <DropdownMenu.RadioItem value="kept">
+                {menu.kept.label}
+                {menu.kept.unavailable && <span className="ml-2 text-xs text-faint">(unavailable)</span>}
+              </DropdownMenu.RadioItem>
+            )}
+            {(menu.same || menu.kept) && menu.providers.length > 0 && <DropdownMenu.Separator />}
+            {menu.providers.length === 0 && !menu.kept && !menu.same && <div className="px-2.5 py-1.5 text-sm text-faint">Turn on a provider first.</div>}
+            {menu.providers.map((p) => {
+              const Icon = ICONS[p.id];
+              return (
+                <DropdownMenu.Sub key={p.id}>
+                  <DropdownMenu.SubTrigger icon={<Icon className="size-4" />}>{p.name}</DropdownMenu.SubTrigger>
+                  <DropdownMenu.SubContent>
+                    <div dir="ltr">
+                      {p.entries.map((entry) => (
+                        <DropdownMenu.RadioItem key={entry.label} value={keyOf(p.id, entry.label)}>
+                          {entry.label}
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </div>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+              );
+            })}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+      {levels.length > 0 && current && (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <Button className="min-w-24 justify-between" aria-label={`${label} thinking level`}>
+              <span>{levels.find((l) => sameChoice(l.choice, current))?.label ?? "Level"}</span>
+              <ChevronDown className="size-4 text-faint" />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            <DropdownMenu.RadioGroup value={levels.find((l) => sameChoice(l.choice, current))?.label ?? ""} onValueChange={(name) => onChoose(levels.find((l) => l.label === name)?.choice ?? current)}>
+              {levels.map((l) => (
+                <DropdownMenu.RadioItem key={l.label} value={l.label}>
+                  {l.label}
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      )}
+    </div>
   );
 }

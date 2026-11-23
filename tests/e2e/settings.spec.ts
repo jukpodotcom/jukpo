@@ -177,7 +177,7 @@ test("providers: a row each in order with its state; install steps with a copyab
   }
 });
 
-test("tiers: Fast, Standard and Deep each choose provider, then model, then thinking level; Same as Standard", async () => {
+test("tiers: Fast, Standard and Deep each choose provider, then model; a model with levels gets a level select; Same as Standard", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
   const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings") });
   try {
@@ -188,35 +188,50 @@ test("tiers: Fast, Standard and Deep each choose provider, then model, then thin
     const tiers = () => win.evaluate(() => window.jukpo.models.tiers());
     await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("Choose a model");
     await expect(win.getByRole("button", { name: "Fast model" })).toHaveText("Same as Standard");
+    await expect(win.getByRole("button", { name: /thinking level/ })).toHaveCount(0);
 
-    // Only providers that are on and available are offered; the model with levels is a submenu, the one without is a choice.
+    // Two levels of menu: provider, then model. The submenu opens to the left of the menu, never over it.
+    // (Radix hides the other layers from the accessibility tree while one opens, so items are found by role attribute.)
+    const items = win.locator('[role="menuitem"], [role="menuitemradio"]');
     await win.getByRole("button", { name: "Standard model" }).click();
-    // (Radix hides the other layers from the accessibility tree while one opens, so the items are found by role attribute.)
-    const items = win.locator('[role="menuitem"]');
     await expect(items).toHaveText(["Codex"]);
     await items.filter({ hasText: "Codex" }).hover();
     await expect(items).toHaveText(["Codex", "GPT-5.5"]);
-    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
-    await expect(items).toHaveText(["Codex", "GPT-5.5", "Low", "Medium", "High"]);
+    const menu = (await items.filter({ hasText: "Codex" }).boundingBox())!;
+    const sub = (await items.filter({ hasText: "GPT-5.5" }).boundingBox())!;
+    expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 2);
     await shot(win, "shell-settings-tiers");
-    await hoverThrough(win, items.filter({ hasText: "GPT-5.5" }), items.filter({ hasText: "Medium" }));
-    await items.filter({ hasText: "Medium" }).click();
-    await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("GPT-5.5 (Medium) · Codex");
-    expect((await tiers()).standard).toEqual({ provider: "codex", model: "gpt-5.5@medium" });
-
-    // Clicking the model itself picks its usual level (High).
-    await win.getByRole("button", { name: "Deep model" }).click();
-    await expect(items.first()).toContainText("Same as Standard"); // ticked: it is the current choice
-    await items.filter({ hasText: "Codex" }).hover();
-    await expect(items).toContainText(["Same as Standard", "Codex", "GPT-5.5"]);
     await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
     await items.filter({ hasText: "GPT-5.5" }).click();
-    await expect(win.getByRole("button", { name: "Deep model" })).toHaveText("GPT-5.5 (High) · Codex");
-    expect((await tiers()).deep).toEqual({ provider: "codex", model: "gpt-5.5@high" });
+    await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("GPT-5.5 · Codex");
+    expect((await tiers()).standard).toEqual({ provider: "codex", model: "gpt-5.5@high" }); // choosing the model picks its usual level
 
-    // Back to Same as Standard.
+    // The level select appears beside it, with the current level checked.
+    const level = win.getByRole("button", { name: "Standard thinking level" });
+    await expect(level).toHaveText("High");
+    await level.click();
+    await expect(win.getByRole("menuitemradio")).toHaveText(["Low", "Medium", "High"]);
+    await expect(win.getByRole("menuitemradio", { name: "High" })).toHaveAttribute("aria-checked", "true");
+    await win.getByRole("menuitemradio", { name: "Medium" }).click();
+    await expect(level).toHaveText("Medium");
+    expect((await tiers()).standard).toEqual({ provider: "codex", model: "gpt-5.5@medium" });
+
+    // The current choice is the checked item.
+    await win.getByRole("button", { name: "Standard model" }).click();
+    await items.filter({ hasText: "Codex" }).hover();
+    await expect(items.filter({ hasText: "GPT-5.5" })).toHaveAttribute("aria-checked", "true");
+    await win.keyboard.press("Escape");
+    await win.keyboard.press("Escape");
+
+    // Deep starts on Same as Standard (checked), and goes back to it.
     await win.getByRole("button", { name: "Deep model" }).click();
-    await win.getByRole("menuitem", { name: "Same as Standard" }).click();
+    await expect(win.getByRole("menuitemradio", { name: "Same as Standard" })).toHaveAttribute("aria-checked", "true");
+    await items.filter({ hasText: "Codex" }).hover();
+    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
+    await items.filter({ hasText: "GPT-5.5" }).click();
+    await expect(win.getByRole("button", { name: "Deep thinking level" })).toHaveText("High");
+    await win.getByRole("button", { name: "Deep model" }).click();
+    await win.getByRole("menuitemradio", { name: "Same as Standard" }).click();
     await expect(win.getByRole("button", { name: "Deep model" })).toHaveText("Same as Standard");
     expect((await tiers()).deep).toBeNull();
   } finally {

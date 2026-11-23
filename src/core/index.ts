@@ -47,6 +47,6 @@ export { THEMES, TEXT_SIZES, WIDTHS, resolveTheme } from "./appearance";
 export type { Appearance } from "./appearance";
 export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./providers";
 export type { Step, Tone } from "./providers";
-export { TIER_INFO, tierMenu, tierSummary, sameChoice } from "./tiers";
+export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
 export type { TierMenu, ModelEntry } from "./tiers";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
