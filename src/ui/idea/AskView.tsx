@@ -18,7 +18,7 @@ import { TapAsk } from "../learn/TapAsk";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
 import { practiceNote } from "./tag";
-import { ACTIVITIES, PRACTICE, type ActivityKind } from "../words";
+import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../words";
 
 export interface AskProps {
   ask: Ask;
@@ -111,7 +111,7 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
         />
       )}
       {q.form === "typed" && ask.stage === "asking" && (
-        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(q.language !== undefined ? { language: q.language } : {})} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
+        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})} {...(q.language !== undefined ? { language: q.language } : {})} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
       )}
       {q.form === "typed" && ask.stage === "marking" && (
         <SelfMark answer={ask.sent} reference={q.reference} {...(q.language !== undefined ? { language: q.language } : {})} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} />

@@ -192,6 +192,27 @@ italic line after a diagram as its caption and the key-idea quote as a callout. 
 this reads as prose too: `parseLesson` joins runs of one-sentence paragraphs (`grouped`, next to
 `listed` in `src/core/steps.ts`); its headings cannot be invented, so it has none.
 
+## Question kinds
+
+A question is one of three **forms**, by how its answer is checked: a **tap** (options, checked by
+`checkTap`), a **fill** (one or two gaps typed into, checked by `checkFill`) or a **typed** answer (read by a
+grader). Every other kind is a mechanic or a framing of one of these, and the union stays small:
+
+- **Mechanics** change how the answer is given or checked: `sort` (a pairing shape of the tap: items into 2 to 4
+  groups) and `label` (a pairing shape: the numbered blanks of a Mermaid diagram, `@1`, `@2`, filled from a word
+  bank) in `learning/taps.ts`; a cloze or a number in `learning/fill.ts`; a choice with a `reason` (the pick by
+  code, the reason by the grader, which may only lower the mark: `readAnswer`); a typed question with a
+  `language` (the code editor, `src/ui/code/`; the grader reads the code and never runs it).
+- **Framings** change only how it is put: `frame` is `predict`, `teach` or `cue`, and a `spotError` type is a flaw.
+  They cost a label and a line in the bank prompt, nothing else.
+
+`learning/kinds.ts` is the one place that says which kind a question is (`kindOf`), for the label on its card and
+the words that explain it (`ACTIVITIES` in `src/ui/words.ts`); a screen never reads a shape to find out. What a
+model may write, and when each kind fits an idea, is said once in `teaching/bank.ts` (`KINDS`), read by
+`teaching/shared.ts` (the lesson's one-tap check takes none of the new ones) and filtered there (at most two of
+one kind for a key point). A code-checked answer is recorded as a tap (`evidenceForm`), so the seen-recently rule
+applies; a typed one, code included, can be the typed answer that Learned asks for.
+
 ## Splits and merges
 
 `src/core/learning/size.ts` is when a part of a Space is offered a split or a merge (every threshold is in

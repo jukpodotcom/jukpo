@@ -9,20 +9,37 @@
  * asked in a way that suits an idea), and the record stores only what the mechanic
  * needs; the framings are the `frame` field and, for a flaw, the `spotError` type.
  *
- * What a caller may rely on: `kindOf` is pure and total, and the same question
+ * What a caller may rely on: `kindOf` and `varietyOf` are pure and total, and the same question
  * always has the same kind.
  */
-import type { Question } from "../types";
+import type { FillGap, Question, TapQuestion } from "../types";
 
-export type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason" | "code";
+/** What the kind is read from: a question in the record, or one a model has written and the record has not yet given ids. */
+export interface KindFacts {
+  readonly form: Question["form"];
+  readonly type: Question["type"];
+  readonly frame?: Question["frame"];
+  readonly shape?: TapQuestion["shape"];
+  readonly reason?: string;
+  readonly language?: string;
+  readonly gaps?: readonly FillGap[];
+}
 
-export function kindOf(question: Question): QuestionKind | null {
+export type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason" | "code" | "predict" | "teach" | "cue" | "flaw";
+
+export function kindOf(question: KindFacts): QuestionKind | null {
+  if (question.frame !== undefined) return question.frame;
   if (question.form === "tap") {
     if (question.shape === "sort") return "sort";
     if (question.shape === "label") return "label";
     if (question.reason !== undefined) return "reason";
   }
   if (question.form === "typed" && question.language !== undefined) return "code";
-  if (question.form === "fill") return question.gaps.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
+  if (question.form === "fill") return question.gaps?.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
+  // A flaw is a spot, or a typed question, about an explanation that has one: it is the type that says so.
+  if (question.type === "spotError") return "flaw";
   return null;
 }
+
+/** Which way a question is asked, for telling questions apart by it: its kind, or "plain" for every question that has none (a choice, an order, a match, a spot, a typed answer are one way here: how a plain question is told apart is the type's business). */
+export const varietyOf = (question: KindFacts): string => kindOf(question) ?? "plain";

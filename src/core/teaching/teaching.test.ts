@@ -337,6 +337,32 @@ describe("a bank reply", () => {
     expect(bank(JSON.stringify({ questions: [question(1, 1)] }), one).questions[0]).not.toHaveProperty("language");
   });
 
+  it("reads a framing where it fits the mechanic: predict on a choice, a fill or a typed answer; teach and cue on a typed one; never on a whole-idea question", () => {
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const kept = (over: Record<string, unknown>, i = 0) => bank(JSON.stringify({ questions: [question(1, i, over), question(1, 3)] }), one).questions.filter((q) => q.keyPoints.length === 1 && q.prompt === question(1, i, over).prompt)[0];
+    expect(kept({ frame: "predict" })).toMatchObject({ frame: "predict", shape: "choose" });
+    expect(kept({ frame: "predict" }, 1)).toMatchObject({ frame: "predict", form: "typed" });
+    expect(kept({ frame: "teach" }, 1)).toMatchObject({ frame: "teach" });
+    expect(kept({ frame: "cue" }, 1)).toMatchObject({ frame: "cue" });
+    expect(kept({})).not.toHaveProperty("frame");
+    const dropped = (q: Record<string, unknown>) => bank(JSON.stringify({ questions: [q, question(1, 3)] }), one).dropped.shape;
+    expect(dropped(question(1, 0, { frame: "teach" }))).toBe(1);
+    expect(dropped(question(1, 0, { frame: "cue" }))).toBe(1);
+    expect(dropped(question(1, 1, { frame: "nonsense" }))).toBe(1);
+    expect(dropped(question(1, 1, { frame: "teach", language: "python", reference: "x = 1" }))).toBe(1);
+    const t = bank(JSON.stringify({ questions: [whole({ frame: "teach" }), question(1, 3)] }), bankInput());
+    expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
+  });
+
+  it("keeps at most two questions of one kind for a key point, but does not cap the ordinary or a flaw", () => {
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const sort = (n: number) => ({ ...question(1, 0), shape: "sort", options: undefined, prompt: `Sort ${n}.`, groups: ["A", "B"], items: [{ text: "a", group: "A" }, { text: "b", group: "B" }, { text: "c", group: "A" }] });
+    const r = bank(JSON.stringify({ questions: [1, 2, 3, 4].map(sort).concat([question(1, 3, { prompt: "Flaw 1" }) as never, question(1, 3, { prompt: "Flaw 2" }) as never, question(1, 3, { prompt: "Flaw 3" }) as never]) }), one);
+    expect(r.questions.filter((q) => q.form === "tap" && q.shape === "sort")).toHaveLength(2);
+    expect(r.dropped.misplaced).toBe(2);
+    expect(r.questions.filter((q) => q.type === "spotError")).toHaveLength(3);
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

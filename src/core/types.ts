@@ -94,6 +94,8 @@ interface QuestionBase {
   readonly keyPoints: KeyPointId[];
   readonly type: "recall" | "apply" | "tellApart" | "spotError" | "transfer";
   readonly context?: string;
+  /** The way the question is put, when it is one of the framings of the mechanic it already is: predict what happens, teach it to a beginner, recall it from a cue. */
+  readonly frame?: "predict" | "teach" | "cue";
   readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
   /** Set when it is a card's one-tap check. */
   readonly card?: CardId;

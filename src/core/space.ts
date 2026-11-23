@@ -163,6 +163,7 @@ interface TeachingBase {
   readonly keyPoints: readonly KeyPointId[];
   readonly type: Question["type"];
   readonly context?: string;
+  readonly frame?: Question["frame"];
   /** `card` is the number of a lesson card (from 0). */
   readonly taughtBy: { readonly card?: number; readonly sentence: string };
   /** Set when it is that card's one-tap check. */
@@ -265,6 +266,7 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     keyPoints: [...q.keyPoints],
     type: q.type,
     ...(q.context !== undefined ? { context: q.context } : {}),
+    ...(q.frame !== undefined ? { frame: q.frame } : {}),
     taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
     ...(own ? { card: own } : {}),
   };

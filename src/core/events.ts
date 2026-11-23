@@ -66,7 +66,7 @@ const questionBase = obj(
     type: oneOf("recall", "apply", "tellApart", "spotError", "transfer"),
     taughtBy: obj({ sentence: str }, { card: id("c") }),
   },
-  { context: str, card: id("c") },
+  { context: str, card: id("c"), frame: oneOf("predict", "teach", "cue") },
 );
 const tapQuestion = obj({
   form: lit("tap"),

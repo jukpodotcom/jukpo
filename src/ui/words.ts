@@ -73,8 +73,12 @@ export const ACTIVITIES = {
   practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
   cloze: { title: "Fill the gap", why: "Pulling the missing word from memory, with the rest of the sentence as a cue, is recall, not recognition: it tells you whether you know the idea or only recognise it. Type the word or a short phrase; case and small words like \u201cthe\u201d don\u2019t matter. The app checks it, and it strengthens the idea like any question." },
   number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. The app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
-  reason: { title: "Choose, then say why", why: "Picking the right answer can be luck. Saying why you picked it shows whether you understand it, and putting the reason into words makes it stick. Choose an option and write one line; the app checks the choice at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
-  code: { title: "Write code", why: "Writing the code yourself, instead of reading it or choosing it, shows whether you can actually do it. Write a short solution; it is read by a grader against what a good one does, and never run, so any correct approach counts. Afterwards you see your code beside a reference, so you can compare how they differ." },
+  reason: { title: "Choose, then say why", why: "Picking the right answer can be luck; saying why shows whether you understand it. Choose an option and write one line: the choice is checked at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
+  code: { title: "Write code", why: "Writing the code yourself shows whether you can actually do it, not just read it. A grader reads it against what a good solution does and never runs it, so any correct approach counts. Afterwards your code is shown beside a reference." },
+  predict: { title: "Predict what happens", why: "Guessing the result before you see it makes you run the idea in your head, and a wrong guess is what you learn from. Work out what happens, then check. It strengthens the idea like any question." },
+  flaw: { title: "Find the flaw", why: "Spotting what is wrong in an explanation is harder, and more lasting, than recognising what is right. Read each step as if you were checking someone else\u2019s work. It strengthens the idea like any question." },
+  teach: { title: "Teach it to a beginner", why: "Explaining an idea to someone who knows nothing about it shows what you understand and what you only recognise. Use plain words and explain any term you use. A grader reads it for being right and for being clear." },
+  cue: { title: "Cue recall", why: "With only a cue to go on, you have to pull the whole idea out of memory, which is what makes it last. Say everything you remember, in your own words; then you see what you left out." },
   sort: { title: "Sort into groups", why: "Deciding which group each thing belongs to makes you use the idea's rule, not just recognise a word. Drag an item into a group, or choose it and then the group. Like any question, it strengthens the idea; the level moves at a recall after a gap." },
   label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
@@ -194,6 +198,15 @@ export const SITTING = {
 } as const;
 
 /** The help line under a typed answer's box. */
+/** The line over the box of a typed question of a kind that says how to answer it (the plain typed question has its own). */
+export const KIND_HINT: Partial<Record<ActivityKind, string>> = {
+  predict: "Say what happens, and why.",
+  teach: "Explain it in plain words, as you would to someone who has never heard of it.",
+  cue: "Say everything you remember about it, in your own words.",
+  flaw: "Say what is wrong, and what is right instead.",
+  code: "Write your code.",
+};
+
 /** The line under a code box: how Tab works and how to leave it, and what happens to the code. */
 export const CODE_HELP = "Tab indents. To leave the box with the keyboard, press Esc and then Tab. Ctrl+Enter sends. Your code is read by a grader and is never run. \u201cMostly guessing\u201d is optional: a right answer then becomes practice.";
 

@@ -3,7 +3,7 @@
  * when a key point's bank needs more.
  *
  * Hides: what "seen" means (answered, and not cancelled; a skipped question is
- * not seen), the least-recently-used choice (the type, then the context, that
+ * not seen), the least-recently-used choice (the type, then the way of asking, then the context, that
  * the key point's answers used longest ago, ties in bank order), that a
  * transfer case is kept unseen until it is used and never comes from an
  * ordinary pick, that whole-idea questions are for when two or more of an
@@ -20,6 +20,7 @@
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../replay";
 import type { Question } from "../types";
+import { varietyOf } from "./kinds";
 import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
@@ -144,13 +145,16 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
   // When each type and context was last used for this key point, by answers to questions still in its bank.
   const byId = new Map(first.bank.map((q) => [q.id, q]));
   const typeLast = new Map<string, number>();
+  const wayLast = new Map<string, number>();
   const contextLast = new Map<string, number>();
   for (const a of first.evidence) {
     const q = byId.get(a.question);
     if (!q || a.cancelled) continue;
     typeLast.set(q.type, Math.max(typeLast.get(q.type) ?? -1, a.at));
+    wayLast.set(varietyOf(q), Math.max(wayLast.get(varietyOf(q)) ?? -1, a.at));
     if (q.context) contextLast.set(q.context, Math.max(contextLast.get(q.context) ?? -1, a.at));
   }
-  const score = (q: Question): [number, number] => [typeLast.get(q.type) ?? -1, q.context ? (contextLast.get(q.context) ?? -1) : -1];
-  return fresh.map((q, i) => ({ q, i, s: score(q) })).sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.i - b.i)[0]!.q;
+  // Then the way of asking (a sort, a cloze, a plain choice…), so a key point is not asked the same way again and again while another way waits.
+  const score = (q: Question): [number, number, number] => [typeLast.get(q.type) ?? -1, wayLast.get(varietyOf(q)) ?? -1, q.context ? (contextLast.get(q.context) ?? -1) : -1];
+  return fresh.map((q, i) => ({ q, i, s: score(q) })).sort((a, b) => a.s[0] - b.s[0] || a.s[1] - b.s[1] || a.s[2] - b.s[2] || a.i - b.i)[0]!.q;
 }

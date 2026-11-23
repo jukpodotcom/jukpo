@@ -31,6 +31,7 @@ import type { TeachingQuestion } from "../space";
 import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";
+import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../rich";
 import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
@@ -46,6 +47,18 @@ export const MAX_WHOLE = 2;
 /** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program. */
 export const MAX_CODE = 1500;
 export const MAX_CODE_LINES = 25;
+
+/** No more than this many questions of one kind (a sort, a cloze, a teach-it…) for one key point in one reply: a way of asking is for where it fits, not for variety. */
+export const MAX_PER_KIND = 2;
+
+const FRAMES = ["predict", "teach", "cue"] as const;
+
+/** Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
+function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
+  if (question.form === "fill") return frame === "predict";
+  if (question.form === "tap") return frame === "predict" && question.shape === "choose";
+  return question.language === undefined;
+}
 
 /** A language as a name a highlighter knows it by ("python", "c++", "sql"): short, plain, lower case; undefined if it is not one. */
 export function readLanguage(value: unknown): string | undefined {
@@ -119,7 +132,13 @@ Types: recall (state it), apply (use it in a case), tellApart (tell it from a ne
  * The question kinds beyond the plain tap and typed answer, and when each fits: said once, for the grid and for a refill. A kind is
  * a way to ask, so it is used where it fits the key point and not for variety; most questions stay plain.
  */
-const KINDS = `Besides the plain questions, you may use these kinds, each only where it really fits the key point, and never more than two of one kind for a key point (most of a key point's questions stay plain):
+const KINDS = `Besides the plain questions, you may use the kinds below, each only where it really fits the key point and the idea's kind, never for variety: a fact suits a fill or a cue; a concept a sort, a reason, a tell-apart or a teach; a procedure an order, a predict, a label, a number or code; a viewpoint a reason or a teach. Never more than two of one kind for a key point, and most of a key point's questions stay plain. Mix them sensibly: do not use every kind for one idea.
+Four of them are ways of asking a question you already know how to write, marked with "frame":
+- predict: "frame": "predict" on a choose, fill or typed question whose prompt shows a short piece of code or a scenario and asks what it prints, returns or does next (or, as a typed question, to say what happens and why). Use it for a procedure, or a rule applied to a case.
+- flaw: a "spot" question with "type": "spotError" whose items are the sentences or steps of a short explanation that has a mistake in it, for a concept the learner might explain wrongly; each wrong step names the wrong answer it expresses.
+- teach: "frame": "teach" on a typed question that asks the learner to explain the key point to a complete beginner, in plain words; for a concept or a viewpoint. Its "reference" is such an explanation: plain, with no jargon left unexplained.
+- cue: "frame": "cue" on a typed question whose prompt is only a cue (a term, a name, a situation) and asks the learner to say everything they remember about it; for a fact or a definition. Its "reference" is what a full answer says.
+The rest are new ways of answering:
 - sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.
 - fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).
 - reason: a "choose" question with "reason": "..." (one short line: why the right option is right) is a choice the learner must also say why for, which a grader reads. Use it where the why matters more than the pick (a concept, a viewpoint, a tell-apart), and write the options so that a lucky guess is not enough.
@@ -313,6 +332,12 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
       }
       question = { ...base, form, shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key, ...(tap.diagram !== undefined ? { diagram: tap.diagram } : {}), ...(tap.reason !== undefined ? { reason: tap.reason } : {}) };
     }
+    const frame = FRAMES.find((f) => f === raw["frame"]);
+    if (raw["frame"] !== undefined && (!frame || isWhole || !frameFits(frame, question))) {
+      dropped.shape++;
+      continue;
+    }
+    if (frame) question = { ...question, frame };
     // A practice question keeps its context only if it is one of the Space's; a transfer case's is judged below.
     const context = type === "transfer" ? given : ctx.contexts.find((c) => sameWords(c, given));
     if (context) question = { ...question, context };
@@ -324,8 +349,17 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   const kept: TeachingQuestion[] = [];
   const transferred = new Set<KeyPointId>();
   const contextsUsed = [...ctx.used, ...candidates.filter((c) => !c.transfer).flatMap((c) => (c.question.context ? [c.question.context] : []))];
+  const ways = new Map<string, number>();
   for (const c of candidates) {
     if (!c.transfer) {
+      // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
+      const kind = c.question.keyPoints.length > 1 ? null : kindOf(c.question);
+      const key = `${c.points[0]!.id}:${kind}`;
+      if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= MAX_PER_KIND) {
+        dropped.misplaced++;
+        continue;
+      }
+      if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
       kept.push(c.question);
       continue;
     }
