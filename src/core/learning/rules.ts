@@ -7,7 +7,7 @@
  * time. `parseRules` takes the file's text (or null for no file) and never
  * throws: text that is not a JSON object changes nothing, and a key whose
  * value is unusable (wrong type, negative, not finite, a list of the wrong
- * length) keeps its default while the good keys beside it still apply. Nested
+ * length, or one that decreases) keeps its default while the good keys beside it still apply. Nested
  * keys (`secondsPer`, `selfMark`) are checked the same way, each on its own.
  * Unknown keys are ignored.
  *
@@ -45,6 +45,28 @@ export interface Rules {
   readonly prepareAhead: number;
   /** The share of must-haves ticked above which the self-mark is Mostly. */
   readonly selfMark: { readonly mostly: number };
+  /** Confirmed cold successes, on distinct days, that an idea's key point needs for Learned. */
+  readonly learnedSuccesses: number;
+  /** Confirmed misses, on different days, that drop a level. */
+  readonly dropMisses: number;
+  /** A Partly or Not yet brings the key point back after this many days. */
+  readonly retryDays: number;
+  /** After this many untyped successes in a row, the next question is typed. */
+  readonly typedAfterUntyped: number;
+  /** The fewest and most questions asked of one key point in a sitting. */
+  readonly questionsPerPoint: readonly [number, number];
+  /** Typed answers are graded by the model in batches of this size. */
+  readonly gradeBatch: number;
+  /** A question disputed this many times is retired. */
+  readonly retireDisputes: number;
+  /** A question whose quote check fails this many times is retired as flagged. */
+  readonly retireQuoteFails: number;
+  /** Unseen transfer cases kept per key point. */
+  readonly transferUnseen: number;
+  /** A notes hint is shown at most this many times. */
+  readonly notesHintShows: number;
+  /** Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. */
+  readonly holdingGapIndex: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -63,12 +85,25 @@ export const DEFAULT_RULES: Rules = {
   twoMinuteQuestions: 3,
   prepareAhead: 2,
   selfMark: { mostly: 0.5 },
+  learnedSuccesses: 3,
+  dropMisses: 2,
+  retryDays: 1,
+  typedAfterUntyped: 2,
+  questionsPerPoint: [1, 2],
+  gradeBatch: 3,
+  retireDisputes: 2,
+  retireQuoteFails: 2,
+  transferUnseen: 1,
+  notesHintShows: 3,
+  holdingGapIndex: 3,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const nonNegative = (v: unknown): v is number => finite(v) && v >= 0;
 const positive = (v: unknown): v is number => finite(v) && v > 0;
 const whole = (v: unknown): v is number => nonNegative(v) && Number.isInteger(v);
+const atLeastOne = (v: unknown): v is number => whole(v) && v >= 1;
+const factor = (v: unknown): v is number => finite(v) && v >= 1;
 const share = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -90,12 +125,16 @@ export function parseRules(text: string | null): Rules {
   const nested = (key: string): Record<string, unknown> => (isObject(raw[key]) ? (raw[key] as Record<string, unknown>) : {});
   const seconds = nested("secondsPer");
   const gaps = raw["gapsDays"];
+  const gapsDays = Array.isArray(gaps) && gaps.length === d.gapsDays.length && gaps.every(positive) && gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!) ? [...gaps] : d.gapsDays;
+  const perPoint = raw["questionsPerPoint"];
+  const questionsPerPoint: readonly [number, number] =
+    Array.isArray(perPoint) && perPoint.length === 2 && atLeastOne(perPoint[0]) && atLeastOne(perPoint[1]) && perPoint[0] <= perPoint[1] ? [perPoint[0], perPoint[1]] : d.questionsPerPoint;
   return {
     coldWindowHours: pick(raw["coldWindowHours"], nonNegative, d.coldWindowHours),
-    gapsDays: Array.isArray(gaps) && gaps.length === d.gapsDays.length && gaps.every(positive) ? [...gaps] : d.gapsDays,
+    gapsDays,
     seenDays: pick(raw["seenDays"], nonNegative, d.seenDays),
     notesMinutes: pick(raw["notesMinutes"], nonNegative, d.notesMinutes),
-    revisitFactor: pick(raw["revisitFactor"], positive, d.revisitFactor),
+    revisitFactor: pick(raw["revisitFactor"], factor, d.revisitFactor),
     combineDays: pick(raw["combineDays"], nonNegative, d.combineDays),
     bankMin: pick(raw["bankMin"], whole, d.bankMin),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
@@ -111,5 +150,16 @@ export function parseRules(text: string | null): Rules {
     twoMinuteQuestions: pick(raw["twoMinuteQuestions"], whole, d.twoMinuteQuestions),
     prepareAhead: pick(raw["prepareAhead"], whole, d.prepareAhead),
     selfMark: { mostly: pick(nested("selfMark")["mostly"], share, d.selfMark.mostly) },
+    learnedSuccesses: pick(raw["learnedSuccesses"], atLeastOne, d.learnedSuccesses),
+    dropMisses: pick(raw["dropMisses"], atLeastOne, d.dropMisses),
+    retryDays: pick(raw["retryDays"], nonNegative, d.retryDays),
+    typedAfterUntyped: pick(raw["typedAfterUntyped"], atLeastOne, d.typedAfterUntyped),
+    questionsPerPoint,
+    gradeBatch: pick(raw["gradeBatch"], atLeastOne, d.gradeBatch),
+    retireDisputes: pick(raw["retireDisputes"], atLeastOne, d.retireDisputes),
+    retireQuoteFails: pick(raw["retireQuoteFails"], atLeastOne, d.retireQuoteFails),
+    transferUnseen: pick(raw["transferUnseen"], whole, d.transferUnseen),
+    notesHintShows: pick(raw["notesHintShows"], whole, d.notesHintShows),
+    holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
   };
 }
