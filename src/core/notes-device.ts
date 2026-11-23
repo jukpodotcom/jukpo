@@ -74,6 +74,8 @@ export interface NotesDevice {
   readStash(space: string): Promise<Stash>;
   /** Replaces it (an empty one removes the file), after the writes before it. */
   writeStash(space: string, stash: Stash): void;
+  /** Keeps unsaved text of a Space that is gone (a sync deleted it) where the learner can find it: the device folder's `orphans`. */
+  writeOrphan(space: string, drafts: Stash): void;
   /** Reads the file; call once before anything else. */
   load(): Promise<void>;
   get(): DeviceNotes;
@@ -97,6 +99,10 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
       writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
     },
     flush: () => writes,
+    writeOrphan(space, drafts) {
+      const text = `${JSON.stringify({ format: 1, drafts })}\n`;
+      writes = writes.then(() => device.writeText(`orphans/notes-${space}.json`, text)).catch(onError);
+    },
     async readStash(space) {
       return parseStash(await device.readText(stashPath(space)).catch(() => null));
     },

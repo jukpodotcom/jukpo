@@ -366,6 +366,24 @@ describe("notes", () => {
     expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
   });
 
+  it("a Space that sync deletes while a note has unsaved text keeps the text in orphans and says so once", async () => {
+    const { w, port, id } = await withNotes();
+    const nb = w.notebook(id);
+    await nb.refresh();
+    nb.edit("space", "# Stoicism\n\nwords I had not saved");
+    await (await openRecord(port)).deleteSpace(id);
+    await w.refresh();
+    await settle();
+    await settle();
+    const kept = port.device.paths().filter((p) => p.startsWith("orphans/notes-"));
+    expect(kept).toHaveLength(1);
+    expect(port.device.text(kept[0]!)).toContain("words I had not saved");
+    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was kept in this device's orphans folder.");
+    w.dismissNotice();
+    await w.refresh();
+    expect(w.snapshot().notice).toBeNull();
+  });
+
   it("a failed export is a notice in plain words", async () => {
     const { w, port, id } = await withNotes();
     port.shell.exportNotes = async () => {

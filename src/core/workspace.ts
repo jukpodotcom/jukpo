@@ -227,11 +227,19 @@ export function createWorkspace(port: Port): Workspace {
   async function read(force = true): Promise<void> {
     if (!record) return;
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
+    const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
     // A Space that sync took away (or another window deleted) takes its drafts with it.
     for (const s of all) if (s.status !== "live") spaceWork.forgetSpace(s.id);
     for (const id of before) if (!all.some((s) => s.id === id)) spaceWork.forgetSpace(id);
-    for (const id of notebooks.keys()) if (!all.some((s) => s.status === "live" && s.id === id)) notebooks.delete(id);
+    for (const [id, nb] of [...notebooks]) {
+      if (all.some((s) => s.status === "live" && s.id === id)) continue;
+      notebooks.delete(id);
+      // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
+      void nb.orphan().then((kept) => {
+        if (kept) set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` });
+      });
+    }
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     const seen = await record.changeToken();
     const same = seen === lastSeen && state.status === "ready";

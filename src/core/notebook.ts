@@ -97,6 +97,8 @@ export interface Notebook {
    * without this. The next session restores them.
    */
   stash(): Promise<void>;
+  /** The Space is gone: its unsaved text is kept in the device folder's `orphans`, and its stash removed. True if there was any. */
+  orphan(): Promise<boolean>;
   /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
   noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
@@ -429,6 +431,15 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       syncReads();
     },
     stash: () => persist(true),
+    async orphan() {
+      const drafts: Record<string, { text: string; base: string }> = {};
+      for (const [key, e] of entries) if (e.draft !== null) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
+      if (Object.keys(drafts).length === 0) return false;
+      device.writeOrphan(spaceId, drafts);
+      device.writeStash(spaceId, {});
+      await device.flush();
+      return true;
+    },
     noted: () => noted,
     dismissCopy(key, name) {
       const e = entries.get(key);
