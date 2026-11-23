@@ -84,7 +84,8 @@ import { activityOf } from "./history";
 import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
-import { DEFAULT_RULES, type Rules, type SpaceState } from "./replay";
+import { parseRules, type Rules } from "./learning/rules";
+import type { SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -162,15 +163,9 @@ export interface LearningRecord {
   deleteBridge(bridge: BridgeId): Promise<void>;
 }
 
-/** The learner's `rules.json` over the app's rules; one that does not parse or says nothing usable changes nothing. */
+/** The learner's `rules.json` over the app's rules, key by key (see `parseRules`). */
 async function loadRules(port: Port): Promise<Rules> {
-  try {
-    const raw: unknown = JSON.parse((await port.device.readText("rules.json")) ?? "{}");
-    const hours = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["coldWindowHours"] : undefined;
-    return typeof hours === "number" && Number.isFinite(hours) && hours >= 0 ? { ...DEFAULT_RULES, coldWindowHours: hours } : DEFAULT_RULES;
-  } catch {
-    return DEFAULT_RULES;
-  }
+  return parseRules(await port.device.readText("rules.json").catch(() => null));
 }
 
 /**

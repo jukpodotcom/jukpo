@@ -35,7 +35,7 @@ import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
-  AreaChange, AttemptInput, By, ChecklistChange, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
+  AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
   MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, WrongChange,
 } from "./types";
 
@@ -109,6 +109,8 @@ export interface SpaceHandle {
   addGrade(attempt: EventId, grade: Grade): Promise<void>;
   dispute(attempt: EventId, keyPoint?: KeyPointId): Promise<void>;
   report(report: ReportInput): Promise<void>;
+  /** Says the independent check of the idea's lesson came out so; a failed one (`ok: false`) freezes the idea until a new lesson. */
+  recordCheck(check: CheckInput): Promise<void>;
   highlight(highlight: HighlightInput): Promise<EventId>;
   unhighlight(highlight: EventId): Promise<void>;
 
@@ -485,6 +487,11 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         if (report.attempt) needEvent(fold, report.attempt, "attempt");
         else need(fold, report.idea);
         return { drafts: [{ kind: "report", ...report }], result: undefined };
+      }),
+    recordCheck: (check) =>
+      change((_state, fold) => {
+        need(fold, check.idea);
+        return { drafts: [{ kind: "checked", ...check }], result: undefined };
       }),
     highlight: (highlight) =>
       change((_state, fold) => {

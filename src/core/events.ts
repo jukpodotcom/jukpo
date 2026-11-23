@@ -21,6 +21,11 @@
  * called `kind` would be the envelope's own (the line's `kind` is the event's
  * kind, and a JSON object cannot hold two).
  *
+ * Evidence added after the first release is additive: the `checked` kind has
+ * no `map`, so an older reader ignores it, and a tap option's optional `side`
+ * is an unknown key to one that predates it. A run of "I already know this"
+ * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
+ *
  * What a caller may rely on: an `Event` is whole (its fields are what its
  * kind declares) and never edited; a change to what it said is a later event.
  * An optional field added to a kind does not change its `v`; a change a
@@ -67,7 +72,7 @@ const tapQuestion = obj({
   form: lit("tap"),
   shape: oneOf("choose", "order", "match", "spot"),
   prompt: str,
-  options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str })),
+  options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),
 });
 const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
@@ -168,6 +173,8 @@ const ACTS = {
   report: obj({ what: oneOf("notTaught", "error"), idea: id("i") }, { question: id("q"), card: id("c"), attempt: id("e") }),
   open: obj({ idea: id("i") }),
   read: obj({ idea: id("i"), lesson: hash, card: id("c") }),
+  /** The independent check's verdict on a lesson, written once per lesson. `ok: false` freezes the idea (see replay). */
+  checked: obj({ idea: id("i"), lesson: hash, by: modelRef, ok: bool, independent: bool }, { keyPoints: arr(id("k")), why: str }),
   mastered: obj({ idea: id("i"), on: bool }),
   take: obj({ idea: id("i"), text: str }),
   tick: obj({ item: id("x"), on: bool }),

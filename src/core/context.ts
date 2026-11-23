@@ -27,7 +27,7 @@ export class RecordError extends Error {
   }
 }
 
-import type { Rules } from "./replay";
+import type { Rules } from "./learning/rules";
 
 export interface Ctx {
   /** The learning rules in force: the app's, with this device's `rules.json` over them. */
