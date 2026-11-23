@@ -4,7 +4,7 @@ import { openRecord } from "../record";
 import type { IdeaId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
 import { DEFAULT_RULES } from "./rules";
-import { dismiss, mergeLevels, offerKey, offers, parseDismissed, serializeDismissed, splitLevels } from "./size";
+import { asked, dismiss, mergeLevels, offerKey, offers, parseDismissed, serializeDismissed, splitLevels } from "./size";
 import { learningOf } from "./index";
 
 const DAY = 86_400_000;
@@ -98,6 +98,39 @@ describe("when an idea is offered a merge", () => {
       await answer(w, small.i, small.kps[0]!, "gotIt", typedLast);
       expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
     }
+  });
+});
+
+describe("what the learner's own too big and too small come to", () => {
+  const view = async (w: W, id: IdeaId) => (await w.state()).areas.flatMap((a) => a.ideas).find((x) => x.id === id)!;
+
+  it("too big: a split of an idea with two key points or more, whatever its evidence; of one key point, a reason", async () => {
+    const w = await world();
+    const two = await idea(w, 2, "two");
+    const one = await idea(w, 1, "one");
+    expect(asked(await w.state(), await view(w, two.i), "tooBig")).toEqual({ offer: { kind: "splitIdea", idea: two.i, why: "asked" } });
+    expect(asked(await w.state(), await view(w, one.i), "tooBig")).toMatchObject({ cannot: expect.stringContaining("one key point") });
+    // Asked for, it is never one of the offers made unasked.
+    expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
+  });
+
+  it("too small: a merge into the neighbour size.ts picks (the idea it builds on, else the one before, else the one after); alone, a reason", async () => {
+    const w = await world();
+    const only = await idea(w, 1, "only");
+    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toMatchObject({ cannot: expect.stringContaining("only idea in its area") });
+    const second = await idea(w, 1, "second");
+    const third = await idea(w, 1, "third");
+    expect(asked(await w.state(), await view(w, only.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: only.i, into: second.i } });
+    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: third.i, into: second.i } });
+    await w.space.setBuildsOn(third.i, only.i);
+    expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: third.i, into: only.i } });
+  });
+
+  it("a Space that cannot be changed gives a reason, not a proposal", async () => {
+    const w = await world();
+    const two = await idea(w, 2, "two");
+    const state = { ...(await w.state()), readOnly: true };
+    expect(asked(state, await view(w, two.i), "tooBig")).toHaveProperty("cannot");
   });
 });
 

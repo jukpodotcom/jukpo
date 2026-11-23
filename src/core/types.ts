@@ -152,6 +152,8 @@ export interface ReportInput {
   question?: QuestionId;
   card?: CardId;
   attempt?: EventId;
+  /** What the learner said was wrong or missing, in a line of plain text (see `cleanNote`). */
+  note?: string;
 }
 
 /** The independent check's verdict on an idea's lesson. */

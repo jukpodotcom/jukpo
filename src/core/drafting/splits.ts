@@ -42,7 +42,7 @@ export interface IdeaSplitInput {
   readonly afterThis: string;
   readonly points: readonly string[];
   /** Why it is offered: "points" (too many) or "partly" (keeps being partly right). */
-  readonly why: "points" | "partly";
+  readonly why: "points" | "partly" | "asked";
 }
 export interface IdeaSplitPlan {
   /** Each part's key points are indices into the input's `points`. */
@@ -94,7 +94,7 @@ Reply with one JSON object and nothing else, no code fence:
 {"spaces": [{"title": "...", "areas": ["A1", "A2"]}]}`;
 
 export function ideaSplitRequest(input: IdeaSplitInput): Request {
-  const why = input.why === "points" ? "It has many key points." : "The learner keeps getting some of its key points partly right.";
+  const why = input.why === "points" ? "It has many key points." : input.why === "asked" ? "The learner says it is too big." : "The learner keeps getting some of its key points partly right.";
   return { system: IDEA_SPLIT_SYSTEM, messages: [{ role: "user", content: `Idea: ${j(input.title)} (${input.kind}): ${j(input.afterThis || "not said")}\n${why}\nKey points:\n${labelled("P", input.points)}` }] };
 }
 export function areaSplitRequest(input: AreaSplitInput): Request {

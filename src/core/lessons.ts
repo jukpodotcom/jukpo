@@ -20,7 +20,12 @@
  * lesson; a failure freezes the idea and one regeneration follows); the
  * background upkeep of banks (a spent transfer case is retired and replaced, a
  * key point short of the bank's size is topped up, a whole-idea question is
- * added); and that background work that failed is not tried again at once but
+ * added); that a question reported as wrong is replaced by the same upkeep, one
+ * question for its key point, told what the learner said (`replaceQuestion`);
+ * that a lesson written again is told what the learner reported about the one
+ * before (read from the record: the lesson itself knows what it was told, so a
+ * restart or another device loses nothing), and that a question the learner
+ * met before the lesson taught it comes back, worded fairly, in the new bank; and that background work that failed is not tried again at once but
  * after a pause that doubles up to a cap.
  *
  * What a caller may rely on: no method throws; a failure is in the idea's state
@@ -42,7 +47,7 @@ import type { IdeaView, SpaceState } from "./replay";
 import type { LearningRecord } from "./record";
 import type { SpaceHandle, TeachingQuestion } from "./space";
 import type { ModelRef } from "./types";
-import type { BankPoint, LessonPreview, LessonText, LessonWritten, RefillInput, Teaching as Teacher } from "./teaching";
+import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, Teaching as Teacher } from "./teaching";
 
 export interface LessonError {
   readonly code: ModelErrorCode | "RECORD";
@@ -68,8 +73,13 @@ export interface Lessons {
   ensure(space: SpaceId, idea: IdeaId): Promise<void>;
   /** Writes the lesson of the next New ideas of the Space (as many as the rules prepare ahead) that have none. */
   prepareAhead(space: SpaceId): Promise<void>;
-  /** Writes the idea's lesson afresh (it was reported, or failed its check). The old one stays until the new one is written. */
+  /** Writes the idea's lesson afresh (it was reported, or failed its check), told what was reported. The old one stays until the new one is written. */
   regenerate(space: SpaceId, idea: IdeaId): Promise<void>;
+  /**
+   * A question of the idea was reported as wrong and withdrawn: asks, in upkeep, for one question on its key point to take its place
+   * (told the prompt and what the learner said), so the bank keeps its size. Resolves when that upkeep is over; never throws.
+   */
+  replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void>;
   /** Upkeep of the idea's bank and its check: retires spent transfer cases, tops up short key points, adds a whole-idea question, asks for the check if none was made. */
   maintain(space: SpaceId, idea: IdeaId): Promise<void>;
   /** After a change to the Space: regenerates frozen ideas (a failed check once), prepares ahead, and maintains the opened ideas. */
@@ -152,6 +162,8 @@ interface Job {
 export function createLessons(deps: LessonsDeps): Lessons {
   const jobs = new Map<IdeaId, Job>();
   const upkeep = new Map<IdeaId, Promise<void>>();
+  /** Withdrawn questions waiting for upkeep to write their replacements. */
+  const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null }[]>();
   const checkFailed = new Map<IdeaId, { failures: number; retryAt: number }>();
   const quiet = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
@@ -268,8 +280,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!kept) {
       const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
       const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
+      // What the learner said of the lesson on show: a card is told by its words, not its id.
+      const cardText = again && idea.complaints.some((c) => c.card) ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? []) : new Map<string, string>();
+      const complaints: Complaint[] = again
+        ? idea.complaints.map((c) => ({ what: c.what, note: c.note, ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}), ...(c.question ? { question: c.question.prompt } : {}) }))
+        : [];
       const { value, by } = await turn(job, () => {
-        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, ...(again ? { again: { why } } : {}) }, (preview) => {
+        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
           if (!job.stopped) setState(job, { preview });
         });
         job.stop = () => made.stop();
@@ -292,7 +309,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const points = pointsOf(idea, criteria);
     const used = contextsOf(idea);
     const bank = await turn(job, () => {
-      const making = deps.teaching.bank({ ...facts, points, practice: rules.bankMin, used });
+      const missed = again ? idea.complaints.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : [])) : [];
+      const making = deps.teaching.bank({ ...facts, points, practice: rules.bankMin, used, ...(missed.length > 0 ? { missed } : {}) });
       job.stop = () => making.stop();
       return making.result;
     });
@@ -423,8 +441,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text };
         const contexts = contextsOf(idea);
         const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
+        const withdrawn = replacing.get(ideaId)?.splice(0) ?? [];
         for (const p of idea.keyPoints) {
-          const need = refillNeed(p, now, rules);
+          const mine = withdrawn.filter((w) => w.keyPoint === p.id);
+          const short = refillNeed(p, now, rules);
+          // A withdrawn question is replaced by one, whatever the bank still holds: the bank keeps its size for the key point.
+          const need = mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
           if (!need) continue;
           const ask: RefillInput = {
             ...facts,
@@ -432,6 +454,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
             others: idea.keyPoints.filter((k) => k.id !== p.id).map((k) => k.text),
             need,
             have: { types: [...new Set(p.bank.map((q) => q.type))], prompts: p.bank.map((q) => q.prompt), contexts },
+            ...(mine[0] ? { replaces: { prompt: mine[0].prompt, note: mine[0].note } } : {}),
           };
           try {
             const got = await turn(null, () => deps.teaching.refill(ask).result);
@@ -487,6 +510,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (view && view.keyPoints.length > 0) await start(space, idea, true, 0);
     },
     maintain: (space, idea) => maintainIdea(space, idea),
+    async replaceQuestion(space, idea, keyPoint, withdrawn) {
+      replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
+      // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
+      await upkeep.get(idea)?.catch(() => undefined);
+      if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
+    },
     async settle(space) {
       const handle = handleOf(space);
       if (!handle) return;

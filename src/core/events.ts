@@ -170,7 +170,7 @@ const ACTS = {
   ),
   grade: obj({ attempt: id("e"), grade: gradeSet }),
   dispute: obj({ attempt: id("e") }, { keyPoint: id("k") }),
-  report: obj({ what: oneOf("notTaught", "error"), idea: id("i") }, { question: id("q"), card: id("c"), attempt: id("e") }),
+  report: obj({ what: oneOf("notTaught", "error"), idea: id("i") }, { question: id("q"), card: id("c"), attempt: id("e"), note: str }),
   open: obj({ idea: id("i") }),
   read: obj({ idea: id("i"), lesson: hash, card: id("c") }),
   /** The independent check's verdict on a lesson, written once per lesson. `ok: false` freezes the idea (see replay). */

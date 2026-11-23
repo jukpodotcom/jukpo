@@ -15,6 +15,9 @@
  *   it, else the one after;
  * - that a dismissed offer is remembered by a key and a time, and is offered
  *   again after `offerSnoozeDays`;
+ * - what the learner's own "Too big" and "Too small" come to (`asked`): the same proposal an
+ *   offer would be (a split of the idea; a merge into the neighbour), or, when none can be made, the
+ *   reason in plain words, so the learner is never left with a button that does nothing;
  * - how the levels after a split or merge are worked out: by the one function
  *   that decides a level (`levelsOf`), over the key points the idea would have.
  *   Evidence belongs to key points, so it comes with them, and so does the
@@ -34,7 +37,7 @@ import { levelsOf, type Level } from "./levels";
 import type { Rules } from "./rules";
 
 export type Offer =
-  | { readonly kind: "splitIdea"; readonly idea: IdeaId; readonly why: "points" | "partly" }
+  | { readonly kind: "splitIdea"; readonly idea: IdeaId; readonly why: "points" | "partly" | "asked" }
   | { readonly kind: "mergeIdea"; readonly idea: IdeaId; readonly into: IdeaId };
 
 /** What a plan can be asked for: an offer, or a split the learner asked for from the menu of an area or a Space (never offered). */
@@ -137,6 +140,25 @@ export function offers(state: SpaceState, rules: Rules, now: number, dismissed: 
     const at = dismissed[offerKey(o)];
     return at === undefined || !snoozed(at, now, rules);
   });
+}
+
+/** "Too big" or "Too small", said by the learner about an idea. */
+export type Says = "tooBig" | "tooSmall";
+
+/** What the learner's word comes to: the proposal to show, or why there is none. Never offered unasked, never dismissed. */
+export type Asked = { readonly offer: Offer } | { readonly cannot: string };
+
+export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
+  if (state.status !== "live" || state.readOnly) return { cannot: "This Space can't be changed on this device right now, so “" + idea.title + "” can't be divided or joined." };
+  if (says === "tooBig") {
+    return idea.keyPoints.length >= 2
+      ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
+      : { cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.` };
+  }
+  const into = neighbour(state, idea);
+  return into
+    ? { offer: { kind: "mergeIdea", idea: idea.id, into } }
+    : { cannot: `“${idea.title}” is the only idea in its area, so there is nothing next to it to join. Add another idea to the area, or move this one next to another, and it can join it.` };
 }
 
 // ---- what a change would do to the levels

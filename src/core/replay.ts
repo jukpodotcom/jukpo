@@ -172,7 +172,13 @@ export interface IdeaView {
   /** Older lessons, newest first: shown while the newest file is still syncing. */
   readonly earlierLessons: LessonRef[];
   readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null }[];
-  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId }[];
+  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId; readonly note?: string }[];
+  /**
+   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
+   * taught" anywhere (a question's prompt comes with it), made after that lesson was written. A rewrite is written from these. A
+   * reported question is not one: it is replaced, and the lesson is not blamed.
+   */
+  readonly complaints: { readonly what: "notTaught" | "error"; readonly note: string | null; readonly card?: CardId; readonly question?: { readonly id: QuestionId; readonly prompt: string } }[];
 }
 
 export interface AreaView {
@@ -531,9 +537,16 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note: h.note ?? null }]);
   }
   const reports = new Map<string, IdeaView["reports"]>();
+  const complaints = new Map<string, IdeaView["complaints"]>();
   for (const r of [...fold.reports].sort(compareEvents)) {
     const idea = resolve(r.idea);
-    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}) }]);
+    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), ...(r.note ? { note: r.note } : {}) }]);
+    if (idea === null) continue;
+    const shown = lessonsBefore(idea);
+    const lessonLevel = r.card !== undefined || (r.question === undefined && r.attempt === undefined);
+    if (!(r.what === "notTaught" || lessonLevel) || (shown && compareEvents(shown, r) > 0)) continue;
+    const asked = r.question ? fold.questions.get(r.question)?.question : undefined;
+    complaints.set(idea, [...(complaints.get(idea) ?? []), { what: r.what, note: r.note ?? null, ...(r.card ? { card: r.card } : {}), ...(asked ? { question: { id: asked.id, prompt: asked.prompt } } : {}) }]);
   }
 
   const cardReads = new Map<string, CardRead[]>();
@@ -655,6 +668,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       earlierLessons: earlier,
       highlights: highlights.get(id) ?? [],
       reports: reports.get(id) ?? [],
+      complaints: complaints.get(id) ?? [],
     };
   };
   const ideasOfArea = (list: Sib[]) => [...list].sort(byPosThenId).filter((i) => !hiddenIdeas.has(i.id)).map((i) => ideaView(i.id));
