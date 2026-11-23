@@ -753,4 +753,12 @@ describe("drafting by kind: contexts, sample questions, sibling areas and the bi
     expect(await w.record.space(id).overview()).toBeNull();
     expect(w.work.state().notice).toBeNull();
   });
+
+  it("is asked for after the areas of a Space that had none are written", async () => {
+    const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
+    const id = await w.record.createSpace({ title: "Photosynthesis" });
+    await w.work.draftAreas(id);
+    await w.settle();
+    expect(await w.record.space(id).overview()).toBe(WORDS);
+  });
 });

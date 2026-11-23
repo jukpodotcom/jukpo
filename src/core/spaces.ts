@@ -284,6 +284,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         }
         draftJob(spaceId, null);
         await deps.changed();
+        void ensureOverview(spaceId);
       } catch (e) {
         const error = e instanceof ModelError ? errorOf(e) : saveError(e);
         if (error.code === "STOPPED" || !state.areaDrafts[spaceId]) draftJob(spaceId, null);
