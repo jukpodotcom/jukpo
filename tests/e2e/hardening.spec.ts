@@ -50,11 +50,11 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     expect(seen.every((n) => ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
 
     // The shell's operations are fixed: no path, command or address goes in, and the clipboard is given a provider, never a text.
-    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "cancelRecordFolder", "chooseRecordFolder", "copyInstallCommand", "openGuide", "openRecordFolder", "storage"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "cancelRecordFolder", "chooseRecordFolder", "copyInstallCommand", "exportNotes", "openGuide", "openRecordFolder", "storage"]);
     const shellBad = await win.evaluate(async () => {
       const shell = window.jukpo.shell as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
       const out: string[] = [];
-      for (const call of [() => shell["openGuide"]!("https://example.com"), () => shell["openGuide"]!("openai"), () => shell["copyInstallCommand"]!("rm -rf /"), () => shell["openRecordFolder"]!("/etc"), () => shell["chooseRecordFolder"]!("/etc")]) {
+      for (const call of [() => shell["openGuide"]!("https://example.com"), () => shell["openGuide"]!("openai"), () => shell["copyInstallCommand"]!("rm -rf /"), () => shell["openRecordFolder"]!("/etc"), () => shell["chooseRecordFolder"]!("/etc"), () => shell["exportNotes"]!("../../etc", []), () => shell["exportNotes"]!("ok", [{ name: "/etc/passwd.md", text: "" }]), () => shell["exportNotes"]!("/tmp/x", [])]) {
         out.push(await call().then(() => "allowed", (e: Error) => e.message));
       }
       return out;

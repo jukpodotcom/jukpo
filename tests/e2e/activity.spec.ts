@@ -55,6 +55,8 @@ test("the activity grid fills its column at every content width, text size and w
           await win.getByRole("button", { name: "Home", exact: true }).click();
           await fills(win, win.getByRole("region", { name: "Spaces" }), `Home, ${where}`);
           await win.locator('aside [data-space="Optics"]').click();
+          // This is about the page's own column: the notes panel, which takes room from it, is put away.
+          if ((await win.getByTestId("notes-panel").count()) > 0) await win.getByRole("button", { name: "Notes", exact: true }).click();
           await fills(win, win.getByRole("list", { name: "Areas" }), `Space, ${where}`);
           if (viewport === 1440 && size === "Default") await shot(win, `activity-${width.toLowerCase()}`);
         }

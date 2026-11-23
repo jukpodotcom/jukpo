@@ -7,11 +7,13 @@
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
  * opens straight onto it.
  */
-import { MoreHorizontal, Palette, Pencil } from "lucide-react";
+import { MoreHorizontal, Palette, Pencil, PanelRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
+import { Tooltip } from "../components/Tooltip";
+import { NotesPanel } from "../notes/NotesPanel";
 import { DropdownMenu } from "../components/Menu";
 import { Sprout, Steps } from "../components/Marks";
 import { Eyebrow, Frame, Page } from "../components/Page";
@@ -57,6 +59,22 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [deleting, setDeleting] = useState(false);
   const [historic, setHistoric] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const notes = snap.notesOpen;
+  const toggleNotes = () => ws.setNotesOpen(!notes);
+
+  // Ctrl/Cmd+Shift+N opens or closes the notes, wherever the focus is (the editor included).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        const open = !ws.snapshot().notesOpen;
+        ws.setNotesOpen(open);
+        if (open) ws.notebook(id).reveal("space");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ws, id]);
 
   // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
   useEffect(() => {
@@ -102,13 +120,23 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     </>
   );
 
+  const notesButton = (
+    <Tooltip label={notes ? "Close the notes (Ctrl+Shift+N)" : "Open the notes (Ctrl+Shift+N)"}>
+      <Button variant="quiet" icon aria-label="Notes" aria-pressed={notes} onClick={toggleNotes}>
+        <PanelRight className="size-3.5" />
+      </Button>
+    </Tooltip>
+  );
+  const aside = notes ? <NotesPanel space={id} idea={route?.idea ?? null} /> : null;
+
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} />;
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} notesButton={notesButton} aside={aside} />;
   }
 
   const rename = (
     <>
+      {notesButton}
       <Button variant="secondary" onClick={() => setRenaming(true)}>
         <Pencil className="size-3" /> Rename
       </Button>
@@ -137,7 +165,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
 
   return (
-    <Page title={title} testId="space-title" headingRef={heading}>
+    <Page title={title} testId="space-title" headingRef={heading} aside={aside}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
           <Mark standing={standingOf(picked.i, picked.i.id === next?.idea.id)} size={20} />
@@ -227,7 +255,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 }
 
 /** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, heading }: { id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, heading, notesButton, aside }: { notesButton: React.ReactNode; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
@@ -242,7 +270,13 @@ function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, headi
           <span className="text-title font-semibold">Graph</span>
         </>
       }
-      actions={<div ref={setSlot} className="flex items-center gap-1.5" />}
+      actions={
+        <>
+          <div ref={setSlot} className="flex items-center gap-1.5" />
+          {notesButton}
+        </>
+      }
+      aside={aside}
     >
       <div className="min-h-0 flex-1">
         <SpaceGraph tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />

@@ -7,7 +7,7 @@
 import type { ReactNode, Ref } from "react";
 import { cx } from "./cx";
 
-export function Frame({ title, testId, actions, headingRef, after, onTitle, children }: { title: string; testId?: string; actions?: ReactNode; /** Makes the title a way back (a breadcrumb's first step). */ onTitle?(): void; /** Drawn after the title in the bar: a breadcrumb's next step, a view's tabs. */ after?: ReactNode; /** Makes the title focusable by script, for a page that puts the focus there when it opens. */ headingRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
+export function Frame({ title, testId, actions, headingRef, after, onTitle, aside, children }: { title: string; testId?: string; actions?: ReactNode; /** Makes the title a way back (a breadcrumb's first step). */ onTitle?(): void; /** Drawn after the title in the bar: a breadcrumb's next step, a view's tabs. */ after?: ReactNode; /** A panel beside the body, under the bar, on the right (the notes panel). */ aside?: ReactNode; /** Makes the title focusable by script, for a page that puts the focus there when it opens. */ headingRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-11.5 shrink-0 items-center gap-3 border-b border-line bg-card px-5">
@@ -24,14 +24,21 @@ export function Frame({ title, testId, actions, headingRef, after, onTitle, chil
         {after && <span className="flex-1" />}
         {actions && <div className="flex items-center gap-1.5">{actions}</div>}
       </header>
-      {children}
+      {aside ? (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+          {aside}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }
 
-export function Page({ title, testId, actions, headingRef, wide, gap = "gap-6", children }: { title: string; testId?: string; actions?: ReactNode; headingRef?: Ref<HTMLHeadingElement>; /** A page that wants more room than the content width (the full graph). */ wide?: boolean; gap?: string; children: ReactNode }) {
+export function Page({ title, testId, actions, headingRef, wide, gap = "gap-6", aside, children }: { title: string; testId?: string; actions?: ReactNode; headingRef?: Ref<HTMLHeadingElement>; /** A page that wants more room than the content width (the full graph). */ wide?: boolean; gap?: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <Frame title={title} testId={testId} actions={actions} headingRef={headingRef}>
+    <Frame title={title} testId={testId} actions={actions} headingRef={headingRef} aside={aside}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={cx("mx-auto flex w-full flex-col px-8 pb-14 pt-7", wide ? "max-w-[1200px]" : "max-w-[var(--content-width)]", gap)}>{children}</div>
       </div>
