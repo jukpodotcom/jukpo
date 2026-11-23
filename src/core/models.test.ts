@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakePort } from "./fake-port";
 import { createCore } from "./index";
 import { ModelError, toModelError } from "./models";
@@ -76,4 +76,33 @@ it("modelOf names the model of a tier as the record does (Claude is claude-code)
   await choose(port, "fast", "haiku");
   expect(await models.modelOf("fast")).toEqual({ provider: "claude-code", model: "haiku" });
   expect(await models.modelOf("deep")).toEqual({ provider: "claude-code", model: "sonnet" });
+});
+
+describe("which model answers", () => {
+  const two = async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    await port.models.setTier("deep", { provider: "codex", model: "gpt" });
+    return { port, models: createCore(port).models };
+  };
+  it("names a tier's model as the record does, falling back to Standard's, or null with none", async () => {
+    const { models } = await two();
+    expect(await models.modelOf("deep")).toEqual({ provider: "codex", model: "gpt" });
+    expect(await models.modelOf("fast")).toEqual({ provider: "claude-code", model: "sonnet" });
+    expect(await createCore(fakePort()).models.modelOf("standard")).toBeNull();
+  });
+  it("asks a tier on another provider than the one named, and says it is independent", async () => {
+    const { port, models } = await two();
+    const got = await models.askElsewhere("check", "standard", "claude-code", "sys", user).result;
+    expect(got).toEqual({ text: "ok", independent: true, by: { provider: "codex", model: "gpt" } });
+    expect(port.models.requests[0]?.tier).toBe("deep");
+  });
+  it("uses Standard and says it is not independent when no tier is on another provider", async () => {
+    const { port, models } = await two();
+    await port.models.setTier("deep", null);
+    const got = await models.askElsewhere("check", "deep", "claude-code", "sys", user).result;
+    expect(got).toMatchObject({ independent: false, by: { provider: "claude-code" } });
+    expect(port.models.requests[0]?.tier).toBe("standard");
+    await expect(createCore(fakePort()).models.askElsewhere("check", "deep", "codex", "sys", user).result).rejects.toMatchObject({ code: "NO_MODEL" });
+  });
 });

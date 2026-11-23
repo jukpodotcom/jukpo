@@ -52,7 +52,8 @@ export function bankReply(over: { questions?: unknown[]; drop?: (q: Record<strin
   return JSON.stringify({ questions: over.drop ? (questions as Record<string, unknown>[]).filter((q) => !over.drop!(q)) : questions });
 }
 
-export const refillReply = (n: number, practice: number, withTransfer: boolean): string =>
-  JSON.stringify({ questions: [...Array.from({ length: practice }, (_, i) => question(n, i + 10, { prompt: `Refill ${n}.${i}: which is true?` })), ...(withTransfer ? [transfer(n, { context: `the moon ${n}` })] : [])] });
+/** A refill reply; `tag` makes each reply's questions its own, as a model's would be. */
+export const refillReply = (n: number, practice: number, withTransfer: boolean, tag = ""): string =>
+  JSON.stringify({ questions: [...Array.from({ length: practice }, (_, i) => question(n, i + 10, { prompt: `Refill ${n}.${i}${tag}: which is true?` })), ...(withTransfer ? [transfer(n, { context: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })] : [])] });
 
 export const points = (ids: KeyPointId[]) => ids.map((id, i) => ({ id, text: `Key point ${i + 1}` }));

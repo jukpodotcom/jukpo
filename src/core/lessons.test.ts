@@ -9,10 +9,11 @@ import { DEFAULT_RULES } from "./learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "./teaching";
 import { CONTEXTS, bankReply, lessonReply, refillReply } from "./teaching/fixtures";
 
+let refills = 0;
 const refillFor = (request: CompleteRequest): string => {
   const text = request.messages[0]!.content;
   const practice = Number(/Write (\d+) practice/.exec(text)?.[1] ?? 0);
-  return refillReply(1, practice, /and one transfer question/.test(text));
+  return refillReply(1, practice, /and one transfer question/.test(text), ` #${++refills}`);
 };
 
 interface Options {
@@ -38,7 +39,11 @@ async function world(options: Options = {}) {
     const given = options.reply?.(request);
     if (given instanceof Error) return given;
     if (given !== undefined) return [given];
-    if (request.task === "idea.lesson") return [lessonReply()];
+    if (request.task === "idea.lesson") {
+      const kind = /Kind: (\w+)/.exec(request.messages[0]!.content)?.[1] ?? "concept";
+      const opener = { fact: { kind: "hook", text: "A fact to wonder at." }, procedure: { kind: "worked", text: "Step one." }, viewpoint: { kind: "take", text: "What is your take?" } }[kind];
+      return [lessonReply(opener ? { opener } : {})];
+    }
     if (request.task === "idea.bank") return [bankReply()];
     if (request.task === "bank.refill") return [refillFor(request)];
     if (request.task === "idea.check") return ['{"ok": true}'];
@@ -169,7 +174,7 @@ describe("preparing ahead", () => {
     const b = await w.idea("B", "concept", "A");
     const c = await w.idea("C");
     const state = await w.space.state();
-    expect(nextNewIdeas(state, 2)).toEqual([a, c]);
+    expect(nextNewIdeas(state, 2)).toEqual([a, b]);
     await w.space.set(a, { opened: true });
     expect(nextNewIdeas(await w.space.state(), 2)).toEqual([b, c]);
   });
