@@ -1,0 +1,83 @@
+/**
+ * A stand-in host for the typed-answer components, for developers, the e2e
+ * tests and the screens, until the idea view hosts them. It is reached from the
+ * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never in
+ * a normal window. It does what a host does: keeps the text, the ticks and the
+ * marks, and shows the feedback, with a button to stand in for the model's late
+ * grade. Its question is a sample, and its "agree" test is a stand-in for
+ * evidence (the real host asks the core). Nothing is written.
+ */
+import { useState } from "react";
+import { DEFAULT_RULES, quoteHolds, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
+import { Button } from "../components/Button";
+import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "./SelfMark";
+import { TypedFeedback, type PointFeedback } from "./TypedFeedback";
+import { TypedQuestion } from "./TypedQuestion";
+
+const k = (n: string) => `k_${n.padStart(12, "0")}` as KeyPointId;
+const m = (n: string) => `m_${n.padStart(12, "0")}` as MustHaveId;
+const REFERENCE = "Only the keys between the new node and the one before it move, and they go to the new node.";
+const POINTS: SelfMarkPoint[] = [
+  { id: k("1"), text: "Only nearby keys move", mustHaves: [{ id: m("1"), text: "the keys between the new node and its predecessor" }, { id: m("2"), text: "no other key moves" }] },
+  { id: k("2"), text: "They move to the new node", mustHaves: [{ id: m("3"), text: "to the new node" }] },
+];
+const rank: Record<Mark, number> = { notYet: 0, partly: 1, mostly: 2, gotIt: 3 };
+const cls = (x: Mark) => (x === "gotIt" || x === "mostly" ? 2 : x === "partly" ? 1 : 0);
+
+export function TypedHarness() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
+  const [value, setValue] = useState<SelfMarkValue>({ ticked: [], chosen: {} });
+  const [grade, setGrade] = useState<Grade | null>(null);
+  const [model, setModel] = useState<"pending" | "agrees" | "disagrees">("pending");
+  const [notice, setNotice] = useState("");
+
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>Typed harness</button>;
+
+  const feedback: PointFeedback[] = POINTS.map((p) => {
+    const learner = (grade?.points[p.id]?.mark as Mark | undefined) ?? null;
+    const said = model === "disagrees" ? "notYet" : learner;
+    const mod: PointFeedback["model"] = model === "pending" || !said ? null : said === "notYet" ? { mark: "notYet", error: "Not mentioned" } : { mark: said, quote: (sent ?? "").split(" ").slice(0, 4).join(" ") };
+    const confirmed = !!learner && !!mod && mod.mark !== "untested" && cls(learner) === cls(mod.mark);
+    const lowest = learner && mod && mod.mark !== "untested" ? (rank[learner] <= rank[mod.mark] ? learner : mod.mark) : learner;
+    return {
+      id: p.id, text: p.text, learner, model: mod, confirmed, mark: lowest,
+      quoteOk: !!mod?.quote && quoteHolds(sent ?? "", mod.quote),
+      missed: p.mustHaves.filter((h) => !(grade?.points[p.id]?.ticked ?? []).includes(h.id)).map((h) => h.text),
+      reteach: ["Adding a node takes over only the keys that fall between it and the node before it."],
+    };
+  });
+
+  const reset = () => { setText(""); setSent(null); setValue({ ticked: [], chosen: {} }); setGrade(null); setModel("pending"); setNotice(""); };
+
+  return (
+    <div data-testid="typed-harness" className="fixed inset-0 z-20 overflow-y-auto bg-page p-6">
+      <div className="mx-auto flex max-w-2xl flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-heading font-semibold">Typed answers</h2>
+          <div className="flex gap-2">
+            <Button onClick={reset}>Start again</Button>
+            <Button onClick={() => setOpen(false)}>Close</Button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-4 shadow-card">
+          {sent === null ? (
+            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} />
+          ) : grade === null ? (
+            <SelfMark reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
+          ) : (
+            <>
+              <TypedFeedback points={feedback} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
+              {notice && <p data-testid="harness-notice" className="text-small text-soft">{notice}</p>}
+              <div className="flex gap-2">
+                <Button onClick={() => setModel("agrees")}>Model agrees</Button>
+                <Button onClick={() => setModel("disagrees")}>Model disagrees</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

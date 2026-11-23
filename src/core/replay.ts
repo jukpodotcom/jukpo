@@ -27,6 +27,11 @@
  *   window, a tap seen in 21 days, guessing, a frozen idea), in the order of
  *   events, whichever device's answers arrive first; a reported error cancels
  *   only that answer.
+ * - an attempt's `counts` is its device's claim, corrected per key point: of
+ *   two cold attempts on one key point within the cold window (16 hours), the
+ *   later in the order is practice, whichever device's answers arrive first;
+ *   a reported error cancels only that answer;
+ * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers is out of its bank, as if retired.
  *
  * What a caller may rely on: every live idea is in a live area or Unsorted,
  * every live area is in the Space, no key point is in two ideas, every list is
@@ -308,13 +313,18 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   if (status !== "live") return { ...base, lastActivity: null, areas: [], criteria: {} };
 
   // ---- the banks
+  const cancelled = new Set<EventId>();
+  for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
+  // A question is retired too once enough of its answers were disputed ("I did say that"): derived here so devices agree after sync.
+  const disputedOn = new Map<QuestionId, number>();
+  for (const a of fold.attempts.values()) if (!cancelled.has(a.id) && (fold.disputes.get(a.id)?.length ?? 0) > 0) disputedOn.set(a.question, (disputedOn.get(a.question) ?? 0) + 1);
   // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
   const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
   const contexts = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
     const context = e.question.context;
     if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
-    if (fold.retiredQuestions.has(e.question.id)) continue;
+    if (fold.retiredQuestions.has(e.question.id) || (disputedOn.get(e.question.id) ?? 0) >= rules.retireDisputes) continue;
     for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
 
@@ -389,8 +399,6 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
 
   // ---- the evidence, per key point, with the cold rule (learning/cold.ts decides it; this gathers the facts)
   // "Report an error" and "This wasn't taught" on an answer both cancel it.
-  const cancelled = new Set<EventId>();
-  for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
   const types = new Map<QuestionId, Question["type"]>();
   for (const e of fold.questions.values()) types.set(e.question.id, e.question.type);
 

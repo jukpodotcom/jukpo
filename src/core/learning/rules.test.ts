@@ -30,6 +30,7 @@ describe("the rules", () => {
       transferUnseen: 1,
       notesHintShows: 3,
       holdingGapIndex: 3,
+      answerMaxChars: 4000,
     });
   });
 
@@ -77,6 +78,8 @@ describe("the rules", () => {
     expect(parseRules('{"questionsPerPoint": [3, 1]}').questionsPerPoint).toEqual([1, 2]);
     expect(parseRules('{"questionsPerPoint": [1]}').questionsPerPoint).toEqual([1, 2]);
     expect(parseRules('{"holdingGapIndex": 6}').holdingGapIndex).toBe(3);
+    expect(parseRules('{"answerMaxChars": 500}').answerMaxChars).toBe(500);
+    expect(parseRules('{"answerMaxChars": 0}').answerMaxChars).toBe(4000);
     expect(parseRules('{"gradeBatch": 2.5, "retireDisputes": "2", "notesHintShows": 0}')).toEqual({ ...DEFAULT_RULES, notesHintShows: 0 });
   });
 });

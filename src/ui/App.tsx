@@ -16,6 +16,7 @@ import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
 import { TapHarness } from "./learn/TapHarness";
+import { TypedHarness } from "./learn/TypedHarness";
 import { Home } from "./spaces/Home";
 import { SpacePage } from "./spaces/SpacePage";
 import { NewSpacePage } from "./spaces/NewSpacePage";
@@ -125,6 +126,7 @@ function Window() {
         )}
         {showDiagnostics && <Diagnostics models={core.models} />}
         {showDiagnostics && <TapHarness />}
+        {showDiagnostics && <TypedHarness />}
       </main>
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>

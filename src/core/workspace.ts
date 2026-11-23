@@ -30,13 +30,15 @@ import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
 import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
-import { createModels } from "./models";
+import { createModels, type Models } from "./models";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWorkApi } from "./spaces";
 import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
-import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
+import { DEFAULT_RULES } from "./learning/rules";
+import { createGrader, type Grader } from "./grader";
+import type { ModelRef } from "./types";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -135,6 +137,20 @@ export interface Workspace {
   readonly work: SpaceWorkApi;
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
+  /**
+   * When the model's reading of typed answers is fetched (the grader's triggers, as plain functions for the screens that own the
+   * moments): none waits on the model or throws, and each resolves when the grading it started is over. App start flushes by itself.
+   */
+  readonly grading: {
+    /** A typed answer was just written in `space`: a batch is graded once enough wait. */
+    answered(space: SpaceId): Promise<void>;
+    /** The learner left an idea. */
+    leftIdea(space: SpaceId): Promise<void>;
+    /** A sitting closed. */
+    sittingClosed(space: SpaceId): Promise<void>;
+    state: Grader["state"];
+    subscribe: Grader["subscribe"];
+  };
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -186,14 +202,20 @@ const SIDEBAR = "sidebar.json";
 const APPEARANCE = "appearance.json";
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** The model that answers the Standard tier, as the record names it. */
+async function standardModelOf(models: Models): Promise<ModelRef | null> {
+  const choice = (await models.tiers().catch(() => null))?.standard;
+  return choice ? { provider: choice.provider === "claude" ? "claude-code" : choice.provider, model: choice.model } : null;
+}
+
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
   let lastSeen = "";
   const models = createModels(port.models);
-  let rules: Rules = DEFAULT_RULES;
-  const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
+  const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), changed: () => read() });
   const spaceWork = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: () => read() });
+  const grader = createGrader({ record: () => record, models, modelOf: () => standardModelOf(models), rules: () => record?.rules ?? DEFAULT_RULES });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -289,8 +311,9 @@ export function createWorkspace(port: Port): Workspace {
     set({ moveNotice });
     try {
       record = await openRecord(port);
-      rules = parseRules(await port.device.readText("rules.json").catch(() => null));
       set({ readOnly: record.readOnly });
+      // Typed answers an earlier run left waiting for the model's reading.
+      void grader.flush();
       await read();
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
@@ -334,6 +357,13 @@ export function createWorkspace(port: Port): Workspace {
   }
 
   return {
+    grading: {
+      answered: (space) => grader.answered(space),
+      leftIdea: (space) => grader.flush(space),
+      sittingClosed: (space) => grader.flush(space),
+      state: () => grader.state(),
+      subscribe: (listener) => grader.subscribe(listener),
+    },
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);
