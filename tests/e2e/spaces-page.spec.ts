@@ -73,7 +73,8 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await win.getByRole("button", { name: "Create space" }).click();
     await expect(dialog(win).getByText("You wrote “the basics of photosynthesis”")).toBeVisible();
     await expect(dialog(win).getByRole("button", { name: "Cancel" })).toBeVisible();
-    await expect(dialog(win).getByTestId("sketched-areas").locator("li")).toHaveCount(2, { timeout: 10_000 });
+    // The list is still streaming: an exact count can be missed between two polls, so wait for at least two.
+    await expect.poll(() => dialog(win).getByTestId("sketched-areas").locator("li").count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
     expect(await events(home)).toEqual([]);
     await shot(win, "spaces-new-sketching");
 
