@@ -76,6 +76,42 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`sort into groups and label the diagram, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Taps harness" }).click();
+      const sort = win.getByTestId("tap-sort");
+      const put = async (item: string, group: string) => {
+        await sort.getByRole("button", { name: new RegExp(`^${item}, `) }).click();
+        await sort.getByRole("button", { name: new RegExp(`^${group}: put `) }).click();
+      };
+      await put("Going from mod 8 to mod 9", "Almost every key");
+      await put("Adding a node to a ring", "About 1/N of the keys");
+      await top(win, "tap-sort");
+      await snap(win, "04-sort-asking", theme);
+      await put("Rehashing with a new seed", "About 1/N of the keys");
+      await put("Removing a node from a ring", "About 1/N of the keys");
+      await sort.getByRole("button", { name: "Submit answer" }).click();
+      await expect(sort.getByText("Belongs in: Almost every key")).toBeVisible();
+      await top(win, "tap-sort");
+      await snap(win, "05-sort-wrong", theme);
+      const label = win.getByTestId("tap-label");
+      await label.getByRole("button", { name: /^\u2460/ }).click();
+      await label.getByRole("button", { name: /^Hash the key/ }).click();
+      await top(win, "tap-label");
+      await snap(win, "06-label-asking", theme);
+      await label.getByRole("button", { name: /^\u2461/ }).click();
+      await label.getByRole("button", { name: /^Take it mod N/ }).click();
+      await label.getByRole("button", { name: "Submit answer" }).click();
+      await expect(label.getByText("Goes with: Walk clockwise")).toBeVisible();
+      await top(win, "tap-label");
+      await snap(win, "07-label-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed answer, graded by the learner and then the grader, in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
     try {

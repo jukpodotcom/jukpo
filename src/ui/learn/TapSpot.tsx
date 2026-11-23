@@ -14,7 +14,7 @@ import { Line } from "../prose/Prose";
 const TAG: Partial<Record<OptionState, string>> = { right: ANSWERED.spotted, wrong: ANSWERED.fine, missed: ANSWERED.missedStep };
 
 export function TapSpot({ question, layout, value, onChange, result }: TapProps) {
-  if (layout.shape === "match") return null;
+  if (!("options" in layout)) return null;
   const toggle = (id: OptionId) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   return (
     <ol role="group" aria-label={question.prompt} className="flex flex-col gap-2">

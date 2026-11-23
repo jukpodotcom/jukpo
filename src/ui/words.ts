@@ -71,6 +71,8 @@ export const ACTIVITIES = {
   guessCompare: { title: "Your guess vs the lesson", why: "Setting your first guess beside what the lesson says shows you the gap, or the match, while it matters. A wrong guess isn\u2019t a failure: it\u2019s what makes the answer stay." },
   reading: { title: "The lesson", why: "The whole lesson to read through again, with no questions. It works best as a refresh before you try to recall it." },
   practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
+  sort: { title: "Sort into groups", why: "Deciding which group each thing belongs to makes you use the idea's rule, not just recognise a word. Drag an item into a group, or choose it and then the group. Like any question, it strengthens the idea; the level moves at a recall after a gap." },
+  label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
   selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
   typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
@@ -118,6 +120,10 @@ export const ANSWERED = {
   /** Match: the learner's pair, and the right partner of a wrongly paired item. */
   yourPair: "Your pair",
   goesWith: (partner: string) => `Goes with: ${partner}`,
+  /** Sort: the group the learner chose, and the group a wrongly placed item belongs in. */
+  yourGroup: "Your group",
+  belongsIn: (group: string) => `Belongs in: ${group}`,
+  notSorted: "Not sorted yet",
   /** The re-teach under a typed answer's points, and its list of what to include. */
   reteach: "Once more, short",
   include: "A full answer also says",

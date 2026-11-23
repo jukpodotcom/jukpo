@@ -7,7 +7,7 @@
  * questions are samples, not content.
  */
 import { useMemo, useState } from "react";
-import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, checkTap, kindOf, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
 import { Button } from "../components/Button";
 import { StepCard } from "../components/StepCard";
 import { TapAsk } from "./TapAsk";
@@ -39,6 +39,8 @@ export const SAMPLES: TapQuestion[] = [
   { ...base, id: q("2"), shape: "spot", prompt: "Which step is wrong?", options: [{ id: o("1"), text: "Hash the key onto the ring." }, { id: o("2"), text: "Walk anticlockwise to the first node.", feedback: "Walk clockwise: the next node on the ring owns the key." }, { id: o("3"), text: "Store the key there." }], key: [o("2")] },
   { ...base, id: q("3"), shape: "order", prompt: "Put adding a node in order.", options: [{ id: o("1"), text: "Place the node on the ring" }, { id: o("2"), text: "Find the keys it now owns" }, { id: o("3"), text: "Move only those keys" }], key: [o("1"), o("2"), o("3")] },
   { ...base, id: q("4"), shape: "match", prompt: "Match each scheme to its cost.", options: [{ id: o("1"), text: "Mod N", side: "left" }, { id: o("2"), text: "Ring", side: "left" }, { id: o("3"), text: "Moves almost every key", side: "right" }, { id: o("4"), text: "Moves about 1/N of the keys", side: "right" }], key: [o("3"), o("4")] },
+  { ...base, id: q("5"), shape: "sort", prompt: "Sort each change by how many keys it moves.", options: [{ id: o("1"), text: "Going from mod 8 to mod 9", side: "left" }, { id: o("2"), text: "Adding a node to a ring", side: "left" }, { id: o("3"), text: "Rehashing with a new seed", side: "left" }, { id: o("4"), text: "Removing a node from a ring", side: "left" }, { id: o("5"), text: "Almost every key", side: "right" }, { id: o("6"), text: "About 1/N of the keys", side: "right" }], key: [o("5"), o("6"), o("5"), o("6")] },
+  { ...base, id: q("6"), shape: "label", prompt: "Label the steps that find the node that owns a key.", diagram: 'flowchart LR\n  K[Key] --> A["@1"] --> R((Ring)) --> B["@2"] --> N[Node]', options: [{ id: o("1"), text: "1", side: "left" }, { id: o("2"), text: "2", side: "left" }, { id: o("3"), text: "Hash the key", side: "right" }, { id: o("4"), text: "Walk clockwise", side: "right" }, { id: o("5"), text: "Take it mod N", side: "right" }], key: [o("3"), o("4")] },
 ];
 
 function Sample({ question }: { question: TapQuestion }) {
@@ -57,7 +59,7 @@ function Sample({ question }: { question: TapQuestion }) {
         guessing={guessing}
         onGuessing={setGuessing}
         onSubmit={() => setResult(checkTap(question, answerOf(value) ?? []))}
-        head={{ kind: "practice" }}
+        head={{ kind: kindOf(question) ?? "practice" }}
         next={result && (
           <>
             <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>

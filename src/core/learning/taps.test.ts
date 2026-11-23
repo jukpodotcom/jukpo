@@ -3,7 +3,7 @@ import { fakePort } from "../fake-port";
 import type { OptionId } from "../ids";
 import { tid } from "../testkit";
 import type { TapQuestion } from "../types";
-import { checkTap, layoutTap, tapAnswer, tapGrade, validateTapQuestion } from "./taps";
+import { blankMark, blanksOf, checkTap, layoutTap, numberedDiagram, startingAnswer, tapAnswer, tapGrade, validateTapQuestion } from "./taps";
 
 const o = (n: number) => tid("o", n) as OptionId;
 type Opt = TapQuestion["options"][number];
@@ -142,5 +142,80 @@ describe("validating a tap question", () => {
   it("sides belong to a match only, and a question has two options at least", () => {
     expect(bad({ ...choose, options: choose.options.map((x, i) => (i === 0 ? { ...x, side: "left" as const } : x)) })).not.toBeNull();
     expect(bad({ ...choose, options: [choose.options[0]!], key: [o(1)] })).not.toBeNull();
+  });
+});
+
+const sort = q("sort", [opt(1, "salt", { side: "left" }), opt(2, "sugar", { side: "left" }), opt(3, "pepper", { side: "left" }), opt(4, "Savoury", { side: "right" }), opt(5, "Sweet", { side: "right" })], [o(4), o(5), o(4)]);
+const DIAGRAM = 'flowchart LR\n  A["@1"] --> B["@2"]';
+const label: TapQuestion = { ...q("label", [opt(1, "1", { side: "left" }), opt(2, "2", { side: "left" }), opt(3, "client", { side: "right" }), opt(4, "server", { side: "right" }), opt(5, "cache", { side: "right" })], [o(3), o(4)]), diagram: DIAGRAM };
+
+describe("sort into groups", () => {
+  it("is right only when every item is in its group; a group takes any number of items", () => {
+    expect(checkTap(sort, [o(4), o(5), o(4)])).toMatchObject({ right: true, answer: ["salt \u2192 Savoury", "sugar \u2192 Sweet", "pepper \u2192 Savoury"] });
+    expect(checkTap(sort, [o(4), o(4), o(4)]).right).toBe(false);
+    expect(checkTap(sort, [o(4), o(5)]).right).toBe(false);
+    expect(checkTap(sort, [o(4), o(5), o(1)]).right).toBe(false);
+  });
+
+  it("marks each item and names the group a wrong one belongs to", () => {
+    const r = checkTap(sort, [o(4), o(4), o(4)]);
+    expect(r.marks.get(o(1))).toMatchObject({ verdict: "right", partner: o(4) });
+    expect(r.marks.get(o(2))).toMatchObject({ verdict: "wrong", partner: o(5) });
+  });
+
+  it("is laid out with the items as written and the groups in their order; the draft has a slot per item", () => {
+    const layout = layoutTap(sort, fakePort().random);
+    expect(layout).toMatchObject({ shape: "sort" });
+    if (layout.shape !== "sort") throw new Error();
+    expect(layout.left.map((x) => x.text)).toEqual(["salt", "sugar", "pepper"]);
+    expect(layout.right.map((x) => x.text)).toEqual(["Savoury", "Sweet"]);
+    expect(startingAnswer(layout)).toEqual([null, null, null]);
+  });
+
+  it("must have 3 to 8 items, 2 to 4 groups, and every group used", () => {
+    expect(validateTapQuestion(sort)).toBeNull();
+    expect(validateTapQuestion({ ...sort, key: [o(4), o(4), o(4)] })).toMatch(/at least one item/);
+    expect(validateTapQuestion({ ...sort, options: sort.options.filter((x) => x.id !== o(3)), key: [o(4), o(5)] })).toMatch(/3 to 8 items/);
+    expect(validateTapQuestion({ ...sort, options: sort.options.filter((x) => x.id !== o(5)), key: [o(4), o(4), o(4)] })).toMatch(/2 to 4 groups/);
+    expect(validateTapQuestion({ ...sort, options: sort.options.map((x) => ({ ...x, side: undefined })) })).toMatch(/side/);
+  });
+
+  it("a choice with a repeated key is still refused", () => {
+    expect(validateTapQuestion({ ...choose, key: [o(1), o(1)] })).toMatch(/distinct/);
+  });
+});
+
+describe("label the diagram", () => {
+  it("is right when each blank has its word; a word is used once", () => {
+    expect(checkTap(label, [o(3), o(4)])).toMatchObject({ right: true, answer: ["1 \u2192 client", "2 \u2192 server"] });
+    expect(checkTap(label, [o(4), o(3)]).right).toBe(false);
+    expect(checkTap(label, [o(3), o(3)]).right).toBe(false);
+    expect(checkTap(label, [o(3), o(5)]).marks.get(o(2))).toMatchObject({ verdict: "wrong", partner: o(4) });
+  });
+
+  it("keeps the blanks in order and shuffles the word bank", () => {
+    const layout = layoutTap(label, fakePort().random);
+    if (layout.shape !== "label") throw new Error();
+    expect(layout.left.map((x) => x.text)).toEqual(["1", "2"]);
+    expect([...layout.right.map((x) => x.text)].sort()).toEqual(["cache", "client", "server"]);
+  });
+
+  it("needs a diagram that shows every blank, named in order, with a bank of the right size", () => {
+    expect(validateTapQuestion(label)).toBeNull();
+    expect(validateTapQuestion({ ...label, diagram: 'flowchart LR\n  A["@1"] --> B["x"]' })).toMatch(/every blank/);
+    expect(validateTapQuestion({ ...label, diagram: 'flowchart LR\n  A["@1"] --> B["@2"] --> C["@3"]' })).toMatch(/every blank/);
+    expect(validateTapQuestion({ ...label, diagram: undefined } as unknown as TapQuestion)).toMatch(/empty/);
+    expect(validateTapQuestion({ ...label, diagram: "pie\n \"a\": 1" })).toMatch(/not drawn/);
+    expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.id !== o(5)).map((x) => (x.id === o(4) ? x : x)), key: [o(3), o(4)] })).toBeNull();
+    expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.id !== o(4)), key: [o(3), o(5)] })).toBeNull();
+    expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.side === "left" || x.id === o(3)), key: [o(3), o(3)] })).toMatch(/word for each|distinct/);
+    expect(validateTapQuestion({ ...label, options: label.options.map((x) => (x.id === o(2) ? { ...x, text: "3" } : x)) })).toMatch(/in order/);
+  });
+
+  it("draws a blank as its number, in plain text we write", () => {
+    expect(blanksOf(DIAGRAM)).toEqual([1, 2]);
+    expect(blankMark(1)).toBe("\u2460");
+    expect(numberedDiagram(DIAGRAM)).toBe('flowchart LR\n  A["\u2460"] --> B["\u2461"]');
+    expect(numberedDiagram("no blanks @10")).toContain("@10");
   });
 });

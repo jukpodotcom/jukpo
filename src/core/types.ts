@@ -100,10 +100,12 @@ interface QuestionBase {
 }
 export type TapQuestion = QuestionBase & {
   readonly form: "tap";
-  readonly shape: "choose" | "order" | "match" | "spot";
+  readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
   readonly prompt: string;
   readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string; /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right" }[];
   readonly key: OptionId[];
+  /** Only for `label`: the Mermaid source, with `@1`, `@2`, … where the blanks are. */
+  readonly diagram?: string;
 };
 export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
 export type Question = TapQuestion | TypedQuestion;

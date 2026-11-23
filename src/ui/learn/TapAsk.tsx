@@ -13,7 +13,7 @@
  * the right answer and the misconception are on the options.
  */
 import type { ReactNode } from "react";
-import { answerOf, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, numberedDiagram, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Verdict } from "../components/Marks";
@@ -24,10 +24,11 @@ import { TapChoose } from "./TapChoose";
 import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
+import { TapSort } from "./TapSort";
 import { TapSpot } from "./TapSpot";
 import { Prose } from "../prose/Prose";
 
-const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch };
+const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch, sort: TapSort, label: TapMatch };
 
 export interface StepHead {
   kind: ActivityKind;
@@ -82,6 +83,7 @@ export function TapAsk({ question, layout, value, onChange, result, guessing, on
         <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
         {head.context}
         <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
+        {question.diagram && <div data-testid="label-diagram"><Prose text={`\`\`\`mermaid\n${numberedDiagram(question.diagram)}\n\`\`\``} /></div>}
         <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
         {!result && <TapGuessing checked={guessing} onChange={onGuessing} />}
       </Part>

@@ -10,13 +10,13 @@
  * once answered) and the way out (`leave`, always); the foot holds them.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
 import { SelfMark, type SelfMarkValue } from "../learn/SelfMark";
 import { TapAsk } from "../learn/TapAsk";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
 import { practiceNote } from "./tag";
-import { PRACTICE, type ActivityKind } from "../words";
+import { ACTIVITIES, PRACTICE, type ActivityKind } from "../words";
 
 export interface AskProps {
   ask: Ask;
@@ -43,8 +43,12 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.question.id} {...props} />;
 }
 
-function Body({ ask, study, rules, showTag, activity, detail, context, next, leave, quiet }: AskProps) {
+function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail, context, next, leave, quiet }: AskProps) {
   const q = ask.question;
+  // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.
+  const kind = kindOf(q);
+  const activity: ActivityKind = kind ?? given;
+  const detail = kind ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
   const [guessing, setGuessing] = useState(false);
   const [marks, setMarks] = useState<SelfMarkValue>({ ticked: [], chosen: {} });

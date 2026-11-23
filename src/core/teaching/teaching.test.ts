@@ -258,6 +258,39 @@ describe("a bank reply", () => {
     expect(spot!.options[1]).toMatchObject({ wrong: { keyPoint: K[0], index: 1 }, feedback: "y2" });
   });
 
+  it("reads a sort: the items are spread over the groups and the key names each item's group; a lesson's check may not be one", () => {
+    const sort = { ...question(1, 0), shape: "sort", options: undefined, prompt: "Sort.", groups: ["Fast", "Slow"], items: [{ text: "a", group: "Fast" }, { text: "b", group: "Fast" }, { text: "c", group: "Slow" }, { text: "d", group: "Slow" }] };
+    const r = bank(JSON.stringify({ questions: [sort] }), bankInput({ points: bankInput().points.slice(0, 1) }));
+    const q = r.questions[0] as unknown as { shape: string; options: { text: string; side?: string }[]; key: number[] };
+    expect(q.shape).toBe("sort");
+    expect(q.options.filter((o) => o.side === "left").map((o) => o.text)).toEqual(["a", "c", "b", "d"]);
+    expect(q.key.map((i) => q.options[i]!.text)).toEqual(["Fast", "Slow", "Fast", "Slow"]);
+    const bad = (over: Record<string, unknown>) => bank(JSON.stringify({ questions: [{ ...sort, ...over }, question(1, 3)] }), bankInput({ points: bankInput().points.slice(0, 1) })).dropped.shape;
+    expect(bad({ groups: ["Fast"] })).toBe(1);
+    expect(bad({ items: [{ text: "a", group: "Fast" }, { text: "b", group: "Fast" }, { text: "c", group: "Fast" }] })).toBe(1);
+    expect(bad({ items: [{ text: "a", group: "Fast" }, { text: "b", group: "Medium" }, { text: "c", group: "Slow" }] })).toBe(1);
+    expect(bad({ items: [{ text: "a", group: "Fast" }, { text: "a", group: "Slow" }, { text: "c", group: "Slow" }] })).toBe(1);
+    const lesson = JSON.parse(lessonReply());
+    lesson.cards[0].check = { ...lesson.cards[0].check, ...sort, options: undefined };
+    refused(readLesson(JSON.stringify(lesson), lessonInput()));
+  });
+
+  it("reads a labelled diagram: the blanks are the words in order, with spare words in the bank; it must be drawable and show every blank", () => {
+    const label = { ...question(1, 0), shape: "label", options: undefined, prompt: "Label it.", diagram: 'flowchart LR\n  A["@1"] --> B["@2"]', words: ["client", "server"], extra: ["proxy"] };
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const r = bank(JSON.stringify({ questions: [label] }), one);
+    const q = r.questions[0] as unknown as { shape: string; diagram: string; options: { text: string; side?: string }[]; key: number[] };
+    expect(q).toMatchObject({ shape: "label", diagram: label.diagram });
+    expect(q.options.map((o) => [o.side, o.text])).toEqual([["left", "1"], ["left", "2"], ["right", "client"], ["right", "server"], ["right", "proxy"]]);
+    expect(q.key.map((i) => q.options[i]!.text)).toEqual(["client", "server"]);
+    const dropped = (over: Record<string, unknown>) => bank(JSON.stringify({ questions: [{ ...label, ...over }, question(1, 3)] }), one).dropped.shape;
+    expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["x"]' })).toBe(1);
+    expect(dropped({ diagram: "pie\n \"a\": 1" })).toBe(1);
+    expect(dropped({ words: ["client", "client"] })).toBe(1);
+    expect(dropped({ extra: ["server"] })).toBe(1);
+    expect(dropped({ diagram: 'flowchart LR\n  A["@1"] --> B["@2"]\n```' })).toBe(1);
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

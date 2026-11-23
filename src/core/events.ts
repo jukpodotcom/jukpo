@@ -70,11 +70,11 @@ const questionBase = obj(
 );
 const tapQuestion = obj({
   form: lit("tap"),
-  shape: oneOf("choose", "order", "match", "spot"),
+  shape: oneOf("choose", "order", "match", "spot", "sort", "label"),
   prompt: str,
   options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),
-});
+}, { diagram: str });
 const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
 const question = both(questionBase, either(tapQuestion, typedQuestion));
 export type Question = Infer<typeof question>;
