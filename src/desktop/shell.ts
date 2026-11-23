@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
 import { GUIDES, installCommand } from "../core/providers";
-import { describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
+import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
 
 export interface ShellHost {
   version: string;
@@ -26,6 +26,10 @@ export interface ShellHost {
   device: string;
   record: string;
   problem: Problem | null;
+  /** A move that failed at the start, and was left undone. */
+  notice?: string | null;
+  /** Set when the record's place is fixed from outside, and cannot be chosen. */
+  fixedBy?: "JUKPO_HOME" | null;
   home?: string;
   clipboardWrite(text: string): void;
   openExternal(url: string): Promise<void>;
@@ -48,7 +52,7 @@ export function createShell(host: ShellHost): ShellPort {
   async function storage(): Promise<StorageInfo> {
     const pending = await pendingRecordFolder(host.device);
     const next = pending ? await describeRecordFolder(pending) : null;
-    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: next.how } : null, problem: host.problem?.message ?? null };
+    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: next.how } : null, problem: host.problem?.message ?? null, notice: host.notice ?? null, fixedBy: host.fixedBy ?? null };
   }
 
   return {
@@ -67,9 +71,16 @@ export function createShell(host: ShellHost): ShellPort {
     },
     storage,
     async chooseRecordFolder() {
+      if (host.fixedBy) throw new Error(`EFIXED: the record's folder is set by ${host.fixedBy}, so it cannot be changed here`);
       const chosen = await host.pickFolder();
       if (chosen === null) return null;
+      // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
+      if (host.problem && (await describeRecordFolder(chosen)).how !== "uses-existing") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
       await requestRecordFolder(host.device, chosen);
+      return storage();
+    },
+    async cancelRecordFolder() {
+      await cancelRecordFolderRequest(host.device);
       return storage();
     },
     async openRecordFolder() {

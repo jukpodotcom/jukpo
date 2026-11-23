@@ -49,7 +49,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     expect(seen.every((n) => ["device.json", "sidebar.json", "appearance.json", "rules.json", "drafts", "cache", "orphans", "damaged"].includes(n))).toBe(true);
 
     // The shell's operations are fixed: no path, command or address goes in, and the clipboard is given a provider, never a text.
-    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "chooseRecordFolder", "copyInstallCommand", "openGuide", "openRecordFolder", "storage"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo.shell).sort())).toEqual(["about", "cancelRecordFolder", "chooseRecordFolder", "copyInstallCommand", "openGuide", "openRecordFolder", "storage"]);
     const shellBad = await win.evaluate(async () => {
       const shell = window.jukpo.shell as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
       const out: string[] = [];

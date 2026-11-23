@@ -1,7 +1,7 @@
 /** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "./fakes";
@@ -240,26 +240,42 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
   }
 });
 
-test("storage: the folder in use, Open folder, and Change… with what the next start will do, by the record folder's rules", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pick-"));
+test("storage: under JUKPO_HOME the record's place is fixed, and Change… says so", async () => {
   const { app, home, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await openSettings(win, "Storage");
+    await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
+    await expect(win.getByRole("button", { name: "Change…" })).toBeDisabled();
+    await expect(win.getByText("Set by JUKPO_HOME")).toBeVisible();
+    await expect(win.getByRole("button", { name: "Open folder" })).toBeEnabled();
+    await shot(win, "shell-settings-storage");
+  } finally {
+    await close();
+  }
+});
+
+test("storage: Open folder, and Change… with what the next start will do by the record folder's rules; a pending change can be cancelled", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pick-"));
+  const { app, home, userData, close } = await launch({ ownPlace: true });
   try {
     const win = await app.firstWindow();
     await spy(app, "shell");
     await openSettings(win, "Storage");
-    await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
+    const record = join(dirname(home), "data", "Jukpo", "record");
+    await expect(win.getByTestId("record-folder")).toHaveText(record);
+    await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
-    await shot(win, "shell-settings-storage");
 
     await win.getByRole("button", { name: "Open folder" }).click();
-    await expect.poll(() => calls(app, "openPath")).toEqual([join(home, "record")]);
+    await expect.poll(() => calls(app, "openPath")).toEqual([record]);
 
     // The folder picker is the main process's; a test answers it.
     const pick = (path: string | null) =>
       app.evaluate(({ dialog }, p) => {
         (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: p === null, filePaths: p === null ? [] : [p] });
       }, path);
-    const next = async () => (JSON.parse(await readFile(join(home, "settings.json"), "utf8")) as { record?: { next?: string } }).record?.next;
+    const next = async () => (JSON.parse(await readFile(join(userData, "settings.json"), "utf8")) as { record?: { next?: string } }).record?.next;
 
     await pick(null);
     await win.getByRole("button", { name: "Change…" }).click();
@@ -272,6 +288,11 @@ test("storage: the folder in use, Open folder, and Change… with what the next 
     await expect(win.getByTestId("record-next")).toContainText(`${empty}. It is empty, so your record will be copied into it.`);
     expect(await next()).toBe(empty);
     await shot(win, "shell-settings-storage-chosen");
+
+    // A pending change can be cancelled: nothing is saved.
+    await win.getByRole("button", { name: "Cancel change" }).click();
+    await expect(win.getByTestId("record-next")).toHaveCount(0);
+    expect(await next()).toBeUndefined();
 
     const synced = join(scratch, "synced");
     await mkdir(synced);
@@ -288,7 +309,7 @@ test("storage: the folder in use, Open folder, and Change… with what the next 
     await win.getByRole("button", { name: "Change…" }).click();
     await expect(win.getByTestId("record-next")).toContainText(`${join(other, "Jukpo")}. It holds other files, so your record will be copied into a Jukpo folder inside it.`);
     // The record in use is still the old one: nothing moves until the next start.
-    await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
+    await expect(win.getByTestId("record-folder")).toHaveText(record);
     expect(await next()).toBe(other);
   } finally {
     await close();

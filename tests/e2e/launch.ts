@@ -16,7 +16,7 @@ export interface Launched {
   close(): Promise<void>;
 }
 
-export async function launch(opts: { executablePath?: string; env?: Record<string, string>; before?: (home: string) => Promise<void> } = {}): Promise<Launched> {
+export async function launch(opts: { executablePath?: string; env?: Record<string, string>; before?: (home: string) => Promise<void>; /** Leave the record's place to the app (JUKPO_HOME unset, the data folder inside the throwaway root), so the learner may choose it. `home` is then the root, and the device folder is `userData`. */ ownPlace?: boolean } = {}): Promise<Launched> {
   const root = await mkdtemp(join(tmpdir(), "jukpo-e2e-"));
   const home = join(root, "home");
   // JUKPO_HOME is the device folder; the record is its record/ folder.
@@ -32,7 +32,7 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
   const userData = `--user-data-dir=${userDataPath}`;
   const app = await electron.launch({
     ...(opts.executablePath ? { executablePath: opts.executablePath, args: [userData, ...sandboxArgs] } : { args: [".", userData, ...sandboxArgs] }),
-    env: { ...process.env, ...opts.env, JUKPO_HOME: home },
+    env: { ...process.env, ...opts.env, JUKPO_HOME: opts.ownPlace ? "" : home, ...(opts.ownPlace ? { XDG_DATA_HOME: join(root, "data") } : {}) },
   });
   return { app, home, userData: userDataPath, close: async () => { await app.close(); await rm(root, { recursive: true, force: true }); } };
 }

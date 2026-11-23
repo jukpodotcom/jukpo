@@ -163,7 +163,7 @@ export class FakeShell implements ShellPort {
   readonly guides: string[] = [];
   opened = 0;
   platform: Platform = "linux";
-  info: StorageInfo = { inUse: "/record", next: null, problem: null };
+  info: StorageInfo = { inUse: "/record", next: null, problem: null, notice: null, fixedBy: null };
   /** What the next `chooseRecordFolder` answers; null is a cancelled picker. */
   choice: StorageInfo | null = null;
   async about(): Promise<AppInfo> {
@@ -181,6 +181,10 @@ export class FakeShell implements ShellPort {
   async chooseRecordFolder() {
     if (this.choice) this.info = this.choice;
     return this.choice;
+  }
+  async cancelRecordFolder() {
+    this.info = { ...this.info, next: null };
+    return this.info;
   }
   async openRecordFolder() {
     this.opened++;

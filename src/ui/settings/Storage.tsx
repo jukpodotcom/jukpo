@@ -33,6 +33,14 @@ export function Storage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+  const cancel = async () => {
+    setError(null);
+    try {
+      setInfo(await shell.cancelRecordFolder());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   return (
     <Card title="Storage" help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was.">
       <SettingRow title="Folder in use" help={<span data-testid="record-folder">{info?.inUse ?? "…"}</span>}>
@@ -40,8 +48,12 @@ export function Storage() {
           <FolderOpen className="size-4" />
           Open folder
         </Button>
-        <Button onClick={() => void change()}>Change…</Button>
+        <Button disabled={info?.fixedBy != null} onClick={() => void change()}>
+          Change…
+        </Button>
       </SettingRow>
+      {info?.fixedBy && <SettingRow title="Set by JUKPO_HOME" help={`The record's place is fixed by the ${info.fixedBy} environment variable, so it cannot be changed here.`} id="fixed" />}
+      {info?.problem && <SettingRow title="Only a folder that holds a record" help="The record cannot be opened, so there is nothing to copy. Choose a folder that already holds your record, once it has finished syncing." />}
       {info?.next && (
         <SettingRow
           title="Used after a restart"
@@ -50,9 +62,12 @@ export function Storage() {
               <span className="font-medium text-ink">{info.next.where}</span>. {HOW[info.next.how]}
             </span>
           }
-        />
+        >
+          <Button onClick={() => void cancel()}>Cancel change</Button>
+        </SettingRow>
       )}
-      {(info?.problem || error) && <div role="alert" className="px-4 py-3 text-sm text-danger">{info?.problem ?? error}</div>}
+      {info?.notice && <div role="status" data-testid="record-notice" className="px-4 py-3 text-sm text-soft">{info.notice}</div>}
+      {(info?.problem || error) && <div role="alert" className="px-4 py-3 text-sm text-danger">{[info?.problem, error].filter(Boolean).join(" ")}</div>}
     </Card>
   );
 }

@@ -214,8 +214,12 @@ export interface StorageInfo {
   readonly inUse: string;
   /** A folder chosen to be used from the next start, and what that start will do with it; null if none was chosen. */
   readonly next: { readonly where: string; readonly how: "uses-existing" | "copies" | "copies-into-jukpo" } | null;
-  /** Why the record cannot be opened, if it cannot. */
+  /** Why the record cannot be opened, if it cannot. Then only a folder that already holds a record can be chosen. */
   readonly problem: string | null;
+  /** What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing. */
+  readonly notice: string | null;
+  /** What fixes the record's place, so it cannot be changed here ("JUKPO_HOME"); null when the learner chooses. */
+  readonly fixedBy: "JUKPO_HOME" | null;
 }
 
 /**
@@ -234,6 +238,8 @@ export interface ShellPort {
   storage(): Promise<StorageInfo>;
   /** Opens the system's folder picker; the choice is kept to be used from the next start. Null if the learner cancelled. */
   chooseRecordFolder(): Promise<StorageInfo | null>;
+  /** Forgets a folder chosen for the next start: the record stays where it is. */
+  cancelRecordFolder(): Promise<StorageInfo>;
   /** Shows the record folder in the system's file manager. */
   openRecordFolder(): Promise<void>;
 }

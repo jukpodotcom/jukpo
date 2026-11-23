@@ -67,6 +67,7 @@ const SHELL_METHODS = {
   openGuide: ["guided"],
   storage: [],
   chooseRecordFolder: [],
+  cancelRecordFolder: [],
   openRecordFolder: [],
 } as const satisfies Record<keyof ShellPort, readonly ArgType[]>;
 

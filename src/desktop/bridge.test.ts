@@ -38,7 +38,7 @@ it("the record has no remove and no exists; the device has remove; one channel e
     "models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers",
     "port:machine",
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
-    "shell:about", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
+    "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
   ]);
 });
 
@@ -93,7 +93,7 @@ describe("the models port's arguments", () => {
 
 describe("the shell port's arguments", () => {
   it("every operation is fixed: the pickers and openers take nothing, a link is a provider's name", () => {
-    for (const m of ["about", "storage", "chooseRecordFolder", "openRecordFolder"]) {
+    for (const m of ["about", "storage", "chooseRecordFolder", "cancelRecordFolder", "openRecordFolder"]) {
       expect(() => checkArgs(`shell:${m}`, [])).not.toThrow();
       expect(() => checkArgs(`shell:${m}`, ["/etc"])).toThrow(TypeError);
     }

@@ -227,6 +227,14 @@ async function removeStaleCopies(record: string): Promise<void> {
   }
 }
 
+/** Forgets a folder chosen for the next start. */
+export async function cancelRecordFolderRequest(device: string): Promise<void> {
+  const read = await readSettings(device);
+  if (read.state === "damaged") throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
+  if (recordOf(read.settings)["next"] === undefined) return;
+  await writeSettings(device, { ...read.settings, record: withoutNext(recordOf(read.settings)) });
+}
+
 /** The folder chosen to be used from the next start, as saved, or null. */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
   const read = await readSettings(device);

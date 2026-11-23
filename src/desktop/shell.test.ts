@@ -67,7 +67,7 @@ describe("choosing where the record is kept", () => {
     const target = join(root, "empty");
     await mkdir(target);
     const shell = createShell(host({ pickFolder: async () => target }));
-    expect(await shell.chooseRecordFolder()).toEqual({ inUse: join("~", "record"), next: { where: join("~", "empty"), how: "copies" }, problem: null });
+    expect(await shell.chooseRecordFolder()).toEqual({ inUse: join("~", "record"), next: { where: join("~", "empty"), how: "copies" }, problem: null, notice: null, fixedBy: null });
     expect(JSON.parse(await readFile(join(root, "device", "settings.json"), "utf8")).record.next).toBe(target);
     expect((await shell.storage()).next?.how).toBe("copies");
   });
@@ -82,6 +82,36 @@ describe("choosing where the record is kept", () => {
     await mkdir(target);
     await writeFile(join(target, "notes.txt"), "x");
     expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "docs", "Jukpo"), how: "copies-into-jukpo" });
+  });
+  it("a choice can be cancelled, and the record stays where it was", async () => {
+    const target = join(root, "empty");
+    await mkdir(target);
+    const shell = createShell(host({ pickFolder: async () => target }));
+    await shell.chooseRecordFolder();
+    expect((await shell.cancelRecordFolder()).next).toBeNull();
+    expect((await shell.storage()).next).toBeNull();
+    expect((await shell.cancelRecordFolder()).next).toBeNull(); // nothing to cancel is not an error
+  });
+  it("when the record's place is fixed from outside, nothing can be chosen, and the picker is not opened", async () => {
+    let opened = false;
+    const shell = createShell(host({ fixedBy: "JUKPO_HOME", pickFolder: async () => ((opened = true), join(root, "x")) }));
+    expect((await shell.storage()).fixedBy).toBe("JUKPO_HOME");
+    await expect(shell.chooseRecordFolder()).rejects.toThrow(/EFIXED.*JUKPO_HOME/);
+    expect(opened).toBe(false);
+  });
+  it("when the record cannot be opened, only a folder that holds a record can be chosen: there is nothing to copy", async () => {
+    const problem = { code: "RECORD_MISSING", message: "the folder is missing" } as const;
+    const empty = join(root, "empty");
+    await mkdir(empty);
+    await expect(createShell(host({ problem, pickFolder: async () => empty })).chooseRecordFolder()).rejects.toThrow(/ENORECORD/);
+    expect((await createShell(host({ problem })).storage()).next).toBeNull();
+    const synced = join(root, "synced");
+    await mkdir(synced);
+    await writeFile(join(synced, "jukpo-record.json"), "{}");
+    expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe("uses-existing");
+  });
+  it("tells of a move that failed at the start", async () => {
+    expect((await createShell(host({ notice: "The record was not moved" })).storage()).notice).toBe("The record was not moved");
   });
   it("says why the record cannot be opened, if it cannot", async () => {
     const shell = createShell(host({ problem: { code: "RECORD_MISSING", message: "the folder is missing" } }));

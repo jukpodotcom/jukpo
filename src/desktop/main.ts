@@ -74,6 +74,8 @@ async function registerPort(): Promise<void> {
     device: places.device,
     record: places.record,
     problem: places.problem,
+    notice: places.notice,
+    fixedBy: process.env["JUKPO_HOME"] ? "JUKPO_HOME" : null,
     clipboardWrite: (text) => clipboard.writeText(text),
     openExternal: (url) => shell.openExternal(url),
     openPath: async (path) => {
