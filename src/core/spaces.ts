@@ -29,7 +29,7 @@ import type { LearningRecord } from "./record";
 import { RecordError } from "./context";
 import { whenIconsLoaded } from "./style";
 import { ModelError, toModelError, type Models } from "./models";
-import type { By, ModelRef } from "./types";
+import type { By } from "./types";
 
 export interface WorkError {
   readonly code: ModelErrorCode | "RECORD";
@@ -147,9 +147,6 @@ const saveError = (e: unknown): WorkError => ({
         ? "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved."
         : "Something went wrong while saving, so nothing was changed. Try again.",
 });
-
-/** The record's name for the model a tier uses (it says `claude-code` where the provider list says `claude`). */
-const modelRefOf = (choice: { provider: string; model: string }): ModelRef => ({ provider: choice.provider === "claude" ? "claude-code" : (choice.provider as ModelRef["provider"]), model: choice.model });
 
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   let state: SpaceWork = { newSpace: NONE, notice: null, opening: {}, areaDrafts: {} };
@@ -400,11 +397,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
-      const standard = (await deps.models.tiers()).standard;
-      if (!standard) return;
+      const by = await deps.models.modelOf("standard");
+      if (!by) return;
       const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
       // Inside the record's queue: if another window wrote one meanwhile, nothing is written.
-      if (await space.setOverview(draft.markdown, modelRefOf(standard), { ifMissing: true })) await deps.changed();
+      if (await space.setOverview(draft.markdown, by, { ifMissing: true })) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
     } finally {

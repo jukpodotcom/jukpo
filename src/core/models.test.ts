@@ -67,3 +67,13 @@ it("every failure is a ModelError with its code, whatever prefix a transport put
   expect(toModelError(new Error("boom")).code).toBe("FAILED");
   expect(toModelError("ODD: thing").code).toBe("FAILED");
 });
+
+it("modelOf names the model of a tier as the record does (Claude is claude-code), Standard's for a tier with none, null with none chosen", async () => {
+  const port = fakePort();
+  const { models } = createCore(port);
+  expect(await models.modelOf("standard")).toBeNull();
+  await choose(port, "standard", "sonnet");
+  await choose(port, "fast", "haiku");
+  expect(await models.modelOf("fast")).toEqual({ provider: "claude-code", model: "haiku" });
+  expect(await models.modelOf("deep")).toEqual({ provider: "claude-code", model: "sonnet" });
+});
