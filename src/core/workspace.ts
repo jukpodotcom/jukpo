@@ -30,11 +30,11 @@ import { createModels } from "./models";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWork, type SpaceWorkApi } from "./spaces";
-import type { SpaceChange } from "./types";
+import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
-import { newId, type AreaId, type FolderId, type IdeaId, type SpaceId } from "./ids";
+import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
 import { openRecord } from "./record";
 import { searchItems, type SearchItem, type SearchTarget } from "./search";
@@ -113,6 +113,8 @@ export interface Workspace {
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
   readHome(): Promise<HomeView>;
+  /** The learner keeps or dismisses a bridge (or changes its sentence). */
+  setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   /** Changes a Space's icon and colour (names from style.ts). */
   setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
   renameSpace(id: SpaceId, title: string): Promise<void>;
@@ -286,6 +288,9 @@ export function createWorkspace(port: Port): Workspace {
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), today };
+    },
+    async setBridge(bridge, change) {
+      await act((r) => r.setBridge(bridge, change));
     },
     async setStyle(id, style) {
       await act((r) => r.space(id).set(id, style));
