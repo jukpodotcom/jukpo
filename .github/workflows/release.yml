@@ -164,7 +164,8 @@ jobs:
   # until the owner publishes it (and the updater only sees published releases).
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Only a pushed tag: a hand run on a branch named v-something must not make a release.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
