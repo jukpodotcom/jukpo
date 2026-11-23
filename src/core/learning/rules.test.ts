@@ -23,6 +23,7 @@ describe("the rules", () => {
       questionsPerPoint: [1, 2],
       gradeBatch: 3,
       retireDisputes: 2,
+      rewritesPerDay: 3,
       retireQuoteFails: 2,
       transferUnseen: 1,
       notesHintShows: 3,

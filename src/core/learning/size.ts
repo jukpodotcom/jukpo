@@ -150,11 +150,13 @@ export type Asked = { readonly offer: Offer } | { readonly cannot: string };
 
 export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
   if (state.status !== "live" || state.readOnly) return { cannot: "This Space can't be changed on this device right now, so “" + idea.title + "” can't be divided or joined." };
+  if (idea.frozen) return { cannot: `“${idea.title}” is waiting for its lesson to be written again, so it can't be divided or joined yet. Try again when that is done.` };
   if (says === "tooBig") {
     return idea.keyPoints.length >= 2
       ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
       : { cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.` };
   }
+  if (state.areas.find((a) => a.ideas.some((i) => i.id === idea.id))?.id === "unsorted") return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
   const into = neighbour(state, idea);
   return into
     ? { offer: { kind: "mergeIdea", idea: idea.id, into } }

@@ -89,3 +89,20 @@ test("This wasn't taught on a question: the answer is set aside, the lesson is w
     await expect(win.getByTestId("lesson-error")).toHaveCount(0);
   });
 });
+
+test("Escape closes the report form without sending, and the focus goes back to the button; Send is pressed once", async () => {
+  await withModel((s) => ring3(s), async (win, asked) => {
+    await answerFirst(win);
+    const button = win.getByRole("button", { name: "Report an error" });
+    await button.click();
+    await expect(win.getByTestId("objection-note")).toBeFocused();
+    await win.keyboard.press("Escape");
+    await expect(win.getByTestId("objection-form")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    expect((await asked()).filter((c) => c.input.includes("withdrawn"))).toEqual([]);
+    await button.click();
+    await win.getByTestId("objection-note").fill("once");
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("idea-notice")).toContainText("A new question is being written");
+  });
+});

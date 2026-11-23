@@ -35,8 +35,8 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const asked = { regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
+  const asked = { capped: false, busy: false, regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {
@@ -45,7 +45,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     recent: (s: never, i: never) => recentRead(reads$, [spaceKey(s), ideaKey(i), cardsKey(i)], port.time.now, 30 * 60_000),
   };
   const deps = {
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async (_s: string, offer: unknown) => void asked.propose.push(offer) },
+    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async (_s: string, offer: unknown) => void asked.propose.push(offer), busy: () => asked.busy },
     grading: { answered: async () => undefined, leftIdea: async () => undefined, subscribe: () => () => undefined },
     reads, noteStarted: () => undefined, changed: async () => undefined,
   };
@@ -370,6 +370,37 @@ describe("what a report does", () => {
     expect(w.study.state()!.notice).toMatch(/written again so that it teaches this.*minute.*the question comes back after it/);
   });
 
+  it("a question that was not taught is not asked again before a lesson answers it, in this run or the next", async () => {
+    const { w, ask } = await answered();
+    await w.study.report("notTaught", "question");
+    for (let n = 0; n < 4; n++) {
+      await w.study.practice();
+      const now = (w.study.state()!.step as unknown as { ask: { question: { id: string } } | null }).ask;
+      expect(now?.question.id).not.toBe(ask.question.id);
+      await w.right();
+      await w.study.toHead();
+    }
+  });
+
+  it("two presses of Send are one report", async () => {
+    const { w } = await answered();
+    await Promise.all([w.study.report("error", "question", "twice"), w.study.report("error", "question", "twice")]);
+    expect((await idea(w)).reports).toHaveLength(1);
+    expect(w.asked.replace).toHaveLength(1);
+  });
+
+  it("past the day's rewrites the report is kept, no rewrite is asked for, and the notice says it waits", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    w.asked.capped = true;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    await w.study.report("error", "card", "still wrong");
+    expect((await idea(w)).reports).toHaveLength(1);
+    expect(w.asked.regenerate).toEqual([]);
+    expect(w.study.state()!.notice).toMatch(/several times today.*kept.*next time/);
+  });
+
   it("an error on a card with words: stored on it, the lesson asked for again", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
@@ -389,6 +420,21 @@ describe("too big and too small", () => {
     await w.study.size("tooBig");
     expect(w.asked.propose).toEqual([{ kind: "splitIdea", idea: w.idea, why: "asked" }]);
     expect((await w.space.state()).areas[0]!.ideas[0]).toMatchObject({ size: null });
+  });
+
+  it("too big says why not while another proposal is open, and while the idea's lesson is being written", async () => {
+    const w = await world();
+    await w.space.addKeyPoint(w.idea, "a second key point");
+    await w.study.open(w.spaceId, w.idea);
+    w.asked.busy = true;
+    await w.study.size("tooBig");
+    expect(w.asked.propose).toEqual([]);
+    expect(w.study.state()!.notice).toMatch(/Another split or join is open/);
+    w.asked.busy = false;
+    (w.deps.lessons as unknown as { lessonState: () => unknown }).lessonState = () => ({ phase: "writing" });
+    await w.study.size("tooBig");
+    expect(w.asked.propose).toEqual([]);
+    expect(w.study.state()!.notice).toMatch(/is being written/);
   });
 
   it("too big on one key point says why there is no split, in the page", async () => {

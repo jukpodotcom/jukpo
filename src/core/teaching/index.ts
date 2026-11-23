@@ -39,7 +39,7 @@ export type { CheckInput, Verdict } from "./check";
 export type { Complaint, LessonInput, LessonPreview, LessonResult, LessonSplit, LessonWritten } from "./lesson";
 export { BANK_MARKER, BANK_TASK, REFILL_MARKER, REFILL_TASK, WHOLE_MARKER, WHOLE_TASK } from "./bank";
 export { CHECK_MARKER, CHECK_TASK } from "./check";
-export { LESSON_MARKER, LESSON_TASK } from "./lesson";
+export { LESSON_MARKER, LESSON_TASK, MAX_COMPLAINTS } from "./lesson";
 export { appearsIn } from "./shared";
 
 /** Work under way, with the model that did it. */

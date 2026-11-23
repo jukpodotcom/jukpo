@@ -6,7 +6,7 @@
  * It only presents: what a report does is the host's (`onSend`), and the words are the learner's, kept as plain text by the core
  * (`cleanNote` there; the field's limit here is the same number).
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REPORT_NOTE_MAX } from "../../core";
 import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
@@ -23,14 +23,24 @@ export interface Objection {
 
 function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: string): void; onCancel(): void }) {
   const [note, setNote] = useState("");
+  // One Send per form: a second press while the report is being written would be a second report.
+  const [sent, setSent] = useState(false);
   const label = what === "error" ? ANSWERED.whatsWrong : ANSWERED.whatsMissing;
   return (
     <form
       data-testid="objection-form"
       aria-label={what === "error" ? ANSWERED.report : ANSWERED.notTaught}
       className="flex flex-wrap items-center gap-2"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
+        if (sent) return;
+        setSent(true);
         onSend(note);
       }}
     >
@@ -38,8 +48,8 @@ function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: st
         {label}
         <TextInput autoFocus value={note} maxLength={REPORT_NOTE_MAX} placeholder={ANSWERED.noteHint} onChange={(e) => setNote(e.target.value)} className="w-72" data-testid="objection-note" />
       </label>
-      <Button type="submit" data-testid="objection-send">{ANSWERED.send}</Button>
-      <Button variant="quiet" onClick={onCancel} data-testid="objection-cancel">{ANSWERED.cancel}</Button>
+      <Button type="submit" disabled={sent} data-testid="objection-send">{ANSWERED.send}</Button>
+      <Button variant="quiet" onClick={onCancel} disabled={sent} data-testid="objection-cancel">{ANSWERED.cancel}</Button>
     </form>
   );
 }
@@ -47,12 +57,19 @@ function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: st
 /** The buttons for `objections`, or the form of the one the learner chose; `more` is whatever else the host puts in the row. */
 export function Objections({ objections, more }: { objections: readonly Objection[]; more?: ReactNode }) {
   const [open, setOpen] = useState<What | null>(null);
+  // Closing the form without sending puts the focus back on the button that opened it.
+  const buttons = useRef<Partial<Record<What, HTMLButtonElement | null>>>({});
+  const was = useRef<What | null>(null);
+  useEffect(() => {
+    if (open === null && was.current !== null) buttons.current[was.current]?.focus();
+    was.current = open;
+  }, [open]);
   const chosen = objections.find((o) => o.what === open);
   if (chosen) return <ObjectionForm what={chosen.what} onSend={(note) => chosen.onSend(note)} onCancel={() => setOpen(null)} />;
   return (
     <>
       {objections.map((o) => (
-        <Button key={o.what} variant="quiet" onClick={() => setOpen(o.what)}>{o.label}</Button>
+        <Button key={o.what} ref={(el) => { buttons.current[o.what] = el; }} variant="quiet" onClick={() => setOpen(o.what)}>{o.label}</Button>
       ))}
       {more}
     </>

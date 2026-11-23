@@ -126,6 +126,16 @@ describe("what the learner's own too big and too small come to", () => {
     expect(asked(await w.state(), await view(w, third.i), "tooSmall")).toEqual({ offer: { kind: "mergeIdea", idea: third.i, into: only.i } });
   });
 
+  it("an idea waiting for its lesson to be written again gives a reason; so does a join from Unsorted", async () => {
+    const w = await world();
+    const two = await idea(w, 2, "two");
+    expect(asked(await w.state(), { ...(await view(w, two.i)), frozen: true }, "tooBig")).toMatchObject({ cannot: expect.stringContaining("written again") });
+    const state = await w.state();
+    const stray = await view(w, two.i);
+    const unsorted = { ...state, areas: [{ ...state.areas[0]!, id: "unsorted" as never, ideas: [stray, { ...stray, id: "i_other" as never }] }] };
+    expect(asked(unsorted, stray, "tooSmall")).toMatchObject({ cannot: expect.stringContaining("Unsorted") });
+  });
+
   it("a Space that cannot be changed gives a reason, not a proposal", async () => {
     const w = await world();
     const two = await idea(w, 2, "two");

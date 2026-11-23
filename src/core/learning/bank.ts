@@ -35,8 +35,8 @@ const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: R
   return at === null || at <= now - rules.seenDays * DAY;
 };
 
-const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
-const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer");
+const practiceOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !point.held.includes(q.id));
+const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) => q.type === "transfer" && !point.held.includes(q.id));
 
 /** A key point's practice questions are asked over at least this many types. */
 export const MIN_TYPES = 3;
@@ -131,7 +131,7 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
   const skip = new Set(pick.exclude ?? []);
   if (pick.transfer) return transfersOf(first).find((q) => !skip.has(q.id) && answers(first, q.id).length === 0) ?? null;
   if (points.length > 1) {
-    const wholes = idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => q.keyPoints.length > 1 && q.form === "typed" && all.findIndex((o) => o.id === q.id) === i && !skip.has(q.id));
+    const wholes = idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => q.keyPoints.length > 1 && q.form === "typed" && !idea.keyPoints.some((k) => k.held.includes(q.id)) && all.findIndex((o) => o.id === q.id) === i && !skip.has(q.id));
     const asked = (q: Question) => Math.max(-1, ...idea.keyPoints.flatMap((k) => answers(k, q.id).map((a) => a.at)));
     const fresh = wholes.filter((q) => asked(q) <= now - rules.seenDays * DAY).sort((a, b) => asked(a) - asked(b));
     if (fresh[0]) return fresh[0];

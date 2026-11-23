@@ -35,13 +35,14 @@
  *   does not ask for grading (the sitting's close does).
  */
 import { answer, claim } from "./answers";
-import { cleanNote, clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "./grading";
+import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "./grading";
 import { quoted, succeeded } from "./learning/evidence";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
 import { startNoteFrom } from "./idea-note";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
 import type { ColdWhy } from "./learning/cold";
+import { cleanNote } from "./note";
 import { asked, type Offer } from "./learning/size";
 import { overallWord, type OverallWord } from "./learning/marks";
 import type { Rules } from "./learning/rules";
@@ -256,9 +257,9 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "replaceQuestion" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
-  splits: { propose(space: SpaceId, offer: Offer): Promise<void> };
+  splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
@@ -273,6 +274,9 @@ export const MAX_QUOTE = 600;
 export const MAX_MARGIN_NOTE = 1000;
 
 // ---- the work ---------------------------------------------------------------------------------
+
+/** A report is in, and this idea's lesson has been written again as often as a day allows: it waits for the next one. */
+const CAPPED = "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile.";
 
 /** What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. */
 const NOTICE = {
@@ -305,6 +309,7 @@ export function createStudy(deps: StudyDeps): Study {
   /** What the session holds that the page does not draw. */
   let work: { gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null } | null = null;
   let gen = 0;
+  let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
   /** An intent that moves the page on is ignored while one is under way: a double press is one press. */
@@ -982,7 +987,9 @@ export function createStudy(deps: StudyDeps): Study {
 
     async report(what, on, note) {
       const c = current();
-      if (!c) return;
+      if (!c || reporting) return;
+      // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
+      reporting = true;
       try {
         const step = c.s.step;
         const ask = "ask" in step ? step.ask : null;
@@ -992,15 +999,22 @@ export function createStudy(deps: StudyDeps): Study {
           on === "question" && ask ? { on: "question", idea, question: ask.question.id, ...(ask.attempt ? { attempt: ask.attempt } : {}) }
           : on === "card" && card ? { on: "card", idea, card }
           : { on: "lesson", idea };
-        await report(spaceOf()!, what, objection, note);
-        // A question reported as wrong is retired and its answer cancelled, and one question takes its place; a card or the lesson
-        // freezes the idea until a new lesson is written; a question that was not taught stays, and the lesson is written to teach it.
-        if (objection.on === "question" && what === "error") void deps.lessons.replaceQuestion(c.s.space, idea, ask!.question.keyPoints[0]!, { prompt: ask!.question.prompt, note: cleanNote(note) });
-        else void deps.lessons.regenerate(c.s.space, idea).catch(() => undefined);
-        await toHeadNow(c.g, { notice: NOTICE[what][objection.on] });
+        const retired = await report(spaceOf()!, what, objection, note);
+        // A question reported as wrong is retired and its answer cancelled, and one question takes its place (a practice question of
+        // one key point; a whole-idea or transfer one is left to upkeep); a card or the lesson freezes the idea until a new lesson is
+        // written; a question that was not taught stays, and the lesson is written to teach it, as far as the day's rewrites allow.
+        let notice: string = NOTICE[what][objection.on];
+        if (objection.on === "question" && what === "error") {
+          const q = ask!.question;
+          if (retired && q.keyPoints.length === 1 && q.type !== "transfer") void deps.lessons.replaceQuestion(c.s.space, idea, q.keyPoints[0]!, { prompt: q.prompt, note: cleanNote(note) });
+        } else if (deps.lessons.canRewrite(idea)) void deps.lessons.regenerate(c.s.space, idea).catch(() => undefined);
+        else notice = CAPPED;
+        await toHeadNow(c.g, { notice });
         void settle();
       } catch (e) {
         fail(c.g, e);
+      } finally {
+        reporting = false;
       }
     },
 
@@ -1014,6 +1028,8 @@ export function createStudy(deps: StudyDeps): Study {
         if (!idea) return;
         const answer = asked(state, idea, size);
         if ("cannot" in answer) publish({ notice: answer.cannot });
+        else if (deps.lessons.lessonState(idea.id)?.phase === "writing") publish({ notice: `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose it. Try again when it is ready.` });
+        else if (deps.splits.busy()) publish({ notice: "Another split or join is open or being worked out. Finish or cancel it first, then try again." });
         else {
           publish({ notice: null });
           void deps.splits.propose(c.s.space, answer.offer);

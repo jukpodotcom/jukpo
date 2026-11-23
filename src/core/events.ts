@@ -139,7 +139,7 @@ const STRUCTURAL = {
   "checklist.create": obj({ item: id("x"), idea: id("i"), pos, text: str }),
   "checklist.delete": obj({ item: id("x") }),
   // Lessons and questions.
-  "lesson.set": obj({ idea: id("i"), file: hash, opener, cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })), by: modelRef }),
+  "lesson.set": obj({ idea: id("i"), file: hash, opener, cards: arr(obj({ card: id("c"), keyPoints: arr(id("k")) })), by: modelRef }, { told: arr(id("e")) }),
   "question.add": obj({ question, by: modelRef }, { lesson: hash }),
   "question.retire": obj({ question: id("q"), why: oneOf("spent", "disputed", "reported", "flagged") }),
   // The record log: bridges between ideas in different Spaces.

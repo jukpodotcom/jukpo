@@ -479,6 +479,63 @@ describe("what the learner reported", () => {
     expect(w.calls.slice(again).filter((c) => c.text.includes("withdrawn"))).toEqual([]);
   });
 
+  it("a report made while a rewrite is being written waits for the next one, which follows by itself and is told it", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("A concept");
+    const first = w.lessons.ensure(w.sid, id);
+    await w.release();
+    await first;
+    await w.lessons.idle();
+    const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "error", idea: id, card: (await w.space.lesson(id))!.cards[0]!.card, note: "card is wrong" });
+    const running = w.lessons.regenerate(w.sid, id);
+    await w.tick();
+    // While that one is being written, the learner says a question was not taught.
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
+    await w.release();
+    await running;
+    await w.release();
+    await w.lessons.idle();
+    const rewrites = w.calls.filter((c) => c.task === "idea.lesson").slice(1);
+    expect(rewrites).toHaveLength(2);
+    expect(rewrites[0]!.text).toContain("card is wrong");
+    expect(rewrites[0]!.text).not.toContain("never said");
+    expect(rewrites[1]!.text).toContain('"never said"');
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
+  it("a not-taught report that no rewrite answered (it was lost, or failed) is written for when the Space settles; not past the day's rewrites", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id });
+    expect(w.lessons.canRewrite(id)).toBe(true);
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson").length;
+    expect(lessonCalls()).toBe(2);
+    expect((await w.view(id)).complaints).toEqual([]);
+    // Three rewrites in a day are the cap: a fourth report waits, and settling does not write it.
+    for (let n = 0; n < 2; n++) await w.lessons.regenerate(w.sid, id);
+    expect(w.lessons.canRewrite(id)).toBe(false);
+    const again = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: again.id });
+    const before = lessonCalls();
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(lessonCalls()).toBe(before);
+    expect((await w.view(id)).complaints).toHaveLength(1);
+    // A day later it is written, with what was said.
+    w.port.time.now += 25 * 60 * 60 * 1000;
+    expect(w.lessons.canRewrite(id)).toBe(true);
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(lessonCalls()).toBe(before + 1);
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
   it("a replacement that cannot be written leaves the record as it was, and never throws", async () => {
     const w = await world({ reply: (r) => (r.task === "bank.refill" ? new Error("model down") : undefined) });
     const id = await w.idea("A concept");
