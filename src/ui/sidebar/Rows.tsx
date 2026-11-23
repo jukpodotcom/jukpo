@@ -10,13 +10,14 @@
  * opened) draws that row and not every row.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ChevronDown, ChevronRight, FolderOutput, FolderClosed, FolderOpen, Layers, MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOutput, FolderClosed, FolderOpen, MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { ContextMenu, DropdownMenu } from "../components/Menu";
 import { cx } from "../components/cx";
 import { useWorkspace } from "../workspace";
+import { SpaceTile } from "../style/SpaceTile";
 import { InlineRename } from "./InlineRename";
 import { WORDS } from "../words";
 
@@ -51,13 +52,13 @@ function Confirm({ label, question, indent, onDelete, onCancel }: { label: strin
 }
 
 /** The items both menus share, as a function of the kit that renders them. */
-function SpaceItems({ kit, onRename, onMove, onDelete }: { kit: typeof DropdownMenu; onRename(): void; onMove(): void; onDelete(): void }) {
+function SpaceItems({ kit, onRename, onStyle, onMove, onDelete }: { kit: typeof DropdownMenu; onRename(): void; onStyle(): void; onMove(): void; onDelete(): void }) {
   return (
     <>
       <kit.Item icon={<Pencil className="size-4" />} onSelect={onRename}>
         Rename
       </kit.Item>
-      <kit.Item icon={<Palette className="size-4" />} disabled hint="Soon">
+      <kit.Item icon={<Palette className="size-4" />} onSelect={onStyle}>
         Icon and colour
       </kit.Item>
       <kit.Item icon={<FolderOutput className="size-4" />} onSelect={onMove}>
@@ -75,14 +76,15 @@ function SpaceItems({ kit, onRename, onMove, onDelete }: { kit: typeof DropdownM
 const keepFocus = (e: Event) => e.preventDefault();
 
 export interface SpaceRowProps {
-  space: { readonly id: SpaceId; readonly title: string };
+  space: { readonly id: SpaceId; readonly title: string; readonly icon: string | null; readonly colour: string | null };
   depth: 0 | 1;
   selected: boolean;
   renaming: boolean;
   onMove(id: SpaceId): void;
+  onStyle(id: SpaceId): void;
 }
 
-export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renaming, onMove }: SpaceRowProps) {
+export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renaming, onMove, onStyle }: SpaceRowProps) {
   const ws = useWorkspace();
   const [confirming, setConfirming] = useState(false);
   const title = useRef<HTMLButtonElement>(null);
@@ -99,7 +101,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
   }
 
   const rename = () => ws.edit({ kind: "space", id: space.id });
-  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onMove={() => onMove(space.id)} onDelete={() => setConfirming(true)} />;
+  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onDelete={() => setConfirming(true)} />;
 
   return (
     <ContextMenu.Root>
@@ -121,7 +123,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           aria-roledescription={undefined}
           aria-describedby={undefined}
         >
-          <Layers className="size-4 shrink-0 text-faint" />
+          <SpaceTile space={space} size="xs" />
           {renaming ? (
             <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.renameSpace(space.id, name)} onCancel={() => ws.edit(null)} />
           ) : (
@@ -146,7 +148,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
       <ContextMenu.Content onCloseAutoFocus={keepFocus}>{items(ContextMenu)}</ContextMenu.Content>
     </ContextMenu.Root>
   );
-}, (a, b) => a.space.id === b.space.id && a.space.title === b.space.title && a.depth === b.depth && a.selected === b.selected && a.renaming === b.renaming && a.onMove === b.onMove);
+}, (a, b) => a.space.id === b.space.id && a.space.title === b.space.title && a.space.icon === b.space.icon && a.space.colour === b.space.colour && a.depth === b.depth && a.selected === b.selected && a.renaming === b.renaming && a.onMove === b.onMove && a.onStyle === b.onStyle);
 
 export interface FolderRowProps {
   folder: Folder;

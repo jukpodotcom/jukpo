@@ -20,6 +20,7 @@ import { usePlatform } from "../core";
 import { useSnapshot, useWorkspace } from "../workspace";
 import { WORDS } from "../words";
 import icon from "../../../build/icon.png";
+import { StyleDialog } from "../style/StyleDialog";
 import { MoveDialog } from "./MoveDialog";
 import { FolderRow, MoveOutRow, SpaceRow } from "./Rows";
 
@@ -95,6 +96,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
   const [dragging, setDragging] = useState<SpaceId | null>(null);
   const [moving, setMoving] = useState<SpaceId | null>(null);
   const [movedId, setMovedId] = useState<SpaceId | null>(null);
+  const [styling, setStyling] = useState<SpaceId | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const { route, editing } = snap;
@@ -105,6 +107,8 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
     setMovedId(id);
     setMoving(id);
   }, []);
+
+  const onStyle = useCallback((id: SpaceId) => setStyling(id), []);
 
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id).slice(6) as SpaceId);
   const onDragEnd = (e: DragEndEvent) => {
@@ -162,7 +166,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
               row.kind === "folder" ? (
                 <FolderRow key={row.folder.id} folder={row.folder} count={row.count} renaming={editing?.kind === "folder" && editing.id === row.folder.id} />
               ) : (
-                <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} selected={route.page === "space" && route.space === row.space.id} renaming={editing?.kind === "space" && editing.id === row.space.id} onMove={onMove} />
+                <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} selected={route.page === "space" && route.space === row.space.id} renaming={editing?.kind === "space" && editing.id === row.space.id} onMove={onMove} onStyle={onStyle} />
               ),
             )}
             {dragging && inFolder && <MoveOutRow />}
@@ -196,6 +200,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
         }}
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-transparent hover:bg-sage/40 focus-visible:bg-sage/60"
       />
+      <StyleDialog space={styling} onClose={() => setStyling(null)} />
       <MoveDialog space={moving} returnTo={movedId} onClose={() => setMoving(null)} />
     </aside>
   );
