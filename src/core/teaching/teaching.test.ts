@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tid } from "../testkit";
 import { readBank, readRefill, type BankInput } from "./bank";
 import { readCheck } from "./check";
-import { readLesson, previewLesson, type LessonInput } from "./lesson";
+import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";
 import { appearsIn } from "./shared";
 import { CONTEXTS, bankReply, lessonReply, question, refillReply, sentenceOf, transfer, whole } from "./fixtures";
 
@@ -116,6 +116,17 @@ describe("a lesson reply", () => {
     const text = lessonReply();
     expect(previewLesson(text.slice(0, 160))).toMatchObject({ opener: "Suppose this happens. What would you do?" });
     expect(previewLesson(text).cards).toHaveLength(3);
+  });
+});
+
+describe("a lesson written afresh", () => {
+  it("is not offered the split, and refuses a split reply", () => {
+    const again = { ...lessonInput(), again: { why: null } };
+    expect(lessonRequest(lessonInput()).system).toContain("several");
+    expect(lessonRequest(again).system).not.toContain("several");
+    const several = JSON.stringify({ several: [{ title: "A", points: ["P1"] }, { title: "B", points: ["P2", "P3"] }] });
+    expect(readLesson(several, lessonInput())).toMatchObject({ kind: "split" });
+    expect(refused(readLesson(several, again))).toMatch(/may not split/);
   });
 });
 

@@ -370,3 +370,20 @@ describe("a tap question is kept only if its key fits its shape", () => {
     expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(before.bank.length);
   });
 });
+
+describe("regenerating", () => {
+  it("never splits an idea: a split reply fails and nothing changes", async () => {
+    const split = JSON.stringify({ several: [{ title: "Part one", kind: "fact", afterThis: "Name it.", points: ["P1"] }, { title: "Part two", kind: "concept", afterThis: "Explain it.", points: ["P2", "P3"] }] });
+    let again = false;
+    const w = await world({ reply: (r) => (r.task === "idea.lesson" && again ? split : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const first = (await w.view(id)).lesson!.file;
+    again = true;
+    await w.lessons.regenerate(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    const ideas = (await w.space.state()).areas.flatMap((a) => a.ideas);
+    expect(ideas.map((i) => i.title)).toEqual(["A"]);
+    expect(ideas[0]!.lesson!.file).toBe(first);
+  });
+});
