@@ -17,7 +17,7 @@ const right = async (win: Page) => {
   await win.getByRole("button", { name: "Submit answer" }).click();
 };
 
-test("Start 5 minutes after a break: a refresher, a cold revisit, and the close, which leads with the break", async () => {
+test("Start after a break: a refresher, a cold revisit, everything that counts today, and the close, which leads with the break", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [
       { title: "Old", readDaysAgo: 230, successesDaysAgo: [220] },
@@ -40,7 +40,10 @@ test("Start 5 minutes after a break: a refresher, a cold revisit, and the close,
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
-    // The first sitting back is revisits only: the half-read idea waits.
+    // The first sitting back is revisits only: the half-read idea waits for Keep going.
+    await expect(win.getByTestId("sitting-everything")).toContainText("That\u2019s everything that counts today.");
+    await expect(win.getByTestId("keep-going-new")).toBeVisible();
+    await win.getByTestId("sitting-finish").click();
     const close_ = win.getByTestId("sitting-close");
     await expect(close_).toContainText("Back after");
     await expect(close_).toContainText("you still had 1 of 1 point.");
@@ -51,7 +54,7 @@ test("Start 5 minutes after a break: a refresher, a cold revisit, and the close,
   }
 });
 
-test("Start 5 minutes with no break: a cold revisit, the half-read idea with its recap, and the close", async () => {
+test("Start with no break: a cold revisit, the half-read idea with its recap, and the close", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [
       { title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] },
@@ -76,27 +79,72 @@ test("Start 5 minutes with no break: a cold revisit, the half-read idea with its
   }
 });
 
-test("Start 2 minutes is three questions and the close; stopping and starting again goes on", async () => {
+/** The lesson of a new idea read through: the problem skipped, each card's tap answered, Explain it marked, and Done. */
+async function readLesson(win: Page) {
+  await win.getByRole("button", { name: "Skip the problem" }).click();
+  for (const n of [1, 2]) {
+    await win.getByText(`Right ${n}`, { exact: true }).click();
+    await win.getByRole("button", { name: "Submit answer" }).click();
+    await win.getByRole("button", { name: "Next card" }).click();
+  }
+  await win.getByRole("button", { name: "Explain it", exact: true }).click();
+  await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
+  await win.keyboard.press("Control+Enter");
+  await win.getByRole("checkbox", { name: "only nearby keys" }).check();
+  await win.getByRole("button", { name: "Done marking" }).click();
+  await win.getByRole("button", { name: "Done", exact: true }).click();
+}
+
+test("a sitting has no length: revisits, a new idea, everything that counts today, Keep going with another idea, Stop, and the close", async () => {
   const { app, close } = await launch({
-    before: (home) => seed(home, (s) => sittingSpace(s, [1, 2, 3, 4, 5].map((n) => ({ title: `Idea ${n}`, readDaysAgo: 3 + n, successesDaysAgo: [] }))).then(() => undefined)),
+    before: (home) => seed(home, (s) => sittingSpace(s, [
+      { title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] },
+      { title: "Fresh one", readDaysAgo: null },
+      { title: "Fresh two", readDaysAgo: null },
+    ]).then(() => undefined)),
   });
   try {
     const win = await app.firstWindow();
     await openSpace(win);
-    await win.getByRole("radio", { name: "2 min" }).click();
+    // One Start button and the Revisits only switch: no length to choose, and no time shown.
+    await expect(win.getByRole("radio")).toHaveCount(0);
+    await expect(win.getByTestId("start")).not.toContainText(/min/i);
+    await win.getByTestId("start-sitting").click();
+    await expect(win.getByTestId("sitting-kind")).toContainText("Due");
+    await right(win);
+    await win.getByRole("button", { name: "Next" }).click();
+    await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh one");
+    await expect(win.getByText(/min left|time is up/i)).toHaveCount(0);
+    await readLesson(win);
+    const everything = win.getByTestId("sitting-everything");
+    await expect(everything).toContainText("That\u2019s everything that counts today.");
+    await win.getByTestId("keep-going-new").click();
+    await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh two");
+    await win.getByTestId("sitting-stop").click();
+    const close_ = win.getByTestId("sitting-close");
+    await expect(close_).toContainText("You still had 1 of 1 point.");
+    await expect(close_).not.toContainText(/streak|overdue/i);
+  } finally {
+    await close();
+  }
+});
+
+test("Keep going with practice asks today's ideas again, labelled as practice, and Finish closes", async () => {
+  const { app, close } = await launch({
+    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] }]).then(() => undefined)),
+  });
+  try {
+    const win = await app.firstWindow();
+    await openSpace(win);
     await win.getByTestId("start-sitting").click();
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
-    await win.getByTestId("sitting-stop").click();
-    await expect(win.getByTestId("sitting-close")).toContainText("You still had 1 of 1 point.");
-    await win.getByRole("button", { name: /^Back to/ }).click();
-    await win.getByRole("radio", { name: "2 min" }).click();
-    await win.getByTestId("start-sitting").click();
-    for (let i = 0; i < 3; i++) {
-      await expect(win.getByTestId("sitting-question")).toBeVisible();
-      await right(win);
-      await win.getByRole("button", { name: "Next" }).click();
-    }
+    await win.getByTestId("keep-going-practice").click();
+    await expect(win.getByTestId("sitting-question")).toContainText("This one is practice");
+    await right(win);
+    await win.getByRole("button", { name: "Next" }).click();
+    await expect(win.getByTestId("sitting-everything")).toBeVisible();
+    await win.getByTestId("sitting-finish").click();
     await expect(win.getByTestId("sitting-close")).toBeVisible();
   } finally {
     await close();
@@ -116,9 +164,9 @@ test("Home offers Start for the Space with the most at risk, and the path is key
     await win.getByTestId("start-sitting").focus();
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("sitting-question")).toBeVisible();
-    await expect(win.getByTestId("sitting-left")).toContainText("min left");
+    await expect(win.getByText(/min left/)).toHaveCount(0);
     // Whatever is asked (a miss is asked again at the end), each question is answered, and sent on, with the keyboard alone.
-    for (let n = 0; n < 3 && (await win.getByTestId("sitting-close").count()) === 0; n++) {
+    for (let n = 0; n < 3 && (await win.getByTestId("sitting-everything").count()) === 0; n++) {
       // The first question is reached by Tab from Start's press; a later one starts from the page's top, so the focus is put on its first option.
       if (n === 0) for (let i = 0; i < 8 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio")); i++) await win.keyboard.press("Tab");
       else await win.getByTestId("sitting-question").getByRole("radio").first().focus();
@@ -130,8 +178,14 @@ test("Home offers Start for the Space with the most at risk, and the path is key
       await win.keyboard.press("Enter");
       // The answered question is gone (the next one, or the close, has replaced it) before the loop looks again.
       await expect(win.getByRole("button", { name: "Next" })).toHaveCount(0);
-      await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-close"))).toBeVisible();
+      await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-everything"))).toBeVisible();
     }
+    // Everything that counts today: the focus is on its first button (Keep going when practice is offered, else Finish), and Finish is at most a Tab away.
+    await expect(win.getByTestId("sitting-everything")).toBeVisible();
+    await expect.poll(focused).toMatch(/Keep going|Finish/);
+    if ((await focused()).includes("Keep going")) await win.keyboard.press("Tab");
+    await expect.poll(focused).toContain("Finish");
+    await win.keyboard.press("Enter");
     await expect(win.getByTestId("sitting-close")).toBeVisible();
     await expect.poll(focused).toContain("Back to Hashing");
     await win.keyboard.press("Enter");

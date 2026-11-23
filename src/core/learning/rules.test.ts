@@ -12,11 +12,8 @@ describe("the rules", () => {
       combineDays: 3,
       bankMin: 6,
       refillBelow: 2,
-      revisitShare: 0.6,
-      secondsPer: { tap: 20, typed: 90, card: 30, refresher: 20 },
       maxRefreshers: 3,
       firstBackDays: 7,
-      twoMinuteQuestions: 3,
       prepareAhead: 2,
       selfMark: { mostly: 0.5 },
       learnedSuccesses: 3,
@@ -52,17 +49,15 @@ describe("the rules", () => {
   });
 
   it("one bad key changes only that key", () => {
-    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankMin": 2.5, "revisitShare": 7, "gapsDays": [1, 2]}');
+    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankMin": 2.5, "gapsDays": [1, 2]}');
     expect(rules).toEqual({ ...DEFAULT_RULES, seenDays: 30 });
     expect(parseRules('{"seenDays": "30", "notesMinutes": 10}')).toEqual({ ...DEFAULT_RULES, notesMinutes: 10 });
   });
 
   it("nested keys are checked one by one", () => {
-    expect(parseRules('{"secondsPer": {"tap": 25, "typed": "slow", "card": 0}, "selfMark": {"mostly": 2}}')).toEqual({
-      ...DEFAULT_RULES,
-      secondsPer: { ...DEFAULT_RULES.secondsPer, tap: 25 },
-    });
-    expect(parseRules('{"secondsPer": 5, "selfMark": {"mostly": 0.75}}')).toEqual({ ...DEFAULT_RULES, selfMark: { mostly: 0.75 } });
+    expect(parseRules('{"selfMark": {"mostly": 2}}')).toEqual(DEFAULT_RULES);
+    expect(parseRules('{"selfMark": 5}')).toEqual(DEFAULT_RULES);
+    expect(parseRules('{"selfMark": {"mostly": 0.75}}')).toEqual({ ...DEFAULT_RULES, selfMark: { mostly: 0.75 } });
   });
 
   it("a gaps list is taken whole or not at all", () => {

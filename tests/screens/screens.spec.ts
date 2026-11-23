@@ -644,32 +644,6 @@ for (const [scheme, theme] of THEMES) {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
-      await win.getByRole("button", { name: "Typed harness" }).click();
-      const harness = win.getByTestId("typed-harness");
-      await expect(harness).toBeVisible();
-      await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
-      await rest(win);
-      await snap(win, "78-typed-question", theme);
-      await win.getByRole("button", { name: "Submit answer" }).click();
-      const marking = harness.getByTestId("self-mark");
-      for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
-      await rest(win);
-      await snap(win, "90-typed-self-mark", theme);
-      await marking.getByRole("button", { name: "Done marking" }).click();
-      await win.getByRole("button", { name: "Model agrees" }).click();
-      await expect(harness.getByText("You did this").first()).toBeVisible();
-      await rest(win);
-      await snap(win, "84-typed-result-right", theme);
-      // A missed one: one must-have of the first point, none of the second, and the model says so.
-      await win.getByRole("button", { name: "Start again" }).click();
-      await win.getByRole("textbox", { name: "Your answer" }).fill("The keys near the new node move.");
-      await win.getByRole("button", { name: "Submit answer" }).click();
-      await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
-      await marking.getByRole("button", { name: "Done marking" }).click();
-      await win.getByRole("button", { name: "Model disagrees" }).click();
-      await expect(harness.getByTestId("reteach").first()).toBeVisible();
-      await rest(win);
-      await snap(win, "85-typed-result-missed-reteach", theme);
       await openSpace(win, "Chemistry");
       await expect(win.getByTestId("offer")).toHaveCount(1);
       await rest(win);
@@ -847,6 +821,10 @@ for (const [scheme, theme] of THEMES) {
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-everything")).toBeVisible();
+      await rest(win);
+      await snap(win, "125-sitting-everything-that-counts", theme);
+      await win.getByTestId("sitting-finish").click();
       await expect(win.getByTestId("sitting-close")).toBeVisible();
       await rest(win);
       await snap(win, "124-sitting-close", theme);
@@ -897,47 +875,6 @@ for (const [scheme, theme] of THEMES) {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
-      await expect(win.getByTestId("start")).toContainText("in Hashing");
-      await rest(win);
-      await snap(win, "120-sitting-start-on-home", theme);
-      await win.getByTestId("start-sitting").click();
-      await expect(win.getByTestId("sitting-refresher")).toBeVisible();
-      await rest(win);
-      await snap(win, "121-sitting-refresher", theme);
-      await win.getByRole("button", { name: "Ask me" }).click();
-      await expect(win.getByTestId("practice-tag")).toBeVisible();
-      await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
-      await rest(win);
-      await snap(win, "122-sitting-question-answered", theme);
-      await win.getByRole("button", { name: "Next" }).click();
-      await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
-      await win.getByRole("button", { name: "Next" }).click();
-      await expect(win.getByTestId("sitting-close")).toBeVisible();
-      await rest(win);
-      await snap(win, "124-sitting-close", theme);
-    } finally {
-      await close();
-    }
-  });
-
-  test(`the sitting goes on with a lesson in ${theme}`, async () => {
-    const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
-    });
-    try {
-      const win = await app.firstWindow();
-      await scaled(app, win);
-      await win.emulateMedia({ colorScheme: scheme });
-      await win.getByTestId("start-sitting").click();
-      await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
-      await win.getByRole("button", { name: "Next" }).click();
-      await expect(win.getByTestId("sitting-recap")).toBeVisible();
-      await rest(win);
-      await snap(win, "123-sitting-continue-with-recap", theme);
-
       await win.locator('[data-recent="Hashing"]').click();
       await win.locator("[data-area]").first().waitFor();
       const fold = win.getByRole("button", { name: "Show the ideas of Partitioning" });

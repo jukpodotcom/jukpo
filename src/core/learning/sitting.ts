@@ -9,26 +9,22 @@
  * done so far (`Progress`), so stopping costs nothing and a new sitting picks up
  * where the record stands. In order:
  * - a Space's first sitting opens with its big picture;
- * - a two-minute sitting is the rules' `twoMinuteQuestions` questions, most at
- *   risk first (no refreshers, no new material; but with nothing ready at all,
- *   the first cards of the half-read or next idea);
- * - otherwise, by time (`secondsPer`, never counts): refreshers and revisits
- *   take about the rules' `revisitShare` of the sitting, riskiest first, an
- *   idea's points together; then the half-finished idea (else the next new
- *   idea) takes the rest; then today's misses, asked again in a new form;
  * - a refresher card comes right before the question of a point, only after a
  *   break: the learner has been away from the Space longer than that point's
  *   gap (measured when the sitting began, so the sitting's own answers end the
  *   break and the next sitting asks the point cold), at most `maxRefreshers` in
  *   a sitting; the most forgotten first. The refreshed point is then asked on
  *   its own, and that answer is practice;
- * - revisits only, and the first sitting back (`firstBackDays` with no answer
- *   in the Space), have no new material unless nothing at all is ready;
- * - with no new material to give, revisits may use the whole sitting.
- * An item is admitted if the sitting has time left when it begins, so the last
- * one may run over a little; a lesson is paused at a card, never cut. Time spent
- * is the larger of the estimates and the clock, so a slow reader's sitting ends
- * when its length has really passed.
+ * - then every ready revisit, riskiest first, an idea's points together (no
+ *   time budget: a sitting runs until the learner stops);
+ * - then the half-finished idea, else the next new idea, once; but not on the
+ *   first sitting back (`firstBackDays` with no answer in the Space) or on
+ *   "revisits only", unless nothing at all was ready when the sitting began;
+ * - then today's misses, asked again in a new form;
+ * - then "that's everything that counts today", which offers Keep going: the
+ *   next new idea (with a quiet note once several are new today) or practice
+ *   on today's ideas. What Keep going chose is `progress.more`, and the
+ *   planner says "everything" again when that is done.
  *
  * `chooseSpace` picks the one Space for a sitting: the most at-risk ready points
  * (the sum of their ranks). `closeOf` says what stuck and what moved, from
@@ -36,24 +32,18 @@
  * waiting, never counted.
  *
  * What a caller may rely on: everything here is pure and returns the same for
- * the same arguments; `nextItem` is "close" only when nothing is left to do or
- * time is up; no number of the learning design is written here (see rules.ts).
+ * the same arguments; `nextItem` never says "close" (only the learner stops a
+ * sitting); no number of the learning design is written here (see rules.ts).
  */
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import type { AttemptView, IdeaView, SpaceState } from "../replay";
-import { needsWhole } from "./bank";
 import { succeeded } from "./evidence";
 import type { Level } from "./levels";
-import type { SpaceLearning } from "./index";
+import { nextNewIdea, type SpaceLearning } from "./index";
 import type { Rules } from "./rules";
 import { DAY_MS } from "./schedule";
 
-/** The lengths Start offers, in minutes. */
-export const LENGTHS = [2, 5, 10, 20] as const;
-export type Length = (typeof LENGTHS)[number];
-
 export interface Request {
-  readonly length: Length;
   /** The learner chose revisits only. */
   readonly revisitsOnly: boolean;
 }
@@ -72,45 +62,36 @@ export type Item =
   | { readonly kind: "new"; readonly idea: IdeaId }
   /** A key point missed earlier today, asked again in a new form: practice only. */
   | { readonly kind: "reask"; readonly idea: IdeaId; readonly point: KeyPointId }
-  | { readonly kind: "close" };
+  /** Everything that counts today is done: the learner may Keep going or finish. */
+  | { readonly kind: "everything"; readonly more: More };
+
+/** What Keep going can offer. */
+export interface More {
+  /** Another new idea (or the half-finished one) is there. */
+  readonly newIdea: boolean;
+  /** Several ideas are new today already: the offer carries a quiet note. */
+  readonly manyNewToday: boolean;
+  /** Practice on today's ideas is there. */
+  readonly practice: boolean;
+}
 
 /** What the sitting has done so far: all the planner needs besides the record. The service that runs the sitting keeps it; the planner only reads it. */
 export interface Progress {
-  /** Estimated seconds spent (`secondsOf`), by kind. */
-  seconds: { revisit: number; fresh: number; reask: number };
-  /** Questions asked in revisits. */
-  questions: number;
   /** Key points a revisit question has spoken to. */
   readonly asked: Set<KeyPointId>;
   /** Key points a refresher was shown for. */
   readonly refreshed: Set<KeyPointId>;
   /** Key points asked again. */
   readonly reasked: Set<KeyPointId>;
-  /** Ideas whose lesson was worked on in this sitting and is over (finished, or paused for time). */
+  /** Ideas whose lesson was worked on in this sitting and is over. */
   readonly done: Set<IdeaId>;
   /** The big picture has been shown. */
   overviewShown: boolean;
+  /** What the learner chose at "everything that counts today", until it is given. */
+  more: "new" | "practice" | null;
 }
 
-export const newProgress = (): Progress => ({ seconds: { revisit: 0, fresh: 0, reask: 0 }, questions: 0, asked: new Set(), refreshed: new Set(), reasked: new Set(), done: new Set(), overviewShown: false });
-
-/** What an item is estimated to take, in seconds. A lesson's cards are counted as they are shown. */
-export function secondsOf(item: Item, state: SpaceState, learning: SpaceLearning, rules: Rules): number {
-  const per = rules.secondsPer;
-  switch (item.kind) {
-    case "overview": return per.card;
-    case "refresher": return per.refresher;
-    case "question": {
-      const idea = ideaOf(state, item.idea);
-      const first = learning.ideas.get(item.idea)?.points.find((p) => p.id === item.points[0]);
-      return first?.needsTyped || (item.points.length > 1 && idea && !needsWhole(idea)) ? per.typed : per.tap;
-    }
-    case "reask": return per.tap;
-    case "continue":
-    case "new":
-    case "close": return 0;
-  }
-}
+export const newProgress = (): Progress => ({ asked: new Set(), refreshed: new Set(), reasked: new Set(), done: new Set(), overviewShown: false, more: null });
 
 export const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 
@@ -198,58 +179,70 @@ export interface Context {
   readonly overviewToShow: boolean;
   /** `awayFor` for the Space at the sitting's start (it is the sitting's own answers that end it, so it is asked once). */
   readonly away: number | null;
+  /** How many points were ready when the sitting began: "nothing was ready" is decided there, since answering the revisits empties `learning.ready` and must not open the door to new material. */
+  readonly readyAtStart: number;
   /** Milliseconds since the Space's last answer when the sitting began, or null if it never had one: what a break is measured by. */
   readonly silence: number | null;
-  /** Real seconds since the sitting began (the clock's, not the estimates'). */
-  readonly elapsed: number;
 }
+
+/** The ideas whose first card was read today, in the order of the Space. */
+const newToday = (state: SpaceState, dayStart: number): IdeaView[] =>
+  state.areas.flatMap((a) => a.ideas).filter((i) => i.cardReads.length > 0 && Math.min(...i.cardReads.map((r) => r.at)) >= dayStart);
 
 /** The next thing to do. */
 export function nextItem(c: Context, progress: Progress): Item {
-  const { state, learning, rules, request } = c;
-  const budget = request.length * 60;
-  const { seconds } = progress;
-  const spent = Math.max(seconds.revisit + seconds.fresh + seconds.reask, c.elapsed);
+  const { state, learning, request } = c;
 
   if (c.overviewToShow && !progress.overviewShown) return { kind: "overview" };
 
-  const readyLeft = learning.ready.filter((r) => !progress.asked.has(r.point));
+  // Every ready revisit: the riskiest point's idea, its points together.
+  const top = learning.ready.find((r) => !progress.asked.has(r.point));
+  if (top) return question(c, progress, top.idea, top.point);
 
-  if (request.length === LENGTHS[0]) {
-    // Three questions, most at risk first; nothing else.
-    const top = readyLeft[0];
-    if (progress.questions < rules.twoMinuteQuestions && top) return question(c, progress, top.idea, top.point);
-    // Nothing is ready at all (a Space of ideas not yet met): the first cards of the next idea, not an empty close. A lesson is paused at a card when the two minutes are up.
-    if (progress.questions === 0 && learning.ready.length === 0 && !request.revisitsOnly && spent < budget) {
-      const going = learning.inProgress.find((i) => !progress.done.has(i));
-      const next = going ?? (learning.nextNew && !progress.done.has(learning.nextNew) ? learning.nextNew : null);
-      if (next) return { kind: going ? "continue" : "new", idea: next };
-    }
-    return { kind: "close" };
-  }
-
-  // Revisits: the riskiest ready point's idea, its points together.
+  // The half-finished idea, else the next new one.
   const ideaForNew = (): { kind: "continue" | "new"; idea: IdeaId } | null => {
     const going = learning.inProgress.find((i) => !progress.done.has(i));
     if (going) return { kind: "continue", idea: going };
-    const next = learning.nextNew;
-    return next && !progress.done.has(next) ? { kind: "new", idea: next } : null;
+    // The next idea not yet met, past any this sitting has already given (one reported or left unread is still New).
+    const next = nextNewIdea(state, (id) => learning.ideas.get(id)?.level ?? "learning", progress.done);
+    return next ? { kind: "new", idea: next } : null;
   };
-  const wantsNew = !request.revisitsOnly && (c.away === null || learning.ready.length === 0);
-  const fresh = wantsNew ? ideaForNew() : null;
-  const cap = fresh ? budget * rules.revisitShare : budget;
-  const top = readyLeft[0];
-  if (top && seconds.revisit < cap && spent < budget) return question(c, progress, top.idea, top.point);
-
-  // Then the lesson: the half-finished idea, else the next new one, in the time that is left.
-  if (fresh && spent < budget) return fresh;
-
-  // Then today's misses again, in a new form.
-  if (spent < budget) {
-    const owed = owedReasks(state, c.dayStart, progress.reasked)[0];
-    if (owed) return { kind: "reask", idea: owed.idea, point: owed.point };
+  // Once, and not on the first sitting back or with revisits only, unless nothing is ready at all.
+  const wantsNew = progress.done.size === 0 && !request.revisitsOnly && (c.away === null || c.readyAtStart === 0);
+  if (wantsNew && progress.more === null) {
+    const fresh = ideaForNew();
+    if (fresh) return fresh;
   }
-  return { kind: "close" };
+
+  // Today's misses again, in a new form.
+  const owed = owedReasks(state, c.dayStart, progress.reasked)[0];
+  if (owed) return { kind: "reask", idea: owed.idea, point: owed.point };
+
+  // Keep going, as chosen.
+  if (progress.more === "new") {
+    const fresh = ideaForNew();
+    if (fresh) return fresh;
+  }
+  const practice = practiceFor(c, progress);
+  if (progress.more === "practice" && practice) return { kind: "reask", idea: practice.idea, point: practice.point };
+
+  return {
+    kind: "everything",
+    more: { newIdea: ideaForNew() !== null, manyNewToday: newToday(state, c.dayStart).length >= 2, practice: practice !== null },
+  };
+}
+
+/** A point of an idea worked on today to practise: the ones not yet practised first, the first of them in the Space's order. */
+function practiceFor(c: Context, progress: Progress): { idea: IdeaId; point: KeyPointId } | null {
+  const today = new Set<IdeaId>([...newToday(c.state, c.dayStart).map((i) => i.id), ...progress.done]);
+  for (const area of c.state.areas) {
+    for (const idea of area.ideas) {
+      if (idea.frozen || !(today.has(idea.id) || idea.keyPoints.some((k) => k.evidence.some((a) => !a.cancelled && a.at >= c.dayStart)))) continue;
+      const point = idea.keyPoints.find((k) => !progress.reasked.has(k.id));
+      if (point) return { idea: idea.id, point: point.id };
+    }
+  }
+  return null;
 }
 
 /** A question about `point` and its idea's other points that come ready together, with a refresher first when the point is long forgotten. */
@@ -257,8 +250,8 @@ function question(c: Context, progress: Progress, idea: IdeaId, point: KeyPointI
   const { learning, rules, now, state } = c;
   const view = ideaOf(state, idea);
   const points = groupOf(point, idea, learning, rules, now, progress);
-  // At most `maxRefreshers` a sitting, and none in a two-minute one; the most forgotten point of the group gets it.
-  if (c.request.length !== LENGTHS[0] && progress.refreshed.size < rules.maxRefreshers) {
+  // At most `maxRefreshers` a sitting; the most forgotten point of the group gets it.
+  if (progress.refreshed.size < rules.maxRefreshers) {
     const lost = points
       .filter((p) => !progress.refreshed.has(p) && !progress.asked.has(p))
       .map((p) => ({ p, by: forgotten(p, view, c.silence, now) }))

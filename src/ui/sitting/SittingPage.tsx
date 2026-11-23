@@ -3,7 +3,8 @@
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as
  * the idea page. It decides nothing: Next goes to the sitting, which plans
- * again; Stop goes to the close. The close is one card, as the idea page's
+ * again; Stop goes to the close; at "everything that counts today", Keep going
+ * and Finish are the learner's. The close is one card, as the idea page's
  * result card is: what stuck first, then what moved, what comes ready next,
  * and why some answers were practice. It never shows a count of what waits,
  * a streak or red.
@@ -51,7 +52,7 @@ export function SittingPage() {
   );
 }
 
-/** What kind of step this is, and the time left in minutes: never a count of what waits. */
+/** What kind of step this is: never a count of what waits, and no time. */
 function Bar({ sitting }: { sitting: SittingState }) {
   const ws = useWorkspace();
   const step = sitting.step;
@@ -62,11 +63,11 @@ function Bar({ sitting }: { sitting: SittingState }) {
     : step.kind === "question" ? `Revisit · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
+    : step.kind === "everything" ? "Everything that counts today"
     : "Getting ready";
   return (
     <div className="flex items-center gap-3 text-small text-faint">
       <span data-testid="sitting-kind" className="min-w-0 flex-1 truncate font-medium text-soft">{label}</span>
-      <span data-testid="sitting-left">{sitting.minutesLeft === 0 ? "Time is up" : `About ${sitting.minutesLeft} min left`}</span>
       <Button variant="quiet" data-testid="sitting-stop" onClick={() => void ws.sittings.stop()}>Stop</Button>
     </div>
   );
@@ -127,6 +128,8 @@ function StepView({ sitting }: { sitting: SittingState }) {
     }
     case "lesson":
       return <Lesson step={step} session={session} />;
+    case "everything":
+      return <Everything more={step.more} note={step.note} />;
     case "close":
       return <CloseCard close={step.close} space={sitting.space} title={sitting.title} />;
   }
@@ -146,6 +149,23 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
         <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Opening the lesson…</p>
       )}
     </>
+  );
+}
+
+/** Everything that counts today is done: Keep going (another new idea, or practice, as offered) or Finish. */
+function Everything({ more, note }: { more: Extract<SittingState["step"], { kind: "everything" }>["more"]; note: string | null }) {
+  const ws = useWorkspace();
+  return (
+    <section aria-label="Everything that counts today" data-testid="sitting-everything" className={card}>
+      <p className="text-title font-semibold">That&rsquo;s everything that counts today.</p>
+      {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? "You can stop here, go on with another new idea, or practise today\u2019s ideas. Practice is not counted." : more.newIdea ? "You can stop here, or go on with another new idea." : "You can stop here, or practise today\u2019s ideas. Practice is not counted."}</p> : null}
+      {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
+      <div className="flex flex-wrap gap-2">
+        {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}
+        {more.practice && <Button variant={more.newIdea ? "secondary" : "primary"} autoFocus={!more.newIdea} data-testid="keep-going-practice" onClick={() => void ws.sittings.keepGoing("practice")}>{more.newIdea ? "Practice today\u2019s ideas" : "Keep going: practice today\u2019s ideas"}</Button>}
+        <Button variant={more.newIdea || more.practice ? "quiet" : "primary"} autoFocus={!more.newIdea && !more.practice} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
+      </div>
+    </section>
   );
 }
 

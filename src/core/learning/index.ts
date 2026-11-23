@@ -17,7 +17,7 @@
 import type { IdeaId, KeyPointId } from "../ids";
 import type { SpaceState } from "../replay";
 import { levelsOf, type IdeaStanding, type Level } from "./levels";
-import { minutesFor, rankOf } from "./schedule";
+import { rankOf } from "./schedule";
 import type { Rules } from "./rules";
 
 export type { IdeaStanding, Level, PointStanding } from "./levels";
@@ -29,19 +29,17 @@ export interface SpaceLearning {
   /** Ideas whose lesson is partly read, for Continue. */
   readonly inProgress: readonly IdeaId[];
   readonly nextNew: IdeaId | null;
-  /** The backlog in minutes, for the planner only. */
-  readonly minutesReady: number;
 }
 
 /**
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
  * Builds-on counts within the Space only.
  */
-export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level): IdeaId | null {
+export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level, skip: ReadonlySet<IdeaId> = new Set()): IdeaId | null {
   let first: IdeaId | null = null;
   for (const area of state.areas) {
     for (const idea of area.ideas) {
-      if (levelOf(idea.id) !== "new") continue;
+      if (levelOf(idea.id) !== "new" || skip.has(idea.id)) continue;
       first ??= idea.id;
       if (idea.buildsOn.every((b) => levelOf(b) !== "new")) return idea.id;
     }
@@ -69,12 +67,10 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
 
   // Ranked by (time since ready ÷ its gap) × (1 + the ideas that build on its idea), then the one ready longest, then by id.
   const ready: { point: KeyPointId; idea: IdeaId; rank: number; at: number }[] = [];
-  const readyPoints: { needsTyped: boolean }[] = [];
   for (const [idea, standing] of ideas) {
     for (const p of standing.points) {
       if (!p.ready) continue;
       ready.push({ point: p.id, idea, rank: rankOf(p.overdue, builtOn.get(idea) ?? 0), at: p.readyAt ?? 0 });
-      readyPoints.push(p);
     }
   }
   ready.sort((a, b) => b.rank - a.rank || a.at - b.at || (a.point < b.point ? -1 : a.point > b.point ? 1 : 0));
@@ -84,7 +80,6 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
     ready: ready.map(({ point, idea, rank }) => ({ point, idea, rank })),
     inProgress: order.filter((id) => ideas.get(id)!.lesson !== null && ideas.get(id)!.level === "learning" && !ideas.get(id)!.frozen),
     nextNew: nextNewIdea(state, (id) => ideas.get(id)?.level ?? "learning"),
-    minutesReady: minutesFor(readyPoints, rules),
   };
   memo.set(state, { rules, minute, result });
   return result;
