@@ -102,7 +102,3 @@ export const needsTyped = (successes: number, typed: boolean, awaiting: boolean,
 
 /** A ready point's rank: (time since ready ÷ its gap) × (1 + the ideas that build on its idea). */
 export const rankOf = (overdue: number, builtOnBy: number): number => overdue * (1 + builtOnBy);
-
-/** The ready backlog in minutes, for the planner: a typed question or a tap each. */
-export const minutesFor = (ready: readonly { needsTyped: boolean }[], rules: Rules): number =>
-  Math.ceil(ready.reduce((sum, p) => sum + (p.needsTyped ? rules.secondsPer.typed : rules.secondsPer.tap), 0) / 60);

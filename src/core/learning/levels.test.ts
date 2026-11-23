@@ -230,7 +230,6 @@ describe("levels", () => {
   it("ready points are ranked and never need a count", () => {
     const l = learningOf(make([...world([K1, K2]), answer(D0 + DAY, { points: [K1] })]), DEFAULT_RULES, D0 + 10 * DAY);
     expect(l.ready.map((r) => r.point)).toEqual([K2, K1]);
-    expect(l.minutesReady).toBe(1);
   });
 });
 
