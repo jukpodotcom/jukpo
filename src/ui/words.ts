@@ -26,3 +26,9 @@ export const cardsLeft = (lesson: { cardsRead: number; cards: number }): string 
   const n = lesson.cards - lesson.cardsRead;
   return `In progress · ${n} card${n === 1 ? "" : "s"} left`;
 };
+
+/** The framing above a lesson's opening problem: why it is there, and that it is not marked. */
+export const WARM_UP = {
+  eyebrow: "Warm-up",
+  line: "Before the lesson, have a go at this. It isn't marked \u2014 a first guess helps the lesson stick.",
+} as const;

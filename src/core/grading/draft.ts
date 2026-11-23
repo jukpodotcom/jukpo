@@ -37,3 +37,32 @@ export async function writeDraft(device: Files, idea: IdeaId, question: Question
 }
 
 export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> => device.remove(path(idea)).catch(() => undefined);
+
+/**
+ * A lesson's first guess at its opening problem, kept beside the drafts
+ * (`drafts/<ideaId>.guess.json`, never synced): it is neither an answer nor
+ * evidence, so it never reaches the record. It belongs to one lesson (its
+ * file hash): a rewritten lesson asks a different problem, so the old guess
+ * reads as "". Same promises as the drafts: never throws, blank removes.
+ */
+const guessPath = (idea: IdeaId): string => `drafts/${idea}.guess.json`;
+
+export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, lesson: string): Promise<string> {
+  try {
+    const raw: unknown = JSON.parse((await device.readText(guessPath(idea))) ?? "null");
+    if (typeof raw !== "object" || raw === null) return "";
+    const o = raw as Record<string, unknown>;
+    return o["lesson"] === lesson && typeof o["text"] === "string" ? o["text"] : "";
+  } catch {
+    return "";
+  }
+}
+
+export async function writeGuess(device: Files, idea: IdeaId, lesson: string, text: string): Promise<void> {
+  try {
+    if (text.trim() === "") await device.remove(guessPath(idea));
+    else await device.writeText(guessPath(idea), JSON.stringify({ lesson, text }));
+  } catch {
+    // A guess is a convenience.
+  }
+}

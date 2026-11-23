@@ -17,7 +17,7 @@ import { Tooltip } from "../components/Tooltip";
 import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
-import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../words";
+import { cardsLeft, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
@@ -238,6 +238,12 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "opener":
       return (
         <section aria-label="Opener" data-testid="opener" className={card}>
+          {step.opener.kind === "problem" && (
+            <div className="flex flex-col gap-1">
+              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{WARM_UP.eyebrow}</p>
+              <p className="text-small text-soft">{WARM_UP.line}</p>
+            </div>
+          )}
           <Prose text={step.opener.text} />
           <Hint mode={session.hint} />
           {step.opener.kind === "take" ? (
@@ -246,8 +252,36 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
               <textarea aria-label="Your take" rows={3} value={take} onChange={(e) => setTake(e.target.value)} className="rounded-control border border-line bg-card p-2 text-body" />
             </label>
           ) : null}
+          {step.opener.kind === "problem" ? (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-small text-faint">What do you think?</span>
+              <textarea
+                aria-label="What do you think?"
+                rows={3}
+                autoFocus
+                value={session.guess}
+                onChange={(e) => study.guess(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
+                    e.preventDefault();
+                    void study.startCards();
+                  }
+                }}
+                className="rounded-control border border-line bg-card p-2 text-body"
+              />
+            </label>
+          ) : null}
           <div className="flex gap-2">
-            {step.opener.kind === "take" ? <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button> : <Button variant="primary" autoFocus onClick={() => void study.startCards()}>{step.opener.kind === "problem" ? "Skip the problem" : "Read the lesson"}</Button>}
+            {step.opener.kind === "take" ? (
+              <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+            ) : step.opener.kind === "problem" ? (
+              <>
+                <Button variant="primary" disabled={!session.guess.trim()} onClick={() => void study.startCards()}>See how it works</Button>
+                <Button variant="quiet" onClick={() => void study.skipProblem()}>Skip</Button>
+              </>
+            ) : (
+              <Button variant="primary" autoFocus onClick={() => void study.startCards()}>Read the lesson</Button>
+            )}
             {leave}
           </div>
         </section>
@@ -269,6 +303,12 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
     case "explain":
       return (
         <section aria-label="Explain it" data-testid="explain" className={card}>
+          {session.guess.trim() && (
+            <div data-testid="first-guess" className="flex flex-col gap-1 rounded-control border border-line p-3">
+              <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Your first guess</p>
+              <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
+            </div>
+          )}
           <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Explain it</p>
           <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} />
           <div className="flex gap-2">

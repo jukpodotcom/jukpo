@@ -75,6 +75,41 @@ describe("studying an idea", () => {
     expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 1, text: "c2" });
   });
 
+  it("a guess at the opening problem stays on the device, survives leaving, is dropped by Skip, and writes nothing to the record", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    const before = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length;
+    w.study.guess("a part failed");
+    expect(w.study.state()!.guess).toBe("a part failed");
+    await w.study.leave();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    expect(w.study.state()!.guess).toBe("a part failed");
+    await w.study.startCards();
+    expect(w.study.state()!.step.kind).toBe("card");
+    expect(w.study.state()!.guess).toBe("a part failed");
+    expect((await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence).length).toBe(before);
+    await w.study.leave();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    expect(w.study.state()!.guess).toBe("a part failed");
+  });
+
+  it("Skip drops the guess and goes on to the first card", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.study.guess("x");
+    await w.study.skipProblem();
+    expect(w.study.state()!.step.kind).toBe("card");
+    expect(w.study.state()!.guess).toBe("");
+    await w.study.leave();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    expect(w.study.state()!.guess).toBe("");
+  });
+
   it("an answer in the lesson is practice, and says so", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

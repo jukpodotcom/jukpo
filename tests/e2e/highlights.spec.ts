@@ -188,7 +188,7 @@ test("the answer to Explain it starts the idea's note", async () => {
     const win = await app.firstWindow();
     await open(win);
     await win.getByRole("button", { name: "Start the lesson" }).click();
-    await win.getByRole("button", { name: "Skip the problem" }).click();
+    await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByText("Right 1", { exact: true }).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
