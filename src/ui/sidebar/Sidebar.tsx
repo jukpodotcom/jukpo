@@ -94,13 +94,20 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
   const ws = useWorkspace();
   const [dragging, setDragging] = useState<SpaceId | null>(null);
   const [moving, setMoving] = useState<SpaceId | null>(null);
+  const [movedTitle, setMovedTitle] = useState("");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const { route, editing } = snap;
   const platform = usePlatform();
   const dragged = snap.spaces.find((s) => s.id === dragging);
   const inFolder = dragging !== null && isInFolder(snap.sidebar.folders, dragging);
-  const onMove = useCallback((id: SpaceId) => setMoving(id), []);
+  const onMove = useCallback(
+    (id: SpaceId) => {
+      setMovedTitle(ws.snapshot().spaces.find((s) => s.id === id)?.title ?? "");
+      setMoving(id);
+    },
+    [ws],
+  );
 
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id).slice(6) as SpaceId);
   const onDragEnd = (e: DragEndEvent) => {
@@ -192,7 +199,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
         }}
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-transparent hover:bg-sage/40 focus-visible:bg-sage/60"
       />
-      <MoveDialog space={moving} onClose={() => setMoving(null)} />
+      <MoveDialog space={moving} title={movedTitle} onClose={() => setMoving(null)} />
     </aside>
   );
 }

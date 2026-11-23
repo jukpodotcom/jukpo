@@ -2,10 +2,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "./fakes";
 import { launch } from "./launch";
+import { shot } from "./ui";
 
 declare global {
   interface Window {
@@ -13,7 +14,6 @@ declare global {
   }
 }
 
-const shot = (win: Page, name: string) => win.screenshot({ path: `test-results/${name}.png` });
 const openSettings = async (win: Page, section: "Appearance" | "Model" | "Storage" | "About") => {
   await win.getByRole("button", { name: "Settings", exact: true }).click();
   await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
@@ -85,13 +85,6 @@ test("appearance: theme, text size, content width and reduce motion are applied 
   }
 });
 
-/** Moves the pointer onto `from`, then on to `to` in steps, as a hand does through a cascading menu (a jump would leave the menu's path). */
-async function hoverThrough(win: Page, from: Locator, to: Locator) {
-  await from.hover();
-  const at = (await to.boundingBox())!;
-  await win.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 12 });
-}
-
 /** Stubs a main-process function of an electron module so a test sees what the app would have opened. */
 async function spy(app: ElectronApplication, module: "shell" | "dialog" | "clipboard") {
   await app.evaluate((electron, name) => {
@@ -161,6 +154,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     await win.getByLabel("API key").fill("sk-e2e-secret");
     await win.getByRole("button", { name: "Save" }).click();
     await expect(win.getByLabel("API key")).toHaveAttribute("placeholder", "Stored");
+    await expect(win.getByText("Changing the address clears the saved key")).toBeVisible();
     await expect(win.getByLabel("API key")).toHaveValue("");
     await expect(win.getByRole("textbox", { name: "Base URL" })).toHaveValue("http://127.0.0.1:9/v1");
     const saved = await win.evaluate(async () => (await window.jukpo.models.providers()).find((p) => p.id === "openai"));
@@ -193,16 +187,20 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
     // Two levels of menu: provider, then model. The submenu opens to the left of the menu, never over it.
     // (Radix hides the other layers from the accessibility tree while one opens, so items are found by role attribute.)
     const items = win.locator('[role="menuitem"], [role="menuitemradio"]');
+    /** Opens a provider's submenu by keyboard (Left, since it opens leftwards), which does not depend on where the pointer passes. */
+    const openProvider = async (name: string) => {
+      await items.filter({ hasText: name }).focus();
+      await win.keyboard.press("ArrowLeft");
+    };
     await win.getByRole("button", { name: "Standard model" }).click();
     await expect(items).toHaveText(["Codex"]);
-    await items.filter({ hasText: "Codex" }).hover();
+    await openProvider("Codex");
     await expect(items).toHaveText(["Codex", "GPT-5.5"]);
     const menu = (await items.filter({ hasText: "Codex" }).boundingBox())!;
     const sub = (await items.filter({ hasText: "GPT-5.5" }).boundingBox())!;
     expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 2);
     await shot(win, "shell-settings-tiers");
-    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
-    await items.filter({ hasText: "GPT-5.5" }).click();
+    await win.keyboard.press("Enter");
     await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("GPT-5.5 · Codex");
     expect((await tiers()).standard).toEqual({ provider: "codex", model: "gpt-5.5@high" }); // choosing the model picks its usual level
 
@@ -218,7 +216,7 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
 
     // The current choice is the checked item.
     await win.getByRole("button", { name: "Standard model" }).click();
-    await items.filter({ hasText: "Codex" }).hover();
+    await openProvider("Codex");
     await expect(items.filter({ hasText: "GPT-5.5" })).toHaveAttribute("aria-checked", "true");
     await win.keyboard.press("Escape");
     await win.keyboard.press("Escape");
@@ -226,9 +224,8 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
     // Deep starts on Same as Standard (checked), and goes back to it.
     await win.getByRole("button", { name: "Deep model" }).click();
     await expect(win.getByRole("menuitemradio", { name: "Same as Standard" })).toHaveAttribute("aria-checked", "true");
-    await items.filter({ hasText: "Codex" }).hover();
-    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
-    await items.filter({ hasText: "GPT-5.5" }).click();
+    await openProvider("Codex");
+    await win.keyboard.press("Enter");
     await expect(win.getByRole("button", { name: "Deep thinking level" })).toHaveText("High");
     await win.getByRole("button", { name: "Deep model" }).click();
     await win.getByRole("menuitemradio", { name: "Same as Standard" }).click();
@@ -314,6 +311,32 @@ test("storage: Open folder, and Change… with what the next start will do by th
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("reduce motion follows the computer's own setting until it is chosen; Settings remembers its section", async () => {
+  const { app, home, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await win.emulateMedia({ reducedMotion: "reduce" });
+    await openSettings(win, "Appearance");
+    await expect.poll(() => html(win, "motion")).toBe("reduced");
+    const motion = win.getByRole("switch", { name: "Reduce motion" });
+    await expect(motion).toHaveAttribute("aria-checked", "true");
+    await motion.click(); // the learner's choice now wins
+    await expect.poll(() => html(win, "motion")).toBe("full");
+    await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).reduceMotion).toBe(false);
+    await win.emulateMedia({ reducedMotion: "no-preference" });
+    await motion.click();
+    await expect.poll(() => html(win, "motion")).toBe("reduced");
+
+    // Settings opens on the section it was left on.
+    await openSettings(win, "Storage");
+    await win.getByRole("button", { name: "Home", exact: true }).click();
+    await win.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(win.getByTestId("record-folder")).toBeVisible();
+  } finally {
+    await close();
   }
 });
 

@@ -1,14 +1,13 @@
 /** Every path through the sidebar: Spaces, folders, drag and drop, Move to…, the sort, the width, search. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { launch } from "./launch";
 import { seed } from "./seed";
-import { drag, expectRows, folder, newFolder, newSpace, sidebarRows, space } from "./ui";
+import { drag, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "./ui";
 
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 
-const shot = (win: Page, name: string) => win.screenshot({ path: `test-results/${name}.png` });
 
 test("a Space is made, renamed, selected and deleted in place; Home and the Space show where you are", async () => {
   const { app, close } = await launch();
@@ -101,7 +100,17 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     // Deleting a folder leaves its Spaces.
     await folder(win, "Science").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(win.getByRole("alertdialog", { name: "Delete Science" })).toContainText("Its Space stays.");
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expectRows(win, ["[New folder]", "[Science]", "  Biology"]);
+    await folder(win, "Science").click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Delete" }).click();
+    await win.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expectRows(win, ["[New folder]", "Biology"]);
+    // An empty folder goes at once.
+    await folder(win, "New folder").click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Delete" }).click();
+    await expectRows(win, ["Biology"]);
     await shot(win, "shell-folders");
   } finally {
     await close();
@@ -210,6 +219,31 @@ test("Move to…: a searchable picker with No folder first, the current folder m
     await win.keyboard.press("Enter");
     await expectRows(win, ["[Chemistry]", "[Physics]", "[Quantum]", "[Zoology]", "  Organic"]);
     expect((await sidebarJson(home)).folders.map((f: { title: string }) => f.title)).toContain("Zoology");
+  } finally {
+    await close();
+  }
+});
+
+test("Move to… opens at the top like search, Cancel and Escape close it, and Ctrl+K does not open search over it", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await win.setViewportSize({ width: 1000, height: 800 });
+    await newSpace(win, "Organic");
+    await win.getByRole("button", { name: "More for Organic" }).click();
+    await win.getByRole("menuitem", { name: "Move to…" }).click();
+    const dialog = win.getByRole("dialog");
+    expect((await dialog.boundingBox())!.y).toBeLessThan(150);
+    await win.keyboard.press("Control+k");
+    await expect(win.getByRole("dialog")).toHaveCount(1);
+    await expect(win.getByRole("textbox", { name: "Search folders" })).toBeVisible();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
+    await expectRows(win, ["Organic"]);
+    // Nothing is open, so Ctrl+K opens search.
+    await win.keyboard.press("Control+k");
+    await expect(win.getByRole("dialog", { name: "Search" })).toBeVisible();
   } finally {
     await close();
   }

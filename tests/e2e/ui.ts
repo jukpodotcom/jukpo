@@ -68,3 +68,12 @@ export const recordNames = (win: Page): Promise<string[]> =>
 
 /** The window is up: its first screen is drawn. */
 export const windowUp = (win: Page) => expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
+
+/** A screenshot of the main screens, taken once every transition has finished and the window has drawn (a switch half-way across is no picture). */
+export async function shot(win: Page, name: string) {
+  await win.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await win.screenshot({ path: `test-results/${name}.png` });
+}

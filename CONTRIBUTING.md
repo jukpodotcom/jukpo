@@ -82,9 +82,9 @@ record. The theme (Graphite and Paper, the radius scale, the text scale, the
 content widths) is CSS variables in `src/ui/theme.css`; the app only sets
 `data-theme`, `data-text`, `data-width` and `data-motion` on `<html>`.
 
-The shell port (`ShellPort`) is fixed operations: copy a short text, open a
+The shell port (`ShellPort`) is fixed operations: copy a provider's install command (the main process picks it for the system), open a
 provider's install guide (the address is the core's table, looked up by provider
-id in the main process), show the record folder, and choose another one. The
+id in the main process), show the record folder, and choose or cancel another one. The
 picker is the main process's and its choice never reaches the renderer except as
 words to show; the move itself happens at the next start (`places.ts`).
 

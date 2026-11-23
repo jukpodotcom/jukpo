@@ -13,9 +13,8 @@ import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
 import { useSnapshot, useWorkspace } from "../workspace";
 
-export function MoveDialog({ space, onClose }: { space: SpaceId | null; onClose(): void }) {
-  const snap = useSnapshot();
-  const title = snap.spaces.find((s) => s.id === space)?.title ?? "";
+/** `title` is the Space's name, kept by the sidebar after the dialog closes: the focus goes back to that row. */
+export function MoveDialog({ space, title, onClose }: { space: SpaceId | null; title: string; onClose(): void }) {
   return (
     <Dialog
       open={space !== null}
@@ -26,7 +25,11 @@ export function MoveDialog({ space, onClose }: { space: SpaceId | null; onClose(
       // The menu that opened this is gone, so the focus goes to the Space's own row, wherever the move put it.
       onCloseAutoFocus={(e) => {
         e.preventDefault();
-        setTimeout(() => document.querySelector<HTMLElement>(`aside [data-space="${CSS.escape(title)}"] button`)?.focus(), 0);
+        setTimeout(() => {
+          // A folder just made is being named: that field takes the focus, not the row.
+          if (document.querySelector("aside input")) return;
+          document.querySelector<HTMLElement>(`aside [data-space="${CSS.escape(title)}"] button`)?.focus();
+        }, 0);
       }}
     >
       {/* Mounted only while open, so each opening starts with an empty search. */}
