@@ -78,6 +78,19 @@ export interface AttemptView {
   readonly disputed: boolean;
   /** The attempt's own grades, then later model grades, in the order of events. */
   readonly grades: Grade[];
+  /** The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or null if it names none. */
+  readonly questionLesson: Hash | null;
+}
+
+/** A must-have or wrong answer, active or not: what an old answer's `ticked` or an option's `misconception` names. */
+export interface CriterionView {
+  readonly kind: "mustHave" | "wrong";
+  readonly keyPoint: KeyPointId;
+  readonly text: string;
+  /** For a wrong answer: why it is wrong. */
+  readonly why: string | null;
+  /** The lesson it was written with, or null (it belongs to every lesson). */
+  readonly lesson: Hash | null;
 }
 
 export interface LessonRef {
@@ -117,6 +130,8 @@ export interface KeyPointView {
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
+  /** Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer case avoids them all. */
+  readonly contextsSeen: string[];
   readonly evidence: AttemptView[];
   /** When a card that teaches this key point was first read, on any device; null if none was. The clock of its first return. */
   readonly readAt: number | null;
@@ -187,6 +202,11 @@ export interface SpaceState {
   /** When the latest answer in it was given (ms), or null if none was: a Space's "modified" is this, else `created`. */
   readonly lastActivity: number | null;
   readonly areas: AreaView[];
+  /**
+   * Every must-have and wrong answer of the Space's key points by id, whether it is active now or not (an older lesson's stays for the answers that
+   * name it). A key point's `mustHaves` and `wrongs` are the active ones; this is for reading an answer against the criteria it was made under.
+   */
+  readonly criteria: Readonly<Record<string, CriterionView>>;
 }
 
 // ---- the function ----------------------------------------------------------------------
@@ -285,13 +305,17 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
     created: rootEntity?.created?.h[0] ?? null,
   };
-  if (status !== "live") return { ...base, lastActivity: null, areas: [] };
+  if (status !== "live") return { ...base, lastActivity: null, areas: [], criteria: {} };
 
   // ---- the banks
-  const banks = new Map<string, Question[]>();
+  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
+  const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
+  const contexts = new Map<string, string[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
+    const context = e.question.context;
+    if (context) for (const kp of new Set(e.question.keyPoints)) if (!(contexts.get(kp) ?? []).includes(context)) contexts.set(kp, [...(contexts.get(kp) ?? []), context]);
     if (fold.retiredQuestions.has(e.question.id)) continue;
-    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), e.question]);
+    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
 
   // ---- areas of this Space
@@ -480,6 +504,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       views.push({
         id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
         counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), frozen: r.frozen, disputed: r.disputed, grades: r.grades, outcome: r.outcome,
+        questionLesson: (fold.questions.get(a.question)?.lesson as Hash | undefined) ?? null,
       });
     });
     evidence.set(kp, views);
@@ -565,16 +590,21 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   };
 
   // ---- put it together
-  const keyPointView = (id: string): KeyPointView => ({
-    id: id as KeyPointId,
-    text: text(id, "text"),
-    mustHaves: sorted(mustHavesIn, id).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
-    wrongs: sorted(wrongsIn, id).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
-    bank: banks.get(id) ?? [],
-    evidence: evidence.get(id) ?? [],
-    readAt: readAt.get(id) ?? null,
-    track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
-  });
+  // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
+  const keyPointView = (id: string, shown: Hash | null): KeyPointView => {
+    const active = (tag: string | undefined) => tag === undefined || tag === shown;
+    return {
+      id: id as KeyPointId,
+      text: text(id, "text"),
+      mustHaves: sorted(mustHavesIn, id).filter((m) => active(get(m.id)?.get<string>("lesson"))).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
+      wrongs: sorted(wrongsIn, id).filter((w) => active(get(w.id)?.get<string>("lesson"))).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
+      bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
+      contextsSeen: contexts.get(id) ?? [],
+      evidence: evidence.get(id) ?? [],
+      readAt: readAt.get(id) ?? null,
+      track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
+    };
+  };
   const ideaView = (id: string): IdeaView => {
     const e = get(id)!;
     const { latest, earlier } = lessonsOf(id);
@@ -585,7 +615,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       afterThis: text(id, "afterThis"),
       sampleQuestion: e.get<string>("sampleQuestion") ?? null,
       by: e.by,
-      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id)),
+      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.file ?? null)),
       checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
       buildsOn: (accepted.get(id) ?? []) as IdeaId[],
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
@@ -609,8 +639,15 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
-  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [] };
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [], criteria: {} };
   let lastActivity: number | null = null;
   for (const list of evidence.values()) for (const a of list) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
-  return { ...base, lastActivity, areas };
+  const criteria: Record<string, CriterionView> = {};
+  for (const [id, e] of fold.entities) {
+    const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
+    const parent = kind ? e.get<PlaceIn<string>>("place")?.parent : null;
+    if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
+    criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as Hash | undefined) ?? null };
+  }
+  return { ...base, lastActivity, areas, criteria };
 }

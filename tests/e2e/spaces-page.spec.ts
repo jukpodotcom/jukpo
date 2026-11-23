@@ -434,6 +434,14 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
       await win.keyboard.press("Enter");
       await expect(win.getByTestId("space-title")).toHaveText("Biology");
       await expect(win.locator("[data-area].border-sage h3")).toHaveText("Cells");
+      // A new query and Enter at once: Enter opens a result of the query as typed, never of the one before it.
+      await win.keyboard.press("Control+k");
+      const box = win.getByRole("textbox", { name: "Search Spaces, areas and ideas" });
+      await box.fill("nebula");
+      await box.fill("cells");
+      await win.keyboard.press("Enter");
+      await expect(win.getByTestId("space-title")).toHaveText("Biology");
+      await expect(win.locator("[data-area].border-sage h3")).toHaveText("Cells");
     },
     70,
     async (home) => {
