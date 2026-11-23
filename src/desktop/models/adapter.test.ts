@@ -85,6 +85,18 @@ describe("the providers", () => {
     expect(p.statuses).toBe(3);
   });
 
+  it("a provider switched on while a check is under way is checked too, not left reading Checking…", async () => {
+    const slow = scripted({ status: async () => { await new Promise((r) => setTimeout(r, 40)); return available(["m"]); } });
+    const models = adapter(all(slow));
+    await models.setProvider("codex", { enabled: false });
+    const first = models.providers(true); // began with Codex off
+    await new Promise((r) => setTimeout(r, 5));
+    await models.setProvider("codex", { enabled: true });
+    const list = await models.providers(true); // joins the first, then asks again for Codex
+    await first;
+    expect(list.find((p) => p.id === "codex")?.state).toBe("available");
+  });
+
   it("a check that takes too long ends that provider's call and reads as an error with the reason", async () => {
     const hangs = scripted({ status: (signal: AbortSignal) => new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { check: 50 } });
