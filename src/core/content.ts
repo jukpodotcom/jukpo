@@ -26,6 +26,9 @@ import type { IdeaId } from "./ids";
 
 type Opener = "hook" | "problem" | "worked" | "take";
 
+/** Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like). */
+export const isMarkerLine = (line: string): boolean => /^<!--\s*jukpo:/i.test(line.trim());
+
 export function lessonMarkdown(lesson: { opener: { kind: Opener; text: string }; cards: readonly { card: CardId; text: string }[] }): string {
   const parts = [`<!-- jukpo:opener ${lesson.opener.kind} -->`, lesson.opener.text.trim()];
   for (const card of lesson.cards) parts.push(`<!-- jukpo:card ${card.card} -->`, card.text.trim());
@@ -36,7 +39,7 @@ export function lessonMarkdown(lesson: { opener: { kind: Opener; text: string };
 export function parseLesson(markdown: string): { opener: { kind: Opener; text: string }; cards: { card: CardId; text: string }[] } | null {
   const sections: { what: string; arg: string; lines: string[] }[] = [];
   for (const line of markdown.split("\n")) {
-    const mark = /^<!-- jukpo:(opener|card) (\S+) -->$/.exec(line.trim());
+    const mark = isMarkerLine(line) ? /^<!-- jukpo:(opener|card) (\S+) -->$/.exec(line.trim()) : null;
     if (mark) sections.push({ what: mark[1]!, arg: mark[2]!, lines: [] });
     else sections[sections.length - 1]?.lines.push(line);
   }
