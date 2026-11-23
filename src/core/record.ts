@@ -146,7 +146,7 @@ export interface LearningRecord {
   spaces(): Promise<SpaceEntry[]>;
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
-  /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it. */
+  /** Splits a Space: each part names the areas it takes. The source is retired (hidden, read-only) and kept, its descendants read it; the notes of the ideas that move, and the notebook, are copied to the Space that takes them. */
   splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[]): Promise<SpaceId[]>;
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;

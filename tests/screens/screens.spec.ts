@@ -584,6 +584,24 @@ for (const [scheme, theme] of THEMES) {
 for (const [scheme, theme] of THEMES) {
   test(`the typed-answer components in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+// Splits: the offer card on a Space's page and the plan shown before the learner says yes (the original has no screen for these, so no reference number: they are 100 and 101).
+for (const [scheme, theme] of THEMES) {
+  test(`the split offer and its proposal in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-splits-"));
+    const model = await fakeSpacesModel(scratch, 10);
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (home) => {
+        await model.choose(home);
+        await seed(home, async (s) => {
+          const id = (await s.space("Chemistry", { "Chemical bonds": ["Bonding"], Reactions: ["Rates", "Equilibrium"] })) as SpaceId;
+          const handle = s.record.space(id);
+          const idea = (await handle.state()).areas[0]!.ideas[0]!;
+          for (const text of ["Ions form when atoms gain or lose electrons", "Ionic bonds hold ions by opposite charges", "Covalent bonds share electron pairs", "Shared pairs can be unequal"]) await handle.addKeyPoint(idea.id as IdeaId, text);
+          await handle.set(idea.id as IdeaId, { opened: true });
+        });
+      },
+    });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
@@ -614,6 +632,14 @@ for (const [scheme, theme] of THEMES) {
       await expect(harness.getByTestId("reteach").first()).toBeVisible();
       await rest(win);
       await snap(win, "85-typed-result-missed-reteach", theme);
+      await openSpace(win, "Chemistry");
+      await expect(win.getByTestId("offer")).toHaveCount(1);
+      await rest(win);
+      await snap(win, "100-space-split-offer", theme);
+      await win.getByTestId("offer").getByRole("button", { name: "Look at it" }).click();
+      await expect(win.getByTestId("proposal-part")).toHaveCount(2);
+      await rest(win);
+      await snap(win, "101-space-split-proposal", theme);
     } finally {
       await close();
     }
