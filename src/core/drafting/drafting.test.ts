@@ -379,9 +379,17 @@ describe("the size test, in code", () => {
     ]);
     expect(draft.ideas).toHaveLength(6);
     expect(draft.ideas[5]!.buildsOn).toEqual(["Tables"]);
-    // A sibling with fewer than 3 ideas is not an area.
-    const thin = JSON.stringify({ areas: [{ title: "A1", ideas: [good("a"), good("b"), good("c")] }, { title: "A2", ideas: [good("d"), good("e")] }] });
-    expect(readIdeasDraft(thin)).toMatch(/“A2” had only 2 usable ideas/);
+    // A sibling left with fewer than 3 ideas folds into its neighbour (the one before it, else the one after) instead of failing the open.
+    const part = (title: string, names: string[]) => ({ title, afterThis: "", ideas: names.map((n) => good(n)) });
+    const folded = readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a", "b", "c"]), part("A2", ["d", "e"]), part("A3", ["f", "g", "h"])] }));
+    expect(typeof folded === "string" ? folded : folded.siblings!.map((s) => [s.title, s.ideas.map((i) => i.title)])).toEqual([["A1", ["a", "b", "c", "d", "e"]], ["A3", ["f", "g", "h"]]]);
+    const first = readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a"]), part("A2", ["d", "e", "f"])] }));
+    // Only one area is left: it is the area itself, opened whole.
+    expect(first).toMatchObject({ siblings: null });
+    expect(typeof first === "string" ? [] : first.ideas.map((i) => i.title)).toEqual(["a", "d", "e", "f"]);
+    // Folding never makes an area of more than 8; and with fewer than 3 ideas in all it is still a failure.
+    expect(readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a", "b", "c", "d", "e", "f", "g"]), part("A2", ["h", "i"])] }))).toMatchObject({ siblings: null });
+    expect(readIdeasDraft(JSON.stringify({ areas: [part("A1", ["a"]), part("A2", ["b"])] }))).toMatch(/only 2 usable ideas/);
     // One part is not a split: it is the area's own ideas.
     expect(readIdeasDraft(JSON.stringify({ areas: [{ title: "A1", ideas: [good("a"), good("b"), good("c")] }] }))).toMatchObject({ siblings: null });
   });

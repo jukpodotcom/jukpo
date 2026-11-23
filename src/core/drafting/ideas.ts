@@ -277,19 +277,21 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
       share--;
     }
   }
-  const parts = screened.parts ?? [{ title: "", afterThis: "" }];
-  const byPart = parts.map((_, part) => items.filter((i) => i.part === part).slice(0, MAX_IDEAS));
-  const flat = byPart.flat();
-  const ideas = cleanIdeas(flat, known, true);
-  const sizes = byPart.map((list) => list.length);
-  const short = sizes.findIndex((n) => n < MIN_IDEAS);
-  if (screened.parts === null) {
-    if (ideas.length < MIN_IDEAS) return ideas.length === 0 ? "The model gave no usable ideas." : `The model gave only ${ideas.length} usable ${ideas.length === 1 ? "idea" : "ideas"}, and an area needs at least ${MIN_IDEAS}.`;
-  } else if (short >= 0) {
-    return `The model split the area, but “${parts[short]!.title || `part ${short + 1}`}” had only ${sizes[short]} usable ${sizes[short] === 1 ? "idea" : "ideas"}, and an area needs at least ${MIN_IDEAS}.`;
+  // Each area of the reply with its ideas. One left under 3 folds into its neighbour (the one before, else the one after); what would pass 8 is cut.
+  const areas = (screened.parts ?? [{ title: "", afterThis: "" }]).map((p, part) => ({ ...p, items: items.filter((i) => i.part === part) }));
+  while (areas.length > 1) {
+    const short = areas.findIndex((a) => a.items.length < MIN_IDEAS);
+    if (short < 0) break;
+    const into = short > 0 ? short - 1 : 1;
+    areas[into] = { ...areas[into]!, items: short > 0 ? [...areas[into]!.items, ...areas[short]!.items] : [...areas[short]!.items, ...areas[into]!.items] };
+    areas.splice(short, 1);
   }
+  for (const a of areas) a.items = a.items.slice(0, MAX_IDEAS);
+  const ideas = cleanIdeas(areas.flatMap((a) => a.items), known, true);
+  if (ideas.length < MIN_IDEAS) return ideas.length === 0 ? "The model gave no usable ideas." : `The model gave only ${ideas.length} usable ${ideas.length === 1 ? "idea" : "ideas"}, and an area needs at least ${MIN_IDEAS}.`;
   let at = 0;
-  const siblings = screened.parts === null ? null : screened.parts.map((p, part) => ({ title: p.title, afterThis: p.afterThis, ideas: ideas.slice(at, (at += sizes[part]!)) }));
+  const sizes = areas.map((a) => a.items.length);
+  const siblings = areas.length === 1 ? null : areas.map((a, n) => ({ title: a.title, afterThis: a.afterThis, ideas: ideas.slice(at, (at += sizes[n]!)) }));
   if (siblings && siblings.some((s) => s.title === "")) return "The model split the area, but gave an area no name.";
   return { ideas, siblings, backlinks: readBacklinks(screened.backlinks, ideas, known, links) };
 }
