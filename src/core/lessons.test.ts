@@ -357,3 +357,16 @@ describe("a bank kept up", () => {
     expect(bank.filter((q) => q.type === "transfer")).toHaveLength(2);
   });
 });
+
+describe("a tap question is kept only if its key fits its shape", () => {
+  it("is refused by the record when it does not, and nothing of the change is written", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const before = (await w.view(id)).keyPoints[0]!;
+    const k = before.id;
+    const bad = { form: "tap" as const, shape: "choose" as const, prompt: "p", options: [{ text: "a" }, { text: "b" }, { text: "c" }], key: [0, 1], keyPoints: [k], type: "recall" as const, taughtBy: { sentence: "s" } };
+    await expect(w.space.addQuestions([bad], [], { provider: "claude-code", model: "m" })).rejects.toMatchObject({ code: "invalid" });
+    expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(before.bank.length);
+  });
+});

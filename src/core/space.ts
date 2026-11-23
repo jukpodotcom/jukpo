@@ -32,12 +32,13 @@ import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type I
 import type { Scope } from "./log";
 import { copyNote, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
 import { learningOf } from "./learning";
+import { validateTapQuestion } from "./learning/taps";
 import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
-  MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, WrongChange,
+  MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
 } from "./types";
 
 export interface SpaceHandle {
@@ -262,7 +263,11 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
     return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };
   });
-  return { ...base, form: "tap", shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])) };
+  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])) };
+  // A tap question whose key does not fit its shape cannot be answered: nothing of the change is written.
+  const problem = validateTapQuestion(tap as TapQuestion);
+  if (problem !== null) throw new RecordError("invalid", problem);
+  return tap;
 }
 
 export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): SpaceHandle {
