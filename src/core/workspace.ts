@@ -60,6 +60,8 @@ export interface Snapshot {
   readonly route: Route;
   readonly settingsSection: SettingsSection;
   readonly editing: Editing;
+  /** A move of the record that failed at this start and was left undone, for Home to say once (with a way to Storage); null if none or dismissed. */
+  readonly moveNotice: string | null;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
 }
@@ -97,6 +99,7 @@ export interface Workspace {
   setWidth(width: number): void;
   setAppearance(change: Partial<Appearance>): void;
   dismissNotice(): void;
+  dismissMoveNotice(): void;
 }
 
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
@@ -109,7 +112,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, moveNotice: null, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   let writes: Promise<void> = Promise.resolve();
@@ -179,6 +182,9 @@ export function createWorkspace(port: Port): Workspace {
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     set({ sidebar, appearance });
+    // Reading it is optional: a shell that cannot say changes nothing.
+    const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
+    set({ moveNotice });
     try {
       record = await openRecord(port);
       set({ readOnly: record.readOnly });
@@ -280,6 +286,9 @@ export function createWorkspace(port: Port): Workspace {
       const appearance = { ...state.appearance, ...change };
       set({ appearance });
       persist(APPEARANCE, serializeAppearance(appearance));
+    },
+    dismissMoveNotice() {
+      set({ moveNotice: null });
     },
     dismissNotice() {
       set({ notice: null });

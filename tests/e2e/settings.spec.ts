@@ -340,6 +340,33 @@ test("reduce motion follows the computer's own setting until it is chosen; Setti
   }
 });
 
+test("a move that failed at the start is told once on Home, with a way to Storage", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-move-"));
+  const target = join(scratch, "target");
+  await mkdir(target);
+  // A folder was chosen last time, but there is no record yet to copy into it: the move cannot happen, and the record stays.
+  const { app, close } = await launch({
+    ownPlace: true,
+    before: async (home) => {
+      const userData = join(dirname(home), "user-data");
+      await mkdir(userData, { recursive: true });
+      await writeFile(join(userData, "settings.json"), JSON.stringify({ format: 1, record: { next: target } }));
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    const notice = win.getByTestId("move-notice");
+    await expect(notice).toContainText("The record was not moved");
+    await win.getByRole("button", { name: "Open Storage" }).click();
+    await expect(win.getByTestId("record-notice")).toContainText("The record was not moved");
+    await win.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(win.getByTestId("move-notice")).toHaveCount(0);
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
 test("about: the version, the licence and the brand note", async () => {
   const { app, close } = await launch();
   try {

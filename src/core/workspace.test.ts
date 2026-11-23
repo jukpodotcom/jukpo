@@ -141,6 +141,18 @@ describe("the sidebar", () => {
   });
 });
 
+describe("a move that failed at the start", () => {
+  it("is on the snapshot until it is dismissed", async () => {
+    const port = fakePort();
+    port.shell.info = { ...port.shell.info, notice: "The record was not moved" };
+    const { w } = await started(port);
+    expect(w.snapshot().moveNotice).toBe("The record was not moved");
+    w.dismissMoveNotice();
+    expect(w.snapshot().moveNotice).toBeNull();
+  });
+  it("is null when nothing failed", async () => expect((await started()).w.snapshot().moveNotice).toBeNull());
+});
+
 describe("going somewhere", () => {
   it("Settings remembers its section while the window is open", async () => {
     const { w } = await started();
