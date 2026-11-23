@@ -415,6 +415,8 @@ describe("notes", () => {
     expect(w.recentRead(id, idea)).toMatchObject({ open: false });
     port.time.now += 2 * 60_000;
     expect(w.recentRead(id, idea)).toBeNull();
+  });
+});
 
 describe("the big picture of a Space that has none", () => {
   const WORDS = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
