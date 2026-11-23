@@ -29,7 +29,7 @@
  * (or a card's `save: "failed"`) and the draft is kept.
  */
 import type { IdeaId, SpaceId } from "./ids";
-import { appendSection, firstLine, keepBoth } from "./note-text";
+import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
 import type { NoteCard } from "./notes";
 import type { Note } from "./notes";
 import type { NotesDevice } from "./notes-device";
@@ -87,8 +87,18 @@ export interface Notebook {
   /** Makes an idea's note (with its title), opens it and brings it into view. */
   add(idea: IdeaId): Promise<void>;
   choose(key: string, choice: Choice): Promise<void>;
-  /** A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed. */
-  keepCopy(key: string, name: string, how: "replace" | "append"): void;
+  /** A sync copy becomes the note ("replace") or a section of it ("append"); either way it is dismissed, and the note is saved. */
+  keepCopy(key: string, name: string, how: "replace" | "append"): Promise<void>;
+  /** Which cards the learner can see in the panel (null: no word, all count). Only those that are open and in view count as read. */
+  setInView(keys: ReadonlySet<string> | null): void;
+  /**
+   * Keeps every unsaved draft in the device folder (the window is about to go): `saveAll` first, then this, for what could
+   * not be written. A draft that cannot be written (changed elsewhere, a failed save) is kept as soon as that is known,
+   * without this. The next session restores them.
+   */
+  stash(): Promise<void>;
+  /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
+  noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
   /** The heartbeat of an open card; the UI calls it about once a minute. */
   tick(): void;
@@ -120,6 +130,10 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   const listeners = new Set<() => void>();
   let reading = new Set<string>();
   let scroll = 0;
+  let inView: ReadonlySet<string> | null = null;
+  let lastStash = "";
+  let restored = false;
+  let noted: ReadonlySet<string> = new Set();
 
   const copyKey = (key: string, name: string) => `${spaceId}/${key}/${name}`;
   const textOf = (e: Entry) => e.draft ?? e.card.note.text;
@@ -154,6 +168,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   let snap = view();
   function emit(): void {
     snap = view();
+    const keys = [...entries.keys()].filter((k) => k !== "space");
+    if (keys.length !== noted.size || keys.some((k) => !noted.has(k))) noted = new Set(keys);
     for (const l of listeners) l();
   }
 
@@ -163,7 +179,15 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   /** What is being read now, for the 30-minute rule: the open cards, while the panel shows, written down when that changes. */
   function syncReads(): void {
     const next = new Set<string>();
-    if (visible) for (const key of open) if (entries.has(key)) next.add(key);
+    if (visible) {
+      for (const key of open) {
+        const e = entries.get(key);
+        if (!e || (inView && !inView.has(key))) continue;
+        // A notebook with only its title has nothing in it to have read.
+        if (key === "space" && bodyOf(textOf(e)) === "") continue;
+        next.add(key);
+      }
+    }
     const fresh = [...next].filter((key) => !reading.has(key));
     const gone = [...reading].some((key) => !next.has(key));
     reading = next;
@@ -244,6 +268,31 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     }
   }
 
+  /** Writes the unsaved drafts that cannot go to the record (or all of them) to the device folder, if that is not what is there already. */
+  function persist(all: boolean): Promise<void> {
+    const drafts: Record<string, { text: string; base: string }> = {};
+    for (const [key, e] of entries) if (e.draft !== null && (all || e.elsewhere !== null || e.failed)) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
+    const text = JSON.stringify(drafts);
+    if (text !== lastStash && !(lastStash === "" && text === "{}")) {
+      lastStash = text === "{}" ? "" : text;
+      device.writeStash(spaceId, drafts);
+    }
+    return device.flush();
+  }
+
+  /** Puts back what an earlier session kept: the words, and a conflict if the note changed since they were written. */
+  async function restore(): Promise<void> {
+    restored = true;
+    const kept = await device.readStash(spaceId);
+    for (const [key, { text, base }] of Object.entries(kept)) {
+      const e = entries.get(key);
+      if (!e || e.draft !== null || text === e.card.note.text) continue;
+      e.draft = text;
+      if (hashText(e.card.note.text) !== base) e.elsewhere = e.card.note;
+    }
+    lastStash = JSON.stringify(kept);
+  }
+
   const notebook: Notebook = {
     snapshot: () => snap,
     subscribe(listener) {
@@ -253,18 +302,22 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     scrolled: () => scroll,
     scrollTo: (top) => void (scroll = top),
 
-    async refresh() {
-      try {
-        merge(await space.notes());
-        status = "ready";
-        error = null;
-      } catch (cause) {
-        if (status === "loading") status = "failed";
-        error = messageOf(cause);
-      }
-      syncReads();
-      emit();
-    },
+    // In the queue with the saves: a list read before a save must not land after it and put old text back.
+    refresh: () =>
+      enqueue(async () => {
+        try {
+          merge(await space.notes());
+          if (!restored) await restore();
+          status = "ready";
+          error = null;
+        } catch (cause) {
+          if (status === "loading") status = "failed";
+          error = messageOf(cause);
+        }
+        syncReads();
+        void persist(false);
+        emit();
+      }),
 
     edit(key, text) {
       const e = entries.get(key);
@@ -276,6 +329,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         e.card = { ...e.card, note: e.elsewhere };
         e.elsewhere = null;
       }
+      if (key === "space") syncReads();
       emit();
     },
 
@@ -284,6 +338,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         const e = entries.get(key);
         if (!e || e.draft === null || e.elsewhere) return;
         await write(e, e.draft, e.card.note);
+        void persist(false);
         emit();
       }),
     saveAll: async () => {
@@ -334,17 +389,25 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           // Written against what the file is now (theirs), so a third change in the meantime is a new choice, never an overwrite.
           await write(e, e.draft, theirs);
         }
+        void persist(false);
         emit();
       }),
 
-    keepCopy(key, name, how) {
+    async keepCopy(key, name, how) {
       const e = entries.get(key);
       const copy = e?.card.note.conflicts.find((c) => c.name === name);
       if (!e || !copy) return;
       const text = how === "replace" ? copy.text : appendSection(textOf(e), "From a sync copy", copy.text);
       e.draft = text === e.card.note.text ? null : text;
       notebook.dismissCopy(key, name);
+      await notebook.save(key);
     },
+    setInView(keys) {
+      inView = keys;
+      syncReads();
+    },
+    stash: () => persist(true),
+    noted: () => noted,
     dismissCopy(key, name) {
       const e = entries.get(key);
       const copy = e?.card.note.conflicts.find((c) => c.name === name);

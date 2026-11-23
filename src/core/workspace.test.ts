@@ -379,6 +379,9 @@ describe("notes", () => {
     const nb = w.notebook(id);
     await nb.refresh();
     nb.setVisible(true);
+    // The notebook has only its title: nothing in it to have read.
+    expect(w.recentRead(id, idea)).toBeNull();
+    nb.edit("space", "# Stoicism\n\nplans");
     expect(w.recentRead(id, idea)).toMatchObject({ open: true });
     nb.setVisible(false);
     port.time.now += 29 * 60_000;

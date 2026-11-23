@@ -233,6 +233,7 @@ describe("a Space's notebook", () => {
 describe("reading is recorded while a card is open and the panel shows", () => {
   it("nothing is read while the panel is not showing, and the Space notebook is read for every idea once it is", async () => {
     const t = await setup();
+    t.nb.edit("space", "# Stoicism\n\nplans");
     expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`, `idea:${t.a}`], t.port.time.now)).toBeNull();
     t.nb.setVisible(true);
     t.port.time.now = 1_000_000;
@@ -266,6 +267,7 @@ describe("reading is recorded while a card is open and the panel shows", () => {
 
   it("the heartbeat keeps an open card's last-read time near, so a crash loses little", async () => {
     const t = await setup();
+    t.nb.edit("space", "# Stoicism\n\nplans");
     t.nb.setVisible(true);
     t.port.time.now = 5 * 60_000;
     t.nb.tick();
@@ -280,5 +282,111 @@ describe("reading is recorded while a card is open and the panel shows", () => {
     t.nb.setVisible(true);
     expect(t.card("space").hint).toBeNull();
     expect(t.device.get().hintSeen).toBe(0);
+  });
+});
+
+describe("a slow refresh never puts old text back", () => {
+  it("a refresh that started before a save is run after it, so the card shows what was saved and the next save is not refused", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    // The file is read slowly: the list a refresh takes is old by the time it lands.
+    const realList = t.port.record.list.bind(t.port.record);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let slow = true;
+    t.port.record.list = async (path: string) => {
+      const before = await realList(path);
+      if (slow) await gate;
+      return before;
+    };
+    t.nb.edit(t.a, "# Dichotomy\n\nmine");
+    const refreshing = t.nb.refresh();
+    slow = false;
+    const saving = t.nb.save(t.a);
+    release();
+    await Promise.all([refreshing, saving]);
+    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", save: "saved", elsewhere: null });
+    t.nb.edit(t.a, "# Dichotomy\n\nmine, and more");
+    await t.nb.save(t.a);
+    expect(t.card(t.a)).toMatchObject({ elsewhere: null, save: "saved" });
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\nmine, and more");
+  });
+});
+
+describe("what is read for the 30-minute rule", () => {
+  it("an empty notebook (only its title) counts for nothing; it counts once it has words", async () => {
+    const t = await setup();
+    t.nb.setVisible(true);
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now)).toBeNull();
+    t.nb.edit("space", "# Stoicism\n\nplans");
+    expect(recentRead(t.device.get().reads, [`space:${t.spaceId}`], t.port.time.now)).toMatchObject({ open: true });
+  });
+
+  it("only the cards in view count, not every card that is open", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    await t.nb.add(t.b);
+    t.nb.setInView(new Set([t.b]));
+    t.nb.setVisible(true);
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now)).toBeNull();
+    expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now)).toMatchObject({ open: true });
+  });
+});
+
+describe("keeping a sync copy saves at once", () => {
+  it("Use this copy writes the note without another keystroke", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.port.record.put(`spaces/${t.spaceId}/notes/ideas/${t.a}.sync-conflict-1.md`, "# Dichotomy\n\ncopy words");
+    await t.nb.refresh();
+    await t.nb.keepCopy(t.a, t.card(t.a).copies[0]!.name, "replace");
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ncopy words");
+    expect(t.card(t.a).save).toBe("saved");
+  });
+});
+
+describe("words are never lost", () => {
+  it("every unsaved draft is kept in the device folder, and restored on the next start", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.edit(t.a, "# Dichotomy\n\ntyped, never saved");
+    t.nb.edit("space", "# Stoicism\n\nalso typed");
+    await t.nb.stash();
+    await t.device.flush();
+    // A new session (the window reloaded, or the app opened again) finds both.
+    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await again.refresh();
+    const cards = Object.fromEntries(again.snapshot().cards.map((c) => [c.key, c]));
+    expect(cards[t.a]).toMatchObject({ text: "# Dichotomy\n\ntyped, never saved", save: "unsaved" });
+    expect(cards["space"]).toMatchObject({ text: "# Stoicism\n\nalso typed", save: "unsaved" });
+    await again.saveAll();
+    expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntyped, never saved");
+  });
+
+  it("a draft in Changed elsewhere is stashed when it becomes so, and comes back as the same choice", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.edit(t.a, "# Dichotomy\n\nmine");
+    t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
+    await t.nb.save(t.a);
+    // No call to stash: a draft that cannot be written is kept as soon as that is known.
+    await t.device.flush();
+    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await again.refresh();
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", elsewhere: "# Dichotomy\n\ntheirs" });
+  });
+
+  it("a stash that is no longer needed is forgotten, and one whose text is already the note does nothing", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.edit(t.a, "# Dichotomy\n\nx");
+    await t.nb.stash();
+    await t.nb.save(t.a);
+    await t.nb.stash();
+    await t.device.flush();
+    const again = createNotebook({ space: t.space, spaceId: t.spaceId, device: t.device, now: () => t.port.time.now });
+    await again.refresh();
+    expect(again.snapshot().cards.find((c) => c.key === t.a)).toMatchObject({ save: "saved", text: "# Dichotomy\n\nx" });
+    expect(t.port.device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([]);
   });
 });

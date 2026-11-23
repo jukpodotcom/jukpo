@@ -51,7 +51,29 @@ export function parseNotes(text: string | null, now: number): DeviceNotes {
 
 export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed }, null, 2)}\n`;
 
+/** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
+export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
+
+const stashPath = (space: string) => `drafts/notes-${space}.json`;
+
+export function parseStash(text: string | null): Stash {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(text ?? "null");
+  } catch {
+    // a file that does not parse is no stash
+  }
+  const out: Record<string, { text: string; base: string }> = {};
+  const drafts = isObject(raw) && isObject(raw["drafts"]) ? raw["drafts"] : {};
+  for (const [key, v] of Object.entries(drafts)) if (isObject(v) && typeof v["text"] === "string" && typeof v["base"] === "string") out[key] = { text: v["text"], base: v["base"] };
+  return out;
+}
+
 export interface NotesDevice {
+  /** A Space's unsaved text kept for the next start; empty if none. */
+  readStash(space: string): Promise<Stash>;
+  /** Replaces it (an empty one removes the file), after the writes before it. */
+  writeStash(space: string, stash: Stash): void;
   /** Reads the file; call once before anything else. */
   load(): Promise<void>;
   get(): DeviceNotes;
@@ -75,5 +97,13 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
       writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
     },
     flush: () => writes,
+    async readStash(space) {
+      return parseStash(await device.readText(stashPath(space)).catch(() => null));
+    },
+    writeStash(space, stash) {
+      const empty = Object.keys(stash).length === 0;
+      const text = `${JSON.stringify({ format: 1, drafts: stash })}\n`;
+      writes = writes.then(() => (empty ? device.remove(stashPath(space)) : device.writeText(stashPath(space), text))).catch(onError);
+    },
   };
 }
