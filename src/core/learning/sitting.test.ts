@@ -71,7 +71,7 @@ async function world(specs: Spec[]) {
 }
 
 const ctx = (w: { state: SpaceState; learning: ReturnType<typeof learningOf> }, length: Length, extra: Partial<Context> = {}): Context => ({
-  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { length, revisitsOnly: false }, overviewToShow: false, away: null, ...extra,
+  state: w.state, learning: w.learning, rules: R, now: NOW, dayStart: NOW - DAY / 2, request: { length, revisitsOnly: false }, overviewToShow: false, away: null, silence: null, ...extra,
 });
 
 /** Runs a sitting the way the service does, without answering anything wrong: each question item is asked, answered, and counted. */
@@ -203,24 +203,41 @@ describe("the first sitting back", () => {
 });
 
 describe("refreshers", () => {
-  it("come before the question of a point more than twice its gap past its last cold answer, and the question after is practice", async () => {
-    // Three cold successes (the last 200 days ago, its next gap 14 days): far more than twice the gap.
-    const w = await world([{ title: "Gone", readDaysAgo: 230, successesDaysAgo: [220, 215, 200] }]);
-    const c = ctx(w, 5);
+  const gone = [{ title: "Gone", readDaysAgo: 230, successesDaysAgo: [220] }];
+
+  it("come before the question of a point after a break longer than its gap, and the question after is practice, on the reminded points only", async () => {
+    const w = await world([{ ...gone[0]!, points: 2 }]);
+    const c = ctx(w, 5, { silence: 200 * DAY, away: 200 });
     const items = run(c);
-    expect(kinds(items)).toEqual(["refresher", "question", "close"]);
-    expect(items[1]).toMatchObject({ afterRefresher: true });
+    expect(items[0]).toMatchObject({ kind: "refresher" });
+    const q = items.find((i) => i.kind === "question") as Extract<Item, { kind: "question" }>;
+    expect(q).toMatchObject({ afterRefresher: true });
+    // Every point asked was reminded of first; none that was not is made practice with it.
+    expect(items.filter((i) => i.kind === "refresher")).toHaveLength(q.points.length);
+  });
+
+  it("are not given without a break: a point long past its gap is asked cold when the learner was here yesterday", async () => {
+    const w = await world(gone);
+    expect(kinds(run(ctx(w, 5, { silence: DAY / 2 })))).toEqual(["question", "close"]);
+  });
+
+  it("are not given twice on consecutive days: the first sitting's answers end the break", async () => {
+    const w = await world(gone);
+    // Day one: back after a long break.
+    expect(kinds(run(ctx(w, 5, { silence: 200 * DAY, away: 200 })))).toEqual(["refresher", "question", "close"]);
+    // Day two: the learner answered yesterday, so no break; the point is asked cold.
+    expect(kinds(run(ctx(w, 5, { silence: DAY })))).toEqual(["question", "close"]);
   });
 
   it("are not in a two-minute sitting, and at most the rules' number in one sitting", async () => {
-    const w = await world(Array.from({ length: 6 }, (_, i) => ({ title: `Gone ${i}`, readDaysAgo: 230, successesDaysAgo: [220, 215, 200] })));
-    expect(kinds(run(ctx(w, 2)))).toEqual(["question", "question", "question", "close"]);
-    expect(run(ctx(w, 20)).filter((i) => i.kind === "refresher").length).toBe(R.maxRefreshers);
+    const w = await world(Array.from({ length: 6 }, (_, i) => ({ title: `Gone ${i}`, readDaysAgo: 230, successesDaysAgo: [220] })));
+    expect(kinds(run(ctx(w, 2, { silence: 200 * DAY })))).toEqual(["question", "question", "question", "close"]);
+    expect(run(ctx(w, 20, { silence: 200 * DAY })).filter((i) => i.kind === "refresher").length).toBe(R.maxRefreshers);
   });
 
-  it("are not for a point only a little late", async () => {
-    const w = await world([{ title: "Late", readDaysAgo: 30, successesDaysAgo: [25, 20, 18] }]);
-    expect(kinds(run(ctx(w, 5)))).toEqual(["question", "close"]);
+  it("are not for a point never answered cold", async () => {
+    const w = await world([{ title: "Read", readDaysAgo: 30 }]);
+    expect(kinds(run(ctx(w, 5, { silence: 200 * DAY })))).toEqual(["question", "close"]);
   });
 });
 

@@ -15,9 +15,12 @@
  *   take about the rules' `revisitShare` of the sitting, riskiest first, an
  *   idea's points together; then the half-finished idea (else the next new
  *   idea) takes the rest; then today's misses, asked again in a new form;
- * - a refresher card comes right before the question of a point that is more
- *   than `refresherFactor` of its gap past its last cold answer, at most
- *   `maxRefreshers` in a sitting; the question after it is practice;
+ * - a refresher card comes right before the question of a point, only after a
+ *   break: the learner has been away from the Space longer than that point's
+ *   gap (measured when the sitting began, so the sitting's own answers end the
+ *   break and the next sitting asks the point cold), at most `maxRefreshers` in
+ *   a sitting; the most forgotten first. The refreshed point is then asked on
+ *   its own, and that answer is practice;
  * - revisits only, and the first sitting back (`firstBackDays` with no answer
  *   in the Space), have no new material unless nothing at all is ready;
  * - with no new material to give, revisits may use the whole sitting.
@@ -58,7 +61,7 @@ export type Item =
   | { readonly kind: "overview" }
   /** A 20-second reminder of one key point, before its question. */
   | { readonly kind: "refresher"; readonly idea: IdeaId; readonly point: KeyPointId }
-  /** One question on an idea's key points that are ready (the first is the one asked about first). `afterRefresher`: the first point's answer is practice. */
+  /** One question on an idea's key points that are ready (the first is the one asked about first). `afterRefresher`: the points were just reminded of (and are only those), so the answer is practice. */
   | { readonly kind: "question"; readonly idea: IdeaId; readonly points: readonly KeyPointId[]; readonly afterRefresher: boolean }
   /** The half-finished lesson of an idea, from its card. */
   | { readonly kind: "continue"; readonly idea: IdeaId }
@@ -153,12 +156,11 @@ function groupOf(first: KeyPointId, idea: IdeaId, learning: SpaceLearning, rules
   return [first, ...points.sort((a, b) => Number(b.ready) - Number(a.ready)).map((p) => p.id)];
 }
 
-/** A point answered cold long ago: more than the factor of its gap since (the most forgotten first). */
-function forgotten(standing: IdeaStanding | undefined, point: KeyPointId, idea: IdeaView | undefined, rules: Rules, now: number): number {
+/** After a break longer than the point's gap, how forgotten it is: the time since its last cold answer in its own gaps (0 if no break, or it was never answered cold). */
+function forgotten(point: KeyPointId, idea: IdeaView | undefined, silence: number | null, now: number): number {
   const track = idea?.keyPoints.find((k) => k.id === point)?.track;
-  if (!track || !standing || track.lastColdAt === null || track.gapMs <= 0) return 0;
-  const by = (now - track.lastColdAt) / track.gapMs;
-  return by > rules.refresherFactor ? by : 0;
+  if (!track || silence === null || track.lastColdAt === null || track.gapMs <= 0 || silence <= track.gapMs) return 0;
+  return (now - track.lastColdAt) / track.gapMs;
 }
 
 /**
@@ -193,6 +195,8 @@ export interface Context {
   readonly overviewToShow: boolean;
   /** `awayFor` for the Space at the sitting's start (it is the sitting's own answers that end it, so it is asked once). */
   readonly away: number | null;
+  /** Milliseconds since the Space's last answer when the sitting began, or null if it never had one: what a break is measured by. */
+  readonly silence: number | null;
 }
 
 /** The next thing to do. */
@@ -241,17 +245,19 @@ function question(c: Context, progress: Progress, idea: IdeaId, point: KeyPointI
   const { learning, rules, now, state } = c;
   const view = ideaOf(state, idea);
   const points = groupOf(point, idea, learning, rules, now, progress);
-  const standing = learning.ideas.get(idea);
   // At most `maxRefreshers` a sitting, and none in a two-minute one; the most forgotten point of the group gets it.
   if (c.request.length !== LENGTHS[0] && progress.refreshed.size < rules.maxRefreshers) {
     const lost = points
-      .filter((p) => !progress.refreshed.has(p))
-      .map((p) => ({ p, by: forgotten(standing, p, view, rules, now) }))
+      .filter((p) => !progress.refreshed.has(p) && !progress.asked.has(p))
+      .map((p) => ({ p, by: forgotten(p, view, c.silence, now) }))
       .filter((x) => x.by > 0)
       .sort((a, b) => b.by - a.by)[0];
     if (lost) return { kind: "refresher", idea, point: lost.p };
   }
-  return { kind: "question", idea, points, afterRefresher: points.some((p) => progress.refreshed.has(p)) };
+  // A refreshed point is asked on its own: its answer is practice, and the others' must not be.
+  const reminded = points.filter((p) => progress.refreshed.has(p));
+  if (reminded.length > 0) return { kind: "question", idea, points: reminded, afterRefresher: true };
+  return { kind: "question", idea, points, afterRefresher: false };
 }
 
 // ---- the close -----------------------------------------------------------------------------------------------------

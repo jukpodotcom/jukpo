@@ -122,6 +122,7 @@ interface Running {
   request: Request;
   before: SpaceLearning;
   away: number | null;
+  silence: number | null;
   dayStart: number;
   overviewToShow: boolean;
   progress: Progress;
@@ -191,7 +192,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const got = await read(r);
     if (!live(g) || !got) return;
     const rules = deps.rules();
-    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away };
+    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence };
     const item = nextItem(ctx, r.progress);
     r.item = item;
     r.lessonShown = false;
@@ -352,7 +353,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         r = {
           gen: g, id: newId("t", deps.random), space: found.id, title: found.title,
           request: { length: options.length, revisitsOnly: options.revisitsOnly === true },
-          before: found.learning, away: awayFor(found.state, rules, now), dayStart: dayStartOf(now), overviewToShow: false,
+          before: found.learning, away: awayFor(found.state, rules, now), silence: found.state.lastActivity === null ? null : now - found.state.lastActivity, dayStart: dayStartOf(now), overviewToShow: false,
           progress: newProgress(),
           item: null, lessonShown: false, counted: new Set(), closing: false,
         };
