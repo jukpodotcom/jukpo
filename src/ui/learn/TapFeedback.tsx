@@ -14,16 +14,16 @@ export function TapFeedback({ question, result, onNotTaught, onReport }: { quest
   return (
     <div role="status" className="flex flex-col gap-2.5 text-body">
       <p className={cx("font-medium", result.right ? "text-sage-ink" : "text-ink")}>{result.right ? "Right" : "Not quite"}</p>
-      {result.feedback.map((f) => (
-        <p key={f} className="text-soft">{f}</p>
+      {result.feedback.map((f, i) => (
+        <p key={i} className="text-soft">{f}</p>
       ))}
       {!result.right && (
         <div>
           <p className="mb-1 text-eyebrow font-medium uppercase tracking-wide text-faint">The right answer</p>
           {numbered ? (
-            <ol className="list-decimal pl-5 text-ink">{result.answer.map((a) => <li key={a}>{a}</li>)}</ol>
+            <ol className="list-decimal pl-5 text-ink">{result.answer.map((a, i) => <li key={i}>{a}</li>)}</ol>
           ) : (
-            <ul className="text-ink">{result.answer.map((a) => <li key={a}>{a}</li>)}</ul>
+            <ul className="text-ink">{result.answer.map((a, i) => <li key={i}>{a}</li>)}</ul>
           )}
         </div>
       )}
