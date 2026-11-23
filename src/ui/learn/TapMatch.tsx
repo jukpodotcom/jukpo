@@ -9,11 +9,38 @@
  * the component's own state. `answerOf(value)` says when every pair is made.
  */
 import { useState } from "react";
-import type { OptionId } from "../../core";
+import type { OptionId, TapQuestion, TapResult } from "../../core";
 import { cx } from "../components/cx";
+import { ANSWERED } from "../words";
+import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
 
-export function TapMatch({ question, layout, value, onChange, disabled }: TapProps) {
+export function TapMatch(props: TapProps) {
+  return props.result ? <Answered question={props.question} result={props.result} /> : <Asking {...props} />;
+}
+
+/** The pairs as given, each marked; a wrong one names the partner it goes with. */
+function Answered({ question, result }: { question: TapQuestion; result: TapResult }) {
+  const text = (id: OptionId | null | undefined) => question.options.find((o) => o.id === id)?.text ?? "";
+  const lefts = question.options.filter((o) => o.side === "left");
+  return (
+    <ul aria-label={question.prompt} className="flex flex-col gap-2">
+      {lefts.map((l, i) => {
+        const m = result.marks.get(l.id);
+        const state = m?.verdict === "right" ? "right" : "wrong";
+        return (
+          <li key={l.id} className={optionClass(state)}>
+            <OptionContent state={state} indicator={null} tag={ANSWERED.yourPair} feedback={state === "wrong" && m?.partner ? ANSWERED.goesWith(text(m.partner)) : null}>
+              {l.text} <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) || "\u2014"}
+            </OptionContent>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Asking({ question, layout, value, onChange }: TapProps) {
   const [held, setHeld] = useState<OptionId | null>(null);
   if (layout.shape !== "match") return null;
   const { left, right } = layout;
@@ -51,14 +78,10 @@ export function TapMatch({ question, layout, value, onChange, disabled }: TapPro
     <li key={id}>
       <button
         type="button"
-        disabled={disabled}
         aria-pressed={active || n !== null}
         aria-label={n !== null ? `${label}, paired with ${partner}` : undefined}
         onClick={onClick}
-        className={cx(
-          "flex w-full items-center gap-2.5 rounded-control border border-edge px-3 py-2 text-left text-body text-soft transition-colors hover:bg-hover disabled:pointer-events-none",
-          (active || n !== null) && "border-ring bg-selected text-ink",
-        )}
+        className={cx(optionClass(active || n !== null ? "picked" : "idle"), "items-center")}
       >
         <span aria-hidden className={cx("inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border text-eyebrow tabular-nums", n !== null ? "border-ring text-ink" : "border-transparent")}>{n}</span>
         <span className="min-w-0 flex-1">{label}</span>

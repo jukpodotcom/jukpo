@@ -1096,12 +1096,11 @@ export function createStudy(deps: StudyDeps): Study {
     })().catch(() => undefined);
   });
 
-  // The lesson being written finishes while its waiting screen is shown: the learner goes on from where they pressed.
+  // The lesson being written moves on: the waiting screen shows where it is. When it is ready the screen offers
+  // Start the lesson in place; it never jumps ahead on its own, as the learner may be reading the cards as they came.
   deps.lessons.subscribe(() => {
-    const c = current();
-    if (!c) return;
+    if (!current()) return;
     publish({ lesson: lessonStateOf() });
-    if (c.s.step.kind === "writing" && deps.lessons.lessonState(c.s.idea)?.phase === "ready") void beginLesson(c.g).catch((e) => fail(c.g, e));
   });
 
   return study;

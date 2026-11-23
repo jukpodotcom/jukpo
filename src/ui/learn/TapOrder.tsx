@@ -3,12 +3,18 @@
  * or focus it and press ArrowUp or ArrowDown to move the row (a keyboard). The
  * answer is always the whole order as it stands, so `value` must be a full
  * list (`startingAnswer` gives the first one) and `onChange` returns another.
+ *
+ * Once answered, the steps stand in the right order, each marked: in place, or
+ * where the learner had it. The right order is shown where the steps are, not
+ * repeated under them.
  */
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { answerOf, type OptionId } from "../../core";
+import { answerOf, type OptionId, type TapQuestion, type TapResult } from "../../core";
 import { cx } from "../components/cx";
+import { ANSWERED } from "../words";
+import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
 
 function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
@@ -19,7 +25,32 @@ function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
   return out;
 }
 
-export function TapOrder({ question, layout, value: draft, onChange, disabled }: TapProps) {
+export function TapOrder(props: TapProps) {
+  return props.result ? <Answered question={props.question} result={props.result} /> : <Asking {...props} />;
+}
+
+/** The steps in the right order, each marked: in place, or where the learner had it. */
+function Answered({ question, result }: { question: TapQuestion; result: TapResult }) {
+  const text = new Map(question.options.map((o) => [o.id, o.text] as const));
+  return (
+    <ol aria-label={question.prompt} className="flex flex-col gap-2">
+      {question.key.map((id, i) => {
+        const m = result.marks.get(id);
+        const state = m?.verdict === "right" ? "right" : "wrong";
+        return (
+          <li key={id} className={optionClass(state)}>
+            <OptionContent state={state} indicator={null} tag={state === "right" ? ANSWERED.inPlace : m?.placed ? ANSWERED.placed(m.placed) : null}>
+              <span aria-hidden className="mr-2 text-faint tabular-nums">{i + 1}.</span>
+              {text.get(id) ?? ""}
+            </OptionContent>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Asking({ question, layout, value: draft, onChange }: TapProps) {
   const value = answerOf(draft) ?? [];
   const [announce, setAnnounce] = useState("");
   const hint = `${useId()}-hint`;
@@ -72,7 +103,6 @@ export function TapOrder({ question, layout, value: draft, onChange, disabled }:
             index={i}
             total={value.length}
             text={texts.get(id) ?? ""}
-            disabled={disabled}
             register={(el) => (el ? handles.current.set(id, el) : handles.current.delete(id))}
             onKey={(k) => move(id, i + (k === "ArrowUp" ? -1 : 1), true)}
           />
@@ -84,9 +114,9 @@ export function TapOrder({ question, layout, value: draft, onChange, disabled }:
   );
 }
 
-function Row({ id, index, total, text, disabled, register, onKey }: { id: OptionId; index: number; total: number; text: string; disabled: boolean | undefined; register(el: HTMLButtonElement | null): void; onKey(k: "ArrowUp" | "ArrowDown"): void }) {
+function Row({ id, index, total, text, register, onKey }: { id: OptionId; index: number; total: number; text: string; register(el: HTMLButtonElement | null): void; onKey(k: "ArrowUp" | "ArrowDown"): void }) {
   const drop = useDroppable({ id });
-  const drag = useDraggable({ id, disabled });
+  const drag = useDraggable({ id });
   return (
     <li
       ref={(el) => {
@@ -103,7 +133,6 @@ function Row({ id, index, total, text, disabled, register, onKey }: { id: Option
             register(el);
           }}
           {...drag.listeners}
-          disabled={disabled}
           aria-label={`${text}, position ${index + 1} of ${total}`}
           onKeyDown={(e) => {
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
@@ -111,7 +140,7 @@ function Row({ id, index, total, text, disabled, register, onKey }: { id: Option
               onKey(e.key);
             }
           }}
-          className="inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink disabled:cursor-default"
+          className="inline-flex size-5.5 shrink-0 cursor-grab touch-none items-center justify-center rounded-chip text-faint hover:bg-hover hover:text-ink"
         >
           <GripVertical className="size-3.5" aria-hidden />
         </button>

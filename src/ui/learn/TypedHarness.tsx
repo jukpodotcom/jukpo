@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { DEFAULT_RULES, quoted, readAnswer, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
 import { Button } from "../components/Button";
+import { StepCard } from "../components/StepCard";
 import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "./SelfMark";
 import { TypedFeedback, type PointFeedback } from "./TypedFeedback";
 import { TypedQuestion } from "./TypedQuestion";
@@ -64,23 +65,24 @@ export function TypedHarness() {
             <Button onClick={() => setOpen(false)}>Close</Button>
           </div>
         </div>
-        <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-4 shadow-card">
+        <StepCard label="Typed answer">
           {sent === null ? (
-            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} />
+            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} head={{ kind: "practice" }} />
           ) : grade === null ? (
             <SelfMark answer={sent} reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
-            <>
-              <TypedFeedback points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
-              {notice && <p data-testid="harness-notice" className="text-small text-soft">{notice}</p>}
-              <div className="flex gap-2">
-                <Button onClick={() => setModel("agrees")}>Model agrees</Button>
-                <Button onClick={() => setModel("disagrees")}>Model disagrees</Button>
-                <Button onClick={() => setModel("later")}>No model</Button>
-              </div>
-            </>
+            <TypedFeedback points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
           )}
-        </div>
+        </StepCard>
+        {grade !== null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-small text-faint">Stand in for the grader:</span>
+            <Button onClick={() => setModel("agrees")}>Model agrees</Button>
+            <Button onClick={() => setModel("disagrees")}>Model disagrees</Button>
+            <Button onClick={() => setModel("later")}>No model</Button>
+            {notice && <p data-testid="harness-notice" className="text-small text-soft">{notice}</p>}
+          </div>
+        )}
       </div>
     </div>
   );

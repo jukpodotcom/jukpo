@@ -18,6 +18,8 @@ import { Frame } from "../components/Page";
 import { AskView } from "../idea/AskView";
 import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../idea/Prose";
+import { Foot, Part, StepCard } from "../components/StepCard";
+import { WAITING } from "../words";
 import { useSitting, useStudy, useWorkspace } from "../workspace";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
@@ -74,6 +76,11 @@ function Bar({ sitting }: { sitting: SittingState }) {
   );
 }
 
+/** A short wait: what is happening and roughly how long. */
+function Wait({ text }: { text: string }) {
+  return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {text}</p>;
+}
+
 function ErrorCard({ message }: { message: string }) {
   const ws = useWorkspace();
   const sitting = useSitting();
@@ -97,35 +104,45 @@ function StepView({ sitting }: { sitting: SittingState }) {
 
   switch (step.kind) {
     case "planning":
-      return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Getting ready…</p>;
+      return <Wait text={WAITING.sittingPlanning} />;
     case "overview":
       return (
-        <section aria-label="The big picture" data-testid="sitting-overview" className={card}>
-          <Prose text={step.markdown} />
-          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Start</Button></div>
-        </section>
+        <StepCard label="The big picture" testId="sitting-overview">
+          <Part><Prose text={step.markdown} /></Part>
+          <Foot><Button variant="primary" autoFocus onClick={next}>Start</Button></Foot>
+        </StepCard>
       );
     case "refresher":
       return (
-        <section aria-label="A reminder" data-testid="sitting-refresher" className={card}>
-          <ActivityHeader kind="refresher" />
-          <p className="text-small text-faint">{step.idea}</p>
-          <p className="text-body font-medium">{step.point}</p>
-          {step.cards.map((c, i) => <Prose key={i} text={c} />)}
-          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Ask me</Button></div>
-        </section>
+        <StepCard label="A reminder" testId="sitting-refresher">
+          <Part>
+            <ActivityHeader kind="refresher" note={step.idea} />
+            <p className="text-body font-medium">{step.point}</p>
+            {step.cards.map((c, i) => <Prose key={i} text={c} />)}
+          </Part>
+          <Foot><Button variant="primary" autoFocus onClick={next}>Ask me</Button></Foot>
+        </StepCard>
       );
     case "question":
     case "reask": {
       const practise = session?.step.kind === "practise" ? session.step : null;
-      if (!session || !practise) return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Choosing a question…</p>;
-      const answered = practise.ask?.stage === "answered";
+      if (!session || !practise) return <Wait text={WAITING.sittingChoosing} />;
       return (
-        <section aria-label="Question" data-testid="sitting-question" className={card}>
-          {step.kind === "reask" && <p className="text-small text-faint">In a new form. This one is practice.</p>}
-          {practise.ask && <AskView ask={practise.ask} study={ws.study} rules={session.rules} showTag activity={step.kind === "question" && practise.ask.tag.counts ? "recall" : "practice"} />}
-          {answered && <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Next</Button></div>}
-        </section>
+        <StepCard label="Question" testId="sitting-question">
+          {practise.ask ? (
+            <AskView
+              ask={practise.ask}
+              study={ws.study}
+              rules={session.rules}
+              showTag
+              activity={step.kind === "question" && practise.ask.tag.counts ? "recall" : "practice"}
+              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
+              next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
+            />
+          ) : (
+            <Part><p className="text-body text-soft">{WAITING.noQuestion}</p></Part>
+          )}
+        </StepCard>
       );
     }
     case "lesson":
@@ -148,7 +165,7 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
       {session && session.step.kind !== "head" ? (
         session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} leave={stop} onBack={() => void ws.sittings.stop()} />
       ) : (
-        <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Opening the lesson…</p>
+        <Wait text={WAITING.sittingOpening} />
       )}
     </>
   );

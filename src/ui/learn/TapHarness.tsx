@@ -9,12 +9,8 @@
 import { useMemo, useState } from "react";
 import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
 import { Button } from "../components/Button";
-import { TapChoose } from "./TapChoose";
-import { TapFeedback } from "./TapFeedback";
-import { TapGuessing } from "./TapGuessing";
-import { TapMatch } from "./TapMatch";
-import { TapOrder } from "./TapOrder";
-import { TapSpot } from "./TapSpot";
+import { StepCard } from "../components/StepCard";
+import { TapAsk } from "./TapAsk";
 
 /** A repeatable source of bytes (mulberry32), so a screen of the harness is the same every time. */
 function seeded(seed: number): RandomPort {
@@ -50,24 +46,28 @@ function Sample({ question }: { question: TapQuestion }) {
   const [value, setValue] = useState<DraftAnswer>(() => startingAnswer(layout));
   const [result, setResult] = useState<TapResult | null>(null);
   const [guessing, setGuessing] = useState(false);
-  const Shape = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch }[question.shape];
   return (
-    <section aria-label={question.shape} data-testid={`tap-${question.shape}`} className="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
-      <p className="text-body">{question.prompt}</p>
-      <Shape question={question} layout={layout} value={value} onChange={setValue} disabled={result !== null} />
-      {result ? (
-        <>
-          <TapFeedback question={question} result={result} onNotTaught={() => undefined} onReport={() => undefined} />
-          <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>
-          <output data-testid="guessing" className="sr-only">{String(guessing)}</output>
-        </>
-      ) : (
-        <div className="flex items-center justify-between gap-3">
-          <TapGuessing checked={guessing} onChange={setGuessing} />
-          <Button variant="primary" disabled={answerOf(value) === null} onClick={() => setResult(checkTap(question, answerOf(value) ?? []))}>Submit answer</Button>
-        </div>
-      )}
-    </section>
+    <StepCard label={question.shape} testId={`tap-${question.shape}`}>
+      <TapAsk
+        question={question}
+        layout={layout}
+        value={value}
+        onChange={setValue}
+        result={result}
+        guessing={guessing}
+        onGuessing={setGuessing}
+        onSubmit={() => setResult(checkTap(question, answerOf(value) ?? []))}
+        head={{ kind: "practice" }}
+        next={result && (
+          <>
+            <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>
+            <output data-testid="guessing" className="sr-only">{String(guessing)}</output>
+          </>
+        )}
+        onNotTaught={() => undefined}
+        onReport={() => undefined}
+      />
+    </StepCard>
   );
 }
 

@@ -81,3 +81,62 @@ export const ACTIVITIES = {
 } as const;
 export type ActivityKind = keyof typeof ACTIVITIES;
 export const WHY_THIS = "Why this?";
+
+/** What an answered question says, in one place: the verdict, the word beside each option, and the lines at the head and foot. */
+export const ANSWERED = {
+  /** The whole tap's verdict. */
+  right: "Right",
+  wrong: "Not quite",
+  /** What a screen reader hears after a row's word. */
+  saidRight: ", right",
+  saidWrong: ", wrong",
+  /** Choose: the learner's pick, and the right answer when it was not picked. */
+  yours: "Your answer",
+  theRight: "The right answer",
+  /** Spot: a wrong step rightly ticked, a fine step ticked, and a wrong step missed. */
+  spotted: "You spotted it",
+  fine: "This step is fine",
+  missedStep: "The wrong step",
+  /** Order: where the learner had a step that is out of place. */
+  inPlace: "In place",
+  placed: (n: number) => `You had it ${n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`}`,
+  /** Match: the learner's pair, and the right partner of a wrongly paired item. */
+  yourPair: "Your pair",
+  goesWith: (partner: string) => `Goes with: ${partner}`,
+  /** The practice note in the head, before and after the answer. */
+  notCounted: "Not counted",
+  noLevel: "Doesn't change the idea's level",
+  /** The re-teach under a typed answer's points, and its list of what to include. */
+  reteach: "Once more, short",
+  include: "A full answer also says",
+  /** The quiet actions at the foot. */
+  notTaught: "This wasn't taught",
+  report: "Report an error",
+} as const;
+
+/**
+ * Every wait in the learning flow says three things: what is happening, roughly how long, and what the learner
+ * can do meanwhile. Never a dead end: each says the way on.
+ */
+export const WAITING = {
+  writing: {
+    title: "Writing your lesson",
+    steps: ["Writing the lesson", "Getting your questions ready"],
+    cardsSoFar: (n: number, about: number) => (n === 0 ? "the first card is on its way" : `card ${n} of about ${Math.max(n, about)}`),
+    lesson: "Cards appear below as they’re written; you can read them now.",
+    questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",
+    meanwhile: "You can go back to the Space: it keeps going in the background, and the lesson will be ready here when you come back.",
+    ready: "Your lesson is ready.",
+    readyHint: "Start with the opening question, then the cards, one at a time.",
+    start: "Start the lesson",
+    background: "This idea’s lesson is being written in the background, usually within a minute. Start now to watch it arrive, or open another idea meanwhile.",
+  },
+  compare: "Comparing your guess with the lesson… a few seconds. You can go on without waiting; the comment is not graded.",
+  grading: "Usually a few seconds. Your own marks count for now; you can go on.",
+  gradingLater: "When a model is connected. Your own marks count until then.",
+  knowReading: "Reading your answers… usually under a minute. You can go on: the result will show on this idea’s page.",
+  noQuestion: "There is no question to ask yet: the questions are still being written, or none is due. Read the lesson again meanwhile, or come back later.",
+  sittingPlanning: "Getting ready… choosing what to look at today, a few seconds.",
+  sittingChoosing: "Choosing a question… a moment.",
+  sittingOpening: "Opening the lesson… a moment.",
+} as const;

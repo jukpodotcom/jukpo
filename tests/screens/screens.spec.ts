@@ -39,7 +39,7 @@ async function scaled(app: ElectronApplication, win: Page, width = 1440, height 
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    await Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
   await win.screenshot({ path: `test-results/screens/${name}-${theme}.png` });
@@ -766,7 +766,8 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("lesson-writing").locator("p, h3").nth(1)).toBeVisible({ timeout: 10_000 });
       await rest(win);
       await snap(win, "idea-74-writing-the-lesson", theme);
-      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
+      await win.getByTestId("lesson-writing").getByRole("button", { name: "Start the lesson" }).click({ timeout: 30_000 });
+      await expect(win.getByTestId("opener")).toBeVisible();
       await rest(win);
       await snap(win, "idea-75-problem-first", theme);
       await win.getByTestId("opener").getByRole("button", { name: "Why this?" }).click();

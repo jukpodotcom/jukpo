@@ -1,0 +1,92 @@
+/**
+ * A tap question as the parts of a step card, before and after the answer:
+ * - the head: the activity's title, and once answered its verdict ("Right",
+ *   "Not quite"), with the host's note (whether it counts) at the right;
+ * - the question: the prompt and the options, which once answered carry their
+ *   own marks (see `Option`), and the "Mostly guessing" tick while asking;
+ * - `after`: what the host adds under it ("That's what counts for today");
+ * - the foot: Submit while asking, then the host's way on; the quiet "This
+ *   wasn't taught · Report an error" at the right once answered.
+ *
+ * It only presents: the answer so far, the result and every handler are the
+ * host's. Nothing about the answer is said twice: the verdict is in the head,
+ * the right answer and the misconception are on the options.
+ */
+import type { ReactNode } from "react";
+import { answerOf, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
+import { ActivityHeader } from "../components/ActivityHeader";
+import { Button } from "../components/Button";
+import { Verdict } from "../components/Marks";
+import { Foot, Part } from "../components/StepCard";
+import { ANSWERED, type ActivityKind } from "../words";
+import { TapChoose } from "./TapChoose";
+import { TapGuessing } from "./TapGuessing";
+import { TapMatch } from "./TapMatch";
+import { TapOrder } from "./TapOrder";
+import { TapSpot } from "./TapSpot";
+
+const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch };
+
+export interface StepHead {
+  kind: ActivityKind;
+  /** After the title: "1 of 2". */
+  detail?: string;
+  /** The muted note at the head's right (the practice note). */
+  note?: ReactNode;
+  /** A line under the head, before the question (what was said before, "In a new form"). */
+  context?: ReactNode;
+}
+
+/** The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host adds. */
+export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(): void; onReport?(): void; more?: ReactNode }) {
+  if (!onNotTaught && !onReport && !more) return null;
+  return (
+    <>
+      {onNotTaught && <Button variant="quiet" onClick={onNotTaught}>{ANSWERED.notTaught}</Button>}
+      {onReport && <Button variant="quiet" onClick={onReport}>{ANSWERED.report}</Button>}
+      {more}
+    </>
+  );
+}
+
+export function TapAsk({ question, layout, value, onChange, result, guessing, onGuessing, onSubmit, head, after, next, leave, quiet, onNotTaught, onReport }: {
+  question: TapQuestion;
+  layout: TapLayout;
+  value: DraftAnswer;
+  onChange(value: DraftAnswer): void;
+  result: TapResult | null;
+  guessing: boolean;
+  onGuessing(guessing: boolean): void;
+  onSubmit(): void;
+  head: StepHead;
+  /** Under the question once answered. */
+  after?: ReactNode;
+  /** The way on, once answered (the primary). */
+  next?: ReactNode;
+  /** The way out, always. */
+  leave?: ReactNode;
+  /** More quiet actions, always at the foot's right. */
+  quiet?: ReactNode;
+  onNotTaught?(): void;
+  onReport?(): void;
+}) {
+  const Shape = SHAPES[question.shape];
+  const ready = answerOf(value) !== null;
+  return (
+    <>
+      <Part>
+        <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
+        {head.context}
+        <p className="text-body font-medium text-ink">{question.prompt}</p>
+        <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
+        {!result && <TapGuessing checked={guessing} onChange={onGuessing} />}
+      </Part>
+      {result && after && <Part>{after}</Part>}
+      <Foot quiet={result ? <QuietActions onNotTaught={onNotTaught} onReport={onReport} more={quiet} /> : quiet}>
+        {!result && <Button variant="primary" disabled={!ready} onClick={onSubmit}>Submit answer</Button>}
+        {result && next}
+        {leave}
+      </Foot>
+    </>
+  );
+}

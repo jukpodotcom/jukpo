@@ -140,7 +140,7 @@ test("Keep going with practice asks today's ideas again, labelled as practice, a
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
     await win.getByTestId("keep-going-practice").click();
-    await expect(win.getByTestId("sitting-question")).toContainText("This one is practice");
+    await expect(win.getByTestId("sitting-question")).toContainText("Not counted · asked again");
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
     await expect(win.getByTestId("sitting-everything")).toBeVisible();

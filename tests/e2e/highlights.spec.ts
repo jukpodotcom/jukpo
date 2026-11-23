@@ -124,13 +124,13 @@ test("a question asked while the learner has the note open is practice, with the
     // The learner puts the cursor in the idea's note: it is being read.
     await win.getByTestId("notes-panel").locator("[data-note]").nth(1).locator(".cm-content").click();
     await win.getByRole("button", { name: "Practise" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read this");
+    await expect(win.getByTestId("practice-tag")).toContainText("Not counted · you read this");
     await expect(win.getByTestId("practice-tag")).toContainText("counts again in");
     // Closing the panel before answering does not change this.
     await win.getByRole("button", { name: "Notes", exact: true }).click();
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
-    await expect(win.getByTestId("practice-note")).toContainText("this one doesn't change the idea's level");
+    await expect(win.getByTestId("practice-note")).toContainText("change the idea's level");
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(win.getByTestId("practice-tag")).toContainText("you read this");
   } finally {
@@ -172,7 +172,7 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
     await expect(win.getByTestId("tutor-reply")).toContainText(L9_EXPLAIN);
     // The reply on screen is the idea's material read: a question asked beside it is practice.
     await win.getByRole("button", { name: "Practise" }).first().click();
-    await expect(win.getByTestId("practice-tag")).toContainText("Practice · you read this");
+    await expect(win.getByTestId("practice-tag")).toContainText("Not counted · you read this");
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("textbox", { name: "Ask anything" }).fill("Why only neighbours?");
     await win.getByRole("button", { name: "Ask", exact: true }).click();

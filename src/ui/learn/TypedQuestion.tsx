@@ -1,55 +1,62 @@
 /**
- * A typed question: the prompt, a box for two or three sentences, and the one
- * optional chip ("Mostly guessing"). It only presents: the text so far comes in
- * and goes out through `onChange` (the host keeps the unsent draft, see the
- * core's `writeDraft`), and `onSubmit` gives the text and the chip.
+ * A typed question as the parts of a step card: the head, the prompt, a box
+ * for two or three sentences with its count, the one optional tick ("Mostly
+ * guessing") with what it means, and the foot with Submit and the host's way
+ * out. It only presents: the text so far comes in and goes out through
+ * `onChange` (the host keeps the unsent draft, see the core's `writeDraft`),
+ * and `onSubmit` gives the text and the tick.
  *
- * There is no built-in dictation; the box says the system's works in it.
+ * There is no built-in dictation; the help line says the system's works in it.
  */
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
+import { Foot } from "../components/StepCard";
+import type { StepHead } from "./TapAsk";
+import { TapGuessing } from "./TapGuessing";
 
-export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled, maxLength }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean }) {
+export function TypedQuestion({ prompt, hint, value, onChange, onSubmit, disabled, maxLength, head, leave }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode }) {
   const [guessing, setGuessing] = useState(false);
+  const form = useId();
   const ready = value.trim() !== "" && !disabled;
   return (
-    <form
-      data-testid="typed-question"
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) onSubmit({ text: value.trim(), guessing });
-      }}
-    >
-      <div>
-        <p className="text-body text-ink">{prompt}</p>
-      </div>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-small text-faint">{hint ?? "Answer in two or three sentences, in your own words."}</span>
-        <TextArea
-          aria-label="Your answer"
-          rows={4}
-          maxLength={maxLength}
-          value={value}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) onSubmit({ text: value.trim(), guessing });
-          }}
-        />
-        <span data-testid="answer-count" className="self-end text-small text-faint">{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
-      </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5 text-small text-soft">
-          <input type="checkbox" className="accent-sage" checked={guessing} disabled={disabled} onChange={(e) => setGuessing(e.target.checked)} />
-          Mostly guessing
+    <div data-testid="typed-question" className="divide-y divide-line">
+      <form
+        id={form}
+        className="flex flex-col gap-3 px-5 py-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) onSubmit({ text: value.trim(), guessing });
+        }}
+      >
+        {head && <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} />}
+        {head?.context}
+        <p className="text-body font-medium text-ink">{prompt}</p>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-small text-faint">{hint ?? "Answer in two or three sentences, in your own words."}</span>
+          <TextArea
+            aria-label="Your answer"
+            rows={4}
+            maxLength={maxLength}
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) onSubmit({ text: value.trim(), guessing });
+            }}
+          />
         </label>
-        <div className="ml-auto">
-          <Button type="submit" variant="primary" disabled={!ready}>Submit answer</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <TapGuessing checked={guessing} disabled={disabled} onChange={setGuessing} />
+          <span data-testid="answer-count" className="ml-auto text-small text-faint tabular-nums">{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
         </div>
-      </div>
-      <p className="text-small text-faint">Optional. "Mostly guessing": a right answer is not counted. To dictate, use your system's dictation in this box.</p>
-    </form>
+        <p className="text-small text-faint">"Mostly guessing" is optional: a right answer is then not counted. To dictate, use your system's dictation in this box.</p>
+      </form>
+      <Foot>
+        <Button type="submit" form={form} variant="primary" disabled={!ready}>Submit answer</Button>
+        {leave}
+      </Foot>
+    </div>
   );
 }
