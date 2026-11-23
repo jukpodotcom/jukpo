@@ -373,6 +373,11 @@ test("about: the version, the licence and the brand note", async () => {
     const win = await app.firstWindow();
     await openSettings(win, "About");
     await expect(win.getByTestId("version")).toHaveText("Version 0.0.0");
+    // An unpackaged app never updates itself: it says so, and says why.
+    await expect(win.getByTestId("update-status")).toHaveText("Updates are off in this build");
+    await expect(win.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+    await expect(win.getByText("this copy is running from source")).toBeVisible();
+    await expect(win.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
     await expect(win.getByText("The code is open source under the MIT licence.")).toBeVisible();
     await expect(win.getByText(/name, logo, wordmark and app icons are all rights reserved/)).toBeVisible();
     await shot(win, "shell-settings-about");

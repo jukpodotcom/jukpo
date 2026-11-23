@@ -7,7 +7,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeModels, FakeShell } from "../../src/core/fake-port";
+import { FakeModels, FakeShell, FakeUpdates } from "../../src/core/fake-port";
 import type { Port } from "../../src/core/port";
 import { openRecord, type LearningRecord } from "../../src/core/record";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files";
@@ -37,6 +37,7 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
     machine: async () => "seed-machine",
     models: new FakeModels(),
     shell: new FakeShell(),
+    updates: new FakeUpdates(),
   };
   const record = await openRecord(port);
   const seeder: Seeder = {

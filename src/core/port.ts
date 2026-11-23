@@ -244,6 +244,34 @@ export interface ShellPort {
   openRecordFolder(): Promise<void>;
 }
 
+/** Why updating is off in this build: the words for each are the About page's (`updateLine` in updates.ts). */
+export type UpdatesOff = "unpackaged" | "unsigned" | "package-type";
+
+/** Where updating stands. `failed` carries no detail: a cause could name a path or an address. */
+export type UpdateStatus =
+  | { readonly state: "off"; readonly why: UpdatesOff }
+  | { readonly state: "idle" }
+  | { readonly state: "checking" }
+  | { readonly state: "current" }
+  | { readonly state: "downloading"; readonly version: string }
+  | { readonly state: "ready"; readonly version: string }
+  | { readonly state: "failed" };
+
+/**
+ * Updating the app itself, three fixed operations. Where updates come from is
+ * the main process's own (the project's releases); nothing here takes an
+ * address, a version or a file. Hides: the updater library, whether this build
+ * may update at all (packaged, signed, an installer that can replace itself),
+ * and the download, which starts by itself once a newer version is found.
+ */
+export interface UpdatesPort {
+  status(): Promise<UpdateStatus>;
+  /** Looks for a newer version now. Answers when the look is over; a download it starts goes on, and `status` shows it. Does nothing when updates are off. */
+  check(): Promise<UpdateStatus>;
+  /** Restarts into the downloaded version. Does nothing unless the status is `ready`. */
+  restart(): Promise<void>;
+}
+
 /** What a platform adapter provides to the core. */
 export interface Port {
   /**
@@ -263,4 +291,5 @@ export interface Port {
   machine(): Promise<string>;
   readonly models: ModelsPort;
   readonly shell: ShellPort;
+  readonly updates: UpdatesPort;
 }

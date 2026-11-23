@@ -4,7 +4,8 @@ import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 
 export default defineConfig({
-  main: { build: { rollupOptions: { input: { main: resolve("src/desktop/main.ts") } } } },
+  // Whether updating may be on: only a build made with signing secrets says so (see the release workflow and src/desktop/updates.ts).
+  main: { define: { __JUKPO_SIGNED__: JSON.stringify(process.env["JUKPO_SIGNED"] === "1") }, build: { rollupOptions: { input: { main: resolve("src/desktop/main.ts") } } } },
   preload: { build: { rollupOptions: { input: { index: resolve("src/preload/index.ts") } } } },
   renderer: {
     root: "src/ui",

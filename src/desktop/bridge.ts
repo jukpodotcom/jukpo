@@ -11,7 +11,7 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
-import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort } from "../core/port";
 
 /**
  * "string"; "expect": "absent" or a file version (a kind, a size, a modified
@@ -71,8 +71,11 @@ const SHELL_METHODS = {
   openRecordFolder: [],
 } as const satisfies Record<keyof ShellPort, readonly ArgType[]>;
 
+/** The updates port: three fixed operations; where updates come from is the main process's own. */
+const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfies Record<keyof UpdatesPort, readonly ArgType[]>;
+
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell">, readonly ArgType[]>;
+const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates">, readonly ArgType[]>;
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Record<string, readonly ArgType[]> = {
@@ -81,6 +84,7 @@ export const CHANNELS: Record<string, readonly ArgType[]> = {
   ...Object.fromEntries(Object.entries(PORT_METHODS).map(([m, types]) => [`port:${m}`, types])),
   ...Object.fromEntries(Object.entries(MODELS_METHODS).map(([m, types]) => [`models:${m}`, types])),
   ...Object.fromEntries(Object.entries(SHELL_METHODS).map(([m, types]) => [`shell:${m}`, types])),
+  ...Object.fromEntries(Object.entries(UPDATES_METHODS).map(([m, types]) => [`updates:${m}`, types])),
   "models:stop": MODELS_STOP,
 };
 
@@ -88,6 +92,7 @@ export const RECORD_METHOD_NAMES = Object.keys(RECORD_METHODS) as (keyof RecordF
 export const DEVICE_METHOD_NAMES = Object.keys(DEVICE_METHODS) as (keyof DeviceFiles)[];
 export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsPort)[];
 export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
+export const UPDATES_METHOD_NAMES = Object.keys(UPDATES_METHODS) as (keyof UpdatesPort)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
 
 const MAX_STRING = 64 * 1024 * 1024;
