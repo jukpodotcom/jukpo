@@ -668,7 +668,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     const area = (await w.record.space(id).state()).areas[0]!.id as AreaId;
     await w.work.openArea(id, area);
     expect((await w.record.space(id).state()).areas[0]!.ideas).toHaveLength(60);
-    expect(w.work.state().notice).toMatch(/more ideas than Jukpo keeps at once/);
+    expect(w.work.state().notice).toMatch(/more ideas than Jukpo keeps in one area; the first 60 are saved\. You can split the area from its menu/);
   });
 
   it("keeps each idea's sample question with it", async () => {

@@ -22,7 +22,7 @@
  * drafts does nothing; opening it after a failure is Retry).
  */
 import type { Drafting, IdeaDraft } from "./drafting";
-import { shortlist } from "./drafting";
+import { SANE_IDEAS, shortlist } from "./drafting";
 import type { AreaId, SpaceId } from "./ids";
 import type { ModelErrorCode } from "./port";
 import type { LearningRecord } from "./record";
@@ -375,7 +375,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         return void (await deps.changed());
       }
       job(areaId, null);
-      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps at once. The first ones are saved; open the area again to draft the rest.` });
+      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
       await deps.changed();
       void proposeBridges(record, spaceId, areaId);
     } catch (e) {
