@@ -19,6 +19,7 @@ import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
 import { Notes } from "../notes/Notes";
 import { Offers } from "../splits/Offers";
+import { Objections } from "../learn/Objections";
 import { useSpaceView } from "../spaces/useRead";
 import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
@@ -392,7 +393,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
       return <Compare step={step} session={session} study={study} leave={leave} />;
     case "card": {
       const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next card" : "Explain it"}</Button>;
-      const reportCard = <Button variant="quiet" onClick={() => void study.report("error", "card")}>Report an error in this card</Button>;
+      const reportCard = <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
       return (
         <>
         {session.guess.trim() && (
@@ -446,7 +447,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
             {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
           </Part>
           {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
-          <Foot quiet={<Button variant="quiet" onClick={() => void study.report("error", "lesson")}>Report an error in this lesson</Button>}>
+          <Foot quiet={<Objections objections={[{ what: "error", label: "Report an error in this lesson", onSend: (note) => void study.report("error", "lesson", note) }]} />}>
             {session.head && (session.head.action === "practice" || session.head.alsoPractice) ? (
               <>
                 <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>

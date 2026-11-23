@@ -124,6 +124,12 @@ export const ANSWERED = {
   /** The quiet actions at the foot. */
   notTaught: "This wasn't taught",
   report: "Report an error",
+  /** The inline form that follows either: one optional line, sent with the report. */
+  whatsWrong: "What's wrong?",
+  whatsMissing: "What was missing?",
+  noteHint: "Optional, one line",
+  send: "Send",
+  cancel: "Cancel",
 } as const;
 
 /**

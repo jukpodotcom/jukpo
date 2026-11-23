@@ -27,6 +27,7 @@ export function offerSentence(view: View, offer: Offer): string {
   switch (offer.kind) {
     case "splitIdea": {
       const title = ideaTitle(view, offer.idea);
+      if (offer.why === "asked") return `You said “${title}” is too big.`;
       return offer.why === "points" ? `“${title}” has many key points. It may be two ideas.` : `You keep getting parts of “${title}” partly right. It may be two ideas.`;
     }
     case "mergeIdea":
