@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { fakePort } from "./fake-port";
+import { createLooked } from "./looked";
+import { DEFAULT_RULES } from "./learning/rules";
+import { openRecord } from "./record";
+import { createSittings } from "./sittings";
+import { createStudy } from "./study";
+import type { Lessons } from "./lessons";
+
+const DAY = 86_400_000;
+const NOW = 1_000 * DAY;
+const MODEL = { provider: "openai", model: "m" } as const;
+
+/** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
+async function world(n: number) {
+  const port = fakePort({}, { now: NOW });
+  const record = await openRecord(port);
+  const spaceId = await record.createSpace({ title: "S" });
+  const space = record.space(spaceId);
+  const area = await space.addArea({ title: "A" });
+  for (let i = 0; i < n; i++) {
+    const idea = await space.addIdea(area, { title: `Idea ${i}`, kind: "concept" });
+    const kp = await space.addKeyPoint(idea, `Point ${i}`);
+    await space.setTeaching(idea, {
+      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+      questions: [0, 1, 2, 3, 4, 5].map((q) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[q % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `I${i} q${q}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] })),
+      questionsBy: MODEL,
+    });
+    port.time.now = NOW - 3 * DAY;
+    await space.set(idea, { opened: true });
+    const lesson = (await space.lesson(idea))!;
+    await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
+    port.time.now = NOW;
+  }
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const closed: string[] = [];
+  const overviews: string[] = [];
+  const study = createStudy({
+    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons,
+    grading: { answered: async () => undefined, leftIdea: async () => { closed.push("left"); }, subscribe: () => () => undefined },
+    looked: createLooked(port.device, () => port.time.now, () => 30), changed: async () => undefined,
+  });
+  const sittings = createSittings({
+    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study,
+    ensureOverview: async (s) => { overviews.push(s); },
+    grading: { sittingClosed: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
+  });
+  const right = async () => {
+    const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
+    await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
+  };
+  return { port, space, spaceId, study, sittings, right, closed, overviews };
+}
+
+describe("a sitting", () => {
+  it("two minutes: three questions, each a cold answer carrying the sitting's id, then the close that leads with what stuck", async () => {
+    const w = await world(4);
+    expect(await w.sittings.begin({ length: 2 })).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(w.sittings.state()!.step.kind).toBe("question");
+      await w.right();
+      await w.sittings.next();
+    }
+    const end = w.sittings.state()!.step;
+    expect(end).toMatchObject({ kind: "close", close: { stuck: "You still had 3 of 3 points.", answered: 3 } });
+    const attempts = (await w.space.state()).areas[0]!.ideas.flatMap((i) => i.keyPoints.flatMap((k) => k.evidence));
+    expect(attempts).toHaveLength(3);
+    expect(attempts.every((a) => a.via === "sitting" && a.sitting !== null && a.counts === "cold")).toBe(true);
+    expect(new Set(attempts.map((a) => a.sitting)).size).toBe(1);
+    // Moving between ideas did not hand anything to the grader; the close did.
+    expect(w.closed).toEqual(["closed"]);
+  });
+
+  it("stop halfway: the close says so, and the next Start goes on with what is left", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ length: 5 });
+    await w.right();
+    await w.sittings.next();
+    await w.sittings.stop();
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "close", close: { answered: 1 } });
+    await w.sittings.leave();
+    expect(w.sittings.state()).toBeNull();
+    await w.sittings.begin({ length: 5 });
+    const items: string[] = [];
+    while (w.sittings.state()!.step.kind === "question") {
+      items.push("q");
+      await w.right();
+      await w.sittings.next();
+    }
+    expect(items).toHaveLength(2);
+  });
+
+  it("the Space's big picture is asked for at its first Start only when the device has not shown it", async () => {
+    const w = await world(1);
+    await w.sittings.begin({ length: 5 });
+    expect(w.overviews).toHaveLength(1);
+  });
+
+  it("with nothing to do, Start says no and starts nothing", async () => {
+    const w = await world(0);
+    expect(await w.sittings.begin({ length: 5 })).toBe(false);
+    expect(w.sittings.state()).toBeNull();
+  });
+});
