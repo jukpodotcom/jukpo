@@ -32,7 +32,7 @@ export function Settings() {
         ))}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[var(--content-width)] px-8 py-8">
+        <div data-testid="settings-content" className="mx-auto w-full max-w-[var(--content-width)] px-8 py-8">
           {section === "appearance" && <Appearance />}
           {section === "model" && <ModelSection />}
           {section === "storage" && <Storage />}

@@ -98,6 +98,7 @@
   --shadow-float: var(--shadow);
 }
 
+@layer base {
 html {
   /* Every size is in rem, so the text size setting scales the whole window. */
   font-size: calc(14px * var(--text-scale));
@@ -113,6 +114,7 @@ body {
 button, input { font: inherit; color: inherit; }
 ::selection { background: var(--sage-deep); }
 :focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+}
 
 /* Reduce motion: honoured everywhere, whatever a component asks for. */
 :root[data-motion="reduced"] *,

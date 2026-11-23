@@ -1,0 +1,297 @@
+/** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import type { Port } from "../../src/core/port";
+import { fakeEnvironment } from "./fakes";
+import { launch } from "./launch";
+
+declare global {
+  interface Window {
+    jukpo: Port;
+  }
+}
+
+const shot = (win: Page, name: string) => win.screenshot({ path: `test-results/${name}.png` });
+const openSettings = async (win: Page, section: "Appearance" | "Model" | "Storage" | "About") => {
+  await win.getByRole("button", { name: "Settings", exact: true }).click();
+  await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
+};
+const html = (win: Page, name: string) => win.evaluate((n) => document.documentElement.dataset[n], name);
+const css = (win: Page, selector: string, property: string) => win.locator(selector).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
+
+test("appearance: theme, text size, content width and reduce motion are applied at once, kept per device, and honoured everywhere", async () => {
+  const { app, home, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await win.setViewportSize({ width: 1800, height: 900 });
+    await win.emulateMedia({ colorScheme: "dark" });
+    await openSettings(win, "Appearance");
+
+    // Theme: System follows the operating system (here, dark); Light and Dark are chosen.
+    expect(await html(win, "theme")).toBe("dark");
+    expect(await css(win, "body", "background-color")).toBe("rgb(21, 21, 21)");
+    await shot(win, "shell-settings-appearance-dark");
+    await win.getByRole("radio", { name: "Light" }).click();
+    expect(await html(win, "theme")).toBe("light");
+    expect(await css(win, "body", "background-color")).toBe("rgb(245, 245, 242)");
+    await shot(win, "shell-settings-appearance");
+    await win.emulateMedia({ colorScheme: "light" });
+    await win.getByRole("radio", { name: "Dark" }).click();
+    expect(await html(win, "theme")).toBe("dark");
+    await win.getByRole("radio", { name: "System" }).click();
+    expect(await html(win, "theme")).toBe("light");
+    await win.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(() => html(win, "theme")).toBe("dark");
+
+    // Text size scales every size in the window.
+    const fontSize = async () => parseFloat(await css(win, "html", "font-size"));
+    expect(await fontSize()).toBe(14);
+    await win.getByRole("radio", { name: "Small" }).click();
+    expect(await fontSize()).toBeCloseTo(12.6, 1);
+    await win.getByRole("radio", { name: "Large" }).click();
+    expect(await fontSize()).toBeCloseTo(16.1, 1);
+    await win.getByRole("radio", { name: "Small", exact: true }).click();
+    await win.getByRole("radio", { name: "Default" }).first().click();
+    expect(await fontSize()).toBe(14);
+
+    // Content width: how wide a page runs.
+    const width = async () => Math.round((await win.getByTestId("settings-content").boundingBox())!.width);
+    const widthChoice = win.getByRole("radiogroup", { name: "Content width" });
+    await widthChoice.getByRole("radio", { name: "Narrow" }).click();
+    expect(await width()).toBe(560);
+    await widthChoice.getByRole("radio", { name: "Default" }).click();
+    expect(await width()).toBe(728);
+    await widthChoice.getByRole("radio", { name: "Wide" }).click();
+    expect(await width()).toBe(952);
+
+    // Reduce motion: no transitions anywhere.
+    const transition = () => css(win, '[role="radio"]', "transition-duration");
+    expect(await transition()).toBe("0.15s");
+    await win.getByRole("switch", { name: "Reduce motion" }).click();
+    expect(await html(win, "motion")).toBe("reduced");
+    expect(await transition()).toBe("0s");
+    expect(await css(win, "aside button", "transition-duration")).toBe("0s");
+
+    // Kept in the device folder, and applied again when the window reloads.
+    await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8"))).toMatchObject({ theme: "system", textSize: "default", width: "wide", reduceMotion: true });
+    await win.reload();
+    await expect.poll(() => html(win, "width")).toBe("wide");
+    expect(await html(win, "motion")).toBe("reduced");
+    expect(await html(win, "theme")).toBe("dark");
+  } finally {
+    await close();
+  }
+});
+
+/** Moves the pointer onto `from`, then on to `to` in steps, as a hand does through a cascading menu (a jump would leave the menu's path). */
+async function hoverThrough(win: Page, from: Locator, to: Locator) {
+  await from.hover();
+  const at = (await to.boundingBox())!;
+  await win.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 12 });
+}
+
+/** Stubs a main-process function of an electron module so a test sees what the app would have opened. */
+async function spy(app: ElectronApplication, module: "shell" | "dialog" | "clipboard") {
+  await app.evaluate((electron, name) => {
+    const g = globalThis as unknown as { __calls: Record<string, unknown[]> };
+    g.__calls = {};
+    const target = electron[name as "shell"] as unknown as Record<string, unknown>;
+    for (const key of ["openExternal", "openPath"]) {
+      if (name === "shell") target[key] = async (arg: unknown) => ((g.__calls[key] ??= []).push(arg), "");
+    }
+  }, module);
+}
+const calls = (app: ElectronApplication, key: string) => app.evaluate((_e, k) => ((globalThis as unknown as { __calls: Record<string, unknown[]> }).__calls[k] ?? []), key);
+
+test("providers: a row each in order with its state; install steps with a copyable command and the guide; sign in; on and off; the API address and key together", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
+  const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings") });
+  try {
+    const win = await app.firstWindow();
+    await win.setViewportSize({ width: 1200, height: 1000 });
+    await spy(app, "shell");
+    await openSettings(win, "Model");
+    const row = (id: string) => win.locator(`[data-provider="${id}"]`);
+    const status = (id: string) => win.getByTestId(`status-${id}`);
+
+    // One row per provider, in alphabetical order, with its state.
+    expect(await win.locator("[data-provider]").evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["antigravity", "claude", "codex", "openai"]);
+    await expect(status("antigravity")).toHaveText("Not installed");
+    await expect(status("claude")).toHaveText("Not signed in");
+    await expect(status("codex")).toHaveText("Available · 3 models · c@d.e · plus");
+    await expect(status("openai")).toHaveText("Off");
+    await shot(win, "shell-settings-model");
+
+    // Not installed: numbered steps for this computer, the vendor's command as text with a Copy button, then the guide.
+    await win.getByRole("button", { name: "Antigravity details" }).click();
+    await expect(row("antigravity")).toContainText("The Antigravity CLI is not on this computer yet. To add it:");
+    const steps = row("antigravity").getByRole("listitem");
+    await expect(steps).toHaveCount(4);
+    await expect(steps.nth(0)).toContainText("Open a terminal");
+    await expect(win.getByTestId("install-command")).toHaveText("curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    await expect(steps.nth(2)).toContainText("press Check again");
+    await win.getByRole("button", { name: "Copy the install command" }).click();
+    await expect(win.getByRole("button", { name: "Copy the install command" })).toHaveText("Copied");
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe("curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    await win.getByRole("button", { name: /antigravity.google\/docs\/cli/ }).click();
+    await expect.poll(() => calls(app, "openExternal")).toEqual(["https://antigravity.google/docs/cli"]);
+    await win.getByRole("button", { name: "Check again" }).click();
+    await expect(status("antigravity")).toHaveText("Not installed");
+    await shot(win, "shell-settings-install");
+
+    // Signed out: sign in, and the row becomes available.
+    await win.getByRole("button", { name: "Claude details" }).click();
+    await expect(row("claude")).toContainText("Claude Code is installed but not signed in. To sign in:");
+    await expect(row("claude").getByRole("listitem")).toHaveText(["Press Sign in with Claude below. Your browser opens.", "Sign in there with the account that has your plan, then come back here."]);
+    await win.getByRole("button", { name: "Sign in with Claude" }).click();
+    await expect(status("claude")).toHaveText(/^Available · 3 models · new@example.com · max$/);
+
+    // The switch: off reads Off; on asks again.
+    await win.getByRole("switch", { name: "Use Codex" }).click();
+    await expect(status("codex")).toHaveText("Off");
+    await win.getByRole("switch", { name: "Use Codex" }).click();
+    await expect(status("codex")).toHaveText(/^Available/, { timeout: 20_000 });
+
+    // The OpenAI-compatible server: the address and the key are saved in one change, and the key never comes back.
+    await win.getByRole("button", { name: "OpenAI-compatible details" }).click();
+    await expect(win.getByRole("textbox", { name: "API key" })).toHaveAttribute("placeholder", /API key \(not needed/);
+    await win.getByRole("textbox", { name: "Base URL" }).fill("http://127.0.0.1:9/v1");
+    await win.getByLabel("API key").fill("sk-e2e-secret");
+    await win.getByRole("button", { name: "Save" }).click();
+    await expect(win.getByLabel("API key")).toHaveAttribute("placeholder", "Stored");
+    await expect(win.getByLabel("API key")).toHaveValue("");
+    await expect(win.getByRole("textbox", { name: "Base URL" })).toHaveValue("http://127.0.0.1:9/v1");
+    const saved = await win.evaluate(async () => (await window.jukpo.models.providers()).find((p) => p.id === "openai"));
+    expect(saved).toMatchObject({ baseUrl: "http://127.0.0.1:9/v1", hasKey: true });
+    expect(JSON.stringify(saved)).not.toContain("sk-e2e-secret");
+    await expect(win.locator("body")).not.toContainText("sk-e2e-secret");
+    // Saving only a new address (no key typed) keeps the form honest: it still saves.
+    await win.getByRole("textbox", { name: "Base URL" }).fill("not a url");
+    await win.getByRole("button", { name: "Save" }).click();
+    await expect(row("openai").getByRole("alert")).toBeVisible();
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("tiers: Fast, Standard and Deep each choose provider, then model, then thinking level; Same as Standard", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
+  const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings") });
+  try {
+    const win = await app.firstWindow();
+    await win.setViewportSize({ width: 1200, height: 1000 });
+    await openSettings(win, "Model");
+    await expect(win.getByTestId("status-codex")).toHaveText(/^Available/);
+    const tiers = () => win.evaluate(() => window.jukpo.models.tiers());
+    await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("Choose a model");
+    await expect(win.getByRole("button", { name: "Fast model" })).toHaveText("Same as Standard");
+
+    // Only providers that are on and available are offered; the model with levels is a submenu, the one without is a choice.
+    await win.getByRole("button", { name: "Standard model" }).click();
+    // (Radix hides the other layers from the accessibility tree while one opens, so the items are found by role attribute.)
+    const items = win.locator('[role="menuitem"]');
+    await expect(items).toHaveText(["Codex"]);
+    await items.filter({ hasText: "Codex" }).hover();
+    await expect(items).toHaveText(["Codex", "GPT-5.5"]);
+    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
+    await expect(items).toHaveText(["Codex", "GPT-5.5", "Low", "Medium", "High"]);
+    await shot(win, "shell-settings-tiers");
+    await hoverThrough(win, items.filter({ hasText: "GPT-5.5" }), items.filter({ hasText: "Medium" }));
+    await items.filter({ hasText: "Medium" }).click();
+    await expect(win.getByRole("button", { name: "Standard model" })).toHaveText("GPT-5.5 (Medium) · Codex");
+    expect((await tiers()).standard).toEqual({ provider: "codex", model: "gpt-5.5@medium" });
+
+    // Clicking the model itself picks its usual level (High).
+    await win.getByRole("button", { name: "Deep model" }).click();
+    await expect(items.first()).toContainText("Same as Standard"); // ticked: it is the current choice
+    await items.filter({ hasText: "Codex" }).hover();
+    await expect(items).toContainText(["Same as Standard", "Codex", "GPT-5.5"]);
+    await hoverThrough(win, items.filter({ hasText: "Codex" }), items.filter({ hasText: "GPT-5.5" }));
+    await items.filter({ hasText: "GPT-5.5" }).click();
+    await expect(win.getByRole("button", { name: "Deep model" })).toHaveText("GPT-5.5 (High) · Codex");
+    expect((await tiers()).deep).toEqual({ provider: "codex", model: "gpt-5.5@high" });
+
+    // Back to Same as Standard.
+    await win.getByRole("button", { name: "Deep model" }).click();
+    await win.getByRole("menuitem", { name: "Same as Standard" }).click();
+    await expect(win.getByRole("button", { name: "Deep model" })).toHaveText("Same as Standard");
+    expect((await tiers()).deep).toBeNull();
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("storage: the folder in use, Open folder, and Change… with what the next start will do, by the record folder's rules", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pick-"));
+  const { app, home, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await spy(app, "shell");
+    await openSettings(win, "Storage");
+    await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
+    await expect(win.getByTestId("record-next")).toHaveCount(0);
+    await shot(win, "shell-settings-storage");
+
+    await win.getByRole("button", { name: "Open folder" }).click();
+    await expect.poll(() => calls(app, "openPath")).toEqual([join(home, "record")]);
+
+    // The folder picker is the main process's; a test answers it.
+    const pick = (path: string | null) =>
+      app.evaluate(({ dialog }, p) => {
+        (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: p === null, filePaths: p === null ? [] : [p] });
+      }, path);
+    const next = async () => (JSON.parse(await readFile(join(home, "settings.json"), "utf8")) as { record?: { next?: string } }).record?.next;
+
+    await pick(null);
+    await win.getByRole("button", { name: "Change…" }).click();
+    await expect(win.getByTestId("record-next")).toHaveCount(0);
+
+    const empty = join(scratch, "empty");
+    await mkdir(empty);
+    await pick(empty);
+    await win.getByRole("button", { name: "Change…" }).click();
+    await expect(win.getByTestId("record-next")).toContainText(`${empty}. It is empty, so your record will be copied into it.`);
+    expect(await next()).toBe(empty);
+    await shot(win, "shell-settings-storage-chosen");
+
+    const synced = join(scratch, "synced");
+    await mkdir(synced);
+    await writeFile(join(synced, "jukpo-record.json"), "{}");
+    await pick(synced);
+    await win.getByRole("button", { name: "Change…" }).click();
+    await expect(win.getByTestId("record-next")).toContainText(`${synced}. It already holds a record, which will be used as it is.`);
+    expect(await next()).toBe(synced);
+
+    const other = join(scratch, "documents");
+    await mkdir(other);
+    await writeFile(join(other, "notes.txt"), "x");
+    await pick(other);
+    await win.getByRole("button", { name: "Change…" }).click();
+    await expect(win.getByTestId("record-next")).toContainText(`${join(other, "Jukpo")}. It holds other files, so your record will be copied into a Jukpo folder inside it.`);
+    // The record in use is still the old one: nothing moves until the next start.
+    await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
+    expect(await next()).toBe(other);
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("about: the version, the licence and the brand note", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await openSettings(win, "About");
+    await expect(win.getByTestId("version")).toHaveText("Version 0.0.0");
+    await expect(win.getByText("The code is open source under the MIT licence.")).toBeVisible();
+    await expect(win.getByText(/name, logo, wordmark and app icons are all rights reserved/)).toBeVisible();
+    await shot(win, "shell-settings-about");
+  } finally {
+    await close();
+  }
+});
+
