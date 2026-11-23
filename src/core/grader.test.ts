@@ -151,7 +151,17 @@ describe("what is written", () => {
     const g = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
     expect(g.points[w.k1]).toEqual({ mark: "gotIt" });
   });
-  it("two answers to a question whose quotes do not hold retire it as flagged", async () => {
+  it("replay reads a Got it with no quote as Partly, and one whose quote is not in the answer as Partly", async () => {
+    const w = await gradingWorld();
+    w.script(() => reply({ P1: { mark: "gotIt" }, P2: { mark: "gotIt", quote: "words nobody ever wrote down" } }));
+    await w.answer("word word one", w.question, 1);
+    await grader(w).flush(w.space);
+    const e = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!;
+    expect(e.outcome).toMatchObject({ mark: "partly" });
+    const second = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[1]!.evidence[0]!;
+    expect(second.outcome).toMatchObject({ mark: "partly" });
+  });
+  it("two answers to a question whose quotes do not hold retire it as flagged, whoever wrote the grades, once the record is read", async () => {
     const w = await gradingWorld();
     w.script(() => reply({ P1: { mark: "gotIt", quote: "invented" }, P2: { mark: "gotIt", quote: "invented" } }));
     await w.answer("word word one", w.question, 1);

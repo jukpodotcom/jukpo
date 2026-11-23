@@ -7,8 +7,10 @@
  * that no model has graded, so a restart, a failed call or a closed window
  * forgets nothing and a retry is simply the next trigger. Also hidden: the
  * batch size (the rules' `gradeBatch`, three), that one batch is in flight at a
- * time, and that a model's claim of a success it does not quote counts toward
- * retiring the question as flagged.
+ * time.
+ * Not defended against: a model that swaps two answers' labels (the quote check catches
+ * it only for a Got it or Mostly), and answers of a device that is gone (each device grades its
+ * own, so they stay ungraded).
  *
  * Triggers (the caller says when, the grader says what): `answered` after a typed
  * answer is written, which grades a batch once that many are waiting;
@@ -27,7 +29,7 @@
  *   reads it as Partly.
  */
 import type { EventId, IdeaId, QuestionId, SpaceId } from "./ids";
-import { gradeAnswers, quoteFailures, type GradeAsk, type GradedPoints } from "./grading";
+import { gradeAnswers, type GradeAsk, type GradedPoints } from "./grading";
 import type { Rules } from "./learning/rules";
 import { ModelError, toModelError, type Models } from "./models";
 import type { LearningRecord } from "./record";
@@ -69,6 +71,9 @@ export interface Waiting {
 }
 
 /** The typed answers of `device` in `state` that no model has graded, oldest first, each cut to `maxChars`. */
+/** The criteria an answer is graded against for one key point: the must-haves in force now. The one place to change when a question carries the lesson it was asked under. */
+const criteriaFor = (point: SpaceState["areas"][number]["ideas"][number]["keyPoints"][number], question: QuestionId): string[] => (question ? point.mustHaves.map((m) => m.text) : []);
+
 export function waitingIn(state: SpaceState, device: string, maxChars = Infinity): Waiting[] {
   const found = new Map<EventId, Waiting>();
   for (const area of state.areas)
@@ -78,7 +83,7 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
           if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.answer.text.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entry = found.get(e.id);
-          const point = { id: k.id, text: k.text, mustHaves: k.mustHaves.map((m) => m.text) };
+          const point = { id: k.id, text: k.text, mustHaves: criteriaFor(k, e.question) };
           if (entry) {
             (entry.ask.points as GradeAsk["points"][number][]).push(point);
             continue;
@@ -142,37 +147,11 @@ export function createGrader(deps: GraderDeps): Grader {
     // Writing is not grading: a grade that was written stays, and the ones that were not wait.
     try {
       for (const [i, w] of batch.entries()) await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points: graded[i]! });
-      await retireFlagged(record, space, batch);
     } catch {
       last.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
       return "save";
     }
     return "graded";
-  }
-
-  /** Two answers to one question that a model credited without quoting retire it as flagged. */
-  async function retireFlagged(record: LearningRecord, space: SpaceId, batch: readonly Waiting[]): Promise<void> {
-    const handle = record.space(space);
-    const after = await handle.state();
-    const asked = new Set(batch.map((w) => w.attempt));
-    const byQuestion = new Map<QuestionId, { answers: SpaceState["areas"][number]["ideas"][number]["keyPoints"][number]["evidence"]; live: boolean }>();
-    for (const area of after.areas)
-      for (const idea of area.ideas)
-        for (const k of idea.keyPoints) {
-          for (const e of k.evidence) {
-            const entry = byQuestion.get(e.question) ?? { answers: [], live: false };
-            if (!entry.answers.some((a) => a.id === e.id)) entry.answers = [...entry.answers, e];
-            byQuestion.set(e.question, entry);
-          }
-          for (const q of k.bank) {
-            const entry = byQuestion.get(q.id);
-            if (entry) entry.live = true;
-          }
-        }
-    for (const [question, { answers, live }] of byQuestion) {
-      if (!live || !answers.some((a) => asked.has(a.id))) continue;
-      if (quoteFailures(answers) >= deps.rules().retireQuoteFails) await handle.retireQuestion(question, "flagged");
-    }
   }
 
   /** Grades `waiting` of one Space in batches; false if nothing more should be tried in this flush. */

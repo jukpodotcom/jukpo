@@ -157,6 +157,21 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
   return { outcome, leftOut: outcome === null && skipped };
 }
 
+/** Whether the answer's latest model grade of some key point credits it (Got it or Mostly) with words the answer does not hold. A question this happens on twice is flagged. */
+export function creditedWithoutQuote(a: Pick<Answered, "answer" | "grades">): boolean {
+  if (!("text" in a.answer)) return false;
+  const text = a.answer.text;
+  const latest = new Map<KeyPointId, { g: Grade; mark: Mark; quote: string | undefined }>();
+  for (const g of a.grades) {
+    if (g.by.kind !== "model") continue;
+    for (const [point, p] of Object.entries(g.points) as [KeyPointId, NonNullable<Grade["points"][KeyPointId]>][]) {
+      if (p.mark === "untested") latest.delete(point);
+      else latest.set(point, { g, mark: p.mark, quote: p.quote });
+    }
+  }
+  return [...latest].some(([point, l]) => succeeded(l.mark) && !quotedIn(l.g, point, text, l.quote));
+}
+
 // ---- "I already know this"
 
 /** One answer of a run: what it says of each key point, and whether it may count (not guessed, cancelled or frozen). */

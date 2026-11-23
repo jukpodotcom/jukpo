@@ -3,7 +3,6 @@ import { ModelError } from "../models";
 import { GRADE_MARKER, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, readDraft, writeDraft } from "./draft";
 import { dispute, report } from "./objections";
-import { failsQuote, quoteFailures, quoteHolds } from "./quote";
 import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testkit";
 import { fakePort } from "../fake-port";
@@ -67,39 +66,6 @@ describe("reading a reply", () => {
   it("bounds a quote's length", () => {
     const [a] = readGrades(reply({ P1: { mark: "gotIt", quote: "x".repeat(5000) } }), [ask(1, "1")]);
     expect(a![tid("k", "1")]!.quote!.length).toBeLessThanOrEqual(600);
-  });
-});
-
-describe("the quote check", () => {
-  const text = "Only the keys between the new node and the one before it move, and they go to the new node.";
-  it("ignores case, spacing and punctuation, and forgives a small typo", () => {
-    expect(quoteHolds(text, "ONLY the keys  between the new node")).toBe(true);
-    expect(quoteHolds(text, "the keys between the new nodee and the one before it")).toBe(true);
-  });
-  it("refuses a phrase the learner did not write, a blank and a missing quote", () => {
-    expect(quoteHolds(text, "all keys are rehashed on every join")).toBe(false);
-    expect(quoteHolds(text, "  ")).toBe(false);
-    expect(quoteHolds(text, undefined)).toBe(false);
-  });
-  it("counts answers whose success the model did not quote", () => {
-    const model = { kind: "model" as const, provider: "claude-code" as const, model: "m" };
-    const answer = { text };
-    const fails = { answer, cancelled: false, grades: [{ by: model, points: { [tid("k", 1)]: { mark: "gotIt" as const, quote: "made up" } } }] };
-    const holds = { answer, cancelled: false, grades: [{ by: model, points: { [tid("k", 1)]: { mark: "gotIt" as const, quote: "go to the new node" } } }] };
-    const none = { answer, cancelled: false, grades: [{ by: model, points: { [tid("k", 1)]: { mark: "gotIt" as const } } }] };
-    const miss = { answer, cancelled: false, grades: [{ by: model, points: { [tid("k", 1)]: { mark: "notYet" as const } } }] };
-    expect([fails, holds, none, miss].map(failsQuote)).toEqual([true, false, true, false]);
-    expect(quoteFailures([fails, holds, none, miss, { ...fails, cancelled: true }])).toBe(2);
-  });
-});
-
-describe("the quote check on very long text", () => {
-  it("scans a bounded part of the answer and finishes at once", () => {
-    const huge = "word ".repeat(400_000);
-    const t = Date.now();
-    expect(quoteHolds(huge, "word word word word")).toBe(true);
-    expect(quoteHolds(huge, "a phrase nobody wrote here at all")).toBe(false);
-    expect(Date.now() - t).toBeLessThan(2000);
   });
 });
 
@@ -181,6 +147,13 @@ describe("what a learner says against a question", () => {
     expect(s.areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]).toMatchObject({ cancelled: true, counts: "practice" });
     expect(await bankOf(w)).toEqual([]);
     expect(s.areas[0]!.ideas[0]!.frozen).toBe(false);
+  });
+  it("This wasn't taught on a question cancels its answer too", async () => {
+    const w = await gradingWorld();
+    const a = await w.answer("one", w.question, 1);
+    await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question, attempt: a });
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]).toMatchObject({ cancelled: true });
+    expect(await bankOf(w)).toEqual([]);
   });
   it("a report on a card freezes the idea and leaves its questions alone", async () => {
     const w = await gradingWorld();

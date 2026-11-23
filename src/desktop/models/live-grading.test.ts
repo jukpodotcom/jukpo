@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeShell, FakeUpdates } from "../../core/fake-port";
 import { createGrader } from "../../core/grader";
-import { quoteHolds } from "../../core/grading";
+import { quoted } from "../../core/learning/evidence";
 import { DEFAULT_RULES } from "../../core/learning/rules";
 import { createModels } from "../../core/models";
 import type { Port } from "../../core/port";
@@ -80,7 +80,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
           const same = (succeeded(p.mark) && succeeded(want)) || p.mark === want;
           total++;
           if (same) agree++;
-          console.log(`LIVE answer ${i + 1} ${name}: ${p.mark} (expected ${want}) ${same ? "agrees" : "DIFFERS"}${p.quote ? ` quote ${quoteHolds(text, p.quote) ? "holds" : "FAILS"}: "${p.quote}"` : ""}${p.error ? ` error: ${p.error}` : ""}`);
+          console.log(`LIVE answer ${i + 1} ${name}: ${p.mark} (expected ${want}) ${same ? "agrees" : "DIFFERS"}${p.quote ? ` quote ${quoted(text, p.quote) ? "holds" : "FAILS"}: "${p.quote}"` : ""}${p.error ? ` error: ${p.error}` : ""}`);
         }
       }
       console.log(`LIVE graded 3 answers in one batch: ${ms} ms; agreement with the expected marks ${agree}/${total}`);
