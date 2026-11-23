@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "./fake-port";
-import { createLooked } from "./looked";
 import { DEFAULT_RULES } from "./learning/rules";
 import { openRecord } from "./record";
 import { createSittings } from "./sittings";
@@ -41,7 +40,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const study = createStudy({
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons,
     grading: { answered: async () => undefined, leftIdea: async () => { closed.push("left"); }, subscribe: () => () => undefined },
-    looked: createLooked(port.device, () => port.time.now, () => 30), changed: async () => undefined,
+    reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, changed: async () => undefined,
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
   const slowStudy = options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
