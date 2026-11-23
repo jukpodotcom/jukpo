@@ -19,6 +19,7 @@ import { TapHarness } from "./learn/TapHarness";
 import { TypedHarness } from "./learn/TypedHarness";
 import { Home } from "./spaces/Home";
 import { SpacePage } from "./spaces/SpacePage";
+import { IdeaPage } from "./idea/IdeaPage";
 import { NewSpacePage } from "./spaces/NewSpacePage";
 import mark from "./brand/jukpo-mark.svg";
 import markInverse from "./brand/jukpo-mark-inverse.svg";
@@ -115,6 +116,7 @@ function Window() {
         {writing && <NewSpacePage />}
         {!writing && snap.route.page === "home" && <Home />}
         {!writing && snap.route.page === "space" && <SpacePage />}
+        {!writing && snap.route.page === "idea" && <IdeaPage />}
         {!writing && snap.route.page === "settings" && <Settings />}
         {snap.notice && (
           <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">

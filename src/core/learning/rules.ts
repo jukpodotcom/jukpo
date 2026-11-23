@@ -82,6 +82,8 @@ export interface Rules {
   readonly spaceMaxAreas: number;
   /** A dismissed offer comes back after this many days. */
   readonly offerSnoozeDays: number;
+  /** Free study on one idea stops, kindly, after this many misses in a row. */
+  readonly stopAfterMisses: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -120,6 +122,7 @@ export const DEFAULT_RULES: Rules = {
   areaMaxIdeas: 8,
   spaceMaxAreas: 15,
   offerSnoozeDays: 30,
+  stopAfterMisses: 2,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -194,5 +197,6 @@ export function parseRules(text: string | null): Rules {
     offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
+    stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
   };
 }

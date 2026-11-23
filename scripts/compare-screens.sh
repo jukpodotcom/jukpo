@@ -11,11 +11,15 @@ count=0
 for mine in "$here"/test-results/screens/*-graphite.png "$here"/test-results/screens/*-paper.png; do
   [ -e "$mine" ] || continue
   name="$(basename "$mine" .png)"
-  number="${name%%-*}"
+  # The idea page's own pictures are named idea-<nn>-…, so their numbers do not meet those of other screens.
+  prefix=""
+  [ "${name#idea-}" != "$name" ] && prefix="idea-"
+  number="${name#idea-}"
+  number="${number%%-*}"
   theme="${name##*-}"
   ref="$(ls "$other"/"$number"-*-"$theme".png 2>/dev/null | head -1 || true)"
   [ -n "$ref" ] || { echo "no picture for $number ($theme)"; continue; }
-  magick montage "$ref" "$mine" -tile 2x1 -geometry 1000x625+4+4 -background '#808080' "$out/$number-$theme.png"
+  magick montage "$ref" "$mine" -tile 2x1 -geometry 1000x625+4+4 -background '#808080' "$out/${prefix}$number-$theme.png"
   count=$((count + 1))
 done
 echo "$count montages in $out"

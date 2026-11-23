@@ -19,6 +19,7 @@ import { fakeEnvironment, fakeSpacesModel } from "../e2e/fakes";
 import { launch } from "../e2e/launch";
 import { seed } from "../e2e/seed";
 import { moveTo, newFolder, space } from "../e2e/ui";
+import { bare, open, ring } from "../e2e/ring";
 
 const DAY = 86_400_000;
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
@@ -676,6 +677,137 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("proposal-part")).toHaveCount(2);
       await rest(win);
       await snap(win, "101-space-split-proposal", theme);
+    } finally {
+      await close();
+    }
+  });
+}
+
+// The idea page (reference screens 70 to 77, 88 and 89; named idea-<nn>-… so they do not meet the notes' own 70 to 73). The lesson and bank are in the record already except where a shot says the lesson is being written.
+const learnedBack = async (s: Parameters<typeof ring>[0], at: number[], typed: boolean) => {
+  await ring(s, { readCardsAt: Date.now() - (at[0]! + 1) * DAY, ageDays: at[0]! + 5 });
+  const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+  const idea = (await handle.state()).areas[0]!.ideas[0]!;
+  const kp = idea.keyPoints[0]!.id;
+  const bank = idea.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
+  const MODEL = { provider: "openai", model: "m" } as const;
+  for (const [n, daysAgo] of at.entries()) {
+    s.clock.now = Date.now() - daysAgo * DAY;
+    const form = typed && n === 0 ? "typed" : "tap";
+    await handle.recordAttempt({
+      idea: idea.id, keyPoints: [kp], question: bank[n]!.id, prompt: "p", form, answer: form === "tap" ? { options: [] } : { text: "here are my own words" }, counts: "cold", via: "free",
+      grades: form === "tap" ? [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark: "gotIt" } } }, { by: { kind: "model", ...MODEL }, points: { [kp]: { mark: "gotIt", quote: "my own words" } } }],
+    });
+  }
+};
+
+for (const [scheme, theme] of THEMES) {
+  test(`the idea page in ${theme}`, async () => {
+    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await rest(win);
+      await snap(win, "idea-73-learning", theme);
+      await win.getByRole("button", { name: "Practise" }).first().click();
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await expect(win.getByTestId("thats-today")).toBeVisible();
+      await rest(win);
+      await snap(win, "idea-77-answered", theme);
+      // Two misses in a row: stopped kindly. Each step waits for the next question before it answers.
+      for (let i = 0; i < 2; i++) {
+        await win.getByRole("button", { name: "Next question" }).click();
+        await expect(win.getByTestId("ask").getByRole("button", { name: "Submit answer" }).or(win.getByRole("button", { name: "Done marking" }))).toBeVisible();
+        const box = win.getByRole("textbox", { name: "Your answer" });
+        if (await box.isVisible()) {
+          await box.fill("I do not know.");
+          await win.getByRole("button", { name: "Submit answer" }).click();
+          await win.getByRole("button", { name: "Done marking" }).click();
+        } else {
+          await win.getByText(/^Wrong \d$/).click();
+          await win.getByRole("button", { name: "Submit answer" }).click();
+        }
+        await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
+      }
+      await win.getByRole("button", { name: "Next question" }).click();
+      await expect(win.getByTestId("stopped")).toBeVisible();
+      await rest(win);
+      await snap(win, "idea-88-stopped", theme);
+      await win.getByRole("button", { name: "This idea" }).click();
+      await win.getByRole("button", { name: "Read the lesson" }).click();
+      await expect(win.getByTestId("lesson-reading")).toBeVisible();
+      await rest(win);
+      await snap(win, "idea-76-read-lesson", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the idea page of an idea worth revisiting, and of one resting, in ${theme}`, async () => {
+    const { app, close } = await launch({ before: (home) => seed(home, (s) => learnedBack(s, [300, 298, 296], true)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await expect(win.getByTestId("idea-head")).toContainText("Worth revisiting");
+      await rest(win);
+      await snap(win, "idea-70-worth-revisiting", theme);
+    } finally {
+      await close();
+    }
+    const resting = await launch({ before: (home) => seed(home, (s) => learnedBack(s, [6, 4, 2], true)) });
+    try {
+      const win = await resting.app.firstWindow();
+      await scaled(resting.app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await expect(win.getByTestId("idea-head")).toContainText("Learned");
+      await rest(win);
+      await snap(win, "idea-72-resting", theme);
+    } finally {
+      await resting.close();
+    }
+  });
+
+  test(`a New idea, its lesson being written, and its problem first, in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-idea-"));
+    const model = await fakeSpacesModel(scratch, 1500);
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win, "Vnodes");
+      await rest(win);
+      await snap(win, "idea-71-not-started", theme);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("lesson-writing")).toBeVisible();
+      await expect(win.getByTestId("lesson-writing").locator("p, h3").nth(1)).toBeVisible({ timeout: 10_000 });
+      await rest(win);
+      await snap(win, "idea-74-writing-the-lesson", theme);
+      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
+      await rest(win);
+      await snap(win, "idea-75-problem-first", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`the idea page when its lesson cannot be written, in ${theme}`, async () => {
+    const { app, close } = await launch({ noModel: true, before: (home) => seed(home, async (s) => { await s.space("Hashing", { Partitioning: ["Ring"] }, Date.now() - 10 * DAY); }) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("lesson-error")).toBeVisible();
+      await rest(win);
+      await snap(win, "idea-89-error", theme);
     } finally {
       await close();
     }

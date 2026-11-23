@@ -29,7 +29,7 @@ import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
-import { ideaKey, recentRead, spaceKey, type Recent } from "./reads";
+import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { dayOf } from "./calendar";
@@ -39,6 +39,7 @@ import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
 import { createGrader, type Grader } from "./grader";
 import { createSplits, type Offer, type SplitsApi } from "./splits";
+import { createStudy, type Study } from "./study";
 import type { BridgeChange, SpaceChange } from "./types";
 import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
@@ -56,6 +57,8 @@ import type { Port } from "./port";
 export type Route =
   | { readonly page: "home" }
   | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
+  /** One idea, to study freely: see study.ts. */
+  | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId }
   | { readonly page: "settings" };
 
 /** The sections of the Settings page; the one last open is remembered while the window is. */
@@ -155,6 +158,8 @@ export interface Workspace {
   };
   /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
   readonly splits: SplitsApi;
+  /** The idea being studied, if an idea's page is open: see study.ts. */
+  readonly study: Study;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
@@ -235,6 +240,28 @@ export function createWorkspace(port: Port): Workspace {
     },
   });
   const spaceWork = createSpaceWork({ models, drafting, record: () => record, changed: () => read() });
+  // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
+  grader.subscribe(() => {
+    if (!grader.state().grading) void read().catch(() => undefined);
+  });
+  /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
+  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  const study = createStudy({
+    record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
+    grading: { answered: (space) => grader.answered(space), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    reads: {
+      // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
+      show(idea, ready) {
+        const opening = notesDevice.get().reads[cardsKey(idea)]?.open !== true;
+        const mode = hintMode(notesDevice.get().hintSeen, ready);
+        notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), true, port.clock.now()), ...(opening && mode === "line" ? { hintSeen: d.hintSeen + 1 } : {}) }));
+        return mode;
+      },
+      hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
+      recent: (space, idea) => readNow(space, idea),
+    },
+    changed: () => read(),
+  });
   let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: true, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -304,7 +331,8 @@ export function createWorkspace(port: Port): Workspace {
     lastSeen = seen;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const route = state.route;
-    const gone = route.page === "space" && !all.some((s) => s.status === "live" && s.id === route.space);
+    const gone = (route.page === "space" || route.page === "idea") && !all.some((s) => s.status === "live" && s.id === route.space);
+    if (gone && study.state()) void study.leave();
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
   }
 
@@ -374,7 +402,10 @@ export function createWorkspace(port: Port): Workspace {
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
-    const revealed = route.page === "space" ? reveal(folders(), route.space) : folders();
+    const revealed = route.page === "space" || route.page === "idea" ? reveal(folders(), route.space) : folders();
+    // An idea's page is a session: opened on entering it and ended on leaving it.
+    if (route.page === "idea") void study.open(route.space, route.idea);
+    else if (study.state()) void study.leave();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
   }
@@ -398,6 +429,7 @@ export function createWorkspace(port: Port): Workspace {
       return starting;
     },
     async refresh() {
+      study.beat();
       try {
         await read(false);
         // Notes are files another device may have changed: the record's change token does not cover them.
@@ -436,6 +468,7 @@ export function createWorkspace(port: Port): Workspace {
 
     lessons,
     splits,
+    study,
     work: {
       ...spaceWork,
       async startNewSpace() {
@@ -487,7 +520,7 @@ export function createWorkspace(port: Port): Workspace {
         return null;
       }
     },
-    recentRead: (space, idea) => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea)], port.clock.now()),
+    recentRead: (space, idea) => readNow(space, idea),
     async readHistory(id) {
       return record ? record.space(id).history() : [];
     },

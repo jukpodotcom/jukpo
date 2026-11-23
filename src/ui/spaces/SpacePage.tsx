@@ -22,7 +22,7 @@ import { Banner } from "../graph/Banner";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import { layoutGraph } from "../graph/layout";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { rememberedFor, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WORTH_REVISITING } from "../words";
 import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
@@ -179,7 +179,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
               {view!.learning.ideas.get(picked.i.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
-          <span className="shrink-0 text-tiny text-faint">Selected idea</span>
+          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.i.id })}>Open idea</Button>
         </div>
       )}
       <header className="flex items-center gap-3.5">
@@ -238,7 +238,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
         <>
           {view.state.areas.length === 0 ? <DraftAreas id={id} /> : <MiniGraph view={view} onExpand={() => setGraph(true)} />}
           <Offers space={id} view={view} />
-          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => select(idea as IdeaId)} />}
+          {view.state.areas.length > 0 && <Continue view={view} onOpen={(idea) => ws.go({ page: "idea", space: id, idea })} />}
+          {view.state.areas.length > 0 && <AreasList view={view} focus={route?.area ?? null} selected={(route?.idea as string | undefined) ?? null} onIdea={(idea) => ws.go({ page: "idea", space: id, idea: idea as IdeaId })} />}
           <section className="flex flex-col gap-2.5">
             <Eyebrow
               colour={tint}
@@ -360,5 +361,26 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
     <Banner height={132} expandLabel="Open the graph" onExpand={onExpand}>
       <GraphCanvas compact className="h-full" label={`Graph of ${state.title}`} layout={layout} standingOf={(i) => standingFor(learning, i)} colourOf={() => colourVar(state.colour)} groupLabel={() => ""} nodeLabel={() => ""} choose="groups" />
     </Banner>
+  );
+}
+
+/** Ideas whose lesson was left halfway: "In progress · 2 cards left", one press from where they were. */
+function Continue({ view, onOpen }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onOpen(idea: IdeaId): void }) {
+  const ideas = view.learning.inProgress.map((id) => ({ id, idea: view.state.areas.flatMap((a) => a.ideas).find((i) => i.id === id), lesson: view.learning.ideas.get(id)?.lesson })).filter((x) => x.idea && x.lesson);
+  if (ideas.length === 0) return null;
+  return (
+    <section aria-label="Continue" data-testid="continue" className="flex flex-col gap-2.5">
+      <Eyebrow>Continue</Eyebrow>
+      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
+        {ideas.map(({ id, idea, lesson }) => (
+          <li key={id}>
+            <button type="button" onClick={() => onOpen(id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
+              <span className="min-w-0 flex-1 truncate text-body">{idea!.title}</span>
+              <span className="shrink-0 text-tiny text-faint">{cardsLeft(lesson!)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

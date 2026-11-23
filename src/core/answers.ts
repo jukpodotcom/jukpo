@@ -23,7 +23,7 @@ import type { Rules } from "./learning/rules";
 interface AnswerBase {
   readonly guessing?: boolean;
   /** What only this device knows makes the answer practice. */
-  readonly practice?: "notesOpen" | "afterRefresher" | "reAsk";
+  readonly practice?: "notesOpen" | "afterRefresher" | "reAsk" | "inLesson";
   readonly grades: Grade[];
 }
 export type AnswerOptions =
@@ -40,20 +40,27 @@ export interface Answered {
 
 const findIdea = (state: SpaceState, idea: IdeaView["id"]): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
 
-export async function answer(
-  space: Pick<SpaceHandle, "recordAttempt">,
+/** What a question would count for if answered now, and when it would count again: the tag before an answer, and the claim in it. */
+export interface Claim extends Answered {
+  /** For practice: when the rule would take a cold answer again (ms), when it can say. */
+  readonly again: number | null;
+}
+
+const DAY = 86_400_000;
+
+export function claim(
   state: SpaceState,
   rules: Rules,
   now: number,
   idea: IdeaView["id"],
   question: Question,
-  given: AttemptAnswer,
-  options: AnswerOptions,
-): Promise<Answered> {
+  options: Pick<AnswerBase, "guessing" | "practice">,
+): Omit<Claim, "attempt"> {
   const view = findIdea(state, idea);
   const points = new Set<KeyPointId>(question.keyPoints);
   let counts: "cold" | "practice" = "practice";
   let why: ColdWhy | null = null;
+  let again: number | null = null;
   for (const k of view?.keyPoints ?? []) {
     if (!points.has(k.id)) continue;
     const seen = k.evidence.filter((a) => a.question === question.id && !a.cancelled).reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
@@ -68,15 +75,36 @@ export async function answer(
     if (verdict.counts === "cold") {
       counts = "cold";
       why = null;
+      again = null;
       break;
     }
-    why ??= verdict.why ?? null;
+    if (why === null) {
+      why = verdict.why ?? null;
+      again =
+        why === "notFirstToday" && k.track.lastColdAt !== null ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
+        : why === "notReady" ? k.track.readyAt
+        : why === "seenRecently" && seen !== null ? seen + rules.seenDays * DAY
+        : null;
+    }
   }
+  return { counts, why: counts === "practice" ? why : null, again: counts === "practice" ? again : null };
+}
+
+export async function answer(
+  space: Pick<SpaceHandle, "recordAttempt">,
+  state: SpaceState,
+  rules: Rules,
+  now: number,
+  idea: IdeaView["id"],
+  question: Question,
+  given: AttemptAnswer,
+  options: AnswerOptions,
+): Promise<Answered> {
+  const { counts, why } = claim(state, rules, now, idea, question, options);
   const attempt = await space.recordAttempt({
     idea, keyPoints: question.keyPoints, question: question.id, prompt: question.prompt, form: question.form, answer: given,
     ...(options.guessing ? { guessing: true } : {}), counts, ...(counts === "practice" && why ? { why } : {}),
     via: options.via, ...(options.sitting ? { sitting: options.sitting } : {}), grades: options.grades,
   });
-  return { attempt, counts, why: counts === "practice" ? why : null };
+  return { attempt, counts, why };
 }
-

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HINT_LINES, hintMode, markOpen, READ_WINDOW_MS, recentRead, settle } from "./reads";
+import { cardsKey, HINT_LINES, hintMode, markOpen, READ_WINDOW_MS, recentRead, setShown, settle } from "./reads";
+import { DEFAULT_RULES } from "./learning/rules";
 
 const MIN = 60_000;
 
@@ -41,5 +42,38 @@ describe("the 30-minute rule's data", () => {
     expect(hintMode(99, false)).toBeNull();
     for (let seen = 0; seen < HINT_LINES; seen++) expect(hintMode(seen, true)).toBe("line");
     expect(hintMode(HINT_LINES, true)).toBe("icon");
+  });
+});
+
+describe("lesson cards are a source of the same rule", () => {
+  const idea = "i_000000000001" as never;
+  it("the window is the rules' notesMinutes, and the card on screen counts until 30:00 after it left", () => {
+    expect(READ_WINDOW_MS).toBe(DEFAULT_RULES.notesMinutes * MIN);
+    let reads = setShown({}, cardsKey(idea), true, 0);
+    expect(recentRead(reads, [cardsKey(idea)], 99 * MIN)).toMatchObject({ open: true });
+    reads = setShown(reads, cardsKey(idea), false, 10 * MIN);
+    expect(recentRead(reads, [cardsKey(idea)], 40 * MIN - 1)).not.toBeNull();
+    expect(recentRead(reads, [cardsKey(idea)], 40 * MIN)).toBeNull();
+  });
+
+  it("the notes panel's own opening and closing leaves a card on screen as it was", () => {
+    let reads = setShown({}, cardsKey(idea), true, 0);
+    reads = markOpen(reads, new Set(["idea:a"]), 5 * MIN);
+    expect(reads[cardsKey(idea)]).toEqual({ at: 0, open: true });
+    reads = markOpen(reads, new Set(), 6 * MIN);
+    expect(reads[cardsKey(idea)]).toEqual({ at: 0, open: true });
+  });
+
+  it("a card left open by a crash is settled to the last time it was known open, so it cannot make an idea practice for good", () => {
+    const reads = setShown({}, cardsKey(idea), true, 0);
+    const later = settle(reads, 24 * 60 * MIN);
+    expect(recentRead(later, [cardsKey(idea)], 24 * 60 * MIN)).toBeNull();
+    expect(recentRead(settle(reads, 10 * MIN), [cardsKey(idea)], 10 * MIN)).toMatchObject({ open: false, at: 0 });
+  });
+
+  it("a longer or shorter window moves both edges", () => {
+    const reads = setShown(setShown({}, "cards:x", true, 0), "cards:x", false, 0);
+    expect(recentRead(reads, ["cards:x"], 59 * MIN, 60 * MIN)).not.toBeNull();
+    expect(recentRead(reads, ["cards:x"], 10 * MIN, 10 * MIN)).toBeNull();
   });
 });

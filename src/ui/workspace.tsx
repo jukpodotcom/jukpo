@@ -14,7 +14,7 @@
  * is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
-import type { Snapshot, SpaceWork, Workspace } from "../core";
+import type { IdeaSession, Snapshot, SpaceWork, Workspace } from "../core";
 
 const Context = createContext<Workspace | null>(null);
 
@@ -37,4 +37,10 @@ export function useSnapshot(): Snapshot {
 export function useWork(): SpaceWork {
   const { work } = useWorkspace();
   return useSyncExternalStore(work.subscribe, work.state);
+}
+
+/** The idea being studied (its session, if its page is open): see core/study.ts. */
+export function useStudy(): IdeaSession | null {
+  const { study } = useWorkspace();
+  return useSyncExternalStore(study.subscribe, study.state);
 }

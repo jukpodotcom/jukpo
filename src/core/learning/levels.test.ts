@@ -87,6 +87,15 @@ describe("levels", () => {
     expect(learn([...world(), answer(D0 + DAY), answer(D0 + 3 * DAY)], D0 + 4 * DAY).points[0]!.needsTyped).toBe(true);
   });
 
+  it("the transfer case is offered to a Learned idea whose point has reached the long revisit's step, until one is passed", () => {
+    expect(learn(world(), D0).points[0]!.needsTransfer).toBe(false);
+    expect(learn([...world(), answer(D0 + DAY, { form: "typed" })], D0 + DAY).points[0]!.needsTransfer).toBe(false);
+    expect(learn(toLearned(), D0 + 5 * DAY).points[0]!.needsTransfer).toBe(true);
+    const passed = [...toLearned(), transfer(900), answer(D0 + 20 * DAY, { form: "typed", q: 900 })];
+    expect(learn(passed, D0 + 21 * DAY).transferPassed).toBe(true);
+    expect(learn(passed, D0 + 21 * DAY).points[0]!.needsTransfer).toBe(false);
+  });
+
   it("answers at 23:50 and 00:10 are one day", () => {
     const events = [...world(), answer(D0 + DAY), answer(D0 + DAY + 20 * 60_000)];
     const state = make(events);

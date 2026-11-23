@@ -1,0 +1,60 @@
+/** A Space with one idea whose lesson and bank are already in the record, for the idea page's tests and screens. */
+import { expect, type Page } from "@playwright/test";
+import type { Seeder } from "./seed";
+import { windowUp } from "./ui";
+
+export const DAY = 86_400_000;
+export const MODEL = { provider: "openai", model: "m" } as const;
+
+/** One idea ("Ring") with one key point, a three-card lesson with a tap after the first two cards, five practice taps and a whole typed question. */
+export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold tap successes, this many days back each. */ successesAt?: number[]; /** How long ago the Space was made (days). */ ageDays?: number } = {}) {
+  const now = Date.now();
+  const id = await s.space("Hashing", { Partitioning: ["Ring"] }, now - (options.ageDays ?? 10) * DAY);
+  const handle = s.record.space(id as never);
+  const idea = (await handle.state()).areas[0]!.ideas[0]!;
+  const kp = idea.keyPoints[0]!.id;
+  const tap = (n: number, card?: number) => ({
+    keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "Taught." }, ...(card === undefined ? {} : { card }),
+    prompt: `Which moves when a node joins (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
+  });
+  await handle.setTeaching(idea.id, {
+    lesson: { opener: { kind: "problem", text: "Suppose a node joins. What moves?" }, cards: [{ text: "Card one says **keys** move.", keyPoints: [kp] }, { text: "Card two says few move.", keyPoints: [kp] }, { text: "Card three says the rest stay.", keyPoints: [kp] }], by: MODEL },
+    criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
+    checklist: [],
+    questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." }, { keyPoints: [kp], type: "transfer", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "A new case: what moves?", reference: "Only nearby keys move." }],
+    questionsBy: MODEL,
+  });
+  if (options.readCardsAt !== undefined) {
+    s.clock.now = options.readCardsAt;
+    await handle.set(idea.id, { opened: true });
+    const lesson = (await handle.lesson(idea.id))!;
+    for (const c of lesson.cards) await handle.set(idea.id, { progress: { lesson: lesson.file, card: c.card } });
+  }
+  const bank = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
+  for (const [n, daysAgo] of (options.successesAt ?? []).entries()) {
+    s.clock.now = Date.now() - daysAgo * 86_400_000;
+    await handle.recordAttempt({ idea: idea.id, keyPoints: [kp], question: bank[n]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [kp]: { mark: "gotIt" } } }] });
+  }
+}
+
+export async function open(win: Page, idea = "Ring") {
+  win.setDefaultTimeout(5000);
+  await windowUp(win);
+  await win.locator('[data-recent="Hashing"]').click();
+  await win.locator("[data-area]").first().waitFor();
+  const toggle = win.getByRole("button", { name: "Show the ideas of Partitioning" });
+  if (await toggle.isVisible()) await toggle.click();
+  await win.getByRole("button", { name: idea, exact: true }).click();
+  await expect(win.getByTestId("idea-head")).toBeVisible();
+}
+
+
+/** An idea with three key points and no lesson (the fake model writes it): P1 to P3 are what its canned replies speak of. */
+export async function bare(s: Seeder) {
+  // The third idea: the first two New ideas are written ahead in the background, so this one is written when the learner starts it.
+  const id = await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, Date.now() - 10 * DAY);
+  const handle = s.record.space(id as never);
+  const idea = (await handle.state()).areas[0]!.ideas[2]!;
+  await handle.addKeyPoint(idea.id, "Second point");
+  await handle.addKeyPoint(idea.id, "Third point");
+}

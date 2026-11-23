@@ -91,3 +91,5 @@ export { quoted, succeeded, readAnswer } from "./learning/evidence";
 export type { Outcome } from "./learning/evidence";
 export type { Offer, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./splits";
 export { offerKey } from "./learning/size";
+export { createStudy } from "./study";
+export type { Study, IdeaSession, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
