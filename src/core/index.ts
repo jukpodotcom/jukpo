@@ -84,7 +84,7 @@ export type { Teaching as TeachingWrite, TeachingQuestion, WrongRef } from "./sp
 export { markFromTicks, overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
 export type { OverallWord, SelfMark, MarkedPoint } from "./learning/marks";
 export { gradeAnswers, GRADE_TASK, GRADE_MARKER, readDraft, writeDraft, clearDraft, dispute, report as reportObjection } from "./grading";
-export type { GradeAsk, GradedPoints, Objection } from "./grading";
+export type { GradeAsk, Graded, GradedPoints, Objection } from "./grading";
 export { createGrader, waitingIn } from "./grader";
 export type { Grader, GraderState, GraderDeps, Waiting } from "./grader";
 export { quoted, succeeded, readAnswer } from "./learning/evidence";

@@ -73,7 +73,8 @@ export interface PointResult {
   readonly id: KeyPointId;
   readonly text: string;
   readonly learner: Mark | null;
-  readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string } | null;
+  /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing` reads an older `error` too). */
+  readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
   readonly quoteOk: boolean;
   readonly confirmed: boolean;
   readonly mark: Mark | null;
@@ -109,6 +110,10 @@ export interface Ask {
   readonly thatsToday: boolean;
   /** The model has not read it yet. */
   readonly pending: boolean;
+  /** The model is reading it now (it was sent for grading and has not come back): the screen says so. Not reading and pending is "later". */
+  readonly reading: boolean;
+  /** The model's one sentence on the whole answer, once it has read it. */
+  readonly summary: string | null;
   readonly word: OverallWord | null;
 }
 
@@ -246,7 +251,7 @@ export interface StudyDeps {
   random: RandomPort;
   device: DeviceFiles;
   lessons: Pick<Lessons, "ensure" | "regenerate" | "lessonState" | "subscribe">;
-  grading: { answered(space: SpaceId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
+  grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
   /** An idea's note was started from an Explain it, in this Space: its notes panel reads the notes again. */
@@ -337,7 +342,7 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   const blank = (question: Question, tag: Tag, layout: TapLayout | null, draft: string): Ask => ({
-    question, layout, tag, draft, stage: "asking", sent: null, markPoints: [], tap: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, word: null,
+    question, layout, tag, draft, stage: "asking", sent: null, markPoints: [], tap: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null,
   });
 
   /** A question put to the learner: laid out once, with its tag and, for a typed one, the draft kept for it. */
@@ -553,17 +558,20 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   /** The typed answer's feedback, as the record has it now (the model's grade may have come since). */
-  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId): { typed: PointResult[]; pending: boolean; word: OverallWord | null } => {
+  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId): { typed: PointResult[]; pending: boolean; summary: string | null; word: OverallWord | null } => {
     const lesson = work?.lesson ?? null;
     const typed: PointResult[] = [];
     let pending = false;
+    let summary: string | null = null;
     for (const k of view.keyPoints) {
       if (!ask.question.keyPoints.includes(k.id)) continue;
       const e = k.evidence.find((a) => a.id === attempt);
       if (!e) continue;
       const learner = learnerMark(e.grades, k.id);
-      const m = e.grades.find((x) => x.by.kind === "model")?.points[k.id];
-      const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}) } : null;
+      const modelGrade = e.grades.find((x) => x.by.kind === "model");
+      const m = modelGrade?.points[k.id];
+      summary ??= modelGrade?.summary ?? null;
+      const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
       if (e.outcome?.pending) pending = true;
       const given = ask.sent ?? "";
       const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
@@ -576,7 +584,7 @@ export function createStudy(deps: StudyDeps): Study {
         reteach: (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
       });
     }
-    return { typed, pending, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
+    return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
   };
 
   /** After an answer: what it counted for, whether it used up today, and the next miss count. */
@@ -825,10 +833,13 @@ export function createStudy(deps: StudyDeps): Study {
         if (!live(c.g) || !after) return;
         const fb = feedbackOf(after.view, ask, ask.attempt);
         const explain = c.s.step.kind === "explain";
-        // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is read in the background.
-        if (!explain) void deps.grading.answered(c.s.space);
-        else if (await startNoteFrom(spaceOf()!, c.s.idea, after.view.title, ask.sent)) deps.noteStarted(c.s.space);
-        await settleAnswer(c.g, ask, { attempt: ask.attempt, counts: ask.counted.counts ? "cold" : "practice", why: ask.counted.why }, { typed: fb.typed, pending: !explain && fb.pending, word: fb.word }, fb.word === "Incorrect");
+        // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is graded at once, alone, once the learner has marked it.
+        if (explain && (await startNoteFrom(spaceOf()!, c.s.idea, after.view.title, ask.sent))) deps.noteStarted(c.s.space);
+        const attempt = ask.attempt;
+        const reading = !explain && fb.pending;
+        await settleAnswer(c.g, ask, { attempt, counts: ask.counted.counts ? "cold" : "practice", why: ask.counted.why }, { typed: fb.typed, pending: !explain && fb.pending, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
+        // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
+        if (reading) void deps.grading.answered(c.s.space, attempt).then(() => redraw(c.g, attempt, false));
       } catch (e) {
         fail(c.g, e);
       }
@@ -1062,6 +1073,15 @@ export function createStudy(deps: StudyDeps): Study {
     void settle();
   }
 
+  /** The answer on screen drawn again from the record (the model's grade may have come); `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
+  async function redraw(g: number, attempt: EventId, reading: boolean | null): Promise<void> {
+    const r = await read();
+    const ask = askOf();
+    if (!live(g) || !r || !ask || ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return;
+    const fb = feedbackOf(r.view, ask, attempt);
+    setAsk({ ...ask, typed: fb.typed, pending: fb.pending, reading: (reading ?? ask.reading) && fb.pending, summary: fb.summary, word: fb.word });
+  }
+
   // The model's grade arrives later and finds an answer on screen: it is drawn again from the record. A run in "reading" is judged again.
   deps.grading.subscribe(() => {
     const c = current();
@@ -1072,8 +1092,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!ask?.attempt || ask.stage !== "answered" || !ask.typed) return;
       const r = await read();
       if (!live(c.g) || !r) return;
-      const fb = feedbackOf(r.view, ask, ask.attempt);
-      setAsk({ ...ask, typed: fb.typed, pending: fb.pending, word: fb.word });
+      return redraw(c.g, ask.attempt, null);
     })().catch(() => undefined);
   });
 

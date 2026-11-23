@@ -153,7 +153,7 @@ export interface Workspace {
    */
   readonly grading: {
     /** A typed answer was just written in `space`: a batch is graded once enough wait. */
-    answered(space: SpaceId): Promise<void>;
+    answered(space: SpaceId, attempt: EventId): Promise<void>;
     /** The learner left an idea. */
     leftIdea(space: SpaceId): Promise<void>;
     /** A sitting closed. */
@@ -262,7 +262,7 @@ export function createWorkspace(port: Port): Workspace {
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
-    grading: { answered: (space) => grader.answered(space), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    grading: { answered: (space, attempt) => grader.answered(space, attempt), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
     reads: {
       // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
       show(idea, ready) {
@@ -457,7 +457,7 @@ export function createWorkspace(port: Port): Workspace {
 
   return {
     grading: {
-      answered: (space) => grader.answered(space),
+      answered: (space, attempt) => grader.answered(space, attempt),
       leftIdea: (space) => grader.flush(space),
       sittingClosed: (space) => grader.flush(space),
       state: () => grader.state(),

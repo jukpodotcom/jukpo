@@ -4,6 +4,7 @@ import { openRecord } from "./record";
 import { createWorkspace } from "./workspace";
 import { REF } from "./grading/fixtures";
 import { tid } from "./testkit";
+import type { EventId } from "./ids";
 
 /** A Space with one typed answer on this device that no model has graded, and a model that grades every answer Got it. */
 async function waiting() {
@@ -21,7 +22,7 @@ async function waiting() {
   const k = await h.addKeyPoint(idea, "P");
   await h.addMustHave(k, "m");
   const question = await h.addQuestion({ form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } }, REF);
-  const answer = (text: string) => h.recordAttempt({ idea, keyPoints: [k], question, prompt: "?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [] });
+  const answer = (text: string): Promise<EventId> => h.recordAttempt({ idea, keyPoints: [k], question, prompt: "?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [] });
   const graded = async () => (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.grades.some((g) => g.by.kind === "model"));
   return { port, space, answer, graded };
 }
@@ -30,7 +31,8 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
 /** The app has started with no model chosen (so its own flush at start could grade nothing) and the learner then chooses one. */
 async function startedWithoutModel(answers: number) {
   const w = await waiting();
-  for (let i = 0; i < answers; i++) await w.answer(`words ${i}`);
+  const ids: EventId[] = [];
+  for (let i = 0; i < answers; i++) ids.push(await w.answer(`words ${i}`));
   const tier = w.port.models.tierChoices.standard;
   await w.port.models.setTier("standard", null);
   const ws = createWorkspace(w.port);
@@ -38,7 +40,7 @@ async function startedWithoutModel(answers: number) {
   await settle();
   expect(await w.graded()).toEqual(Array(answers).fill(false));
   await w.port.models.setTier("standard", tier);
-  return { ...w, ws };
+  return { ...w, ws, ids };
 }
 
 describe("the workspace's grading triggers", () => {
@@ -49,15 +51,11 @@ describe("the workspace's grading triggers", () => {
     await settle();
     expect(await w.graded()).toEqual([true]);
   });
-  it("answered grades a batch once three wait, and not before", async () => {
+  it("answered grades that answer alone, and not the others waiting", async () => {
     const two = await startedWithoutModel(2);
     await two.ws.grading.leftIdea(tid("s", 99)); // a flush of nothing: the model's absence was only for the start
-    await two.ws.grading.answered(two.space);
-    expect(await two.graded()).toEqual([false, false]);
-    const three = await startedWithoutModel(3);
-    await three.ws.grading.leftIdea(tid("s", 99));
-    await three.ws.grading.answered(three.space);
-    expect(await three.graded()).toEqual([true, true, true]);
+    await two.ws.grading.answered(two.space, two.ids[1]!);
+    expect(await two.graded()).toEqual([false, true]);
   });
   it("leaving an idea and closing a sitting grade what is short of a batch", async () => {
     const left = await startedWithoutModel(1);
