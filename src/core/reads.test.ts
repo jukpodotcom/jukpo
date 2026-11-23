@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardsKey, HINT_LINES, hintMode, markOpen, READ_WINDOW_MS, recentRead, setShown, settle } from "./reads";
+import { cardsKey, HINT_LINES, hintMode, markOpen, READ_WINDOW_MS, recentRead, setShown, settle, tutorKey } from "./reads";
 import { DEFAULT_RULES } from "./learning/rules";
 
 const MIN = 60_000;
@@ -75,5 +75,15 @@ describe("lesson cards are a source of the same rule", () => {
     const reads = setShown(setShown({}, "cards:x", true, 0), "cards:x", false, 0);
     expect(recentRead(reads, ["cards:x"], 59 * MIN, 60 * MIN)).not.toBeNull();
     expect(recentRead(reads, ["cards:x"], 10 * MIN, 10 * MIN)).toBeNull();
+  });
+
+  it("a tutor's reply on screen is read like the cards: the notes panel does not close it, and it is read until it leaves", () => {
+    let reads = setShown({}, tutorKey("i_a" as never), true, 0);
+    reads = markOpen(reads, new Set(["idea:i_a"]), 5 * MIN);
+    expect(reads[tutorKey("i_a" as never)]).toEqual({ at: 0, open: true });
+    expect(recentRead(reads, [tutorKey("i_a" as never)], 20 * MIN, 30 * MIN)).toMatchObject({ open: true, at: 20 * MIN });
+    reads = setShown(reads, tutorKey("i_a" as never), false, 21 * MIN);
+    expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({ open: false, at: 21 * MIN });
+    expect(recentRead(reads, [tutorKey("i_a" as never)], 51 * MIN, 30 * MIN)).toBeNull();
   });
 });

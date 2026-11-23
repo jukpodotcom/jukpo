@@ -331,6 +331,22 @@ describe("notes", () => {
     expect(w.notebook(id).snapshot().cards[0]).toMatchObject({ text: "# Stoicism\n\nplans", save: "unsaved" });
   });
 
+  it("a tutor's reply on screen is the idea's material read: answers are practice until 30 minutes after it goes", async () => {
+    const { w, port, id, idea } = await withNotes();
+    const script = port.models.script;
+    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    expect(w.recentRead(id, idea)).toBeNull();
+    await w.tutor.explain(id, idea as never);
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    port.time.now += 20 * 60_000;
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    w.tutor.clear();
+    port.time.now += 29 * 60_000;
+    expect(w.recentRead(id, idea)).not.toBeNull();
+    port.time.now += 2 * 60_000;
+    expect(w.recentRead(id, idea)).toBeNull();
+  });
+
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);

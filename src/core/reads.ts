@@ -31,7 +31,10 @@ export const spaceKey = (space: SpaceId): string => `space:${space}`;
 export const ideaKey = (idea: IdeaId): string => `idea:${idea}`;
 /** An idea's lesson cards on screen (the idea page): a source of the same rule, opened and closed by `setShown`, never by the notes panel. */
 export const cardsKey = (idea: IdeaId): string => `cards:${idea}`;
-const isCards = (key: string): boolean => key.startsWith("cards:");
+/** A tutor's reply on screen for the idea (the idea page): the idea's material re-written from its lesson, a source of the same rule, opened and closed by `setShown` like the cards. */
+export const tutorKey = (idea: IdeaId): string => `tutor:${idea}`;
+/** Sources the screen opens and closes (`setShown`), as against notes, which the notes panel opens and closes (`markOpen`). */
+const isCards = (key: string): boolean => key.startsWith("cards:") || key.startsWith("tutor:");
 
 export type Reads = Readonly<Record<string, { readonly at: number; readonly open: boolean }>>;
 

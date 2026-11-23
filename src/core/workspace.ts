@@ -29,7 +29,7 @@ import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice } from "./notes-device";
-import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, type Recent } from "./reads";
+import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels } from "./models";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { dayOf } from "./calendar";
@@ -257,7 +257,7 @@ export function createWorkspace(port: Port): Workspace {
     if (!grader.state().grading) void read().catch(() => undefined);
   });
   /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
-  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
@@ -286,6 +286,18 @@ export function createWorkspace(port: Port): Workspace {
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
+  // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
+  let tutorShown: IdeaId | null = null;
+  const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
+  tutor.subscribe(() => {
+    const reply = tutor.state();
+    const idea = reply && reply.text !== "" ? reply.idea : null;
+    if (idea === tutorShown) return;
+    if (tutorShown) tutorRead(tutorShown, false);
+    tutorShown = idea;
+    if (idea) tutorRead(idea, true);
+    void study.retag();
+  });
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
@@ -462,6 +474,7 @@ export function createWorkspace(port: Port): Workspace {
     },
     async refresh() {
       study.beat();
+      if (tutorShown) tutorRead(tutorShown, true);
       try {
         await read(false);
         // Notes are files another device may have changed: the record's change token does not cover them.
