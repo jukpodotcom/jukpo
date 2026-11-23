@@ -34,6 +34,8 @@ async function fills(win: Page, card: Locator, where: string) {
 }
 
 test("the activity grid fills its column at every content width, text size and window width", async () => {
+  // 27 combinations on two pages: about 12 s on an idle machine, so the default 30 s is too tight under load.
+  test.setTimeout(120_000);
   const { app, close } = await launch({
     before: (home) =>
       seed(home, async (s) => {
