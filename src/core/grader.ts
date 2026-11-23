@@ -33,6 +33,7 @@
  */
 import type { EventId, IdeaId, KeyPointId, SpaceId } from "./ids";
 import type { Hash } from "./sha256";
+import { wordsOf } from "./learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "./grading";
 import type { Rules } from "./learning/rules";
 import { ModelError, toModelError, type Models } from "./models";
@@ -94,7 +95,9 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
       for (const k of idea.keyPoints)
         for (const e of k.evidence) {
           // An "Explain it" in the lesson is the learner's own marking and practice: no model reads it.
-          if (e.form !== "typed" || e.via === "lesson" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.answer.text.trim() === "") continue;
+          const words = wordsOf(e.answer);
+          // A typed answer, or the reason given with a pick; every other answer is checked by code.
+          if (e.via === "lesson" || e.dev !== device || e.cancelled || words.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entry = found.get(e.id);
           const point = { id: k.id, text: k.text, mustHaves: criteriaFor(state, k, e.questionLesson) };
@@ -103,9 +106,11 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
             continue;
           }
           const question = k.bank.find((q) => q.id === e.question);
+          const options = "options" in e.answer ? e.answer.options : [];
+          const picked = question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;
           found.set(e.id, {
             attempt: e.id, idea: idea.id, at: e.at,
-            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : null, answer: e.answer.text.slice(0, maxChars), points: [point] },
+            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : question?.form === "tap" ? (question.reason ?? null) : null, ...(picked ? { picked } : {}), answer: words.slice(0, maxChars), points: [point] },
           });
         }
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));

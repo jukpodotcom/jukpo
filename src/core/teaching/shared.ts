@@ -122,6 +122,7 @@ export interface TapParts {
   readonly options: { text: string; wrong?: WrongRef; feedback?: string; side?: "left" | "right" }[];
   readonly key: number[];
   readonly diagram?: string;
+  readonly reason?: string;
 }
 
 /** The shapes a lesson's one-tap check may take, and the bank's: a sort and a labelled diagram are practice questions only. */
@@ -142,8 +143,11 @@ A question's "prompt" may use any of what the app can show; an option, item or p
  */
 export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[], allow: "check" | "bank" = "check"): TapParts | string {
   if (!(allow === "bank" ? BANK_SHAPES : CHECK_SHAPES).some((s) => s === raw["shape"])) return "no known shape";
-  const tap = readShape(raw, among);
-  if (typeof tap === "string") return tap;
+  const read = readShape(raw, among);
+  if (typeof read === "string") return read;
+  // Only the bank asks for a reason: a lesson's one-tap check is one tap.
+  const { reason, ...plain } = read;
+  const tap: TapParts = allow === "bank" && reason !== undefined ? read : plain;
   // The one rule for "does the key fit the shape" is the taps module's; options get stand-in ids only to be asked.
   const problem = validateTapQuestion({ ...tap, options: tap.options.map((o, i) => ({ ...o, id: `o_${String(i).padStart(12, "0")}` as OptionId })), key: tap.key.map((i) => `o_${String(i).padStart(12, "0")}` as OptionId) } as unknown as TapQuestion);
   return problem === null ? tap : problem;
@@ -170,7 +174,8 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
         options.push({ text, wrong: w.ref, feedback: w.why });
       }
     }
-    return { shape, prompt, options, key: [key] };
+    const reason = shown(raw["reason"], 200);
+    return { shape, prompt, options, key: [key], ...(reason !== "" ? { reason } : {}) };
   }
   if (shape === "order") {
     const items = textsOf(raw["items"]);

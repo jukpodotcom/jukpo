@@ -311,6 +311,17 @@ describe("a bank reply", () => {
     expect(t.questions).toHaveLength(1);
   });
 
+  it("reads a reason on a choice in the bank, and drops it from a lesson's one-tap check", () => {
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const r = bank(JSON.stringify({ questions: [question(1, 0, { reason: "Because only nearby keys move." }), question(1, 2, { reason: " " })] }), one);
+    expect(r.questions.map((q) => (q.form === "tap" ? q.reason : "x"))).toEqual(["Because only nearby keys move.", undefined]);
+    const lesson = JSON.parse(lessonReply());
+    lesson.cards[0].check.reason = "Because.";
+    const l = ok(readLesson(JSON.stringify(lesson), lessonInput()));
+    if (l.kind !== "lesson") throw new Error();
+    expect(l.checks[0]).not.toHaveProperty("reason");
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

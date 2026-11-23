@@ -113,6 +113,7 @@ Types: recall (state it), apply (use it in a case), tellApart (tell it from a ne
 const KINDS = `Besides the plain questions, you may use these kinds, each only where it really fits the key point, and never more than two of one kind for a key point (most of a key point's questions stay plain):
 - sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.
 - fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).
+- reason: a "choose" question with "reason": "..." (one short line: why the right option is right) is a choice the learner must also say why for, which a grader reads. Use it where the why matters more than the pick (a concept, a viewpoint, a tell-apart), and write the options so that a lucky guess is not enough.
 - label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
 
 const GRID_RULES = `A transfer case is typed, on one key point, in a context found nowhere in the lesson and in no other question: a new situation in which the same idea has to be used.`;
@@ -298,7 +299,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
         dropped.shape++;
         continue;
       }
-      question = { ...base, form, shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key, ...(tap.diagram !== undefined ? { diagram: tap.diagram } : {}) };
+      question = { ...base, form, shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key, ...(tap.diagram !== undefined ? { diagram: tap.diagram } : {}), ...(tap.reason !== undefined ? { reason: tap.reason } : {}) };
     }
     // A practice question keeps its context only if it is one of the Space's; a transfer case's is judged below.
     const context = type === "transfer" ? given : ctx.contexts.find((c) => sameWords(c, given));

@@ -106,6 +106,8 @@ export type TapQuestion = QuestionBase & {
   readonly key: OptionId[];
   /** Only for `label`: the Mermaid source, with `@1`, `@2`, … where the blanks are. */
   readonly diagram?: string;
+  /** Only for `choose`: a one-line reason for the right option. The learner says why they chose, and a grader reads it against this. */
+  readonly reason?: string;
 };
 export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
 /** What goes in one gap of a fill question: words (any of those accepted) or a number (the value, give or take the tolerance). */
@@ -136,7 +138,8 @@ export interface Grade {
   points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }>>;
 }
 
-export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean } | { gaps: string[] };
+/** A tap's answer is its options; a choice that asks for a reason also has the reason. */
+export type AttemptAnswer = { options: OptionId[]; reason?: string } | { text: string; dictated?: boolean } | { gaps: string[] };
 
 export interface AttemptInput {
   /** The idea at the time, for History; never used to join. */

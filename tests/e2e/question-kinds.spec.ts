@@ -108,3 +108,45 @@ test("fill: a cloze and a number are typed into their boxes and checked by code,
     await close();
   }
 });
+
+test("choose and say why: the pick is checked at once, the reason is asked for and read later, from the keyboard", async () => {
+  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Taps harness" }).click();
+    const card = win.getByTestId("tap-reason");
+    await expect(card.getByRole("heading", { name: /^Choose, then say why/ })).toBeVisible();
+    const submit = card.getByRole("button", { name: "Submit answer" });
+    // A pick alone is not an answer: the reason is part of it.
+    await card.getByText("Only the keys the new node takes over").click();
+    await expect(submit).toBeDisabled();
+    await card.getByRole("textbox", { name: "Your reason" }).fill("Because only keys next to the node change owner.");
+    await expect(submit).toBeEnabled();
+    await card.getByRole("textbox", { name: "Your reason" }).press("Enter");
+    // Right pick, settled by code; the reason waits for the grader.
+    await expect(card.getByTestId("grade")).toContainText("gotIt");
+    await expect(card.getByText("Right", { exact: true })).toBeVisible();
+    await expect(card.getByTestId("reason-feedback")).toContainText("Because only keys next to the node change owner.");
+    await expect(card.getByTestId("feedback-state")).toHaveText("Reading your reason…");
+    await card.getByRole("button", { name: "Grader reads it" }).click();
+    await expect(card.getByTestId("reason-note").first()).toContainText("It says the keys move");
+  } finally {
+    await close();
+  }
+});
+
+test("choose and say why: a wrong pick is wrong whatever the reason", async () => {
+  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Taps harness" }).click();
+    const card = win.getByTestId("tap-reason");
+    await card.getByText("Every key is rehashed").click();
+    await card.getByRole("textbox", { name: "Your reason" }).fill("Hashing spreads them.");
+    await card.getByRole("button", { name: "Submit answer" }).click();
+    await expect(card.getByTestId("grade")).toContainText("notYet");
+    await expect(card.getByText("That is mod N, not a ring.")).toBeVisible();
+  } finally {
+    await close();
+  }
+});

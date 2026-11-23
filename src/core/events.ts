@@ -74,7 +74,7 @@ const tapQuestion = obj({
   prompt: str,
   options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),
-}, { diagram: str });
+}, { diagram: str, reason: str });
 const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
 const fillGap = either(obj({ kind: lit("text"), accepted: arr(str) }), obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }));
 const fillQuestion = obj({ form: lit("fill"), prompt: str, gaps: arr(fillGap) });
@@ -159,7 +159,7 @@ const ACTS = {
       question: id("q"),
       prompt: str,
       form: oneOf("tap", "typed"),
-      answer: either(obj({ options: arr(id("o")) }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
+      answer: either(obj({ options: arr(id("o")) }, { reason: str }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
       counts: oneOf("cold", "practice"),
       via: oneOf("lesson", "sitting", "free", "knowIt"),
       grades: arr(gradeSet),

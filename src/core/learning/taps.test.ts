@@ -219,3 +219,17 @@ describe("label the diagram", () => {
     expect(numberedDiagram("no blanks @10")).toContain("@10");
   });
 });
+
+describe("a choice that asks for a reason", () => {
+  it("is checked on its pick alone, and records the reason with the pick", () => {
+    const reasoned = { ...choose, reason: "Because only nearby keys move." };
+    expect(checkTap(reasoned, [o(1)]).right).toBe(true);
+    expect(tapAnswer([o(1)], "because")).toEqual({ options: [o(1)], reason: "because" });
+    expect(tapAnswer([o(1)])).toEqual({ options: [o(1)] });
+    expect(validateTapQuestion(reasoned)).toBeNull();
+  });
+  it("only a choice may have one, and it is not blank", () => {
+    expect(validateTapQuestion({ ...order, reason: "why" })).toMatch(/Only a choice/);
+    expect(validateTapQuestion({ ...choose, reason: "  " })).toMatch(/not blank/);
+  });
+});

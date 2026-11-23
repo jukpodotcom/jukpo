@@ -140,6 +140,25 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`choose and say why, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Taps harness" }).click();
+      const card = win.getByTestId("tap-reason");
+      await card.getByText("Every key is rehashed").click();
+      await card.getByRole("textbox", { name: "Your reason" }).fill("Hashing spreads them.");
+      await top(win, "tap-reason");
+      await snap(win, "0c-reason-asking", theme);
+      await card.getByRole("button", { name: "Submit answer" }).click();
+      await expect(card.getByTestId("reason-feedback")).toBeVisible();
+      await top(win, "tap-reason");
+      await snap(win, "0d-reason-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed answer, graded by the learner and then the grader, in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
     try {

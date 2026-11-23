@@ -2,9 +2,12 @@
  * Taps: checking a tap question's answer against its key, the feedback a wrong
  * answer earns, and the order its options are shown in.
  *
- * Hides: what "right" means for each of the four shapes, so no caller (and no
+ * Hides: what "right" means for each of the six shapes, so no caller (and no
  * component) compares ids itself. The key is read as the record defines it:
- * - `choose`: exactly one right option; the answer is that one option.
+ * - `choose`: exactly one right option; the answer is that one option. A choice
+ *   may also ask for a reason (`reason`: the one line a good reason says): the pick is
+ *   still checked here, alone; the reason is read by a grader (`readAnswer` lets it
+ *   lower the mark, never raise it) and is no business of this module's.
  * - `spot`: the wrong step or steps; the answer is right only when it names
  *   exactly those, in any order (naming too many or too few is wrong). The
  *   misconception text lives on the wrong step (a key option): a wrong spot
@@ -151,8 +154,8 @@ export function checkTap(question: TapQuestion, given: readonly OptionId[]): Tap
 }
 
 /** What the attempt records for this answer. */
-export function tapAnswer(given: readonly OptionId[]): AttemptAnswer {
-  return { options: [...given] };
+export function tapAnswer(given: readonly OptionId[], reason?: string): AttemptAnswer {
+  return reason === undefined ? { options: [...given] } : { options: [...given], reason };
 }
 
 /** The code's grade of the tap: whole, on every key point the question tests. */
@@ -234,6 +237,7 @@ export function validateTapQuestion(question: TapQuestion): string | null {
   if (options.length < 2) return "A tap question needs at least two options.";
   if (!distinct(ids)) return "Two options share an id.";
   if ((shape !== "sort" && !distinct(key)) || !key.every((k) => ids.includes(k))) return "The key must name distinct options of the question.";
+  if (question.reason !== undefined && (shape !== "choose" || question.reason.trim() === "")) return "Only a choice takes a reason, and it is not blank.";
   if (!isPairing(shape) && options.some((o) => o.side !== undefined)) return "Only a match, a sort or a label has a side on its options.";
   switch (shape) {
     case "choose":

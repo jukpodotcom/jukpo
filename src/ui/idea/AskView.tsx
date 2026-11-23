@@ -11,6 +11,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { ReasonFeedback } from "../learn/ReasonFeedback";
 import { SelfMark, type SelfMarkValue } from "../learn/SelfMark";
 import { FillAsk } from "../learn/FillAsk";
 import { TapAsk } from "../learn/TapAsk";
@@ -52,6 +53,7 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
   const detail = kind ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
   const [entries, setEntries] = useState<string[]>(() => (q.form === "fill" ? q.gaps.map(() => "") : []));
+  const [reason, setReason] = useState("");
   const [guessing, setGuessing] = useState(false);
   const [marks, setMarks] = useState<SelfMarkValue>({ ticked: [], chosen: {} });
   // When the question was shown: the tag's minutes count from then, so "From 15:40" is read against it.
@@ -63,6 +65,7 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
   const today = answered && ask.thatsToday ? <p data-testid="thats-today" className="text-body text-soft">{PRACTICE.today}</p> : null;
+  const reasonPart = q.form === "tap" && q.reason !== undefined && ask.tap && ask.sent !== null ? <ReasonFeedback reason={ask.sent} points={ask.typed ?? []} summary={ask.summary} pending={ask.pending} reading={ask.reading} /> : null;
   const notTaught = (note: string) => void study.report("notTaught", "question", note);
   const report = (note: string) => void study.report("error", "question", note);
 
@@ -74,12 +77,14 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
           layout={ask.layout}
           value={value}
           onChange={setValue}
+          reason={reason}
+          onReason={setReason}
           result={ask.tap}
           guessing={guessing}
           onGuessing={setGuessing}
-          onSubmit={() => void study.answerTap(answerOf(value) ?? [], guessing)}
+          onSubmit={() => void study.answerTap(answerOf(value) ?? [], guessing, q.reason === undefined ? undefined : reason)}
           head={{ kind: activity, ...(detail ? { detail } : {}), note, context }}
-          after={today}
+          after={reasonPart || today ? <>{reasonPart}{today}</> : null}
           next={next}
           leave={leave}
           quiet={quiet}

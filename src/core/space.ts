@@ -177,6 +177,7 @@ export type TeachingQuestion =
       readonly options: readonly { readonly text: string; readonly wrong?: WrongRef; readonly feedback?: string; readonly side?: "left" | "right" }[];
       readonly key: readonly number[];
       readonly diagram?: string;
+      readonly reason?: string;
     })
   | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string })
   | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
@@ -277,7 +278,7 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
     return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };
   });
-  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])), ...(q.diagram !== undefined ? { diagram: q.diagram } : {}) };
+  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])), ...(q.diagram !== undefined ? { diagram: q.diagram } : {}), ...(q.reason !== undefined ? { reason: q.reason } : {}) };
   // A tap question whose key does not fit its shape cannot be answered: nothing of the change is written.
   const problem = validateTapQuestion(tap as TapQuestion);
   if (problem !== null) throw new RecordError("invalid", problem);

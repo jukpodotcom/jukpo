@@ -209,8 +209,8 @@ export interface Study {
   guess(text: string): void;
   /** Skips the problem: the guess is dropped and the first card shown. */
   skipProblem(): Promise<void>;
-  /** The step's current question is answered with a tap. */
-  answerTap(options: readonly OptionId[], guessing: boolean): Promise<void>;
+  /** The step's current question is answered with a tap; `reason` is the learner's line of why, for a choice that asks for one (without it, such a choice is not answered). */
+  answerTap(options: readonly OptionId[], guessing: boolean, reason?: string): Promise<void>;
   /** The step's current fill question is answered: the entries, one per gap. */
   answerFill(entries: readonly string[], guessing: boolean): Promise<void>;
   /** A typed answer is sent: the learner marks it next. */
@@ -606,7 +606,8 @@ export function createStudy(deps: StudyDeps): Study {
       const m = modelGrade?.points[k.id];
       summary ??= modelGrade?.summary ?? null;
       const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
-      if (e.outcome?.pending) pending = true;
+      // A reason given with a pick is read by the grader though code has settled the pick.
+      if (e.outcome?.pending || ("reason" in e.answer && !!e.answer.reason && !modelGrade)) pending = true;
       const given = ask.sent ?? "";
       const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
       typed.push({
@@ -817,16 +818,21 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
-    async answerTap(options, guessing) {
+    async answerTap(options, guessing, reason) {
       const c = current();
       const ask = askOf();
       if (!c || !ask || ask.stage !== "asking" || !isTap(ask.question)) return;
+      // A choice that asks for a reason is answered with one: the pick is checked now, the reason is read by the grader.
+      const said = ask.question.reason !== undefined ? (reason ?? "").trim() : "";
+      if (ask.question.reason !== undefined && said === "") return;
       try {
         const r = await read();
         if (!live(c.g) || !r) return;
         const result = checkTap(ask.question, options);
-        const done = await write(r, ask, tapAnswer(options), [tapGrade(ask.question, result)], guessing);
-        await settleAnswer(c.g, ask, done, { tap: result }, !result.right);
+        const done = await write(r, ask, tapAnswer(options, said === "" ? undefined : said), [tapGrade(ask.question, result)], guessing);
+        await settleAnswer(c.g, ask, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
+        // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
+        if (said !== "") void deps.grading.answered(c.s.space, done.attempt).then(() => redraw(c.g, done.attempt, false));
       } catch (e) {
         fail(c.g, e);
       }
