@@ -7,3 +7,9 @@ export function useNotebook(space: SpaceId): { notebook: Notebook; view: Noteboo
   const notebook = useWorkspace().notebook(space);
   return { notebook, view: useSyncExternalStore(notebook.subscribe, notebook.snapshot) };
 }
+
+/** Which ideas have a note, and nothing else: the same set while that does not change, so a keystroke in a note redraws nothing that only asks this. */
+export function useNoted(space: SpaceId): ReadonlySet<string> {
+  const notebook = useWorkspace().notebook(space);
+  return useSyncExternalStore(notebook.subscribe, notebook.noted);
+}

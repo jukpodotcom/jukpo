@@ -365,3 +365,30 @@ test("a note with Windows line ends keeps them: opening it is not an edit, and t
     await launched.close();
   }
 });
+
+test("with many notes the jump list stays small and can be filtered, and the cards keep the panel", async () => {
+  const launched = await launch({
+    before: async (home) => {
+      await seed(home, async (s) => {
+        const id = await s.space("Big", { Area: Array.from({ length: 30 }, (_, n) => `Idea ${String(n).padStart(2, "0")}`) });
+        const handle = s.record.space(id as never);
+        for (const idea of (await handle.state()).areas[0]!.ideas) await handle.startNote({ idea: idea.id });
+      });
+    },
+  });
+  try {
+    const win = await launched.app.firstWindow();
+    await space(win, "Big").getByRole("button").first().click();
+    await expect(panel(win)).toBeVisible();
+    const list = panel(win).getByRole("navigation", { name: "Jump to a note" });
+    await expect(list.getByRole("button")).toHaveCount(31);
+    expect((await list.boundingBox())!.height).toBeLessThan(90);
+    expect((await panel(win).getByTestId("notes-scroll").boundingBox())!.height).toBeGreaterThan(300);
+    await panel(win).getByRole("searchbox", { name: "Filter the notes" }).fill("idea 07");
+    await expect(list.getByRole("button")).toHaveCount(1);
+    await list.getByRole("button").click();
+    await expect(panel(win).locator("[data-note]").filter({ hasText: "Idea 07" }).first()).toHaveAttribute("data-open", "true");
+  } finally {
+    await launched.close();
+  }
+});

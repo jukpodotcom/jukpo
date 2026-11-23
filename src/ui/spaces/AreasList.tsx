@@ -15,7 +15,7 @@ import { Panel } from "../components/Card";
 import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
 import { Mark, nextIdea, standingOf, STANDING_COLOUR, STANDING_WORD } from "../graph/Mark";
-import { useNotebook } from "../notes/useNotebook";
+import { useNoted } from "../notes/useNotebook";
 import { ModelLink } from "./NewSpacePage";
 import { useWork, useWorkspace } from "../workspace";
 
@@ -26,8 +26,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   const opened = state.areas.filter((a) => a.ideas.length > 0).length;
   const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
   const upNext = nextIdea(state.areas);
-  const { view: notes } = useNotebook(state.id);
-  const noted = new Set(notes.cards.map((c) => c.key));
+  const noted = useNoted(state.id);
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex h-6 items-center justify-between gap-3">

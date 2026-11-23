@@ -20,6 +20,8 @@ import { NoteCard } from "./NoteCard";
 import { useNotebook } from "./useNotebook";
 
 const HEARTBEAT_MS = 60_000;
+/** With more cards than this the jump list can be filtered. */
+const FILTER_FROM = 20;
 /** The last reveal each notebook has been answered with, so a panel drawn again (another page, closed and opened) answers a reveal asked for while it was gone, once. */
 const answered = new WeakMap<object, number>();
 
@@ -28,6 +30,7 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
   const { notebook, view } = useNotebook(space);
   const scroller = useRef<HTMLDivElement>(null);
   const [exported, setExported] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
   
   // Showing: an open card counts as read while it does, and the notes are saved when the panel goes.
   useEffect(() => {
@@ -103,13 +106,28 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
         </p>
       )}
       {view.cards.length > 1 && (
-        <nav aria-label="Jump to a note" className="flex shrink-0 flex-wrap gap-1 border-b border-line px-3 py-2">
-          {view.cards.map((c) => (
-            <button key={c.key} type="button" onClick={() => jump(c.key)} className="max-w-[10rem] truncate rounded-chip px-2 py-0.5 text-tiny text-soft hover:bg-hover hover:text-ink">
-              {c.title}
-            </button>
-          ))}
-        </nav>
+        <div className="shrink-0 border-b border-line">
+          {view.cards.length > FILTER_FROM && (
+            <input
+              type="search"
+              aria-label="Filter the notes"
+              placeholder="Filter the notes"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="mx-3 mt-2 h-7 w-[calc(100%-1.5rem)] rounded-control border border-edge bg-input px-2 text-small outline-none"
+            />
+          )}
+          {/* Bounded, with its own scroll: with hundreds of notes the cards below must still have the panel. */}
+          <nav aria-label="Jump to a note" className="flex max-h-[4.5rem] flex-wrap gap-1 overflow-y-auto px-3 py-2">
+            {view.cards
+              .filter((c) => c.title.toLowerCase().includes(filter.trim().toLowerCase()))
+              .map((c) => (
+                <button key={c.key} type="button" onClick={() => jump(c.key)} className="max-w-[10rem] truncate rounded-chip px-2 py-0.5 text-tiny text-soft hover:bg-hover hover:text-ink">
+                  {c.title}
+                </button>
+              ))}
+          </nav>
+        </div>
       )}
       <div
         ref={scroller}
