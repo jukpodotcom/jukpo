@@ -20,6 +20,13 @@ export interface FakeClaudeConfig {
   hang?: boolean;
   /** Exits with this code and a line on stderr, without a result. */
   crash?: string;
+  /**
+   * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything else gets
+   * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does.
+   */
+  replies?: { when: string; reply: string[]; pieceDelayMs?: number; error?: string; hang?: boolean }[];
+  /** Milliseconds between the pieces of the plain reply. */
+  pieceDelayMs?: number;
   /** What `auth login` does: succeeds (and signs in), fails, or never ends. */
   login?: "ok" | "fail" | "hang";
 }
@@ -53,16 +60,24 @@ if (args[0] === "auth" && args[1] === "status") {
   process.stdin.on("end", () => {
     const model = args[args.indexOf("--model") + 1];
     const file = args[args.indexOf("--system-prompt-file") + 1];
-    log({ input, system: fs.readFileSync(file, "utf8") });
+    const system = fs.readFileSync(file, "utf8");
+    log({ input, system });
     if (cfg.crash) { process.stderr.write(cfg.crash + "\\n"); process.exit(2); }
     out({ type: "system", subtype: "init", model: (cfg.models || {})[model] || model });
     if (input === ".") { setInterval(() => {}, 1000); return; }
-    const pieces = cfg.reply || ["ok"];
-    pieces.forEach((text, i) => {
-      out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
-    });
-    if (cfg.hang) { setInterval(() => {}, 1000); return; }
-    out({ type: "result", is_error: !!cfg.error, result: cfg.error || pieces.join("") });
+    const spec = (cfg.replies || []).find((r) => input.includes(r.when) || system.includes(r.when)) || cfg;
+    const pieces = spec.reply || ["ok"];
+    const delay = spec.pieceDelayMs !== undefined ? spec.pieceDelayMs : cfg.pieceDelayMs || 0;
+    let i = 0;
+    const next = () => {
+      if (i < pieces.length) {
+        out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pieces[i++] } } });
+        return void setTimeout(next, delay);
+      }
+      if (spec.hang) { setInterval(() => {}, 1000); return; }
+      out({ type: "result", is_error: !!spec.error, result: spec.error || pieces.join("") });
+    };
+    next();
   });
 }
 `;

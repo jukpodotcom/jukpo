@@ -31,7 +31,7 @@ export function HistoryView({ space }: { space: SpaceId }) {
                 <li key={e.id} data-history-kind={e.kind} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <Icon className="size-4 shrink-0 text-faint" aria-hidden="true" />
                   <span className="min-w-0 flex-1">{e.text}</span>
-                  {e.by === "model" && <span className="rounded-chip border border-line px-1.5 text-xs text-faint">drafted</span>}
+                  {e.by === "model" && e.kind !== "opened" && <span className="rounded-chip border border-line px-1.5 text-xs text-faint">drafted</span>}
                   <time className="text-xs text-faint">{timeOf(e)}</time>
                 </li>
               );

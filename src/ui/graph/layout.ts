@@ -92,7 +92,7 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
   for (const g of sortedGroups) if (!bodies.some((b) => b.group === g.id)) bodies.push({ id: `ghost:${g.id}`, group: g.id, ghost: true });
 
   // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each other.
-  const ring = Math.max(60, 46 * Math.sqrt(bodies.length));
+  const ring = Math.max(140, 80 * Math.sqrt(bodies.length));
   const centre = new Map(sortedGroups.map((g, i) => {
     const angle = (2 * Math.PI * i) / Math.max(1, sortedGroups.length);
     return [g.id, { x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring, y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring }] as const;
@@ -104,7 +104,7 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
     placed.set(b.group, n + 1);
     // A spiral round the centre, nudged by the seed: the same start for the same input.
     const angle = n * 2.399963 + random() * 0.5;
-    const radius = 14 * Math.sqrt(n + 1);
+    const radius = 40 * Math.sqrt(n + 1);
     b.x = c.x + Math.cos(angle) * radius;
     b.y = c.y + Math.sin(angle) * radius;
   }
@@ -116,15 +116,15 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
   const sim = forceSimulation<Body>(bodies)
     .randomSource(random)
     .stop()
-    .force("charge", forceManyBody<Body>().strength(-38))
-    .force("collide", forceCollide<Body>(NODE_RADIUS + 5))
-    .force("x", forceX<Body>((b) => centre.get(b.group)?.x ?? 0).strength(0.1))
-    .force("y", forceY<Body>((b) => centre.get(b.group)?.y ?? 0).strength(0.1))
+    .force("charge", forceManyBody<Body>().strength(-260))
+    .force("collide", forceCollide<Body>(NODE_RADIUS + 30))
+    .force("x", forceX<Body>((b) => centre.get(b.group)?.x ?? 0).strength(0.07))
+    .force("y", forceY<Body>((b) => centre.get(b.group)?.y ?? 0).strength(0.07))
     .force(
       "links",
       forceLink<Body, (typeof simLinks)[number]>(simLinks)
         .id((b) => b.id)
-        .distance((l) => (l.kind === "bridge" ? 150 : 44))
+        .distance((l) => (l.kind === "bridge" ? 230 : 96))
         .strength((l) => (l.kind === "bridge" ? 0.03 : 0.35)),
     );
   for (let i = 0; i < TICKS; i++) sim.tick();

@@ -69,7 +69,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
             />
           </div>
           {searching && (
-            <span role="status" className="text-sm text-soft">
+            <span role="status" data-testid="search-count" className="text-sm text-soft">
               {matches.size === 0 ? "No idea matches" : `${matches.size} ${matches.size === 1 ? "idea matches" : "ideas match"}`}
             </span>
           )}
@@ -96,7 +96,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
         <div className="rounded-panel border border-line bg-panel">
           {model.nodes.length === 0 && <p className="px-4 pt-4 text-sm text-soft">No ideas yet. Open an area to draft its ideas.</p>}
           <GraphCanvas
-            className="h-[30rem]"
+            className="h-[36rem]"
             label={`Graph of ${state.title}`}
             layout={layout}
             colourOf={() => colour}

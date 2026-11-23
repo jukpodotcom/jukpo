@@ -199,6 +199,7 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
               <line
                 key={`${l.kind}:${l.source}:${l.target}`}
                 data-link={l.kind}
+                data-ends={`${l.source} ${l.target}`}
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}
@@ -219,6 +220,8 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
             const text = nodeLabel(n.id);
             const body = (
               <>
+                {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
+                {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
                 {(isSelected || isMatch) && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 5} fill="none" stroke={isSelected ? "var(--ink)" : "var(--peach)"} strokeWidth={2} />}
                 <circle cx={n.x} cy={n.y} r={compact ? 3.5 : NODE_RADIUS} fill={colour} />
                 {(showLabels || isSelected || isMatch || hover === n.id) && !compact && (
@@ -239,7 +242,7 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
                 aria-pressed={isSelected}
                 aria-label={text}
                 opacity={isDim ? 0.14 : 1}
-                className={cx("outline-none focus-visible:[&>circle:last-of-type]:stroke-[var(--focus)]", isDim ? "pointer-events-none" : "cursor-pointer")}
+                className={cx("outline-none focus-visible:[&>circle:first-of-type]:stroke-[var(--focus)] focus-visible:[&>circle:first-of-type]:stroke-2", isDim ? "pointer-events-none" : "cursor-pointer")}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => onChoose?.(n.id)}
                 onKeyDown={(e) => {

@@ -58,7 +58,7 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
   const select = (idea: IdeaId | null) => ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
 
   return (
-    <div className="mx-auto w-full max-w-[var(--content-width)] px-8 py-8">
+    <div className={cx("mx-auto w-full px-8 py-8", tab === "graph" ? "max-w-[76rem]" : "max-w-[var(--content-width)]")}>
       <header className="mb-5 flex items-center gap-3">
         <button type="button" aria-label="Icon and colour" title="Icon and colour" onClick={() => setStyling(true)} className="rounded-panel">
           <SpaceTile space={{ icon, colour }} size="lg" />

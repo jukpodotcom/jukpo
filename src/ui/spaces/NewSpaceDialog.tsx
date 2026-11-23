@@ -61,7 +61,8 @@ function Form() {
   useEffect(() => {
     if (!added.current) return;
     added.current = false;
-    list.current?.querySelector<HTMLInputElement>("input[data-area]:last-of-type")?.focus();
+    const inputs = list.current?.querySelectorAll<HTMLInputElement>("input[data-area]");
+    inputs?.[inputs.length - 1]?.focus();
   }, [form.areas.length]);
   const addArea = () => {
     added.current = true;
