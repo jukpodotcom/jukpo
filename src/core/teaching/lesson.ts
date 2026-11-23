@@ -29,6 +29,7 @@
  * as `Space.setTeaching` takes them) or a sentence saying why not.
  */
 import { isMarkerLine } from "../content";
+import { listed } from "../steps";
 import type { KeyPointId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../space";
@@ -50,12 +51,14 @@ export const MAX_PARTS = 3;
 
 /** A line that would read as a card or opener marker in the lesson's file: the model's text is never allowed to say where a card begins. */
 const cleaned = (value: unknown, max: number): string =>
-  sentence(value, max)
-    .split("\n")
-    .filter((line) => !isMarkerLine(line))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  listed(
+    sentence(value, max)
+      .split("\n")
+      .filter((line) => !isMarkerLine(line))
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+  );
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
 const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
@@ -106,6 +109,8 @@ How the lesson opens depends on the kind of idea:
 - concept: a short problem a person can make some progress on with everyday reasoning. It is not graded and the learner may skip it.
 - procedure: a fully worked example, in steps. A later card gives a partly worked example for the learner to finish.
 - viewpoint: "your take": ask what they think about the question in one or two sentences, with no right answer. The cards then state the position, the strongest objection to it, and what follows from it. Never grade agreement.
+
+Write the opener and every card as Markdown. Put each step or point on its own line: numbered steps as "1. ...", "2. ..." each on a new line, bullets as "- ..." each on a new line, with a short lead-in line before them. Never run steps together in one paragraph.
 
 After the opener come 2 to 6 cards, each 40 to 120 words of Markdown on one or two key points. Every key point is taught on at least one card. Each card ends with exactly one tap check, a question the card has just taught, with "taughtBy": one sentence copied exactly from the card's text that the answer depends on.
 

@@ -36,6 +36,7 @@ export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, 
 export { PROVIDER_IDS, TIERS } from "./port";
 export type { UpdateStatus, UpdatesOff, UpdatesPort } from "./port";
 export { updateLine } from "./updates";
+export { listed } from "./steps";
 export type { UpdateLine } from "./updates";
 export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
