@@ -1,0 +1,174 @@
+/**
+ * The sitting's page (the route `{ page: "sitting" }`): the one step the
+ * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
+ * the idea session's own step (`useStudy()`), drawn by the same components as
+ * the idea page. It decides nothing: Next goes to the sitting, which plans
+ * again; Stop goes to the close. The close is one card, as the idea page's
+ * result card is: what stuck first, then what moved, what comes ready next,
+ * and why some answers were practice. It never shows a count of what waits,
+ * a streak or red.
+ */
+import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
+import type { Close, IdeaSession, SittingState, Study } from "../../core";
+import { Button } from "../components/Button";
+import { Frame } from "../components/Page";
+import { AskView } from "../idea/AskView";
+import { StepBody } from "../idea/IdeaPage";
+import { Prose } from "../idea/Prose";
+import { useSitting, useStudy, useWorkspace } from "../workspace";
+
+const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
+
+export function SittingPage() {
+  const ws = useWorkspace();
+  const sitting = useSitting();
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // A sitting that is gone (the window was reloaded under it) leaves nothing to draw: back to Home.
+  useEffect(() => {
+    if (!sitting) ws.go({ page: "home" });
+  }, [sitting, ws]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const none = !document.activeElement || document.activeElement === document.body || document.activeElement === document.querySelector("main");
+      if (none) heading.current?.focus();
+    }, 50);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (!sitting) return null;
+  return (
+    <Frame title={sitting.title} testId="sitting-title" headingRef={heading}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
+          <Bar sitting={sitting} />
+          {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** What kind of step this is, and the time left in minutes: never a count of what waits. */
+function Bar({ sitting }: { sitting: SittingState }) {
+  const ws = useWorkspace();
+  const step = sitting.step;
+  if (step.kind === "close") return null;
+  const label =
+    step.kind === "overview" ? "The big picture"
+    : step.kind === "refresher" ? "A reminder"
+    : step.kind === "question" ? `Revisit · ${step.idea}`
+    : step.kind === "reask" ? `Asked again · ${step.idea}`
+    : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
+    : "Getting ready";
+  return (
+    <div className="flex items-center gap-3 text-small text-faint">
+      <span data-testid="sitting-kind" className="min-w-0 flex-1 truncate font-medium text-soft">{label}</span>
+      <span data-testid="sitting-left">{sitting.minutesLeft === 0 ? "Time is up" : `About ${sitting.minutesLeft} min left`}</span>
+      <Button variant="quiet" data-testid="sitting-stop" onClick={() => void ws.sittings.stop()}>Stop</Button>
+    </div>
+  );
+}
+
+function ErrorCard({ message }: { message: string }) {
+  const ws = useWorkspace();
+  const sitting = useSitting();
+  return (
+    <section role="alert" data-testid="sitting-error" className="flex flex-col gap-2.5 rounded-panel border border-danger bg-card p-5 shadow-card">
+      <p className="text-eyebrow font-semibold uppercase tracking-wide text-soft">Something went wrong</p>
+      <p className="text-body text-danger">{message}</p>
+      <div className="flex gap-2">
+        <Button onClick={() => void ws.sittings.retry()}>Try again</Button>
+        {sitting && <Button variant="quiet" onClick={() => void ws.sittings.stop()}>Stop</Button>}
+      </div>
+    </section>
+  );
+}
+
+function StepView({ sitting }: { sitting: SittingState }) {
+  const ws = useWorkspace();
+  const step = sitting.step;
+  const session = useStudy();
+  const next = () => void ws.sittings.next();
+
+  switch (step.kind) {
+    case "planning":
+      return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Getting ready…</p>;
+    case "overview":
+      return (
+        <section aria-label="The big picture" data-testid="sitting-overview" className={card}>
+          <Prose text={step.markdown} />
+          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Start</Button></div>
+        </section>
+      );
+    case "refresher":
+      return (
+        <section aria-label="A reminder" data-testid="sitting-refresher" className={card}>
+          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">A quick reminder · {step.idea}</p>
+          <p className="text-body font-medium">{step.point}</p>
+          {step.cards.map((c, i) => <Prose key={i} text={c} />)}
+          <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Ask me</Button></div>
+        </section>
+      );
+    case "question":
+    case "reask": {
+      const practise = session?.step.kind === "practise" ? session.step : null;
+      if (!session || !practise) return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Choosing a question…</p>;
+      const answered = practise.ask?.stage === "answered";
+      return (
+        <section aria-label="Question" data-testid="sitting-question" className={card}>
+          {step.kind === "reask" && <p className="text-small text-faint">In a new form. This one is practice.</p>}
+          {practise.ask && <AskView ask={practise.ask} study={ws.study} rules={session.rules} showTag />}
+          {answered && <div className="flex gap-2"><Button variant="primary" autoFocus onClick={next}>Next</Button></div>}
+        </section>
+      );
+    }
+    case "lesson":
+      return <Lesson step={step} session={session} />;
+    case "close":
+      return <CloseCard close={step.close} space={sitting.space} title={sitting.title} />;
+  }
+}
+
+/** A lesson as the idea page draws it, with the sitting deciding what Next and the way out do. */
+function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind: "lesson" }>; session: IdeaSession | null }) {
+  const ws = useWorkspace();
+  const study: Study = useMemo(() => ({ ...ws.study, next: () => ws.sittings.next(), toHead: () => ws.sittings.stop() }), [ws]);
+  const stop = <Button variant="quiet" onClick={() => void ws.sittings.stop()}>Stop for now</Button>;
+  return (
+    <>
+      {step.recap && <p data-testid="sitting-recap" className="text-body text-soft">Last time: {step.recap}</p>}
+      {session && session.step.kind !== "head" ? (
+        session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} leave={stop} onBack={() => void ws.sittings.stop()} />
+      ) : (
+        <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Opening the lesson…</p>
+      )}
+    </>
+  );
+}
+
+function CloseCard({ close, space, title }: { close: Close; space: SittingState["space"]; title: string }) {
+  const ws = useWorkspace();
+  return (
+    <>
+      <section aria-label="Done for now" data-testid="sitting-close" className={card}>
+        <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Done for now</p>
+        {close.stuck ? <p data-testid="close-stuck" className="text-title font-semibold">{close.stuck}</p> : <p className="text-title font-semibold">{close.answered === 0 ? "Nothing was asked this time." : "Good work."}</p>}
+        {close.pending && <p data-testid="close-pending" className="text-body text-soft">{close.pending}</p>}
+        {close.moved.length > 0 && (
+          <ul aria-label="What moved" data-testid="close-moved" className="flex flex-col gap-1 text-body">
+            {close.moved.map((m) => <li key={m}>{m}</li>)}
+          </ul>
+        )}
+        {close.next && <p data-testid="close-next" className="text-body text-soft">{close.next}</p>}
+        {close.practice.map((p) => <p key={p} data-testid="close-practice" className="text-small text-faint">{p}</p>)}
+      </section>
+      <div className="flex gap-2">
+        <Button variant="primary" autoFocus onClick={() => ws.go({ page: "space", space })}>Back to {title}</Button>
+        <Button variant="quiet" onClick={() => ws.go({ page: "home" })}>Home</Button>
+      </div>
+    </>
+  );
+}

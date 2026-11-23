@@ -14,7 +14,7 @@
  * is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
-import type { IdeaSession, Snapshot, SpaceWork, Workspace } from "../core";
+import type { IdeaSession, SittingState, Snapshot, SpaceWork, Workspace } from "../core";
 
 const Context = createContext<Workspace | null>(null);
 
@@ -43,4 +43,10 @@ export function useWork(): SpaceWork {
 export function useStudy(): IdeaSession | null {
   const { study } = useWorkspace();
   return useSyncExternalStore(study.subscribe, study.state);
+}
+
+/** The sitting under way, if there is one: see core/sittings.ts. */
+export function useSitting(): SittingState | null {
+  const { sittings } = useWorkspace();
+  return useSyncExternalStore(sittings.subscribe, sittings.state);
 }

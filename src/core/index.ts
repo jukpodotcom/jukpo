@@ -93,3 +93,8 @@ export type { Offer, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError
 export { offerKey } from "./learning/size";
 export { createStudy } from "./study";
 export type { Study, IdeaSession, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
+export { createSittings } from "./sittings";
+export type { Sittings, SittingState, SittingStep, BeginOptions, Close } from "./sittings";
+export { LENGTHS } from "./learning/sitting";
+export type { Length } from "./learning/sitting";
+export type { Sit } from "./study";

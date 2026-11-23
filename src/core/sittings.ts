@@ -1,0 +1,478 @@
+/**
+ * Sittings: Start with a length, and the sitting that follows, as one session
+ * the sitting page draws (`state()`) and drives with intents. The page decides
+ * nothing: which Space, what comes next, what stuck and how much time is left
+ * are all here (and in `learning/sitting.ts`, which this runs).
+ *
+ * Hides: that a sitting has no plan, only a next step (`nextItem`), asked again
+ * after every answer from the record as it stands and from what the sitting has
+ * done (`Progress`); that its questions and lessons are the idea session of
+ * `study.ts`, driven item by item, so a question or a lesson card here is the
+ * one the idea page draws and writes the same evidence (with this sitting's id);
+ * how time is kept (the larger of the estimated seconds per item, a card's tap
+ * counted, and the time really passed on the clock port); that a lesson is paused at a card when time is up, its place
+ * kept by the lesson; that the big picture is shown once per device and Space
+ * when the record has it at that Space's first Start (if not, it is asked for in
+ * the background, for the next Start: a sitting never waits on a model); that the
+ * model's reading of typed answers is asked for at the close, in the
+ * background, and the close says "still being read" until it is done; and that
+ * leaving the page ends the sitting without a word.
+ *
+ * What a caller may rely on:
+ * - `state()` is null when no sitting is under way; otherwise one
+ *   `SittingState`, a new object after every change, and `subscribe` is told;
+ * - no intent throws: a failure is `state().error`, and what was answered is
+ *   in the record;
+ * - Stop ends the sitting with its close at any point, and nothing the learner
+ *   did is lost; the next Start plans again from the record, and goes on with
+ *   the half-read lesson;
+ * - an intent made after the sitting ended does nothing.
+ */
+import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "./ids";
+import { learningOf, type SpaceLearning } from "./learning";
+import { awayFor, canSit, chooseSpace, closeOf, ideaOf, newProgress, nextItem, secondsOf, type Close, type Context, type Item, type Length, type Progress, type Request } from "./learning/sitting";
+import type { Rules } from "./learning/rules";
+import type { DeviceFiles, RandomPort } from "./port";
+import type { LearningRecord } from "./record";
+import type { SpaceState } from "./replay";
+import type { Study } from "./study";
+
+export type { Close } from "./learning/sitting";
+
+/** Where the sitting is, for the page. The question or lesson card itself is the idea session's (`Study.state()`). */
+export type SittingStep =
+  /** Choosing, and getting the Space ready. */
+  | { readonly kind: "planning" }
+  | { readonly kind: "overview"; readonly markdown: string }
+  | { readonly kind: "refresher"; readonly idea: string; readonly point: string; readonly cards: readonly string[] }
+  /** A revisit question on an idea: see `Study.state()`. */
+  | { readonly kind: "question"; readonly idea: string }
+  /** A question asked again, in a new form: practice. */
+  | { readonly kind: "reask"; readonly idea: string }
+  /** A half-read lesson or a new idea's: see `Study.state()`. `recap` is a line of where it was left. */
+  | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
+  | { readonly kind: "close"; readonly close: Close };
+
+export interface SittingState {
+  readonly space: SpaceId;
+  readonly title: string;
+  readonly length: Length;
+  readonly revisitsOnly: boolean;
+  readonly step: SittingStep;
+  /** What is left of the sitting, in minutes (rounded up; 0 when time is up). */
+  readonly minutesLeft: number;
+  /** Something went wrong, for the error state; null if not. */
+  readonly error: string | null;
+}
+
+export interface BeginOptions {
+  /** The Space to sit in; by default the one with the most at-risk ready points. */
+  readonly space?: SpaceId;
+  readonly length: Length;
+  readonly revisitsOnly?: boolean;
+}
+
+export interface Sittings {
+  state(): SittingState | null;
+  subscribe(listener: () => void): () => void;
+  /** The Space Start would sit in now, or null if no Space has anything to do. */
+  chosen(): Promise<{ readonly space: SpaceId; readonly title: string } | null>;
+  /** Starts a sitting; false (and nothing started) if no Space has anything to do. */
+  begin(options: BeginOptions): Promise<boolean>;
+  /** The learner is done with this step: on to the next. */
+  next(): Promise<void>;
+  /** Ends the sitting here, with its close. */
+  stop(): Promise<void>;
+  /** The page was left: the sitting ends, with nothing more said. */
+  leave(): Promise<void>;
+  /** After an error: plans again. */
+  retry(): Promise<void>;
+}
+
+export interface SittingsDeps {
+  record(): LearningRecord | null;
+  rules(): Rules;
+  now(): number;
+  /** Minutes east of UTC at `at`: where the learner's day starts. */
+  utcOffset(at: number): number;
+  random: RandomPort;
+  device: DeviceFiles;
+  study: Study;
+  /** The Space's big picture is written if it has none (and the model is there). */
+  ensureOverview(space: SpaceId): Promise<void>;
+  grading: { sittingClosed(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
+}
+
+const FILE = "sittings.json";
+const DAY = 86_400_000;
+const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
+
+/** The first sentence of a card, short enough to be one line. */
+function firstSentence(text: string): string {
+  const flat = text.replace(/[#>*`_-]+/g, " ").replace(/\s+/g, " ").trim();
+  const end = flat.search(/[.!?](\s|$)/);
+  const sentence = end >= 0 ? flat.slice(0, end + 1) : flat;
+  return sentence.length > 140 ? `${sentence.slice(0, 137).trimEnd()}…` : sentence;
+}
+
+interface Running {
+  gen: number;
+  id: SittingId;
+  space: SpaceId;
+  title: string;
+  request: Request;
+  before: SpaceLearning;
+  away: number | null;
+  silence: number | null;
+  dayStart: number;
+  overviewToShow: boolean;
+  progress: Progress;
+  item: Item | null;
+  /** The lesson item has begun (its first step has shown), so a return to the head means it is over. */
+  lessonShown: boolean;
+  /** Cards (and the explain step) of this sitting's lesson already counted in time. */
+  counted: Set<string>;
+  closing: boolean;
+  /** When it began (the clock's), for the time really spent. */
+  startedAt: number;
+}
+
+export function createSittings(deps: SittingsDeps): Sittings {
+  let run: Running | null = null;
+  let session: SittingState | null = null;
+  let gen = 0;
+  const listeners = new Set<() => void>();
+  let seen: Set<string> | null = null;
+
+  const publish = (change: Partial<SittingState>): void => {
+    if (!session) return;
+    session = { ...session, ...change };
+    for (const l of listeners) l();
+  };
+  const live = (g: number): boolean => run !== null && run.gen === g;
+  /** Live, and not closing: nothing may replace the close, or a step after Stop. */
+  const going = (g: number): boolean => live(g) && run!.closing === false;
+  /** A Stop (or the page being left) came while a step was being opened: what it opened is ended again. */
+  const endedMeanwhile = async (g: number): Promise<void> => {
+    if (run === null || (run.gen === g && run.closing)) await deps.study.leave();
+  };
+  const budgetOf = (r: Running): number => r.request.length * 60;
+  const elapsedOf = (r: Running): number => Math.max(0, (deps.now() - r.startedAt) / 1000);
+  /** The larger of what the items are estimated to take and the time that has really passed. */
+  const spentOf = (r: Running): number => Math.max(r.progress.seconds.revisit + r.progress.seconds.fresh + r.progress.seconds.reask, elapsedOf(r));
+  const minutesLeft = (r: Running): number => Math.max(0, Math.ceil((budgetOf(r) - spentOf(r)) / 60));
+
+  const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
+
+  // ---- what this device has shown --------------------------------------------------------------------
+
+  const overviews = async (): Promise<Set<string>> => {
+    if (seen) return seen;
+    try {
+      const raw = JSON.parse((await deps.device.readText(FILE).catch(() => null)) ?? "{}") as { overview?: unknown };
+      seen = new Set(Array.isArray(raw.overview) ? raw.overview.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      seen = new Set();
+    }
+    return seen;
+  };
+  const markOverview = async (space: SpaceId): Promise<void> => {
+    const set = await overviews();
+    set.add(space);
+    await deps.device.writeText(FILE, JSON.stringify({ overview: [...set] })).catch(() => undefined);
+  };
+
+  // ---- reading the Space -----------------------------------------------------------------------------
+
+  const read = async (r: Running): Promise<{ state: SpaceState; learning: SpaceLearning } | null> => {
+    const handle = spaceOf(r.space);
+    if (!handle) return null;
+    const state = await handle.state();
+    return { state, learning: learningOf(state, deps.rules(), deps.now()) };
+  };
+
+  const dayStartOf = (now: number): number => {
+    const offset = deps.utcOffset(now) * 60_000;
+    return Math.floor((now + offset) / DAY) * DAY - offset;
+  };
+
+  /** What the sitting's step shows for the next item, and starts it. */
+  const advance = async (g: number): Promise<void> => {
+    const r = run;
+    if (!r || !going(g)) return;
+    const got = await read(r);
+    if (!going(g) || !got) return;
+    const rules = deps.rules();
+    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, away: r.away, silence: r.silence, elapsed: elapsedOf(r) };
+    const item = nextItem(ctx, r.progress);
+    r.item = item;
+    r.lessonShown = false;
+    const title = (idea: IdeaId): string => ideaOf(got.state, idea)?.title ?? "";
+    const handle = spaceOf(r.space)!;
+    switch (item.kind) {
+      case "overview": {
+        const markdown = (await handle.overview().catch(() => null)) ?? "";
+        if (!going(g)) return;
+        publish({ step: { kind: "overview", markdown }, minutesLeft: minutesLeft(r) });
+        return;
+      }
+      case "refresher": {
+        const view = ideaOf(got.state, item.idea);
+        const lesson = await handle.lesson(item.idea).catch(() => null);
+        if (!going(g)) return;
+        const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
+        const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
+        publish({ step: { kind: "refresher", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, minutesLeft: minutesLeft(r) });
+        return;
+      }
+      case "question":
+      case "reask": {
+        const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
+        const practice = item.kind === "reask" ? ("reAsk" as const) : item.afterRefresher ? ("afterRefresher" as const) : undefined;
+        await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
+        if (!going(g)) return void (await endedMeanwhile(g));
+        const step = deps.study.state()?.step;
+        if (step?.kind === "practise" && step.ask === null) {
+          // No question to give this idea: it is passed over, and not asked for again.
+          for (const p of points) (item.kind === "reask" ? r.progress.reasked : r.progress.asked).add(p);
+          return advance(g);
+        }
+        publish({ step: { kind: item.kind, idea: title(item.idea) }, minutesLeft: minutesLeft(r), error: null });
+        return;
+      }
+      case "continue":
+      case "new": {
+        const recap = item.kind === "continue" ? await recapOf(r, got.state, item.idea) : null;
+        if (!going(g)) return;
+        publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, minutesLeft: minutesLeft(r), error: null });
+        await deps.study.sitLesson(r.space, item.idea, r.id);
+        if (!going(g)) await endedMeanwhile(g);
+        return;
+      }
+      case "close":
+        return finish(g);
+    }
+  };
+
+  /** A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at (which is shown below it). Null at the first card. */
+  const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
+    const view = ideaOf(state, idea);
+    const lesson = await spaceOf(r.space)?.lesson(idea).catch(() => null);
+    if (!view?.progress || !lesson) return null;
+    const at = lesson.cards.findIndex((c) => c.card === view.progress!.card);
+    const before = at > 0 ? lesson.cards[at - 1] : undefined;
+    return before ? firstSentence(before.text) : null;
+  };
+
+  // ---- the close -------------------------------------------------------------------------------------
+
+  const closeNow = async (r: Running): Promise<Close> => {
+    const got = await read(r);
+    if (!got) return { stuck: null, pending: null, moved: [], next: null, practice: [], answered: 0 };
+    return closeOf({ id: r.id, state: got.state, before: r.before, after: got.learning, now: deps.now(), away: r.away });
+  };
+
+  const finish = async (g: number): Promise<void> => {
+    const r = run;
+    if (!r || !live(g) || r.closing) return;
+    r.closing = true;
+    r.item = null;
+    // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts in the background.
+    await deps.study.leave();
+    if (!live(g)) return;
+    const close = await closeNow(r);
+    if (!live(g)) return;
+    publish({ step: { kind: "close", close }, minutesLeft: minutesLeft(r), error: null });
+    void deps.grading.sittingClosed(r.space).then(async () => {
+      if (!live(g)) return;
+      const later = await closeNow(r);
+      if (live(g)) publish({ step: { kind: "close", close: later } });
+    }).catch(() => undefined);
+  };
+
+  // ---- the lesson item watches the idea session -----------------------------------------------------
+
+  deps.study.subscribe(() => {
+    const r = run;
+    const item = r?.item;
+    const s = deps.study.state();
+    if (!r || r.closing || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
+    const step = s.step;
+    if (step.kind === "head") {
+      // The lesson is over (read through, or reported): its time is spent and the idea is not offered again today.
+      if (r.lessonShown) {
+        r.progress.done.add(item.idea);
+        r.lessonShown = false;
+        void advance(r.gen).catch((e) => fail(r.gen, e));
+      }
+      return;
+    }
+    r.lessonShown = true;
+    const per = deps.rules().secondsPer;
+    const key = step.kind === "card" ? `card:${step.index}` : step.kind === "opener" ? "opener" : step.kind === "explain" ? "explain" : null;
+    if (key && !r.counted.has(`${item.idea}:${key}`)) {
+      r.counted.add(`${item.idea}:${key}`);
+      // A card is read and then its tap answered: both take time.
+      r.progress.seconds.fresh += step.kind === "explain" ? per.typed : step.kind === "card" ? per.card + per.tap : per.card;
+      publish({ minutesLeft: minutesLeft(r) });
+    }
+  });
+
+  const fail = (g: number, e: unknown): void => {
+    if (going(g)) publish({ error: MESSAGE(e) });
+  };
+
+  // ---- the intents -----------------------------------------------------------------------------------
+
+  const candidates = async () => {
+    const record = deps.record();
+    if (!record) return [];
+    const entries = (await record.spaces()).filter((s) => s.status === "live").sort((a, b) => (b.lastActivity ?? b.created ?? 0) - (a.lastActivity ?? a.created ?? 0) || (a.id < b.id ? -1 : 1));
+    const now = deps.now();
+    return Promise.all(entries.map(async (e) => {
+      const state = await record.space(e.id).state();
+      return { id: e.id, title: e.title, state, learning: learningOf(state, deps.rules(), now) };
+    }));
+  };
+
+  const sittings: Sittings = {
+    state: () => session,
+    subscribe(l) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+
+    async chosen() {
+      try {
+        const all = await candidates();
+        const id = chooseSpace(all);
+        const found = all.find((c) => c.id === id);
+        return found ? { space: found.id, title: found.title } : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async begin(options) {
+      await sittings.leave();
+      const g = ++gen;
+      let r: Running;
+      try {
+        const all = await candidates();
+        const id = options.space ?? chooseSpace(all);
+        const found = all.find((c) => c.id === id);
+        if (!found || !canSit(found.learning)) return false;
+        const rules = deps.rules();
+        const now = deps.now();
+        r = {
+          gen: g, id: newId("t", deps.random), space: found.id, title: found.title,
+          request: { length: options.length, revisitsOnly: options.revisitsOnly === true },
+          before: found.learning, away: awayFor(found.state, rules, now), silence: found.state.lastActivity === null ? null : now - found.state.lastActivity, dayStart: dayStartOf(now), overviewToShow: false,
+          progress: newProgress(),
+          item: null, lessonShown: false, counted: new Set(), closing: false, startedAt: now,
+        };
+        run = r;
+        session = { space: found.id, title: found.title, length: options.length, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, minutesLeft: options.length, error: null };
+        for (const l of listeners) l();
+        // A Space's first Start shows its big picture if the record has it. If not, it is asked for in the background and shown at the next Start: a sitting never waits on a model.
+        if (!(await overviews()).has(found.id)) {
+          if (found.state.overview) r.overviewToShow = true;
+          else void deps.ensureOverview(found.id).catch(() => undefined);
+        }
+        if (!live(g) || r.closing) return true;
+        await advance(g);
+      } catch (e) {
+        if (run) fail(g, e);
+        else return false;
+      }
+      return true;
+    },
+
+    async next() {
+      const r = run;
+      const item = r?.item;
+      if (!r || !item || r.closing) return;
+      const g = r.gen;
+      try {
+        const rules = deps.rules();
+        const got = await read(r);
+        if (!live(g) || !got) return;
+        switch (item.kind) {
+          case "overview":
+            r.progress.overviewShown = true;
+            r.progress.seconds.fresh += secondsOf(item, got.state, got.learning, rules);
+            await markOverview(r.space);
+            return advance(g);
+          case "refresher":
+            r.progress.refreshed.add(item.point);
+            r.progress.seconds.revisit += secondsOf(item, got.state, got.learning, rules);
+            return advance(g);
+          case "question":
+          case "reask": {
+            const step = deps.study.state()?.step;
+            const ask = step && "ask" in step ? step.ask : null;
+            if (!ask || ask.stage !== "answered") return;
+            const seconds = secondsOf(item, got.state, got.learning, rules);
+            if (item.kind === "reask") {
+              r.progress.reasked.add(item.point);
+              r.progress.seconds.reask += seconds;
+            } else {
+              for (const p of ask.question.keyPoints) r.progress.asked.add(p);
+              r.progress.asked.add(item.points[0]!);
+              r.progress.questions += 1;
+              r.progress.seconds.revisit += seconds;
+            }
+            return advance(g);
+          }
+          case "continue":
+          case "new": {
+            const step = deps.study.state()?.step;
+            // Time is up at a card: the lesson keeps its place for the next sitting.
+            if (step?.kind === "card" && spentOf(r) >= budgetOf(r)) {
+              r.progress.done.add(item.idea);
+              return advance(g);
+            }
+            return deps.study.next();
+          }
+          case "close":
+            return;
+        }
+      } catch (e) {
+        fail(g, e);
+      }
+    },
+
+    async stop() {
+      const r = run;
+      if (!r) return;
+      try {
+        await finish(r.gen);
+      } catch (e) {
+        fail(r.gen, e);
+      }
+    },
+
+    async leave() {
+      const r = run;
+      if (!r) return;
+      run = null;
+      session = null;
+      for (const l of listeners) l();
+      await deps.study.leave();
+      void deps.grading.sittingClosed(r.space).catch(() => undefined);
+    },
+
+    async retry() {
+      const r = run;
+      if (!r) return;
+      publish({ error: null });
+      try {
+        await advance(r.gen);
+      } catch (e) {
+        fail(r.gen, e);
+      }
+    },
+  };
+
+  return sittings;
+}

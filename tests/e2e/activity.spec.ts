@@ -16,12 +16,15 @@ async function choose(win: Page, group: "Text size" | "Content width", option: s
 async function fills(win: Page, card: Locator, where: string) {
   const grid = win.getByTestId("activity");
   await expect(grid).toBeVisible();
-  const column = await box(card);
-  const g = await box(grid);
   const cells = grid.locator("[data-day]");
+  // The page may still be settling (a scrollbar appearing as Home's cards load): measure the column and the grid together, until they agree.
+  const edges = async () => {
+    const [column, g, last] = [await box(card), await box(grid), await box(cells.last())];
+    return { left: Math.abs(g.x - column.x), right: Math.abs(last.x + last.width - (column.x + column.width)) };
+  };
+  await expect.poll(async () => (await edges()).left, { message: `${where}: left edge` }).toBeLessThanOrEqual(1);
+  await expect.poll(async () => (await edges()).right, { message: `${where}: right edge` }).toBeLessThanOrEqual(1);
   const last = await box(cells.last());
-  expect(Math.abs(g.x - column.x), `${where}: left edge`).toBeLessThanOrEqual(1);
-  expect(Math.abs(last.x + last.width - (column.x + column.width)), `${where}: right edge`).toBeLessThanOrEqual(1);
   expect(Math.abs(last.width - last.height), `${where}: square cells`).toBeLessThanOrEqual(0.5);
   for (const [row, name] of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].entries()) {
     const label = await box(grid.getByText(name, { exact: true }));

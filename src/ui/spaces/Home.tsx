@@ -23,6 +23,7 @@ import { nextOf, standingFor, type Standing } from "../graph/Mark";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
 import { cardsLeft, WORDS } from "../words";
 import { useSnapshot, useWorkspace } from "../workspace";
+import { Start } from "../sitting/Start";
 import { HomeHistory } from "./HomeHistory";
 import { useHome, useSpaceView } from "./useRead";
 
@@ -111,6 +112,8 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
           onChoose={(id) => id && ws.go({ page: "space", space: id as never })}
         />
       </Banner>
+
+      <Start />
 
       {(() => {
         const going = home.spaces.flatMap(({ entry, state, learning }) =>

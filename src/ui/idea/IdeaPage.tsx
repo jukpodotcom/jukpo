@@ -188,7 +188,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   );
 }
 
-function StepBody({ step, session, study, leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; leave: ReactNode; onBack(): void }) {
+export function StepBody({ step, session, study, leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
   const answered = "ask" in step && step.ask?.stage === "answered";

@@ -27,7 +27,11 @@
  *   was (an answer is written once, when it is given);
  * - an intent made for an idea that is no longer open does nothing;
  * - leaving an idea (`leave`) ends what was on screen, keeps the card and the
- *   draft, and asks for the grading of what waits.
+ *   draft, and asks for the grading of what waits;
+ * - a sitting drives the session through `sit` (one question on chosen points)
+ *   and `sitLesson` (an idea's lesson): the answers carry the sitting's id, no
+ *   page-level stop or "that's what counts" speaks, and moving between ideas
+ *   does not ask for grading (the sitting's close does).
  */
 import { answer, claim } from "./answers";
 import { clearDraft, dispute, readDraft, report, writeDraft, type Objection } from "./grading";
@@ -151,6 +155,13 @@ export interface IdeaSession {
   readonly hint: "line" | "icon" | null;
 }
 
+/** What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device knows one. */
+export interface Sit {
+  readonly sitting: SittingId;
+  readonly points: readonly KeyPointId[];
+  readonly practice?: "afterRefresher" | "reAsk";
+}
+
 export interface Study {
   state(): IdeaSession | null;
   subscribe(listener: () => void): () => void;
@@ -158,6 +169,10 @@ export interface Study {
   open(space: SpaceId, idea: IdeaId): Promise<void>;
   /** The page was left (or the window is going). */
   leave(): Promise<void>;
+  /** A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. */
+  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<void>;
+  /** A sitting's lesson: opens the idea for the sitting and starts or goes on from its card. */
+  sitLesson(space: SpaceId, idea: IdeaId, sitting: SittingId): Promise<void>;
   /** Starts the lesson, or goes on from the card it was left at. */
   continueLesson(): Promise<void>;
   /** The lesson once more, in full, with no questions. */
@@ -232,7 +247,7 @@ const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.b
 export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
   /** What the session holds that the page does not draw. */
-  let work: { gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null } | null = null;
+  let work: { gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null } | null = null;
   let gen = 0;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
@@ -271,8 +286,10 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
-  const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean): { practice: "inLesson" | "notesOpen" | undefined; until: number | null; minutes: number | null } => {
+  const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean): { practice: "inLesson" | "notesOpen" | "afterRefresher" | "reAsk" | undefined; until: number | null; minutes: number | null } => {
     if (inLesson) return { practice: "inLesson", until: null, minutes: null };
+    // A sitting's own reason (a reminder just given, a re-ask) comes before what was read.
+    if (work?.sit?.practice) return { practice: work.sit.practice, until: null, minutes: null };
     const recent = deps.reads.recent(space, idea);
     if (!recent) return { practice: undefined, until: null, minutes: null };
     return { practice: "notesOpen", until: recent.until, minutes: Math.floor((deps.now() - recent.at) / 60_000) };
@@ -399,12 +416,14 @@ export function createStudy(deps: StudyDeps): Study {
   const pointsToAsk = (r: NonNullable<Awaited<ReturnType<typeof read>>>): { points: KeyPointId[]; choice: Choice } => {
     const standing = r.learning.ideas.get(r.view.id);
     const ready = r.learning.ready.filter((x) => x.idea === r.view.id).map((x) => x.point);
-    const points = ready.length > 0 ? ready : r.view.keyPoints.map((k) => k.id);
+    // A sitting names the points; free study asks the ready ones, else all.
+    const points = work?.sit ? [...work.sit.points] : ready.length > 0 ? ready : r.view.keyPoints.map((k) => k.id);
     // The most at risk point decides (`ready` is in that order): its forced typed answer, or the transfer case its idea is owed.
     const first = standing?.points.find((p) => p.id === points[0]);
     const choice: { typed?: boolean; transfer?: boolean } = {};
-    if (ready.length > 0 && first?.needsTyped) choice.typed = true;
-    if (ready.length > 0 && first?.needsTransfer) choice.transfer = true;
+    const isReady = points[0] !== undefined && ready.includes(points[0]);
+    if (isReady && first?.needsTyped) choice.typed = true;
+    if (isReady && first?.needsTransfer) choice.transfer = true;
     return { points, choice };
   };
 
@@ -414,6 +433,11 @@ export function createStudy(deps: StudyDeps): Study {
     const rules = deps.rules();
     const now = deps.now();
     const exclude = [...w.asked];
+    // Asked again: in a new form, so not the question the point was last answered with.
+    if (w.sit?.practice === "reAsk") {
+      const last = r.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
+      if (last) exclude.push(last.question);
+    }
     return (
       nextQuestion(r.view, points, now, rules, { ...choice, exclude }) ??
       nextQuestion(r.view, points, now, rules, { ...choice, exclude: [] }) ??
@@ -463,9 +487,9 @@ export function createStudy(deps: StudyDeps): Study {
     const s = session!;
     const lesson = inLessonStep();
     const { practice } = deviceReason(s.space, s.idea, lesson);
-    const via = work?.run ? ("knowIt" as const) : lesson ? ("lesson" as const) : ("free" as const);
+    const via = work?.run ? ("knowIt" as const) : lesson ? ("lesson" as const) : work?.sitting ? ("sitting" as const) : ("free" as const);
     const base = { guessing, ...(practice ? { practice } : {}), grades };
-    const options = via === "knowIt" ? { ...base, via, sitting: work!.run!.id } : { ...base, via };
+    const options = via === "knowIt" ? { ...base, via, sitting: work!.run!.id } : work?.sitting ? { ...base, via, sitting: work.sitting } : { ...base, via };
     return answer(spaceOf()!, r.state, deps.rules(), deps.now(), s.idea, ask.question, given, options);
   };
 
@@ -517,7 +541,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (!live(g) || !r) return;
     work!.misses = missed ? work!.misses + 1 : 0;
     const standing = r.learning.ideas.get(r.view.id);
-    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep();
+    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep() && !work!.sitting;
     setAsk({ ...ask, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday });
     void settle();
   };
@@ -532,27 +556,39 @@ export function createStudy(deps: StudyDeps): Study {
     },
 
     async open(space, idea) {
-      if (session && session.space === space && session.idea === idea) return;
-      await study.leave();
-      const g = ++gen;
-      work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null };
-      session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
-      for (const l of listeners) l();
+      await enter(space, idea, null);
+    },
+
+    async sit(space, idea, ask) {
+      const g = await enter(space, idea, ask.sitting);
+      if (g === null || !work) return;
+      work.sit = ask;
+      work.run = null;
       try {
-        await toHeadNow(g);
+        work.lesson ??= await lessonOf();
+        await askNext(g);
       } catch (e) {
         fail(g, e);
       }
     },
 
+    async sitLesson(space, idea, sitting) {
+      const g = await enter(space, idea, sitting);
+      if (g === null || !work) return;
+      work.sit = null;
+      await study.continueLesson();
+    },
+
     async leave() {
       const s = session;
       if (!s) return;
+      const sitting = work?.sitting ?? null;
       session = null;
       work = null;
       for (const l of listeners) l();
       deps.reads.hide(s.idea);
-      await deps.grading.leftIdea(s.space);
+      // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
+      if (sitting === null) await deps.grading.leftIdea(s.space);
     },
 
     async continueLesson() {
@@ -848,6 +884,23 @@ export function createStudy(deps: StudyDeps): Study {
       await study.open(space, idea);
     },
   };
+
+  /** Opens the idea's session (for a sitting, if one is given), unless it is already open that way; the work's generation, or null if nothing was opened. */
+  async function enter(space: SpaceId, idea: IdeaId, sitting: SittingId | null): Promise<number | null> {
+    if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
+    await study.leave();
+    const g = ++gen;
+    work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
+    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
+    for (const l of listeners) l();
+    if (sitting !== null) return g;
+    try {
+      await toHeadNow(g);
+    } catch (e) {
+      fail(g, e);
+    }
+    return g;
+  }
 
   /** A run of "I already know this": the next of its questions, or its end. */
   async function nextKnow(c: NonNullable<ReturnType<typeof current>>, step: Extract<Step, { kind: "know" }>): Promise<void> {
