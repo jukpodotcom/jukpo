@@ -305,13 +305,13 @@ export class Fold {
       case "keyPoint.delete":
         return this.del(e.keyPoint, e);
       case "mustHave.create":
-        return this.create(e.mustHave, e, { text: e.text, place: place(e.keyPoint, e.pos) });
+        return this.create(e.mustHave, e, { text: e.text, place: place(e.keyPoint, e.pos), ...(e.lesson ? { lesson: e.lesson } : {}) });
       case "mustHave.set":
         return this.set(e.mustHave, "text", e.text, e);
       case "mustHave.delete":
         return this.del(e.mustHave, e);
       case "wrong.create":
-        return this.create(e.wrong, e, { text: e.text, why: e.why, place: place(e.keyPoint, e.pos) });
+        return this.create(e.wrong, e, { text: e.text, why: e.why, place: place(e.keyPoint, e.pos), ...(e.lesson ? { lesson: e.lesson } : {}) });
       case "wrong.set":
         return this.changes(e.wrong, e.set, e);
       case "wrong.delete":

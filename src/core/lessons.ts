@@ -414,7 +414,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           try {
             const more = deps.teaching.refill(ask);
             const got = await more.result;
-            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, cards, got.by);
+            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
           } catch {
             // A refill that cannot be made now is asked for again at the next upkeep.
           } finally {
