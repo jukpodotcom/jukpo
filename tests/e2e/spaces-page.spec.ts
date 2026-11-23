@@ -642,19 +642,19 @@ test("an area opened later can make an idea of one opened earlier build on its n
 test("an area the model finds too big comes back as two areas that take its place, with their ideas, while an ordinary area opens as before", async () => {
   await withModel(async ({ win, home }) => {
     await draftPhotosynthesis(win);
-    const titles = () => win.locator("[data-area] h3").allTextContents();
-    expect(await titles()).toEqual(["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
+    const titles = (...expected: string[]) => expect(win.locator("[data-area] h3")).toHaveText(expected);
+    await titles(...["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
 
     // An ordinary area still opens as itself.
     await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 15_000 });
-    expect(await titles()).toEqual(["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
+    await titles(...["Light reactions", "Calvin cycle", "Chloroplast structure", "Limiting factors"]);
 
     // The one whose reply holds ten ideas is replaced by two areas of five, in its place.
     await win.locator('[data-area]:has(h3:text-is("Chloroplast structure"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Membranes"))').getByTestId("area-status")).toHaveText("5 ideas", { timeout: 15_000 });
     await expect(win.locator('[data-area]:has(h3:text-is("Stages"))').getByTestId("area-status")).toHaveText("5 ideas");
-    expect(await titles()).toEqual(["Light reactions", "Calvin cycle", "Membranes", "Stages", "Limiting factors"]);
+    await titles(...["Light reactions", "Calvin cycle", "Membranes", "Stages", "Limiting factors"]);
 
     // The split and the ten ideas came together (the area is never left empty and split), with their sample questions.
     const written = await events(home);
