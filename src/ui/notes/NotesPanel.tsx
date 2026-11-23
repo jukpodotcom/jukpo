@@ -12,7 +12,7 @@
  * when the page changes idea, and putting the cursor in a note the learner
  * asked for.
  */
-import { Check, Clock, Download, PanelRightClose } from "lucide-react";
+import { Check, Clock, Download, EyeOff, PanelRightClose } from "lucide-react";
 import { useEffect, useState } from "react";
 import { HINT_TEXT, type CardView, type IdeaId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -29,16 +29,19 @@ const HEARTBEAT_MS = 60_000;
 /** The last request each notebook has been answered with, so a panel drawn again (another page, closed and opened) answers a request made while it was gone, once. */
 const answered = new WeakMap<object, number>();
 
-export function NotesPanel({ space, idea, onClose }: { space: SpaceId; idea: string | null; onClose(): void }) {
+export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; idea: string | null; /** The question the notes are covered for (core/notes-cover.ts), or null. */ cover: string | null; onClose(): void }) {
   const ws = useWorkspace();
   const { notebook, view } = useNotebook(space);
   const spaceView = useSpaceView(space);
   const [exported, setExported] = useState<string | null>(null);
+  // The learner chose to show the notes for this question; the next question has another key, so it covers them again.
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const covered = cover !== null && shownFor !== cover;
 
   // Showing: the shown note counts as read while it does (if the learner chose it), and the notes are saved when the panel goes.
   useEffect(() => {
     // A hidden or minimised window is not being read: nothing counts, and the heartbeat has nothing to beat.
-    const show = () => notebook.setVisible(!document.hidden);
+    const show = () => notebook.setVisible(!document.hidden && !covered);
     show();
     document.addEventListener("visibilitychange", show);
     const beat = setInterval(() => {
@@ -50,7 +53,7 @@ export function NotesPanel({ space, idea, onClose }: { space: SpaceId; idea: str
       notebook.setVisible(false);
       void notebook.saveAll();
     };
-  }, [notebook]);
+  }, [notebook, covered]);
 
   // A page about an idea shows that idea's note (or the offer to start one); it is the page's doing, so nothing counts until the learner touches it.
   useEffect(() => {
@@ -121,7 +124,8 @@ export function NotesPanel({ space, idea, onClose }: { space: SpaceId; idea: str
           <Clock className="mt-0.5 size-3 shrink-0" aria-hidden /> {HINT_TEXT}
         </p>
       )}
-      <div data-testid="notes-scroll" className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1">
+      <div data-testid="notes-scroll" data-covered={covered || undefined} aria-hidden={covered || undefined} inert={covered || undefined} className={cx("h-full overflow-y-auto", covered && "select-none opacity-40 blur-md motion-safe:transition-[filter,opacity]")}>
         {view.status === "failed" && <p role="alert" className="px-5 py-3 text-small text-danger">{view.error}</p>}
         {view.status === "loading" && <p className="px-5 py-3 text-small text-faint">Reading the notes…</p>}
         {view.status === "ready" && view.error && <p role="alert" className="px-5 pt-3 text-small text-danger">{view.error}</p>}
@@ -131,6 +135,30 @@ export function NotesPanel({ space, idea, onClose }: { space: SpaceId; idea: str
           view.status === "ready" && view.current !== "space" && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
         )}
       </div>
+      {covered && (
+        <Cover
+          onShow={() => {
+            // The learner chose it: it counts as read, and stays shown for this question.
+            setShownFor(cover);
+            notebook.touch(notebook.snapshot().current);
+            // The button goes with the cover: the focus moves to the picker, where the notes begin.
+            setTimeout(() => document.querySelector<HTMLElement>('[data-testid="note-picker"]')?.focus(), 0);
+          }}
+        />
+      )}
+      </div>
+    </div>
+  );
+}
+
+/** Over the hidden note: what is hidden, why in one line, and the one way to show it. Announced when it appears. */
+function Cover({ onShow }: { onShow(): void }) {
+  return (
+    <div role="status" data-testid="notes-cover" className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+      <EyeOff className="size-5 text-faint" aria-hidden />
+      <p className="text-body font-semibold">Notes are hidden while you answer</p>
+      <p className="text-small text-soft">Reading them now would make this answer practice.</p>
+      <Button onClick={onShow}>Show notes</Button>
     </div>
   );
 }

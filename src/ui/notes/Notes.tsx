@@ -10,14 +10,15 @@
  * what is shown and what counts as read are the notebook's. Neither the rail
  * nor opening the panel counts as reading anything: only the learner choosing
  * a note, or putting the cursor in it, does (the keyboard shortcut puts the
- * cursor in the shown note, so it does).
+ * cursor in the shown note, so it does). It never closes by itself: when a
+ * question is being answered it stays as it is and its note is covered.
  */
 import { NotebookPen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { PANEL_WIDTH, type SpaceId } from "../../core";
+import { coverOf, PANEL_WIDTH, type SpaceId } from "../../core";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSitting, useSnapshot, useStudy, useWorkspace } from "../workspace";
 import { NotesPanel } from "./NotesPanel";
 import { useNotebook } from "./useNotebook";
 
@@ -29,7 +30,9 @@ const STEP = 16;
 /** `idea`: the idea the page is about (an idea's page, a question in a sitting), shown when the page changes to it. */
 export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) {
   const ws = useWorkspace();
-  const open = useSnapshot().notesOpen;
+  const { notesOpen: open, route } = useSnapshot();
+  // While a question is being answered the panel keeps its place and width, and only its note is hidden (see core/notes-cover.ts).
+  const cover = coverOf(route.page === "space" || route.page === "idea" || route.page === "sitting" ? route.page : "other", useStudy(), useSitting());
   const rail = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"picker" | "editor" | "rail" | null>(null);
 
@@ -80,6 +83,7 @@ export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) 
       <NotesPanel
         space={space}
         idea={idea}
+        cover={cover}
         onClose={() => {
           focusAfter.current = "rail";
           ws.setNotesOpen(false);
