@@ -15,7 +15,7 @@ async function world() {
   const record = await openRecord(port);
   const id = await record.createSpace({ title: "S" });
   const space = record.space(id);
-  const [area] = await space.addAreas([{ title: "A" }]);
+  const [area] = (await space.addAreas([{ title: "A" }]))!;
   return { port, record, space, area: area!, state: () => space.state() };
 }
 type W = Awaited<ReturnType<typeof world>>;
@@ -26,7 +26,7 @@ const nextQuestion = () => `q_00000000${String(++counter).padStart(4, "0")}` as 
 const answer = (w: W, idea: IdeaId, kp: KeyPointId, mark: Mark, text = "some words here") =>
   w.space.recordAttempt({
     idea, keyPoints: [kp], question: nextQuestion(), prompt: "p", form: text === "" ? "tap" : "typed", answer: text === "" ? { options: [] } : { text }, counts: "cold", via: "sitting",
-    grades: text === "" ? [{ by: { kind: "code" }, points: { [kp]: { mark } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark } } }, { by: { kind: "model", provider: "x", model: "y" }, points: { [kp]: { mark, quote: text } } }],
+    grades: text === "" ? [{ by: { kind: "code" }, points: { [kp]: { mark } } }] : [{ by: { kind: "learner" }, points: { [kp]: { mark } } }, { by: { kind: "model", provider: "claude-code", model: "y" }, points: { [kp]: { mark, quote: text } } }],
   });
 
 async function idea(w: W, points: number, title = "I") {
@@ -38,7 +38,7 @@ async function idea(w: W, points: number, title = "I") {
 
 /** The idea's lesson, read: its key points start their clocks, so a later answer can count as cold. */
 async function read(w: W, i: IdeaId, kps: KeyPointId[]) {
-  const file = await w.space.setLesson(i, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "x", model: "y" } });
+  const file = await w.space.setLesson(i, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "claude-code", model: "y" } });
   const lesson = (await w.space.lesson(i))!;
   await w.space.set(i, { opened: true, progress: { lesson: file, card: lesson.cards[0]!.card } });
 }

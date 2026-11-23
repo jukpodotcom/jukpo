@@ -3,7 +3,7 @@ import { createDrafting } from "./drafting";
 import { fakePort } from "./fake-port";
 import { learningOf } from "./learning";
 import { createModels } from "./models";
-import { openRecord, type LearningRecord } from "./record";
+import { openRecord } from "./record";
 import { createSplits } from "./splits";
 import type { IdeaId, KeyPointId, SpaceId } from "./ids";
 import type { SpaceState } from "./replay";
@@ -43,7 +43,7 @@ const ideasOf = (s: SpaceState) => s.areas.flatMap((a) => a.ideas);
 async function seeded(w: World, n = 5, marks: ("gotIt" | "partly" | "notYet")[] = []) {
   const id = await w.record.createSpace({ title: "Chemistry", icon: "flask", colour: "teal" });
   const space = w.record.space(id);
-  const [area] = await space.addAreas([{ title: "Bonds" }]);
+  const [area] = (await space.addAreas([{ title: "Bonds" }]))!;
   const idea = await space.addIdea(area!, { title: "Bonding", kind: "concept", afterThis: "Explain bonds.", by: "learner" });
   const kps: KeyPointId[] = [];
   for (let i = 0; i < n; i++) kps.push(await space.addKeyPoint(idea, `Point ${i + 1}`));
@@ -139,7 +139,7 @@ describe("an area split", () => {
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "S" });
     const space = w.record.space(id);
-    const [area] = await space.addAreas([{ title: "Mine", afterThis: "Mine words" }]);
+    const [area] = (await space.addAreas([{ title: "Mine", afterThis: "Mine words" }]))!;
     const ideas: IdeaId[] = [];
     for (let i = 1; i <= 7; i++) ideas.push(await space.addIdea(area!, { title: `Idea ${i}`, kind: "fact" }));
     await w.splits.propose(id, { kind: "splitArea", area: area! });
@@ -158,10 +158,10 @@ describe("a Space split", () => {
     const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
     const other = await w.record.createSpace({ title: "Elsewhere" });
     const space = w.record.space(id);
-    const areas = await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }]);
+    const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }, { title: "a4" }]))!;
     const first = await space.addIdea(areas[0]!, { title: "First", kind: "fact" });
     const last = await space.addIdea(areas[3]!, { title: "Last", kind: "fact" });
-    const otherIdea = await w.record.space(other).addIdea((await w.record.space(other).addAreas([{ title: "o" }]))[0]!, { title: "Far", kind: "fact" });
+    const otherIdea = await w.record.space(other).addIdea((await w.record.space(other).addAreas([{ title: "o" }]))![0]!, { title: "Far", kind: "fact" });
     const bridge = await w.record.addBridge([first, otherIdea], "Linked.");
     // Notes: the notebook and an idea's note.
     const book = await space.startNote("space");
@@ -195,7 +195,7 @@ describe("a Space split", () => {
     const w = await world(() => reply);
     const id = await w.record.createSpace({ title: "Big" });
     const space = w.record.space(id);
-    const areas = await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]);
+    const areas = (await space.addAreas([{ title: "a1" }, { title: "a2" }, { title: "a3" }]))!;
     const made: IdeaId[] = [];
     for (const a of areas) {
       const idea = await space.addIdea(a, { title: `I of ${a}`, kind: "fact" });

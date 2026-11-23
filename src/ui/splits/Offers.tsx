@@ -1,0 +1,79 @@
+/**
+ * The offer card: what a Space is offered when a part of it has grown too big or
+ * is too small, one row each, with "Look at it" (which asks for the plan; nothing
+ * changes until the learner says yes in the dialog) and "Not now" (not offered
+ * again for 30 days). Nothing is shown when there is nothing to offer.
+ *
+ * Where it is mounted: the Space page, under its head. The idea page (L6) mounts
+ * `<IdeaOffers space idea view />` the same way: the offers about that idea only.
+ *
+ * The words are the learning design's: Space, area, idea, key point. Titles come
+ * from the Space as it is; the card draws no level and computes nothing.
+ */
+import { Scissors } from "lucide-react";
+import type { IdeaId, Offer, SpaceId, SpaceView } from "../../core";
+import { Button } from "../components/Button";
+import { useWorkspace } from "../workspace";
+import { ProposalDialog } from "./ProposalDialog";
+import { useSplits } from "./useSplits";
+
+type View = Pick<SpaceView, "state" | "offers">;
+
+const ideaTitle = (view: View, id: IdeaId) => view.state.areas.flatMap((a) => a.ideas).find((i) => i.id === id)?.title ?? "";
+
+/** One sentence for an offer. */
+export function offerSentence(view: View, offer: Offer): string {
+  switch (offer.kind) {
+    case "splitIdea": {
+      const title = ideaTitle(view, offer.idea);
+      return offer.why === "points" ? `“${title}” has many key points. It may be two ideas.` : `You keep getting parts of “${title}” partly right. It may be two ideas.`;
+    }
+    case "mergeIdea":
+      return `“${ideaTitle(view, offer.idea)}” is one key point you know well. It could join “${ideaTitle(view, offer.into)}”.`;
+    case "splitArea":
+      return `“${view.state.areas.find((a) => a.id === offer.area)?.title ?? ""}” has more than eight ideas. It could be sibling areas.`;
+    case "splitSpace":
+      return `“${view.state.title}” has more than fifteen areas. It could be more than one Space.`;
+  }
+}
+
+export function Offers({ space, view, only }: { space: SpaceId; view: View; /** Only the offers about this idea (the idea page). */ only?: IdeaId }) {
+  const { splits } = useWorkspace();
+  const { notice } = useSplits();
+  const list = view.offers.filter((o) => only === undefined || ((o.kind === "splitIdea" || o.kind === "mergeIdea") && o.idea === only));
+  const said = notice && (
+    <div role="status" data-testid="splits-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
+      <p className="flex-1 text-soft">{notice}</p>
+      <button type="button" className="text-faint hover:text-ink" onClick={() => splits.dismissNotice()}>
+        Dismiss
+      </button>
+    </div>
+  );
+  if (list.length === 0)
+    return (
+      <>
+        {said}
+        <ProposalDialog space={space} />
+      </>
+    );
+  return (
+    <>
+      {said}
+      <section aria-label="Offers" data-testid="offers" className="flex flex-col divide-y divide-line rounded-panel border border-line bg-card shadow-card">
+        {list.map((offer) => (
+          <div key={JSON.stringify(offer)} data-testid="offer" className="flex items-center gap-3 px-4 py-3">
+            <Scissors aria-hidden className="size-3.5 shrink-0 text-faint" />
+            <p className="min-w-0 flex-1 text-body text-soft">{offerSentence(view, offer)}</p>
+            <Button variant="secondary" onClick={() => void splits.propose(space, offer)}>
+              Look at it
+            </Button>
+            <Button variant="quiet" onClick={() => void splits.dismiss(offer)}>
+              Not now
+            </Button>
+          </div>
+        ))}
+      </section>
+      <ProposalDialog space={space} />
+    </>
+  );
+}

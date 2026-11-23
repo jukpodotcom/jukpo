@@ -32,12 +32,12 @@ describe("a split then a merge", () => {
         const record = await openRecord(port);
         const id = await record.createSpace({ title: "S" });
         const space = record.space(id);
-        const [area] = await space.addAreas([{ title: "A" }]);
+        const [area] = (await space.addAreas([{ title: "A" }]))!;
         const idea = await space.addIdea(area!, { title: "I", kind: "concept" });
         const kps: KeyPointId[] = [];
         for (let n = 0; n < s.points; n++) kps.push(await space.addKeyPoint(idea, `P${n}`));
-        const file = await space.setLesson(idea, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "x", model: "y" } });
-        await space.set(idea, { opened: true, progress: { lesson: file, card: (await space.lesson(idea))!.card ?? (await space.lesson(idea))!.cards[0]!.card } } as never);
+        const file = await space.setLesson(idea, { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: kps }], by: { provider: "claude-code", model: "y" } });
+        await space.set(idea, { opened: true, progress: { lesson: file, card: (await space.lesson(idea))!.cards[0]!.card } } as never);
         for (const a of s.answers) {
           port.time.now += a.days * DAY;
           const kp = kps[a.point % s.points]!;
@@ -45,7 +45,7 @@ describe("a split then a merge", () => {
           await space.recordAttempt({
             idea, keyPoints: [kp], question: `q_00000000${String(++q).padStart(4, "0")}` as never, prompt: "p", form: a.typed ? "typed" : "tap", answer: a.typed ? { text } : { options: [] },
             counts: "cold", via: "sitting",
-            grades: a.typed ? [{ by: { kind: "learner" }, points: { [kp]: { mark: a.mark } } }, { by: { kind: "model", provider: "x", model: "y" }, points: { [kp]: { mark: a.mark, quote: text } } }] : [{ by: { kind: "code" }, points: { [kp]: { mark: a.mark } } }],
+            grades: a.typed ? [{ by: { kind: "learner" as const }, points: { [kp]: { mark: a.mark } } }, { by: { kind: "model" as const, provider: "claude-code" as const, model: "y" }, points: { [kp]: { mark: a.mark, quote: text } } }] : [{ by: { kind: "code" }, points: { [kp]: { mark: a.mark } } }],
           });
         }
         const evidenceOf = (ideas: IdeaView[]) => new Map(ideas.flatMap((i) => i.keyPoints).map((k) => [k.id, k.evidence.map((e) => e.id)] as const));

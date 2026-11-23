@@ -75,7 +75,6 @@ const snoozed = (at: number, now: number, rules: Rules) => now - at < rules.offe
 
 // ---- the thresholds
 
-const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 const words = (text: string): number => text.trim().split(/\s+/).filter((w) => w !== "").length;
 
 /** Partly on `splitPartlyPoints` or more key points on each of the idea's last `splitPartlyDays` days of confirmed cold answers. */
