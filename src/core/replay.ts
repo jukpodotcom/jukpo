@@ -288,10 +288,11 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   if (status !== "live") return { ...base, lastActivity: null, areas: [] };
 
   // ---- the banks
-  const banks = new Map<string, Question[]>();
+  // Each question with the lesson it was written with, if it names one; which are active is decided per idea (see `keyPointView`).
+  const banks = new Map<string, { question: Question; lesson: string | undefined }[]>();
   for (const e of [...fold.questions.values()].sort(compareEvents)) {
     if (fold.retiredQuestions.has(e.question.id)) continue;
-    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), e.question]);
+    for (const kp of new Set(e.question.keyPoints)) banks.set(kp, [...(banks.get(kp) ?? []), { question: e.question, lesson: e.lesson }]);
   }
 
   // ---- areas of this Space
@@ -565,16 +566,20 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   };
 
   // ---- put it together
-  const keyPointView = (id: string): KeyPointView => ({
-    id: id as KeyPointId,
-    text: text(id, "text"),
-    mustHaves: sorted(mustHavesIn, id).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
-    wrongs: sorted(wrongsIn, id).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
-    bank: banks.get(id) ?? [],
-    evidence: evidence.get(id) ?? [],
-    readAt: readAt.get(id) ?? null,
-    track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
-  });
+  // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
+  const keyPointView = (id: string, shown: Hash | null): KeyPointView => {
+    const active = (tag: string | undefined) => tag === undefined || tag === shown;
+    return {
+      id: id as KeyPointId,
+      text: text(id, "text"),
+      mustHaves: sorted(mustHavesIn, id).filter((m) => active(get(m.id)?.get<string>("lesson"))).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
+      wrongs: sorted(wrongsIn, id).filter((w) => active(get(w.id)?.get<string>("lesson"))).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
+      bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
+      evidence: evidence.get(id) ?? [],
+      readAt: readAt.get(id) ?? null,
+      track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
+    };
+  };
   const ideaView = (id: string): IdeaView => {
     const e = get(id)!;
     const { latest, earlier } = lessonsOf(id);
@@ -585,7 +590,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       afterThis: text(id, "afterThis"),
       sampleQuestion: e.get<string>("sampleQuestion") ?? null,
       by: e.by,
-      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id)),
+      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.file ?? null)),
       checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
       buildsOn: (accepted.get(id) ?? []) as IdeaId[],
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
