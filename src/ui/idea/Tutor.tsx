@@ -13,7 +13,8 @@ import { Prose } from "./Prose";
 export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const { tutor } = useWorkspace();
   const reply = useTutor();
-  const mine = reply && reply.idea === idea ? reply : null;
+  // The comment on a first guess has its own step; it is not this panel's reply.
+  const mine = reply && reply.idea === idea && reply.kind !== "compare" ? reply : null;
   const [question, setQuestion] = useState("");
   const streaming = mine?.status === "streaming";
 

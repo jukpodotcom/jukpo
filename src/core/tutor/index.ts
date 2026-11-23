@@ -5,7 +5,7 @@
  * record or counted as evidence: this module has no way to write the record,
  * and its replies are not read by anything but the learner.
  *
- * Hides: the prompts (prompt.ts), the Standard tier, that a reply arrives in
+ * Hides: the prompts (prompt.ts), the Standard tier (the Fast one for the comment on a first guess), that a reply arrives in
  * pieces, that a note or a question the learner wrote is data in the message
  * and not part of the instructions, what is read of the record for it
  * (`context`, built by the caller from the lesson, the note and the
@@ -28,16 +28,16 @@
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { toModelError, type Models } from "../models";
-import { ASK_TASK, EXPLAIN_TASK, readReply, request, type TutorContext } from "./prompt";
+import { ASK_TASK, COMPARE_TASK, EXPLAIN_TASK, readReply, request, type TutorContext } from "./prompt";
 
-export { ASK_MARKER, ASK_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_QUESTION_CHARS } from "./prompt";
+export { ASK_MARKER, ASK_TASK, COMPARE_MARKER, COMPARE_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_GUESS_CHARS, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_QUESTION_CHARS } from "./prompt";
 export type { TutorContext } from "./prompt";
 export { readContext } from "./context";
 
 export interface TutorState {
   readonly space: SpaceId;
   readonly idea: IdeaId;
-  readonly kind: "explain" | "ask";
+  readonly kind: "explain" | "ask" | "compare";
   /** The learner's question, for "ask". */
   readonly question: string | null;
   readonly status: "streaming" | "done" | "failed";
@@ -51,6 +51,8 @@ export interface Tutor {
   /** The idea again, simpler. The lesson, note and highlights are read when it is called. */
   explain(space: SpaceId, idea: IdeaId): Promise<void>;
   ask(space: SpaceId, idea: IdeaId, question: string): Promise<void>;
+  /** A short comment on the learner's first guess at the opening problem beside the lesson just read (Fast tier; never graded, never evidence). */
+  compare(space: SpaceId, idea: IdeaId, guess: string): Promise<void>;
   /** Ends the reply under way, keeping the text so far. */
   stop(): void;
   /** Forgets the reply (the page for the idea was left). */
@@ -72,7 +74,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
     stopCurrent?.();
     const mine = ++turn;
     const alive = () => turn === mine;
-    const base = { space, idea, kind, question };
+    const base = { space, idea, kind, question: kind === "compare" ? null : question };
     publish({ ...base, status: "streaming", text: "", error: null });
     let stopped = false;
     stopCurrent = () => {
@@ -83,9 +85,9 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       if (!alive()) return;
       if (stopped) return publish({ ...base, status: "done", text: "", error: null });
       if (!known) return publish({ ...base, status: "failed", text: "", error: "This idea could not be read." });
-      const asked = kind === "explain" ? request.explain(known) : request.ask(known, question ?? "");
+      const asked = kind === "explain" ? request.explain(known) : kind === "compare" ? request.compare(known, question ?? "") : request.ask(known, question ?? "");
       let text = "";
-      const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : ASK_TASK, "standard", asked.system, asked.messages, {
+      const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : kind === "compare" ? COMPARE_TASK : ASK_TASK, kind === "compare" ? "fast" : "standard", asked.system, asked.messages, {
         onText: (piece) => {
           if (!alive() || stopped) return;
           text += piece;
@@ -116,6 +118,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       return () => listeners.delete(l);
     },
     explain: (space, idea) => run(space, idea, "explain", null),
+    compare: (space, idea, guess) => (guess.trim() === "" ? Promise.resolve() : run(space, idea, "compare", guess.trim())),
     ask(space, idea, question) {
       return question.trim() === "" ? Promise.resolve() : run(space, idea, "ask", question.trim());
     },

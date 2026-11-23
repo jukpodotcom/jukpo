@@ -96,6 +96,45 @@ describe("studying an idea", () => {
     expect(w.study.state()!.guess).toBe("a part failed");
   });
 
+  it("a guess is shown back before the lesson, kept through the cards, compared after the last card, and then Explain it", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.submitGuess();
+    expect(w.study.state()!.step.kind).toBe("opener");
+    w.study.guess("a part failed");
+    await w.study.submitGuess();
+    expect(w.study.state()!.step).toMatchObject({ kind: "guessed" });
+    expect(w.study.state()!.guess).toBe("a part failed");
+    await w.study.startCards();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    for (;;) {
+      await w.right();
+      const step = w.study.state()!.step;
+      await w.study.next();
+      if (step.kind === "card" && step.index + 1 === step.of) break;
+    }
+    expect(w.study.state()!.step.kind).toBe("compare");
+    expect(w.study.state()!.guess).toBe("a part failed");
+    await w.study.next();
+    expect(w.study.state()!.step.kind).toBe("explain");
+    expect(w.study.state()!.guess).toBe("a part failed");
+  });
+
+  it("with no guess (Skip), the last card goes straight to Explain it", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.skipProblem();
+    for (;;) {
+      await w.right();
+      const step = w.study.state()!.step;
+      await w.study.next();
+      if (step.kind === "card" && step.index + 1 === step.of) break;
+    }
+    expect(w.study.state()!.step.kind).toBe("explain");
+  });
+
   it("Skip drops the guess and goes on to the first card", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

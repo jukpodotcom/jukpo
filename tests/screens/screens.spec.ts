@@ -772,6 +772,39 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`the first guess: shown back, kept above the cards, and compared after the last card, in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-guess-"));
+    const model = await fakeSpacesModel(scratch, 10);
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await win.getByRole("textbox", { name: "What do you think?" }).fill("Only one part misbehaved.");
+      await win.getByRole("button", { name: "See how it works" }).click();
+      await expect(win.getByTestId("guess-back")).toBeVisible();
+      await rest(win);
+      await snap(win, "idea-90-guess-acknowledged", theme);
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await win.getByTestId("guess-strip").getByText("Your guess", { exact: true }).click();
+      await rest(win);
+      await snap(win, "idea-91-guess-strip", theme);
+      for (const right of ["Right 1", "Right 2"]) {
+        await win.getByText(right, { exact: true }).click();
+        await win.getByRole("button", { name: "Submit answer" }).click();
+        await win.getByRole("button", { name: "Next card" }).click();
+      }
+      await win.getByRole("button", { name: "Explain it", exact: true }).click();
+      await expect(win.getByTestId("compare-comment")).toContainText("neighbours give up keys");
+      await rest(win);
+      await snap(win, "idea-92-guess-compared", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`the idea page when its lesson cannot be written, in ${theme}`, async () => {
     const { app, close } = await launch({ noModel: true, before: (home) => seed(home, async (s) => { await s.space("Hashing", { Partitioning: ["Ring"] }, Date.now() - 10 * DAY); }) });
     try {

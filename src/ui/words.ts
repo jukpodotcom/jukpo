@@ -32,3 +32,14 @@ export const WARM_UP = {
   eyebrow: "Warm-up",
   line: "Before the lesson, have a go at this. It isn't marked \u2014 a first guess helps the lesson stick.",
 } as const;
+
+/** What the warm-up says back once a guess is given, and beside the lesson after the last card. */
+export const GUESS = {
+  label: "Your guess",
+  held: "Good \u2014 hold on to that. The lesson answers this; you\u2019ll compare at the end.",
+  start: "Start the lesson",
+  compareTitle: "Your guess, and what the lesson says",
+  problem: "The problem",
+  comparing: "Comparing\u2026",
+  next: "Continue",
+} as const;
