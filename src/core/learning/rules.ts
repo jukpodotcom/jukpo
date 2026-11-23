@@ -67,6 +67,8 @@ export interface Rules {
   readonly notesHintShows: number;
   /** Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. */
   readonly holdingGapIndex: number;
+  /** The most characters a typed answer may have: more is not accepted by the box, and a longer one already in the record is cut before it is graded. */
+  readonly answerMaxChars: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -96,6 +98,7 @@ export const DEFAULT_RULES: Rules = {
   transferUnseen: 1,
   notesHintShows: 3,
   holdingGapIndex: 3,
+  answerMaxChars: 4000,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -161,5 +164,6 @@ export function parseRules(text: string | null): Rules {
     transferUnseen: pick(raw["transferUnseen"], whole, d.transferUnseen),
     notesHintShows: pick(raw["notesHintShows"], whole, d.notesHintShows),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
+    answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
   };
 }

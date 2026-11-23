@@ -8,7 +8,7 @@
  * evidence (the real host asks the core). Nothing is written.
  */
 import { useState } from "react";
-import { quoteHolds, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
+import { DEFAULT_RULES, quoteHolds, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
 import { Button } from "../components/Button";
 import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "./SelfMark";
 import { TypedFeedback, type PointFeedback } from "./TypedFeedback";
@@ -21,7 +21,6 @@ const POINTS: SelfMarkPoint[] = [
   { id: k("1"), text: "Only nearby keys move", mustHaves: [{ id: m("1"), text: "the keys between the new node and its predecessor" }, { id: m("2"), text: "no other key moves" }] },
   { id: k("2"), text: "They move to the new node", mustHaves: [{ id: m("3"), text: "to the new node" }] },
 ];
-const RULES = { selfMark: { mostly: 0.5 } };
 const rank: Record<Mark, number> = { notYet: 0, partly: 1, mostly: 2, gotIt: 3 };
 const cls = (x: Mark) => (x === "gotIt" || x === "mostly" ? 2 : x === "partly" ? 1 : 0);
 
@@ -64,9 +63,9 @@ export function TypedHarness() {
         </div>
         <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-4 shadow-card">
           {sent === null ? (
-            <TypedQuestion prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} />
+            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} />
           ) : grade === null ? (
-            <SelfMark reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={RULES} />
+            <SelfMark reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
             <>
               <TypedFeedback points={feedback} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
