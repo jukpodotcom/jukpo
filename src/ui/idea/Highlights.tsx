@@ -34,19 +34,26 @@ function selectedIn(root: HTMLElement | null): string | null {
 /** A card's text with its highlights: select to highlight, or to write beside it; what was kept is listed below and can be taken off. */
 export function Highlightable({ study, card, text, highlights }: { study: Study; card: CardId; text: string; highlights: readonly Marked[] }) {
   const root = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [margin, setMargin] = useState("");
 
+  // The quote is kept from the moment it is selected until it is used, cancelled, or the learner presses elsewhere: another widget on the page (the note's editor) may take the browser's selection, and the bar must not vanish under the pointer.
   useEffect(() => {
     const look = () => {
       const now = selectedIn(root.current);
-      // Pressing a button inside the bar moves the focus, not the selection; the quote stays while the bar is in use.
       if (now !== null) setSelected(now);
-      else if (!root.current?.parentElement?.contains(document.activeElement)) setSelected(null);
+    };
+    const elsewhere = (e: MouseEvent) => {
+      if (!(e.target instanceof Node) || !bar.current?.contains(e.target)) setSelected(null);
     };
     document.addEventListener("selectionchange", look);
-    return () => document.removeEventListener("selectionchange", look);
+    document.addEventListener("mousedown", elsewhere);
+    return () => {
+      document.removeEventListener("selectionchange", look);
+      document.removeEventListener("mousedown", elsewhere);
+    };
   }, []);
 
   const done = () => {
@@ -64,7 +71,7 @@ export function Highlightable({ study, card, text, highlights }: { study: Study;
     <div className="flex flex-col gap-2">
       <div ref={root} data-testid="card-text"><Prose text={text} marks={highlights.map((h) => h.quote)} /></div>
       {selected !== null && (
-        <div role="toolbar" aria-label="Highlight" data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
+        <div ref={bar} role="toolbar" aria-label="Highlight" data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
           <span className="max-w-[28ch] truncate text-small text-faint">“{selected}”</span>
           {!writing && (
             <>

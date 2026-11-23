@@ -825,6 +825,23 @@ for (const [scheme, theme] of THEMES) {
         { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
         { title: "Virtual nodes", readDaysAgo: 8 },
       ]).then(() => undefined)),
+
+// An idea's note, highlights and the tutor (beside reference screen 76, "Ask anything about this", and the idea page with the notes panel open): the lesson read through with a highlight and a margin note, the tutor's reply, and a question that is practice because the note is open.
+for (const [scheme, theme] of THEMES) {
+  test(`the idea page with its note, highlights and the tutor in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-l9-"));
+    const model = await fakeSpacesModel(scratch, 10);
+    const { app, close } = await launch({
+      env: model.env,
+      before: async (home) => {
+        await model.choose(home);
+        await seed(home, async (s) => {
+          await ring(s, { readCardsAt: Date.now() - 3 * DAY });
+          const handle = s.record.space((await s.record.spaces())[0]!.id as never);
+          const idea = (await handle.state()).areas[0]!.ideas[0]!;
+          await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n", await handle.startNote({ idea: idea.id }));
+        });
+      },
     });
     try {
       const win = await app.firstWindow();
@@ -870,6 +887,45 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("sitting-recap")).toBeVisible();
       await rest(win);
       await snap(win, "123-sitting-continue-with-recap", theme);
+
+      await win.locator('[data-recent="Hashing"]').click();
+      await win.locator("[data-area]").first().waitFor();
+      const fold = win.getByRole("button", { name: "Show the ideas of Partitioning" });
+      if (await fold.isVisible()) await fold.click();
+      await win.locator("[data-idea-chip]").first().click();
+      await expect(win.getByTestId("idea-head")).toBeVisible();
+      await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
+      await win.getByRole("button", { name: "Read the lesson" }).click();
+      // The note's editor settling can clear a selection: select again until the bar stays.
+      await expect(async () => {
+        await win.evaluate(() => {
+          const p = document.querySelector('[data-testid="card-text"] p')!;
+          const node = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()!;
+          const range = document.createRange();
+          range.setStart(node, 0);
+          range.setEnd(node, 8);
+          window.getSelection()!.removeAllRanges();
+          window.getSelection()!.addRange(range);
+        });
+        await expect(win.getByTestId("highlight-bar")).toBeVisible({ timeout: 700 });
+      }).toPass();
+      await win.getByRole("button", { name: "Write beside it" }).click();
+      await win.getByRole("textbox", { name: "Beside it" }).fill("Why only the neighbour?");
+      await win.getByRole("button", { name: "Keep" }).click();
+      await win.getByRole("button", { name: "Explain it simpler" }).click();
+      await expect(win.getByTestId("tutor-reply")).toContainText("lockers");
+      await rest(win);
+      await snap(win, "76-idea-read-lesson-note-tutor", theme);
+      await win.getByRole("button", { name: "Back to this idea" }).click();
+      await win.getByRole("button", { name: "Practise" }).first().click();
+      await expect(win.getByTestId("practice-tag")).toContainText("you read your notes");
+      await rest(win);
+      await snap(win, "77-idea-practice-notes-open", theme);
+      await win.getByText(/^Right \d$/).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await expect(win.getByTestId("notes-practice")).toBeVisible();
+      await rest(win);
+      await snap(win, "77-idea-practice-notes-answered", theme);
     } finally {
       await close();
     }
