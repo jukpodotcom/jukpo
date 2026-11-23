@@ -267,6 +267,7 @@ export function createWorkspace(port: Port): Workspace {
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => readNow(space, idea),
     },
+    noteStarted: (space) => void notebooks.get(space)?.refresh(),
     changed: () => read(),
   });
   const sittings = createSittings({

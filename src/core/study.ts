@@ -12,7 +12,8 @@
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
  * the device folder; that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
- * misses in a row that end free study kindly; and how the model's late grade
+ * misses in a row that end free study kindly; that an Explain it's words start
+ * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
  * learning/ module decides: levels, readiness, cold, marks and grading are
  * asked of them, and a grader failure is never the learner's wait.
@@ -37,6 +38,7 @@ import { answer, claim } from "./answers";
 import { clearDraft, dispute, readDraft, report, writeDraft, type Objection } from "./grading";
 import { quoted, succeeded } from "./learning/evidence";
 import { newId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
+import { startNoteFrom } from "./idea-note";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
 import type { ColdWhy } from "./learning/cold";
@@ -228,6 +230,8 @@ export interface StudyDeps {
   grading: { answered(space: SpaceId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
+  /** An idea's note was started from an Explain it, in this Space: its notes panel reads the notes again. */
+  noteStarted(space: SpaceId): void;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
 }
@@ -763,6 +767,7 @@ export function createStudy(deps: StudyDeps): Study {
         const explain = c.s.step.kind === "explain";
         // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is read in the background.
         if (!explain) void deps.grading.answered(c.s.space);
+        else if (await startNoteFrom(spaceOf()!, c.s.idea, after.view.title, ask.sent)) deps.noteStarted(c.s.space);
         await settleAnswer(c.g, ask, { attempt: ask.attempt, counts: ask.counted.counts ? "cold" : "practice", why: ask.counted.why }, { typed: fb.typed, pending: !explain && fb.pending, word: fb.word }, fb.word === "Incorrect");
       } catch (e) {
         fail(c.g, e);
