@@ -27,7 +27,14 @@ export function Home() {
 
   return (
     <div className="mx-auto w-full max-w-[var(--content-width)] px-8 py-10">
-      <h1 className="mb-4 text-2xl font-semibold tracking-tight">Home</h1>
+      <div className="mb-4 flex items-center gap-3">
+        <h1 className="flex-1 text-2xl font-semibold tracking-tight">Home</h1>
+        {!failed && !empty && snap.status === "ready" && (
+          <Button variant="secondary" onClick={() => ws.work.openNewSpace()}>
+            <Plus className="size-4" /> {WORDS.newSpace}
+          </Button>
+        )}
+      </div>
       {snap.moveNotice && (
         <div role="status" data-testid="move-notice" className="mb-4 flex items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm">
           <p className="flex-1 text-soft">{snap.moveNotice}</p>

@@ -284,7 +284,7 @@ export function GraphCanvas({ layout, colourOf, groupLabel, nodeLabel, dimmed, m
             const y2 = node.y + uy * (NODE_RADIUS + 34);
             const faint = dimmed?.has(st.idea);
             return (
-              <g key={st.id} data-stub={st.id} data-to={st.label} opacity={faint ? 0.1 : 1} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
+              <g key={st.id} data-stub={st.id} data-of={st.idea} data-to={st.label} opacity={faint ? 0.1 : 1} className="cursor-pointer" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChoose?.(st.idea)}>
                 <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--peach)" strokeWidth={2} strokeDasharray={st.state === "kept" ? undefined : "5 3"} />
                 <circle cx={x2} cy={y2} r={3} fill="var(--peach)" />
                 <text x={x2 + ux * 6} y={y2 + uy * 6 + 4} textAnchor={ux > 0.3 ? "start" : ux < -0.3 ? "end" : "middle"} fontSize={11} fill="var(--ink-soft)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">

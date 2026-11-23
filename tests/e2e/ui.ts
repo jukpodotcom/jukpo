@@ -77,3 +77,20 @@ export async function shot(win: Page, name: string) {
   });
   await win.screenshot({ path: `test-results/${name}.png` });
 }
+
+/** The name of what has the focus: its aria-label, else its label, else its text. */
+export const focusedName = (win: Page): Promise<string> =>
+  win.evaluate(() => {
+    const el = document.activeElement as (HTMLElement & { labels?: NodeListOf<HTMLLabelElement> }) | null;
+    return el?.getAttribute("aria-label") ?? el?.labels?.[0]?.textContent?.trim() ?? el?.textContent?.trim().slice(0, 80) ?? "";
+  });
+
+/** Presses Tab until the focus is on something named (or whose text is) `name`; fails after `limit` presses. For tests that use the keyboard and nothing else. */
+export async function tabTo(win: Page, name: string | RegExp, limit = 60): Promise<void> {
+  for (let n = 0; n < limit; n++) {
+    await win.keyboard.press("Tab");
+    const at = await focusedName(win);
+    if (typeof name === "string" ? at === name : name.test(at)) return;
+  }
+  throw new Error(`Tab did not reach "${name}" in ${limit} presses; the focus is on "${await focusedName(win)}"`);
+}

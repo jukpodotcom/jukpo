@@ -5,7 +5,7 @@
  * search result opens straight onto it.
  */
 import { MoreHorizontal, Palette, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
@@ -15,7 +15,7 @@ import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
 import { SpaceTile } from "../style/SpaceTile";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWork, useWorkspace } from "../workspace";
 import { AreasList } from "./AreasList";
 import { HistoryView } from "./HistoryView";
 import { useSpaceView } from "./useRead";
@@ -41,10 +41,21 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
   const ws = useWorkspace();
   const route = snap.route.page === "space" ? snap.route : null;
   const view = useSpaceView(id);
+  const notice = useWork().notice;
   const [tab, setTab] = useState<Tab>(route?.idea ? "graph" : "areas");
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // A page opened with the focus nowhere (a Space just made in a dialog that has closed) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const main = heading.current?.closest("main");
+      if (heading.current && main && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('[role="dialog"]')) heading.current.focus();
+    }, 50);
+    return () => clearTimeout(t);
+  }, []);
 
   // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises, not in an effect).
   const key = `${route?.idea ?? ""}|${route?.area ?? ""}`;
@@ -77,7 +88,7 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
               />
             </div>
           ) : (
-            <h1 data-testid="space-title" className="truncate text-2xl font-semibold tracking-tight" title={title}>
+            <h1 ref={heading} tabIndex={-1} data-testid="space-title" className="truncate rounded-chip text-2xl font-semibold tracking-tight outline-none focus-visible:outline-2" title={title}>
               {title}
             </h1>
           )}
@@ -106,6 +117,15 @@ function Page({ id, title, icon, colour }: { id: SpaceId; title: string; icon: s
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       </header>
+
+      {notice && (
+        <div role="status" data-testid="work-notice" className="mb-4 flex items-start gap-3 rounded-panel border border-line bg-panel p-3 text-sm">
+          <p className="flex-1 text-soft">{notice}</p>
+          <button type="button" className="text-faint hover:text-ink" onClick={() => ws.work.dismissNotice()}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div role="tablist" aria-label="Views of this Space" className="mb-4 flex gap-1 border-b border-line">
         {TABS.map((t) => (

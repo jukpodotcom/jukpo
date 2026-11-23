@@ -42,6 +42,7 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
 
   // Where the focus goes, after the learner opens, stops or retries: the button they pressed is replaced, and it must not leave the focus on nothing.
   const acted = useRef(false);
+  const stopping = useRef(false);
   const stop = useRef<HTMLButtonElement>(null);
   const open = useRef<HTMLButtonElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
@@ -51,8 +52,12 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
     if (phase === "drafting" || phase === "queued") stop.current?.focus();
     else if (phase === "failed") retry.current?.focus();
     else if (phase === null) {
+      // Ended by Stop: back to Open. Ended by finishing: to the first idea, once the page has read the Space again and shows it (until then, wait).
+      if (stopping.current) open.current?.focus();
+      else if (isOpened) chip.current?.focus();
+      else return;
       acted.current = false;
-      (isOpened ? chip.current : open.current)?.focus();
+      stopping.current = false;
     }
   }, [phase, isOpened]);
   const start = () => {
@@ -83,7 +88,10 @@ function AreaRow({ space, area, focused, onIdea }: { space: SpaceView["state"]["
           </Button>
         )}
         {(job?.phase === "drafting" || job?.phase === "queued") && (
-          <Button ref={stop} aria-label={`Stop drafting ${area.title}`} onClick={() => ws.work.stopOpening(id)}>
+          <Button ref={stop} aria-label={`Stop drafting ${area.title}`} onClick={() => {
+              stopping.current = true;
+              ws.work.stopOpening(id);
+            }}>
             <Square className="size-3.5" /> Stop
           </Button>
         )}

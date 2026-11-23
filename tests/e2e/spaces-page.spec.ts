@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { seed } from "./seed";
-import { shot, windowUp } from "./ui";
+import { focusedName, shot, tabTo, windowUp } from "./ui";
 
 declare global {
   interface Window {
@@ -19,13 +19,15 @@ declare global {
   }
 }
 
-/** Every event in the record's Space logs, in the order of the files. */
+/** Every event in the record's Space logs, in the order of the files, except those of the seeded "Cell energy" (the other Space a test studies alongside). */
 async function events(home: string): Promise<{ kind: string; [k: string]: unknown }[]> {
   const spaces = join(home, "record", "spaces");
   const out: { kind: string }[] = [];
   for (const space of await readdir(spaces).catch(() => [])) {
     const logs = join(spaces, space, "log");
-    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) out.push(JSON.parse(line));
+    const mine: { kind: string; title?: string }[] = [];
+    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) mine.push(JSON.parse(line));
+    if (!mine.some((e) => e.kind === "space.create" && e.title === "Cell energy")) out.push(...mine);
   }
   return out;
 }
@@ -60,10 +62,8 @@ test.setTimeout(60_000);
 
 test("New space drafts the areas as they stream, lets them be edited, and Create writes the Space; opening an area streams its ideas into the graph, and bridges follow", async () => {
   await withModel(async ({ win, home, claude }) => {
-    // A fresh record: Home says so, with a New space button.
-    await expect(win.getByTestId("home-empty")).toBeVisible();
-    await shot(win, "spaces-home-empty");
-
+    // Another Space the learner studies is already there (seeded); a fresh Home would be empty, so this one shows it.
+    await expect(win.locator('[data-recent="Cell energy"]')).toBeVisible();
     // The draft streams in: the Stop button is there while it comes, areas appear one after another, and nothing is in the record yet.
     await win.getByRole("button", { name: "New space", exact: true }).click();
     await expect(win.getByRole("textbox", { name: "What do you want to learn?" })).toBeFocused();
@@ -113,15 +113,12 @@ test("New space drafts the areas as they stream, lets them be edited, and Create
     expect((await events(home)).filter((e) => e.kind === "keyPoint.create")).toHaveLength(8);
     expect((await events(home)).filter((e) => e.kind === "buildsOn.set")).toHaveLength(3);
 
-    // The Standard tier drafted it, with Sonnet; nothing yet asked the Fast tier, because there was nothing alike to put to it.
-    const models = (await claude.calls()).filter((c) => c.input).map((c) => c.args[c.args.indexOf("--model") + 1]);
-    expect(models).toEqual(["sonnet", "sonnet"]);
-
-    // The Space graph: the four ideas as nodes in the area's cluster, with their builds-on links.
+    // The Space graph: the four ideas as nodes in the area's cluster, with their builds-on links as arrows.
     await win.getByRole("tab", { name: "Graph" }).click();
     await expect(win.locator("[data-idea]")).toHaveCount(4);
     await expect(win.locator('[data-link="builds"]')).toHaveCount(3);
-    await expect(win.locator("[data-ghost]")).toHaveCount(3); // the areas not opened yet hold a place
+    await expect(win.locator("[data-ghost]")).toHaveCount(3); // the areas not opened yet are labelled outlines
+    await expect(win.locator('[data-ghost] ~ text, text:has-text("Calvin cycle")').first()).toBeVisible();
     await shot(win, "spaces-graph");
 
     // Select an idea: the inspector says what it is.
@@ -132,22 +129,49 @@ test("New space drafts the areas as they stream, lets them be edited, and Create
     await expect(win.getByRole("region", { name: "Builds on" })).toContainText("Electron transport");
     await shot(win, "spaces-inspector");
 
-    // Open the second area: the Fast tier is asked for bridges from the shortlist, and the chosen one is drawn and in the inspector.
+    // The Space "Cell energy" (seeded) has an idea alike, so the Fast tier was asked: a bridge leaves the cluster as a stub labelled with the other Space.
+    await expect(win.locator("[data-stub]")).toHaveCount(1, { timeout: 10_000 });
+    await expect(win.locator("[data-stub]")).toHaveAttribute("data-to", "Cell energy");
+    const models = () => claude.calls().then((calls) => calls.filter((c) => c.input).map((c) => c.args[c.args.indexOf("--model") + 1]));
+    expect(await models()).toEqual(["sonnet", "sonnet", "haiku"]);
+
+    // Open the second area, from the Areas tab; its bridge is proposed too.
     await win.getByRole("tab", { name: "Areas" }).click();
     await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).click();
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
     await win.getByRole("tab", { name: "Graph" }).click();
-    await expect(win.locator('[data-link="bridge"]')).toHaveCount(1, { timeout: 10_000 });
-    // Which pair the shortlist put first depends on the ideas' ids; either end shows the bridge.
-    const [end] = ((await win.locator('[data-link="bridge"]').getAttribute("data-ends")) ?? "").split(" ");
-    await win.locator(`[data-idea="${end}"]`).click();
+    await expect(win.locator("[data-stub]")).toHaveCount(2, { timeout: 10_000 });
+    expect(await models()).toEqual(["sonnet", "sonnet", "haiku", "sonnet", "haiku"]);
+
+    // A stub's idea shows the bridge in the inspector, naming the other Space.
+    const first = win.locator("[data-stub]").first();
+    const stubbed = await first.getAttribute("data-of");
+    await win.locator(`[data-idea="${stubbed}"]`).click();
     await expect(win.getByRole("region", { name: "Bridges" })).toContainText("Both depend on the ATP and NADPH");
+    await expect(win.getByRole("region", { name: "Bridges" })).toContainText("in Cell energy");
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "suggested");
-    expect((await claude.calls()).filter((c) => c.input).map((c) => c.args[c.args.indexOf("--model") + 1])).toEqual(["sonnet", "sonnet", "sonnet", "haiku"]);
     await shot(win, "spaces-bridges");
-    // The learner keeps it.
+
+    // The camera is kept when the Space is read again: zoom in, keep the bridge (which reads it again), and the zoom is the same.
+    const zoom = () => win.locator("svg[data-graph]").getAttribute("data-zoom");
+    const fitted = await zoom();
+    await win.getByRole("button", { name: "Zoom in" }).click();
+    const zoomed = await zoom();
+    expect(Number(zoomed)).toBeGreaterThan(Number(fitted));
     await win.locator("[data-bridge]").getByRole("button", { name: "Keep" }).click();
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "kept");
+    expect(await zoom()).toBe(zoomed);
+    // ...and so it is when the window gains the focus again.
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await win.waitForTimeout(200);
+    expect(await zoom()).toBe(zoomed);
+
+    // The inspector follows the bridge to the other Space, with its idea selected there.
+    await win.locator("[data-bridge]").getByRole("button", { name: /Proton gradient pump|ATP and NADPH carriers/ }).click();
+    await expect(win.getByTestId("space-title")).toHaveText("Cell energy");
+    await expect(win.getByTestId("inspector-title")).toHaveText(/Proton gradient pump|ATP and NADPH carriers/);
+    await win.locator('aside [data-space="Photosynthesis, simply"] button').first().click();
+    await win.getByRole("tab", { name: "Graph" }).click();
 
     // Search and filter: matching ideas are marked and the others fade; an area chip leaves the rest faint.
     await win.getByRole("textbox", { name: "Search the graph" }).fill("proton");
@@ -159,15 +183,12 @@ test("New space drafts the areas as they stream, lets them be edited, and Create
     await win.getByRole("button", { name: "All areas" }).click();
     await expect(win.locator('[data-idea][opacity="0.14"]')).toHaveCount(0);
 
-    // Zoom and pan change the camera, and Fit brings it back.
-    const zoom = () => win.locator("svg[data-graph]").getAttribute("data-zoom");
-    const fitted = await zoom();
-    await win.getByRole("button", { name: "Zoom in" }).click();
-    expect(Number(await zoom())).toBeGreaterThan(Number(fitted));
+    // Fit brings the camera back.
     await win.getByRole("button", { name: "Fit to the window" }).click();
     expect(await zoom()).toBe(fitted);
 
     // "Open in its area" goes to the area on the Areas tab.
+    await win.getByRole("button", { name: "Proton gradient", exact: true }).click();
     const areaOfIdea = await win.getByTestId("inspector-area").textContent();
     await win.getByRole("button", { name: "Open in its area" }).click();
     await expect(win.getByRole("tab", { name: "Areas" })).toHaveAttribute("aria-selected", "true");
@@ -184,7 +205,25 @@ test("New space drafts the areas as they stream, lets them be edited, and Create
     await expect(win.getByTestId("history")).toContainText("Opened “Light reactions”: 4 ideas drafted");
     await expect(win.getByTestId("history").locator("section")).toHaveCount(1);
     await shot(win, "spaces-history");
+  }, 70, async (home) => {
+    await seed(home, async (sd) => {
+      await sd.space("Cell energy", { Transport: ["Proton gradient pump", "ATP and NADPH carriers"] }, Date.now() - 7200_000);
+    });
   });
+});
+
+test("a fresh record's Home says so and offers New space", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await expect(win.getByTestId("home-empty")).toBeVisible();
+    await shot(win, "spaces-home-empty");
+    await win.getByTestId("home-empty").getByRole("button", { name: "New space" }).click();
+    await expect(dialog(win)).toBeVisible();
+  } finally {
+    await close();
+  }
 });
 
 test("Icon and colour: searched, chosen, and applied to the sidebar row, the page's tile and Home", async () => {
@@ -304,38 +343,62 @@ test("with no model chosen the New space dialog says so, links to Settings › M
   }
 });
 
-test("keyboard only: New space, draft, Create, then Open area", async () => {
+test("keyboard only (no click, no focus call): New space, draft, Create, Open area, the graph; and where the focus lands each time", async () => {
   await withModel(async ({ win, home }) => {
     const key = (k: string) => win.keyboard.press(k);
-    await win.getByRole("button", { name: "New space or folder" }).focus();
+    const focused = (name: string | RegExp) => expect.poll(() => focusedName(win)).toMatch(typeof name === "string" ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : name);
+
+    // New space: Tab to the + menu, Enter, Enter on the first item.
+    await tabTo(win, "New space or folder");
     await key("Enter");
-    await expect(win.getByRole("menuitem", { name: "New space" })).toBeFocused();
     await key("Enter");
-    await expect(win.getByRole("textbox", { name: "What do you want to learn?" })).toBeFocused();
+    await focused("What do you want to learn?");
     await win.keyboard.type("the basics of photosynthesis");
     await key("Enter"); // drafts
     await expect(dialog(win).getByRole("textbox", { name: "Space title" })).toHaveValue("Photosynthesis", { timeout: 10_000 });
     await expect(dialog(win).locator("[data-area-row]")).toHaveCount(4);
-    await dialog(win).getByRole("textbox", { name: "Space title" }).focus();
-    await key("Control+Enter"); // creates
-    await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis");
-
-    // The tabs are one stop with arrows; Open area is a button.
-    await win.getByRole("tab", { name: "Areas" }).focus();
-    await key("ArrowRight");
-    await expect(win.getByRole("tab", { name: "Graph" })).toBeFocused();
-    await key("ArrowLeft");
-    await expect(win.getByRole("tab", { name: "Areas" })).toBeFocused();
-    await win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByRole("button", { name: "Open area" }).focus();
+    // To Create, and press it.
+    await tabTo(win, "Create");
     await key("Enter");
+    // The page opened by the keyboard has the focus on its title.
+    await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis");
+    await expect.poll(() => win.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("space-title");
+
+    // Open the Calvin cycle: Tab to its button; Enter moves the focus to its Stop; when the ideas are in, it is on the first idea.
+    await tabTo(win, "Open area Calvin cycle");
+    await key("Enter");
+    await focused("Stop drafting Calvin cycle");
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
+    await focused("Carbon fixation");
     expect((await events(home)).filter((e) => e.kind === "idea.create")).toHaveLength(3);
 
-    // The graph is reachable too: an idea is a button, chosen with Enter.
-    await win.getByRole("tab", { name: "Graph" }).click();
-    await win.getByRole("button", { name: "Carbon fixation" }).focus();
+    // Stop with the keyboard: the focus returns to the area's Open button, and nothing is written.
+    await tabTo(win, "Open area Light reactions");
     await key("Enter");
-    await expect(win.getByTestId("inspector-title")).toHaveText("Carbon fixation");
+    await focused("Stop drafting Light reactions");
+    await key("Enter");
+    await focused("Open area Light reactions");
+    expect((await events(home)).filter((e) => e.kind === "idea.create")).toHaveLength(3);
+
+    // The tabs: one stop with arrows. Then the graph: its ideas are one stop, the arrows walk them in order, Enter chooses.
+    await tabTo(win, "Areas");
+    await key("ArrowRight");
+    await focused("Graph");
+    await expect(win.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true");
+    await tabTo(win, "Search the graph");
+    await key("Tab"); // the area filters
+    await tabTo(win, "Carbon fixation");
+    await key("ArrowRight");
+    await focused("Reduction phase");
+    await key("ArrowLeft");
+    await focused("Carbon fixation");
+    await key("End");
+    await focused("Regeneration of RuBP");
+    await key("Enter");
+    await expect(win.getByTestId("inspector-title")).toHaveText("Regeneration of RuBP");
+    // One tab stop: the next Tab leaves the graph for its controls.
+    await key("Tab");
+    await focused("Zoom in");
   });
 });
 
