@@ -7,7 +7,7 @@
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { OptionId } from "../../core";
+import { answerOf, type OptionId } from "../../core";
 import { cx } from "../components/cx";
 import type { TapProps } from "./TapChoose";
 
@@ -19,7 +19,8 @@ function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
   return out;
 }
 
-export function TapOrder({ question, layout, value, onChange, disabled }: TapProps) {
+export function TapOrder({ question, layout, value: draft, onChange, disabled }: TapProps) {
+  const value = answerOf(draft) ?? [];
   const [announce, setAnnounce] = useState("");
   const focusId = useRef<OptionId | null>(null);
   const handles = useRef(new Map<OptionId, HTMLButtonElement>());

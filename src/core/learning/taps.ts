@@ -114,7 +114,22 @@ export function layoutTap(question: TapQuestion, random: RandomPort): TapLayout 
   return { shape: question.shape, options: shown };
 }
 
-/** The answer a question starts with: an order starts as it is shown (so it is always a whole answer); the others start empty. */
-export function startingAnswer(layout: TapLayout): OptionId[] {
-  return layout.shape === "order" ? layout.options.map((o) => o.id) : [];
+/**
+ * The answer as the components hold it while it is being made: one slot per
+ * thing to give. An order is a full list from the start (the order as shown);
+ * a match has a slot per left option, empty (null) until paired; a choice or a
+ * spot starts with no slots and fills as options are chosen.
+ */
+export type DraftAnswer = readonly (OptionId | null)[];
+
+export function startingAnswer(layout: TapLayout): DraftAnswer {
+  if (layout.shape === "order") return layout.options.map((o) => o.id);
+  if (layout.shape === "match") return layout.left.map(() => null);
+  return [];
+}
+
+/** The draft as an answer to check, or null while it is not one yet (nothing chosen, or a pair still missing). */
+export function answerOf(draft: DraftAnswer): OptionId[] | null {
+  const given = draft.filter((x): x is OptionId => x !== null);
+  return given.length > 0 && given.length === draft.length ? given : null;
 }

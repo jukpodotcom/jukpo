@@ -1,36 +1,31 @@
 /**
  * Match the pairs: two columns. Choose a left item, then a right one, and they
  * are paired (both show the same number); choose a paired item again to undo
- * its pair. Every control is a button, so Tab and Enter do all of it.
+ * its pair. Every control is a button, so Tab and Enter do all of it, and a
+ * paired item's name says its partner ("Mod N, paired with ...").
  *
- * The answer comes out only when every left item is paired: then `onChange`
- * gets the right ids in the left order (the key's own form); until then it
- * gets an empty list, so a half-made match can never be sent as an answer.
+ * The pairs are `value` itself: a slot per left item holding its right
+ * partner's id or null (`startingAnswer`). Only the left item being held is
+ * the component's own state. `answerOf(value)` says when every pair is made.
  */
 import { useState } from "react";
 import type { OptionId } from "../../core";
 import { cx } from "../components/cx";
 import type { TapProps } from "./TapChoose";
 
-export function TapMatch({ question, layout, onChange, disabled }: TapProps) {
-  // left id -> right id
-  const [pairs, setPairs] = useState<ReadonlyMap<OptionId, OptionId>>(new Map());
+export function TapMatch({ question, layout, value, onChange, disabled }: TapProps) {
   const [held, setHeld] = useState<OptionId | null>(null);
   if (layout.shape !== "match") return null;
-
-  const set = (next: Map<OptionId, OptionId>) => {
-    setPairs(next);
-    onChange(layout.left.every((l) => next.has(l.id)) ? layout.left.map((l) => next.get(l.id) as OptionId) : []);
-  };
-  const number = (leftId: OptionId) => {
-    const at = layout.left.findIndex((l) => l.id === leftId);
-    return pairs.has(leftId) ? at + 1 : null;
-  };
-  const leftOf = (rightId: OptionId) => [...pairs].find(([, r]) => r === rightId)?.[0];
+  const { left, right } = layout;
+  const partnerOf = (leftId: OptionId) => value[left.findIndex((l) => l.id === leftId)] ?? null;
+  const leftOf = (rightId: OptionId) => left.find((l) => partnerOf(l.id) === rightId)?.id ?? null;
+  const text = (id: OptionId | null) => [...left, ...right].find((o) => o.id === id)?.text ?? "";
+  const set = (pairs: ReadonlyMap<OptionId, OptionId>) => onChange(left.map((l) => pairs.get(l.id) ?? null));
+  const pairs = () => new Map(left.flatMap((l) => { const r = partnerOf(l.id); return r ? [[l.id, r] as const] : []; }));
 
   const pickLeft = (id: OptionId) => {
-    if (pairs.has(id)) {
-      const next = new Map(pairs);
+    if (partnerOf(id)) {
+      const next = pairs();
       next.delete(id);
       set(next);
       setHeld(null);
@@ -38,27 +33,27 @@ export function TapMatch({ question, layout, onChange, disabled }: TapProps) {
   };
   const pickRight = (id: OptionId) => {
     const owner = leftOf(id);
+    const next = pairs();
     if (!held) {
       if (owner) {
-        const next = new Map(pairs);
         next.delete(owner);
         set(next);
       }
       return;
     }
-    const next = new Map(pairs);
     if (owner) next.delete(owner);
     next.set(held, id);
     set(next);
     setHeld(null);
   };
 
-  const item = (id: OptionId, text: string, n: number | null, active: boolean, onClick: () => void) => (
+  const item = (id: OptionId, label: string, n: number | null, partner: string, active: boolean, onClick: () => void) => (
     <li key={id}>
       <button
         type="button"
         disabled={disabled}
         aria-pressed={active || n !== null}
+        aria-label={n !== null ? `${label}, paired with ${partner}` : undefined}
         onClick={onClick}
         className={cx(
           "flex w-full items-center gap-2.5 rounded-control border border-edge px-3 py-2 text-left text-body text-soft transition-colors hover:bg-hover disabled:pointer-events-none",
@@ -66,19 +61,20 @@ export function TapMatch({ question, layout, onChange, disabled }: TapProps) {
         )}
       >
         <span aria-hidden className={cx("inline-flex size-4.5 shrink-0 items-center justify-center rounded-full border text-eyebrow tabular-nums", n !== null ? "border-ring text-ink" : "border-transparent")}>{n}</span>
-        <span className="min-w-0 flex-1">{text}</span>
-        {n !== null && <span className="sr-only">paired, {n}</span>}
+        <span className="min-w-0 flex-1">{label}</span>
       </button>
     </li>
   );
 
   return (
     <div role="group" aria-label={question.prompt} className="grid grid-cols-2 gap-x-6 gap-y-2">
-      <ul aria-label="Left" className="flex flex-col gap-2">{layout.left.map((l) => item(l.id, l.text, number(l.id), held === l.id, () => pickLeft(l.id)))}</ul>
+      <ul aria-label="Left" className="flex flex-col gap-2">
+        {left.map((l, i) => item(l.id, l.text, partnerOf(l.id) ? i + 1 : null, text(partnerOf(l.id)), held === l.id, () => pickLeft(l.id)))}
+      </ul>
       <ul aria-label="Right" className="flex flex-col gap-2">
-        {layout.right.map((r) => {
+        {right.map((r) => {
           const owner = leftOf(r.id);
-          return item(r.id, r.text, owner ? number(owner) : null, false, () => pickRight(r.id));
+          return item(r.id, r.text, owner ? left.findIndex((l) => l.id === owner) + 1 : null, text(owner), false, () => pickRight(r.id));
         })}
       </ul>
     </div>

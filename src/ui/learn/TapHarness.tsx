@@ -7,7 +7,7 @@
  * questions are samples, not content.
  */
 import { useMemo, useState } from "react";
-import { checkTap, layoutTap, startingAnswer, tapGrade, type OptionId, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type TapQuestion, type TapResult } from "../../core";
 import { Button } from "../components/Button";
 import { TapChoose } from "./TapChoose";
 import { TapFeedback } from "./TapFeedback";
@@ -30,7 +30,7 @@ export const SAMPLES: TapQuestion[] = [
 
 function Sample({ question }: { question: TapQuestion }) {
   const layout = useMemo(() => layoutTap(question, window.jukpo.random), [question]);
-  const [value, setValue] = useState<OptionId[]>(() => startingAnswer(layout));
+  const [value, setValue] = useState<DraftAnswer>(() => startingAnswer(layout));
   const [result, setResult] = useState<TapResult | null>(null);
   const [guessing, setGuessing] = useState(false);
   const Shape = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch }[question.shape];
@@ -47,7 +47,7 @@ function Sample({ question }: { question: TapQuestion }) {
       ) : (
         <div className="flex items-center justify-between gap-3">
           <TapGuessing checked={guessing} onChange={setGuessing} />
-          <Button variant="primary" disabled={value.length === 0} onClick={() => setResult(checkTap(question, value))}>Submit answer</Button>
+          <Button variant="primary" disabled={answerOf(value) === null} onClick={() => setResult(checkTap(question, answerOf(value) ?? []))}>Submit answer</Button>
         </div>
       )}
     </section>

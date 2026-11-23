@@ -3,15 +3,15 @@
  * arrow keys move and Space chooses). It only presents: the question and its
  * layout come in, the chosen option id goes out through `onChange`.
  */
-import type { OptionId, TapLayout, TapQuestion } from "../../core";
+import type { DraftAnswer, TapLayout, TapQuestion } from "../../core";
 import { cx } from "../components/cx";
 
 export interface TapProps {
   question: TapQuestion;
   layout: TapLayout;
-  /** The answer so far (see `startingAnswer`). */
-  value: readonly OptionId[];
-  onChange(value: OptionId[]): void;
+  /** The answer so far (see `startingAnswer`; `answerOf` says whether it is an answer yet). The component holds nothing of its own. */
+  value: DraftAnswer;
+  onChange(value: DraftAnswer): void;
   /** Once answered: the options can no longer be changed. */
   disabled?: boolean;
 }
