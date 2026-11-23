@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttemptView, KeyPointView } from "../replay";
 import type { Question } from "../types";
 import { tid } from "../testkit";
-import { nextQuestion, refillNeed, spentTransfers } from "./bank";
+import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, spentTransfers } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 
 const DAY = 86_400_000;
@@ -13,7 +13,7 @@ const q = (type: Question["type"], over: Record<string, unknown> = {}): Question
   ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
 const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
-const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence });
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence, contextsSeen: [] });
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
 
 describe("which question next", () => {
@@ -81,7 +81,7 @@ describe("which question next", () => {
 });
 
 describe("when a bank needs more", () => {
-  const six = () => Array.from({ length: 6 }, () => q("recall"));
+  const six = () => Array.from({ length: 6 }, (_, i) => q((["recall", "apply", "tellApart"] as const)[i % 3]!));
   it("is not short with 2 or more practice questions unseen in 21 days and an unused transfer case", () => {
     const bank = [...six(), q("transfer")];
     expect(refillNeed(point(bank, bank.slice(0, 4).map((x) => at(x, 3))), NOW, DEFAULT_RULES)).toBeNull();
@@ -105,5 +105,33 @@ describe("when a bank needs more", () => {
     const ungraded = q("transfer");
     const p = point([failed, partly, passed, ungraded], [at(failed, 1, "notYet"), at(partly, 1, "partly"), at(passed, 1, "gotIt"), at(ungraded, 1)]);
     expect(spentTransfers(p)).toEqual([failed.id, partly.id]);
+  });
+});
+
+describe("how many a key point needs, decided once", () => {
+  const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"] as const;
+  const ofTypes = (n: number) => Array.from({ length: n }, (_, i) => q(types[i % 3]!));
+  it("tops a key point up to the bank's size when it holds fewer practice questions than that, answered or not", () => {
+    expect(refillNeed(point(ofTypes(2)), NOW, DEFAULT_RULES)).toEqual({ practice: 4, transfer: true });
+    expect(refillNeed(point([...ofTypes(6), q("transfer")]), NOW, DEFAULT_RULES)).toBeNull();
+  });
+  it("asks for another type when the practice questions use fewer than three", () => {
+    const same = Array.from({ length: 6 }, () => q("recall"));
+    expect(refillNeed(point([...same, q("transfer")]), NOW, DEFAULT_RULES)).toEqual({ practice: MIN_TYPES - 1, transfer: false });
+    expect(needOf({ practice: 6, fresh: 6, types: 3, transfers: 1 }, DEFAULT_RULES)).toBeNull();
+  });
+  it("is the larger of the three shortfalls", () => {
+    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 7, fresh: 1, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
+    expect(needOf({ practice: 6, fresh: 6, types: 1, transfers: 0 }, DEFAULT_RULES)).toEqual({ practice: 2, transfer: true });
+  });
+  it("wants a whole-idea question when the idea has two or more key points and none", () => {
+    const k2 = tid("k", 2);
+    const whole = q("apply", { keyPoints: [K, k2] });
+    const a = point([q("recall")]);
+    const b = { ...point([]), id: k2 };
+    expect(needsWhole({ keyPoints: [a, b] })).toBe(true);
+    expect(needsWhole({ keyPoints: [point([whole]), { ...b, bank: [whole] }] })).toBe(false);
+    expect(needsWhole({ keyPoints: [a] })).toBe(false);
   });
 });

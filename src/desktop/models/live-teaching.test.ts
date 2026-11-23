@@ -35,7 +35,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
         bank(input) {
           const t = Date.now();
           const taught = real.bank(input);
-          void taught.result.then((r) => log.push(`bank ${Date.now() - t} ms: ${r.value.questions.length} kept, dropped ${JSON.stringify(r.value.dropped)}, short ${r.value.short.length}`), (e) => log.push(`bank failed after ${Date.now() - t} ms: ${String(e)}`));
+          void taught.result.then((r) => log.push(`bank ${Date.now() - t} ms: ${r.value.questions.length} kept, dropped ${JSON.stringify(r.value.dropped)}`), (e) => log.push(`bank failed after ${Date.now() - t} ms: ${String(e)}`));
           return taught;
         },
         lesson(input, onPartial) {
