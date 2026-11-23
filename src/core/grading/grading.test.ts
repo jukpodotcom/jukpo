@@ -190,6 +190,13 @@ describe("what a learner says against a question", () => {
     expect((await w.handle.state()).areas[0]!.ideas[0]!.frozen).toBe(true);
     expect(await bankOf(w)).toEqual([w.question]);
   });
+  it("a report on the lesson as a whole freezes the idea and touches no question", async () => {
+    const w = await gradingWorld();
+    await w.handle.setLesson(w.idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }], by: { provider: "claude-code", model: "m" } });
+    await report(w.handle, "error", { on: "lesson", idea: w.idea });
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.frozen).toBe(true);
+    expect(await bankOf(w)).toEqual([w.question]);
+  });
   it("a report on a question already retired writes no second retirement", async () => {
     const w = await gradingWorld();
     await w.handle.retireQuestion(w.question, "spent");

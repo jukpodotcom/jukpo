@@ -29,12 +29,18 @@ export const dispute = (space: Pick<Space, "dispute">, attempt: EventId, keyPoin
 
 export type Objection =
   | { readonly on: "question"; readonly idea: IdeaId; readonly question: QuestionId; /** The answer just given, if there is one. */ readonly attempt?: EventId }
-  | { readonly on: "card"; readonly idea: IdeaId; readonly card: CardId };
+  | { readonly on: "card"; readonly idea: IdeaId; readonly card: CardId }
+  /** The lesson as a whole (no card, no question): replay freezes the idea's evidence until a new lesson is shown. */
+  | { readonly on: "lesson"; readonly idea: IdeaId };
 
 /** "This wasn't taught" (`notTaught`) or "Report an error" (`error`). */
 export async function report(space: Space, what: "notTaught" | "error", objection: Objection): Promise<void> {
   if (objection.on === "card") {
     await space.report({ what, idea: objection.idea, card: objection.card });
+    return;
+  }
+  if (objection.on === "lesson") {
+    await space.report({ what, idea: objection.idea });
     return;
   }
   const { idea, question, attempt } = objection;
