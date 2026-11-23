@@ -92,7 +92,7 @@
   --danger-ink: #ffffff;
   --selection: #dbe9dd;
   --sage: #4f8a5b;
-  /* The prototype's accent is 3.76:1 as text on Paper; this is 4.69:1. */
+  /* Sage as text on Paper: 4.69:1, where a lighter sage would read only 3.76:1. */
   --sage-ink: #3f7a4c;
   --peach: #e8774c;
   --amber: #9a6700;
