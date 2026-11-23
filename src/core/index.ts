@@ -74,8 +74,8 @@ export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learni
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
 
-export { markFromTicks, overallWord, MARK_WORDS } from "./learning/marks";
-export type { OverallWord } from "./learning/marks";
+export { markFromTicks, overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
+export type { OverallWord, SelfMark, MarkedPoint } from "./learning/marks";
 export { gradeAnswers, GRADE_TASK, GRADE_MARKER, quoteHolds, quoteFailures, failsQuote, readDraft, writeDraft, clearDraft, dispute, report as reportObjection } from "./grading";
 export type { GradeAsk, GradedPoints, Objection } from "./grading";
 export { createGrader, waitingIn } from "./grader";
