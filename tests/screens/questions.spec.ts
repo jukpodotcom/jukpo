@@ -159,6 +159,29 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`write code, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Code harness" }).click();
+      const harness = win.getByTestId("code-harness");
+      await harness.getByRole("textbox", { name: "Your code" }).click();
+      await win.keyboard.type("def owner(ring, key):\nreturn ring[-1]");
+      await expect(harness.locator(".cm-content .tok-keyword").first()).toBeVisible();
+      await snap(win, "0e-code-asking", theme);
+      await harness.getByRole("button", { name: "Submit answer" }).click();
+      await expect(harness.getByTestId("self-mark")).toBeVisible();
+      await harness.getByRole("checkbox", { name: "wraps round to the first node" }).check();
+      await snap(win, "0e-code-grade-yourself", theme);
+      await harness.getByRole("button", { name: "Save my marks" }).click();
+      await win.getByRole("button", { name: "Model disagrees" }).click();
+      await expect(harness.getByTestId("code-compare")).toBeVisible();
+      await snap(win, "0f-code-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed answer, graded by the learner and then the grader, in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
     try {

@@ -50,6 +50,8 @@ export interface GradeAsk {
   readonly reference: string | null;
   /** What the learner typed, or the reason they gave for the option they picked. */
   readonly answer: string;
+  /** For an answer in code: the language it is written in. The code is judged by what it does, and never run. */
+  readonly language?: string;
   /** For a reason: the option the learner picked (the answer is then why they picked it). */
   readonly picked?: string;
   /** The key points the question asked, each with the criteria the learner should meet. */
@@ -69,6 +71,7 @@ For each answer, for each key point listed with it, give a mark for what the lea
 - "notYet": none is said, or what is said is wrong.
 - "untested": the answer gives no way to tell.
 Judge the meaning, not the wording: a plain paraphrase of a must-have counts. Do not give credit for what the reference says but the learner did not.
+If an answer has "language", the learner wrote code in that language and "reference" is a solution in it: judge what the code does (by reading it; you cannot run it) against the must-haves, so that any correct solution counts and a different style or names are no fault, and never give credit for what the reference does but the learner's code does not. A "quote" is a piece of the learner's code, copied exactly.
 If an answer has "chose", the learner picked that option of a multiple-choice question and "learner" is their one-line reason for picking it: grade the reason only (the reference is the reason a good answer gives). A reason that only repeats the option, or says nothing about why, is "notYet" or "partly"; a plain reason that fits the must-haves is "gotIt" or "mostly".
 
 For every mark but "untested" where the learner said something that counts toward the point, give "quote": the learner's own words that show it, copied exactly from "learner" (a few words to a sentence), never reworded; "gotIt" and "mostly" always need one.
@@ -103,6 +106,7 @@ export function gradeMessage(asks: readonly GradeAsk[]): string {
       reference: a.reference,
       learner: a.answer,
       ...(a.picked !== undefined ? { chose: a.picked } : {}),
+      ...(a.language !== undefined ? { language: a.language } : {}),
       points: a.points.map((p) => ({ point: points.get(p.id), text: p.text, mustHaves: p.mustHaves })),
     })),
   });

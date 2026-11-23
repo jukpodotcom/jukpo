@@ -43,6 +43,15 @@ export const REFILL_MARKER = "You write more questions for one key point of a Ju
 export const WHOLE_MARKER = "You write one question that uses all the key points of a Jukpo idea together";
 
 export const MAX_WHOLE = 2;
+/** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program. */
+export const MAX_CODE = 1500;
+export const MAX_CODE_LINES = 25;
+
+/** A language as a name a highlighter knows it by ("python", "c++", "sql"): short, plain, lower case; undefined if it is not one. */
+export function readLanguage(value: unknown): string | undefined {
+  const name = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return /^[a-z][a-z0-9+#.-]{0,19}$/.test(name) ? name : undefined;
+}
 
 const TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
 type QuestionType = (typeof TYPES)[number];
@@ -114,6 +123,7 @@ const KINDS = `Besides the plain questions, you may use these kinds, each only w
 - sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.
 - fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).
 - reason: a "choose" question with "reason": "..." (one short line: why the right option is right) is a choice the learner must also say why for, which a grader reads. Use it where the why matters more than the pick (a concept, a viewpoint, a tell-apart), and write the options so that a lucky guess is not enough.
+- code: {"form": "typed", "language": "python", "prompt": "...", "reference": "..."} asks the learner to write code, in a code editor. "language" is the plain lower-case name of the language (python, javascript, sql, bash, ...). "reference" is a short, complete solution in that language, as plain code with its line breaks and indentation (no fence, no explanation; at most 15 lines), and the prompt says exactly what to write. It is read by a grader and never run. Use it only when the idea is itself about writing code (a programming idea, or a command, query or pattern), never to quiz a concept that is not code, and not more than once for a key point; never for a transfer case or a whole-idea question.
 - label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
 
 const GRID_RULES = `A transfer case is typed, on one key point, in a context found nowhere in the lesson and in no other question: a new situation in which the same idea has to be used.`;
@@ -280,12 +290,14 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const base = { keyPoints: on.map((p) => p.id), type: type as QuestionType, taughtBy: { ...(card >= 0 ? { card } : {}), sentence: taught } };
     let question: TeachingQuestion;
     if (form === "typed") {
-      const reference = repairMarkdown(sentence(raw["reference"], 1000));
-      if (reference === "") {
+      // Code is read as written: its indentation and any <tag> in it are part of it.
+      const language = raw["language"] === undefined ? undefined : readLanguage(raw["language"]);
+      const reference = language !== undefined ? sentence(raw["reference"], MAX_CODE) : repairMarkdown(sentence(raw["reference"], 1000));
+      if (reference === "" || (language !== undefined && reference.split("\n").length > MAX_CODE_LINES) || (raw["language"] !== undefined && (language === undefined || isWhole || type === "transfer"))) {
         dropped.shape++;
         continue;
       }
-      question = { ...base, form, prompt, reference };
+      question = { ...base, form, prompt, reference, ...(language !== undefined ? { language } : {}) };
     } else if (form === "fill") {
       const fill = readFill(raw);
       if (typeof fill === "string") {

@@ -14,7 +14,7 @@
  */
 import type { Question } from "../types";
 
-export type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason";
+export type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason" | "code";
 
 export function kindOf(question: Question): QuestionKind | null {
   if (question.form === "tap") {
@@ -22,6 +22,7 @@ export function kindOf(question: Question): QuestionKind | null {
     if (question.shape === "label") return "label";
     if (question.reason !== undefined) return "reason";
   }
+  if (question.form === "typed" && question.language !== undefined) return "code";
   if (question.form === "fill") return question.gaps.length === 1 && question.gaps[0]!.kind === "number" ? "number" : "cloze";
   return null;
 }

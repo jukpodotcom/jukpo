@@ -150,3 +150,56 @@ test("choose and say why: a wrong pick is wrong whatever the reason", async () =
     await close();
   }
 });
+
+test("write code: a highlighted editor that indents with Tab and lets the keyboard out with Esc then Tab; the feedback shows the code beside a reference", async () => {
+  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Code harness" }).click();
+    const harness = win.getByTestId("code-harness");
+    await expect(harness.getByRole("heading", { name: "Write code \u00b7 Practice" })).toBeVisible();
+    const submit = harness.getByRole("button", { name: "Submit answer" });
+    await expect(submit).toBeDisabled();
+    const editor = harness.getByRole("textbox", { name: "Your code" });
+    await editor.click();
+    await win.keyboard.type("def owner(ring, key):");
+    // The language's highlighting arrives (its own chunk), and the code is in the mono face.
+    await expect(harness.locator(".cm-content .tok-keyword").first()).toHaveText("def");
+    await expect(harness.locator(".cm-content")).toHaveCSS("font-family", /Geist Mono|monospace/);
+    await win.keyboard.press("Enter");
+    // Python's indentation follows the colon; Tab adds one more level on the next line.
+    await win.keyboard.type("for node in ring:");
+    await win.keyboard.press("Enter");
+    await win.keyboard.press("Tab");
+    await win.keyboard.type("return node");
+    const text = await harness.locator(".cm-content").innerText();
+    expect(text).toMatch(/^def owner\(ring, key\):\n\s{4}for node in ring:\n\s{8,}return node/);
+    await expect(submit).toBeEnabled();
+
+    // Tab is not a trap: Esc, then Tab, moves to the next control (the guessing tick), and Shift+Tab comes back.
+    await win.keyboard.press("Escape");
+    await win.keyboard.press("Tab");
+    await expect(harness.getByRole("checkbox", { name: "Mostly guessing" })).toBeFocused();
+    await win.keyboard.press("Shift+Tab");
+    await expect(editor).toBeFocused();
+    // Tab in the editor indents again after the Esc was used up.
+    await win.keyboard.type("\n");
+    await win.keyboard.press("Tab");
+    await win.keyboard.press("Control+Enter");
+
+    // Grade yourself: the learner's code and the reference are side by side, highlighted.
+    const marking = win.getByTestId("self-mark");
+    await expect(marking.getByTestId("self-mark-yours")).toContainText("def owner(ring, key):");
+    await expect(marking.getByTestId("self-mark-yours").locator(".tok-keyword").first()).toBeVisible();
+    await expect(marking.getByTestId("self-mark-good")).toContainText("return ring[0]");
+    await marking.getByRole("checkbox", { name: "returns the first node at or after the key" }).check();
+    await marking.getByRole("button", { name: "Save my marks" }).click();
+    await win.getByRole("button", { name: "Model agrees" }).click();
+    const compare = win.getByTestId("code-compare");
+    await expect(compare).toContainText("Your code");
+    await expect(compare).toContainText("A reference solution");
+    await expect(compare.locator(".tok-keyword").first()).toBeVisible();
+  } finally {
+    await close();
+  }
+});

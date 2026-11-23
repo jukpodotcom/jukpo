@@ -111,13 +111,13 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
         />
       )}
       {q.form === "typed" && ask.stage === "asking" && (
-        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
+        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(q.language !== undefined ? { language: q.language } : {})} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
       )}
       {q.form === "typed" && ask.stage === "marking" && (
-        <SelfMark answer={ask.sent} reference={q.reference} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} />
+        <SelfMark answer={ask.sent} reference={q.reference} {...(q.language !== undefined ? { language: q.language } : {})} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} />
       )}
       {q.form === "typed" && answered && ask.typed && (
-        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} onDispute={(k) => void study.dispute(k)} onNotTaught={notTaught} onReport={report} note={note} after={today} next={next} leave={leave} />
+        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} {...(q.language !== undefined && ask.sent !== null ? { code: { language: q.language, yours: ask.sent, reference: q.reference } } : {})} onDispute={(k) => void study.dispute(k)} onNotTaught={notTaught} onReport={report} note={note} after={today} next={next} leave={leave} />
       )}
     </div>
   );

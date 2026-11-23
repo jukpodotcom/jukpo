@@ -74,6 +74,7 @@ export const ACTIVITIES = {
   cloze: { title: "Fill the gap", why: "Pulling the missing word from memory, with the rest of the sentence as a cue, is recall, not recognition: it tells you whether you know the idea or only recognise it. Type the word or a short phrase; case and small words like \u201cthe\u201d don\u2019t matter. The app checks it, and it strengthens the idea like any question." },
   number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. The app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
   reason: { title: "Choose, then say why", why: "Picking the right answer can be luck. Saying why you picked it shows whether you understand it, and putting the reason into words makes it stick. Choose an option and write one line; the app checks the choice at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
+  code: { title: "Write code", why: "Writing the code yourself, instead of reading it or choosing it, shows whether you can actually do it. Write a short solution; it is read by a grader against what a good one does, and never run, so any correct approach counts. Afterwards you see your code beside a reference, so you can compare how they differ." },
   sort: { title: "Sort into groups", why: "Deciding which group each thing belongs to makes you use the idea's rule, not just recognise a word. Drag an item into a group, or choose it and then the group. Like any question, it strengthens the idea; the level moves at a recall after a gap." },
   label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
@@ -127,6 +128,9 @@ export const ANSWERED = {
   yourGroup: "Your group",
   belongsIn: (group: string) => `Belongs in: ${group}`,
   notSorted: "Not sorted yet",
+  /** Write code: the learner's code and the reference beside it. */
+  yourCode: "Your code",
+  referenceCode: "A reference solution",
   /** A reason given with a pick. */
   yourReason: "Your reason",
   whyPrompt: "Why? Say it in one line.",
@@ -190,4 +194,7 @@ export const SITTING = {
 } as const;
 
 /** The help line under a typed answer's box. */
+/** The line under a code box: how Tab works and how to leave it, and what happens to the code. */
+export const CODE_HELP = "Tab indents. To leave the box with the keyboard, press Esc and then Tab. Ctrl+Enter sends. Your code is read by a grader and is never run. \u201cMostly guessing\u201d is optional: a right answer then becomes practice.";
+
 export const TYPED_HELP = "\u201cMostly guessing\u201d is optional: a right answer then becomes practice, which still strengthens the idea. To dictate, use your system\u2019s dictation in this box.";

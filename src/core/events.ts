@@ -75,7 +75,7 @@ const tapQuestion = obj({
   options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),
 }, { diagram: str, reason: str });
-const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
+const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str }, { language: str });
 const fillGap = either(obj({ kind: lit("text"), accepted: arr(str) }), obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }));
 const fillQuestion = obj({ form: lit("fill"), prompt: str, gaps: arr(fillGap) });
 const question = both(questionBase, either(tapQuestion, typedQuestion, fillQuestion));

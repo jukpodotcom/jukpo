@@ -322,6 +322,21 @@ describe("a bank reply", () => {
     expect(l.checks[0]).not.toHaveProperty("reason");
   });
 
+  it("reads a code question as typed, with its language and a reference kept as written; it may not be a transfer case or a whole-idea question", () => {
+    const one = bankInput({ points: bankInput().points.slice(0, 1) });
+    const code = (over: Record<string, unknown> = {}) => ({ ...question(1, 1), language: "Python", reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>", ...over });
+    const r = bank(JSON.stringify({ questions: [code()] }), one);
+    expect(r.questions[0]).toMatchObject({ form: "typed", language: "python", reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>" });
+    const dropped = (over: Record<string, unknown>) => bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped.shape;
+    expect(dropped({ language: "not a language!" })).toBe(1);
+    expect(dropped({ reference: Array.from({ length: 30 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
+    expect(dropped({ type: "transfer", context: "the moon" })).toBe(1);
+    const t = bank(JSON.stringify({ questions: [code({ points: ["P1", "P2", "P3"] }), question(1, 3)] }), bankInput());
+    expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
+    // A typed question with no language is as before.
+    expect(bank(JSON.stringify({ questions: [question(1, 1)] }), one).questions[0]).not.toHaveProperty("language");
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

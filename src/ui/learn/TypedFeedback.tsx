@@ -29,6 +29,7 @@ import { Button } from "../components/Button";
 import { Verdict, type Tone } from "../components/Marks";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
 import { Line, Prose } from "../prose/Prose";
+import { fenced } from "../prose/fence";
 import { ANSWERED, WAITING } from "../words";
 import { QuietActions } from "./TapAsk";
 
@@ -96,7 +97,14 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(note: string): void; onReport?(note: string): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
+/** An answer in code: what the learner wrote and the reference, side by side, both highlighted. */
+export interface CodeFeedback {
+  language: string;
+  yours: string;
+  reference: string;
+}
+
+export function TypedFeedback({ points, summary, reading, code, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; /** The answer was code: it is shown beside the reference. */ code?: CodeFeedback; onDispute?(point: KeyPointId): void; onNotTaught?(note: string): void; onReport?(note: string): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
   const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
   const read = points.some((p) => p.model !== null);
   const again = points.filter(needsReteach);
@@ -131,6 +139,18 @@ export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught
         <Part>
           <p data-testid="feedback-summary" className="text-body text-ink"><Line text={summary} /></p>
         </Part>
+      )}
+      {code && (
+        <div data-testid="code-compare" className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
+          <div className="flex min-w-0 flex-col gap-1.5 bg-recessed px-5 py-4">
+            <Eyebrow>{ANSWERED.yourCode}</Eyebrow>
+            <Prose text={fenced(code.yours, code.language)} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
+            <Eyebrow>{ANSWERED.referenceCode}</Eyebrow>
+            <Prose text={fenced(code.reference, code.language)} />
+          </div>
+        </div>
       )}
       {cards.length + include.length > 0 && (
         <Part recessed testId="reteach">

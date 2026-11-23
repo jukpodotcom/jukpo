@@ -179,7 +179,7 @@ export type TeachingQuestion =
       readonly diagram?: string;
       readonly reason?: string;
     })
-  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string })
+  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string })
   | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
 
 /** What a lesson is written with (see `setTeaching`). */
@@ -268,7 +268,7 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
     ...(own ? { card: own } : {}),
   };
-  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference };
+  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) };
   if (q.form === "fill") {
     const problem = validateFillQuestion(q);
     if (problem !== null) throw new RecordError("invalid", problem);

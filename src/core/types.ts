@@ -109,7 +109,8 @@ export type TapQuestion = QuestionBase & {
   /** Only for `choose`: a one-line reason for the right option. The learner says why they chose, and a grader reads it against this. */
   readonly reason?: string;
 };
-export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
+/** `language` is set when the answer is code in that language (a code editor, and the reference is code, never run). */
+export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string };
 /** What goes in one gap of a fill question: words (any of those accepted) or a number (the value, give or take the tolerance). */
 export type FillGap =
   | { readonly kind: "text"; readonly accepted: string[] }

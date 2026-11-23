@@ -110,7 +110,7 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
           const picked = question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;
           found.set(e.id, {
             attempt: e.id, idea: idea.id, at: e.at,
-            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : question?.form === "tap" ? (question.reason ?? null) : null, ...(picked ? { picked } : {}), answer: words.slice(0, maxChars), points: [point] },
+            ask: { attempt: e.id, question: e.prompt, reference: question?.form === "typed" ? question.reference : question?.form === "tap" ? (question.reason ?? null) : null, ...(picked ? { picked } : {}), ...(question?.form === "typed" && question.language ? { language: question.language } : {}), answer: words.slice(0, maxChars), points: [point] },
           });
         }
   return [...found.values()].sort((a, b) => a.at - b.at || (a.attempt < b.attempt ? -1 : 1));
