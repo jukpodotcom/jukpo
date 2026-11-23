@@ -133,6 +133,25 @@ describe("a merge", () => {
   });
 });
 
+describe("a merge into an idea that shows another lesson", () => {
+  it("leaves the moved key point's must-haves and bank inactive (none yet) and asks for the target's lesson to be written again", async () => {
+    const w = await world();
+    const s = await seeded(w, 1);
+    const other = await s.space.addIdea(s.area, { title: "Neighbour", kind: "concept" });
+    const k = await s.space.addKeyPoint(other, "Neighbour point");
+    const by = { provider: "claude-code", model: "m" } as const;
+    const teach = (idea: IdeaId, kp: KeyPointId) =>
+      s.space.setTeaching(idea, { lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by }, criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }], checklist: [], questions: [], questionsBy: by });
+    await teach(s.idea, s.kps[0]!);
+    await teach(other, k);
+    await w.splits.propose(s.id, { kind: "mergeIdea", idea: s.idea, into: other });
+    await w.splits.accept();
+    const merged = ideasOf(await s.space.state())[0]!;
+    expect(merged.keyPoints.map((p) => [p.text, p.mustHaves.length])).toEqual([["Neighbour point", 1], ["Point 1", 0]]);
+    expect(w.regenerated).toEqual([other]);
+  });
+});
+
 describe("an area split", () => {
   it("makes sibling areas that keep their ideas' ids, and the learner's own area keeps its title on the first", async () => {
     const reply = JSON.stringify({ areas: [{ title: "X", afterThis: "a", ideas: ["I1", "I2", "I3"] }, { title: "Y", afterThis: "b", ideas: ["I4", "I5", "I6", "I7"] }] });
