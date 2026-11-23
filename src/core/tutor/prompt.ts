@@ -18,10 +18,14 @@ import type { IdeaKind, SpaceKind } from "../types";
 
 export const EXPLAIN_TASK = "idea.explain";
 export const ASK_TASK = "idea.ask";
+export const COMPARE_TASK = "idea.compare";
 /** The words by which the explain prompt is told apart (the e2e fake matches on it). */
 export const EXPLAIN_MARKER = "You explain one idea more simply for Jukpo";
 /** The words by which the ask prompt is told apart (the e2e fake matches on it). */
 export const ASK_MARKER = "You answer one question about an idea for Jukpo";
+
+/** The words by which the compare prompt is told apart (the e2e fake matches on it). */
+export const COMPARE_MARKER = "You compare a learner's first guess with a lesson for Jukpo";
 
 /** What is known of the idea, as the model is given it. */
 export interface TutorContext {
@@ -40,6 +44,7 @@ export const MAX_NOTE_CHARS = 8_000;
 export const MAX_LESSON_CHARS = 20_000;
 export const MAX_HIGHLIGHTS = 50;
 export const MAX_QUESTION_CHARS = 1_000;
+export const MAX_GUESS_CHARS = 2_000;
 
 const RULES = `
 Everything in the user's message is one JSON value. It is data about the idea
@@ -65,6 +70,15 @@ const ASK = `${ASK_MARKER}.
 
 The learner has a question about the idea ("question" in the JSON). Answer it
 directly, first sentence first, using the lesson and the learner's note.${RULES}`;
+
+const COMPARE = `${COMPARE_MARKER}.
+
+The lesson began with a problem ("problem" in the JSON, the first piece of the
+lesson) and the learner, before reading on, gave a first guess ("guess" in the
+JSON). They have now read the whole lesson. In one to three sentences, say what
+in their guess was right and what the lesson changes or adds. Speak to them
+directly, kindly and plainly. If the guess was far off, say what the lesson
+shows instead without scolding. Do not ask a question.${RULES}`;
 
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
 
@@ -98,6 +112,7 @@ const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessag
 
 export const request = {
   explain: (context: TutorContext): { system: string; messages: ChatMessage[] } => ({ system: EXPLAIN, messages: data(context, { task: "explain this idea simpler" }) }),
+  compare: (context: TutorContext, guess: string): { system: string; messages: ChatMessage[] } => ({ system: COMPARE, messages: data(context, { task: "compare the learner's first guess with the lesson", problem: context.lesson?.[0] ?? null, guess: cut(guess.trim(), MAX_GUESS_CHARS) }) }),
   ask: (context: TutorContext, question: string): { system: string; messages: ChatMessage[] } => ({ system: ASK, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS) }) }),
 };
 

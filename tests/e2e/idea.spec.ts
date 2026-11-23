@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { L9_COMPARE } from "./canned/l9";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { bare, DAY, open, ring } from "./ring";
@@ -113,6 +114,8 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect(win.getByRole("textbox", { name: "What do you think?" })).toBeFocused();
     await win.keyboard.type("A part misbehaved.");
     await win.keyboard.press("Control+Enter");
+    await expect(win.getByRole("button", { name: "Start the lesson" })).toBeFocused();
+    await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-card")).toContainText("Card one");
     // The first option is reached by Tab and chosen with Space; the answer is sent with Enter on its button.
     for (let i = 0; i < 8 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio")); i++) await win.keyboard.press("Tab");
@@ -142,6 +145,8 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await expect.poll(focused).toContain("Explain it");
+    await win.keyboard.press("Enter");
+    await expect.poll(focused).toContain("Continue");
     await win.keyboard.press("Enter");
     await win.getByRole("textbox", { name: "Your answer" }).focus();
     await win.keyboard.type("Only the keys next to the new node move.");
@@ -274,6 +279,7 @@ test("a guess at the opening problem is kept, never an answer, and shown before 
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await expect(win.getByRole("textbox", { name: "What do you think?" })).toHaveValue("Only one part misbehaved.");
     await see.click();
+    await win.getByRole("button", { name: "Start the lesson" }).click();
     for (const [n, right] of [["one", "Right 1"], ["two", "Right 2"], ["three", ""]] as const) {
       await expect(win.getByTestId("lesson-card")).toContainText(`Card ${n}`);
       await expect(win.getByTestId("first-guess")).toHaveCount(0);
@@ -284,6 +290,7 @@ test("a guess at the opening problem is kept, never an answer, and shown before 
       }
     }
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
+    await win.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(win.getByTestId("first-guess")).toContainText("Your first guess");
     await expect(win.getByTestId("first-guess")).toContainText("Only one part misbehaved.");
     const order = await win.evaluate(() => {
@@ -292,6 +299,98 @@ test("a guess at the opening problem is kept, never an answer, and shown before 
       return g.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING;
     });
     expect(order).toBeTruthy();
+  } finally {
+    await close();
+  }
+});
+
+const ASKED = "Only one part misbehaved.";
+
+async function guessAndRead(win: import("@playwright/test").Page) {
+  await open(win);
+  await win.getByRole("button", { name: "Start the lesson" }).click();
+  await win.getByRole("textbox", { name: "What do you think?" }).fill(ASKED);
+}
+
+async function readCards(win: import("@playwright/test").Page) {
+  for (const right of ["Right 1", "Right 2", ""]) {
+    if (right) {
+      await win.getByText(right, { exact: true }).click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("button", { name: "Next card" }).click();
+    }
+  }
+}
+
+test("a guess is acknowledged at once, kept above the cards, and compared with the lesson by the model before Explain it", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-guess-"));
+  const model = await fakeSpacesModel(scratch, 10);
+  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
+  try {
+    const win = await app.firstWindow();
+    await guessAndRead(win);
+    // Keyboard: the guess is sent from the box, and the next step has the focus.
+    await win.keyboard.press("Control+Enter");
+    await expect(win.getByTestId("guess-back")).toContainText(ASKED);
+    await expect(win.getByTestId("guess-back")).toContainText("Good \u2014 hold on to that.");
+    await expect(win.getByTestId("lesson-card")).toHaveCount(0);
+    await expect(win.getByRole("button", { name: "Start the lesson" })).toBeFocused();
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("lesson-card")).toContainText("Card one");
+    const strip = win.getByTestId("guess-strip");
+    await expect(strip).toContainText("Your guess");
+    await expect(strip.getByText(ASKED)).toBeHidden();
+    await strip.getByText("Your guess", { exact: true }).click();
+    await expect(strip.getByText(ASKED)).toBeVisible();
+    await readCards(win);
+    await expect(win.getByTestId("lesson-card")).toContainText("Card three");
+    await win.getByRole("button", { name: "Explain it", exact: true }).click();
+    const compare = win.getByTestId("compare");
+    await expect(compare).toContainText("Your guess, and what the lesson says");
+    await expect(compare).toContainText(ASKED);
+    await expect(win.getByTestId("compare-comment")).toContainText(L9_COMPARE);
+    await expect(win.getByTestId("tutor")).toHaveCount(0);
+    await expect(win.getByRole("button", { name: "Continue", exact: true })).toBeFocused();
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("explain")).toBeVisible();
+    await expect(win.getByTestId("first-guess")).toContainText(ASKED);
+  } finally {
+    await close();
+  }
+});
+
+test("with no model the comparison shows the guess and the problem, no error, and Continue goes to Explain it", async () => {
+  const { app, close } = await launch({ noModel: true, before: (home) => seed(home, (s) => ring(s)) });
+  try {
+    const win = await app.firstWindow();
+    await guessAndRead(win);
+    await win.getByRole("button", { name: "See how it works" }).click();
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    await readCards(win);
+    await win.getByRole("button", { name: "Explain it", exact: true }).click();
+    const compare = win.getByTestId("compare");
+    await expect(compare).toContainText(ASKED);
+    await expect(win.getByTestId("compare-problem")).toBeVisible();
+    await expect(compare.getByRole("alert")).toHaveCount(0);
+    await win.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(win.getByTestId("explain")).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test("Skip leaves no guess: no acknowledgement, no strip and no comparison", async () => {
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    await win.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(win.getByTestId("guess-strip")).toHaveCount(0);
+    await readCards(win);
+    await win.getByRole("button", { name: "Explain it", exact: true }).click();
+    await expect(win.getByTestId("compare")).toHaveCount(0);
+    await expect(win.getByTestId("explain")).toBeVisible();
   } finally {
     await close();
   }

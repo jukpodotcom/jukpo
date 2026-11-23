@@ -11,7 +11,7 @@
  * revisit, then `nextQuestion` from the bank); the tag before an answer
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
- * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
+ * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record; given, it is shown back at once, and again beside the lesson after the last card); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
  * misses in a row that end free study kindly; that an Explain it's words start
  * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
@@ -118,6 +118,10 @@ export type Step =
   | { readonly kind: "writing" }
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number }
   | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly id: CardId; readonly file: Hash; readonly ask: Ask | null }
+  /** The first guess was just given: it is shown back and the lesson waits for "Start the lesson". No model is asked. */
+  | { readonly kind: "guessed"; readonly opener: string }
+  /** After the last card, before Explain it: the guess beside the problem it was about, while the tutor comments (the page asks it; nothing here is graded or kept). */
+  | { readonly kind: "compare"; readonly opener: string }
   | { readonly kind: "explain"; readonly ask: Ask }
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
@@ -184,8 +188,10 @@ export interface Study {
   readLesson(): Promise<void>;
   practise(): Promise<void>;
   knowIt(): Promise<void>;
-  /** From the opener on to the first card. */
+  /** From the opener on to the first card (from "guessed", the lesson itself). */
   startCards(): Promise<void>;
+  /** The guess is given: it is shown back before the lesson starts. Nothing if there is no guess. */
+  submitGuess(): Promise<void>;
   saveTake(text: string): Promise<void>;
   /** The guess at the opening problem changed (kept on this device, not in the record). */
   guess(text: string): void;
@@ -409,6 +415,18 @@ export function createStudy(deps: StudyDeps): Study {
     if (!live(g)) return;
     setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, id: card.card, file: lesson.file, ask });
     void settle();
+  };
+
+  /** Explain it, with the idea's whole-idea typed question if it has one; the head if there is none. */
+  const toExplain = async (g: number): Promise<void> => {
+    const r = await read();
+    if (!live(g) || !r || !session) return;
+    const typed = bankOf(r.view).filter((q) => isTyped(q) && q.type !== "transfer");
+    const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
+    if (!q) return toHeadNow(g);
+    const ask = await asking(r.state, session.idea, q, true);
+    if (!live(g)) return;
+    setStep({ kind: "explain", ask });
   };
 
   const beginLesson = async (g: number): Promise<void> => {
@@ -710,6 +728,13 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
+    async submitGuess() {
+      const c = current();
+      const opener = c?.w.lesson?.opener.text;
+      if (!c || c.s.step.kind !== "opener" || c.s.guess.trim() === "" || opener === undefined) return;
+      setStep({ kind: "guessed", opener });
+    },
+
     async startCards() {
       const c = current();
       if (!c || !c.w.lesson) return;
@@ -815,17 +840,12 @@ export function createStudy(deps: StudyDeps): Study {
         if (step.kind === "opener") return study.startCards();
         if (step.kind === "card") {
           if (step.index + 1 < step.of) return showCard(c.g, step.index + 1);
-          // The last card: Explain it, with the idea's whole-idea typed question if it has one.
-          const r = await read();
-          if (!live(c.g) || !r) return;
-          const typed = bankOf(r.view).filter((q) => isTyped(q) && q.type !== "transfer");
-          const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
-          if (!q) return toHeadNow(c.g);
-          const ask = await asking(r.state, c.s.idea, q, true);
-          if (!live(c.g)) return;
-          setStep({ kind: "explain", ask });
-          return;
+          // The last card: a guess given at the opening problem is compared with the lesson first; then Explain it.
+          const opener = c.w.lesson?.opener.text;
+          if (c.s.guess.trim() !== "" && opener !== undefined) return setStep({ kind: "compare", opener });
+          return toExplain(c.g);
         }
+        if (step.kind === "compare") return toExplain(c.g);
         if (step.kind === "explain") {
           deps.reads.hide(c.s.idea);
           const lesson = c.w.lesson;

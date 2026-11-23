@@ -17,8 +17,8 @@ import { Tooltip } from "../components/Tooltip";
 import { NotesPanel } from "../notes/NotesPanel";
 import { Offers } from "../splits/Offers";
 import { useSpaceView } from "../spaces/useRead";
-import { cardsLeft, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
-import { useSnapshot, useStudy, useWorkspace } from "../workspace";
+import { cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WARM_UP, WORTH_REVISITING } from "../words";
+import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
 import { Prose } from "./Prose";
@@ -210,6 +210,51 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   );
 }
 
+/** The learner's first guess, shown back. */
+function GuessText({ guess, label, testId }: { guess: string; label: string; testId: string }) {
+  return (
+    <div data-testid={testId} className="flex flex-col gap-1 rounded-control border border-line p-3">
+      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{label}</p>
+      <p className="whitespace-pre-wrap text-small text-soft">{guess}</p>
+    </div>
+  );
+}
+
+/**
+ * After the last card: the guess, and a few words from the tutor on it beside
+ * the lesson, streamed. If there is no model or it fails, the guess and the
+ * problem it was about stay, with no error: Continue never waits for the comment.
+ */
+function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["step"], { kind: "compare" }>; session: IdeaSession; study: Study; leave: ReactNode }) {
+  const { tutor } = useWorkspace();
+  const reply = useTutor();
+  const mine = reply && reply.idea === session.idea && reply.kind === "compare" ? reply : null;
+  const { space, idea, guess } = session;
+  useEffect(() => {
+    void tutor.compare(space, idea, guess);
+    return () => tutor.clear();
+  }, [tutor, space, idea, guess]);
+  const streaming = !mine || mine.status === "streaming";
+  return (
+    <>
+      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.compareTitle}</p>
+      <GuessText guess={guess} label={GUESS.label} testId="compare-guess" />
+      {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
+      {streaming && <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {GUESS.comparing}</p>}
+      {mine?.status === "failed" && (
+        <div data-testid="compare-problem" className="flex flex-col gap-1">
+          <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.problem}</p>
+          <Prose text={step.opener} />
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Button variant="primary" autoFocus onClick={() => void study.next()}>{GUESS.next}</Button>
+        {leave}
+      </div>
+    </>
+  );
+}
+
 export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
@@ -264,7 +309,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
                     e.preventDefault();
-                    void study.startCards();
+                    void study.submitGuess();
                   }
                 }}
                 className="rounded-control border border-line bg-card p-2 text-body"
@@ -276,7 +321,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
               <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
             ) : step.opener.kind === "problem" ? (
               <>
-                <Button variant="primary" disabled={!session.guess.trim()} onClick={() => void study.startCards()}>See how it works</Button>
+                <Button variant="primary" disabled={!session.guess.trim()} onClick={() => void study.submitGuess()}>See how it works</Button>
                 <Button variant="quiet" onClick={() => void study.skipProblem()}>Skip</Button>
               </>
             ) : (
@@ -286,8 +331,32 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
           </div>
         </section>
       );
+    case "guessed":
+      return (
+        <section aria-label={GUESS.label} data-testid="guess-back" className={card}>
+          <GuessText guess={session.guess} label={GUESS.label} testId="guess-back-text" />
+          <p role="status" className="text-body">{GUESS.held}</p>
+          <div className="flex gap-2">
+            <Button variant="primary" autoFocus onClick={() => void study.startCards()}>{GUESS.start}</Button>
+            {leave}
+          </div>
+        </section>
+      );
+    case "compare":
+      return (
+        <section aria-label={GUESS.compareTitle} data-testid="compare" className={card}>
+          <Compare step={step} session={session} study={study} leave={leave} />
+        </section>
+      );
     case "card":
       return (
+        <>
+        {session.guess.trim() && (
+          <details data-testid="guess-strip" className="rounded-control border border-line bg-card px-3 py-2 text-small">
+            <summary className="cursor-pointer select-none text-faint">{GUESS.label}</summary>
+            <p className="mt-1.5 whitespace-pre-wrap text-soft">{session.guess}</p>
+          </details>
+        )}
         <section aria-label={`Card ${step.index + 1} of ${step.of}`} data-testid="lesson-card" className={card}>
           <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Card {step.index + 1} of {step.of}</p>
           <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
@@ -299,6 +368,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
             <Button variant="quiet" onClick={() => void study.report("error", "card")}>Report an error in this card</Button>
           </div>
         </section>
+        </>
       );
     case "explain":
       return (
