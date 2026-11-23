@@ -11,6 +11,7 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
+import { collisionKey, isReserved, utf8Length } from "../core/export-names";
 import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort } from "../core/port";
 
 /**
@@ -116,16 +117,24 @@ const isText = (x: unknown, min: number, max: number): x is string => typeof x =
 const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
 const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
 
-/** What a file or folder name of an export may be: one level, no separators or characters a file system forbids, and not a dot name. */
+/**
+ * What a file or folder name of an export may be: one level, no separators or characters a file system forbids, not a dot
+ * name, in NFC, at most `max` UTF-8 bytes, and not a name Windows reserves (export-names.ts says why).
+ */
 // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
-export const isExportName = (x: unknown, max: number): x is string => typeof x === "string" && x.length >= 1 && x.length <= max && !/[\\/:*?"<>|\u0000-\u001f]/.test(x) && !/^\.+$/.test(x) && !/^[. ]|[. ]$/.test(x);
+export const isExportName = (x: unknown, max: number): x is string => typeof x === "string" && x.length >= 1 && utf8Length(x) <= max && x === x.normalize("NFC") && !/[\\/:*?"<>|\u0000-\u001f]/.test(x) && !/^\.+$/.test(x) && !/^[. ]|[. ]$/.test(x) && !isReserved(x);
 export const MAX_EXPORT_FILES = 10_000;
+export const MAX_NAME = 200;
 export const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
 const isExportFiles = (x: unknown): boolean => {
   if (!Array.isArray(x) || x.length > MAX_EXPORT_FILES) return false;
   let total = 0;
+  const seen = new Set<string>();
   for (const f of x as unknown[]) {
-    if (!isObject(f) || !onlyKeys(f, ["name", "text"]) || !isExportName(f["name"], 200) || !f["name"].endsWith(".md") || typeof f["text"] !== "string") return false;
+    if (!isObject(f) || !onlyKeys(f, ["name", "text"]) || !isExportName(f["name"], MAX_NAME) || !f["name"].endsWith(".md") || typeof f["text"] !== "string") return false;
+    // Two names that are one on a Mac or Windows folder are refused here, not found out half-way through.
+    if (seen.has(collisionKey(f["name"]))) return false;
+    seen.add(collisionKey(f["name"]));
     total += f["text"].length;
   }
   return total <= MAX_EXPORT_BYTES;
@@ -172,7 +181,7 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         if (v !== "absent" && !isStat(v)) throw bad('"absent" or a file version');
         break;
       case "folder":
-        if (!isExportName(v, 120)) throw bad("a folder name: one level, no separators");
+        if (!isExportName(v, MAX_NAME)) throw bad("a folder name: one level, no separators");
         break;
       case "files":
         if (!isExportFiles(v)) throw bad("a list of Markdown files: flat names ending in .md, and their text");

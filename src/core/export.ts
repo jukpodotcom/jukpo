@@ -12,30 +12,32 @@
  * and `index` kept for themselves. The notes' text is written as it is, so what
  * Obsidian opens is exactly what the record holds.
  */
+import { collisionKey, cutBytes, isReserved } from "./export-names";
 import type { ExportFile } from "./port";
 import type { NoteCard } from "./notes";
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
 const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
-const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
-const MAX = 80;
+/** A file name's stem is cut to this many bytes: room for ".md" and a number under the 200 the bridge allows. */
+const FILE_BYTES = 185;
+const FOLDER_BYTES = 100;
 
-/** A title as a file's name (without ".md"): never empty, never a path, never reserved. */
-export function safeName(title: string): string {
-  let name = title.replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
-  name = Array.from(name).slice(0, MAX).join("").trim().replace(/[. ]+$/g, "");
+/** A title as a file's name (without ".md"): NFC, never empty, never a path, never reserved, at most `max` bytes. */
+export function safeName(title: string, max = FILE_BYTES): string {
+  let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
+  name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
   if (name === "") name = "Untitled";
-  return RESERVED.test(name) ? `${name}_` : name;
+  return isReserved(name) ? `${name}_` : name;
 }
 
 /** The names, unique ignoring case: a repeat gets " 2", " 3"… before ".md". `taken` are names already used (lower case). */
 function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>): string[] {
-  const used = new Set(taken);
+  const used = new Set([...taken].map(collisionKey));
   return titles.map((title) => {
     const base = safeName(title);
     let name = base;
-    for (let n = 2; used.has(`${name}.md`.toLowerCase()); n++) name = `${base} ${n}`;
-    used.add(`${name}.md`.toLowerCase());
+    for (let n = 2; used.has(collisionKey(`${name}.md`)); n++) name = `${base} ${n}`;
+    used.add(collisionKey(`${name}.md`));
     return `${name}.md`;
   });
 }
@@ -63,5 +65,5 @@ export function exportNotes(spaceTitle: string, cards: readonly NoteCard[]): Exp
   if (ideas.length > 0) lines.push("", "## Ideas", "", ...named.filter((n) => n.card.kind === "idea").map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`));
   if (removed.length > 0) lines.push("", "## Notes from removed ideas", "", ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`));
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
-  return { folder: safeName(spaceTitle), files };
+  return { folder: safeName(spaceTitle, FOLDER_BYTES), files };
 }

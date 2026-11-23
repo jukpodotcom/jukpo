@@ -1,0 +1,41 @@
+/**
+ * The rules for the name of a file or folder an export makes, in one place so
+ * that the core (which makes the names) and the bridge (which refuses any that
+ * break them) cannot disagree: at most so many UTF-8 bytes (file systems count
+ * bytes, 255 at the most), in Unicode's NFC form (so "café" typed two ways is
+ * one name), and never one of Windows' reserved device names, with or without
+ * an extension.
+ */
+
+/** The longest a file or folder name an export makes may be, in UTF-8 bytes. */
+export const MAX_NAME_BYTES = 200;
+
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** Whether `name` is (or, with an extension, starts with) a name Windows reserves for a device. */
+export const isReserved = (name: string): boolean => RESERVED.test(name.split(".")[0] ?? "");
+
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+/** `text` cut to at most `max` bytes, whole characters. */
+export function cutBytes(text: string, max: number): string {
+  let out = "";
+  let bytes = 0;
+  for (const ch of text) {
+    const n = utf8Length(ch);
+    if (bytes + n > max) break;
+    out += ch;
+    bytes += n;
+  }
+  return out;
+}
+
+/** The key two names collide on in a folder on a case-insensitive system: NFC, lower case. */
+export const collisionKey = (name: string): string => name.normalize("NFC").toLowerCase();

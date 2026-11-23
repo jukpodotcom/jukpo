@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -138,6 +138,26 @@ describe("exporting notes", () => {
   });
   it("a cancelled picker writes nothing", async () => {
     expect(await createShell(host()).exportNotes("Stoicism", files)).toBeNull();
+  });
+  it("a failure carries a code and a relative name, never a place on this computer, and leaves nothing behind", async () => {
+    const target = join(root, "readonly");
+    await mkdir(target);
+    await chmod(target, 0o500);
+    const shell = createShell(host({ pickFolder: async () => target }));
+    const error = await shell.exportNotes("Stoicism", files).then(() => null, (e: Error) => e.message);
+    await chmod(target, 0o700);
+    // (a user that may write anywhere, as root, cannot fail this way)
+    if (error !== null) {
+      expect(error).toMatch(/^E[A-Z]+: Stoicism$/);
+      expect(error).not.toContain(root);
+    }
+    expect((await readdir(target)).length).toBe(0);
+  });
+  it("a folder that cannot be made is a code and the folder's name, not its place", async () => {
+    await writeFile(join(root, "blocker"), "");
+    const message = await createShell(host({ pickFolder: async () => join(root, "blocker") })).exportNotes("Half", files).then(() => "", (e: Error) => e.message);
+    expect(message).toMatch(/^E[A-Z]+: Half$/);
+    expect(message).not.toContain(root);
   });
   it("refuses a name that is a path, or twice (ignoring case), before the picker opens", async () => {
     let opened = false;

@@ -15,7 +15,11 @@ describe("export names", () => {
     expect(safeName("con")).toBe("con_");
     expect(safeName("LPT3")).toBe("LPT3_");
     expect(safeName("link [[x]] #tag ^ref")).toBe("link --x-- -tag -ref");
-    expect(Array.from(safeName("é".repeat(200))).length).toBe(80);
+    // At most 185 bytes of name (UTF-8), whole characters: 80 emoji are 320 bytes.
+    expect(new TextEncoder().encode(safeName("😀".repeat(80))).length).toBeLessThanOrEqual(185);
+    expect(safeName("é".repeat(200))).toBe("é".repeat(92));
+    expect(safeName("cafe\u0301")).toBe("caf\u00e9");
+    expect(safeName("CON")).toBe("CON_");
     expect(safeName("tab\tand\nnewline")).toBe("tab-and-newline");
   });
 
@@ -32,6 +36,10 @@ describe("export names", () => {
     expect(new Set(out.files.map((f) => f.name.toLowerCase())).size).toBe(out.files.length);
   });
 
+  it("two titles that are one name once normalised, or differ in case, get different names", () => {
+    const out = exportNotes("S", [card("a", "idea", "caf\u00e9", "# x"), card("b", "idea", "cafe\u0301", "# y"), card("c", "idea", "CAFÉ", "# z")]);
+    expect(out.files.map((f) => f.name).slice(1, 4)).toEqual(["café.md", "café 2.md", "CAFÉ 3.md"]);
+  });
   it("holds each note's text as it is, and an index that links them", () => {
     const out = exportNotes("A/B tests", [card("space", "space", "Space notebook", "# A/B tests\n\nplans"), card("i1", "idea", "Sample [size]", "# Sample [size]\n\nn = $\\frac{1}{2}$", "Power"), card("r", "removed", "Notes from Gone", "# Gone\n\nold")]);
     expect(out.folder).toBe("A-B tests");
