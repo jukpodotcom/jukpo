@@ -1,0 +1,141 @@
+/**
+ * What the app can show of model-written text, said once: the block every prompt
+ * carries ("what you can use"), the repairs that make a reply fit that
+ * (raw HTML and images taken out, an unclosed code fence closed), and what a
+ * Mermaid diagram may be (a few kinds, bounded in size, no click handlers).
+ *
+ * Hides: the list of diagram kinds, the size limits, the shape of a fence, and
+ * how a diagram's source is cleaned. The renderer (`src/ui/prose`) and every
+ * validator ask here, so what the prompt promises, what a reply is held to and
+ * what is drawn cannot drift apart.
+ *
+ * What a caller may rely on: nothing here throws. `repairMarkdown` leaves code
+ * (fenced or inline) and `$` maths untouched and only takes out what the
+ * renderer would show as noise or must not show (tags, comments, images).
+ * `diagramProblem` is null for a diagram that may be drawn.
+ */
+
+/** The diagram kinds that are drawn, each by the word a diagram starts with. Each is checked to render in the app's tests. */
+export const DIAGRAM_KINDS = ["flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram", "classDiagram"] as const;
+/** A diagram larger than this is not drawn (a card is short; a diagram is a sketch). */
+export const MAX_DIAGRAM_CHARS = 1500;
+export const MAX_DIAGRAM_LINES = 40;
+
+/** What every prompt that writes text for the learner is told the app can show. */
+export const CAPABILITIES = `What the app can show in any text you write (it is read as Markdown, never as HTML):
+- Paragraphs, **bold**, *italic*, \`inline code\`, "- " and "1. " lists, "> " quotes, and tables (a header row, a "| --- |" row, then rows).
+- Maths in LaTeX: $x^2 + y^2$ inline, and $$ ... $$ on lines of its own for a displayed formula. Use it for real formulas, not for prices or plain numbers.
+- Code in a fence with its language: \`\`\`python ... \`\`\`.
+- Diagrams in a \`\`\`mermaid fence: flowchart (start with "flowchart LR"), sequenceDiagram, stateDiagram-v2 and classDiagram. No other kind is drawn. Lay it out left to right ("flowchart LR", or "direction LR" in a state diagram) so it stays short, and keep it to about ten nodes with short labels, plain text only (no HTML, no click, no links, no styling directives). A diagram helps when the idea is a process, an architecture, a state machine or a sequence of messages between parts; it does not help for a definition, a list or a comparison, which are better as words or a table. Use at most one diagram in a card, and only when it teaches more than a sentence would.
+- Not shown: raw HTML, images, links that open anything (do not write links), footnotes.
+Keep it short: a card is read in a minute. Use these only where they teach better than plain sentences.`;
+
+/** A fenced block's opening line: its fence and what follows (the info string). */
+const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
+
+/** One piece of a text: ordinary lines, or a fenced block (opening line to closing line, or to the end if never closed). */
+interface Piece {
+  readonly code: boolean;
+  readonly lines: string[];
+  /** The block's language (the first word of its info string), lower case; "" for none or for text. */
+  readonly lang: string;
+  readonly closed: boolean;
+}
+
+function pieces(text: string): Piece[] {
+  const out: Piece[] = [];
+  let open: { fence: string; piece: Piece } | null = null;
+  for (const line of text.split("\n")) {
+    if (open) {
+      open.piece.lines.push(line);
+      const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (m && m[1]![0] === open.fence[0] && m[1]!.length >= open.fence.length) {
+        (open.piece as { closed: boolean }).closed = true;
+        open = null;
+      }
+      continue;
+    }
+    const m = FENCE.exec(line);
+    if (m) {
+      const piece: Piece = { code: true, lines: [line], lang: m[2]!.toLowerCase(), closed: false };
+      out.push(piece);
+      open = { fence: m[1]!, piece };
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (last && !last.code) last.lines.push(line);
+    else out.push({ code: false, lines: [line], lang: "", closed: true });
+  }
+  return out;
+}
+
+/** `text` with `fn` applied to what is not code: not to fenced blocks, inline code or `$…$` maths, which are set aside and put back. */
+function outsideCode(text: string, fn: (plain: string) => string): string {
+  return pieces(text)
+    .map((p) => {
+      if (p.code) return p.lines.join("\n");
+      const kept: string[] = [];
+      const hold = (s: string) => `\uE000${kept.push(s) - 1}\uE000`;
+      const masked = p.lines.join("\n").replace(/(`+)[^`]*?\1|\$\$[\s\S]*?\$\$|\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d)/g, hold);
+      return fn(masked).replace(/\uE000(\d+)\uE000/g, (_, i: string) => kept[Number(i)] ?? "");
+    })
+    .join("\n");
+}
+
+const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
+const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>/g;
+const IMAGE = /!\[([^\]\n]*)\]\([^)\n]*\)/g;
+
+/**
+ * The reply as the renderer can show it: tags and comments taken out (the text
+ * between them stays), an image replaced by its description, and a code fence
+ * that was never closed closed at the end, so the rest of the card is not
+ * swallowed into one block.
+ */
+export function repairMarkdown(text: string): string {
+  const parts = pieces(text);
+  const closed = parts
+    .map((p) => (p.code && !p.closed ? [...p.lines, p.lines[0]!.trim().replace(/^(`{3,}|~{3,}).*$/, "$1")].join("\n") : p.lines.join("\n")))
+    .join("\n");
+  return outsideCode(closed, (plain) => plain.replace(COMMENT, "").replace(TAG, "").replace(IMAGE, "$1"));
+}
+
+/** The Mermaid fences of `text`, each source as written (without its fence lines). */
+export function diagramsIn(text: string): string[] {
+  return pieces(text)
+    .filter((p) => p.code && p.lang === "mermaid")
+    .map((p) => p.lines.slice(1, p.closed ? -1 : undefined).join("\n"));
+}
+
+/** Directives that would act (a click handler, a callback, a link, an init block that can change the security level): never passed on. */
+const ACTIVE_LINE = /^\s*(click|callback|link|links|href|call)\b/i;
+const DIRECTIVE = /%%\{[\s\S]*?\}%%/g;
+
+/** A diagram's source with whatever could act removed, and its comments. */
+export function cleanDiagram(source: string): string {
+  return source
+    .replace(DIRECTIVE, "")
+    .split("\n")
+    .filter((l) => !ACTIVE_LINE.test(l) && !/^\s*%%/.test(l))
+    .join("\n")
+    .trim();
+}
+
+/** The first word of a diagram's source (its kind), "" for none. */
+export function diagramKind(source: string): string {
+  return /^\s*([A-Za-z][\w-]*)/.exec(cleanDiagram(source))?.[1] ?? "";
+}
+
+/** Why a diagram is not drawn (a sentence for a person), or null if it is. */
+export function diagramProblem(source: string): string | null {
+  const clean = cleanDiagram(source);
+  if (clean === "") return "The diagram is empty.";
+  if (!DIAGRAM_KINDS.some((k) => k === diagramKind(clean))) return "This kind of diagram is not drawn.";
+  if (source.length > MAX_DIAGRAM_CHARS || source.split("\n").length > MAX_DIAGRAM_LINES) return "The diagram is too large to draw.";
+  return null;
+}
+
+/** Why a reply cannot be shown because of its diagrams: only a diagram too large is refused (any other fault falls back to the diagram's source on the page). */
+export function oversizedDiagram(text: string): string | null {
+  return diagramsIn(text).some((d) => d.length > MAX_DIAGRAM_CHARS || d.split("\n").length > MAX_DIAGRAM_LINES) ? "a diagram is too large to draw" : null;
+}

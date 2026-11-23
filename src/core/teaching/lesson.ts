@@ -29,6 +29,7 @@
  * as `Space.setTeaching` takes them) or a sentence saying why not.
  */
 import { isMarkerLine } from "../content";
+import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
 import { listed } from "../steps";
 import type { KeyPointId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
@@ -52,10 +53,12 @@ export const MAX_PARTS = 3;
 /** A line that would read as a card or opener marker in the lesson's file: the model's text is never allowed to say where a card begins. */
 const cleaned = (value: unknown, max: number): string =>
   listed(
-    sentence(value, max)
-      .split("\n")
-      .filter((line) => !isMarkerLine(line))
-      .join("\n")
+    repairMarkdown(
+      sentence(value, max)
+        .split("\n")
+        .filter((line) => !isMarkerLine(line))
+        .join("\n"),
+    )
       .replace(/\n{3,}/g, "\n\n")
       .trim(),
   );
@@ -113,6 +116,8 @@ How the lesson opens depends on the kind of idea:
 Write the opener and every card as Markdown. Put each step or point on its own line: numbered steps as "1. ...", "2. ..." each on a new line, bullets as "- ..." each on a new line, with a short lead-in line before them. Never run steps together in one paragraph.
 
 After the opener come 2 to 6 cards, each 40 to 120 words of Markdown on one or two key points. Every key point is taught on at least one card. Each card ends with exactly one tap check, a question the card has just taught, with "taughtBy": one sentence copied exactly from the card's text that the answer depends on.
+
+${CAPABILITIES}
 
 ${TAP_FORMS}
 For a card's check, wrong answers of a key point it teaches (the "points" written below) are what a "choose" option's "wrong" may name.
@@ -186,6 +191,10 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   const opener = asObject(value["opener"]);
   const openerText = cleaned(opener?.["text"], 4000);
   if (openerText === "") throw new ReplyError("The model wrote a lesson with no opening.");
+  const tooBig = (t: string) => {
+    if (oversizedDiagram(t)) throw new ReplyError("The model wrote a lesson with a diagram too large to draw.");
+  };
+  tooBig(openerText);
   if (opener?.["kind"] !== expected) throw new ReplyError(`The model opened a ${input.idea.kind} the wrong way (it should open with ${expected === "hook" ? "a hook" : expected === "problem" ? "a problem" : expected === "worked" ? "a worked example" : "the learner's take"}).`);
   if (expected === "hook" && openerText.includes("?")) throw new ReplyError("The model opened a fact with a question; a fact is told, not asked.");
 
@@ -214,6 +223,7 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   cardList.forEach((card, n) => {
     const text = cleaned(card["text"], 4000);
     if (text === "") throw new ReplyError("The model wrote an empty card.");
+    tooBig(text);
     const on = labels(card["points"], info);
     on.forEach((p) => covered.add(p.id));
     const check = asObject(card["check"]);

@@ -21,6 +21,10 @@ import { validateTapQuestion } from "../learning/taps";
 import type { TapQuestion } from "../types";
 import type { WrongRef } from "../space";
 import { line, objects, sentence } from "../drafting/text";
+import { repairMarkdown } from "../rich";
+
+/** A line of a question as the learner will see it: one line, in a form the renderer can show. */
+const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));
 
 /** A reply that cannot be used: the whole reply is refused, with a sentence for the learner. */
 export class ReplyError extends Error {}
@@ -139,7 +143,7 @@ export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[
 
 function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
   const shape = raw["shape"];
-  const prompt = sentence(raw["prompt"], 500);
+  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
   if (prompt === "") return "no prompt";
   if (shape === "choose") {
     const items = objects(raw["options"]);
@@ -148,7 +152,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     const options: TapParts["options"] = [];
     let key = -1;
     for (const item of items) {
-      const text = line(item["text"], 300);
+      const text = shown(item["text"], 300);
       if (text === "" || options.some((o) => o.text.toLowerCase() === text.toLowerCase())) return "an option is empty or repeated";
       if (item["right"] === true) {
         key = options.length;
@@ -168,7 +172,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     return { shape, prompt, options: [...items].reverse().map((text) => ({ text })), key: items.map((_, k) => n - 1 - k) };
   }
   if (shape === "match") {
-    const pairs = objects(raw["pairs"]).map((p) => ({ left: line(p["left"], 200), right: line(p["right"], 200) }));
+    const pairs = objects(raw["pairs"]).map((p) => ({ left: shown(p["left"], 200), right: shown(p["right"], 200) }));
     const lefts = pairs.map((p) => p.left.toLowerCase());
     const rights = pairs.map((p) => p.right.toLowerCase());
     if (pairs.length < MIN_OPTIONS || pairs.length > MAX_ITEMS || pairs.some((p) => p.left === "" || p.right === "") || new Set(lefts).size !== pairs.length || new Set(rights).size !== pairs.length) return "match needs 3 to 5 distinct pairs";
@@ -180,7 +184,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
   }
   if (shape === "spot") {
     const items = objects(raw["items"]);
-    const texts = items.map((i) => line(i["text"], 300));
+    const texts = items.map((i) => shown(i["text"], 300));
     if (items.length < MIN_OPTIONS || items.length > MAX_ITEMS || texts.some((t) => t === "") || new Set(texts.map((t) => t.toLowerCase())).size !== items.length) return "spot needs 3 to 5 distinct steps";
     const key = items.flatMap((item, i) => (item["wrong"] === true || typeof item["wrong"] === "string" ? [i] : []));
     if (key.length === 0) return "spot needs at least one wrong step";
@@ -197,7 +201,7 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
 /** The distinct, non-empty strings of a list of strings (case ignored), or null if there is a blank or a repeat. */
 function textsOf(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
-  const out = value.map((v) => line(v, 300));
+  const out = value.map((v) => shown(v, 300));
   return out.some((t) => t === "") || new Set(out.map((t) => t.toLowerCase())).size !== out.length ? null : out;
 }
 
