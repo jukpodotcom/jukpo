@@ -47,7 +47,7 @@ import type { BridgeView } from "./record";
 import type { SpaceState } from "./replay";
 import { learningOf, type SpaceLearning } from "./learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
-import { newId, type AreaId, type BridgeId, type FolderId, type IdeaId, type SpaceId } from "./ids";
+import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "./ids";
 import type { LearningRecord, SpaceEntry } from "./record";
 import { openRecord } from "./record";
 import { searchItems, type SearchItem, type SearchTarget } from "./search";
@@ -182,6 +182,8 @@ export interface Workspace {
   setNotesOpen(open: boolean): void;
   /** Makes an idea's note if it has none, opens the panel and brings the note into view. */
   addNote(space: SpaceId, idea: IdeaId): Promise<void>;
+  /** Takes a highlight off an idea of the Space (the notes panel lists them all, including those made on an earlier lesson). */
+  removeHighlight(space: SpaceId, highlight: EventId): Promise<void>;
   /** Writes the Space's notes as Markdown files into a folder the learner picks; where they went, or null if they cancelled or it failed (then `notice` says). */
   exportNotes(space: SpaceId): Promise<string | null>;
   /**
@@ -543,6 +545,15 @@ export function createWorkspace(port: Port): Workspace {
       if (!record) return;
       setNotesOpen(true);
       await notebook(space).add(idea);
+    },
+    async removeHighlight(space, highlight) {
+      if (!record) return;
+      try {
+        await record.space(space).unhighlight(highlight);
+        await read();
+      } catch (e) {
+        set({ notice: messageOf(e) });
+      }
     },
     async exportNotes(space) {
       if (!record) return null;

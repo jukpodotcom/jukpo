@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CardId, EventId, IdeaId, SpaceId, Study } from "../../core";
 import { Button } from "../components/Button";
 import { useSpaceView } from "../spaces/useRead";
+import { useWorkspace } from "../workspace";
 import { Prose } from "./Prose";
 
 export interface Marked {
@@ -111,13 +112,14 @@ function HighlightList({ highlights, onRemove }: { highlights: readonly Marked[]
 
 /** Every highlight of an idea, for the notes panel to show under its note. */
 export function Gathered({ space, idea }: { space: SpaceId; idea: IdeaId }) {
+  const ws = useWorkspace();
   const view = useSpaceView(space);
   const found = view?.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
   if (!found || found.highlights.length === 0) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5">
       <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Highlights</p>
-      <HighlightList highlights={found.highlights} />
+      <HighlightList highlights={found.highlights} onRemove={(id) => void ws.removeHighlight(space, id)} />
     </div>
   );
 }
