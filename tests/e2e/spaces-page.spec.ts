@@ -4,7 +4,7 @@
  * folders is read or written.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { readdir, readFile, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
@@ -371,6 +371,36 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
     async (home) => {
       await seed(home, async (s) => {
         await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
+        await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
+      });
+    },
+  );
+});
+
+test("in Graphite the colours, the graph and the inspector read as well as in Paper", async () => {
+  await withModel(
+    async ({ win }) => {
+      await expect(win.locator("html")).toHaveAttribute("data-theme", "dark");
+      await win.locator('aside [data-space="Astronomy"] button').first().click();
+      await win.getByRole("button", { name: "More for Astronomy" }).click();
+      await win.getByRole("menuitem", { name: "Icon and colour" }).click();
+      await win.getByRole("radio", { name: "Sky" }).click();
+      await win.getByRole("radio", { name: "Telescope" }).click();
+      await shot(win, "spaces-style-dialog-dark");
+      await win.getByRole("button", { name: "Done" }).click();
+      await win.getByRole("tab", { name: "Graph" }).click();
+      await win.getByRole("button", { name: "Nebula" }).click();
+      await expect(win.getByTestId("inspector-title")).toHaveText("Nebula");
+      await shot(win, "spaces-graph-dark");
+      await win.getByRole("button", { name: "Home", exact: true }).click();
+      await expect(win.locator('[data-recent="Astronomy"] [data-tile]')).toHaveAttribute("data-colour", "sky");
+      await shot(win, "spaces-home-dark");
+    },
+    70,
+    async (home) => {
+      await writeFile(join(home, "appearance.json"), '{"theme":"dark"}');
+      await seed(home, async (s) => {
+        await s.space("Biology", { Cells: ["Mitochondria"] }, Date.now() - 3600_000);
         await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
       });
     },
