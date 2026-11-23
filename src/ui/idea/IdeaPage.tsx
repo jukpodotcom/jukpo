@@ -254,7 +254,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
           ) : null}
           {step.opener.kind === "problem" ? (
             <label className="flex flex-col gap-1.5">
-              <span className="text-small text-faint">What do you think? (kept on this device, never graded)</span>
+              <span className="text-small text-faint">What do you think?</span>
               <textarea
                 aria-label="What do you think?"
                 rows={3}
