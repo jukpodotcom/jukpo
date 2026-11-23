@@ -34,12 +34,46 @@ export function NotesPanel({ space, idea }: { space: SpaceId; idea: string | nul
   
   // Showing: an open card counts as read while it does, and the notes are saved when the panel goes.
   useEffect(() => {
-    notebook.setVisible(true);
-    const beat = setInterval(() => notebook.tick(), HEARTBEAT_MS);
+    // A hidden or minimised window is not being read: nothing counts, and the heartbeat has nothing to beat.
+    const show = () => notebook.setVisible(!document.hidden);
+    show();
+    document.addEventListener("visibilitychange", show);
+    const beat = setInterval(() => {
+      if (!document.hidden) notebook.tick();
+    }, HEARTBEAT_MS);
     return () => {
+      document.removeEventListener("visibilitychange", show);
       clearInterval(beat);
       notebook.setVisible(false);
       void notebook.saveAll();
+    };
+  }, [notebook]);
+
+  // Which cards are in view: only an open card the learner can see counts as read.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const seen = new Set<string>();
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const key = (entry.target as HTMLElement).dataset["note"];
+          if (key === undefined) continue;
+          if (entry.isIntersecting) seen.add(key);
+          else seen.delete(key);
+        }
+        notebook.setInView(new Set(seen));
+      },
+      { root },
+    );
+    const observe = () => root.querySelectorAll("[data-note]").forEach((card) => watch.observe(card));
+    observe();
+    const cards = new MutationObserver(observe);
+    cards.observe(root, { childList: true });
+    return () => {
+      watch.disconnect();
+      cards.disconnect();
+      notebook.setInView(null);
     };
   }, [notebook]);
 
