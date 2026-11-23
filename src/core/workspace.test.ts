@@ -20,7 +20,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 const echo = (request: { messages: readonly { content: string }[] }) => {
   const asked = /string: ("(?:[^"\\]|\\.)*")/.exec(request.messages[0]!.content);
   const title = asked ? (JSON.parse(asked[1]!) as string) : "Untitled";
-  return [JSON.stringify({ title, areas: [{ title: "First area", afterThis: "Say what it is." }] })];
+  return [JSON.stringify({ title, contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"], areas: [{ title: "First area", afterThis: "Say what it is." }] })];
 };
 
 async function started(port: FakePort = fakePort()) {

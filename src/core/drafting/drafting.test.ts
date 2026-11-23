@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort } from "../fake-port";
 import { createModels, ModelError } from "../models";
 import { createDrafting } from "./index";
-import { ideasRequest, previewIdeas, readIdeasDraft } from "./ideas";
+import { ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
+import { readOverview } from "./overview";
 import { readSpaceDraft, spaceRequest } from "./space";
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
@@ -19,7 +20,9 @@ const setup = async (script: (text: string) => string[] | Error = () => ["{}"]) 
   return { port, drafting: createDrafting(createModels(port.models)) };
 };
 
-const SPACE = '{"title":"Photosynthesis","areas":[{"title":"Light reactions","afterThis":"Explain how light is captured."},{"title":"Calvin cycle","afterThis":"Trace carbon fixation."}]}';
+const CONTEXTS = '"contexts":["a lab","a garden","a classroom","a farm","a kitchen","a hospital"]';
+const CONTEXT_LIST = ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"];
+const SPACE = '{"title":"Photosynthesis",' + CONTEXTS + ',"areas":[{"title":"Light reactions","afterThis":"Explain how light is captured."},{"title":"Calvin cycle","afterThis":"Trace carbon fixation."}]}';
 
 describe("drafting a Space", () => {
   it("asks the Standard tier for JSON, with the learner's words as one JSON string", async () => {
@@ -38,7 +41,7 @@ describe("drafting a Space", () => {
     const { drafting } = await setup(() => pieces);
     const seen: string[] = [];
     const draft = await drafting.space("x", (p) => seen.push(`${p.title}|${p.areas.map((a) => a.title).join(",")}`)).result;
-    expect(draft).toEqual({ title: "Photosynthesis", icon: null, areas: [{ title: "Light reactions", afterThis: "Explain how light is captured." }, { title: "Calvin cycle", afterThis: "Trace carbon fixation." }] });
+    expect(draft).toEqual({ title: "Photosynthesis", icon: null, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions", afterThis: "Explain how light is captured." }, { title: "Calvin cycle", afterThis: "Trace carbon fixation." }] });
     expect(seen[0]).toBe("Photosynth|");
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen.at(-1)).toBe("Photosynthesis|Light reactions,Calvin cycle");
@@ -52,13 +55,27 @@ describe("drafting a Space", () => {
   });
 
   it("repairs what cannot mislead: fences, blank and repeated areas, a missing sentence, the title as an area", () => {
-    const draft = readSpaceDraft('```json\n{"title":" Plant  Biology ","areas":[{"title":"Roots"},{"title":"roots"},{"title":""},{"title":"Plant biology"},{"afterThis":"x"},{"title":"Leaves","afterThis":"Name the tissues."}]}\n```');
-    expect(draft).toEqual({ title: "Plant Biology", icon: null, areas: [{ title: "Roots", afterThis: "" }, { title: "Leaves", afterThis: "Name the tissues." }] });
+    const draft = readSpaceDraft('```json\n{"title":" Plant  Biology ",' + CONTEXTS + ',"areas":[{"title":"Roots"},{"title":"roots"},{"title":""},{"title":"Plant biology"},{"afterThis":"x"},{"title":"Leaves","afterThis":"Name the tissues."}]}\n```');
+    expect(draft).toEqual({ title: "Plant Biology", icon: null, contexts: CONTEXT_LIST, areas: [{ title: "Roots", afterThis: "" }, { title: "Leaves", afterThis: "Name the tissues." }] });
+  });
+
+  it("asks for 6 to 10 settings to draw questions from, and refuses fewer than 6 distinct ones", () => {
+    const read = (contexts: unknown) => readSpaceDraft(JSON.stringify({ title: "T", contexts, areas: [{ title: "A" }] }));
+    expect(read(["a", "b", "c", "d", "e"])).toBe("The model gave only 5 settings to draw questions from, and a Space needs at least 6.");
+    expect(read(undefined)).toBe("The model gave no settings to draw questions from, and a Space needs at least 6.");
+    // Repeats (by case and spacing) and blanks do not count.
+    expect(read(["a", "A", " a ", "b", "", "c", "d", "e"])).toMatch(/only 5/);
+    expect(read(["a", "b", "c", "d", "e", "f", "F"])).toMatchObject({ contexts: ["a", "b", "c", "d", "e", "f"] });
+    // A long list is cut to the first ten.
+    const draft = read(Array.from({ length: 25 }, (_, i) => `place ${i}`));
+    expect(typeof draft === "string" ? 0 : draft.contexts).toHaveLength(10);
+    expect(spaceRequest("x").system).toMatch(/Contexts: 6 to 10/);
+    expect(spaceRequest("x").system).toMatch(/is not first/);
   });
 
   it("limits the areas of a runaway reply", () => {
     const areas = Array.from({ length: 60 }, (_, i) => ({ title: `Area ${i}` }));
-    const draft = readSpaceDraft(JSON.stringify({ title: "T", areas }));
+    const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas }));
     expect(typeof draft === "string" ? 0 : draft.areas.length).toBe(15);
   });
 
@@ -87,11 +104,10 @@ describe("drafting a Space", () => {
 describe("drafting an area's ideas", () => {
   const IDEAS = JSON.stringify({
     ideas: [
-      { title: "Chloroplast", kind: "concept", afterThis: "Locate the reactions.", keyPoints: ["Two membranes", "Thylakoids hold chlorophyll"], buildsOn: [] },
-      { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["chloroplast", "Nothing", "Photosystem II", "Calvin cycle basics"] },
-      { title: "Chloroplast", kind: "fact", afterThis: "again", keyPoints: ["x", "y"], buildsOn: [] },
-      { title: "Too thin", kind: "fact", afterThis: "one point only", keyPoints: ["just one"], buildsOn: [] },
-      { title: "Proton gradient", kind: "sorcery", afterThis: "", keyPoints: ["One", "Two", "Three", "Four", "Five"], buildsOn: "Photosystem II" },
+      { title: "Chloroplast", kind: "concept", afterThis: "Locate the reactions.", sampleQuestion: "Where do the reactions happen?", keyPoints: ["Two membranes", "Thylakoids hold chlorophyll"], buildsOn: [] },
+      { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", sampleQuestion: "Where do the electrons go?", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["chloroplast", "Nothing", "Photosystem II", "Calvin cycle basics"] },
+      { title: "Chloroplast", kind: "fact", afterThis: "again", sampleQuestion: "Again?", keyPoints: ["x", "y"], buildsOn: [] },
+      { title: "Proton gradient", kind: "concept", afterThis: "", sampleQuestion: "Why a gradient?", keyPoints: ["One", "Two", "Three", "Four"], buildsOn: "Photosystem II" },
     ],
   });
   const input = { space: "Photosynthesis", area: { title: "Light reactions", afterThis: "Explain how light is captured." }, otherAreas: ["Calvin cycle"], known: ["Calvin cycle basics"] };
@@ -112,10 +128,11 @@ describe("drafting an area's ideas", () => {
     const draft = readIdeasDraft(IDEAS, input.known);
     expect(draft).toEqual({
       ideas: [
-        { title: "Chloroplast", kind: "concept", afterThis: "Locate the reactions.", keyPoints: ["Two membranes", "Thylakoids hold chlorophyll"], buildsOn: [] },
-        { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["Chloroplast", "Calvin cycle basics"] },
-        { title: "Proton gradient", kind: "concept", afterThis: "", keyPoints: ["One", "Two", "Three", "Four"], buildsOn: ["Photosystem II"] },
+        { title: "Chloroplast", kind: "concept", afterThis: "Locate the reactions.", sampleQuestion: "Where do the reactions happen?", keyPoints: ["Two membranes", "Thylakoids hold chlorophyll"], buildsOn: [] },
+        { title: "Photosystem II", kind: "procedure", afterThis: "Follow the electrons.", sampleQuestion: "Where do the electrons go?", keyPoints: ["Splits water", "Releases oxygen"], buildsOn: ["Chloroplast", "Calvin cycle basics"] },
+        { title: "Proton gradient", kind: "concept", afterThis: "", sampleQuestion: "Why a gradient?", keyPoints: ["One", "Two", "Three", "Four"], buildsOn: ["Photosystem II"] },
       ],
+      siblings: null,
       backlinks: [],
     });
   });
@@ -123,16 +140,15 @@ describe("drafting an area's ideas", () => {
   it("refuses no ideas, one idea and not JSON; caps at eight ideas and four key points", () => {
     expect(readIdeasDraft("{}")).toBe("The model gave no usable ideas.");
     // An idea with fewer than two key points is not usable, and an area needs three ideas.
-    expect(readIdeasDraft('{"ideas":[{"title":"A","keyPoints":["a","b"]},{"title":"B","keyPoints":["only"]}]}')).toMatch(/only 1 usable idea, and an area needs at least 3/);
+    expect(readIdeasDraft('{"ideas":[{"title":"A","kind":"fact","sampleQuestion":"Q?","keyPoints":["a","b"]},{"title":"B","kind":"fact","sampleQuestion":"Q?","keyPoints":["only"]}]}')).toMatch(/only 1 usable idea, and an area needs at least 3/);
     expect(readIdeasDraft("sorry")).toMatch(/did not answer/);
-    const many = { ideas: Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, keyPoints: Array.from({ length: 9 }, (_, k) => `point ${k}`) })) };
+    const many = { ideas: Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, kind: "fact", sampleQuestion: "Q?", keyPoints: ["a", "b", "c"] })) };
     const draft = readIdeasDraft(JSON.stringify(many));
     expect(typeof draft === "string" ? [] : draft.ideas).toHaveLength(8);
-    expect(typeof draft === "string" ? 0 : draft.ideas[0]!.keyPoints.length).toBe(4);
   });
 
   it("previews ideas as they arrive, the last as far as it has come", () => {
-    expect(previewIdeas('{"ideas":[{"title":"Chloroplast","keyPoints":["Two mem')).toEqual([{ title: "Chloroplast", kind: "concept", afterThis: "", keyPoints: ["Two mem"], buildsOn: [] }]);
+    expect(previewIdeas('{"ideas":[{"title":"Chloroplast","keyPoints":["Two mem')).toEqual([{ title: "Chloroplast", kind: "concept", afterThis: "", sampleQuestion: "", keyPoints: ["Two mem"], buildsOn: [] }]);
     expect(previewIdeas('{"ide')).toEqual([]);
     expect(previewIdeas("")).toEqual([]);
   });
@@ -186,7 +202,7 @@ describe("drafting bridges", () => {
 });
 
 describe("the icon a draft proposes", () => {
-  const reply = (icon: unknown) => JSON.stringify({ title: "Photosynthesis", icon, areas: [{ title: "Light reactions" }] });
+  const reply = (icon: unknown) => JSON.stringify({ title: "Photosynthesis", icon, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions" }] });
   it("is offered a shortlist made from the learner's words, in the user message", () => {
     const { messages } = spaceRequest("the leaf and the guitar");
     expect(messages[0]!.content).toMatch(/Icon names you may choose from/);
@@ -196,16 +212,16 @@ describe("the icon a draft proposes", () => {
   it("is kept when it was offered, for the words or for the drafted title", () => {
     expect((readSpaceDraft(reply("leaf"), "the leaf and the guitar") as { icon: string | null }).icon).toBe("leaf");
     // The title was not known when the shortlist was made: an icon that suits it is allowed too.
-    expect((readSpaceDraft(JSON.stringify({ title: "Guitar chords", icon: "guitar", areas: [{ title: "Triads" }] }), "music i can play") as { icon: string | null }).icon).toBe("guitar");
+    expect((readSpaceDraft(JSON.stringify({ title: "Guitar chords", icon: "guitar", contexts: CONTEXT_LIST, areas: [{ title: "Triads" }] }), "music i can play") as { icon: string | null }).icon).toBe("guitar");
   });
   it("is dropped, and the draft stays whole, when it was not offered, is not an icon, or is not text", () => {
     for (const bad of ["rocket", "not-an-icon", 7, null, ""]) expect((readSpaceDraft(reply(bad), "the leaf") as { icon: string | null; title: string }).icon).toBeNull();
-    expect((readSpaceDraft('{"title":"T","areas":[{"title":"A"}]}', "x") as { icon: string | null }).icon).toBeNull();
+    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`, "x") as { icon: string | null }).icon).toBeNull();
   });
 });
 
 describe("backlinks: an existing idea that cannot be learned without a new one", () => {
-  const idea = (title: string, buildsOn: string[] = []) => ({ title, kind: "concept", afterThis: "Say it.", keyPoints: ["a", "b"], buildsOn });
+  const idea = (title: string, buildsOn: string[] = []) => ({ title, kind: "concept", afterThis: "Say it.", sampleQuestion: "Why?", keyPoints: ["a", "b"], buildsOn });
   const reply = (ideas: unknown[], backlinks: unknown) => JSON.stringify({ ideas, backlinks });
   const NEW = [idea("Gradient"), idea("Synthase", ["Gradient"]), idea("Membranes")];
   const KNOWN = ["Pump", "Carrier", "Cycle"];
@@ -248,5 +264,136 @@ describe("backlinks: an existing idea that cannot be learned without a new one",
     expect(ideasRequest({ space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] }).messages[0]!.content).not.toMatch(/already has/);
     expect(ideasRequest({ space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: ["Pump"] }).messages[0]!.content).toMatch(/already has/);
     expect(ideasRequest({ space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] }).system).toMatch(/backlinks/);
+  });
+});
+
+describe("the size test, in code", () => {
+  const good = (title: string, extra: Record<string, unknown> = {}) => ({ title, kind: "concept", afterThis: "Explain it.", sampleQuestion: "Why?", keyPoints: ["a", "b", "c"], buildsOn: [], ...extra });
+  const input = { space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] };
+  const reasons = (item: Record<string, unknown>) => {
+    const screened = screenIdeas(JSON.stringify({ ideas: [item] }));
+    return typeof screened === "string" ? [screened] : screened.items[0]!.reasons;
+  };
+
+  it("refuses more than 4 key points, fewer than 2, no sample question, an unknown kind", () => {
+    expect(reasons(good("X", { keyPoints: ["1", "2", "3", "4", "5"] }))[0]).toMatch(/5 key points.*more than one idea/);
+    expect(reasons(good("X", { keyPoints: ["1"] }))[0]).toMatch(/too narrow/);
+    expect(reasons(good("X", { sampleQuestion: " " }))).toEqual(["it has no sampleQuestion"]);
+    expect(reasons(good("X", { kind: "sorcery" }))[0]).toMatch(/its kind is not/);
+    expect(reasons(good("X"))).toEqual([]);
+  });
+
+  it("wants exactly three key points of a viewpoint", () => {
+    expect(reasons(good("X", { kind: "viewpoint", keyPoints: ["position", "objection"] }))).toEqual(["a viewpoint has exactly three key points: the position, an objection, what follows"]);
+    expect(reasons(good("X", { kind: "viewpoint", keyPoints: ["1", "2", "3", "4"] }))).toHaveLength(1);
+    expect(reasons(good("X", { kind: "viewpoint", keyPoints: ["position", "objection", "what follows"] }))).toEqual([]);
+  });
+
+  it("refuses a statement that joins two skills with and, and not other uses of the word", () => {
+    expect(reasons(good("X", { afterThis: "Explain the dichotomy of control and apply it." }))[0]).toMatch(/joins two skills/);
+    expect(reasons(good("X", { afterThis: "Name the parts and then use them." }))[0]).toMatch(/joins two skills/);
+    expect(reasons(good("X", { afterThis: "Explain what is and is not up to you." }))).toEqual([]);
+    expect(reasons(good("X", { afterThis: "Say how light and water become sugar." }))).toEqual([]);
+  });
+
+  it("keeps a kind that disagrees with the verb", () => {
+    expect(reasons(good("X", { kind: "fact", afterThis: "Explain how it works." }))).toEqual([]);
+  });
+
+  it("redrafts the refused ideas once, with the reasons, and puts each replacement where the refused one stood", async () => {
+    const first = JSON.stringify({ ideas: [good("One"), good("Broad", { keyPoints: ["1", "2", "3", "4", "5"] }), good("Three"), good("Four")] });
+    const second = JSON.stringify({ ideas: [good("Broad half"), good("Broad other half")] });
+    const { port, drafting } = await setup((text) => [text.includes("Refused ideas") ? second : first]);
+    const draft = await drafting.ideas(input, () => {}).result;
+    expect(draft.ideas.map((i) => i.title)).toEqual(["One", "Broad half", "Broad other half", "Three", "Four"]);
+    expect(port.models.requests.map((r) => r.task)).toEqual(["area.open", "area.redraft"]);
+    const asked = port.models.requests[1]!;
+    expect(asked).toMatchObject({ tier: "standard", json: true });
+    expect(asked.messages[0]!.content).toContain('"Broad"');
+    expect(asked.messages[0]!.content).toContain("5 key points");
+    expect(asked.messages[0]!.content).toContain('["One","Three","Four"]');
+  });
+
+  it("makes no second call when nothing is refused", async () => {
+    const { port, drafting } = await setup(() => [JSON.stringify({ ideas: [good("A"), good("B"), good("C")] })]);
+    await drafting.ideas(input, () => {}).result;
+    expect(port.models.requests).toHaveLength(1);
+  });
+
+  it("drops an idea the redraft still refuses, and fails with INVALID if the area then has fewer than 3", async () => {
+    const bad = good("Broad", { keyPoints: ["1"] });
+    const { port, drafting } = await setup(() => [JSON.stringify({ ideas: [good("One"), good("Two"), bad] })]);
+    const error = await drafting.ideas(input, () => {}).result.catch((e: unknown) => e);
+    expect((error as ModelError).code).toBe("INVALID");
+    expect((error as ModelError).message).toMatch(/only 2 usable ideas/);
+    expect(port.models.requests).toHaveLength(2);
+    // With a third good one, the same still-refused idea is just dropped.
+    const ok = await setup((text) => [JSON.stringify({ ideas: text.includes("Refused ideas") ? [bad] : [good("One"), good("Two"), good("Three"), bad] })]);
+    expect((await ok.drafting.ideas(input, () => {}).result).ideas.map((i) => i.title)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("goes on without the redraft when it fails, but not when the learner stops", async () => {
+    const first = JSON.stringify({ ideas: [good("One"), good("Two"), good("Three"), good("Four", { keyPoints: ["1"] })] });
+    const failing = await setup((text) => (text.includes("Refused ideas") ? new Error("offline") : [first]));
+    expect((await failing.drafting.ideas(input, () => {}).result).ideas).toHaveLength(3);
+    // The learner stops while the redraft is being asked for: the whole draft ends, not just the redraft.
+    let draft: { stop(): void } | null = null;
+    const stopping = await setup((text) => {
+      if (text.includes("Refused ideas")) queueMicrotask(() => draft!.stop());
+      return text.includes("Refused ideas") ? [first.slice(0, 5), first.slice(5)] : [first];
+    });
+    const running = stopping.drafting.ideas(input, () => {});
+    draft = running;
+    expect(((await running.result.catch((e: unknown) => e)) as ModelError).code).toBe("STOPPED");
+  });
+
+  it("reads more than 8 ideas as sibling areas, each with 3 to 8 ideas, the first taking the area's place", async () => {
+    const reply = JSON.stringify({
+      areas: [
+        { title: "Relational basics", afterThis: "Model tables.", ideas: [good("Tables"), good("Keys"), good("Joins")] },
+        { title: "Indexes", afterThis: "Speed up reads.", ideas: [good("B-trees"), good("Hashes"), good("Covering", { buildsOn: ["Tables"] })] },
+      ],
+    });
+    const { drafting } = await setup(() => [reply]);
+    const draft = await drafting.ideas(input, () => {}).result;
+    expect(draft.siblings!.map((s) => [s.title, s.afterThis, s.ideas.map((i) => i.title)])).toEqual([
+      ["Relational basics", "Model tables.", ["Tables", "Keys", "Joins"]],
+      ["Indexes", "Speed up reads.", ["B-trees", "Hashes", "Covering"]],
+    ]);
+    expect(draft.ideas).toHaveLength(6);
+    expect(draft.ideas[5]!.buildsOn).toEqual(["Tables"]);
+    // A sibling with fewer than 3 ideas is not an area.
+    const thin = JSON.stringify({ areas: [{ title: "A1", ideas: [good("a"), good("b"), good("c")] }, { title: "A2", ideas: [good("d"), good("e")] }] });
+    expect(readIdeasDraft(thin)).toMatch(/“A2” had only 2 usable ideas/);
+    // One part is not a split: it is the area's own ideas.
+    expect(readIdeasDraft(JSON.stringify({ areas: [{ title: "A1", ideas: [good("a"), good("b"), good("c")] }] }))).toMatchObject({ siblings: null });
+  });
+
+  it("carries the size test and the three examples in the prompt, and previews a split reply's ideas", () => {
+    const { system } = ideasRequest(input);
+    for (const text of ["Stoic ethics", "The dichotomy of control", "Zeno founded Stoicism", "sampleQuestion", "exactly three", '"areas"']) expect(system).toContain(text);
+    expect(previewIdeas('{"areas":[{"title":"A","ideas":[{"title":"One","sampleQuestion":"Why?","keyPoints":["x"')).toEqual([{ title: "One", kind: "concept", afterThis: "", sampleQuestion: "Why?", keyPoints: ["x"], buildsOn: [] }]);
+  });
+});
+
+describe("drafting a Space's big picture", () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
+  it("asks the Standard tier for Markdown, not JSON, with the Space and areas as JSON strings", async () => {
+    const { port, drafting } = await setup(() => [words(300)]);
+    const draft = await drafting.overview({ space: "Photo", areas: [{ title: "Light", afterThis: "Explain light.", ideas: ["PSII"] }, { title: "Calvin", afterThis: "", ideas: [] }] }).result;
+    expect(draft.markdown.split(" ")).toHaveLength(300);
+    expect(port.models.requests[0]).toMatchObject({ tier: "standard", task: "space.overview" });
+    expect(port.models.requests[0]!.json).toBeFalsy();
+    const content = port.models.requests[0]!.messages[0]!.content;
+    expect(content).toContain('Space: "Photo"');
+    expect(content).toContain('- "Light": "Explain light."; ideas so far: "PSII"');
+    expect(content).toContain('- "Calvin": "not said"');
+  });
+  it("accepts 150 to 500 words, removes a code fence, and refuses the rest", () => {
+    expect(readOverview(words(149))).toMatch(/was 149 words/);
+    expect(readOverview(words(501))).toMatch(/was 501 words/);
+    expect(readOverview("  ")).toBe("The model gave no big picture.");
+    expect(readOverview(words(150))).toMatchObject({ markdown: words(150) });
+    expect(readOverview("```markdown\n" + words(200) + "\n```")).toMatchObject({ markdown: words(200) });
   });
 });
