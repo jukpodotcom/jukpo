@@ -63,3 +63,6 @@ export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf,
 export type { IconEntry, Style } from "./style";
 export { nextIdea, standingOf } from "./standing";
 export type { Standing } from "./standing";
+export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion } from "./learning/taps";
+export type { TapResult, TapLayout, DraftAnswer } from "./learning/taps";
+export type { RandomPort } from "./port";

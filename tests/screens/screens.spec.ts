@@ -460,3 +460,28 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 }
+
+// The tap components in their stand-in host (reference screens 75, 80 and 81 show the original's choices and cues).
+for (const [scheme, theme] of THEMES) {
+  test(`the tap components in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.getByRole("button", { name: "Taps harness" }).click();
+      const harness = win.getByTestId("taps-harness");
+      await expect(harness).toBeVisible();
+      await rest(win);
+      await snap(win, "75-taps-choose-spot-order-match", theme);
+      const choose = win.getByTestId("tap-choose");
+      await choose.getByText("Going from mod 8 to mod 9").click();
+      await choose.getByRole("button", { name: "Submit answer" }).click();
+      await expect(choose.getByText("Not quite")).toBeVisible();
+      await rest(win);
+      await snap(win, "80-taps-wrong-answer-feedback", theme);
+    } finally {
+      await close();
+    }
+  });
+}
