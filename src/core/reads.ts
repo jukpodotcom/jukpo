@@ -21,13 +21,17 @@
  * minutes later is cold again).
  */
 import type { IdeaId, SpaceId } from "./ids";
+import { DEFAULT_RULES } from "./learning/rules";
 
 /** The floor of the rule, kept here as the one place it is tuned. */
-export const READ_WINDOW_MS = 30 * 60_000;
+export const READ_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
 
 /** A note's key in `Reads`: the Space's notebook, or one idea's note. */
 export const spaceKey = (space: SpaceId): string => `space:${space}`;
 export const ideaKey = (idea: IdeaId): string => `idea:${idea}`;
+/** An idea's lesson cards on screen (the idea page): a source of the same rule, opened and closed by `setShown`, never by the notes panel. */
+export const cardsKey = (idea: IdeaId): string => `cards:${idea}`;
+const isCards = (key: string): boolean => key.startsWith("cards:");
 
 export type Reads = Readonly<Record<string, { readonly at: number; readonly open: boolean }>>;
 
@@ -35,15 +39,22 @@ export type Reads = Readonly<Record<string, { readonly at: number; readonly open
 export function markOpen(reads: Reads, open: ReadonlySet<string>, now: number): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
   // A card that was open and is not any more was read until now.
-  for (const [key, r] of Object.entries(reads)) next[key] = open.has(key) || r.open ? { at: now, open: open.has(key) } : r;
+  for (const [key, r] of Object.entries(reads)) next[key] = !isCards(key) && (open.has(key) || r.open) ? { at: now, open: open.has(key) } : r;
   for (const key of open) next[key] = { at: now, open: true };
   return next;
 }
 
+/** A card source is on screen (`shown`; shown again is the heartbeat that keeps it "now") or has left it, which is read until then. */
+export function setShown(reads: Reads, key: string, shown: boolean, now: number): Reads {
+  const was = reads[key];
+  if (shown) return { ...reads, [key]: { at: now, open: true } };
+  return was?.open ? { ...reads, [key]: { at: now, open: false } } : reads;
+}
+
 /** After a start: nothing is open (the window was closed), each note last read when it was last known open; what is past the window is forgotten. */
-export function settle(reads: Reads, now: number): Reads {
+export function settle(reads: Reads, now: number, windowMs = READ_WINDOW_MS): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
-  for (const [key, r] of Object.entries(reads)) if (now - r.at < READ_WINDOW_MS) next[key] = { at: r.at, open: false };
+  for (const [key, r] of Object.entries(reads)) if (now - r.at < windowMs) next[key] = { at: r.at, open: false };
   return next;
 }
 
@@ -60,14 +71,14 @@ export interface Recent {
  * Whether any of `keys` (an idea's note and its Space's notebook) was read in
  * the last 30 minutes at `now`, and the latest such reading; null if not.
  */
-export function recentRead(reads: Reads, keys: readonly string[], now: number): Recent | null {
+export function recentRead(reads: Reads, keys: readonly string[], now: number, windowMs = READ_WINDOW_MS): Recent | null {
   let best: Recent | null = null;
   for (const key of keys) {
     const r = reads[key];
     if (!r) continue;
     const at = r.open ? now : r.at;
-    if (now - at >= READ_WINDOW_MS) continue;
-    if (!best || at > best.at || (at === best.at && r.open)) best = { open: r.open, at, until: at + READ_WINDOW_MS };
+    if (now - at >= windowMs) continue;
+    if (!best || at > best.at || (at === best.at && r.open)) best = { open: r.open, at, until: at + windowMs };
   }
   return best;
 }

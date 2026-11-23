@@ -6,6 +6,7 @@ import { L2_REPLIES } from "./canned/l2";
 import { L8_REPLIES } from "./canned/l8";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { L3_REPLIES } from "./canned/l3";
+import { L6_REPLIES } from "./canned/l6";
 
 const CODEX = (account: string, models: string) => `#!/usr/bin/env node
 if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
@@ -109,7 +110,9 @@ const SPACES_REPLIES = (delay: number) => [
   ...L2_REPLIES(pieces, delay),
   ...L8_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
-  ...L3_REPLIES(),
+  // A lesson streams in pieces too, so the waiting screen can be seen while it is written.
+  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay })),
+  ...L6_REPLIES(),
 ];
 
 /** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */

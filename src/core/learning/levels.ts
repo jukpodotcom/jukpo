@@ -54,6 +54,8 @@ export interface PointStanding {
   last: { mark: Mark; confirmed: boolean; at: number } | null;
   /** Its next question must be typed: two cold successes and none typed. */
   needsTyped: boolean;
+  /** Its next question is the unseen transfer case: the idea is Learned, has passed none, and this point is at its long revisit (`holdingGapIndex`). */
+  needsTransfer: boolean;
   /** How many of its own gaps past ready it is (0 until ready): ranks the ready points. */
   overdue: number;
 }
@@ -190,6 +192,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
       worthRevisiting: (shown === "learned" || shown === "holding") && !frozen && (p.misses > 0 || p.recover || overdue > rules.revisitFactor),
       last: last.get(k.id) ?? null,
       needsTyped: (shown === "learning" || shown === "learned" || shown === "holding") && needsTyped(p.succ, p.typed, awaiting.has(k.id), rules),
+      needsTransfer: shown === "learned" && !transfer && k.track.step >= rules.holdingGapIndex,
       overdue,
     };
   });

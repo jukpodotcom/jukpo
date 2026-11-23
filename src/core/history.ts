@@ -19,8 +19,9 @@ import { dayOf } from "./calendar";
 import type { Event } from "./events";
 import type { EventId } from "./ids";
 import type { By } from "./types";
+import { MARK_WORDS } from "./learning/marks";
 
-export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted";
+export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "answer";
 
 export interface HistoryEntry {
   readonly id: EventId;
@@ -137,6 +138,14 @@ export function historyOf(events: readonly Event[]): HistoryEntry[] {
       case "space.merge":
         push(e, "merged", `Merged ${e.from.filter((s) => s !== e.into).map((s) => quoted(names.get(s))).join(", ") || "other Spaces"} into ${quoted(names.get(e.into))}`);
         break;
+      case "attempt": {
+        // What was asked, what it earned, and whether the device counted it (replay may correct that: this is the line as it was given).
+        const marks = e.grades.flatMap((g) => Object.values(g.points).flatMap((p) => (!p || p.mark === "untested" ? [] : [p.mark])));
+        const worst = (["notYet", "partly", "mostly", "gotIt"] as const).find((m) => marks.includes(m));
+        const prompt = e.prompt.length > 80 ? `${e.prompt.slice(0, 79)}…` : e.prompt;
+        push(e, "answer", `Answered ${quoted(prompt)}${worst ? ` · ${MARK_WORDS[worst]}` : ""} · ${e.counts === "cold" ? "counted" : "practice"}`);
+        break;
+      }
       case "space.delete":
         push(e, "deleted", "Space deleted");
         break;

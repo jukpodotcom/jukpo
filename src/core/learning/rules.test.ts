@@ -39,6 +39,7 @@ describe("the rules", () => {
       areaMaxIdeas: 8,
       spaceMaxAreas: 15,
       offerSnoozeDays: 30,
+      stopAfterMisses: 2,
     });
   });
 

@@ -131,3 +131,12 @@ describe("activity", () => {
     expect(midweek[0]!.day).toBe("2026-11-15");
   });
 });
+
+describe("answers in History", () => {
+  it("an answer is a line with its prompt, its mark and whether it counted", () => {
+    const e = { id: "e_000000000001", at: 1, tz: 0, kind: "attempt", prompt: "Which moves?", counts: "practice", grades: [{ by: { kind: "code" }, points: { k_000000000001: { mark: "mostly" } } }] } as never;
+    const line = historyOf([e])[0]!;
+    expect(line.kind).toBe("answer");
+    expect(line.text).toBe("Answered “Which moves?” · Mostly · practice");
+  });
+});

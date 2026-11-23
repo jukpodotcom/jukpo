@@ -16,7 +16,7 @@ import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
 import { useNoted } from "../notes/useNotebook";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { rememberedFor, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WORTH_REVISITING } from "../words";
 import type { SpaceLearning } from "../../core";
 import { ModelLink } from "./NewSpacePage";
 import { useWork, useWorkspace } from "../workspace";
@@ -188,7 +188,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
           {area.ideas.map((i) => {
             const standing = standingFor(how, i.id);
             const mine = how.ideas.get(i.id);
-            const second = [i.afterThis, mine?.lesson ? `In progress · ${mine.lesson.cards - mine.lesson.cardsRead} card${mine.lesson.cards - mine.lesson.cardsRead === 1 ? "" : "s"} left` : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
+            const second = [i.afterThis, mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
             return (
               <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-sage bg-hover")}>
                 <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={`${standingWord(standing)}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">

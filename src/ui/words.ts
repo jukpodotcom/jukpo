@@ -20,3 +20,9 @@ export function rememberedFor(ms: number): string {
   const [n, unit] = days >= 60 ? [Math.round(days / 30), "month"] : days >= 14 ? [Math.round(days / 7), "week"] : [days, "day"];
   return `Remembered for ${n} ${unit}${n === 1 ? "" : "s"}`;
 }
+
+/** "In progress · 2 cards left": an idea whose lesson was left halfway. */
+export const cardsLeft = (lesson: { cardsRead: number; cards: number }): string => {
+  const n = lesson.cards - lesson.cardsRead;
+  return `In progress · ${n} card${n === 1 ? "" : "s"} left`;
+};
