@@ -23,6 +23,8 @@
  *   content.ts (written once, or only if unchanged since read), never rewritten.
  */
 import { RecordError, type Ctx } from "./context";
+import { historyOf, type HistoryEntry } from "./history";
+import { readEvents } from "./log";
 import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "./content";
 import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
@@ -41,6 +43,8 @@ export interface SpaceHandle {
   readonly id: SpaceId;
   /** The Space as it is on disk now. */
   state(): Promise<SpaceState>;
+  /** What happened to the Space, as lines a person reads (history.ts), oldest first. */
+  history(): Promise<HistoryEntry[]>;
 
   /**
    * Changes one thing, named by its id; what may change depends on what it is.
@@ -240,6 +244,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   return {
     id,
     state: () => read((state) => state),
+    history: () => read(async () => historyOf(await readEvents(ctx.port, homes()))),
 
     set: ((target: string, changes: Record<string, unknown>) => setThing(target, changes)) as SpaceHandle["set"],
     remove: (target) => {

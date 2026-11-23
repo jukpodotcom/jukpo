@@ -21,6 +21,7 @@
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
  *   await record.bridges() / addBridge / setBridge / deleteBridge
+ *   await record.activity()                            // { day, count }[]: the days any live Space had events
  *
  * What it hides (each is one decision in one place):
  * - the event log: that every change is an event appended to this device's own
@@ -79,7 +80,8 @@ import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "./device";
 import { compareEvents } from "./events";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "./ids";
-import { linesAfter, spaceHome } from "./log";
+import { activityOf } from "./history";
+import { linesAfter, readEvents, spaceHome } from "./log";
 import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { DEFAULT_RULES, type Rules, type SpaceState } from "./replay";
@@ -139,6 +141,9 @@ export interface LearningRecord {
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
   deleteSpace(id: SpaceId): Promise<void>;
+
+  /** How many events each day had across the live Spaces, oldest first: what Home's activity grid draws. A day is the writer's own (their offset from UTC). */
+  activity(): Promise<{ day: string; count: number }[]>;
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
@@ -350,6 +355,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         await scope.append([{ kind: "space.delete", space: sid }]);
         for (const source of sources) await ctx.scope(source).append([{ kind: "space.delete", space: source }]);
       });
+    },
+
+    async activity() {
+      const events = [];
+      for (const e of (await spaces()).filter((s) => s.status === "live")) {
+        events.push(...(await ctx.serial(async () => (await ctx.scope(e.id).refresh(), readEvents(port, ctx.scope(e.id).homes)))));
+      }
+      return activityOf(events);
     },
 
     async bridges() {

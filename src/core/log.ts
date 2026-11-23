@@ -215,6 +215,25 @@ export class Scope {
   }
 }
 
+/** Every event in these folders' logs, once each (a repeated id is one event), in the order of events. Unreadable and unknown lines are skipped, as everywhere. */
+export async function readEvents(port: Port, homes: readonly string[]): Promise<Event[]> {
+  const out = new Map<string, Event>();
+  for (const home of homes) {
+    for (const dev of await port.record.list(logDir(home))) {
+      if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
+      for (const file of await port.record.list(`${logDir(home)}/${dev.name}`)) {
+        if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
+        const text = await port.record.readText(`${logDir(home)}/${dev.name}/${file.name}`);
+        for (const line of (text ?? "").split("\n")) {
+          const parsed = line.trim() === "" ? null : parseLine(line);
+          if (parsed?.kind === "event") out.set(parsed.event.id, parsed.event);
+        }
+      }
+    }
+  }
+  return [...out.values()].sort(compareEvents);
+}
+
 /** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */
 export async function linesAfter(port: Port, home: string, stamp: Stamp): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
   const out: { dev: DeviceId; month: string; lines: string[] }[] = [];
