@@ -83,7 +83,8 @@ function outsideCode(text: string, fn: (plain: string) => string): string {
 }
 
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
-const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>/g;
+/** Tags of real HTML elements only: `a<b and c>d` and `Vector<int>` are the learner's text, not markup (the renderer shows any tag as text anyway). */
+const TAG = new RegExp(`</?(?:${"script style iframe object embed link meta base form input button textarea select svg math img video audio source canvas a div span p b i u em strong code pre br hr h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr td th font center details summary".split(" ").join("|")})(?:\\s[^<>=]*=[^<>]*)?/?>`, "gi");
 const IMAGE = /!\[([^\]\n]*)\]\([^)\n]*\)/g;
 
 /**
@@ -107,16 +108,19 @@ export function diagramsIn(text: string): string[] {
     .map((p) => p.lines.slice(1, p.closed ? -1 : undefined).join("\n"));
 }
 
-/** Directives that would act (a click handler, a callback, a link, an init block that can change the security level): never passed on. */
+/** Lines that would act (a click handler, a callback, a link). */
 const ACTIVE_LINE = /^\s*(click|callback|link|links|href|call)\b/i;
-const DIRECTIVE = /%%\{[\s\S]*?\}%%/g;
 
-/** A diagram's source with whatever could act removed, and its comments. */
+/**
+ * A diagram's source with whatever could act removed: init directives and comments (from `%%` to the end of its line, wherever it
+ * sits, closed or not), click handlers, callbacks and links.
+ */
 export function cleanDiagram(source: string): string {
   return source
-    .replace(DIRECTIVE, "")
+    .replace(/%%\{[\s\S]*?\}%%/g, "")
     .split("\n")
-    .filter((l) => !ACTIVE_LINE.test(l) && !/^\s*%%/.test(l))
+    .map((l) => l.replace(/%%.*$/, ""))
+    .filter((l) => !ACTIVE_LINE.test(l))
     .join("\n")
     .trim();
 }
@@ -130,6 +134,8 @@ export function diagramKind(source: string): string {
 export function diagramProblem(source: string): string | null {
   const clean = cleanDiagram(source);
   if (clean === "") return "The diagram is empty.";
+  // Front matter and init directives are configuration, which a diagram does not get to set.
+  if (source.trimStart().startsWith("---") || source.includes("%%{")) return "A diagram may not set its own configuration.";
   if (!DIAGRAM_KINDS.some((k) => k === diagramKind(clean))) return "This kind of diagram is not drawn.";
   if (source.length > MAX_DIAGRAM_CHARS || source.split("\n").length > MAX_DIAGRAM_LINES) return "The diagram is too large to draw.";
   return null;

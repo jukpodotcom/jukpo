@@ -24,7 +24,7 @@ import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
 import { TapSpot } from "./TapSpot";
-import { Line } from "../prose/Prose";
+import { Prose } from "../prose/Prose";
 
 const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch };
 
@@ -78,7 +78,7 @@ export function TapAsk({ question, layout, value, onChange, result, guessing, on
       <Part>
         <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
         {head.context}
-        <p className="text-body font-medium text-ink"><Line text={question.prompt} /></p>
+        <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
         <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
         {!result && <TapGuessing checked={guessing} onChange={onGuessing} />}
       </Part>

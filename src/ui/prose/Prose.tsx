@@ -107,7 +107,7 @@ function Diagram({ source }: { source: string }) {
   }
   if (state === null) return <div data-testid="diagram-loading" aria-busy className="h-16 rounded-row border border-line bg-recessed" />;
   return (
-    <figure data-testid="diagram" aria-label="Diagram" role="img" className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: state.svg }} />
+    <figure data-testid="diagram" role="img" aria-label={`Diagram. ${source}`} className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: state.svg }} />
   );
 }
 

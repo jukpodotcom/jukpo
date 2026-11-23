@@ -41,3 +41,12 @@ describe("listed", () => {
     expect(listed("1. a\n2. b")).toBe("1. a\n2. b");
   });
 });
+
+describe("listed leaves tables and maths alone", () => {
+  it("a table's rows and a $$ block are not set into steps", () => {
+    const table = "| a | b |\n| - | - |\n| 1. x 2. y | - p - q |";
+    expect(listed(table)).toBe(table);
+    const maths = "$$\nx = 1. a 2. b\n$$";
+    expect(listed(maths)).toBe(maths);
+  });
+});

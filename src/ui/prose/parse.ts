@@ -24,6 +24,9 @@ import type { Token } from "markdown-it";
 import { listed } from "../../core";
 import { inlineMathEnd } from "../math";
 
+/** Text longer than this is cut before it is read: no card is, and the parser should not be handed a megabyte. */
+const MAX_TEXT = 20_000;
+
 export type Inline =
   | { readonly t: "text"; readonly v: string }
   | { readonly t: "code"; readonly v: string }
@@ -91,6 +94,13 @@ md.block.ruler.before("fence", "math_block", (state, start, end, silent) => {
   return true;
 });
 
+/** Adds running text to `out`, joined to the text before it: a passage a learner highlights may cross a line break, and is found only in one run. */
+function text(out: Inline[], v: string): void {
+  const last = out[out.length - 1];
+  if (last?.t === "text") out[out.length - 1] = { t: "text", v: last.v + v };
+  else out.push({ t: "text", v });
+}
+
 /** Inline tokens as nodes. A link or an image is not carried: its words are. */
 function inlines(tokens: readonly Token[]): Inline[] {
   const stack: { kind: "strong" | "em" | "del"; out: Inline[] }[] = [];
@@ -98,10 +108,10 @@ function inlines(tokens: readonly Token[]): Inline[] {
   for (const t of tokens) {
     switch (t.type) {
       case "text":
-        out.push({ t: "text", v: t.content });
+        text(out, t.content);
         break;
       case "softbreak":
-        out.push({ t: "text", v: " " });
+        text(out, " ");
         break;
       case "hardbreak":
         out.push({ t: "br" });
@@ -114,7 +124,7 @@ function inlines(tokens: readonly Token[]): Inline[] {
         break;
       case "image":
         // Never drawn: what it says it shows, as text.
-        if (t.content !== "") out.push({ t: "text", v: t.content });
+        if (t.content !== "") text(out, t.content);
         break;
       case "strong_open":
       case "em_open":
@@ -246,7 +256,7 @@ function blocks(tokens: readonly Token[]): Block[] {
 /** The text as blocks to draw. */
 export function parse(text: string): Block[] {
   try {
-    return blocks(md.parse(listed(text), {}));
+    return blocks(md.parse(listed(text.slice(0, MAX_TEXT)), {}));
   } catch {
     return [{ t: "p", c: [{ t: "text", v: text }] }];
   }

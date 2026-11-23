@@ -127,7 +127,8 @@ export const TAP_FORMS = `A tap question has a "shape". Each shape is written li
 - "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", "wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the option expresses. Make each wrong option a believable form of that mistake, never a joke and never one that gives the answer away.
 - "order": "items" lists 3 to 5 steps in their RIGHT order (the app scrambles them).
 - "match": "pairs" lists 3 to 5 {"left": "...", "right": "..."} that belong together (the app scrambles the right side).
-- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones (naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the rest. At least one is wrong and at least one is right.`;
+- "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones (naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the rest. At least one is wrong and at least one is right.
+A question's "prompt" may use any of what the app can show; an option, item or pair is one short line and takes only inline \`code\`, **bold**, *italic* and $maths$ (no diagram, table or code fence).`;
 
 /**
  * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key points

@@ -80,6 +80,9 @@
   "engines": {
     "node": ">=24"
   },
+  "overrides": {
+    "katex": "$katex"
+  },
   "dependencies": {
     "electron-updater": "^6.8.11"
   }

@@ -59,6 +59,7 @@ function bulleted(line: string): string[] | null {
 /** `text` with inline numbered steps and bullets each on their own line; everything else untouched. */
 export function listed(text: string): string {
   let fenced = false;
+  let maths = false;
   return text
     .split("\n")
     .flatMap((line) => {
@@ -66,7 +67,17 @@ export function listed(text: string): string {
         fenced = !fenced;
         return [line];
       }
-      if (fenced || /^( {4}|\t|#|>)/.test(line)) return [line];
+      // A `$$` block is maths, and a table row is a table's: neither is prose to be set into steps.
+      const t = line.trim();
+      if (!fenced && t.startsWith("$$") && !t.includes("$$", 2)) {
+        maths = !maths;
+        return [line];
+      }
+      if (maths && t.includes("$$")) {
+        maths = false;
+        return [line];
+      }
+      if (fenced || maths || t.startsWith("|") || /^( {4}|\t|#|>)/.test(line)) return [line];
       return numbered(line) ?? bulleted(line) ?? [line];
     })
     .join("\n");

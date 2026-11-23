@@ -22,6 +22,9 @@ describe("repairMarkdown", () => {
     const text = "```html\n<b>x</b>\n```\n\nUse `<div>` and $a<b>c$ and $$x<y>z$$ here.";
     expect(repairMarkdown(text)).toBe(text);
   });
+  it("does not take a comparison, a generic type or a vector for a tag", () => {
+    for (const t of ["a<b and c>d", "Vector<int> and Map<string, int>", "x <y> z"]) expect(repairMarkdown(t), t).toBe(t);
+  });
   it("does not take a comparison for a tag", () => {
     expect(repairMarkdown("if x < 3 and y > 2 then")).toBe("if x < 3 and y > 2 then");
   });
@@ -41,6 +44,12 @@ describe("diagrams", () => {
   it("removes what could act: click handlers, callbacks, links, init directives, comments", () => {
     const clean = cleanDiagram(`%%{init: {"securityLevel":"loose"}}%%\n${flow}\n  click A callback "tip"\n  click B href "https://e.com"\n  %% a comment\n  link A "https://e.com"`);
     expect(clean).toBe(flow);
+  });
+  it("removes an init directive wherever it sits, closed or not, and refuses configuration", () => {
+    const payload = 'flowchart LR\nA["<img src=x onerror=alert(1)>"]-->B %%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "look": "handDrawn", "themeCSS": "rect{fill:red}"}';
+    expect(cleanDiagram(payload)).not.toMatch(/htmlLabels|themeCSS|handDrawn|%%/);
+    expect(diagramProblem(payload)).toMatch(/configuration/);
+    expect(diagramProblem("---\nconfig:\n  look: handDrawn\n---\nflowchart LR\nA-->B")).toMatch(/configuration/);
   });
   it("refuses a diagram that is too large", () => {
     const big = `flowchart TD\n${Array.from({ length: 300 }, (_, i) => `  N${i} --> N${i + 1}`).join("\n")}`;

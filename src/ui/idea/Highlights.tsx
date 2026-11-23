@@ -31,7 +31,14 @@ function selectedIn(root: HTMLElement | null): string | null {
   if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return null;
-  const text = sel.toString().replace(/\s+/g, " ").trim();
+  // A formula is drawn twice (for the eye, and as MathML for a screen reader): only what is seen is quoted.
+  let raw = sel.toString();
+  const copy = range.cloneContents();
+  if (copy.querySelector(".katex-mathml")) {
+    copy.querySelectorAll(".katex-mathml").forEach((el) => el.remove());
+    raw = copy.textContent ?? "";
+  }
+  const text = raw.replace(/\s+/g, " ").trim();
   return text === "" ? null : text;
 }
 

@@ -53,6 +53,8 @@ describe("highlights", () => {
     expect(html("- one fact\n- other", ["one fact"])).toContain("<mark");
     expect(html("| a |\n| - |\n| the cell |", ["the cell"])).toContain("<mark");
     expect(html("```\nthe code\n```", ["the code"])).not.toContain("<mark");
+    // A passage that crosses a line break of the source is still found.
+    expect(html("the ring moves\nkeys on a join", ["moves keys"])).toContain("<mark");
   });
 });
 

@@ -8,12 +8,15 @@
  *
  * What a caller may rely on: `drawDiagram` resolves with an SVG string that is safe to put
  * in the page, or rejects (for a source that is not drawn, does not parse, takes too long,
- * or yields nothing) and the caller shows the source instead. It never touches the page.
+ * or yields nothing) and the caller shows the source instead. It puts nothing in the page (Mermaid
+ * measures in a temporary element of its own in the body, which it removes).
  */
 import { cleanDiagram, diagramProblem } from "../../core";
-import { sanitizeSvg } from "./svg";
+import { DIAGRAM_ID, sanitizeSvg } from "./svg";
 
 const TIME_LIMIT_MS = 8000;
+/** Set when a render took too long: Mermaid may be stuck, so no more diagrams are drawn this session (their source shows). */
+let stuck = false;
 
 /** The current value of one of the app's colour tokens (a theme sets them on the root). */
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
@@ -101,10 +104,12 @@ async function draw(source: string): Promise<string> {
     class: { htmlLabels: false, useMaxWidth: true },
     maxTextSize: 5000,
     maxEdges: 100,
+    // What a diagram's own directives may not change.
+    secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "flowchart", "class", "sequence", "state", "themeCSS", "themeVariables", "fontFamily", "look", "layout", "theme", "dompurifyConfig"],
   });
   const clean = cleanDiagram(source);
   await m.parse(clean);
-  const { svg } = await m.render(`diagram-${++serial}`, clean);
+  const { svg } = await m.render(`${DIAGRAM_ID}${++serial}`, clean);
   const safe = sanitizeSvg(svg);
   if (safe === "") throw new Error("empty");
   return safe;
@@ -114,7 +119,18 @@ async function draw(source: string): Promise<string> {
 export function drawDiagram(source: string): Promise<string> {
   const problem = diagramProblem(source);
   if (problem !== null) return Promise.reject(new Error(problem));
-  const run = turn.then(() => draw(source));
+  // The limit runs from when this diagram's turn comes, not from when it asked.
+  const run = turn.then(
+    () =>
+      new Promise<string>((done, no) => {
+        if (stuck) return no(new Error("Diagrams are not drawn now."));
+        const timer = setTimeout(() => {
+          stuck = true;
+          no(new Error("too slow"));
+        }, TIME_LIMIT_MS);
+        draw(source).then(done, no).finally(() => clearTimeout(timer));
+      }),
+  );
   turn = run.catch(() => undefined);
-  return Promise.race([run, new Promise<never>((_, no) => setTimeout(() => no(new Error("too slow")), TIME_LIMIT_MS))]);
+  return run;
 }
