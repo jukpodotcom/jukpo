@@ -13,12 +13,16 @@ import { cx } from "../components/cx";
 import { colourVar } from "../style/SpaceTile";
 import { GraphCanvas } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
-import { dimmedIdeas, layoutOf, searchIdeas, spaceGraph } from "./spaceGraph";
+import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
 
 export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string): void }) {
   const { state } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
-  const layout = useMemo(() => layoutOf(model, state.id), [model, state.id]);
+  // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
+  const signature = signatureOf(model);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const layout = useMemo(() => layoutOf(model, state.id), [signature, state.id]);
+  const order = useMemo(() => model.nodes.map((n) => n.id), [model]);
   const [query, setQuery] = useState("");
   const [areas, setAreas] = useState<ReadonlySet<string>>(new Set());
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
@@ -42,7 +46,6 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
     return next;
   });
   const colour = colourVar(state.colour);
-  const withIdeas = model.groups.filter((g) => model.nodes.some((n) => n.group === g.id));
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -74,7 +77,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
             </span>
           )}
           <div role="group" aria-label="Filter by area" className="flex flex-wrap gap-1">
-            {withIdeas.map((g) => (
+            {model.groups.map((g) => (
               <button
                 key={g.id}
                 type="button"
@@ -93,6 +96,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
             )}
           </div>
         </div>
+        <p className="mb-1.5 text-xs text-faint">An arrow leads from an idea to one that builds on it. A dashed stub is a bridge to another Space.</p>
         <div className="rounded-panel border border-line bg-panel">
           {model.nodes.length === 0 && <p className="px-4 pt-4 text-sm text-soft">No ideas yet. Open an area to draft its ideas.</p>}
           <GraphCanvas
@@ -106,6 +110,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea }: { view: Spa
             matches={searching ? matches : undefined}
             selected={selected}
             stubs={model.stubs}
+            order={order}
             choose="nodes"
             centre={centre}
             onChoose={(id) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutGraph, type LayoutGroup, type LayoutLink, type LayoutNode } from "./layout";
+import { GHOST_RADIUS, layoutGraph, type LayoutGroup, type LayoutLink, type LayoutNode } from "./layout";
 
 const groups: LayoutGroup[] = ["light", "calvin", "cells", "empty"].map((id) => ({ id }));
 const nodes: LayoutNode[] = [];
@@ -39,6 +39,12 @@ describe("the graph layout", () => {
     const l = layoutGraph(groups, nodes, links, "s_one");
     expect(l.nodes.filter((n) => n.ghost).map((n) => n.group)).toEqual(["empty"]);
     expect(new Set(l.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(l.nodes.length);
+  });
+  it("draws a group with no ideas as an outline big enough to read a name in, and keeps the ideas clear of it", () => {
+    const l = layoutGraph(groups, nodes, links, "s_one");
+    const empty = l.groups.find((g) => g.id === "empty")!;
+    expect(empty.r).toBeGreaterThanOrEqual(GHOST_RADIUS);
+    for (const n of l.nodes.filter((n) => !n.ghost)) expect(Math.hypot(n.x - empty.x, n.y - empty.y)).toBeGreaterThan(empty.r);
   });
   it("leaves out a link to something that is not there, and handles nothing at all", () => {
     expect(layoutGraph(groups, nodes, [{ source: "a", target: "light-0", kind: "bridge" }], "s").links).toEqual([]);

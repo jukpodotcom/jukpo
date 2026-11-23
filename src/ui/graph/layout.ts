@@ -55,6 +55,7 @@ export interface Layout {
 }
 
 export const NODE_RADIUS = 7;
+export const GHOST_RADIUS = 46;
 const TICKS = 320;
 
 /** FNV-1a: a string as a 32-bit number. */
@@ -92,7 +93,7 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
   for (const g of sortedGroups) if (!bodies.some((b) => b.group === g.id)) bodies.push({ id: `ghost:${g.id}`, group: g.id, ghost: true });
 
   // Each group's centre starts on a ring, in id order, far enough apart that clusters do not begin on top of each other.
-  const ring = Math.max(140, 80 * Math.sqrt(bodies.length));
+  const ring = Math.max(110, 58 * Math.sqrt(bodies.length));
   const centre = new Map(sortedGroups.map((g, i) => {
     const angle = (2 * Math.PI * i) / Math.max(1, sortedGroups.length);
     return [g.id, { x: sortedGroups.length === 1 ? 0 : Math.cos(angle) * ring, y: sortedGroups.length === 1 ? 0 : Math.sin(angle) * ring }] as const;
@@ -117,7 +118,7 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
     .randomSource(random)
     .stop()
     .force("charge", forceManyBody<Body>().strength(-260))
-    .force("collide", forceCollide<Body>(NODE_RADIUS + 30))
+    .force("collide", forceCollide<Body>((b) => (b.ghost ? GHOST_RADIUS + 6 : NODE_RADIUS + 30)))
     .force("x", forceX<Body>((b) => centre.get(b.group)?.x ?? 0).strength(0.07))
     .force("y", forceY<Body>((b) => centre.get(b.group)?.y ?? 0).strength(0.07))
     .force(
@@ -134,7 +135,8 @@ export function layoutGraph(groups: readonly LayoutGroup[], nodes: readonly Layo
     const mine = out.filter((n) => n.group === g.id);
     const x = mine.reduce((s, n) => s + n.x, 0) / mine.length;
     const y = mine.reduce((s, n) => s + n.y, 0) / mine.length;
-    const r = Math.max(...mine.map((n) => Math.hypot(n.x - x, n.y - y))) + NODE_RADIUS + 14;
+    // A group with no idea of its own is drawn as a labelled outline, big enough to read its name in.
+    const r = mine.every((n) => n.ghost) ? GHOST_RADIUS : Math.max(...mine.map((n) => Math.hypot(n.x - x, n.y - y))) + NODE_RADIUS + 14;
     return { id: g.id, x: round(x), y: round(y), r: round(r) };
   });
 

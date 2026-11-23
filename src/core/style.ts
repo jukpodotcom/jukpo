@@ -169,7 +169,8 @@ export const COLOURS = [
   { id: "stone", label: "Stone" },
 ] as const;
 export type ColourId = (typeof COLOURS)[number]["id"];
-export const DEFAULT_COLOUR: ColourId = "stone";
+/** A real hue, not the palette's grey: a Space nobody has coloured still reads as one. */
+export const DEFAULT_COLOUR: ColourId = "sage";
 
 export interface Style {
   readonly icon: string;
