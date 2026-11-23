@@ -9,6 +9,8 @@
  * magnitude slower; set JUKPO_PERF=1 to print the numbers.
  */
 import { describe, expect, it } from "vitest";
+import { learningOf } from "./learning";
+import { DEFAULT_RULES } from "./learning/rules";
 import { FakeRecordFiles, fakePort } from "./fake-port";
 import { openRecord } from "./record";
 import { parseLine } from "./events";
@@ -89,6 +91,12 @@ describe("a large Space", () => {
     const state = replay(parsed, S);
     const replayMs = ms(t);
     expect(state.areas).toHaveLength(10);
+    // Deriving every idea's level, readiness and rank from the replayed Space.
+    t = performance.now();
+    const learning = learningOf(state, DEFAULT_RULES, START + 400 * 24 * HOUR);
+    const deriveMs = ms(t);
+    expect(learning.ideas.size).toBeGreaterThan(0);
+    expect(deriveMs).toBeLessThan(50);
 
     // Through the record, cold: list, read every file, parse, fold, repair.
     const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
