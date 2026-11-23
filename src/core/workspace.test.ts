@@ -126,15 +126,14 @@ describe("the sidebar", () => {
     w.deleteFolder(w.snapshot().sidebar.folders.folders[0]!.id);
     expect(rowNames(w)).toEqual(["Chem"]);
   });
-  it("the sort, the width and the folders are kept in the device folder, the width only when the drag ends, and read back", async () => {
+  it("the sort, the width (kept inside 180 to 420) and the folders are kept in the device folder, and read back", async () => {
     const { w, port } = await started();
     await named(w, "Chem");
     w.setSort("created-asc");
-    w.setWidth(1000, false);
+    w.setWidth(1000);
     await settle();
-    expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 264 });
-    expect(w.snapshot().sidebar.width).toBe(420);
-    w.setWidth(333, true);
+    expect(JSON.parse(port.device.text("sidebar.json")!)).toMatchObject({ sort: "created-asc", width: 420 });
+    w.setWidth(333);
     await settle();
     const again = createWorkspace(port);
     await again.start();
@@ -143,6 +142,15 @@ describe("the sidebar", () => {
 });
 
 describe("going somewhere", () => {
+  it("Settings remembers its section while the window is open", async () => {
+    const { w } = await started();
+    expect(w.snapshot().settingsSection).toBe("appearance");
+    w.go({ page: "settings" });
+    w.setSettingsSection("storage");
+    w.go({ page: "home" });
+    w.go({ page: "settings" });
+    expect(w.snapshot().settingsSection).toBe("storage");
+  });
   it("opening a Space unfolds its folder; opening what is already open writes nothing", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chem");

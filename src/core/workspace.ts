@@ -40,6 +40,9 @@ export type Route =
   | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
   | { readonly page: "settings" };
 
+/** The sections of the Settings page; the one last open is remembered while the window is. */
+export type SettingsSection = "appearance" | "model" | "storage" | "about";
+
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
 
@@ -55,6 +58,7 @@ export interface Snapshot {
   readonly rows: readonly Entry<SpaceEntry>[];
   readonly appearance: Appearance;
   readonly route: Route;
+  readonly settingsSection: SettingsSection;
   readonly editing: Editing;
   /** Something that went wrong, to say once; cleared by `dismissNotice` or the next action. */
   readonly notice: string | null;
@@ -68,6 +72,7 @@ export interface Workspace {
   refresh(): Promise<void>;
 
   go(route: Route): void;
+  setSettingsSection(section: SettingsSection): void;
   /** Goes to what a search result is, and unfolds its Space's folder. */
   open(target: SearchTarget): void;
   /** Everything findable, in the sidebar's order; read when the search opens. */
@@ -88,8 +93,8 @@ export interface Workspace {
   moveTo(space: SpaceId, row: PickerRow): void;
 
   setSort(sort: SortId): void;
-  /** `final` persists it; a drag in progress only moves the sidebar. */
-  setWidth(width: number, final: boolean): void;
+  /** Sets and remembers the sidebar's width (a drag in progress is the sidebar's own business, and only its end comes here). */
+  setWidth(width: number): void;
   setAppearance(change: Partial<Appearance>): void;
   dismissNotice(): void;
 }
@@ -104,7 +109,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function createWorkspace(port: Port): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, editing: null, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   let writes: Promise<void> = Promise.resolve();
@@ -209,6 +214,9 @@ export function createWorkspace(port: Port): Workspace {
     },
 
     go,
+    setSettingsSection(settingsSection) {
+      set({ settingsSection });
+    },
     open(target) {
       go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
     },
@@ -265,8 +273,8 @@ export function createWorkspace(port: Port): Workspace {
     setSort(sort) {
       setSidebar({ ...state.sidebar, sort });
     },
-    setWidth(width, final) {
-      setSidebar({ ...state.sidebar, width: clampWidth(width) }, {}, final);
+    setWidth(width) {
+      setSidebar({ ...state.sidebar, width: clampWidth(width) });
     },
     setAppearance(change) {
       const appearance = { ...state.appearance, ...change };

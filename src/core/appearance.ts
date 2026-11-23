@@ -19,11 +19,11 @@ export interface Appearance {
   readonly theme: Theme;
   readonly textSize: TextSize;
   readonly width: Width;
-  /** No transitions or animation anywhere. */
-  readonly reduceMotion: boolean;
+  /** No transitions or animation anywhere. Null until the learner chooses: then the operating system's own setting decides (`resolveMotion`). */
+  readonly reduceMotion: boolean | null;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: false };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null };
 
 const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
 
@@ -39,11 +39,14 @@ export function parseAppearance(text: string | null): Appearance {
     theme: pick(THEMES, o["theme"], DEFAULT_APPEARANCE.theme),
     textSize: pick(TEXT_SIZES, o["textSize"], DEFAULT_APPEARANCE.textSize),
     width: pick(WIDTHS, o["width"], DEFAULT_APPEARANCE.width),
-    reduceMotion: o["reduceMotion"] === true,
+    reduceMotion: typeof o["reduceMotion"] === "boolean" ? o["reduceMotion"] : null,
   };
 }
 
 export const serializeAppearance = (a: Appearance): string => `${JSON.stringify({ format: 1, ...a }, null, 2)}\n`;
+
+/** Whether motion is reduced: the learner's choice if they made one, else what the operating system asks for. */
+export const resolveMotion = (reduceMotion: boolean | null, systemReduces: boolean): boolean => reduceMotion ?? systemReduces;
 
 /** The theme as drawn: "system" follows the operating system's, which only the window knows. */
 export const resolveTheme = (theme: Theme, systemIsDark: boolean): "light" | "dark" => (theme === "system" ? (systemIsDark ? "dark" : "light") : theme);

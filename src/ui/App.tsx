@@ -8,9 +8,10 @@
  * `data-text`, `data-width` and `data-motion` on <html>.
  */
 import { PanelLeftOpen } from "lucide-react";
-import { useEffect, useState } from "react";
-import { resolveTheme } from "../core";
+import { useEffect, useRef, useState } from "react";
+import { resolveMotion, resolveTheme } from "../core";
 import { Button } from "./components/Button";
+import { useSystemReducesMotion } from "./systemMotion";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
@@ -42,13 +43,14 @@ function useAppearance() {
     query.addEventListener("change", on);
     return () => query.removeEventListener("change", on);
   }, []);
+  const systemReduces = useSystemReducesMotion();
   useEffect(() => {
     const root = document.documentElement;
     root.dataset["theme"] = resolveTheme(appearance.theme, dark);
     root.dataset["text"] = appearance.textSize;
     root.dataset["width"] = appearance.width;
-    root.dataset["motion"] = appearance.reduceMotion ? "reduced" : "full";
-  }, [appearance, dark]);
+    root.dataset["motion"] = resolveMotion(appearance.reduceMotion, systemReduces) ? "reduced" : "full";
+  }, [appearance, dark, systemReduces]);
 }
 
 function Window() {
@@ -56,6 +58,17 @@ function Window() {
   const [searching, setSearching] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useAppearance();
+
+  // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="${collapsed ? "Show the sidebar" : "Collapse the sidebar"}"]`)?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [collapsed]);
 
   useEffect(() => {
     void workspace.start();
@@ -69,7 +82,8 @@ function Window() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setSearching((open) => !open);
+        // Not over another dialog (Move to…): a palette on top of a dialog would be two modals fighting for the focus.
+        setSearching((open) => (!open && document.querySelector('[role="dialog"]') ? false : !open));
       }
     };
     window.addEventListener("keydown", onKey);

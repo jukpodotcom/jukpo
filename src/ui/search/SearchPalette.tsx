@@ -93,7 +93,7 @@ function Palette({ onDone }: { onDone(): void }) {
                   <Icon className="size-4 shrink-0 text-faint" />
                   <span className="min-w-0 flex-1 truncate">
                     {runs(hit.label).map((r, k) => (
-                      <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-peach")}>
+                      <span key={k} className={cx(r.muted ? "text-faint" : "text-ink", r.bold && "font-semibold text-ink")}>
                         {r.text}
                       </span>
                     ))}

@@ -7,6 +7,7 @@
 import { Check, Folder, FolderPlus, FolderOutput } from "lucide-react";
 import { useMemo, useState } from "react";
 import { choosable, pickerRows, stepRow, type PickerRow, type SpaceId } from "../../core";
+import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
@@ -16,7 +17,18 @@ export function MoveDialog({ space, onClose }: { space: SpaceId | null; onClose(
   const snap = useSnapshot();
   const title = snap.spaces.find((s) => s.id === space)?.title ?? "";
   return (
-    <Dialog open={space !== null} onOpenChange={(open) => !open && onClose()} title={`Move “${title}” to…`} className="w-[26rem] max-w-[calc(100vw-2rem)]">
+    <Dialog
+      open={space !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={`Move “${title}” to…`}
+      place="top"
+      className="w-[26rem] max-w-[calc(100vw-2rem)]"
+      // The menu that opened this is gone, so the focus goes to the Space's own row, wherever the move put it.
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        setTimeout(() => document.querySelector<HTMLElement>(`aside [data-space="${CSS.escape(title)}"] button`)?.focus(), 0);
+      }}
+    >
       {/* Mounted only while open, so each opening starts with an empty search. */}
       {space && <Picker space={space} onClose={onClose} />}
     </Dialog>
@@ -59,6 +71,7 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
             }
           }}
         />
+        {snap.sidebar.folders.folders.length === 0 && query.trim() === "" && <p className="mt-2 px-1 text-sm text-faint">No folders yet. Type a name to make one.</p>}
         <ul role="listbox" aria-label="Folders" className="mt-2 max-h-72 overflow-y-auto">
           {rows.map((row, i) => (
             <li
@@ -79,6 +92,9 @@ function Picker({ space, onClose }: { space: SpaceId; onClose(): void }) {
             </li>
           ))}
         </ul>
+        <div className="mt-3 flex justify-end">
+          <Button onClick={onClose}>Cancel</Button>
+        </div>
     </div>
   );
 }

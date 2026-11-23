@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FolderId } from "../ids";
-import { addFolder, arrange, choosable, deleteFolder, dropOnto, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
+import { addFolder, arrange, isInFolder, choosable, deleteFolder, dropOnto, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
 
 const f = (n: number) => `f_${String(n).padStart(12, "0")}` as FolderId;
 const sp = (id: string, title = id) => ({ id, title });
@@ -27,6 +27,14 @@ describe("the order drawn", () => {
     const state = make("A", "B");
     expect(arrange([], state, "name-desc").map((e) => (e.kind === "folder" ? e.folder.title : ""))).toEqual(["B", "A"]);
     expect(arrange([], state, "created-desc").map((e) => (e.kind === "folder" ? e.folder.title : ""))).toEqual(["A", "B"]);
+  });
+  it("each folder row says how many Spaces it holds, an empty one 0", () => {
+    const state = moveTo(moveTo(make("A", "B"), "x", f(1)), "y", f(1));
+    expect(arrange([sp("x"), sp("y"), sp("z")], state, "name-asc").flatMap((e) => (e.kind === "folder" ? [`${e.folder.title}:${e.count}`] : []))).toEqual(["A:2", "B:0"]);
+  });
+  it("a Space is in a folder only if that folder exists", () => {
+    const state = moveTo(make("A"), "x", f(1));
+    expect([isInFolder(state, "x"), isInFolder(state, "y"), isInFolder({ folders: [], of: { x: f(1) } }, "x")]).toEqual([true, false, false]);
   });
   it("a Space that names a folder that is gone is drawn at the top level", () => {
     const state: Folders = { folders: [], of: { a: f(9) } };

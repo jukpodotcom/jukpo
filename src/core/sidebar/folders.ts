@@ -34,7 +34,8 @@ export const NEW_FOLDER = "New folder";
 export const noFolders = (): Folders => ({ folders: [], of: {} });
 
 /** What a sidebar row is: a folder, or a Space and the folder it is drawn in (null: at the top level). */
-export type Entry<S> = { readonly kind: "folder"; readonly folder: Folder } | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
+/** A folder row says how many Spaces are in it, whether or not they are drawn. */
+export type Entry<S> = { readonly kind: "folder"; readonly folder: Folder; readonly count: number } | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -57,6 +58,9 @@ export function parseFolders(raw: unknown): Folders {
 
 const folderOf = (state: Folders, space: string): Folder | undefined => state.folders.find((f) => f.id === state.of[space]);
 
+/** Whether `space` is in a folder that exists: what makes the "Move out of folder" row show while it is dragged. */
+export const isInFolder = (state: Folders, space: string): boolean => folderOf(state, space) !== undefined;
+
 /** The title of the folder `space` is in, or null: what a search result says before the Space's name. */
 export const folderTitleOf = (state: Folders, space: string): string | null => folderOf(state, space)?.title ?? null;
 
@@ -70,8 +74,9 @@ export const folderTitleOf = (state: Folders, space: string): string | null => f
 export function arrange<S extends { readonly id: string }>(ordered: readonly S[], state: Folders, sort: SortId): Entry<S>[] {
   const entries: Entry<S>[] = [];
   for (const folder of orderFolders(state.folders, sort)) {
-    entries.push({ kind: "folder", folder });
-    for (const space of ordered) if (state.of[space.id] === folder.id) entries.push({ kind: "space", space, folder: folder.id });
+    const inside = ordered.filter((space) => state.of[space.id] === folder.id);
+    entries.push({ kind: "folder", folder, count: inside.length });
+    for (const space of inside) entries.push({ kind: "space", space, folder: folder.id });
   }
   for (const space of ordered) if (!folderOf(state, space.id)) entries.push({ kind: "space", space, folder: null });
   return entries;

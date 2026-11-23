@@ -11,11 +11,12 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { ArrowDownUp, Home, Layers, PanelLeftClose, Plus, Search, Settings as SettingsIcon, FolderPlus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { SORTS, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../core";
+import { clampWidth, isInFolder, SORTS, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { DropdownMenu } from "../components/Menu";
 import { Tooltip } from "../components/Tooltip";
+import { usePlatform } from "../core";
 import { useSnapshot, useWorkspace } from "../workspace";
 import { WORDS } from "../words";
 import icon from "../../../build/icon.png";
@@ -95,9 +96,11 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
   const [moving, setMoving] = useState<SpaceId | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
+  const { route, editing } = snap;
+  const platform = usePlatform();
   const dragged = snap.spaces.find((s) => s.id === dragging);
-  const draggedFolder = dragging ? snap.sidebar.folders.of[dragging] : undefined;
-  const inFolder = draggedFolder !== undefined && snap.sidebar.folders.folders.some((f) => f.id === draggedFolder);
+  const inFolder = dragging !== null && isInFolder(snap.sidebar.folders, dragging);
+  const onMove = useCallback((id: SpaceId) => setMoving(id), []);
 
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id).slice(6) as SpaceId);
   const onDragEnd = (e: DragEndEvent) => {
@@ -105,31 +108,29 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
     if (e.over) ws.drop(String(e.active.id).slice(6) as SpaceId, targetOf(String(e.over.id)));
   };
 
+  // The width being dragged is the sidebar's own until the pointer is let go: only then does the workspace (and everything that reads it) hear of it.
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const startResize = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       const left = asideRef.current?.getBoundingClientRect().left ?? 0;
-      const move = (ev: PointerEvent) => ws.setWidth(ev.clientX - left, false);
+      const move = (ev: PointerEvent) => setDragWidth(clampWidth(ev.clientX - left));
       const up = (ev: PointerEvent) => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        ws.setWidth(ev.clientX - left, true);
+        ws.setWidth(ev.clientX - left);
+        setDragWidth(null);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     },
     [ws],
   );
-
-  const counts = new Map<string, number>();
-  for (const s of snap.spaces) {
-    const f = snap.sidebar.folders.of[s.id];
-    if (f) counts.set(f, (counts.get(f) ?? 0) + 1);
-  }
+  const width = dragWidth ?? snap.sidebar.width;
 
   return (
-    <aside ref={asideRef} aria-label="Sidebar" style={{ width: snap.sidebar.width }} className="relative flex h-full shrink-0 flex-col bg-sidebar text-ink">
+    <aside ref={asideRef} aria-label="Sidebar" style={{ width }} className="relative flex h-full shrink-0 flex-col bg-sidebar text-ink">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <img src={icon} alt="" className="size-6 rounded-chip" />
         <span className="flex-1 text-base font-semibold tracking-tight">Jukpo</span>
@@ -143,7 +144,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
         <button type="button" onClick={onSearch} aria-label={WORDS.search} className="flex h-8 w-full items-center gap-2 rounded-control border border-line bg-well px-2 text-sm text-faint hover:border-line-strong">
           <Search className="size-4" />
           <span className="flex-1 text-left">{WORDS.search}</span>
-          <kbd className="rounded-chip border border-line px-1 text-xs">Ctrl K</kbd>
+          <kbd className="rounded-chip border border-line px-1 text-xs">{platform === "macos" ? "⌘K" : "Ctrl K"}</kbd>
         </button>
       </div>
 
@@ -154,7 +155,11 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
           <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2">
             {snap.status === "failed" && <p role="alert" className="px-2 py-1 text-xs text-danger">The record could not be opened. {snap.problem}</p>}
             {snap.rows.map((row) =>
-              row.kind === "folder" ? <FolderRow key={row.folder.id} folder={row.folder} count={counts.get(row.folder.id) ?? 0} /> : <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} onMove={() => setMoving(row.space.id)} />,
+              row.kind === "folder" ? (
+                <FolderRow key={row.folder.id} folder={row.folder} count={row.count} renaming={editing?.kind === "folder" && editing.id === row.folder.id} />
+              ) : (
+                <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} selected={route.page === "space" && route.space === row.space.id} renaming={editing?.kind === "space" && editing.id === row.space.id} onMove={onMove} />
+              ),
             )}
             {dragging && inFolder && <MoveOutRow />}
             {snap.status === "ready" && snap.rows.length === 0 && <p className="px-2 py-1 text-xs text-faint">No Spaces yet. Use + to make one.</p>}
@@ -174,7 +179,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the sidebar"
-        aria-valuenow={snap.sidebar.width}
+        aria-valuenow={width}
         aria-valuemin={MIN_WIDTH}
         aria-valuemax={MAX_WIDTH}
         tabIndex={0}
@@ -182,7 +187,7 @@ export function Sidebar({ onSearch, onCollapse }: { onSearch(): void; onCollapse
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
-            ws.setWidth(snap.sidebar.width + (e.key === "ArrowRight" ? 16 : -16), true);
+            ws.setWidth(width + (e.key === "ArrowRight" ? 16 : -16));
           }
         }}
         className="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-transparent hover:bg-sage/40 focus-visible:bg-sage/60"

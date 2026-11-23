@@ -168,7 +168,7 @@ function ApiFields({ status, providers }: { status: ProviderStatus; providers: P
         <span className="mb-1 block text-xs font-medium text-soft">API key</span>
         <TextInput aria-label="API key" type="password" autoComplete="off" placeholder={status.hasKey ? "Stored" : "API key (not needed for Ollama or LM Studio)"} value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
-      <p className="text-xs text-faint">The key is kept on this computer and is never shown again.</p>
+      <p className="text-xs text-faint">The key is kept on this computer and is never shown again.{status.hasKey && " Changing the address clears the saved key, unless you type a new one with it."}</p>
       <Button variant="primary" type="submit" disabled={!dirty || shownUrl.trim() === ""}>
         Save
       </Button>

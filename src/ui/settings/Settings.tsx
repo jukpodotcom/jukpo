@@ -1,6 +1,5 @@
 /** Settings: a page with a rail (Appearance, Model, Storage, About) and the chosen section. */
 import { HardDrive, Info, Palette, Sparkles } from "lucide-react";
-import { useState } from "react";
 import { cx } from "../components/cx";
 import { About } from "./About";
 import { Appearance } from "./Appearance";
@@ -9,6 +8,9 @@ import { Storage } from "./Storage";
 import { TiersCard } from "./Tiers";
 import { useProviders } from "./useProviders";
 
+import type { SettingsSection } from "../../core";
+import { useSnapshot, useWorkspace } from "../workspace";
+
 const SECTIONS = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "model", label: "Model", icon: Sparkles },
@@ -16,10 +18,9 @@ const SECTIONS = [
   { id: "about", label: "About", icon: Info },
 ] as const;
 
-type Section = (typeof SECTIONS)[number]["id"];
-
 export function Settings() {
-  const [section, setSection] = useState<Section>("appearance");
+  const section: SettingsSection = useSnapshot().settingsSection;
+  const setSection = useWorkspace().setSettingsSection;
   return (
     <div className="flex h-full">
       <nav aria-label="Settings sections" className="w-48 shrink-0 border-r border-line p-3">

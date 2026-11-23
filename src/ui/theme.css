@@ -31,6 +31,7 @@
   --sage-ink: #8fc39a;
   --peach: #ff9e7d;
   --peach-wash: #3a2a24;
+  --focus: #8fc39a;
   --danger: #f0705f;
   --on-accent: #151515;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.55);
@@ -54,6 +55,8 @@
   --sage-ink: #2f6b40;
   --peach: #ff9e7d;
   --peach-wash: #ffe8df;
+  /* A darker sage than the brand's, which is under 3:1 on Paper: this is 4.8:1 on the canvas. */
+  --focus: #3b7a4d;
   --danger: #c93c2c;
   --on-accent: #1e1e1e;
   --shadow: 0 12px 40px rgb(30 30 30 / 0.18);
@@ -113,7 +116,7 @@ body {
 }
 button, input { font: inherit; color: inherit; }
 ::selection { background: var(--sage-deep); }
-:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 }
 
 /* Reduce motion: honoured everywhere, whatever a component asks for. */
