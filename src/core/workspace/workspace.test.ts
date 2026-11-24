@@ -689,6 +689,28 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().sidebar.folders.of).toEqual({});
   });
 
+  it("Delete forever takes this device's unsent answers and unsaved notes for the Space at once, even if the read after it fails", async () => {
+    const { w, port } = await started();
+    const id = await named(w, "Chemistry");
+    const idea = "i_000000000001";
+    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+    await w.archiveSpace(id);
+    await w.commitArchive();
+    // Once the folder is gone, the record cannot be listed: the read that follows the erasure fails.
+    const erase = port.record.eraseSpace.bind(port.record);
+    port.record.eraseSpace = async (space) => {
+      await erase(space);
+      port.record.list = async () => {
+        throw new Error("the record went away");
+      };
+    };
+    await w.eraseSpace(id);
+    expect(w.snapshot().notice).toBe("the record went away");
+    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+  });
+
   it("unsent answers and unsaved notes of a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
     const port = fakePort();
     const { w } = await started(port);

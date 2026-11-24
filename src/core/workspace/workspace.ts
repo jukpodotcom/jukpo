@@ -767,7 +767,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async eraseSpace(id) {
       await act(async (r) => {
-        await r.eraseSpace(id);
+        // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
+        const gone = new Set<string>(await r.eraseSpace(id));
+        await Promise.all([notesDevice.forgetSpaces(gone), draftSweep.forgetSpaces(gone)]);
       });
     },
 
