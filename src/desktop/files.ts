@@ -24,12 +24,18 @@
  *   milliseconds. A write that expects a `FileVersion` checks the size, the modified time and the content hash just before the rename.
  * - `.tmp` is reserved: the port cannot name it, and `clearTemp` empties it at
  *   start-up (a crash can leave files there).
+ * - The record's one removal is `eraseSpace`, by the rule in the core's
+ *   erase.ts: a marker first, then that Space's folder, nothing else. Writes
+ *   under `erased/` are refused (DENIED), and so are writes into a Space's
+ *   folder once its marker is there (ERASED), so a Space erased elsewhere is
+ *   never made again here.
  */
 import { link, mkdir, open, readdir, readFile, realpath, lstat, rename, rm, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
 import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../core/port";
+import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../core/erase";
 
 const TEMP = ".tmp";
 
@@ -202,13 +208,46 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
   return { base, files, resolveInside, guard, viaTemp, placeIfAbsent };
 }
 
-/** The record's files: no remove, and a write only if the file is as expected. */
+/** The record's files: a write only if the file is as expected, and no removal but the erasure of one Space. */
 export function createRecordFiles(root: string): RecordFiles {
   const { files, resolveInside, guard, viaTemp, placeIfAbsent } = createRoot(root, null);
+  /** Refuses a write the erasure rule forbids: any under `erased/`, and any into the folder of a Space with a marker. */
+  const allowWrite = async (op: string, path: string) => {
+    const g = writeGuard(path);
+    if (g?.kind === "marker") throw new FilesError("DENIED", op, path);
+    if (g?.kind === "space" && (await files.stat(markerPath(g.space))) !== null) throw new FilesError("ERASED", op, path);
+  };
   return {
     ...files,
+    appendText: (path: string, text: string) =>
+      guard("appendText", path, async () => {
+        await allowWrite("appendText", path);
+        return files.appendText(path, text);
+      }),
+    eraseSpace: (space: string) =>
+      guard("eraseSpace", typeof space === "string" && /^s_[0-9a-z]{12}$/.test(space) ? space : "(not a Space id)", async () => {
+        try {
+          await eraseSpaceWith(
+            {
+              readText: files.readText,
+              list: files.list,
+              writeAbsent: async (path, text) => {
+                const target = await resolveInside("eraseSpace", path);
+                return viaTemp(target, text, (temp) => placeIfAbsent(temp, target));
+              },
+              removeFolder: async (path) => {
+                await rm(await resolveInside("eraseSpace", path), { recursive: true, force: true });
+              },
+            },
+            space,
+          );
+        } catch (e) {
+          throw e instanceof EraseRefused ? new FilesError(e.code, "eraseSpace", e.code === "INVALID" ? "(not a Space id)" : space) : e;
+        }
+      }),
     writeText: (path: string, text: string, expect: Expect) =>
       guard("writeText", path, async () => {
+        await allowWrite("writeText", path);
         const target = await resolveInside("writeText", path);
         return viaTemp(target, text, async (temp) => {
           if (expect === "absent") return placeIfAbsent(temp, target);
@@ -254,5 +293,5 @@ export function createDeviceFiles(root: string, options: { visible?: readonly st
  */
 export function refusingRecordFiles(code: string, message: string): RecordFiles {
   const refuse = () => Promise.reject(new Error(`${code}: ${message}`));
-  return { readText: refuse, writeText: refuse, appendText: refuse, stat: refuse, list: refuse };
+  return { readText: refuse, writeText: refuse, appendText: refuse, stat: refuse, list: refuse, eraseSpace: refuse };
 }

@@ -32,12 +32,12 @@ it("the record's write carries an expectation that is \"absent\" or a file versi
   expect(() => checkArgs("device:writeText", ["a", "b", "absent"])).toThrow(TypeError);
 });
 
-it("the record has no remove and no exists; the device has remove; one channel each", () => {
+it("the record has no remove and no exists (only the erasure of a Space, by id); the device has remove; one channel each", () => {
   expect(Object.keys(CHANNELS).sort()).toEqual([
     "device:appendText", "device:list", "device:readText", "device:remove", "device:stat", "device:writeText",
     "models:complete", "models:providers", "models:setProvider", "models:setShowThinking", "models:setTier", "models:showThinking", "models:signIn", "models:stop", "models:tiers",
     "port:machine",
-    "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
+    "record:appendText", "record:eraseSpace", "record:list", "record:readText", "record:stat", "record:writeText",
     "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:exportNotes", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
     "updates:check", "updates:restart", "updates:status",
     "window:close", "window:frame", "window:isMaximized", "window:minimize", "window:toggleMaximize",

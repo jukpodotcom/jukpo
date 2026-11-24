@@ -12,10 +12,11 @@
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
 import { collisionKey, isReserved, utf8Length } from "../core/export-names";
+import { isId } from "../core/ids";
 import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
- * "string"; "expect": "absent" or a file version (a kind, a size, a modified
+ * "string"; "spaceId": a Space's id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
  * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
@@ -23,7 +24,7 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type
  * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */
-type ArgType = "string" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
+type ArgType = "string" | "spaceId" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -31,6 +32,8 @@ const RECORD_METHODS = {
   stat: ["string"],
   appendText: ["string", "string"],
   writeText: ["string", "string", "expect"],
+  // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not in the trash.
+  eraseSpace: ["spaceId"],
 } as const satisfies Record<keyof RecordFiles, readonly ArgType[]>;
 
 const DEVICE_METHODS = {
@@ -189,6 +192,9 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
       case "string":
         if (typeof v !== "string") throw bad("a string");
         if (v.length > MAX_STRING) throw new TypeError(`${channel}: argument ${i + 1} is too long`);
+        break;
+      case "spaceId":
+        if (!isId("s", v)) throw bad("a Space's id");
         break;
       case "expect":
         if (v !== "absent" && !isStat(v)) throw bad('"absent" or a file version');
