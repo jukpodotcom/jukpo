@@ -16,6 +16,7 @@ import { Notes } from "../notes/Notes";
 import { DropdownMenu } from "../components/Menu";
 import { Sprout, Steps } from "../components/Marks";
 import { Eyebrow, Frame, Page } from "../components/Page";
+import { ThinkingNotes } from "../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "../graph/Activity";
 import { Banner } from "../graph/Banner";
 import { GraphCanvas } from "../graph/GraphCanvas";
@@ -322,6 +323,7 @@ function DraftAreas({ id }: { id: SpaceId }) {
       <div className="flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card">
         <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving areas"]} step={step} note={job.areas.length > 0 ? { at: 1, text: `${job.areas.length} so far` } : undefined} />
         <p className="text-small text-faint">{WAITING.draftAreas}</p>
+        <ThinkingNotes thoughts={job.phase === "drafting" ? job.thoughts : undefined} />
         {job.areas.length > 0 && (
           <ul aria-label="Areas so far" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-row border border-line bg-recessed px-4 py-3 text-small shadow-well">
             {job.areas.map((a) => (

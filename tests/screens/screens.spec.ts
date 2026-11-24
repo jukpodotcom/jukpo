@@ -1080,3 +1080,29 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 }
+
+for (const [scheme, theme] of THEMES) {
+  test(`the model's thinking beside a lesson's wait, in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-thinking-"));
+    const model = await fakeSpacesModel(scratch, 10, 12_000, "The opener should make them guess before the cards explain the rule, so I will lead with a small case. ");
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      const toggle = win.getByTestId("lesson-writing").getByTestId("thinking-toggle");
+      await expect(toggle).toHaveText("Show thinking");
+      await rest(win);
+      await snap(win, "99-thinking-button", theme);
+      await toggle.click();
+      await expect(win.getByTestId("thinking-panel")).toContainText("The opener should make them guess");
+      await rest(win);
+      await snap(win, "99-thinking-panel-open", theme);
+      await toggle.click(); // leave it as it was found
+    } finally {
+      await close();
+    }
+  });
+}

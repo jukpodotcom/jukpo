@@ -44,6 +44,12 @@ export function activityOf(kind: unknown): Activity | null {
   return kind === "tool_call" || kind === "tool_call_update" || kind === "plan" ? "working" : null;
 }
 
+/** The text of an `agent_thought_chunk` update, or null. */
+export function thoughtOf(update: Record<string, unknown>): string | null {
+  const piece = update["sessionUpdate"] === "agent_thought_chunk" ? obj(update["content"])["text"] : null;
+  return typeof piece === "string" && piece !== "" ? piece : null;
+}
+
 /** The models a `session/new` result offers. */
 export function modelsOf(session: unknown): ModelInfo[] {
   const list = obj(obj(session)["models"])["availableModels"];
@@ -156,7 +162,7 @@ export function createAntigravity(env: Environment): Provider {
           }
           // Its thinking, tool calls and plan are not the reply, but they show it is alive.
           const activity = activityOf(kind);
-          if (activity) onActivity?.(activity);
+          if (activity) onActivity?.(activity, thoughtOf(update) ?? undefined);
         };
         const answer = rpc.request("session/prompt", { sessionId, prompt: [{ type: "text", text: transcript(job.messages) }] }, signal).catch((e: unknown) => {
           throw e instanceof RpcError ? new Fault("FAILED", `Antigravity could not answer: ${excerpt(e.message)}`) : e;

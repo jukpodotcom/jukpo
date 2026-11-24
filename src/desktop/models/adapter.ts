@@ -21,6 +21,10 @@
  * total limit counts from the start whatever happens, and a thought is never
  * the reply. It reports a coarse status (thinking, working, writing, and the
  * seconds so far) and logs one timing line per call (no content).
+ *
+ * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
+ * allows it (Settings › Model, per device) and the task is one whose thoughts may be shown (thoughts.ts). It is read once, as the
+ * call begins, never stored or logged, and forgotten when the call ends.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -35,6 +39,7 @@ import { createOpener, type OpenUrl } from "./openurl";
 import { createOpenAI } from "./openai";
 import type { Environment, Provider, Standing } from "./provider";
 import { checkedBaseUrl, createStore, originOf } from "./store";
+import { createThoughts, type Thoughts } from "./thoughts";
 import { startTiming, type Outcome } from "./timing";
 
 const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
@@ -78,6 +83,8 @@ export interface ModelsAdapter extends ModelsPort {
 }
 
 const MINUTE = 60_000;
+/** How long thought text waits to be sent, so a burst of chunks is one message. */
+const THOUGHT_DELAY = 150;
 const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000, idle: 90_000 };
 
 /** How a call that rejected with `e` is told in the log. */
@@ -223,6 +230,15 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       return run;
     },
 
+    async showThinking() {
+      return (await store.settings()).showThinking;
+    },
+
+    async setShowThinking(on: boolean) {
+      if (typeof on !== "boolean") throw invalid("Showing the thinking is on or off.");
+      await store.change((s) => ({ ...s, showThinking: on }));
+    },
+
     async tiers(): Promise<Tiers> {
       return (await store.settings()).tiers;
     },
@@ -250,8 +266,19 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       // What the model is doing, said about once a second until the text begins, so the seconds count on while it thinks.
       let phase: ModelStatus["phase"] | null = null;
       let ticker: ReturnType<typeof setInterval> | undefined;
+      /** Set once the settings are read; until then (and when not allowed) a thought is nothing. */
+      let thoughts: Thoughts = createThoughts(request.task, false);
+      let soon: ReturnType<typeof setTimeout> | undefined;
       const report = () => {
-        if (phase !== null) onStatus?.({ phase, seconds: Math.floor((clock() - began) / 1000) });
+        clearTimeout(soon);
+        soon = undefined;
+        if (phase === null) return;
+        const thought = thoughts.text();
+        onStatus?.({ phase, seconds: Math.floor((clock() - began) / 1000), ...(thought !== "" ? { thoughts: thought } : {}) });
+      };
+      /** A thought is said soon, not at once: a model streams them in dozens a second and the window need not hear each. */
+      const reportSoon = () => {
+        soon ??= setTimeout(report, THOUGHT_DELAY);
       };
       const show = (next: ModelStatus["phase"]) => {
         if (phase === next || phase === "writing") return;
@@ -263,6 +290,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       const result = (async () => {
         const settings = await store.settings();
         const choice = request.model;
+        thoughts = createThoughts(request.task, settings.showThinking);
         if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model)) throw invalid("A reply needs a provider and a model's id.");
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
         controller.signal.throwIfAborted();
@@ -278,11 +306,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
               show("writing");
               if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
               else onText(piece);
-            }, controller.signal, (kind) => {
-              // A thought restarts the idle wait and is counted, never kept; the total limit is not touched.
+            }, controller.signal, (kind, thought) => {
+              // A thought restarts the idle wait and is counted; the total limit is not touched. Its text is held only if allowed.
               wait();
               timer.activity();
               show(kind);
+              if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
             });
           } catch (e) {
             controller.signal.throwIfAborted();
@@ -301,6 +330,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         }
       })().finally(() => {
         clearInterval(ticker);
+        clearTimeout(soon);
+        thoughts.clear();
         done();
         clearTimeout(silence);
         active.delete(controller);

@@ -10,6 +10,7 @@ import { Loader2, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
+import { ThinkingNotes } from "../components/ThinkingNotes";
 import { useTutor, useWorkspace } from "../workspace";
 import { Prose } from "../prose/Prose";
 
@@ -56,6 +57,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
               <Button variant="quiet" onClick={() => tutor.stop()}>Stop</Button>
             </p>
           )}
+          {streaming && <ThinkingNotes thoughts={mine.thoughts} />}
           {mine.status === "failed" && <p role="alert" data-testid="tutor-error" className="text-body text-danger">{mine.error}</p>}
         </div>
       )}

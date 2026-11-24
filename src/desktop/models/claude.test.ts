@@ -148,7 +148,8 @@ describe("a Claude reply that thinks first", () => {
   it("reads thinking and tool events as activity, never as text", () => {
     const event = (e: unknown) => JSON.stringify({ type: "stream_event", event: e });
     expect(parseLine(event({ type: "content_block_start", content_block: { type: "thinking" } }))).toEqual({ activity: "thinking" });
-    expect(parseLine(event({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "secret thought" } }))).toEqual({ activity: "thinking" });
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "a thought" } }))).toEqual({ activity: "thinking", thought: "a thought" });
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "" } }))).toEqual({ activity: "thinking" });
     expect(parseLine(event({ type: "content_block_delta", delta: { type: "signature_delta", signature: "x" } }))).toEqual({ activity: "thinking" });
     expect(parseLine(event({ type: "content_block_start", content_block: { type: "tool_use" } }))).toEqual({ activity: "working" });
     expect(parseLine(event({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{" } }))).toEqual({ activity: "working" });

@@ -24,9 +24,11 @@ export interface FakeClaudeConfig {
    * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything else gets
    * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does.
    */
-  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; error?: string; hang?: boolean }[];
+  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean }[];
   /** Thinks for this many milliseconds (thinking events, no text) before the first piece, as a reasoning model does; also per reply in `replies`. */
   thinkMs?: number;
+  /** The text of each thinking event (also per reply in `replies`); "(private thought)" if absent. */
+  thought?: string;
   /** Milliseconds between the pieces of the plain reply. */
   pieceDelayMs?: number;
   /** What `auth login` does: succeeds (and signs in), fails, or never ends. */
@@ -78,7 +80,7 @@ if (args[0] === "auth" && args[1] === "status") {
     const stopThinkingAt = Date.now() + thinkMs;
     const think = () => {
       if (Date.now() >= stopThinkingAt) return next();
-      out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "(private thought)" } } });
+      out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: spec.thought !== undefined ? spec.thought : cfg.thought || "(private thought)" } } });
       setTimeout(think, 100);
     };
     const next = () => {

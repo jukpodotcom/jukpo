@@ -27,6 +27,8 @@ export interface ModelSettings {
   readonly enabled: Readonly<Record<ProviderId, boolean>>;
   readonly baseUrl: string;
   readonly tiers: Tiers;
+  /** Whether a reply's thoughts may leave the main process for the window to show. On unless the learner turned it off. */
+  readonly showThinking: boolean;
 }
 
 /** The plans are on (they cost nothing until signed in); an API is off until the learner turns it on. */
@@ -34,6 +36,7 @@ export const defaults = (): ModelSettings => ({
   enabled: { antigravity: true, claude: true, codex: true, openai: false },
   baseUrl: DEFAULT_BASE_URL,
   tiers: { fast: null, standard: null, deep: null },
+  showThinking: true,
 });
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -58,7 +61,8 @@ export function readModelSettings(stored: unknown): ModelSettings {
   const openai = providers["openai"];
   const baseUrl = isObject(openai) && typeof openai["baseUrl"] === "string" ? openai["baseUrl"] : out.baseUrl;
   const saved = isObject(stored["tiers"]) ? stored["tiers"] : {};
-  return { enabled, baseUrl, tiers: { fast: choiceOf(saved["fast"]), standard: choiceOf(saved["standard"]), deep: choiceOf(saved["deep"]) } };
+  const showThinking = typeof stored["showThinking"] === "boolean" ? stored["showThinking"] : out.showThinking;
+  return { enabled, baseUrl, tiers: { fast: choiceOf(saved["fast"]), standard: choiceOf(saved["standard"]), deep: choiceOf(saved["deep"]) }, showThinking };
 }
 
 /** The settings as written under `models`: only what differs from nothing being said. */
@@ -76,6 +80,7 @@ export function writeModelSettings(settings: ModelSettings): unknown {
       openai: { enabled: settings.enabled.openai, baseUrl: settings.baseUrl },
     },
     tiers,
+    showThinking: settings.showThinking,
   };
 }
 

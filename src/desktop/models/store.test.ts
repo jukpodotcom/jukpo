@@ -12,7 +12,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 
 describe("settings", () => {
   it("start as the plans on, the API off at OpenAI's address, no tier chosen", async () => {
-    expect(await createStore(dir).settings()).toEqual({ enabled: { antigravity: true, claude: true, codex: true, openai: false }, baseUrl: "https://api.openai.com/v1", tiers: { fast: null, standard: null, deep: null } });
+    expect(await createStore(dir).settings()).toEqual({ enabled: { antigravity: true, claude: true, codex: true, openai: false }, baseUrl: "https://api.openai.com/v1", tiers: { fast: null, standard: null, deep: null }, showThinking: true });
   });
 
   it("are saved under `models` and every other key of settings.json is kept", async () => {
@@ -24,8 +24,17 @@ describe("settings", () => {
     expect(saved["models"]).toEqual({
       providers: { antigravity: { enabled: true }, claude: { enabled: false }, codex: { enabled: true }, openai: { enabled: false, baseUrl: "https://api.openai.com/v1" } },
       tiers: { fast: { provider: "claude", model: "haiku" } },
+      showThinking: true,
     });
     expect((await createStore(dir).settings()).tiers.fast).toEqual({ provider: "claude", model: "haiku" });
+  });
+
+  it("keep whether the thinking may be shown: on unless a boolean says off", async () => {
+    expect(readModelSettings({ showThinking: false }).showThinking).toBe(false);
+    for (const odd of ["no", 0, null, undefined]) expect(readModelSettings({ showThinking: odd }).showThinking).toBe(true);
+    const store = createStore(dir);
+    await store.change((s) => ({ ...s, showThinking: false }));
+    expect((await createStore(dir).settings()).showThinking).toBe(false);
   });
 
   it("are repaired field by field when hand-edited or old", () => {

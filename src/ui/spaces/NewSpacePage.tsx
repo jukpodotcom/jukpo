@@ -18,6 +18,7 @@ import { TextArea } from "../components/Controls";
 import { Steps } from "../components/Marks";
 import { WAITING } from "../words";
 import { Page } from "../components/Page";
+import { ThinkingNotes } from "../components/ThinkingNotes";
 import { SpaceTile } from "../style/SpaceTile";
 import { ConnectModel } from "./ConnectModel";
 import { useWork, useWorkspace } from "../workspace";
@@ -145,6 +146,7 @@ function Sketch() {
         <p className="text-body text-faint">{f.title !== "" ? "Areas appear as Jukpo writes them. Nothing is saved until all of them are in." : "Jukpo is reading what you wrote and outlining the areas it covers."}</p>
       </div>
       <Steps className="text-body" labels={["Reading what you wrote", "Sketching the areas", "Saving your space"]} step={step} note={f.areas.length > 0 ? { at: 1, text: `${f.areas.length} so far` } : undefined} />
+      <ThinkingNotes thoughts={f.phase === "drafting" ? f.thoughts : undefined} />
       {f.areas.length > 0 && (
         <ul aria-label="Areas so far" data-testid="sketched-areas" className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-panel border border-line bg-card px-4 py-3 text-small shadow-card">
           {f.areas.map((a) => (

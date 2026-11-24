@@ -80,11 +80,20 @@ async function explain(res: Response, host: string): Promise<Fault> {
 /**
  * What a streamed delta with no reply text says the model is doing. Servers that stream reasoning put it beside `content`
  * under `reasoning_content` (DeepSeek, vLLM, llama.cpp), `reasoning` (OpenRouter, Ollama) or `reasoning_details`; a tool call is
- * "working". The reasoning's own text is not read, only that it is there. Null for a delta that proves nothing (the role).
+ * "working". (`thoughtOf` reads the reasoning's text.) Null for a delta that proves nothing (the role).
  */
 export function activityOf(delta: Json): Activity | null {
   if (["reasoning_content", "reasoning", "thinking"].some((k) => typeof delta[k] === "string" && delta[k] !== "") || (Array.isArray(delta["reasoning_details"]) && delta["reasoning_details"].length > 0)) return "thinking";
   return Array.isArray(delta["tool_calls"]) && delta["tool_calls"].length > 0 ? "working" : null;
+}
+
+/** The reasoning text a delta carries, if it is plain text (`reasoning_details` is structured, so not read). */
+export function thoughtOf(delta: Json): string | null {
+  for (const key of ["reasoning_content", "reasoning", "thinking"]) {
+    const piece = delta[key];
+    if (typeof piece === "string" && piece !== "") return piece;
+  }
+  return null;
 }
 
 export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>): Provider {
@@ -160,7 +169,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           if (typeof piece === "string" && piece !== "") onText(piece);
           else {
             const activity = activityOf(delta);
-            if (activity) onActivity?.(activity);
+            if (activity) onActivity?.(activity, thoughtOf(delta) ?? undefined);
           }
           return false;
         };

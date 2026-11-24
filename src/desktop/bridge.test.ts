@@ -35,7 +35,7 @@ it("the record's write carries an expectation that is \"absent\" or a file versi
 it("the record has no remove and no exists; the device has remove; one channel each", () => {
   expect(Object.keys(CHANNELS).sort()).toEqual([
     "device:appendText", "device:list", "device:readText", "device:remove", "device:stat", "device:writeText",
-    "models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers",
+    "models:complete", "models:providers", "models:setProvider", "models:setShowThinking", "models:setTier", "models:showThinking", "models:signIn", "models:stop", "models:tiers",
     "port:machine",
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
     "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:exportNotes", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
@@ -67,6 +67,11 @@ describe("the models port's arguments", () => {
     expect(() => checkArgs("models:setProvider", ["nope", {}])).toThrow(/provider/);
   });
 
+  it("the thinking setting is a boolean and nothing else", () => {
+    expect(() => checkArgs("models:showThinking", [])).not.toThrow();
+    expect(() => checkArgs("models:setShowThinking", [false])).not.toThrow();
+    for (const bad of ["yes", 1, null, undefined]) expect(() => checkArgs("models:setShowThinking", [bad])).toThrow(/boolean/);
+  });
   it("setTier takes a tier and null or a provider and a model", () => {
     expect(() => checkArgs("models:setTier", ["deep", { provider: "codex", model: "gpt@max" }])).not.toThrow();
     expect(() => checkArgs("models:setTier", ["deep", null])).not.toThrow();
@@ -89,7 +94,7 @@ describe("the models port's arguments", () => {
   });
 
   it("there is no way to name a program, a model server's address or a file: nothing in the table takes a free string besides a key, an address to keep, a model name and conversation text", () => {
-    expect(Object.keys(CHANNELS).filter((c) => c.startsWith("models:")).sort()).toEqual(["models:complete", "models:providers", "models:setProvider", "models:setTier", "models:signIn", "models:stop", "models:tiers"]);
+    expect(Object.keys(CHANNELS).filter((c) => c.startsWith("models:")).sort()).toEqual(["models:complete", "models:providers", "models:setProvider", "models:setShowThinking", "models:setTier", "models:showThinking", "models:signIn", "models:stop", "models:tiers"]);
   });
 });
 

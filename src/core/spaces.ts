@@ -64,6 +64,8 @@ export interface NewSpaceState {
   readonly error: WorkError | null;
   /** Whether a Standard model is chosen: null until asked. */
   readonly hasModel: boolean | null;
+  /** What the model has thought so far while it drafts, if the learner allows it (never kept; gone with the draft). */
+  readonly thoughts?: string;
 }
 
 /** The areas of a Space that has none being drafted: what has arrived, or why it stopped. */
@@ -71,6 +73,8 @@ export interface AreaDraftState {
   readonly phase: "drafting" | "writing" | "failed";
   readonly areas: readonly DraftArea[];
   readonly error: WorkError | null;
+  /** What the model has thought so far, if the learner allows it. */
+  readonly thoughts?: string;
 }
 
 /** An area being opened: what has been drafted so far, or why it stopped. */
@@ -78,6 +82,8 @@ export interface OpeningState {
   readonly phase: "queued" | "drafting" | "writing" | "failed";
   readonly ideas: readonly IdeaDraft[];
   readonly error: WorkError | null;
+  /** What the model has thought so far, if the learner allows it. */
+  readonly thoughts?: string;
 }
 
 export interface SpaceWork {
@@ -217,12 +223,14 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (goal === "" || state.newSpace.stage === "sketch" || !record) return null;
       const mine = ++epoch;
       const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
-      form({ stage: "sketch", phase: "drafting", title: "", icon: null, areas: [], error: null });
+      form({ stage: "sketch", phase: "drafting", title: "", icon: null, areas: [], error: null, thoughts: "" });
       // The icon shortlist is made from the catalogue: have it before the request is made.
       await whenIconsLoaded().catch(() => undefined);
       if (mine !== epoch) return null;
       const draft = deps.drafting.space(goal, (partial) => {
         if (mine === epoch) form({ title: partial.title, areas: areasOf(partial.areas) });
+      }, (thoughts) => {
+        if (mine === epoch) form({ thoughts });
       });
       drafting = draft;
       try {
@@ -267,12 +275,18 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const record = deps.record();
       if (!record || state.areaDrafts[spaceId]) return;
       const space = record.space(spaceId);
-      draftJob(spaceId, { phase: "drafting", areas: [], error: null });
+      let thoughts = "";
+      const drafted = (areas: readonly DraftArea[]): AreaDraftState => ({ phase: "drafting", areas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
+      draftJob(spaceId, drafted([]));
       const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `r${spaceId}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
       try {
         const title = (await space.state()).title;
         const draft = deps.drafting.space(title, (partial) => {
-          if (state.areaDrafts[spaceId]?.phase === "drafting") draftJob(spaceId, { phase: "drafting", areas: areasOf(partial.areas), error: null });
+          if (state.areaDrafts[spaceId]?.phase === "drafting") draftJob(spaceId, drafted(areasOf(partial.areas)));
+        }, (said) => {
+          thoughts = said;
+          const now = state.areaDrafts[spaceId];
+          if (now?.phase === "drafting") draftJob(spaceId, drafted(now.areas));
         });
         areaStops.set(spaceId, draft.stop);
         const done = await draft.result.finally(() => areaStops.delete(spaceId));
@@ -351,7 +365,9 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   /** One area's turn: draft its ideas, then write them in one change. Its `job` is already "queued" or "drafting". */
   async function openNow(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
     const space = record.space(spaceId);
-    job(areaId, { phase: "drafting", ideas: [], error: null });
+    let thoughts = "";
+    const drafted = (ideas: readonly IdeaDraft[]): OpeningState => ({ phase: "drafting", ideas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
+    job(areaId, drafted([]));
     try {
       const before = await space.state();
       const area = before.areas.find((a) => a.id === areaId);
@@ -363,7 +379,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
       const draft = deps.drafting.ideas(
         { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links },
-        (ideas) => !dropped.has(areaId) && set({ opening: { ...state.opening, [areaId]: { phase: "drafting", ideas, error: null } } }),
+        (ideas) => !dropped.has(areaId) && set({ opening: { ...state.opening, [areaId]: drafted(ideas) } }),
+        (said) => {
+          thoughts = said;
+          const now = state.opening[areaId];
+          if (!dropped.has(areaId) && now?.phase === "drafting") set({ opening: { ...state.opening, [areaId]: drafted(now.ideas) } });
+        },
       );
       stops.set(areaId, draft.stop);
       const done = await draft.result.finally(() => stops.delete(areaId));

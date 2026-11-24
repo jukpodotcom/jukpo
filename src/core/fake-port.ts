@@ -133,6 +133,13 @@ export class FakeModels implements ModelsPort {
     this.patches.push({ id, patch });
   }
   async signIn() {}
+  thinkingShown = true;
+  async showThinking() {
+    return this.thinkingShown;
+  }
+  async setShowThinking(on: boolean) {
+    this.thinkingShown = on;
+  }
   async tiers(): Promise<Tiers> {
     return { ...this.tierChoices };
   }

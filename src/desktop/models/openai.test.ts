@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Fault } from "./fault";
 import { testEnvironment } from "./fakes";
-import { activityOf, createOpenAI } from "./openai";
+import { activityOf, thoughtOf, createOpenAI } from "./openai";
 import type { Job } from "./provider";
 
 interface Seen { method?: string; url?: string; auth?: string; body?: Record<string, unknown> }
@@ -175,6 +175,7 @@ describe("an OpenAI-compatible reply that reasons first", () => {
   });
 
   it("a delta with empty reasoning, or only a role, proves nothing", () => {
+    expect([thoughtOf({ reasoning_content: "a" }), thoughtOf({ reasoning: "b" }), thoughtOf({ reasoning_details: [{ text: "c" }] }), thoughtOf({ content: "reply" })]).toEqual(["a", "b", null, null]);
     expect([activityOf({}), activityOf({ role: "assistant" }), activityOf({ reasoning_content: "" }), activityOf({ reasoning_content: null })]).toEqual([null, null, null, null]);
   });
 });

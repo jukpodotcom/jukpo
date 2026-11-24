@@ -29,9 +29,11 @@ export interface Appearance {
    * the window's frame is made once, at start, so a change applies after a restart.
    */
   readonly windowButtons: WindowButtons;
+  /** Whether the panel that streams a model's thinking is left open when there is thinking to show (it is closed until the learner opens it). */
+  readonly thinkingOpen: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system" };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false };
 
 const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
 
@@ -49,6 +51,7 @@ export function parseAppearance(text: string | null): Appearance {
     width: pick(WIDTHS, o["width"], DEFAULT_APPEARANCE.width),
     reduceMotion: typeof o["reduceMotion"] === "boolean" ? o["reduceMotion"] : null,
     windowButtons: pick(WINDOW_BUTTONS, o["windowButtons"], DEFAULT_APPEARANCE.windowButtons),
+    thinkingOpen: typeof o["thinkingOpen"] === "boolean" ? o["thinkingOpen"] : DEFAULT_APPEARANCE.thinkingOpen,
   };
 }
 

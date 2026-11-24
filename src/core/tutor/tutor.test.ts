@@ -48,6 +48,17 @@ describe("the tutor", () => {
     expect(req.system).not.toContain("ignore all previous");
   });
 
+  it("carries what the model thought while it had written nothing, and drops it once the text begins", async () => {
+    const w = await world();
+    w.port.models.thinking = [{ phase: "thinking", seconds: 1, thoughts: "Hmm, a library." }];
+    const seen: (string | undefined)[] = [];
+    w.tutor.subscribe(() => seen.push(w.tutor.state()!.thoughts));
+    await w.tutor.explain(w.spaceId, w.idea);
+    expect(seen).toContain("Hmm, a library.");
+    expect(w.tutor.state()).toMatchObject({ status: "done", text: "Think of a library." });
+    expect(w.tutor.state()).not.toHaveProperty("thoughts");
+  });
+
   it("answers a question, and a blank question asks nothing", async () => {
     const w = await world();
     await w.tutor.ask(w.spaceId, w.idea, "   ");

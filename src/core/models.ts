@@ -40,6 +40,19 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
 }
 
+/**
+ * An `onStatus` that tells `listener` only the thoughts, and only when they changed: for the callers that show a model's thinking
+ * and nothing else about its status. What comes is the main process's to send (it sends none unless the learner allows it).
+ */
+export function onThoughts(listener: (thoughts: string) => void): (status: ModelStatus) => void {
+  let last = "";
+  return (status) => {
+    if (status.thoughts === undefined || status.thoughts === last) return;
+    last = status.thoughts;
+    listener(last);
+  };
+}
+
 /** A reply from a model on another provider than the one named, if any tier has one. */
 export interface ElsewhereReply {
   readonly result: Promise<{ readonly text: string; readonly independent: boolean; readonly by: ModelRef }>;
@@ -79,6 +92,9 @@ export interface Models {
   signIn(id: Exclude<ProviderId, "openai">): Promise<void>;
   tiers(): Promise<Tiers>;
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
+  /** Whether a reply's thoughts may be shown to the learner (per device; on unless turned off). */
+  showThinking(): Promise<boolean>;
+  setShowThinking(on: boolean): Promise<void>;
 }
 
 const guard = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -266,5 +282,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
     signIn: (id) => guard(() => port.signIn(id)),
     tiers: () => guard(() => port.tiers()),
     setTier: (tier, choice) => guard(() => port.setTier(tier, choice)),
+    showThinking: () => guard(() => port.showThinking()),
+    setShowThinking: (on) => guard(() => port.setShowThinking(on)),
   };
 }
