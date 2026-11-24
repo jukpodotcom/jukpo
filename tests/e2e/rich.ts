@@ -8,6 +8,7 @@ import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { bare, open } from "./ring";
 import { seed } from "./seed";
+import { patiently } from "./ui";
 
 export const card = (diagram: string) =>
   [
@@ -49,9 +50,9 @@ async function toCard(win: Page) {
   await start.click();
   // Read as it is written: the opening comes as soon as it streams, and the card on screen becomes the kept one in place.
   const skip = win.getByRole("button", { name: "Skip", exact: true });
-  await expect(skip).toBeVisible({ timeout: 20_000 });
+  await expect(skip).toBeVisible({ timeout: patiently(20_000) });
   await skip.click();
-  await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: 20_000 });
+  await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: patiently(20_000) });
 }
 
 /** Runs `check` on the lesson card in Graphite, then (the theme changed under the open card) in Paper. */

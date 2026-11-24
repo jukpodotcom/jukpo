@@ -6,6 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { FLOW, NEW_KINDS, run } from "./rich";
+import { patiently } from "./ui";
 
 test("a lesson with a table, maths, code and a flowchart is drawn as such, in both themes, and nothing a model wrote acts", async () => {
   await run(FLOW, async (win) => {
@@ -14,7 +15,7 @@ test("a lesson with a table, maths, code and a flowchart is drawn as such, in bo
     await expect(text.locator("tbody tr")).toHaveCount(2);
     await expect(text.getByTestId("math").first().locator(".katex")).toBeVisible();
     await expect(text.getByTestId("math-block").first().locator(".katex-display")).toBeVisible();
-    await expect(text.getByTestId("diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
+    await expect(text.getByTestId("diagram").locator("svg")).toBeVisible({ timeout: patiently(15_000) });
     await expect(text.getByTestId("diagram")).toContainText("Chlorophyll");
     await expect(text.getByTestId("code-block").locator('[class^="tok-"]').first()).toBeVisible();
     // Nothing the model wrote ran, loaded or navigates.
@@ -28,7 +29,7 @@ test("a lesson with a table, maths, code and a flowchart is drawn as such, in bo
 test("a diagram that cannot be drawn shows its source, quietly, and the card goes on", async () => {
   await run("flowchart LR\n  A[Light --> ??? ((", async (win) => {
     const text = win.getByTestId("card-text");
-    await expect(text.getByTestId("diagram-failed")).toBeVisible({ timeout: 15_000 });
+    await expect(text.getByTestId("diagram-failed")).toBeVisible({ timeout: patiently(15_000) });
     await expect(text.getByTestId("diagram-failed")).toContainText("This diagram couldn't be drawn.");
     await expect(text.getByTestId("diagram-failed")).toContainText("flowchart LR");
     await expect(text.locator("table")).toBeVisible();
@@ -38,7 +39,7 @@ test("a diagram that cannot be drawn shows its source, quietly, and the card goe
 test("a diagram with a click handler is drawn without it", async () => {
   await run(`${FLOW}\n  click A callback "tip"\n  click B "https://example.com"`, async (win) => {
     const diagram = win.getByTestId("card-text").getByTestId("diagram");
-    await expect(diagram.locator("svg")).toBeVisible({ timeout: 15_000 });
+    await expect(diagram.locator("svg")).toBeVisible({ timeout: patiently(15_000) });
     expect(await diagram.locator("a, [onclick], script").count()).toBe(0);
   });
 });
@@ -53,11 +54,11 @@ test("every kind of diagram the prompts offer is drawn", async () => {
     "stateDiagram\n  [*] --> A\n  A --> B",
   ];
   await run(kinds[0]!, async (win) => {
-    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
+    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: patiently(15_000) });
   });
   for (const kind of kinds.slice(1)) {
     await run(kind, async (win) => {
-      await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
+      await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: patiently(15_000) });
     });
   }
 });
@@ -77,7 +78,7 @@ test("each added kind of diagram is drawn, with text and in the card's width", a
   const text = { xychart: "Rate by temperature", pie: "Nitrogen", timeline: "Rutherford", mindmap: "Mitochondria", quadrant: "Do now" } as const;
   for (const [kind, source] of Object.entries(NEW_KINDS) as [keyof typeof NEW_KINDS, string][]) {
     await run(source, async (win) => {
-      await expect(SVG(win)).toBeVisible({ timeout: 15_000 });
+      await expect(SVG(win)).toBeVisible({ timeout: patiently(15_000) });
       await expect(win.getByTestId("card-text").getByTestId("diagram")).toContainText(text[kind]);
       await expect(async () => {
         const [card, svg] = await Promise.all([win.getByTestId("card-text").boundingBox(), SVG(win).boundingBox()]);
@@ -92,7 +93,7 @@ test("an added kind that does not parse shows its source, quietly, and the card 
   const broken = ["xychart-beta\n  x-axis [a, b\n  bar [1,", "pie\n  \"a\" : words", "timeline\n  : :", "quadrantChart\n  x-axis", "mindmap\n"];
   for (const source of broken) {
     await run(source, async (win) => {
-      await expect(win.getByTestId("card-text").getByTestId("diagram-failed")).toBeVisible({ timeout: 15_000 });
+      await expect(win.getByTestId("card-text").getByTestId("diagram-failed")).toBeVisible({ timeout: patiently(15_000) });
       await expect(win.getByTestId("card-text").locator("table")).toBeVisible();
     });
   }
@@ -110,7 +111,7 @@ test("injection in the added kinds draws nothing that acts: handlers, links, con
     await run(source, async (win) => {
       const text = win.getByTestId("card-text");
       // Drawn or shown as source: either way nothing runs, loads or links.
-      await expect(text.getByTestId("diagram").or(text.getByTestId("diagram-failed"))).toBeVisible({ timeout: 15_000 });
+      await expect(text.getByTestId("diagram").or(text.getByTestId("diagram-failed"))).toBeVisible({ timeout: patiently(15_000) });
       expect(await win.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
       const drawn = text.getByTestId("diagram");
       if (await drawn.count()) expect(await drawn.locator("a, img, script, foreignObject, image, [onerror], [onclick], [onmouseover], [href]:not([href^='#'])").count()).toBe(0);
