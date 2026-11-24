@@ -12,10 +12,9 @@ test("right-click opens the text menu over a selection, not over the sidebar's o
     await app.evaluate(({ Menu }) => {
       const g = globalThis as unknown as { popped: string[][] };
       g.popped = [];
-      const popup = Menu.prototype.popup;
-      Menu.prototype.popup = function (this: Electron.Menu, ...args: Parameters<Electron.Menu["popup"]>) {
+      // Only counted, never opened: on macOS a native menu holds the main process until a person dismisses it.
+      Menu.prototype.popup = function (this: Electron.Menu) {
         g.popped.push(this.items.map((i) => i.role ?? i.type));
-        return popup.apply(this, args);
       };
     });
     const popped = () => app.evaluate(() => (globalThis as unknown as { popped: string[][] }).popped);
@@ -28,7 +27,6 @@ test("right-click opens the text menu over a selection, not over the sidebar's o
     await win.getByRole("heading", { name: "Home" }).evaluate((el) => getSelection()?.selectAllChildren(el));
     await win.getByRole("heading", { name: "Home" }).click({ button: "right" });
     await expect.poll(popped).toEqual([["copy"]]);
-    await win.keyboard.press("Escape");
 
     // The sidebar's own menu: the page's, and the native one does not also open.
     await newSpace(win, "Chemistry");

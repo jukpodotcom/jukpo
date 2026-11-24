@@ -14,7 +14,7 @@ const sent = (win: import("@playwright/test").Page, mark?: "Mostly") =>
   (async () => {
     await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill(ANSWER);
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     if (mark) {
       await win.getByRole("button", { name: "Change" }).click();

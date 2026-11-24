@@ -89,7 +89,7 @@ async function readLesson(win: Page) {
   }
   await win.getByRole("button", { name: "Explain it", exact: true }).click();
   await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
-  await win.keyboard.press("Control+Enter");
+  await win.keyboard.press("ControlOrMeta+Enter");
   await win.getByRole("checkbox", { name: "only nearby keys" }).check();
   await win.getByRole("button", { name: "Save my marks" }).click();
   await win.getByRole("button", { name: "Done", exact: true }).click();

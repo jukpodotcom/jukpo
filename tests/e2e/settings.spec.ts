@@ -1,7 +1,7 @@
 /** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "./fakes";
@@ -122,7 +122,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     await expect(row("antigravity")).toContainText("The Antigravity CLI is not on this computer yet. To add it:");
     const steps = row("antigravity").getByRole("listitem");
     await expect(steps).toHaveCount(4);
-    await expect(steps.nth(0)).toContainText("Open a terminal");
+    await expect(steps.nth(0)).toContainText(/Open (a terminal|Terminal)/);
     await expect(win.getByTestId("install-command")).toHaveText("curl -fsSL https://antigravity.google/cli/install.sh | bash");
     await expect(steps.nth(2)).toContainText("press Check again");
     await win.getByRole("button", { name: "Copy the install command" }).click();
@@ -261,7 +261,8 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await openSettings(win, "Storage");
     // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
     const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(userData, "record");
-    await expect(win.getByTestId("record-folder")).toHaveText(record);
+    // (the app shows the real place: on macOS a temp folder is reached through a link)
+    await expect(win.getByTestId("record-folder")).toHaveText(await realpath(dirname(record)).then((real) => join(real, basename(record)), () => record));
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
 
@@ -307,7 +308,8 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await win.getByRole("button", { name: "Change…" }).click();
     await expect(win.getByTestId("record-next")).toContainText(`${join(other, "Jukpo")}. It holds other files, so your record will be copied into a Jukpo folder inside it.`);
     // The record in use is still the old one: nothing moves until the next start.
-    await expect(win.getByTestId("record-folder")).toHaveText(record);
+    // (the app shows the real place: on macOS a temp folder is reached through a link)
+    await expect(win.getByTestId("record-folder")).toHaveText(await realpath(dirname(record)).then((real) => join(real, basename(record)), () => record));
     expect(await next()).toBe(other);
   } finally {
     await close();

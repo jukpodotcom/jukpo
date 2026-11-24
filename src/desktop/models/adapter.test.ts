@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, type AdapterOptions } from "./adapter";
@@ -453,7 +453,7 @@ describe("with the real providers' wiring", () => {
   it("a Claude reply runs the CLI found on PATH in an empty folder inside the device folder", async () => {
     const bin = join(root, "bin");
     const fake = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, models: { haiku: "claude-haiku-4-5" }, reply: ["Hi ", "there"] });
-    const models = createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: process.platform, version: "1", env: { PATH: `${bin}:${dirname(process.execPath)}` } });
+    const models = createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: process.platform, version: "1", env: { PATH: `${bin}${delimiter}${dirname(process.execPath)}` } });
     const list = await models.providers(true);
     expect(list.find((p) => p.id === "claude")).toMatchObject({ state: "available", account: "a@b.c · pro" });
     expect(list.find((p) => p.id === "codex")?.state).toBe("not-installed");

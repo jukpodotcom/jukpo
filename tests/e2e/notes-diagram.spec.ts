@@ -21,7 +21,7 @@ async function openNotebook(win: Page) {
 
 /** Types `text` (each newline a real Enter, which the editor's closing-bracket and list keys leave alone in a fence) at the end of the notebook. */
 async function write(win: Page, text: string) {
-  await win.keyboard.press("Control+End");
+  await win.keyboard.press("ControlOrMeta+End");
   await win.keyboard.insertText(text);
 }
 
@@ -63,7 +63,7 @@ test("a mermaid fence is drawn off the cursor, shows its source on it, and stays
     // A press on the picture opens its source.
     await content.getByTestId("note-diagram").click();
     await expect(content).toContainText("flowchart LR");
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await expect(content.getByTestId("note-diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
     // The theme changes under the drawn diagram: drawn again, never an empty box.
     const fill = () => content.getByTestId("note-diagram").locator("svg").evaluate((svg) => svg.outerHTML);

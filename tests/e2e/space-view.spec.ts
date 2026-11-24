@@ -65,7 +65,7 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     // A search result that names an idea in a folded area unfolds it, whatever was remembered.
     await toggle(win, "B area 2").click();
     await expect(toggle(win, "B area 2")).toHaveAttribute("aria-expanded", "false");
-    await win.keyboard.press("Control+k");
+    await win.keyboard.press("ControlOrMeta+k");
     await win.getByRole("textbox", { name: "Search Spaces, areas and ideas" }).fill("B2 idea 3");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("selected-idea")).toContainText("B2 idea 3");

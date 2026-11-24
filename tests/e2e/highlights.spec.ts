@@ -212,7 +212,7 @@ test("the answer to Explain it starts the idea's note", async () => {
     // The words are the learner's own: no tutor beside the box whose text starts the note.
     await expect(win.getByTestId("tutor")).toHaveCount(0);
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await openNotes(win);
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();

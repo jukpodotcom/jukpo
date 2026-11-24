@@ -27,7 +27,7 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Done" }).click();
@@ -76,7 +76,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
     const box = win.getByRole("textbox", { name: "Your answer" });
     if (await box.isVisible()) {
       await box.fill("Only the keys near it move.");
-      await win.keyboard.press("Control+Enter");
+      await win.keyboard.press("ControlOrMeta+Enter");
       await win.getByRole("button", { name: "Save my marks" }).click();
     } else {
       await win.getByText(/^Right \d$/).click();
@@ -115,7 +115,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.keyboard.press("Enter");
     await expect(win.getByRole("textbox", { name: "What do you think?" })).toBeFocused();
     await win.keyboard.type("A part misbehaved.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await expect(win.getByRole("button", { name: "Start the lesson" })).toBeFocused();
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-card")).toContainText("Card one");
@@ -152,7 +152,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.keyboard.press("Enter");
     await win.getByRole("textbox", { name: "Your answer" }).focus();
     await win.keyboard.type("Only the keys next to the new node move.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     // Sending writes the answer first: the ticks appear a moment later, and the focus is on the first of them when they do.
     await expect(win.getByTestId("self-mark")).toBeVisible();
     await expect.poll(async () => win.evaluate(() => document.activeElement?.getAttribute("type"))).toBe("checkbox");
@@ -182,7 +182,7 @@ test("at the third success with none typed the next question is typed; the fake 
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
     await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
     await expect(win.getByTestId("typed-feedback")).toBeVisible();
@@ -212,7 +212,7 @@ test("I already know this: a right answer for every key point and the transfer c
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next question" }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move, and nothing else.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Finish" }).click();
@@ -281,7 +281,7 @@ test("a run of I already know this that misses says the answers count as usual, 
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next question" }).click();
     await win.getByRole("textbox", { name: "Your answer" }).fill("I do not know.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Finish" }).click();
     // No model is asked to read it here: the learner is not made to wait.
@@ -361,7 +361,7 @@ test("a guess is acknowledged at once, kept above the cards, and compared with t
     const win = await app.firstWindow();
     await guessAndRead(win);
     // Keyboard: the guess is sent from the box, and the next step has the focus.
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await expect(win.getByTestId("guess-back")).toContainText(ASKED);
     // The question is shown with the guess, so a learner who forgot it still has it.
     await expect(win.getByTestId("guess-back-text-problem")).toBeVisible();

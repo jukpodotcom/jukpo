@@ -90,7 +90,7 @@ test("write code: the code is written, marked and read by the model, and shown b
     await win.keyboard.type("def owner(ring, key):");
     await win.keyboard.press("Enter");
     await win.keyboard.type("return min(n for n in ring if n >= key)");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
     const feedback = win.getByTestId("typed-feedback");
