@@ -387,13 +387,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** The start: lands where the learner left off (reopen.ts says where), before anything is drawn. Asks and answers nothing. */
   async function reopen(rec: LearningRecord): Promise<void> {
     try {
+      // The window is drawn (as Home) while this runs: a learner who has already gone somewhere is not taken from it.
+      const first = state.route;
+      const moved = () => state.route !== first || spaceWork.state().newSpace.open;
       const saved = parseWhere(await port.device.readText(WHERE).catch(() => null));
       const route = saved.route;
       const live = route.page === "space" || route.page === "idea" || route.page === "sitting" ? (await rec.spaces()).some((e) => e.status === "live" && e.id === route.space) : false;
       const st = live && route.page !== "home" && route.page !== "settings" ? await rec.space(route.space).state() : null;
       const known = (id: SpaceId) => (st && st.id === id && st.status === "live" ? { areas: st.areas.map((a) => ({ id: a.id, ideas: a.ideas.map((i) => i.id) })) } : null);
       const to = landing(saved, known, port.clock.now(), rules.reopenHours);
-      if (to.kind === "sitting") {
+      if (moved()) {
+        // Where the learner went is where they are.
+      } else if (to.kind === "sitting") {
         set({ settingsSection: saved.settings });
         await startSitting({ space: to.space, revisitsOnly: to.revisitsOnly });
         if (state.route.page !== "sitting") go({ page: "space", space: to.space });
@@ -402,7 +407,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         set({ notice: "Your sitting ended when Jukpo closed. Start another from here when you are ready." });
       } else {
         set({ settingsSection: to.settings });
-        go(to.route);
+        if (to.route.page !== "home") go(to.route);
         if (to.route.page === "idea" && to.step) {
           await opening;
           if (state.route === to.route) await (to.step.kind === "card" ? study.continueLesson() : study.resume(to.step.question));
