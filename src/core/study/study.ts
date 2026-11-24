@@ -49,7 +49,7 @@ import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGue
 import { succeeded } from "../learning/evidence";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
-import { createReading, type At, type CardMove, type DraftMove, type Move } from "./reading";
+import { createReading, type At, type CardMove, type DraftMove, type Walk } from "./reading";
 import type { Waiting } from "./draft";
 import { learningOf, type SpaceLearning } from "../learning";
 import { nextQuestion, type Choice } from "../learning/bank";
@@ -345,7 +345,7 @@ export function createStudy(deps: StudyDeps): Study {
     gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; tally: { answered: number; right: number }; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
   } | null = null;
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
-  const reading = createReading();
+  const lessonReading = createReading();
   let gen = 0;
   let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
@@ -454,7 +454,7 @@ export function createStudy(deps: StudyDeps): Study {
     const level = standing?.level ?? "new";
     const titles = new Map(r.state.areas.flatMap((a) => a.ideas).map((i) => [i.id, i.title] as const));
     const buildsOn = r.view.buildsOn.filter((b) => ["new", "learning"].includes(r.learning.ideas.get(b)?.level ?? "new")).flatMap((b) => titles.get(b) ?? []);
-    if (reading.midway(r.view.id)) return { action: "continue", alsoPractice: false, readLesson: false, knowIt: false, buildsOn };
+    if (lessonReading.midway(r.view.id)) return { action: "continue", alsoPractice: false, readLesson: false, knowIt: false, buildsOn };
     return { action: lessonFirst ? (readSome ? "continue" : "start") : "practice", alsoPractice: lessonFirst && hasBank && readSome, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning"), buildsOn };
   };
 
@@ -478,12 +478,11 @@ export function createStudy(deps: StudyDeps): Study {
 
   /** A card of the kept lesson: a card shown is a card read (unless reading says it counts nothing more), with its quick check. */
   const showCard = async (g: number, m: CardMove): Promise<void> => {
-    const w = work;
     const r = await read();
-    if (!w || !live(g) || !r || !session) return;
-    const lesson = w.lesson;
-    const card = lesson?.cards[m.index];
-    if (!lesson || !card) return;
+    if (!work || !live(g) || !r || !session) return;
+    const lesson = m.kept;
+    const card = lesson.cards[m.index];
+    if (!card) return;
     const handle = spaceOf()!;
     // The lesson remembers it, and the notes rule sees it on screen.
     if (m.read) await handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } }).catch(() => undefined);
@@ -495,21 +494,34 @@ export function createStudy(deps: StudyDeps): Study {
     void settle();
   };
 
-  /** The lesson being written, at the learner's place in it. */
+  /** The kept lesson's opener, whole. */
+  const showOpener = (lesson: LessonRead, extra: Partial<IdeaSession>): void =>
+    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false, whole: true }, extra);
+
+  /** The lesson being written, at the learner's place in it: a step of a lesson still being written has no id, file or check yet. */
   const showDraft = (g: number, m: DraftMove): void => {
     if (!live(g) || !session) return;
     // On screen is read: the 30-minute rule sees the idea's material.
     const hint = m.shown ? { hint: deps.reads.show(session.idea, m.shown.ready) } : {};
     const opener = m.opener ? { guess: m.opener.guess, problem: m.opener.problem } : {};
-    setStep(m.step, { lesson: m.job, writing: m.progress, ...hint, ...opener });
+    const d = m.step;
+    const step: Step = d.kind === "writing" ? d : d.kind === "opener" ? { ...d, draft: true } : { ...d, id: null, file: null, ask: null, draft: true, owed: null };
+    setStep(step, { lesson: m.job, writing: m.progress, ...hint, ...opener });
   };
 
-  /** Draws where reading said to go, from a card, the opener of a lesson being written or the end of the cards. */
-  const go = async (g: number, m: Move): Promise<void> => {
-    if (m.to === "card") return showCard(g, m);
-    if (m.to === "draft") return showDraft(g, m);
-    if (m.to === "compare") return setStep({ kind: "compare", opener: m.opener });
-    if (m.to === "explain") return toExplain(g);
+  /** Draws a step through the lesson that reading said to take. */
+  const go = async (g: number, m: Walk): Promise<void> => {
+    switch (m.to) {
+      case "card": return showCard(g, m);
+      case "draft": return showDraft(g, m);
+      case "compare": return setStep({ kind: "compare", opener: m.opener });
+      case "explain": return toExplain(g);
+      case "stay": return;
+      default: {
+        const never: never = m;
+        return never;
+      }
+    }
   };
 
   /** Explain it, with the idea's whole-idea typed question if it has one; the head if there is none. */
@@ -530,7 +542,7 @@ export function createStudy(deps: StudyDeps): Study {
     const lesson = await lessonOf();
     if (!live(g) || !session) return;
     const idea = session.idea;
-    const m = reading.begin(idea, {
+    const m = lessonReading.begin(idea, {
       kept: lesson && !lesson.stale ? lesson : null, job: lessonStateOf(), progress: r.view.progress,
       kind: r.view.kind, points: r.view.keyPoints.length, ready: r.learning.ready.some((x) => x.idea === idea),
     });
@@ -539,16 +551,17 @@ export function createStudy(deps: StudyDeps): Study {
       await deps.lessons.ensure(session.space, idea);
       return;
     }
-    if (!lesson) return;
-    if (m.to === "settle") return settleReading(g, lesson);
-    work!.lesson = lesson;
+    if (m.to === "settle") return settleReading(g, m.kept);
+    const kept = m.kept;
+    work!.lesson = kept;
     if (!r.view.opened) await spaceOf()!.set(idea, { opened: true }).catch(() => undefined);
+    const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     if (m.to === "card") {
-      publish({ guess: await readGuess(deps.device, idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
+      publish({ guess: await readGuess(deps.device, idea, kept.file), problem });
       return showCard(g, m);
     }
     shownCards(r);
-    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false, whole: true }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
+    showOpener(kept, { lesson: lessonStateOf(), guess: await readGuess(deps.device, idea, kept.file), problem });
     void settle();
   };
 
@@ -559,7 +572,7 @@ export function createStudy(deps: StudyDeps): Study {
   const settleReading = async (g: number, lesson: LessonRead): Promise<void> => {
     if (!session || !work) return;
     const { idea, space } = session;
-    const s = reading.settle(idea, session.step, lesson);
+    const s = lessonReading.settle(idea, session.step, lesson);
     if (!s) return;
     const handle = spaceOf();
     const r = await read();
@@ -578,7 +591,7 @@ export function createStudy(deps: StudyDeps): Study {
       return;
     }
     if (m.to === "opener") {
-      setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false, whole: true }, notice);
+      showOpener(m.kept, notice);
     } else {
       await go(g, m);
       if (live(g)) publish(notice);
@@ -879,7 +892,7 @@ export function createStudy(deps: StudyDeps): Study {
         if (!lesson || lesson.stale) return beginLesson(c.g);
         c.w.lesson = lesson;
         if (!r.view.opened) await spaceOf()!.set(c.s.idea, { opened: true }).catch(() => undefined);
-        await go(c.g, reading.teaching(c.s.idea, lesson, missed));
+        await go(c.g, lessonReading.teaching(c.s.idea, lesson, missed));
       } catch (e) {
         fail(c.g, e);
       }
@@ -895,7 +908,7 @@ export function createStudy(deps: StudyDeps): Study {
       const c = current();
       if (!c) return;
       try {
-        await go(c.g, reading.start(c.s.idea, atOf(c.s, c.w)));
+        await go(c.g, lessonReading.start(c.s.idea, atOf(c.s, c.w)));
       } catch (e) {
         fail(c.g, e);
       }
@@ -906,7 +919,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!session || session.step.kind !== "opener") return;
       const idea = session.idea;
       // A lesson still being written has no file to keep the guess with: it is held until the lesson is kept.
-      if (!lesson && reading.guess(idea, text)) {
+      if (!lesson && lessonReading.guess(idea, text)) {
         publish({ guess: text });
         return;
       }
@@ -1026,7 +1039,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         const step = c.s.step;
         // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
-        if (step.kind === "opener" || step.kind === "card" || step.kind === "compare") return go(c.g, reading.next(c.s.idea, atOf(c.s, c.w)));
+        if (step.kind === "opener" || step.kind === "card" || step.kind === "compare") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
         if (step.kind === "explain") {
           deps.reads.hide(c.s.idea);
           const lesson = c.w.lesson;
@@ -1256,7 +1269,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (passed) setStep({ ...step, result: "passed" });
     else if (waiting) setStep({ ...step, result: "reading" });
     else {
-      // D18: the run's answers are ordinary evidence; the lesson opens at the first key point the run missed.
+      // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
       const run = work.run.attempts;
       let first: KeyPointId | null = null;
       for (const id of run) {
@@ -1300,7 +1313,7 @@ export function createStudy(deps: StudyDeps): Study {
     const c = current();
     if (!c) return;
     void refreshRoundEnd(c.g).catch(() => undefined);
-    const m = reading.moved(c.s.idea, atOf(c.s, c.w));
+    const m = lessonReading.moved(c.s.idea, atOf(c.s, c.w));
     if (m.to === "settle") {
       void (async () => {
         const lesson = await lessonOf();
@@ -1312,7 +1325,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (m.to === "gone") {
       void read().then((r) => {
         if (r || !live(c.g)) return;
-        reading.drop(c.s.idea);
+        lessonReading.drop(c.s.idea);
       }).catch(() => undefined);
       return;
     }

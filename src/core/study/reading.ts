@@ -2,26 +2,29 @@
  * Lesson reading: where the learner is in an idea's lesson and where each
  * press takes them, from the first words streamed while it is written to the
  * end of its cards. Pure and synchronous: study.ts says what is on screen and
- * what the record and the writing say, this says where to go (a `Move`), and
+ * what the record and the writing say, this says where to go (a move: `Walk`, `Begun` or `Moved`), and
  * study.ts draws it and writes what it counts for.
  *
- * Hides: the reading of a lesson still being written (draft.ts: what of it may
- * be shown, the learner's place, what was on screen), kept per idea across
- * leaving it and only in memory, like the job writing it (a quit before it is
- * kept loses it, and writes no read for what was read), with the learner's
- * guess at its opening problem, which has no lesson file to be kept with yet;
- * a reading that a failed writing starts again; that coming back while it is
- * written goes on at the same place, and the head says Continue once it is
- * past the opener; how a reading is settled against the lesson kept: which
- * cards count as read (those read in these very words, the one on screen
- * last), and which cards come back at the next Next for the quick check they
- * did not have then ("folded": read in these words, the text tucked away, and
- * showing it again counts nothing more) or because the kept lesson words them
- * differently ("open", check or not), with the card to go on at after them;
- * the card the lesson was left at (resume); where Next goes from the opener,
- * a card, an owed check and the last card (the checks still owed, then the
- * guess beside the problem it answered, then Explain it); and which news of
- * the writing moves the step on screen.
+ * Hides:
+ * - the reading of a lesson still being written (draft.ts: what of it may be
+ *   shown, the learner's place, what was on screen), kept per idea across
+ *   leaving it and only in memory, like the job writing it (a quit before it
+ *   is kept loses it, and writes no read for what was read), with the
+ *   learner's guess at its opening problem, which has no lesson file to be
+ *   kept with yet; a failed writing starts the reading again;
+ * - that coming back while it is written goes on at the same place, and the
+ *   head says Continue once it is past the opener;
+ * - how a reading is settled against the lesson kept: which cards count as
+ *   read (those read in these very words, the one on screen last), and which
+ *   come back at the next Next for the quick check they did not have then
+ *   ("folded": read in these words, the text tucked away, and showing it again
+ *   counts nothing more) or because the kept lesson words them differently
+ *   ("open", check or not), with the card to go on at after them;
+ * - the card the kept lesson was left at (resume);
+ * - where Next goes from the opener, a card, an owed check and the last card
+ *   (the checks still owed, then the guess beside the problem it answered,
+ *   then Explain it);
+ * - which news of the writing moves the step on screen.
  *
  * What a caller may rely on:
  * - the learner is never pulled back or moved by news alone: news redraws the
@@ -64,15 +67,19 @@ export interface Progress {
   readonly done: boolean;
 }
 
-/** The step drawn while the lesson is read as it is written: a wait, its opener, or a whole card. */
+/**
+ * What reading says of the lesson being written at the learner's place: a wait, its opener, or a whole card.
+ * Only reading's facts: the page's own fields (no id, file or check yet) are study.ts's to fill in.
+ */
 export type DraftStep =
   | { readonly kind: "writing"; readonly waiting: Waiting; readonly read: readonly string[] }
-  | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number; readonly draft: true; readonly whole: boolean }
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: null; readonly file: null; readonly ask: null; readonly draft: true; readonly owed: null; readonly then: "card" | "end" };
+  | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number; readonly whole: boolean }
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly then: "card" | "end" };
 
 /** A card of the kept lesson to show. */
 export interface CardMove {
   readonly to: "card";
+  readonly kept: LessonRead;
   readonly index: number;
   /** Shown again for its check ("folded": read in these words; "open": read in other words), or null. */
   readonly owed: "folded" | "open" | null;
@@ -96,20 +103,29 @@ export interface DraftMove {
   readonly opener: { readonly guess: string; readonly problem: string | null } | null;
 }
 
-/** Where to go. */
-export type Move =
-  /** Nothing to draw. */
-  | { readonly to: "stay" }
+/** Nothing to draw. */
+export type Stay = { readonly to: "stay" };
+
+/** The kept lesson's opener. */
+export type OpenerMove = { readonly to: "opener"; readonly kept: LessonRead };
+
+/** A step through the lesson: a card, the lesson being written, after the last card the guess beside the problem it was about, or Explain it. */
+export type Walk = CardMove | DraftMove | { readonly to: "compare"; readonly opener: string } | { readonly to: "explain" } | Stay;
+
+/** Where Start or Continue goes. */
+export type Begun =
   /** The lesson is to be written and read as it comes: `show` is drawn first, then the writing is asked for. */
-  | { readonly to: "write"; readonly show: DraftMove | { readonly to: "stay" } }
+  | { readonly to: "write"; readonly show: DraftMove | Stay }
+  /** It was kept while the learner was away from its reading: the reading is settled against it (`settle`). */
+  | { readonly to: "settle"; readonly kept: LessonRead }
+  | OpenerMove
+  | CardMove;
+
+/** What news of the writing does to the step on screen. */
+export type Moved =
   | DraftMove
-  /** The kept lesson's opener. */
-  | { readonly to: "opener" }
-  | CardMove
-  /** After the last card: the guess beside the problem it was about. */
-  | { readonly to: "compare"; readonly opener: string }
-  | { readonly to: "explain" }
-  /** The lesson being read was kept: the reading is settled against it (`settle`). */
+  | Stay
+  /** The lesson being read was kept: the reading is settled against it (`settle`, once the kept lesson is read). */
   | { readonly to: "settle" }
   /** The writing is gone (stopped, or the idea split): if the idea is gone too, so is its reading (`drop`). */
   | { readonly to: "gone" }
@@ -135,21 +151,25 @@ export interface Settling {
   readonly guess: string;
   /** What was read reads differently in the lesson kept: it was set out again since. */
   readonly changed: boolean;
-  /** Once the record says which kept cards have a check not yet answered: the owed checks are set and the move is where the learner goes on (`stay` on the guess shown back). */
-  owe(unanswered: (index: number) => boolean): Move;
+  /**
+   * Sets the checks the reading owes and says where the learner goes on (`stay` on the guess shown back).
+   * Called at most once, after the record has been read, with which kept cards have a check not yet answered.
+   * Not calling it (the idea was left meanwhile) owes nothing new and leaves any checks owed before as they were.
+   */
+  owe(unanswered: (index: number) => boolean): Walk | OpenerMove;
 }
 
 export interface Reading {
   /** Start or Continue: on from the card the lesson was left at, its opener, or the lesson being written. */
-  begin(idea: IdeaId, from: Begin): Move;
+  begin(idea: IdeaId, from: Begin): Begun;
   /** From the opener (or the guess shown back) on to the first card. */
-  start(idea: IdeaId, at: At): Move;
+  start(idea: IdeaId, at: At): Walk;
   /** Next on a lesson step: the next card, an owed check, the end of the cards, or the wait for what is not written. */
-  next(idea: IdeaId, at: At): Move;
+  next(idea: IdeaId, at: At): Walk;
   /** The kept lesson at the card that teaches a key point (the first card if none does). */
-  teaching(idea: IdeaId, kept: LessonRead, point: KeyPointId): Move;
+  teaching(idea: IdeaId, kept: LessonRead, point: KeyPointId): Walk;
   /** The writing moved: what becomes of the step on screen. */
-  moved(idea: IdeaId, at: At): Move;
+  moved(idea: IdeaId, at: At): Moved;
   /** The lesson being read is kept: the reading as written ends now (news that follows finds none). Null if there was none. */
   settle(idea: IdeaId, step: OnScreen, kept: LessonRead): Settling | null;
   /** Holds the guess at the opening of a lesson still being written; false if there is no such reading. */
@@ -176,7 +196,7 @@ interface Owed {
   readonly after: number;
 }
 
-const STAY = { to: "stay" } as const;
+const STAY: Stay = { to: "stay" };
 
 /** What a wait is for, from where the learner is. */
 const waitAt = (draft: Draft): Waiting => {
@@ -204,17 +224,20 @@ export function createReading(): Reading {
     return { cards: r.cards.length, of: r.of, done: r.done };
   };
 
-  /** A card of the kept lesson; `owed` when it comes back for its check. */
-  const card = (idea: IdeaId, kept: LessonRead | null, index: number, owed: { folded: boolean } | null, check = true): Move => {
-    if (!kept) return STAY;
+  /** Where Next goes from a card of the kept lesson, and what showing it counts for; `owed` when it comes back for its check. */
+  const goOn = (idea: IdeaId, kept: LessonRead, index: number, owed: { folded: boolean } | null): Pick<CardMove, "owed" | "then" | "read"> => {
     const o = owedOf(idea, kept);
     const to = owed !== null ? (o?.after ?? index + 1) : index + 1;
     const then = o && o.list.length > 0 ? "check" : to < kept.cards.length ? "card" : "end";
-    return { to: "card", index, owed: owed ? (owed.folded ? "folded" : "open") : null, then, read: !owed?.folded, check };
+    return { owed: owed ? (owed.folded ? "folded" : "open") : null, then, read: !owed?.folded };
   };
 
+  /** A card of the kept lesson (nothing when no lesson is kept). */
+  const card = (idea: IdeaId, kept: LessonRead | null, index: number, owed: { folded: boolean } | null, check = true): CardMove | Stay =>
+    kept ? { to: "card", kept, index, ...goOn(idea, kept, index, owed), check } : STAY;
+
   /** The learner's place in the lesson being written, drawn; what is on screen is remembered as read. */
-  const draw = (idea: IdeaId, job: LessonState | null): DraftMove | typeof STAY => {
+  const draw = (idea: IdeaId, job: LessonState | null): DraftMove | Stay => {
     const w = written.get(idea);
     // Kept: the reading is settled against it next, from where the learner is now.
     if (!w || job?.phase === "ready") return STAY;
@@ -227,13 +250,13 @@ export function createReading(): Reading {
     if (s.kind === "waiting") return { ...base, step: { kind: "writing", waiting: s.waiting, read: readSoFar(w.draft) } };
     const shown = { ready: w.ready };
     if (s.kind === "opener") {
-      return { ...base, shown, opener: { guess: w.guess, problem: s.opener.kind === "problem" ? s.opener.text : null }, step: { kind: "opener", opener: s.opener, cards: r.of, draft: true, whole: r.openerWhole } };
+      return { ...base, shown, opener: { guess: w.guess, problem: s.opener.kind === "problem" ? s.opener.text : null }, step: { kind: "opener", opener: s.opener, cards: r.of, whole: r.openerWhole } };
     }
-    return { ...base, shown, step: { kind: "card", index: s.index, of: r.of, about: !r.done, text: s.text, id: null, file: null, ask: null, draft: true, owed: null, then: s.index + 1 < r.of || !r.done ? "card" : "end" } };
+    return { ...base, shown, step: { kind: "card", index: s.index, of: r.of, about: !r.done, text: s.text, then: s.index + 1 < r.of || !r.done ? "card" : "end" } };
   };
 
   /** On from the learner's place in the lesson being written: only while it is being written (once kept or failed, the settle or the failure says where they are). */
-  const forwardDraft = (idea: IdeaId, job: LessonState | null): Move => {
+  const forwardDraft = (idea: IdeaId, job: LessonState | null): DraftMove | Stay => {
     const w = written.get(idea);
     if (!w || job?.phase !== "writing") return STAY;
     w.draft = forward(w.draft, readableOf(w, job));
@@ -241,7 +264,7 @@ export function createReading(): Reading {
   };
 
   /** Past the last card: the checks still owed, then the guess beside the lesson (if one was given), then Explain it. */
-  const afterCards = (idea: IdeaId, kept: LessonRead | null, guess: string): Move => {
+  const afterCards = (idea: IdeaId, kept: LessonRead | null, guess: string): Walk => {
     const owed = owedOf(idea, kept)?.list.shift();
     if (owed) return card(idea, kept, owed.index, { folded: owed.folded });
     owing.delete(idea);
@@ -249,7 +272,7 @@ export function createReading(): Reading {
     return { to: "explain" };
   };
 
-  const start = (idea: IdeaId, at: At): Move => {
+  const start = (idea: IdeaId, at: At): Walk => {
     // An opening still being written cannot be passed: the learner would leave a problem they have not seen whole.
     if (at.step.kind === "opener" && !at.step.whole) return STAY;
     if (!at.kept) return forwardDraft(idea, at.job);
@@ -267,11 +290,13 @@ export function createReading(): Reading {
         return { to: "write", show: draw(idea, from.job) };
       }
       // It was written while the learner was away from it: what they read then is settled first.
-      if (written.has(idea)) return { to: "settle" };
-      if (from.progress === null || from.progress.lesson !== from.kept.file) return { to: "opener" };
+      const kept = from.kept;
+      if (written.has(idea)) return { to: "settle", kept };
+      if (from.progress === null || from.progress.lesson !== kept.file) return { to: "opener", kept };
       // The card the lesson was left at, or the first.
       const left = from.progress.card;
-      return card(idea, from.kept, Math.max(0, from.kept.cards.findIndex((c) => c.card === left)), null);
+      const index = Math.max(0, kept.cards.findIndex((c) => c.card === left));
+      return { to: "card", kept, index, ...goOn(idea, kept, index, null), check: true };
     },
 
     start,
@@ -330,7 +355,7 @@ export function createReading(): Reading {
           if (list.length > 0) owing.set(idea, { file: kept.file, list, after: here === null ? kept.cards.length : here + 1 });
           else owing.delete(idea);
           if (step.kind === "guessed") return STAY;
-          if (done.place.at === "opener") return { to: "opener" };
+          if (done.place.at === "opener") return { to: "opener", kept };
           if (here !== null) return card(idea, kept, here, null, !reading);
           return afterCards(idea, kept, w.guess);
         },

@@ -14,8 +14,8 @@
  * has one. `counts` is "cold" when at least one of the question's key points
  * would take it as cold evidence. `feedback` is the answer as the record has
  * it now, so drawing it again after the model's late grade shows that grade;
- * `unmarked` is the newest typed answer of this device that the learner has not
- * yet ticked.
+ * `unmarked` is a typed answer of this device that the learner has not yet
+ * ticked (the newest such answer of the first key point that has one).
  *
  * Also hidden: how an answer's grades come to its feedback (the learner's mark
  * beside the model's, the model's quote checked against the learner's words,
@@ -191,7 +191,7 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
   return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
 }
 
-/** The newest typed answer this device sent and the learner has not marked (they left before ticking), with what it was claimed to count for; null if none. */
+/** A typed answer this device sent and the learner has not marked (they left before ticking), with what it was claimed to count for; null if none. Key points are looked at in order, and within the first that has one, its newest such answer is taken. */
 export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: "cold" | "practice"; readonly why: ColdWhy | null } | null {
   for (const k of view.keyPoints)
     for (const e of [...k.evidence].reverse()) {

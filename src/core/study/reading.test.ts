@@ -83,10 +83,10 @@ describe("settling the reading against the lesson kept", () => {
     expect(s.read).toEqual([0]);
     expect(s.changed).toBe(false);
     // On screen: the same card, its check owed rather than pulled in under the learner.
-    expect(s.owe(() => true)).toEqual({ to: "card", index: 1, owed: null, then: "check", read: true, check: false });
+    expect(s.owe(() => true)).toMatchObject({ to: "card", index: 1, owed: null, then: "check", read: true, check: false });
     const lesson = kept();
-    expect(r.next(IDEA, at(keptCard(1), { kept: lesson }))).toEqual({ to: "card", index: 0, owed: "folded", then: "check", read: false, check: true });
-    expect(r.next(IDEA, at(keptCard(0, "folded"), { kept: lesson }))).toEqual({ to: "card", index: 1, owed: "folded", then: "card", read: false, check: true });
+    expect(r.next(IDEA, at(keptCard(1), { kept: lesson }))).toMatchObject({ to: "card", index: 0, owed: "folded", then: "check", read: false, check: true });
+    expect(r.next(IDEA, at(keptCard(0, "folded"), { kept: lesson }))).toMatchObject({ to: "card", index: 1, owed: "folded", then: "card", read: false, check: true });
     expect(r.next(IDEA, at(keptCard(1, "folded"), { kept: lesson }))).toMatchObject({ to: "card", index: 2, owed: null, read: true });
   });
 
@@ -115,12 +115,60 @@ describe("settling the reading against the lesson kept", () => {
   });
 });
 
+describe("settling, at each place the learner can be", () => {
+  it("a lesson kept while its reading was away is settled first, not opened afresh", () => {
+    const r = readTo(0);
+    const lesson = kept();
+    expect(r.begin(IDEA, begin({ kept: lesson }))).toEqual({ to: "settle", kept: lesson });
+  });
+
+  it("on the opener, the learner stays at the kept lesson's opener", () => {
+    const r = createReading();
+    r.begin(IDEA, begin({ job: writing("Open.", []) }));
+    r.moved(IDEA, at({ kind: "writing" }, { job: writing("Open.", []) }));
+    const lesson = kept();
+    expect(r.settle(IDEA, { kind: "opener", whole: true, draft: true }, lesson)!.owe(() => true)).toEqual({ to: "opener", kept: lesson });
+  });
+
+  it("past the last card: the owed checks first, then the held guess beside the problem, then Explain it", () => {
+    const r = readTo(2);
+    const job = writing("Open.", TEXTS, true);
+    r.guess(IDEA, "my guess");
+    expect(r.next(IDEA, at(draftCard(2), { job }))).toMatchObject({ to: "draft", step: { kind: "writing", waiting: { for: "questions" } } });
+    const lesson = kept();
+    const s = r.settle(IDEA, { kind: "writing" }, lesson)!;
+    expect(s.read).toEqual([0, 1, 2]);
+    expect(s.owe((i) => i !== 1)).toMatchObject({ to: "card", index: 0, owed: "folded", then: "check" });
+    expect(r.next(IDEA, at(keptCard(0, "folded"), { kept: lesson, guess: "my guess" }))).toMatchObject({ to: "card", index: 2, owed: "folded", then: "end" });
+    expect(r.next(IDEA, at(keptCard(2, "folded"), { kept: lesson, guess: "my guess" }))).toEqual({ to: "compare", opener: "Open." });
+    const none = readTo(2);
+    none.next(IDEA, at(draftCard(2), { job }));
+    expect(none.settle(IDEA, { kind: "writing" }, lesson)!.owe(() => false)).toEqual({ to: "explain" });
+  });
+
+  it("on the guess shown back, nothing moves, but the checks are owed", () => {
+    const r = readTo(1);
+    const lesson = kept();
+    expect(r.settle(IDEA, { kind: "guessed" }, lesson)!.owe(() => true)).toEqual({ to: "stay" });
+    expect(r.next(IDEA, at(keptCard(0), { kept: lesson }))).toMatchObject({ to: "card", index: 0, owed: "folded" });
+  });
+});
+
 describe("the kept lesson", () => {
+  it("goes on at the first card when the card it was left at is no longer in it", () => {
+    const lesson = kept();
+    expect(createReading().begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.file, card: "gone" as CardId } }))).toMatchObject({ to: "card", index: 0 });
+  });
+
+  it("Next on a card with no lesson kept goes nowhere", () => {
+    expect(createReading().next(IDEA, at(keptCard(0)))).toEqual({ to: "stay" });
+  });
+
   it("goes on at the card it was left at, or opens at its opener when it was not begun", () => {
     const r = createReading();
     const lesson = kept();
-    expect(r.begin(IDEA, begin({ kept: lesson }))).toEqual({ to: "opener" });
-    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: "old" as Hash, card: "c2" as CardId } }))).toEqual({ to: "opener" });
+    expect(r.begin(IDEA, begin({ kept: lesson }))).toEqual({ to: "opener", kept: lesson });
+    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: "old" as Hash, card: "c2" as CardId } }))).toEqual({ to: "opener", kept: lesson });
     expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.file, card: "c2" as CardId } }))).toMatchObject({ to: "card", index: 2, then: "end", read: true });
   });
 
