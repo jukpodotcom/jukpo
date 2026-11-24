@@ -5,7 +5,9 @@
  * core's (search.ts); this draws the results, walks them with Up and Down
  * (wrapping), and Enter opens. The field is a combobox over the list: it keeps the
  * focus, names the active result with `aria-activedescendant`, and the list is
- * scrolled so the active result is always in view.
+ * scrolled so the active result is always in view. The pointer makes a result
+ * active only when it moves: a list that opens, grows or scrolls under a resting
+ * pointer (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -150,7 +152,7 @@ function Palette({ onDone }: { onDone(): void }) {
                   id={optionId(i)}
                   role="option"
                   aria-selected={i === at}
-                  onMouseMove={() => setAt(i)}
+                  onMouseMove={(e) => (e.movementX !== 0 || e.movementY !== 0) && setAt(i)}
                   onClick={() => choose(i)}
                   className={cx("mx-1 flex cursor-default items-center gap-2 rounded-control px-2 text-body", hit.snippet ? "min-h-10 py-1" : "h-7.5", i === at && "bg-selected")}
                 >
