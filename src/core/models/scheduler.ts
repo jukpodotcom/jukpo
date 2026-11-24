@@ -17,7 +17,7 @@
  *   needs a provider full of background work, a running call is paused (its
  *   reply stopped) and asked for again later, from the start.
  *
- * Hides: the queue, the running set, the reservations, and when a turn is
+ * Hides: the queue (only what waits, and why, is told: `waiting`), the running set, the reservations, and when a turn is
  * taken (on every change: a call asked for, ended or stopped, a reservation
  * made or released, `refresh`).
  *
@@ -42,6 +42,12 @@ export interface CallRequest {
   readonly onRestart?: () => void;
 }
 
+/** A call waiting for a turn: its request (the very object given to `schedule`), and whether another Space's work yields to the Space on screen's. */
+export interface WaitingCall {
+  readonly request: CallRequest;
+  readonly behindSpaceOnScreen: boolean;
+}
+
 export interface Scheduler {
   /** A call that runs `start` when its turn comes; `pause` is called when it is paused (it will be started again). */
   schedule(request: CallRequest, start: () => Completion, pause: () => void): Completion;
@@ -49,8 +55,11 @@ export interface Scheduler {
   reserve(work: Work): () => void;
   /** Take a turn now: ranks or the settings changed. */
   refresh(): void;
-  /** Calls waiting for a turn that will get one (automatic work while background work is off does not count). */
-  queued(): number;
+  /**
+   * The calls waiting for a turn that will get one (automatic work while background work is off does not), in the order they will
+   * get it, each with its request as it was given and whether it waits because the Space on screen has work and goes first.
+   */
+  waiting(): readonly WaitingCall[];
   /** Called when the queue may have changed. Returns the unsubscribe. */
   onQueue(listener: () => void): () => void;
 }
@@ -242,7 +251,11 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
       };
     },
     refresh: turn,
-    queued: () => count(waiting, (call) => settings().background || rank(call) === RANK.learner),
+    waiting: () =>
+      [...waiting]
+        .filter((call) => settings().background || rank(call) === RANK.learner)
+        .sort((a, b) => rank(a) - rank(b) || a.order - b.order)
+        .map((call) => ({ request: call.request, behindSpaceOnScreen: yieldsToSpaceOnScreen(call) })),
     onQueue(listener) {
       queueListeners.add(listener);
       return () => void queueListeners.delete(listener);

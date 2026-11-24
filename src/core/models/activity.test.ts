@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT, type Activity } from "./activity";
+import { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT, type Activity, type Waiting } from "./activity";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
 import type { IdeaId, SpaceId } from "../ids";
@@ -74,27 +74,40 @@ describe("the model work feed", () => {
 
   it("hears the queue change with no call starting or ending, and keeps the same view until it does", () => {
     const activity = createActivity({ now: () => 0 });
-    let waiting = 0;
+    let waiting: Waiting[] = [];
     const queueListeners = new Set<() => void>();
     activity.watchQueue(() => waiting, (l) => (queueListeners.add(l), () => queueListeners.delete(l)));
     let heard = 0;
     activity.subscribe(() => heard++);
     const first = activity.view();
     expect(activity.view()).toBe(first);
-    waiting = 2;
+    const words = TASKS.info("bank.refill").activity;
+    waiting = [
+      { task: "bank.refill", words, about: { name: "Slow pushing a wave", space: "s1" as SpaceId, idea: "i1" as IdeaId }, behindSpaceOnScreen: true },
+      { task: "bank.refill", words, about: { name: "Vnodes" }, behindSpaceOnScreen: false },
+    ];
     // Unheard, the view stands (no tearing): it changes only with the news.
     expect(activity.view()).toBe(first);
     queueListeners.forEach((l) => l());
     expect(heard).toBe(1);
-    expect(activity.view().queued).toBe(2);
-    // News that changed nothing is not passed on.
+    // Each waiting call in the words it will have once it runs, what it is for, and why it waits.
+    expect(activity.view().queued).toEqual([
+      { task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s1", idea: "i1" }, behindSpaceOnScreen: true },
+      { task: "bank.refill", line: "Topping up questions for Vnodes", about: { name: "Vnodes" }, behindSpaceOnScreen: false },
+    ]);
+    // News that changed nothing is not passed on (a new list of the same calls included).
+    waiting = [...waiting];
     queueListeners.forEach((l) => l());
     expect(heard).toBe(1);
+    // A call that stops waiting for the Space on screen is news.
+    waiting = [{ ...waiting[0]!, behindSpaceOnScreen: false }, waiting[1]!];
+    queueListeners.forEach((l) => l());
+    expect(heard).toBe(2);
     // A queue that cannot be read is an empty one.
     activity.watchQueue(() => {
       throw new Error("gone");
     }, () => () => undefined);
-    expect(activity.view().queued).toBe(0);
+    expect(activity.view().queued).toEqual([]);
   });
 
   it("a listener that throws does not stop the others, nor the call", () => {

@@ -1,15 +1,17 @@
 /**
  * The model work feed: every call the app makes to a language model, as the
  * learner may see it (what it is for, which model, what it is doing, for how
- * long, how it ended), and how many calls wait for a turn. One source for the
- * status bar and its list.
+ * long, how it ended), and the calls that wait for a turn (what each is for,
+ * and whether it waits because the Space on screen goes first). One source for
+ * the status bar and its list, and the one place a call is put in words.
  *
  * Fed from one place: `models.ts` tells it of each call as it starts (with the
  * words its task's row gives, `CallWords`), the model chosen, each status the
  * provider sends, and the end. The callers only say what a call is for
  * (`About`: a name, and the idea it belongs to if any); the queue is read from
- * whoever keeps one (`watchQueue`, lessons.ts). It knows no task: each task's
- * words are in its row (tasks.ts), so a new task changes nothing here.
+ * whoever keeps one (`watchQueue`: models.ts, over the scheduler), with the
+ * same words. It knows no task: each task's words are in its row (tasks.ts),
+ * so a new task changes nothing here.
  *
  * Hides: how many finished calls are kept (`RECENT_KEPT`), the clock (one
  * start time per call, from the port's clock: the seconds shown are counted
@@ -56,11 +58,29 @@ export interface ModelCall {
   readonly outcome: CallOutcome | null;
 }
 
+/** A call waiting for a turn, in the words the feed uses once it runs. */
+export interface QueuedCall {
+  readonly task: TaskId | "diagnostics";
+  /** "Topping up questions for Slow pushing a wave". */
+  readonly line: string;
+  readonly about: About;
+  /** It is another Space's work, and waits because the Space on screen has work and goes first. */
+  readonly behindSpaceOnScreen: boolean;
+}
+
+/** What `watchQueue`'s source tells of one waiting call: its task, that task's words, what it is for, and why it waits. */
+export interface Waiting {
+  readonly task: TaskId | "diagnostics";
+  readonly words: CallWords;
+  readonly about: About;
+  readonly behindSpaceOnScreen: boolean;
+}
+
 export interface ActivityView {
   /** Calls under way, oldest first. */
   readonly running: readonly ModelCall[];
-  /** Calls waiting for a turn (lessons.ts lets only so many run at once). */
-  readonly queued: number;
+  /** Calls waiting for a turn, in the order they will get one (the scheduler lets only so many run at once). */
+  readonly queued: readonly QueuedCall[];
   /** Calls that ended, newest first, at most `RECENT_KEPT`. */
   readonly recent: readonly ModelCall[];
 }
@@ -77,8 +97,8 @@ export interface Activity {
   subscribe(listener: () => void): () => void;
   /** A call starts; `words` are its task's. */
   begin(task: TaskId | "diagnostics", words: CallWords, about?: About): CallTrack;
-  /** Where the number of calls waiting for a turn is read, and how to hear that it changed. */
-  watchQueue(queued: () => number, subscribe: (changed: () => void) => () => void): void;
+  /** Where the calls waiting for a turn are read, and how to hear that they may have changed. */
+  watchQueue(waiting: () => readonly Waiting[], subscribe: (changed: () => void) => () => void): void;
 }
 
 /** Most finished calls kept for the list. */
@@ -105,22 +125,30 @@ export function endedBetween(before: ActivityView, after: ActivityView): ModelCa
   return after.recent.filter((c) => !known.has(c.id)).reverse();
 }
 
+/** Only the names an `About` may hold: whatever else a caller's object carries is not kept. */
+const keep = (about: About): About => ({ ...(about.name !== undefined ? { name: about.name } : {}), ...(about.count !== undefined ? { count: about.count } : {}), ...(about.space !== undefined ? { space: about.space } : {}), ...(about.idea !== undefined ? { idea: about.idea } : {}) });
+
 export function createActivity(clock: { now(): number }): Activity {
   let next = 1;
   const running = new Map<number, ModelCall>();
   let recent: ModelCall[] = [];
-  let queue: () => number = () => 0;
+  let queue: () => readonly Waiting[] = () => [];
   let unwatch: () => void = () => undefined;
   let cached: ActivityView | null = null;
   const listeners = new Set<() => void>();
 
-  const queued = (): number => {
+  const queued = (): QueuedCall[] => {
     try {
-      return Math.max(0, Math.floor(queue()));
+      return queue().map((w) => {
+        const about = keep(w.about);
+        return { task: w.task, line: w.words.doing(about), about, behindSpaceOnScreen: w.behindSpaceOnScreen };
+      });
     } catch {
-      return 0;
+      return [];
     }
   };
+  /** What tells one queue from another on screen. */
+  const queueKey = (list: readonly QueuedCall[]): string => JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.behindSpaceOnScreen]));
   const changed = () => {
     cached = null;
     for (const listener of [...listeners]) {
@@ -145,13 +173,13 @@ export function createActivity(clock: { now(): number }): Activity {
       unwatch();
       queue = source;
       unwatch = subscribe(() => {
-        if (cached?.queued !== queued()) changed();
+        if (!cached || queueKey(cached.queued) !== queueKey(queued())) changed();
       });
       changed();
     },
     begin(task, words, about = {}) {
       const id = next++;
-      const kept: About = { ...(about.name !== undefined ? { name: about.name } : {}), ...(about.count !== undefined ? { count: about.count } : {}), ...(about.space !== undefined ? { space: about.space } : {}), ...(about.idea !== undefined ? { idea: about.idea } : {}) };
+      const kept = keep(about);
       running.set(id, { id, task, line: words.doing(kept), done: words.done, asked: words.asked === true, retried: words.retried === true, about: kept, model: null, phase: "starting", startedAt: clock.now(), endedAt: null, outcome: null });
       changed();
       const update = (change: Partial<ModelCall>) => {

@@ -42,11 +42,11 @@ import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, Mo
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, toModelError } from "./model-error";
-import { createActivity, type Activity, type CallTrack } from "./activity";
+import { createActivity, type Activity, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
-import { createScheduler, RANK, type Work } from "./scheduler";
+import { createScheduler, RANK, type CallRequest, type Work } from "./scheduler";
 
 export { ModelError, toModelError, RANK };
 
@@ -227,6 +227,9 @@ function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: 
   };
 }
 
+/** One call as the feed hears of it: what it is for (told while it waits), then its start, status and end (`CallTrack`), and a pause. */
+type Track = CallTrack & { readonly purpose: Omit<Waiting, "behindSpaceOnScreen">; pause(): void };
+
 /** What the feed says of the diagnostics page's calls, which are no task's. */
 const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered", asked: true };
 
@@ -246,10 +249,11 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   const workLoaded = (async () => {
     if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
   })();
-  const tracking = (task: TaskId | "diagnostics", about?: About): CallTrack & { pause(): void } => {
+  const tracking = (task: TaskId | "diagnostics", about?: About): Track => {
     let current: CallTrack | null = null;
     const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
     return {
+      purpose: { task, words, about: about ?? {} },
       chose(choice, tier) {
         current ??= activity.begin(task, words, about);
         current.chose(choice, tier);
@@ -264,7 +268,15 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     };
   };
   const scheduler = createScheduler(() => workSettings);
-  activity.watchQueue(scheduler.queued, scheduler.onQueue);
+  /** What each call at the scheduler is for, by the request it was scheduled with: the feed words the ones that wait. */
+  const purposes = new WeakMap<CallRequest, Omit<Waiting, "behindSpaceOnScreen">>();
+  activity.watchQueue(
+    () => scheduler.waiting().flatMap((w) => {
+      const purpose = purposes.get(w.request);
+      return purpose ? [{ ...purpose, behindSpaceOnScreen: w.behindSpaceOnScreen }] : [];
+    }),
+    scheduler.onQueue,
+  );
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
@@ -287,9 +299,11 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   };
 
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (track: CallTrack & { pause(): void }, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
+  const send = async (track: Track, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
     await workLoaded;
-    const inner = scheduler.schedule({ provider: choice.provider, ...(options.work ? { work: options.work } : {}), ...(options.onRestart ? { onRestart: options.onRestart } : {}) }, () => {
+    const request: CallRequest = { provider: choice.provider, ...(options.work ? { work: options.work } : {}), ...(options.onRestart ? { onRestart: options.onRestart } : {}) };
+    purposes.set(request, track.purpose);
+    const inner = scheduler.schedule(request, () => {
       track.chose(choice, tier);
       return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
@@ -323,7 +337,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
 
   return {
     activity,
-    queuedWork: scheduler.queued,
+    queuedWork: () => scheduler.waiting().length,
     onWorkQueue: scheduler.onQueue,
     reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {

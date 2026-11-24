@@ -102,7 +102,7 @@ describe("the scheduler", () => {
     expect(h.started[1]!.stopped).toBe(true);
     expect(h.paused).toEqual(["automatic"]);
     // Paused automatic work waits, but is not counted while background work is off.
-    expect(h.scheduler.queued()).toBe(0);
+    expect(h.scheduler.waiting().length).toBe(0);
     h.started[0]!.resolve("foreground");
     expect(await promoted.result).toBe("foreground");
     h.set({ callsAtOnce: 4, background: true });
@@ -123,11 +123,13 @@ describe("the scheduler", () => {
     // The one background slot was another Space's: it is paused for the Space on screen's work.
     expect(h.paused).toEqual(["other"]);
     expect(h.running()).toEqual(["onScreen"]);
-    expect(h.scheduler.queued()).toBe(1);
+    expect(h.scheduler.waiting().length).toBe(1);
     // A slot is free once the learner's is counted, yet it waits while the Space on screen has work.
     h.set({ callsAtOnce: 4, background: true });
     await tick();
     expect(h.running()).toEqual(["onScreen"]);
+    // It is listed as waiting, and why: the Space on screen goes first.
+    expect(h.scheduler.waiting()).toEqual([{ request: expect.objectContaining({ provider: "claude" }), behindSpaceOnScreen: true }]);
     h.started[1]!.resolve("done");
     await onScreen.result;
     await tick();
@@ -144,7 +146,7 @@ describe("the scheduler", () => {
     await tick();
     // The background slot is owed to the reserved job, asked for first.
     expect(h.running()).toEqual([]);
-    expect(h.scheduler.queued()).toBe(1);
+    expect(h.scheduler.waiting().length).toBe(1);
     const jobCall = h.ask("job", "claude", job);
     await tick();
     expect(h.running()).toEqual(["job"]);
@@ -160,6 +162,22 @@ describe("the scheduler", () => {
     expect(await later.result).toBe("two");
   });
 
+  it("lists the calls waiting in the order they will get a turn, each by the request it was asked with", async () => {
+    const h = harness({ callsAtOnce: 2, background: true });
+    const lessonWork = rank(3);
+    const busy = h.ask("busy", "claude", rank(1));
+    const later = h.ask("later", "claude", lessonWork);
+    const sooner = h.ask("sooner", "claude", rank(2));
+    await tick();
+    expect(h.running()).toEqual(["busy"]);
+    const listed = h.scheduler.waiting();
+    expect(listed.map((w) => w.request.work?.rank())).toEqual([2, 3]);
+    expect(listed[1]!.request.work).toBe(lessonWork);
+    expect(listed.every((w) => !w.behindSpaceOnScreen)).toBe(true);
+    for (const c of [busy, later, sooner]) c.stop();
+    await Promise.all([busy, later, sooner].map((c) => c.result.catch(() => undefined)));
+  });
+
   it("a call stopped while it waits ends STOPPED and never starts; one stopped while it runs ends STOPPED too", async () => {
     const h = harness({ callsAtOnce: 2, background: true });
     const first = h.ask("first", "claude", rank(2));
@@ -172,6 +190,6 @@ describe("the scheduler", () => {
     await expect(first.result).rejects.toMatchObject({ code: "STOPPED" });
     await tick();
     expect(h.started.map((c) => c.name)).toEqual(["first"]);
-    expect(h.scheduler.queued()).toBe(0);
+    expect(h.scheduler.waiting().length).toBe(0);
   });
 });
