@@ -22,13 +22,24 @@
  * the reply. It reports a coarse status (thinking, working, writing, and the
  * seconds so far) and logs one timing line per call (no content).
  *
+ * Plan usage: what each provider in use (the core names them) reports about
+ * its plan's limits, read with no prompt (`Provider.usage`) and kept. A reading
+ * is used as it is for `USAGE_FRESH`; it is read again once a reply on that
+ * provider has ended and the reading is older than `USAGE_AFTER_REPLY`, unless
+ * the reply itself carried the limits (Codex says them during a turn), and at
+ * once when asked, but never twice within `USAGE_FLOOR`. A read that fails keeps
+ * the last good reading and is not tried again for `USAGE_BACKOFF`: a failure
+ * is never shown as "not reported". Only the first reading of a provider, and
+ * one asked for, is waited for; the rest go on behind the answer. A provider
+ * found signed out, not installed, or off is not asked.
+ *
  * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
  * allows it (Settings › Model, per device) and the task is one whose thoughts may be shown (thoughts.ts). It is read once, as the
  * call begins, never stored or logged, and forgotten when the call ends.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -37,7 +48,7 @@ import { Fault } from "./fault";
 import { createLauncher, type Launcher } from "./launcher";
 import { createOpener, type OpenUrl } from "./openurl";
 import { createOpenAI } from "./openai";
-import type { Environment, Provider, Standing } from "./provider";
+import type { Environment, PlanReading, Provider, Standing } from "./provider";
 import { checkedBaseUrl, createStore, originOf } from "./store";
 import { createThoughts, type Thoughts } from "./thoughts";
 import { startTiming, type Outcome } from "./timing";
@@ -75,6 +86,8 @@ export interface AdapterOptions {
   readonly log?: (line: string) => void;
   /** Milliseconds from a fixed origin, for timing. */
   readonly now?: () => number;
+  /** Milliseconds since the Unix epoch, for when a usage reading was made. */
+  readonly epoch?: () => number;
 }
 
 export interface ModelsAdapter extends ModelsPort {
@@ -85,7 +98,24 @@ export interface ModelsAdapter extends ModelsPort {
 const MINUTE = 60_000;
 /** How long thought text waits to be sent, so a burst of chunks is one message. */
 const THOUGHT_DELAY = 150;
+/** How long a usage reading is used as it is. */
+export const USAGE_FRESH = 10 * MINUTE;
+/** After a reply on a provider, its usage is read again if the reading is older than this. */
+export const USAGE_AFTER_REPLY = 5 * MINUTE;
+/** The least time between two reads of one provider, however often Refresh is pressed. */
+export const USAGE_FLOOR = 30_000;
+/** After a read that failed, the time before that provider is read again. */
+export const USAGE_BACKOFF = MINUTE;
 const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000, idle: 90_000 };
+
+/** A reading's windows with those a reply reported put in place of the same window (length and scope), the rest kept. */
+export function mergeWindows(kept: readonly UsageWindow[] | null, said: readonly UsageWindow[]): UsageWindow[] {
+  const key = (w: UsageWindow) => `${w.minutes}|${w.scope}`;
+  const fresh = new Map(said.map((w) => [key(w), w]));
+  const merged = (kept ?? []).map((w) => fresh.get(key(w)) ?? w);
+  for (const w of said) if (!(kept ?? []).some((k) => key(k) === key(w))) merged.push(w);
+  return merged;
+}
 
 /** How a call that rejected with `e` is told in the log. */
 function outcomeOf(e: unknown): Outcome {
@@ -137,6 +167,39 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   const active = new Set<AbortController>();
   /** Sign-ins under way: a second call for the same provider gets the one running, not a second browser flow. */
   const signingIn = new Map<ProviderId, Promise<void>>();
+  const epoch = options.epoch ?? (() => Date.now());
+  /** The last good usage reading of each provider, and those a reply has ended on since. */
+  const readings = new Map<ProviderId, { reading: PlanReading | null; at: number }>();
+  const repliedSince = new Set<ProviderId>();
+  const readingUsage = new Map<ProviderId, Promise<void>>();
+  /** When each provider was last asked, and when one whose read failed may be asked again. */
+  const lastTried = new Map<ProviderId, number>();
+  const retryAt = new Map<ProviderId, number>();
+
+  /** Reads one provider's usage; a failure keeps the last good reading and waits `USAGE_BACKOFF`. */
+  function readUsage(id: ProviderId, read: (signal: AbortSignal) => Promise<PlanReading | null>): Promise<void> {
+    const running = readingUsage.get(id);
+    if (running) return running;
+    const { controller, done } = deadline(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not say its usage in time.`));
+    active.add(controller);
+    lastTried.set(id, epoch());
+    const run = read(controller.signal)
+      .then(
+        (reading) => {
+          readings.set(id, { reading, at: epoch() });
+          repliedSince.delete(id);
+          retryAt.delete(id);
+        },
+        () => void retryAt.set(id, epoch() + USAGE_BACKOFF),
+      )
+      .finally(() => {
+        done();
+        active.delete(controller);
+        readingUsage.delete(id);
+      });
+    readingUsage.set(id, run);
+    return run;
+  }
 
   async function askOne(id: ProviderId): Promise<void> {
     found.set(id, "checking");
@@ -230,6 +293,37 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       return run;
     },
 
+    async usage(inUse: readonly ProviderId[], refresh?: ProviderId): Promise<ProviderUsage[]> {
+      const settings = await store.settings();
+      const waits: Promise<void>[] = [];
+      for (const id of PROVIDER_IDS) {
+        const read = providers[id].usage?.bind(providers[id]);
+        const standing = found.get(id);
+        const unavailable = standing !== undefined && standing !== "checking" && standing.state !== "available";
+        if (!read || !settings.enabled[id] || unavailable) {
+          readings.delete(id);
+          continue;
+        }
+        if (!inUse.includes(id)) continue;
+        const now = epoch();
+        const last = readings.get(id);
+        const age = last ? now - last.at : Infinity;
+        const sinceTried = now - (lastTried.get(id) ?? -Infinity);
+        const backingOff = now < (retryAt.get(id) ?? -Infinity);
+        const asked = id === refresh && sinceTried >= USAGE_FLOOR;
+        const due = !backingOff && (age > USAGE_FRESH || (repliedSince.has(id) && age > USAGE_AFTER_REPLY));
+        if (!asked && !due) continue;
+        const reading = readUsage(id, read);
+        // The first reading and one asked for are waited for; a routine one goes on behind the answer.
+        if (asked || !last) waits.push(reading);
+      }
+      await Promise.all(waits);
+      return PROVIDER_IDS.map((id) => {
+        const kept = readings.get(id);
+        return { id, plan: kept?.reading?.plan ?? null, windows: kept?.reading?.windows ?? null, facts: kept?.reading?.facts ?? [], at: kept?.at ?? null };
+      });
+    },
+
     async showThinking() {
       return (await store.settings()).showThinking;
     },
@@ -297,6 +391,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         let text = "";
         const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
         let outcome: Outcome = "error";
+        let planSaid = false;
         try {
           try {
             await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
@@ -312,6 +407,11 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
               timer.activity();
               show(kind);
               if (thought !== undefined && phase !== "writing" && thoughts.add(thought)) reportSoon();
+            }, (windows) => {
+              // The limits the reply itself reported: a reading as good as one asked for, so none is needed after it.
+              const kept = readings.get(choice.provider)?.reading;
+              readings.set(choice.provider, { reading: { plan: kept?.plan ?? null, facts: kept?.facts ?? [], windows: mergeWindows(kept?.windows ?? null, windows) }, at: epoch() });
+              planSaid = true;
             });
           } catch (e) {
             controller.signal.throwIfAborted();
@@ -327,6 +427,8 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           throw e;
         } finally {
           options.log?.(timer.stop(outcome));
+          if (planSaid) repliedSince.delete(choice.provider);
+          else repliedSince.add(choice.provider);
         }
       })().finally(() => {
         clearInterval(ticker);

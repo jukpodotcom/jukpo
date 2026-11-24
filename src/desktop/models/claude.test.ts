@@ -2,7 +2,7 @@ import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { displayName, parseLine, replyArguments, createClaude } from "./claude";
+import { displayName, parseLine, readingOf, replyArguments, createClaude, usageOf, USAGE_ARGUMENTS } from "./claude";
 import { installFakeClaude, type FakeClaudeConfig } from "./fake-claude";
 import { testEnvironment } from "./fakes";
 import { Fault } from "./fault";
@@ -165,5 +165,80 @@ describe("a Claude reply that thinks first", () => {
     expect(pieces).toEqual(["Hi ", "there"]);
     expect(kinds.length).toBeGreaterThan(1);
     expect(new Set(kinds)).toEqual(new Set(["thinking"]));
+  });
+});
+
+/** What Claude Code 2.1 answers `get_usage` with for a Max plan (recorded shape; values made up). */
+const MAX_LIMITS = {
+  five_hour: { utilization: 42, resets_at: "2026-11-23T18:00:00.000Z" },
+  seven_day: { utilization: 10.5, resets_at: "2026-11-27T09:00:00.000Z" },
+  seven_day_oauth_apps: null,
+  seven_day_opus: { utilization: null, resets_at: null },
+  seven_day_sonnet: { utilization: 3, resets_at: null },
+  model_scoped: [{ display_name: "Fable", utilization: 7, resets_at: "2026-11-27T09:00:00.000Z" }, { display_name: "", utilization: 1, resets_at: null }],
+  extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null },
+};
+const answer = (response: unknown, subtype = "success", id = "jukpo-usage") => JSON.stringify({ type: "control_response", response: { subtype, request_id: id, response } });
+
+describe("Claude's plan usage", () => {
+  it("reads each window it reports: the five-hour one, the weekly ones, a model family's and a model's; a window with no utilization is left out", () => {
+    const out = usageOf(["not json", JSON.stringify({ type: "system" }), answer({ rate_limits_available: true, rate_limits: MAX_LIMITS })].join("\n"));
+    expect(out).toEqual([
+      { minutes: 300, scope: null, usedPercent: 42, resetsAt: Date.parse("2026-11-23T18:00:00.000Z") },
+      { minutes: 10_080, scope: null, usedPercent: 10.5, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
+      { minutes: 10_080, scope: "Sonnet", usedPercent: 3, resetsAt: null },
+      { minutes: 10_080, scope: "Fable", usedPercent: 7, resetsAt: Date.parse("2026-11-27T09:00:00.000Z") },
+    ]);
+  });
+
+  it("says the plan and whether extra usage is on, but not what was spent (its unit is not said)", () => {
+    expect(readingOf(answer({ subscription_type: "max", rate_limits_available: true, rate_limits: { ...MAX_LIMITS, extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 12.5, currency: "USD" } } }))).toMatchObject({
+      plan: "max",
+      facts: [{ label: "Extra usage", value: "On" }],
+    });
+    expect(readingOf(answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }))).toMatchObject({ plan: null, facts: [{ label: "Extra usage", value: "Off" }] });
+  });
+
+  it("keeps a reported word short and plain, and a window's minutes whole and its reset within a month", () => {
+    const long = "x".repeat(300);
+    const read = readingOf(answer({ subscription_type: `max\u0007${long}`, rate_limits_available: true, rate_limits: { five_hour: { utilization: 5, resets_at: new Date(Date.now() + 90 * 86_400_000).toISOString() }, model_scoped: [{ display_name: long, utilization: 1, resets_at: null }] } }));
+    expect(read?.plan?.length).toBeLessThanOrEqual(24);
+    expect(read?.plan?.includes(String.fromCharCode(7))).toBe(false);
+    expect(read?.windows?.[0]?.resetsAt).toBeNull();
+    expect(read?.windows?.[1]?.scope?.length).toBe(40);
+  });
+
+  it("is nothing when the limits do not apply (an API key, signed out), the request failed, or the answer is someone else's", () => {
+    expect(usageOf(answer({ rate_limits_available: false, rate_limits: null }))).toBeNull();
+    expect(usageOf(answer({ error: "no" }, "error"))).toBeNull();
+    expect(usageOf(answer({ rate_limits_available: true, rate_limits: MAX_LIMITS }, "success", "other"))).toBeNull();
+    expect(usageOf(answer({ rate_limits_available: true, rate_limits: { five_hour: null } }))).toBeNull();
+    expect(usageOf("")).toBeNull();
+  });
+
+  it("asks Claude Code with one control request and nothing loaded, sends no prompt, and reads its answer", async () => {
+    const { fake, claude } = await setup({ ...signedIn, usage: { five_hour: { utilization: 61, resets_at: "2026-11-23T18:00:00Z" } } });
+    expect(await claude.usage!(live())).toEqual({ plan: "max", windows: [{ minutes: 300, scope: null, usedPercent: 61, resetsAt: Date.parse("2026-11-23T18:00:00Z") }], facts: [] });
+    const [call] = await fake!.calls();
+    expect(call?.args).toEqual([...USAGE_ARGUMENTS]);
+    expect(call?.args).not.toContain("--model");
+    expect(call?.input).toBeUndefined();
+    expect(JSON.parse(call?.control ?? "")).toEqual({ type: "control_request", request_id: "jukpo-usage", request: { subtype: "get_usage", skip_behaviors: true } });
+  });
+
+  it("keeps its input open until the answer comes; an older CLI's error answer is nothing; one that never answers is ended at the deadline", async () => {
+    const { fake, claude } = await setup({ ...signedIn, usageError: true });
+    expect(await claude.usage!(live())).toBeNull();
+    // The request was answered before its input was closed: the fake answers each line as it comes.
+    expect((await fake!.calls())[0]?.control).toContain("get_usage");
+    await fake!.configure({ ...signedIn, usageHang: true });
+    const deadline = new AbortController();
+    setTimeout(() => deadline.abort(new Fault("TIMEOUT", "late")), 300);
+    await expect(claude.usage!(deadline.signal)).rejects.toThrow("late");
+  });
+
+  it("is nothing for a sign-in without plan limits, and when there is no claude", async () => {
+    expect(await (await setup(signedIn)).claude.usage!(live())).toBeNull();
+    expect(await (await setup(null)).claude.usage!(live())).toBeNull();
   });
 });

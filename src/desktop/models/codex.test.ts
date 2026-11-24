@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activityOf, thoughtOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
+import { activityOf, thoughtOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel, readingOf, usageOf } from "./codex";
 import { fakeLauncher, peer, testEnvironment, type FakeChild, type Spawned } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -125,6 +125,16 @@ describe("a Codex reply", () => {
       io.say({ method: "turn/completed", params: { threadId: "t", turn: { id: "u", status, error, items: [] } } });
     }
   };
+
+  it("passes on the account's limits the server reports during the turn (a sparse snapshot: only the windows it names)", async () => {
+    const { provider } = codex((m, io) => {
+      if (m.method === "turn/start") io.say({ method: "account/rateLimits/updated", params: { rateLimits: { primary: { usedPercent: 51, windowDurationMins: 300, resetsAt: null } } } });
+      turn(["ok"])(m, io);
+    });
+    const said: unknown[] = [];
+    await provider.stream(job(), () => undefined, live(), undefined, (w) => said.push(w));
+    expect(said).toEqual([[{ minutes: 300, scope: null, usedPercent: 51, resetsAt: null }]]);
+  });
 
   it("opens a read-only, never-asking, unsaved thread in the empty folder with the text-only rule before Jukpo's prompt, and takes the effort from the id", async () => {
     const { provider, received } = codex(turn(["Two ", "plus two"]));
@@ -297,5 +307,64 @@ describe("a Codex reply that reasons first", () => {
     expect(activityOf("item/started", { item: { type: "agentMessage" } })).toBeNull();
     expect(activityOf("turn/plan/updated", {})).toBe("working");
     expect(activityOf("thread/started", {})).toBeNull();
+  });
+});
+
+/** An `account/rateLimits/read` answer from codex-cli 0.171 for a Plus plan (recorded shape; values made up). */
+const RATE_LIMITS = {
+  rateLimits: { limitId: "codex", limitName: null, planType: "plus", primary: { usedPercent: 37, windowDurationMins: 300, resetsAt: 1_795_000_000 }, secondary: { usedPercent: 12, windowDurationMins: 10_080, resetsAt: 1_795_400_000 }, credits: { hasCredits: false, unlimited: false, balance: null } },
+  rateLimitsByLimitId: null,
+  rateLimitResetCredits: { availableCount: 0, credits: null },
+};
+
+describe("Codex's plan usage", () => {
+  it("reads the primary and secondary windows: the used percent, the window's minutes, and the reset time in milliseconds", () => {
+    expect(usageOf(RATE_LIMITS)).toEqual([
+      { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
+      { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
+    ]);
+  });
+
+  it("reads every bucket when the server lists them by limit id, naming one that is not Codex's own; a missing field is null, never a guess", () => {
+    const byId = {
+      ...RATE_LIMITS,
+      rateLimitsByLimitId: {
+        codex: RATE_LIMITS.rateLimits,
+        "gpt-5.5-mini": { limitId: "gpt-5.5-mini", limitName: "GPT-5.5 Mini", primary: { usedPercent: 140, windowDurationMins: null, resetsAt: null }, secondary: null },
+      },
+    };
+    expect(usageOf(byId)).toEqual([
+      { minutes: 300, scope: null, usedPercent: 37, resetsAt: 1_795_000_000_000 },
+      { minutes: 10_080, scope: null, usedPercent: 12, resetsAt: 1_795_400_000_000 },
+      { minutes: null, scope: "GPT-5.5 Mini", usedPercent: 100, resetsAt: null },
+    ]);
+  });
+
+  it("says the credits and the limit resets it reports, and its plan", () => {
+    const unlimited = { ...RATE_LIMITS, rateLimits: { ...RATE_LIMITS.rateLimits, credits: { hasCredits: true, unlimited: true, balance: null } }, rateLimitResetCredits: { availableCount: 2, credits: null } };
+    expect(readingOf(unlimited)).toMatchObject({ plan: "plus", facts: [{ label: "Credits", value: "Unlimited" }, { label: "Limit resets available", value: "2" }] });
+    expect(readingOf({ rateLimits: { credits: { hasCredits: true, unlimited: false, balance: "12.50" } } })).toEqual({ plan: null, windows: null, facts: [{ label: "Credits", value: "12.50" }] });
+  });
+
+  it("is nothing when no window is reported", () => {
+    expect(usageOf({ rateLimits: { primary: null, secondary: null } })).toBeNull();
+    expect(usageOf({})).toBeNull();
+    expect(usageOf(null)).toBeNull();
+  });
+
+  it("asks the server for the account, then its limits (no reset-credit details, no thread, no turn)", async () => {
+    const { provider, received } = codex((m, io) => io.reply(m.id, m.method === "account/read" ? { account: { type: "chatgpt", email: "a@b.c", planType: "plus" } } : RATE_LIMITS));
+    expect(await provider.usage!(live())).toEqual({ plan: "plus", windows: usageOf(RATE_LIMITS), facts: [{ label: "Credits", value: "None" }] });
+    expect(received.map((m) => m.method)).toEqual(["initialize", "initialized", "account/read", "account/rateLimits/read"]);
+    expect(received[3]?.params).toEqual({ excludeResetCreditDetails: true });
+  });
+
+  it("is nothing when signed out and without a codex; a server that fails rejects", async () => {
+    const signedOut = codex((m, io) => io.reply(m.id, { account: null }));
+    expect(await signedOut.provider.usage!(live())).toBeNull();
+    expect(signedOut.received.map((m) => m.method)).not.toContain("account/rateLimits/read");
+    // A server that fails is not "nothing": the reading could not be had, and the caller keeps what it had.
+    await expect(codex((m, io) => (m.method === "account/read" ? io.reply(m.id, { account: { type: "chatgpt" } }) : io.fail(m.id, -1, "no"))).provider.usage!(live())).rejects.toThrow();
+    expect(await codex(() => undefined, false).provider.usage!(live())).toBeNull();
   });
 });
