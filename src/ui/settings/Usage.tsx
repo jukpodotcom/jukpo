@@ -5,7 +5,7 @@
  */
 import { Button } from "../components/Button";
 import { Card, SettingRow } from "../components/Card";
-import { UsagePopover } from "../status/UsagePanel";
+import { UsagePopover } from "../shell/status/UsagePanel";
 
 export function UsageCard() {
   return (

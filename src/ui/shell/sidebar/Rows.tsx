@@ -12,15 +12,15 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Archive, ChevronDown, ChevronRight, FolderOutput, MoreHorizontal, Palette, Pencil } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { Folder, SpaceId } from "../../core";
-import { Button } from "../components/Button";
-import { ContextMenu, DropdownMenu } from "../components/Menu";
-import { cx } from "../components/cx";
-import { colourVar, SpaceTile } from "../style/SpaceTile";
-import { useWorkspace } from "../app/workspace";
+import type { Folder, SpaceId } from "../../../core";
+import { Button } from "../../components/Button";
+import { ContextMenu, DropdownMenu } from "../../components/Menu";
+import { cx } from "../../components/cx";
+import { colourVar, SpaceTile } from "../../style/SpaceTile";
+import { useWorkspace } from "../../app/workspace";
 import { Marker } from "./Marker";
-import { InlineRename } from "./InlineRename";
-import { WORDS } from "../app/words";
+import { InlineRename } from "../../components/InlineRename";
+import { WORDS } from "../../app/words";
 
 const ROW = "group relative flex h-7.5 items-center gap-2 rounded-control px-2 text-body";
 const MORE = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100";

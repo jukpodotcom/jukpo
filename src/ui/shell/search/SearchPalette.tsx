@@ -7,12 +7,12 @@
  */
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../core";
-import { Dialog } from "../components/Dialog";
-import { Tab } from "../components/Marks";
-import { colourVar } from "../style/SpaceTile";
-import { cx } from "../components/cx";
-import { useSnapshot, useWorkspace } from "../app/workspace";
+import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../../core";
+import { Dialog } from "../../components/Dialog";
+import { Tab } from "../../components/Marks";
+import { colourVar } from "../../style/SpaceTile";
+import { cx } from "../../components/cx";
+import { useSnapshot, useWorkspace } from "../../app/workspace";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (

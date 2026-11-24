@@ -13,11 +13,11 @@
 import * as Popover from "@radix-ui/react-popover";
 import { RefreshCw, Settings as Cog, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { GUIDES, resetsIn, tone, usedText, windowName, type ProviderId, type ProviderUsage, type UsageWindow } from "../../core";
-import { Button } from "../components/Button";
-import { cx } from "../components/cx";
-import { ICONS } from "../settings/ProvidersCard";
-import { useWorkspace } from "../app/workspace";
+import { GUIDES, resetsIn, tone, usedText, windowName, type ProviderId, type ProviderUsage, type UsageWindow } from "../../../core";
+import { Button } from "../../components/Button";
+import { cx } from "../../components/cx";
+import { ICONS } from "../../settings/ProvidersCard";
+import { useWorkspace } from "../../app/workspace";
 import { clockTime, useInUse, useNow, useUsage } from "./useModelWork";
 
 const FILL = { calm: "bg-sage", near: "bg-amber", full: "bg-danger" } as const;
