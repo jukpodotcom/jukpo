@@ -10,7 +10,11 @@
  * lesson's Explain it asks it). Refills write the rest in the background: more
  * practice up to the bank's size, and each key point's typed transfer case in
  * a context found nowhere else. The prompt asks for no more than that, since
- * the length of the reply is the learner's wait. Also hidden: the labels (P1 for key points, P1.W2 for a key point's
+ * the length of the reply is the learner's wait, so the reader holds a first
+ * bank to it: no more practice questions per key point than were asked for (the
+ * first written, and a fair version of each missed question besides), and no
+ * transfer case, however many the model wrote; they are dropped and counted, as
+ * a refill's reader trims to its `need`. Also hidden: the labels (P1 for key points, P1.W2 for a key point's
  * wrong answers) and their mapping back, the tap rules (see `shared.ts`), and
  * the two cheap filters:
  * - **taught before asked:** a question names the lesson sentence it depends
@@ -104,9 +108,9 @@ export interface BankPoint {
 }
 export interface BankInput extends IdeaFacts {
   readonly points: readonly BankPoint[];
-  /** The practice questions per key point this first bank asks for (the rules' `firstBank`); the rest comes from refills. */
+  /** The practice questions per key point this first bank asks for (the rules' `firstBank`); the rest comes from refills. The reader holds a reply to it. */
   readonly practice: number;
-  /** Contexts that questions of this idea have had before (an older lesson's, or retired ones): a transfer case uses none of them. */
+  /** Contexts that questions of this idea have had before (an older lesson's, or retired ones): for the one-key-point fallback's refills, whose transfer cases use none of them. */
   readonly used?: readonly string[];
   /** Questions the learner met that the lesson had not taught (the lesson was written again to teach them): a fair version of each belongs in the bank. */
   readonly missed?: readonly string[];
@@ -307,6 +311,8 @@ interface ReadContext {
   readonly prompts: readonly string[];
   /** Kinds the point already has (a refill): they count toward the cap. */
   readonly kinds?: readonly string[];
+  /** The first bank: no transfer case, and no more than `perPoint` questions on one key point (the first ones written). */
+  readonly first?: { readonly perPoint: number };
 }
 
 const empty = (): Record<DropReason, number> => ({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
@@ -390,19 +396,30 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   const transferred = new Set<KeyPointId>();
   const contextsUsed = [...ctx.used, ...candidates.filter((c) => !c.transfer).flatMap((c) => (c.question.context ? [c.question.context] : []))];
   const ways = new Map<string, number>();
+  const written = new Map<KeyPointId, number>();
   // A refill is for one key point, and what it already has counts toward the cap.
   for (const k of ctx.kinds ?? []) ways.set(`${ctx.points[0]!.id}:${k}`, (ways.get(`${ctx.points[0]!.id}:${k}`) ?? 0) + 1);
   for (const c of candidates) {
     if (!c.transfer) {
       // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
-      const kind = c.question.keyPoints.length > 1 ? null : kindOf(c.question);
+      const single = c.question.keyPoints.length === 1;
+      const kind = single ? kindOf(c.question) : null;
       const key = `${c.points[0]!.id}:${kind}`;
       if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= MAX_PER_KIND) {
         dropped.misplaced++;
         continue;
       }
+      if (ctx.first && single && (written.get(c.points[0]!.id) ?? 0) >= ctx.first.perPoint) {
+        dropped.misplaced++;
+        continue;
+      }
       if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
+      if (single) written.set(c.points[0]!.id, (written.get(c.points[0]!.id) ?? 0) + 1);
       kept.push(c.question);
+      continue;
+    }
+    if (ctx.first) {
+      dropped.misplaced++;
       continue;
     }
     const context = c.question.context;
@@ -435,7 +452,7 @@ function parse(text: string): Record<string, unknown> {
 export function readBank(text: string, input: BankInput): BankResult | string {
   try {
     const points = labelled(input.points);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.used ?? [], prompts: [] });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.used ?? [], prompts: [], first: { perPoint: input.practice + (input.missed?.length ?? 0) } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.message;

@@ -9,8 +9,7 @@ import type { EventId } from "../ids";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
-const grader = (w: World, rules = DEFAULT_RULES, modelOf: () => Promise<typeof REF | null> = async () => REF) =>
-  createGrader({ record: () => w.record, models: w.models, modelOf, rules: () => rules });
+const grader = (w: World, rules = DEFAULT_RULES) => createGrader({ record: () => w.record, models: w.models, rules: () => rules });
 
 /** A model that grades every answer it is shown Got it on both points, quoting the learner's first words. */
 const generous = (w: World) =>
@@ -20,6 +19,25 @@ const generous = (w: World) =>
       answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "gotIt", quote: a.learner.split(" ").slice(0, 3).join(" ") }])) })),
     });
   });
+
+/** The first read of the tiers is taken and then held: what the call is set up with is fixed, and the settings may change before it goes on. */
+function holdTiers(w: World) {
+  const underlying = w.port.models.tiers.bind(w.port.models);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let reached!: () => void;
+  const atTiers = new Promise<void>((r) => (reached = r));
+  let first = true;
+  w.port.models.tiers = async () => {
+    const taken = await underlying();
+    if (!first) return taken;
+    first = false;
+    reached();
+    await held;
+    return taken;
+  };
+  return { atTiers, release };
+}
 
 const gradesOf = async (w: World) => {
   const ev = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
@@ -65,7 +83,8 @@ describe("answered: an answer is graded at once, alone", () => {
   });
   it("with no model chosen writes nothing and says why", async () => {
     const w = await gradingWorld();
-    const g = grader(w, DEFAULT_RULES, async () => null);
+    await w.port.models.setTier("standard", null);
+    const g = grader(w);
     const a = await w.answer("word word one", w.question, 1);
     await g.answered(w.space, a);
     expect(w.port.models.requests).toHaveLength(0);
@@ -263,20 +282,28 @@ describe("an answer the model cannot grade", () => {
     expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
     expect(g.state().failed).toMatchObject({ code: "INVALID" });
   });
-  it("is not asked about again in the same run by a flush, and a new run tries it again", async () => {
+  it("is asked about again by the next flush, in the same run: nothing is set aside for longer than one flush", async () => {
     const w = await gradingWorld();
-    poisoned(w);
+    let mangled = true;
+    w.script((_t, user) => (mangled ? "garbage" : generousReply(user)));
     await w.answer("poison one", w.question, 1);
     const g = grader(w);
     await g.flush(w.space);
-    const calls = w.port.models.requests.length;
+    expect(await gradesOf(w)).toEqual([0]);
+    mangled = false;
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([1]);
+    expect(g.state().failed).toBeNull();
+  });
+  it("a flush asks about it once, however many answers wait beside it", async () => {
+    const w = await gradingWorld();
+    poisoned(w);
+    await w.answer("poison one", w.question, 1);
     for (const n of [2, 3, 4]) await w.answer(`word word ${n}`, w.question, n);
-    await g.flush();
-    expect(await gradesOf(w)).toEqual([0, 1, 1, 1]);
-    expect(w.port.models.requests.length - calls).toBe(1); // the three good ones in one batch, then nothing more
-    // A new run (app start) tries it again.
-    await grader(w).flush();
-    expect(w.port.models.requests.length - calls).toBe(2);
+    await grader(w).flush(w.space);
+    // The batch it spoils, then it alone: two calls with it in, not one per answer beside it.
+    const poisonCalls = w.port.models.requests.filter((r) => JSON.stringify(r).includes("poison")).length;
+    expect(poisonCalls).toBe(2);
   });
   it("one that failed when graded at once is not set aside: the next flush tries it", async () => {
     const w = await gradingWorld();
@@ -324,6 +351,30 @@ describe("a failure that is not about one answer", () => {
   });
 });
 
+describe("the model recorded", () => {
+  it("is the one that answered, even if the learner moved the task to another model while the call was being set up", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    await w.answer("word word one", w.question, 1);
+    // The settings change just after the first read of the tiers: whatever reads them again afterwards sees the new model.
+    const underlying = w.port.models.tiers.bind(w.port.models);
+    let first = true;
+    w.port.models.tiers = async () => {
+      const taken = await underlying();
+      if (first) {
+        first = false;
+        await w.port.models.setTier("standard", { provider: "claude", model: "opus" });
+      }
+      return taken;
+    };
+    const g = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES });
+    await g.flush(w.space);
+    const grade = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]!.grades.find((x) => x.by.kind === "model")!;
+    const asked = w.port.models.requests.at(-1)!.model;
+    expect(grade.by).toMatchObject({ kind: "model", model: asked.model });
+  });
+});
+
 describe("a failure to save", () => {
   it("is reported as a save failure, not a grading one, and what was written stays", async () => {
     const w = await gradingWorld();
@@ -333,7 +384,7 @@ describe("a failure to save", () => {
     const real = w.record.space(w.space);
     let writes = 0;
     const record = { ...w.record, device: w.record.device, space: () => ({ ...real, state: () => real.state(), addGrade: async (...args: Parameters<typeof real.addGrade>) => { if (++writes === 2) throw new Error("disk full"); return real.addGrade(...args); } }) } as unknown as typeof w.record;
-    const g = createGrader({ record: () => record, models: w.models, modelOf: async () => REF, rules: () => DEFAULT_RULES });
+    const g = createGrader({ record: () => record, models: w.models, rules: () => DEFAULT_RULES });
     await g.flush(w.space);
     expect(g.state().failed).toMatchObject({ code: "RECORD" });
     expect(await gradesOf(w)).toEqual([1, 0]);
@@ -354,16 +405,14 @@ describe("a failure", () => {
     expect(waitingIn(await w.handle.state(), w.record.device)).toHaveLength(1);
     bad = false;
     await g.flush(w.space);
-    expect(await gradesOf(w)).toEqual([0]); // set aside for this run
-    const next = grader(w);
-    await next.flush(w.space);
     expect(await gradesOf(w)).toEqual([1]);
-    expect(next.state().failed).toBeNull();
+    expect(g.state().failed).toBeNull();
   });
   it("no model chosen fails the same way, without calling anything", async () => {
     const w = await gradingWorld();
     await w.answer("word word one", w.question, 1);
-    const g = grader(w, DEFAULT_RULES, async () => null);
+    await w.port.models.setTier("standard", null);
+    const g = grader(w);
     await g.flush(w.space);
     expect(w.port.models.requests).toHaveLength(0);
     expect(g.state().failed).toMatchObject({ code: "NO_MODEL" });
@@ -388,13 +437,13 @@ describe("a failure", () => {
   it("stop ends the call; the answer stays waiting", async () => {
     const w = await gradingWorld();
     generous(w);
-    let release: (r: typeof REF) => void = () => undefined;
-    const g = grader(w, DEFAULT_RULES, () => new Promise((r) => (release = r)));
+    const hold = holdTiers(w);
+    const g = grader(w);
     await w.answer("word word one", w.question, 1);
     const done = g.flush(w.space);
-    await new Promise((r) => setTimeout(r, 0));
+    await hold.atTiers;
     g.stop();
-    release(REF);
+    hold.release();
     await done;
     expect(w.port.models.requests).toHaveLength(0);
     expect(await gradesOf(w)).toEqual([0]);

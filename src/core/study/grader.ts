@@ -36,7 +36,7 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { ModelError, toModelError, type Models } from "../models/models";
+import { toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -63,8 +63,6 @@ export interface Grader {
 export interface GraderDeps {
   record(): LearningRecord | null;
   models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
-  /** The model that answers the Standard tier, as the record names it (null if none is chosen). */
-  modelOf(): Promise<ModelRef | null>;
   rules(): Rules;
 }
 
@@ -133,8 +131,6 @@ export function createGrader(deps: GraderDeps): Grader {
   let current: { stop(): void } | null = null;
   let currentAutomatic = false;
   let generation = 0;
-  /** Answers the model could not grade even alone: left waiting, and not asked again until the next run. */
-  const skipped = new Set<EventId>();
   /** A failure of the model itself (no model, signed out) was met: `answered` sends nothing until a `flush`, and its answer waits. */
   let held = false;
   const last: { failure: Failure | null } = { failure: null };
@@ -147,15 +143,12 @@ export function createGrader(deps: GraderDeps): Grader {
     let graded: Graded[];
     let by: ModelRef;
     try {
-      const ref = await deps.modelOf();
-      if (!ref) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
-      by = ref;
       if (mine !== generation) return "stopped";
       if (automatic && !(await deps.models.workSettings()).background) return "stopped";
       const call = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
       currentAutomatic = automatic;
       current = call;
-      graded = await call.result;
+      ({ graded, by } = await call.result);
       if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
     } catch (e) {
       const m = toModelError(e);
@@ -188,17 +181,14 @@ export function createGrader(deps: GraderDeps): Grader {
       if (outcome === "down") held = true;
       if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
       if (outcome === "bad") {
-        // One answer the model cannot grade must not hold the others: try each alone, and set aside the ones that fail alone.
+        // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
         for (const w of batch.length > 1 ? batch : []) {
           const alone = await gradeBatch(record, id, [w], automatic);
-          if (alone === "bad") skipped.add(w.attempt);
-          else if (alone !== "graded") {
+          if (alone !== "graded" && alone !== "bad") {
             if (alone === "down") held = true;
             return false;
           }
         }
-        // An answer graded at once that fails is not set aside: the next flush tries it again.
-        if (batch.length === 1 && size > 1) skipped.add(batch[0]!.attempt);
       }
       waiting = waiting.slice(batch.length);
     }
@@ -221,7 +211,7 @@ export function createGrader(deps: GraderDeps): Grader {
       for (const id of spaces) {
         let waiting: Waiting[];
         try {
-          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => (only ? w.attempt === only : !skipped.has(w.attempt)));
+          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
         } catch {
           continue;
         }

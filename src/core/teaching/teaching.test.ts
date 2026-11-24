@@ -5,7 +5,7 @@ import { NOT_QUESTIONS, bankRequest, readBank, readRefill, readWhole, refillRequ
 import { readCheck } from "./check";
 import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";
 import { appearsIn } from "./shared";
-import { CONTEXTS, bankReply, lessonReply, question, refillReply, sentenceOf, transfer, whole } from "./fixtures";
+import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, sentenceOf, transfer, whole } from "./fixtures";
 
 const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
 const points = K.map((id, i) => ({ id, text: `Key point ${i + 1}` }));
@@ -202,15 +202,42 @@ const bank = (text: string, input = bankInput()) => {
   return r;
 };
 
+describe("a first bank reply is held to what the first bank asks for", () => {
+  const first = (text: string, practice = 2, over: Partial<BankInput> = {}) => bank(text, bankInput({ practice, ...over }));
+  it("keeps only the practice asked for per key point, in the order written, and the whole-idea question", () => {
+    const r = first(bankReply(), 2);
+    expect(r.questions).toHaveLength(3 * 2 + 1);
+    expect(r.questions.filter((q) => q.keyPoints.length === 1 && q.type !== "transfer").map((q) => q.prompt)).toEqual([1, 2, 3].flatMap((n) => [`Practice ${n}.0: which is true?`, `Practice ${n}.1: explain it.`]));
+    // 4 practice questions over the cap for each of 3 key points (3 x 4 = 12), and the 3 transfer cases.
+    expect(r.dropped).toMatchObject({ misplaced: 15, transferContext: 0 });
+  });
+  it("keeps no transfer case: that is for the refills after it", () => {
+    const r = first(JSON.stringify({ questions: [question(1, 0), question(1, 1), transfer(1), transfer(2)] }), 2, { points: bankInput().points.slice(0, 2) });
+    expect(r.questions.map((q) => q.type)).toEqual(["recall", "apply"]);
+    expect(r.dropped.misplaced).toBe(2);
+  });
+  it("lets a fair version of each question the learner met before the lesson through, besides the practice asked for", () => {
+    const text = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(1, 2), question(1, 3)] });
+    const one = { points: bankInput().points.slice(0, 1) };
+    expect(first(text, 2, one).questions).toHaveLength(2);
+    expect(first(text, 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
+  });
+  it("does not count a question it dropped for another reason against the cap", () => {
+    const text = JSON.stringify({ questions: [question(1, 0, { taughtBy: "Nothing like this in the lesson." }), question(1, 1), question(1, 2)] });
+    const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
+    expect(r.questions).toHaveLength(2);
+    expect(r.dropped).toMatchObject({ untaught: 1, misplaced: 0 });
+  });
+});
+
 describe("a bank reply", () => {
-  it("keeps a full grid: practice over several types, a transfer case per key point, one whole-idea question", () => {
-    const r = bank(bankReply());
-    expect(r.questions).toHaveLength(3 * 7 + 1);
+  it("keeps a first bank's grid: practice over several types, no transfer case, one whole-idea question", () => {
+    const r = bank(firstBankReply(6));
+    expect(r.questions).toHaveLength(3 * 6 + 1);
     expect(r.dropped).toEqual({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
     const q = r.questions[0]!;
     expect(q).toMatchObject({ keyPoints: [K[0]], type: "recall", context: CONTEXTS[0], taughtBy: { card: 0 } });
-    const t = r.questions.find((x) => x.type === "transfer")!;
-    expect(t).toMatchObject({ form: "typed", context: "a space station 1" });
+    expect(r.questions.some((x) => x.type === "transfer")).toBe(false);
     expect(r.questions.filter((x) => x.keyPoints.length === 3)).toHaveLength(1);
   });
 
@@ -219,13 +246,6 @@ describe("a bank reply", () => {
     const r = bank(text);
     expect(r.dropped.untaught).toBe(1);
     expect(r.questions).toHaveLength(15);
-  });
-
-  it("drops a transfer case whose context is in the lesson, in another question, or repeated, and keeps one per key point", () => {
-    const base = [1, 2, 3].flatMap((n) => [0, 1, 2, 3, 4, 5].map((i) => question(n, i)));
-    const r = bank(JSON.stringify({ questions: [...base, transfer(1, { context: "a bus ride" }), transfer(2, { context: "Card 2 begins" }), transfer(3), transfer(3, { context: "somewhere else entirely", prompt: "Another one." })] }));
-    expect(r.dropped.transferContext).toBe(3);
-    expect(r.questions.filter((q) => q.type === "transfer").map((q) => q.keyPoints[0])).toEqual([K[2]]);
   });
 
   it("drops a transfer case that is a tap, and a question on two key points that is not a whole-idea one", () => {
@@ -404,6 +424,14 @@ describe("a refill reply", () => {
     if (typeof used === "string") throw new Error(used);
     expect(used.dropped.transferContext).toBe(1);
   });
+
+  it("drops a transfer case whose context is in the lesson, in another question, or in one the idea had before (retired or not), and keeps one", () => {
+    const base = [0, 1, 2, 3].map((i) => question(1, i));
+    const r = readRefill(JSON.stringify({ questions: [...base, transfer(1, { context: "a bus ride", prompt: "T1." }), transfer(1, { context: "Card 2 begins", prompt: "T2." }), transfer(1, { context: "A Space Station 1", prompt: "T3." }), transfer(1, { context: "the moon", prompt: "T4." }), transfer(1, { context: "somewhere else entirely", prompt: "T5." })] }), input({ need: { practice: 4, transfer: true }, have: { types: [], prompts: [], contexts: ["a space station 1"] } }));
+    if (typeof r === "string") throw new Error(r);
+    expect(r.dropped.transferContext).toBe(4);
+    expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
+  });
 });
 
 describe("the independent check", () => {
@@ -430,14 +458,6 @@ describe("more of the bank's rules", () => {
   it("refuses a reply that is not JSON with the sentence that tells a cut-off reply from a bad label", () => {
     expect(readBank('{"questions": [{"points": ["P1"], "ty', bankInput())).toBe(NOT_QUESTIONS);
     expect(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput())).not.toBe(NOT_QUESTIONS);
-  });
-
-  it("keeps a transfer case out of the contexts earlier questions of the idea had, retired or not", () => {
-    const base = [1, 2, 3].flatMap((n) => [0, 1, 2, 3, 4, 5].map((i) => question(n, i)));
-    const text = JSON.stringify({ questions: [...base, transfer(1, { context: "a space station 1" }), transfer(2)] });
-    const r = bank(text, bankInput({ used: ["A Space Station 1"] }));
-    expect(r.dropped.transferContext).toBe(1);
-    expect(r.questions.filter((q) => q.type === "transfer").map((q) => q.keyPoints[0])).toEqual([K[1]]);
   });
 
   it("reads one whole-idea question on every key point, and nothing else", () => {

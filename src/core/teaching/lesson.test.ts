@@ -100,3 +100,26 @@ describe("a second try at a lesson's form", () => {
     expect(seen.filter((p) => p.done)).toHaveLength(1);
   });
 });
+
+describe("who wrote it", () => {
+  it("is the model that answered the call, even if the learner moves the task to another model while the call is being set up", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.script = () => [lessonReply()];
+    // The learner moves the task to a model of its own just after the first read of the tiers.
+    const models = createModels(port.models, TASKS);
+    const underlying = port.models.tiers.bind(port.models);
+    let first = true;
+    port.models.tiers = async () => {
+      const taken = await underlying();
+      if (first) {
+        first = false;
+        await models.setTaskModel(LESSON_TASK, { provider: "codex", model: "gpt" });
+      }
+      return taken;
+    };
+    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    const answered = port.models.requests.at(-1)!.model;
+    expect(got.by.model).toBe(answered.model);
+  });
+});

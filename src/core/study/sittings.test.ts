@@ -11,7 +11,7 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean } = {}) {
+async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean; planGate?: Promise<void> } = {}) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -44,8 +44,15 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
   const slowStudy = options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
+  // A record whose first read of the Spaces waits, for a Start that is still planning when another comes.
+  let planned = false;
+  let reachedPlanning!: () => void;
+  const atPlanning = new Promise<void>((r) => (reachedPlanning = r));
+  const planning = options.planGate
+    ? new Proxy(record, { get: (t, k) => (k === "spaces" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.spaces(); } : (t as never)[k]) })
+    : record;
   const sittings = createSittings({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
+    record: () => planning, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
@@ -57,7 +64,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, right, wrong, closed, overviews };
+  return { port, space, spaceId, study, sittings, right, wrong, closed, overviews, atPlanning };
 }
 
 describe("a sitting", () => {
@@ -156,6 +163,38 @@ describe("Stop while a step is loading", () => {
     expect(w.sittings.state()!.step.kind).toBe("close");
     await w.sittings.leave();
     expect(w.sittings.state()).toBeNull();
+  });
+});
+
+describe("a Start superseded while it is planning", () => {
+  it("publishes nothing: the later Start's sitting stays, whichever finishes planning first", async () => {
+    let release!: () => void;
+    const w = await world(2, { planGate: new Promise<void>((r) => (release = r)) });
+    const seen: string[] = [];
+    w.sittings.subscribe(() => seen.push(w.sittings.state()?.step.kind ?? "none"));
+    const first = w.sittings.begin({ revisitsOnly: true });
+    await w.atPlanning;
+    expect(w.sittings.state()).toBeNull();
+    expect(await w.sittings.begin({})).toBe(true);
+    const mine = w.sittings.state()!;
+    const notified = seen.length;
+    release();
+    await first;
+    expect(w.sittings.state()).toBe(mine);
+    expect(w.sittings.state()!.revisitsOnly).toBe(false);
+    expect(seen).toHaveLength(notified);
+  });
+
+  it("the page being left while a Start plans ends it too", async () => {
+    let release!: () => void;
+    const w = await world(2, { planGate: new Promise<void>((r) => (release = r)) });
+    const began = w.sittings.begin({});
+    await w.atPlanning;
+    await w.sittings.leave();
+    release();
+    await began;
+    expect(w.sittings.state()).toBeNull();
+    expect(w.study.state()).toBeNull();
   });
 });
 

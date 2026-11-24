@@ -78,6 +78,12 @@ export function onThoughts(listener: (thoughts: string) => void): (status: Model
   };
 }
 
+/** One reply under way for a task: the text, and the model that answered it, as resolved for this very call. */
+export interface Reply {
+  readonly result: Promise<{ readonly text: string; readonly by: ModelRef }>;
+  stop(): void;
+}
+
 /** A reply from a model on another provider than the one named, if any tier has one. */
 export interface ElsewhereReply {
   readonly result: Promise<{ readonly text: string; readonly independent: boolean; readonly by: ModelRef }>;
@@ -96,9 +102,12 @@ export interface Models {
   reserveWork(work: Work): () => void;
   queuedWork(): number;
   onWorkQueue(listener: () => void): () => void;
-  /** One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them). */
-  ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Completion;
-  /** The model that answers `task`, as the record names a model; null if none is chosen. */
+  /**
+   * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
+   * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
+   */
+  ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Reply;
+  /** The model that would answer `task` now, as the record names a model; null if none is chosen. For what is shown, not for what is recorded: that is `ask`'s `by`. */
   modelOf(task: TaskId): Promise<ModelRef | null>;
   /**
    * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote:
@@ -307,7 +316,8 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const choice = resolveTask(tasks, tiers, s, task);
       if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      return send(track, resolveTier(tasks, tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
+      const text = await send(track, resolveTier(tasks, tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
+      return { text, by: refOf(choice) };
     });
   };
 

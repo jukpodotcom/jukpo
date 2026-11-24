@@ -55,7 +55,6 @@ import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-dev
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
-import { GRADE_TASK } from "../grading/grade";
 import { forgetSpaceDrafts } from "../grading/draft";
 import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
@@ -276,7 +275,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     (gone) => (record ? removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone), record.forgetKeptAside(gone)]) : Promise.resolve()),
     (e) => fail(e),
   );
-  const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
+  const grader = createGrader({ record: () => record, models, rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
     drafting,

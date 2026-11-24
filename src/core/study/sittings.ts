@@ -77,7 +77,7 @@ export interface Sittings {
   subscribe(listener: () => void): () => void;
   /** The Space Start would sit in now, or null if no Space has anything to do. */
   chosen(): Promise<{ readonly space: SpaceId; readonly title: string } | null>;
-  /** Starts a sitting; false (and nothing started) if no Space has anything to do. */
+  /** Starts a sitting; false (and nothing started) if no Space has anything to do. A Start that a later Start or a leave overtook while it was planning does nothing, and says true: what the learner asked for last is what they get. */
   begin(options: BeginOptions): Promise<boolean>;
   /** The learner is done with this step: on to the next. */
   next(): Promise<void>;
@@ -324,6 +324,17 @@ export function createSittings(deps: SittingsDeps): Sittings {
     }));
   };
 
+  /** Ends the sitting under way, if any, without a word. */
+  const end = async (): Promise<void> => {
+    const r = run;
+    if (!r) return;
+    run = null;
+    session = null;
+    for (const l of listeners) l();
+    await deps.study.leave();
+    void deps.grading.flush(r.space).catch(() => undefined);
+  };
+
   const sittings: Sittings = {
     state: () => session,
     subscribe(l) {
@@ -343,11 +354,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
     },
 
     async begin(options) {
-      await sittings.leave();
+      // Reserved before anything is awaited: a Start or a leave that comes while this one is ending the last sitting or planning takes a later number, and this one then does nothing.
       const g = ++gen;
       let r: Running;
       try {
+        await end();
+        if (gen !== g) return true;
         const all = await candidates();
+        if (gen !== g) return true;
         const id = options.space ?? chooseSpace(all);
         const found = all.find((c) => c.id === id);
         if (!found || !canSit(found.learning)) return false;
@@ -438,13 +452,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
     },
 
     async leave() {
-      const r = run;
-      if (!r) return;
-      run = null;
-      session = null;
-      for (const l of listeners) l();
-      await deps.study.leave();
-      void deps.grading.flush(r.space).catch(() => undefined);
+      gen++;
+      await end();
     },
 
     async retry() {
