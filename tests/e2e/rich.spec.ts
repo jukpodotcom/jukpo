@@ -44,6 +44,7 @@ test("a diagram with a click handler is drawn without it", async () => {
 });
 
 test("every kind of diagram the prompts offer is drawn", async () => {
+  test.slow(); // several diagrams are drawn in a row, which a shared CI machine takes longer over
   const kinds = [
     "sequenceDiagram\n  participant L as Learner\n  participant A as App\n  L->>A: answer\n  A-->>L: feedback",
     "stateDiagram-v2\n  direction LR\n  [*] --> New\n  New --> Learning: read\n  Learning --> Known: recall\n  Known --> [*]",
@@ -87,6 +88,7 @@ test("each added kind of diagram is drawn, with text and in the card's width", a
 });
 
 test("an added kind that does not parse shows its source, quietly, and the card goes on", async () => {
+  test.slow(); // several diagrams are drawn in a row, which a shared CI machine takes longer over
   const broken = ["xychart-beta\n  x-axis [a, b\n  bar [1,", "pie\n  \"a\" : words", "timeline\n  : :", "quadrantChart\n  x-axis", "mindmap\n"];
   for (const source of broken) {
     await run(source, async (win) => {

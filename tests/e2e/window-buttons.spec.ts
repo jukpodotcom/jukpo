@@ -43,6 +43,7 @@ const standIn = (app: ElectronApplication) =>
     let maximized = false;
     w.isMaximized = () => maximized;
     w.maximize = () => { g.maximizeCalls.push("maximize"); maximized = true; w.emit("maximize"); };
+    w.minimize = () => { g.maximizeCalls.push("minimize"); };
     w.unmaximize = () => { g.maximizeCalls.push("unmaximize"); maximized = false; w.emit("unmaximize"); };
   });
 const bar = (win: Page) => win.getByTestId("window-bar");
@@ -100,11 +101,11 @@ test("Jukpo's own: labelled buttons minimise, maximise and restore the window an
     await expect(win.getByRole("button", { name: "Restore" })).toBeVisible();
     await win.getByRole("button", { name: "Restore" }).click();
     await expect.poll(async () => (await state(app)).maximized).toBe(false);
-    if (!managed) expect(await app.evaluate(() => (globalThis as unknown as { maximizeCalls: string[] }).maximizeCalls)).toEqual(["maximize", "unmaximize"]);
-    await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
+        await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
 
     await win.getByRole("button", { name: "Minimise" }).click();
-    await expect.poll(async () => (await state(app)).minimized).toBe(true);
+    if (managed) await expect.poll(async () => (await state(app)).minimized).toBe(true);
+    else await expect.poll(() => app.evaluate(() => (globalThis as unknown as { maximizeCalls: string[] }).maximizeCalls)).toEqual(["maximize", "unmaximize", "minimize"]);
   } finally {
     await close();
   }

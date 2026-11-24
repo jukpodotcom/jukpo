@@ -44,7 +44,7 @@ test("a whole discipline asks which part first, and picking one makes that Space
     await expect(choices).toHaveText(["1General chemistry", "2Organic chemistry", "3Physical chemistry", "4Biochemistry"]);
     await choices.nth(1).click();
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["Organic chemistry"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["Organic chemistry"]);
   });
 });
 
@@ -54,7 +54,7 @@ test("Keep maps the broad line as it is, without a second question", async () =>
     await expect(question(win)).toBeVisible();
     await page(win).getByRole("button", { name: "Keep “Chemistry”" }).click();
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["Chemistry"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["Chemistry"]);
   });
 });
 
@@ -69,7 +69,7 @@ test("Say it another way sends their words with Enter and makes that Space", asy
     await box.fill("the periodic table");
     await box.press("Enter");
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["The periodic table"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["The periodic table"]);
   });
 });
 
@@ -82,7 +82,7 @@ test("Esc goes back to the words, which are kept, and the line is not asked abou
     // The same line is not asked about again: it is mapped.
     await page(win).getByRole("button", { name: "Create space" }).click();
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["Chemistry"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["Chemistry"]);
   });
 });
 
@@ -93,7 +93,7 @@ test("the key 2 picks the second choice", async () => {
     await expect(page(win).getByRole("group", { name: "Choices" }).getByRole("button").first()).toBeFocused();
     await win.keyboard.press("2");
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["Organic chemistry"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["Organic chemistry"]);
   });
 });
 
@@ -101,6 +101,6 @@ test("a focused subject is mapped with no question", async () => {
   await withModel(async (win) => {
     await write(win, "Organic chemistry for the MCAT");
     await expect(page(win)).toHaveCount(0, { timeout: 15_000 });
-    expect(await spaceRows(win)).toEqual(["Photosynthesis"]);
+    await expect.poll(() => spaceRows(win)).toEqual(["Photosynthesis"]);
   });
 });
