@@ -40,7 +40,7 @@ test("appearance: theme, text size, content width and reduce motion are applied 
     await win.emulateMedia({ colorScheme: "light" });
     await win.getByRole("radio", { name: "Dark" }).click();
     expect(await html(win, "theme")).toBe("dark");
-    await win.getByRole("radio", { name: "System" }).click();
+    await win.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" }).click();
     expect(await html(win, "theme")).toBe("light");
     await win.emulateMedia({ colorScheme: "dark" });
     await expect.poll(() => html(win, "theme")).toBe("dark");

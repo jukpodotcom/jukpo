@@ -11,15 +11,17 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CLOSE_ASK, CLOSE_DONE, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
+import { CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
-import { DEVICE_VISIBLE } from "../core/device-files";
+import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device-files";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { createClosing } from "./closing";
+import { createWindowControls, frameFor } from "./window-controls";
+import { readFile } from "node:fs/promises";
 import { contextMenuFor } from "./context-menu";
 import { resolvePlaces } from "./places";
 import { createShell } from "./shell";
@@ -56,7 +58,8 @@ let models: ModelsAdapter | null = null;
  * so the renderer cannot redirect the record).
  */
 
-async function registerPort(): Promise<void> {
+/** Returns the device folder, where the window finds the learner's choice of frame before it is made. */
+async function registerPort(): Promise<string> {
   const places = await resolvePlaces({ env: process.env, platform: process.platform, home: homedir(), userData: app.getPath("userData") });
   if (places.notice) console.warn(places.notice);
   // If the record cannot be opened (a chosen folder is missing, settings are damaged), it is refused, never replaced by an empty one.
@@ -103,6 +106,7 @@ async function registerPort(): Promise<void> {
     });
   }
   registerReplies(adapter);
+  return places.device;
 }
 
 /**
@@ -157,8 +161,10 @@ function lockDown(): void {
 /** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
 let quitting = false;
 
-function openWindow(): void {
+function openWindow(frame: "system" | "own"): void {
   const win = new BrowserWindow({
+    // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws the buttons.
+    ...(frame === "own" ? { frame: false } : {}),
     title: "Jukpo",
     width: 960,
     height: 640,
@@ -188,6 +194,21 @@ function openWindow(): void {
     if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) closing.done();
   });
   win.setMenuBarVisibility(false);
+  // The buttons of a window with no system frame: four fixed operations, from this window's own top frame only.
+  const controls = createWindowControls(win, frame);
+  for (const m of WINDOW_METHOD_NAMES) {
+    ipcMain.handle(`window:${m}`, (event, ...args: unknown[]) => {
+      if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
+      checkArgs(`window:${m}`, args);
+      return controls[m]();
+    });
+  }
+  const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());
+  win.on("maximize", tellMaximized);
+  win.on("unmaximize", tellMaximized);
+  win.on("closed", () => {
+    for (const m of WINDOW_METHOD_NAMES) ipcMain.removeHandler(`window:${m}`);
+  });
   // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
   win.webContents.on("context-menu", (_event, params) => {
     const entries = contextMenuFor(params);
@@ -220,10 +241,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   void app.whenReady().then(async () => {
     lockDown();
-    await registerPort();
-    openWindow();
+    const device = await registerPort();
+    // Made once: a change of the choice applies at the next start.
+    const frame = frameFor(process.platform, await readFile(join(device, DEVICE_FILES.appearance), "utf8").catch(() => null));
+    openWindow(frame);
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) openWindow();
+      if (BrowserWindow.getAllWindows().length === 0) openWindow(frame);
     });
   });
 }

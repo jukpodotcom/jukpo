@@ -9,7 +9,7 @@
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "../desktop/bridge";
+import { CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MAXIMIZED, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES, WINDOW_METHOD_NAMES } from "../desktop/bridge";
 import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
@@ -46,7 +46,17 @@ ipcRenderer.on(CLOSE_ASK, () => {
 });
 
 const port = {
-  window: { beforeClose: (handler: () => Promise<void>) => void closers.push(handler) },
+  window: {
+    beforeClose: (handler: () => Promise<void>) => void closers.push(handler),
+    ...Object.fromEntries(WINDOW_METHOD_NAMES.map((m) => [m, call(`window:${m}`)])),
+    onMaximized: (handler: (maximized: boolean) => void) => {
+      const listener = (_event: unknown, maximized: unknown) => {
+        if (typeof maximized === "boolean") handler(maximized);
+      };
+      ipcRenderer.on(MAXIMIZED, listener);
+      return () => void ipcRenderer.removeListener(MAXIMIZED, listener);
+    },
+  },
   record: root("record", RECORD_METHOD_NAMES),
   device: root("device", DEVICE_METHOD_NAMES),
   machine: call("port:machine"),

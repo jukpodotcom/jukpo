@@ -15,7 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDrafting } from "../../core/drafting";
-import { FakeShell, FakeUpdates } from "../../core/fake-port";
+import { FakeShell, FakeWindow, FakeUpdates } from "../../core/fake-port";
 import { createModels } from "../../core/models";
 import type { Port } from "../../core/port";
 import { openRecord } from "../../core/record";
@@ -40,7 +40,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
         models: adapter,
         shell: new FakeShell(),
         updates: new FakeUpdates(),
-        window: { beforeClose: () => undefined },
+        window: new FakeWindow(),
       };
       const models = createModels(adapter);
       const drafting = createDrafting(models);

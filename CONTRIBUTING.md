@@ -87,6 +87,16 @@ this machine (`ask` spends a few tokens of each signed-in plan).
 
 ## The window
 
+On Linux, Settings › Appearance has **Window buttons**: *System* (the default; the
+desktop's frame, which some Wayland compositors do not draw) or *Jukpo's own* (a
+frameless window whose top bar, `src/ui/WindowBar.tsx`, is the drag region and draws
+− □ ×). The choice is `windowButtons` in `appearance.json`; main reads it once, before
+the window exists (`src/desktop/window-controls.ts`), so a change applies at the next
+start. The buttons call four fixed, argument-less operations on `window.jukpo.window`
+(`minimize`, `toggleMaximize`, `close`, `isMaximized`, with `frame` to ask which frame
+the window has), accepted only from the app's own top frame; `close` is the window's
+ordinary close, so the save-before-close path runs. macOS and Windows ignore the choice.
+
 `src/core/workspace.ts` is what the window shows and every change a learner can
 make to it, as one store: the Spaces, the sidebar (sort, width, folders), the
 route and the appearance. The UI subscribes to it (`src/ui/workspace.tsx`,

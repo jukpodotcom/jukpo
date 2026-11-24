@@ -10,7 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -221,6 +221,36 @@ export class FakeUpdates implements UpdatesPort {
   }
 }
 
+/** The window with nothing behind it: a system frame, and the buttons' operations counted. */
+export class FakeWindow implements WindowPort {
+  frame_: "system" | "own" = "system";
+  maximized = false;
+  minimizes = 0;
+  closes = 0;
+  private handlers = new Set<(maximized: boolean) => void>();
+  beforeClose() {}
+  async frame() {
+    return this.frame_;
+  }
+  async minimize() {
+    this.minimizes++;
+  }
+  async toggleMaximize() {
+    this.maximized = !this.maximized;
+    this.handlers.forEach((h) => h(this.maximized));
+  }
+  async close() {
+    this.closes++;
+  }
+  async isMaximized() {
+    return this.maximized;
+  }
+  onMaximized(handler: (maximized: boolean) => void) {
+    this.handlers.add(handler);
+    return () => void this.handlers.delete(handler);
+  }
+}
+
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
@@ -234,12 +264,14 @@ export interface FakeOptions {
   models?: FakeModels;
   shell?: FakeShell;
   updates?: FakeUpdates;
+  window?: FakeWindow;
 }
 
 export interface FakePort extends Port {
   readonly models: FakeModels;
   readonly shell: FakeShell;
   readonly updates: FakeUpdates;
+  readonly window: FakeWindow;
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly time: { now: number };
@@ -267,5 +299,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: { beforeClose: () => undefined }, time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: opts.window ?? new FakeWindow(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }

@@ -304,9 +304,24 @@ export interface UpdatesPort {
  * The window's life. `beforeClose` registers what must finish before the window
  * goes (saving what was typed): the platform asks for it on close, waits a short,
  * bounded time, and closes. Nothing here takes a path or a command.
+ *
+ * The rest is for a window with no system frame, where the app draws the buttons
+ * (the appearance's `windowButtons`, Linux only): four fixed operations on this
+ * one window, and the state they change. `close` is the system's own close, so it
+ * goes through the same save-before-close as any other. Hides: that the frame is
+ * made once, at start, from the device's settings, and which window is meant.
  */
 export interface WindowPort {
   beforeClose(handler: () => Promise<void>): void;
+  /** Whose buttons this window has: "own" only if it was made without a system frame. */
+  frame(): Promise<"system" | "own">;
+  minimize(): Promise<void>;
+  /** Maximises, or restores if it is maximised. */
+  toggleMaximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  /** Calls `handler` whenever the window becomes maximised or restored; returns how to stop. */
+  onMaximized(handler: (maximized: boolean) => void): () => void;
 }
 
 /** What a platform adapter provides to the core. */

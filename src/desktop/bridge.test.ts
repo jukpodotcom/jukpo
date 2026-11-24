@@ -40,6 +40,7 @@ it("the record has no remove and no exists; the device has remove; one channel e
     "record:appendText", "record:list", "record:readText", "record:stat", "record:writeText",
     "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:exportNotes", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
     "updates:check", "updates:restart", "updates:status",
+    "window:close", "window:frame", "window:isMaximized", "window:minimize", "window:toggleMaximize",
   ]);
 });
 
@@ -133,5 +134,18 @@ describe("the updates port's arguments", () => {
       expect(() => checkArgs(`updates:${m}`, [])).not.toThrow();
       for (const bad of ["https://evil.example/latest.yml", "9.9.9", 1]) expect(() => checkArgs(`updates:${m}`, [bad])).toThrow(TypeError);
     }
+  });
+});
+
+describe("the window's buttons", () => {
+  it("are four operations that take nothing, so a renderer chooses nothing", () => {
+    for (const m of ["frame", "minimize", "toggleMaximize", "close", "isMaximized"]) {
+      expect(() => checkArgs(`window:${m}`, [])).not.toThrow();
+      expect(() => checkArgs(`window:${m}`, [1])).toThrow(TypeError);
+      expect(() => checkArgs(`window:${m}`, [{ bounds: 1 }])).toThrow(TypeError);
+    }
+  });
+  it("have no way to move, resize or name a window", () => {
+    for (const m of ["setBounds", "setSize", "destroy", "hide", "setFullScreen", "setAlwaysOnTop"]) expect(() => checkArgs(`window:${m}`, [])).toThrow(/not a method/);
   });
 });
