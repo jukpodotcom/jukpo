@@ -496,7 +496,6 @@ describe("plan usage", () => {
     let now = 0;
     const claude = counting();
     const models = adapter({ claude }, { epoch: () => now });
-    const settle = () => new Promise((r) => setTimeout(r, 5));
     await models.usage(["claude"]);
     await models.usage(["claude"]);
     expect(claude.reads).toBe(1);
@@ -505,15 +504,13 @@ describe("plan usage", () => {
     await models.usage(["claude"]);
     expect(claude.reads).toBe(1); // a reply, but the reading is recent
     now = USAGE_AFTER_REPLY + 1;
-    await models.usage(["claude"]);
-    await settle(); // a routine reading goes on behind the answer
+    expect((await models.usage(["claude"]))[1]?.at).toBe(now);
     expect(claude.reads).toBe(2);
     now += USAGE_AFTER_REPLY + 1;
     await models.usage(["claude"]);
     expect(claude.reads).toBe(2); // no reply since
     now += USAGE_FRESH;
     await models.usage(["claude"]);
-    await settle();
     expect(claude.reads).toBe(3);
   });
 
@@ -542,19 +539,16 @@ describe("plan usage", () => {
       },
     });
     const models = adapter({ claude }, { epoch: () => now, limits: { check: 50 } });
-    const settle = () => new Promise((r) => setTimeout(r, 10));
     await models.usage(["claude"]);
-    // Old: read again behind the answer, and that read fails. The good reading stands, never "not reported".
+    // Old: the read fails. The good reading stands, never "not reported".
     mode = "fail";
     now = USAGE_FRESH + 1;
     await models.usage(["claude"]);
-    await settle();
     expect(claude.reads).toBe(2);
     expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [window], at: 0 });
     // Backing off: still old, but not read again until the pause is over.
     now += USAGE_BACKOFF - 1;
     await models.usage(["claude"]);
-    await settle();
     expect(claude.reads).toBe(2);
     // A process that never answers is ended at the deadline, and counts as a failure too.
     mode = "hang";

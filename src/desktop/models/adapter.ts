@@ -29,9 +29,9 @@
  * the reply itself carried the limits (Codex says them during a turn), and at
  * once when asked, but never twice within `USAGE_FLOOR`. A read that fails keeps
  * the last good reading and is not tried again for `USAGE_BACKOFF`: a failure
- * is never shown as "not reported". Only the first reading of a provider, and
- * one asked for, is waited for; the rest go on behind the answer. A provider
- * found signed out, not installed, or off is not asked.
+ * is never shown as "not reported". Due readings are awaited so the caller
+ * receives the refreshed values. A provider found signed out, not installed,
+ * or off is not asked.
  *
  * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
  * allows it (Settings › Model, per device) and the task is one whose thoughts may be shown (thoughts.ts). It is read once, as the
@@ -313,9 +313,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         const asked = id === refresh && sinceTried >= USAGE_FLOOR;
         const due = !backingOff && (age > USAGE_FRESH || (repliedSince.has(id) && age > USAGE_AFTER_REPLY));
         if (!asked && !due) continue;
-        const reading = readUsage(id, read);
-        // The first reading and one asked for are waited for; a routine one goes on behind the answer.
-        if (asked || !last) waits.push(reading);
+        waits.push(readUsage(id, read));
       }
       await Promise.all(waits);
       return PROVIDER_IDS.map((id) => {
