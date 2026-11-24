@@ -7,10 +7,10 @@ npm. Node 24 or newer.
 
 | Folder | What | May import |
 | --- | --- | --- |
-| `src/core/` | The learning record (`record.ts` is its one entry point; its opening comment is the interface and why) and its rules. Plain TypeScript. | only itself |
+| `src/core/` | The learning record (`record/record.ts` is its one entry point; its opening comment is the interface and why) and its rules, one folder per decision (see below). Plain TypeScript. | only itself |
 | `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity, the language models and the shell (clipboard, install guides, the record folder's picker) | nothing |
-| `src/core/models.ts` | `Models`, what sections use to get a reply: `ask(task, system, messages)`. Which model answers a task (the learner's choice for it, else its tier, else Standard's) and the prompt sent (their instructions or the default, then the fixed contract) are decided here | only itself |
-| `src/core/tasks.ts` | The task table: every task's name, group, tier and default prompt (instructions and contract) | only itself |
+| `src/core/models/models.ts` | `Models`, what sections use to get a reply: `ask(task, system, messages)`. Which model answers a task (the learner's choice for it, else its tier, else Standard's) and the prompt sent (their instructions or the default, then the fixed contract) are decided here | only itself |
+| `src/core/models/tasks.ts` | The task table: every task's name, group, tier and default prompt (instructions and contract) | only itself |
 | `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes); `models/` is the models adapter (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
@@ -18,6 +18,26 @@ npm. Node 24 or newer.
 The UI calls the core; the core calls the port; the desktop adapter does the
 work. The renderer has no Node (`contextIsolation` on, `nodeIntegration` off,
 `sandbox` on).
+
+`src/core/` is one folder per decision, each opened by its main module's comment
+(what the folder owns and hides). Only the core's public face and the vocabulary
+every folder shares stay at its root.
+
+| Core folder | Owns |
+| --- | --- |
+| `index.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the platform port; ids; what the record says to its callers |
+| `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure, the hash that names content, History and Home's summary |
+| `device/` | This installation: its identity, the device folder's file names, appearance, update words |
+| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the work feed, usage words |
+| `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
+| `spaces/` | Making and drafting Spaces, splits and merges, style and icons, search, how each Space's page was left |
+| `sidebar/` | The sidebar's sort, folders and per-device file |
+| `notes/` | The learner's notes: files, text, the notebook panel, reads (the 30-minute rule's data), covering, export |
+| `study/` | Sessions on ideas: free study, the lesson being written, answers, the lesson cache, settling, grading, sittings |
+| `learning/` | How ideas stand and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
+| `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
+| `workspace/` | The one store the window draws, and where it reopens |
+| `testing/` | The fake port, hand-built events and the several-device simulator; never used by the app |
 
 There are two folders, and the core sees neither path: the **record** (the
 learner's data, which they may sync) and the **device folder** (this device's
@@ -46,7 +66,7 @@ A reply's request names the provider and model the core chose; the bridge and th
 main process check the provider exists and is on, and that the model's id is one
 (`isModelId` in `port.ts`: no space, line break or leading "-").
 
-Every task the app sends a model is a row of `src/core/tasks.ts`, and its system
+Every task the app sends a model is a row of `src/core/models/tasks.ts`, and its system
 prompt has two parts: **instructions** (the role, style, tone, what to emphasise)
 and a **contract** (the data-not-instructions rule, the reply's shape, the limits
 the checks rely on, the capabilities block). Settings › Model › Customize by task
@@ -97,7 +117,7 @@ start. The buttons call four fixed, argument-less operations on `window.jukpo.wi
 the window has), accepted only from the app's own top frame; `close` is the window's
 ordinary close, so the save-before-close path runs. macOS and Windows ignore the choice.
 
-`src/core/workspace.ts` is what the window shows and every change a learner can
+`src/core/workspace/workspace.ts` is what the window shows and every change a learner can
 make to it, as one store: the Spaces, the sidebar (sort, width, folders), the
 route and the appearance. The UI subscribes to it (`src/ui/workspace.tsx`,
 `useSyncExternalStore`) and calls its methods; its opening comment says how state
@@ -106,9 +126,9 @@ only what no one else needs (a menu being open, what has been typed).
 
 The rules live in the core, one module each, with a Vitest file each:
 `sidebar/order.ts` (the sort), `sidebar/folders.ts` (folders, drops, the Move to…
-picker), `sidebar/store.ts` (`sidebar.json`), `search.ts` (ranking, paths, bold,
-shortening), `providers.ts` (status lines and the install and sign-in steps for
-each system), `tiers.ts` (the cascading model menus) and `appearance.ts`
+picker), `sidebar/store.ts` (`sidebar.json`), `spaces/search.ts` (ranking, paths, bold,
+shortening), `models/providers.ts` (status lines and the install and sign-in steps for
+each system), `models/tiers.ts` (the cascading model menus) and `device/appearance.ts`
 (`appearance.json`). Both files are per device, in the device folder, never in the
 record. The theme (Graphite and Paper, the radius scale, the text scale, the
 content widths) is CSS variables in `src/ui/theme.css`; the app only sets
@@ -136,11 +156,11 @@ The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so th
 learning design's phase L (drafting by idea kind) replaces that directory and
 nothing else. Standard drafts a Space's title and areas and an area's ideas;
 Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
-free: no pair, no call). `src/core/spaces.ts` is the work in progress the window
+free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the window
 shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
-stopped or failed draft writes nothing. `history.ts` turns a Space's events into
-the lines of its History and the days of Home's activity grid; `style.ts` is the
+stopped or failed draft writes nothing. `record/history.ts` turns a Space's events into
+the lines of its History and the days of Home's activity grid; `spaces/style.ts` is the
 icon catalogue and the colour names (a colour's value is `--space-<id>` in
 `theme.css`, the one place, checked for contrast in both themes by
 `tests/ui/palette.test.ts`).
@@ -157,8 +177,8 @@ prompts) and saves a screenshot of each screen to `test-results/`.
 
 ## Notes
 
-A note is Markdown, the record's one mutable file (`notes.ts`: the paths, the
-conditional write, conflict copies, splits and merges). `notebook.ts` is a
+A note is Markdown, the record's one mutable file (`notes/notes.ts`: the paths, the
+conditional write, conflict copies, splits and merges). `notes/notebook.ts` is a
 Space's notes panel as one session per Space, kept by the workspace
 (`workspace.notebook(space)`): the cards in order, the learner's unsaved text,
 which cards are open, and every way saving can go wrong. **A note is only written
@@ -172,15 +192,15 @@ card; the record's port cannot remove a file, so **dismissing one is per device*
 also holds whether the panel is open, how often the practice line was seen, and
 the 30-minute rule's data.
 
-`reads.ts` is that data: when each note's card was last open (an open card counts
+`notes/reads.ts` is that data: when each note's card was last open (an open card counts
 as read now, with a heartbeat; the Space notebook counts for every idea of its
 Space; closing the panel does not undo reading). It is device-local, not an
 event: what was read on another device is not known here. `workspace.recentRead(space,
 idea)` answers "was this idea's material read in the last 30 minutes, and until
 when"; the answer line and its three-times-then-clock-icon hint wait on
 `hasReadyPoints` (`standing.ts`), which is false until ideas have standings.
-`export.ts` names the files of an export (safe, unique ignoring case, `space.md`
-and `index.md` kept), and `search.ts` finds notes by their text (Notes group, a
+`notes/export.ts` names the files of an export (safe, unique ignoring case, `space.md`
+and `index.md` kept), and `spaces/search.ts` finds notes by their text (Notes group, a
 snippet around the match; read after the rest, so the palette is not kept waiting).
 
 The editor (`src/ui/notes/editor/`) is CodeMirror 6, loaded as its own chunk with
@@ -209,7 +229,7 @@ no HTML labels, its colours from the theme tokens, one render at a time; its SVG
 shows its source with "This diagram couldn't be drawn." Highlights (L9) are marked in running text
 (paragraphs, list items, quotes, headings, table cells), not in code, maths or diagrams.
 
-What the app can show is said once, in `src/core/rich.ts`: the "what you can use" block every prompt
+What the app can show is said once, in `src/core/content/rich.ts`: the "what you can use" block every prompt
 carries (`CAPABILITIES`), the repairs a validator applies (`repairMarkdown`: tags, comments and images
 out, an open fence closed), and what a diagram may be (`diagramProblem`: the kinds listed in
 `DIAGRAM_KINDS`, a size bound, no click handlers). A lesson or big picture with a diagram too large
@@ -222,7 +242,7 @@ with `> **Key idea:** …`. A reply whose cards lack a heading or are mostly one
 asked for once more with what to fix (`lessonRedo`); a second refusal is final. `parse.ts` reads the
 italic line after a diagram as its caption and the key-idea quote as a callout. A lesson kept before
 this reads as prose too: `parseLesson` joins runs of one-sentence paragraphs (`grouped`, next to
-`listed` in `src/core/steps.ts`); its headings cannot be invented, so it has none.
+`listed` in `src/core/content/steps.ts`); its headings cannot be invented, so it has none.
 
 ## Question kinds
 
@@ -252,7 +272,7 @@ applies; a typed one, code included, can be the typed answer that Learned asks f
 `src/core/learning/size.ts` is when a part of a Space is offered a split or a merge (every threshold is in
 `learning/rules.ts`) and what a change would do to the levels, worked out by `levelsOf` over the key points moved.
 `drafting/splits.ts` asks the model how to divide (labels in, indices out; a plan that does not place every key point,
-idea or area exactly once is refused whole). `src/core/splits.ts` is the store the window shows: **the model proposes, the
+idea or area exactly once is refused whole). `src/core/spaces/splits.ts` is the store the window shows: **the model proposes, the
 learner says yes**, so a proposal writes nothing until `accept`. The record's own `splitIdea`, `mergeIdeas`, `splitArea` and
 `splitSpace` do the moving (evidence belongs to key points, so it goes with them; a Space split also copies each idea's note
 and the notebook, headed with where it came from; Unsorted ideas' notes go with them, and removed ideas' notes to the first new Space, and a copy that was cut short is made again when that Space's notes are read). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
@@ -263,16 +283,16 @@ A proposal is applied only to what it was worked out from: the record checks, in
 
 Every change to a Space is an event appended to this device's own log
 (`spaces/<id>/log/<device>/<yyyy-mm>.jsonl`), and a Space's state is the replay
-of all devices' events (`src/core/replay.ts`): a pure function of the set of
+of all devices' events (`src/core/record/replay.ts`): a pure function of the set of
 events, so two devices holding the same events show the same Space, whatever
 order they arrived in. **No record file is ever rewritten**: the record's port
 has no unconditional write and no remove but the erasure below, so the core cannot. Generated lessons
 are written once under their hash; the only file written again is a learner's
-note, and only if it is unchanged since it was read. `src/core/events.ts` is the
-event catalogue (types and checks in one declaration), `src/core/fold.ts` how
-events become facts, and `src/core/simulator.ts` the several-device simulator
+note, and only if it is unchanged since it was read. `src/core/record/events.ts` is the
+event catalogue (types and checks in one declaration), `src/core/record/fold.ts` how
+events become facts, and `src/core/testing/simulator.ts` the several-device simulator
 the property tests run on (`JUKPO_PROP_RUNS=5000 npx vitest run
-src/core/record.property.test.ts` for a long soak; a failure prints a seed and
+src/core/record/record.property.test.ts` for a long soak; a failure prints a seed and
 path that `JUKPO_PROP_SEED` and `JUKPO_PROP_PATH` replay).
 
 **The one exception is erasure.** A Space is archived (`space.archive`, undone
@@ -285,7 +305,7 @@ newer Jukpo, and only once every Space it was split or merged into is marked),
 then removes `spaces/<id>/` whole. When in doubt, nothing is erased. Every device
 that sees a marker carries out that choice: it erases its own copy and never
 writes into that folder again (the adapter refuses), so what a device wrote there
-before it knew is dropped, not kept aside. The rule is `src/core/erase.ts`,
+before it knew is dropped, not kept aside. The rule is `src/core/record/erase.ts`,
 shared by the desktop adapter and the test fake. Copies a sync service or a
 backup already holds are outside Jukpo's reach, and the app says so.
 
