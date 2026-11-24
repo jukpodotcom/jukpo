@@ -32,8 +32,10 @@ export const FRESH: SpaceViewState = { areas: {}, revisitsOnly: false, graph: fa
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
-  /** Changes some of a Space's state; one change in an area's choice is `{ areas: { ...get(space).areas, [id]: open } }`. */
-  set(space: string, change: Partial<SpaceViewState>): void;
+  /** Changes some of a Space's state, apart from its areas (see `setAreaOpen`). */
+  set(space: string, change: Partial<Omit<SpaceViewState, "areas">>): void;
+  /** The learner unfolded (`open`) or folded one area of a Space; the others' choices stay as they were. */
+  setAreaOpen(space: string, area: string, open: boolean): void;
   /** Forgets every Space not in `live` (deleted, split away, merged). */
   keepSpaces(live: readonly string[]): void;
   /** Forgets the choices of areas not in `live` for this Space. */
@@ -43,6 +45,7 @@ export interface SpaceViews {
 export function createSpaceViews(notes: NotesDevice): SpaceViews {
   const session = new Map<string, SessionView>();
   const get = (space: string): SpaceViewState => ({ ...FRESH, ...(notes.get().spaces[space] ?? {}), ...(session.get(space) ?? {}) });
+  const kept = (state: SpaceViewState): KeptView => ({ areas: state.areas, revisitsOnly: state.revisitsOnly, graph: state.graph, idea: state.idea });
   const keep = (space: string, kept: KeptView) =>
     notes.update((d) => {
       const rest = Object.fromEntries(Object.entries(d.spaces).filter(([s]) => s !== space));
@@ -54,7 +57,11 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
       const now = get(space);
       const next = { ...now, ...change };
       session.set(space, { scroll: next.scroll, camera: next.camera });
-      if (next.revisitsOnly !== now.revisitsOnly || next.areas !== now.areas || next.graph !== now.graph || next.idea !== now.idea) keep(space, { areas: next.areas, revisitsOnly: next.revisitsOnly, graph: next.graph, idea: next.idea });
+      if (next.revisitsOnly !== now.revisitsOnly || next.graph !== now.graph || next.idea !== now.idea) keep(space, kept(next));
+    },
+    setAreaOpen(space, area, open) {
+      const now = get(space);
+      if (now.areas[area] !== open) keep(space, kept({ ...now, areas: { ...now.areas, [area]: open } }));
     },
     keepSpaces(live) {
       const alive = new Set(live);
@@ -66,7 +73,7 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
       const alive = new Set(live);
       const now = get(space);
       const areas = Object.fromEntries(Object.entries(now.areas).filter(([a]) => alive.has(a)));
-      if (Object.keys(areas).length !== Object.keys(now.areas).length) keep(space, { areas, revisitsOnly: now.revisitsOnly, graph: now.graph, idea: now.idea });
+      if (Object.keys(areas).length !== Object.keys(now.areas).length) keep(space, kept({ ...now, areas }));
     },
   };
 }

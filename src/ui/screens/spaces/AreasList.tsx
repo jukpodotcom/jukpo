@@ -71,7 +71,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
   });
   const toggle = () => {
     setFolded(!folded);
-    ws.spaceViews.set(space, { areas: { ...ws.spaceViews.get(space).areas, [area.id]: folded } });
+    ws.spaceViews.setAreaOpen(space, area.id, folded);
   };
   const levelOf = (i: AreaView["ideas"][number]) => how.ideas.get(i.id)?.level;
   const holding = area.ideas.filter((i) => levelOf(i) === "holding" || levelOf(i) === "mastered").length;
