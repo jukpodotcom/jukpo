@@ -116,7 +116,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
         )}
       </Card>
       {editing && <TaskEditor task={editing} custom={settings[editing]?.instructions ?? null} onClose={() => setEditing(null)} onSave={(text) => run(() => core.models.setTaskInstructions(editing, text))} />}
-      <Dialog open={confirming} onOpenChange={setConfirming} title="Reset every task?" subtitle="Each task goes back to its tier and its default instructions." done="Close" className="w-[440px] max-w-[calc(100vw-2rem)]">
+      <Dialog open={confirming} onOpenChange={setConfirming} title="Reset every task?" subtitle="Each task goes back to its tier and its defaults." done="Close" className="w-[440px] max-w-[calc(100vw-2rem)]">
         <p className="text-body text-soft">The models you chose for single tasks and every instruction you wrote are forgotten on this device. The tiers above stay as they are.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button autoFocus onClick={() => setConfirming(false)}>
