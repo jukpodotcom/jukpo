@@ -138,11 +138,11 @@ function Leaves({ burst }: { burst: number }) {
   );
 }
 
-/** The pill while work runs (or while its list is open after it ended). */
+/** The pill: the call running that it names, or "Nothing running" (what just finished is the list's, never shown here as running). */
 function Working({ view, onScreen, open }: { view: ActivityView; onScreen: IdeaId | undefined; open: boolean }) {
   const now = useNow(true);
   const { statuses } = useInUse();
-  const call = leading(view, onScreen) ?? view.recent[0];
+  const call = leading(view, onScreen);
   if (!call) return <span className="relative text-faint">Nothing running</span>;
   const more = view.running.length - 1 + view.queued.length;
   // The page shows its own clock for the wait on the idea it is about.

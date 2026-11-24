@@ -75,6 +75,9 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
 
     // Once nothing runs, the pill is quiet again (nothing moves).
     await expect(pill).toHaveAttribute("data-state-working", "no", { timeout: 60_000 });
+    // It says so: the call that just finished is not shown as if it still ran (no line, no phase, no clock).
+    await expect(pill).toHaveText("Nothing running", { timeout: 10_000 });
+    await expect(pill.getByTestId("pill-phase")).toHaveCount(0);
     await expect.poll(() => pillSpace(win)).toBe("52px");
 
     // Settings › Appearance turns it off.
