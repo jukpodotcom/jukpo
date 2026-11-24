@@ -649,7 +649,7 @@ export function createStudy(deps: StudyDeps): Study {
    */
   const settleReading = async (g: number, lesson: LessonRead): Promise<void> => {
     if (!session || !work) return;
-    const idea = session.idea;
+    const { idea, space } = session;
     const d = beingWritten.get(idea);
     if (!d) return;
     beingWritten.delete(idea);
@@ -663,7 +663,7 @@ export function createStudy(deps: StudyDeps): Study {
     // Each card read in these very words counts as read, in the order read; the card the learner is on is written last, as where the lesson was left.
     const here = done.place.at === "card" ? done.place.index : null;
     for (const i of done.read) if (i !== here) await handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }).catch(() => undefined);
-    if (d.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, d.guess);
+    if (d.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, d.guess, space);
     if (!live(g)) return;
     publish({ guess: d.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: null, lesson: lessonStateOf() });
     // On screen still: the card they are reading keeps its place (in its kept words) and owes its check, like those before it.
@@ -1071,7 +1071,8 @@ export function createStudy(deps: StudyDeps): Study {
         return;
       }
       if (!lesson) return;
-      drafts = drafts.then(() => writeGuess(deps.device, idea, lesson.file, text));
+      const space = session.space;
+      drafts = drafts.then(() => writeGuess(deps.device, idea, lesson.file, text, space));
       publish({ guess: text });
     },
 
@@ -1152,8 +1153,8 @@ export function createStudy(deps: StudyDeps): Study {
     draft(text) {
       const ask = askOf();
       if (!session || !ask || ask.stage !== "asking") return;
-      const idea = session.idea;
-      drafts = drafts.then(() => writeDraft(deps.device, idea, ask.question.id, text));
+      const { idea, space } = session;
+      drafts = drafts.then(() => writeDraft(deps.device, idea, ask.question.id, text, space));
       setAsk({ ...ask, draft: text });
     },
 
