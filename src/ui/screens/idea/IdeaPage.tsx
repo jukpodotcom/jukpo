@@ -64,7 +64,7 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
             <nav aria-label="Where this is" className="flex flex-wrap items-center gap-2 text-small text-faint">
               <button type="button" className="hover:text-ink" onClick={back}>{view.state.title}</button>
               <span aria-hidden>›</span>
-              <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.a.id as never })}>{found.a.title}</button>
+              <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.a.id })}>{found.a.title}</button>
               <span aria-hidden>›</span>
               <span className="font-medium text-ink">{found.i.title}</span>
             </nav>

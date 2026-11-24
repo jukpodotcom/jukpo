@@ -277,7 +277,7 @@ function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialog
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph camera={camera} onCamera={(c) => ws.spaceViews.set(id, { camera: c })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />
+        <SpaceGraph camera={camera} onCamera={(c) => ws.spaceViews.set(id, { camera: c })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
       </div>
       {dialogs}
     </Frame>

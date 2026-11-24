@@ -10,9 +10,10 @@
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 
+/** `area` names the area to unfold: "unsorted" is the one a Space shows for ideas that have none (AreaView's id). */
 export type Route =
   | { readonly page: "home" }
-  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
+  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId | "unsorted"; readonly idea?: IdeaId }
   /** One idea, to study freely: see study.ts. */
   | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId }
   /** A sitting in one Space: see sittings.ts. */

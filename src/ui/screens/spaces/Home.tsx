@@ -111,7 +111,10 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
           groupLabel={(id) => byId.get(id)?.title ?? ""}
           nodeLabel={() => ""}
           choose="groups"
-          onChoose={(id) => id && ws.go({ page: "space", space: id as never })}
+          onChoose={(id) => {
+            const entry = id === null ? undefined : byId.get(id);
+            if (entry) ws.go({ page: "space", space: entry.id });
+          }}
         />
       </Banner>
 

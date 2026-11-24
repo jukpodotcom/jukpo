@@ -15,7 +15,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Camera, IdeaId, SpaceView } from "../../../../core";
+import type { AreaView, Camera, IdeaId, SpaceView } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { TextInput } from "../../../components/Controls";
 import { cx } from "../../../components/cx";
@@ -26,7 +26,7 @@ import { Inspector } from "./Inspector";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./graphModel";
 
 /** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
-export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {
+export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void; tools: HTMLElement | null }) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
   // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
