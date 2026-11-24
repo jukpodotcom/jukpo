@@ -31,7 +31,7 @@ every folder shares stay at its root.
 | `index.ts`, `tasks.ts`, `thoughts.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the tasks whose thoughts may be shown (a short list the main process reads); the platform port; ids; what the record says to its callers |
 | `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words, and when forgetting what it keeps for an erased Space is done (`forget-once.ts`) |
-| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order), the work feed, usage words |
+| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order, and which wait and why), the work feed (`activity.ts`: the one place a call, running or waiting, is put in words), usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
 | `spaces/` | Making and drafting Spaces, splits and merges, search, how each Space's page was left |
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
@@ -51,7 +51,7 @@ core's do, with their main module's comment.
 | --- | --- |
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
-| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill and usage) and `search/` |
+| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, with what runs and waits and the Background work switch, and usage) and `search/` |
 | `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, the New space page; `graph/` is the picture both draw), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
@@ -207,7 +207,12 @@ Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
 free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the window
 shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
-stopped or failed draft writes nothing. `record/history.ts` turns a Space's events into
+stopped or failed draft writes nothing. A Space's **big picture** (`drafting/overview.ts`) is part of
+making it: it is asked for the moment the Space (or a Space's first areas) is written, as the learner's own
+work (it runs with background work off and waits behind no other Space's), and the Space never waits for it.
+It is written once; a failure is silent, and opening the Space's page or its next Start asks again. The
+Space's page offers it beside its subtitle once it is there, and a Space's first Start shows it as its
+first card. `record/history.ts` turns a Space's events into
 the lines of its History and the days of Home's activity grid; `look/style.ts` is the
 icon catalogue and `record/colour.ts` what a Space's colour is: a hue, drawn by `hueCss`
 (`src/ui/style/SpaceTile.tsx`, the one place) with the theme's `--hue-l` and `--hue-c`, every
