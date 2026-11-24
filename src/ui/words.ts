@@ -190,6 +190,9 @@ export const WAITING = {
     questionsHint: "Each card’s quick check and your practice questions are written from this lesson. Usually about a minute the first time; they appear here on their own. Look back at the lesson meanwhile, or go back to the Space: it carries on.",
     readSoFar: "What you’ve read so far",
     doneReading: "Done reading",
+    openerStill: "Still being written… the rest of it appears here in a moment.",
+    /** Next, when it goes to a quick check owed by a card read while the lesson was written: from another owed check, or from a card. */
+    toChecks: (fromCheck: boolean) => (fromCheck ? "Next check" : "On to the quick checks"),
     owedCard: (n: number) => `Card ${n}, as you read it`,
   },
 

@@ -37,8 +37,8 @@ test("card 1 is read while card 2 is written, and nothing jumps when the lesson 
     await expect(card(win)).not.toHaveAttribute("data-state", "draft");
     await expect(card(win)).toHaveAttribute("aria-label", "Card 1 of 3");
     await expect(win.getByRole("button", { name: "Start the lesson" })).toHaveCount(0);
-    // Its quick check comes at the next Next, with the card tucked away, then card 2.
-    await win.getByRole("button", { name: "Next card" }).click();
+    // Its quick check comes at the next Next (the button says so), with the card tucked away, then card 2.
+    await win.getByRole("button", { name: "On to the quick checks" }).click();
     await expect(card(win)).toHaveAttribute("data-state", "owed");
     await expect(win.getByTestId("owed-card")).toBeVisible();
     await win.getByText("Right answer 1", { exact: true }).click();
@@ -73,10 +73,10 @@ test("past the end of what is written the next card is waited for in place, and 
     await expect(card(win)).toHaveAttribute("data-state", "owed", { timeout: 40_000 });
     await expect(waiting).toHaveCount(0);
     for (const n of [1, 2, 3]) {
-      await expect(card(win)).toHaveAttribute("aria-label", `Quick check on card ${n}`);
+      await expect(card(win)).toHaveAttribute("aria-label", `Card ${n} of 3 · quick check`);
       await win.getByText(`Right answer ${n}`, { exact: true }).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
-      await win.getByRole("button", { name: /^(Next card|Explain it)$/ }).click();
+      await win.getByRole("button", { name: n < 3 ? "Next check" : "Explain it" }).click();
     }
     await expect(win.getByTestId("explain")).toBeVisible();
   } finally {

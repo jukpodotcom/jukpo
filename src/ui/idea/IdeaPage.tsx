@@ -186,7 +186,8 @@ function HeadActions({ head, study, hasLesson }: { head: NonNullable<IdeaSession
   if (reporting)
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <ObjectionForm what="error" onSend={(note) => void study.report("error", "lesson", note)} onCancel={() => { setReporting(false); setTimeout(() => more.current?.focus(), 0); }} />
+        {/* Sent, the form goes and the row comes back, its primary focused; the page says what the report does. */}
+        <ObjectionForm what="error" onSend={(note) => { setReporting(false); void study.report("error", "lesson", note); }} onCancel={() => { setReporting(false); setTimeout(() => more.current?.focus(), 0); }} />
       </div>
     );
   return (
@@ -390,7 +391,10 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
           <Waiting key={w.index} what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))} hint={WAITING.writing.nextCardHint} clock />
         </Part>
         <ReadSoFar read={step.read} />
-        <Foot>{leave}</Foot>
+        <Foot>
+          <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+          {leave}
+        </Foot>
       </StepCard>
     );
   }
@@ -446,6 +450,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
             <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
             {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
             <Prose text={step.opener.text} />
+            {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3 animate-spin" aria-hidden /> {WAITING.writing.openerStill}</p>}
             <Hint mode={session.hint} />
             {step.opener.kind === "take" ? (
               <label className="flex flex-col gap-1.5">
@@ -463,7 +468,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
                   value={session.guess}
                   onChange={(e) => study.guess(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim() && step.whole) {
                       e.preventDefault();
                       void study.submitGuess();
                     }
@@ -474,14 +479,14 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
           </Part>
           <Foot>
             {step.opener.kind === "take" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+              <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
             ) : step.opener.kind === "problem" ? (
               <>
-                <Button variant="primary" disabled={!session.guess.trim()} onClick={() => void study.submitGuess()}>See how it works</Button>
-                <Button variant="quiet" onClick={() => void study.skipProblem()}>Skip</Button>
+                <Button variant="primary" disabled={!session.guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>See how it works</Button>
+                <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>Skip</Button>
               </>
             ) : (
-              <Button variant="primary" autoFocus onClick={() => void study.startCards()}>Read the lesson</Button>
+              <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>
             )}
             {leave}
           </Foot>
@@ -503,8 +508,9 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
       return <Compare step={step} session={session} study={study} leave={leave} />;
     case "card": {
       // A card of a lesson still being written: its text, plainly (no highlights, no reports: it has no id yet), and Next.
-      const more = step.index + 1 < step.of || step.about;
-      const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{more ? "Next card" : step.draft ? WAITING.writing.doneReading : "Explain it"}</Button>;
+      // Where Next goes is the core's (`then`): the next card, a check owed by a card read as the lesson was written, or the end.
+      const nextWords = step.then === "card" ? "Next card" : step.then === "check" ? WAITING.writing.toChecks(step.owed !== null) : step.draft ? WAITING.writing.doneReading : "Explain it";
+      const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{nextWords}</Button>;
       const reportCard = step.draft ? undefined : <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
       const of = step.about ? `about ${step.of}` : `${step.of}`;
       const text = step.id && step.file ? <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} /> : <Prose text={step.text} />;
@@ -516,7 +522,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
             <div className="mt-1.5 overflow-hidden rounded-control border border-line"><GuessText guess={session.guess} problem={session.problem} label={GUESS.label} testId="guess-strip-text" /></div>
           </details>
         )}
-        <StepCard label={step.owed ? `Quick check on card ${step.index + 1}` : `Card ${step.index + 1} of ${of}`} testId="lesson-card" state={step.draft ? "draft" : step.owed ? "owed" : undefined}>
+        <StepCard label={step.owed ? `Card ${step.index + 1} of ${of} · quick check` : `Card ${step.index + 1} of ${of}`} testId="lesson-card" state={step.draft ? "draft" : step.owed ? "owed" : undefined}>
           <Part>
             {step.owed ? (
               <>

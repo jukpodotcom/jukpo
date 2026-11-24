@@ -82,7 +82,7 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await win.getByRole("button", { name: "Skip", exact: true }).click({ timeout: 60_000 });
       await expect(card(win)).toContainText("Card 1 begins.", { timeout: 60_000 });
-      await expect(win.getByTestId("idea-notice")).toContainText("set out more clearly", { timeout: 60_000 });
+      await expect(win.getByTestId("idea-notice")).toContainText("set out again", { timeout: 60_000 });
       await snap(win, "07-set-out-again-notice", theme);
     } finally {
       await close();

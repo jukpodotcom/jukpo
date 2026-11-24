@@ -492,6 +492,14 @@ test("the head offers one primary, at most one more beside it, and the rest in i
     await expect(win.getByTestId("objection-form")).toBeVisible();
     await win.keyboard.press("Escape");
     await expect(win.getByRole("button", { name: "More for this idea" })).toBeFocused();
+    // Sent from the head, the form goes, the page says what happens, and the way on is back and focused.
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
+    await win.getByTestId("objection-note").fill("Card two is wrong.");
+    await win.getByTestId("objection-send").click();
+    await expect(win.getByTestId("objection-form")).toHaveCount(0);
+    await expect(win.getByTestId("idea-notice")).toContainText("written again");
+    await expect(win.getByRole("button", { name: /^(Practice|Start the lesson|Continue the lesson)$/ })).toBeFocused();
     // The tutor: one quiet way in, opened with the keyboard, the ask box focused.
     await expect(win.getByRole("button", { name: "Explain it simpler" })).toHaveCount(0);
     await win.getByRole("button", { name: "Ask about this idea" }).focus();
