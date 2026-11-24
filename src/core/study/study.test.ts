@@ -600,4 +600,59 @@ describe("an answer while the screen moves", () => {
     expect(askOn(w)).toMatchObject({ question: { id: now }, stage: "asking" });
     expect(await attemptsOn(w, first)).toHaveLength(1);
   });
+
+  it("a second tap while the first is being written does nothing: one attempt", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const first = w.right();
+    await writing.reached;
+    const second = w.right();
+    writing.release();
+    await Promise.all([first, second]);
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+    expect(askOn(w)).toMatchObject({ question: { id: q }, stage: "answered" });
+  });
+
+  it("a second fill while the first is being written does nothing: one attempt", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    const fill = (await bankOf(w, b)).find((q) => q.form === "fill")!;
+    await w.study.open(w.spaceId, b);
+    await w.study.resume(fill.id);
+    const writing = w.port.record.hold("appendText");
+    const first = w.study.answerFill(["yes"], false);
+    await writing.reached;
+    const second = w.study.answerFill(["yes"], false);
+    writing.release();
+    await Promise.all([first, second]);
+    expect(await attemptsOn(w, fill.id)).toHaveLength(1);
+  });
+
+  it("a second send, or a second set of marks, while the first is being written does nothing: one attempt, one grade", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    let writing = w.port.record.hold("appendText");
+    const sent = [w.study.sendTyped("only nearby keys move", false)];
+    await writing.reached;
+    sent.push(w.study.sendTyped("only nearby keys move", false));
+    writing.release();
+    await Promise.all(sent);
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+    expect(askOn(w)).toMatchObject({ stage: "marking" });
+    const before = w.port.record.calls.filter((c) => c.op === "append").length;
+    writing = w.port.record.hold("appendText");
+    const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
+    const marks = [w.study.marked(grade)];
+    await writing.reached;
+    marks.push(w.study.marked(grade));
+    writing.release();
+    await Promise.all(marks);
+    expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
+    expect(askOn(w)).toMatchObject({ stage: "answered" });
+  });
 });

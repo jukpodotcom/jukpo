@@ -960,18 +960,20 @@ export function createStudy(deps: StudyDeps): Study {
       // A choice that asks for a reason is answered with one: the pick is checked now, the reason is read by the grader.
       const said = question.reason !== undefined ? (reason ?? "").trim() : "";
       if (question.reason !== undefined && said === "") return;
-      const t = turns.here();
-      try {
-        const r = await read(on);
-        if (!r) return;
-        const result = checkTap(question, options);
-        const done = await write(on, r, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
-        await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
-        // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
-        if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false));
-      } catch (e) {
-        failOn(t, e);
-      }
+      // Claimed before the first await: a second press while this one is under way does nothing.
+      await turns.answer(async (t) => {
+        try {
+          const r = await read(on);
+          if (!r) return;
+          const result = checkTap(question, options);
+          const done = await write(on, r, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+          await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
+          // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
+          if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false));
+        } catch (e) {
+          failOn(t, e);
+        }
+      });
     },
 
     async answerFill(entries, guessing) {
@@ -979,18 +981,20 @@ export function createStudy(deps: StudyDeps): Study {
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
       const question = ask.question;
-      const t = turns.here();
-      try {
-        const result = checkFill(question, entries);
-        // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
-        if (result.unreadable) return;
-        const r = await read(on);
-        if (!r) return;
-        const done = await write(on, r, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
-        await settleAnswer(on, t, done, { fill: result }, !result.right);
-      } catch (e) {
-        failOn(t, e);
-      }
+      // Claimed before the first await: a second press while this one is under way does nothing.
+      await turns.answer(async (t) => {
+        try {
+          const result = checkFill(question, entries);
+          // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
+          if (result.unreadable) return;
+          const r = await read(on);
+          if (!r) return;
+          const done = await write(on, r, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
+          await settleAnswer(on, t, done, { fill: result }, !result.right);
+        } catch (e) {
+          failOn(t, e);
+        }
+      });
     },
 
     async sendTyped(text, guessing) {
@@ -998,18 +1002,20 @@ export function createStudy(deps: StudyDeps): Study {
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;
       const question = ask.question;
-      const t = turns.here();
-      try {
-        const r = await read(on);
-        if (!r) return;
-        // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
-        const done = await write(on, r, question, { text }, [], guessing);
-        await clearDraft(deps.device, on.idea);
-        const after = (await read(on)) ?? r;
-        setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }));
-      } catch (e) {
-        failOn(t, e);
-      }
+      // Claimed before the first await: a second press while this one is under way does nothing.
+      await turns.answer(async (t) => {
+        try {
+          const r = await read(on);
+          if (!r) return;
+          // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
+          const done = await write(on, r, question, { text }, [], guessing);
+          await clearDraft(deps.device, on.idea);
+          const after = (await read(on)) ?? r;
+          setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }));
+        } catch (e) {
+          failOn(t, e);
+        }
+      });
     },
 
     draft(text) {
@@ -1025,21 +1031,23 @@ export function createStudy(deps: StudyDeps): Study {
       const ask = askOf();
       if (!on || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt || !ask.counted) return;
       const { question, sent, attempt, counted } = ask;
-      const t = turns.here();
-      try {
-        await on.handle.addGrade(attempt, grade);
-        const after = await read(on);
-        if (!after) return;
-        const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
-        // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is graded at once, alone, once the learner has marked it.
-        if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, sent))) deps.noteStarted(on.space);
-        const reading = !on.explain && fb.pending;
-        await settleAnswer(on, t, { attempt, counts: counted.counts ? "cold" : "practice", why: counted.why }, { typed: fb.typed, pending: reading, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
-        // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
-        if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false));
-      } catch (e) {
-        failOn(t, e);
-      }
+      // Claimed before the first await: a second press while this one is under way does nothing.
+      await turns.answer(async (t) => {
+        try {
+          await on.handle.addGrade(attempt, grade);
+          const after = await read(on);
+          if (!after) return;
+          const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
+          // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is graded at once, alone, once the learner has marked it.
+          if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, sent))) deps.noteStarted(on.space);
+          const reading = !on.explain && fb.pending;
+          await settleAnswer(on, t, { attempt, counts: counted.counts ? "cold" : "practice", why: counted.why }, { typed: fb.typed, pending: reading, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
+          // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
+          if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false));
+        } catch (e) {
+          failOn(t, e);
+        }
+      });
     },
 
     next: () => once(async () => {
