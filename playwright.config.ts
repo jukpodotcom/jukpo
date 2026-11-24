@@ -1,5 +1,12 @@
 import { defineConfig } from "@playwright/test";
 
+/**
+ * Every Playwright run, one project each; the npm scripts name the project.
+ * - main: the e2e tests (`npm run test:e2e`, part of verify).
+ * - drag: the mouse-drag tests, on their own with one worker (`npm run test:e2e` gives the flag): see their file.
+ * - screens: the main screens, both themes, into test-results/screens/ (`npm run screens`, not part of verify).
+ * - packaged: the packaged app's round trip (`npm run verify:package`, and the release workflow).
+ */
 export default defineConfig({
   outputDir: "test-results/artifacts",
   // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/support/ui.ts, whose waits this leaves room for.
@@ -9,7 +16,8 @@ export default defineConfig({
   workers: 4,
   projects: [
     { name: "main", testDir: "tests/e2e" },
-    // The mouse-drag test runs on its own, one worker (`npm run test:e2e` gives the flag): see its file.
     { name: "drag", testDir: "tests/drag" },
+    { name: "screens", testDir: "tests/screens", outputDir: "test-results/artifacts-screens", timeout: 120_000 },
+    { name: "packaged", testDir: "tests/packaged", outputDir: "test-results/artifacts-packaged", timeout: 60_000 },
   ],
 });

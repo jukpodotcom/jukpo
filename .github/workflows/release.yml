@@ -180,10 +180,10 @@ jobs:
       # Start the packaged app (dist/*-unpacked) and check it shows the round trip.
       - name: test the packaged app (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npx playwright test -c playwright.packaged.config.ts
+        run: xvfb-run -a npx playwright test --project=packaged
       - name: test the packaged app (macOS, Windows)
         if: runner.os != 'Linux'
-        run: npx playwright test -c playwright.packaged.config.ts
+        run: npx playwright test --project=packaged
 
       # Installers and the screenshot are separate artifacts: the release takes only the first.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
