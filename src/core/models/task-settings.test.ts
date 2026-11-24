@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { TASKS } from "../tasks";
 import { MAX_INSTRUCTIONS, cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask } from "./task-settings";
 
 describe("tasks.json, read", () => {
   it("is nothing for a missing file, one that does not parse, or one of another shape", () => {
-    for (const text of [null, "", "{", "[]", "3", '{"tasks": []}', '{"tasks": "x"}']) expect(parseTaskSettings(text)).toEqual({});
+    for (const text of [null, "", "{", "[]", "3", '{"tasks": []}', '{"tasks": "x"}']) expect(parseTaskSettings(TASKS, text)).toEqual({});
   });
 
   it("keeps what is right and drops, entry by entry, what is not", () => {
@@ -21,7 +22,7 @@ describe("tasks.json, read", () => {
         "idea.explain": { instructions: 42 },
       },
     });
-    expect(parseTaskSettings(text)).toEqual({
+    expect(parseTaskSettings(TASKS, text)).toEqual({
       "idea.lesson": { model: "deep", instructions: "Teach with stories." },
       "answer.grade": { model: { provider: "codex", model: "gpt" } },
       "idea.ask": { instructions: "Answer briefly." },
@@ -29,7 +30,7 @@ describe("tasks.json, read", () => {
   });
 
   it("drops instructions that are over the cap or not plain text, rather than repairing them", () => {
-    const at = (instructions: string) => parseTaskSettings(JSON.stringify({ tasks: { "idea.lesson": { instructions } } }));
+    const at = (instructions: string) => parseTaskSettings(TASKS, JSON.stringify({ tasks: { "idea.lesson": { instructions } } }));
     expect(at("x".repeat(MAX_INSTRUCTIONS))).toEqual({ "idea.lesson": { instructions: "x".repeat(MAX_INSTRUCTIONS) } });
     expect(at("x".repeat(MAX_INSTRUCTIONS + 1))).toEqual({});
     expect(at("a\u0000b")).toEqual({});
@@ -39,7 +40,7 @@ describe("tasks.json, read", () => {
 
   it("reads back what it writes", () => {
     const settings = withTask(withTask({}, "idea.lesson", { model: { provider: "claude", model: "opus" } }), "idea.lesson", { instructions: "Be warm." });
-    expect(parseTaskSettings(serializeTaskSettings(settings))).toEqual(settings);
+    expect(parseTaskSettings(TASKS, serializeTaskSettings(settings))).toEqual(settings);
   });
 });
 
@@ -60,15 +61,14 @@ describe("a change", () => {
 
 describe("what is read is only what changes something", () => {
   it("drops a model id that is not one (an option, a space, a line break), instructions that are the default, and a redraft's own", async () => {
-    const { taskInfo } = await import("./tasks");
     const text = JSON.stringify({
       tasks: {
-        "idea.lesson": { model: { provider: "claude", model: "--dangerously-skip-permissions" }, instructions: taskInfo("idea.lesson").prompt.instructions },
+        "idea.lesson": { model: { provider: "claude", model: "--dangerously-skip-permissions" }, instructions: TASKS.info("idea.lesson").prompt.instructions },
         "idea.ask": { model: { provider: "claude", model: "a b" } },
         "idea.explain": { model: { provider: "openai", model: "meta-llama/Llama-3-8B:q4@x" } },
         "area.redraft": { instructions: "Mine." },
       },
     });
-    expect(parseTaskSettings(text)).toEqual({ "idea.explain": { model: { provider: "openai", model: "meta-llama/Llama-3-8B:q4@x" } } });
+    expect(parseTaskSettings(TASKS, text)).toEqual({ "idea.explain": { model: { provider: "openai", model: "meta-llama/Llama-3-8B:q4@x" } } });
   });
 });

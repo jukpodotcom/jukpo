@@ -3,6 +3,7 @@ import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
 import { learningOf } from "../learning";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createSplits } from "./splits";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
@@ -23,7 +24,7 @@ async function world(reply: (task: string) => string | Error = () => "{}") {
   const regenerated: IdeaId[] = [];
   let changes = 0;
   const splits = createSplits({
-    drafting: createDrafting(createModels(port.models)),
+    drafting: createDrafting(createModels(port.models, TASKS)),
     record: () => record,
     device: port.device,
     now: () => port.time.now,

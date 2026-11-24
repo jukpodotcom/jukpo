@@ -37,12 +37,20 @@ import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";
 export const REFILL_TASK = "bank.refill";
 export const WHOLE_TASK = "bank.whole";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [BANK_TASK]: true;
+    [REFILL_TASK]: true;
+    [WHOLE_TASK]: true;
+  }
+}
 /** The words by which the bank and refill prompts are told apart (the e2e fake matches on them). */
 export const BANK_MARKER = "You write the question bank for one Jukpo idea";
 export const REFILL_MARKER = "You write more questions for one key point of a Jukpo idea";
@@ -211,6 +219,13 @@ ${REPLY}`;
 export const BANK_PROMPT: SystemPrompt = { instructions: BANK_INSTRUCTIONS, contract: BANK_CONTRACT };
 export const REFILL_PROMPT: SystemPrompt = { instructions: REFILL_INSTRUCTIONS, contract: REFILL_CONTRACT };
 export const WHOLE_PROMPT: SystemPrompt = { instructions: WHOLE_INSTRUCTIONS, contract: WHOLE_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const BANK_ROWS: readonly TaskInfo[] = [
+  { id: BANK_TASK, group: "questions", tier: "standard", prompt: BANK_PROMPT, name: "Write an idea's questions", line: "Writes the questions on each key point once the lesson is read.", activity: { doing: (about) => `Writing questions for ${nameOr(about, "an idea")}`, done: "Questions ready", retried: true } },
+  { id: REFILL_TASK, group: "questions", tier: "standard", prompt: REFILL_PROMPT, name: "Write more questions", line: "Adds questions to a key point that is running out of them.", activity: { doing: (about) => `Topping up questions for ${nameOr(about, "an idea")}`, done: "Questions ready", retried: true } },
+  { id: WHOLE_TASK, group: "questions", tier: "standard", prompt: WHOLE_PROMPT, name: "Write a whole-idea question", line: "Writes a question that needs all of an idea's key points together.", activity: { doing: (about) => `Writing a whole-idea question for ${nameOr(about, "an idea")}`, done: "Questions ready", retried: true } },
+];
 
 const j = (text: string) => JSON.stringify(text);
 

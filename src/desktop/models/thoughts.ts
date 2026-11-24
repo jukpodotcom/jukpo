@@ -9,7 +9,7 @@
  * written anywhere, and `clear()` forgets it, which the adapter does when the call ends.
  */
 import { THOUGHTS_CAP } from "../../core/port";
-import { mayShowThoughts } from "../../core/models/tasks";
+import { mayShowThoughts } from "../../core/thoughts";
 
 export interface Thoughts {
   /** Takes in a piece of thought text; false if it changed nothing (not allowed, or empty). */

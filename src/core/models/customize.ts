@@ -15,7 +15,7 @@ import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
 import { refOf, resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
-import { TASK_GROUPS, TASKS, taskInfo, type TaskGroup, type TaskId, type TaskInfo } from "./tasks";
+import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
 import { TIER_INFO, keptName, tierMenu } from "./tiers";
 
 const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)!.label;
@@ -39,13 +39,13 @@ export interface TaskRow {
 }
 
 /** The task list, by group, in the table's order. */
-export function taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
+export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
   return TASK_GROUPS.map((g) => ({
     group: g.id,
     label: g.label,
-    rows: TASKS.filter((t) => t.group === g.id).map((task): TaskRow => {
+    rows: tasks.rows.filter((t) => t.group === g.id).map((task): TaskRow => {
       const chosen = settings[task.id]?.model;
-      const answers = resolveTask(tiers, settings, task.id);
+      const answers = resolveTask(tasks, tiers, settings, task.id);
       const model = answers ? modelName(statuses, answers) : "no model yet";
       const runsOn = chosen === undefined ? `${tierLabel(task.tier)} · ${model}` : typeof chosen === "string" ? `Moved to ${tierLabel(chosen)} · ${model}` : `Its own model · ${model}`;
       return {
@@ -54,8 +54,8 @@ export function taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tier
         choice: chosen === undefined ? `Default (${tierLabel(task.tier)})` : typeof chosen === "string" ? tierLabel(chosen) : modelName(statuses, chosen),
         modelChanged: chosen !== undefined,
         instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
-        follows: task.follows ? taskInfo(task.follows) : null,
-        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, task.id === "idea.check" ? checkWarning(tiers, settings) : null].filter((w) => w !== null).join(" ") || null,
+        follows: task.follows ? tasks.info(task.follows) : null,
+        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, checkWarning(tasks, tiers, settings, task.id)].filter((w) => w !== null).join(" ") || null,
       };
     }),
   }));
@@ -64,12 +64,13 @@ export function taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tier
 /**
  * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the check or the
  * lesson writer so that both are on one provider, say what happens: another tier's model is used if one is elsewhere, else the
- * check is not independent.
+ * check is not independent. Null for a task that checks no other's work (`independentOf`).
  */
-export function checkWarning(tiers: Tiers, settings: TaskSettings): string | null {
-  if (settings["idea.check"]?.model === undefined && settings["idea.lesson"]?.model === undefined) return null;
-  const check = resolveTask(tiers, settings, "idea.check");
-  const writer = resolveTask(tiers, settings, "idea.lesson");
+export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
+  const checked = tasks.info(task).independentOf;
+  if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
+  const check = resolveTask(tasks, tiers, settings, task);
+  const writer = resolveTask(tasks, tiers, settings, checked);
   if (!check || !writer || refOf(check).provider !== refOf(writer).provider) return null;
   const name = providerName(check.provider);
   const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);
@@ -96,8 +97,8 @@ export interface TaskChoice {
 }
 
 /** What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each thinking level its own choice). */
-export function taskModelMenu(statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly choices: readonly TaskChoice[] }[] } {
-  const own = taskInfo(task).tier;
+export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly choices: readonly TaskChoice[] }[] } {
+  const own = tasks.info(task).tier;
   const menu = tierMenu(statuses, tiers, "standard");
   return {
     tiers: [

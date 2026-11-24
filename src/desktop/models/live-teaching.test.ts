@@ -15,6 +15,7 @@ import { fakePort } from "../../core/testing/fake-port";
 import { createLessons } from "../../core/study/lessons";
 import { DEFAULT_RULES } from "../../core/learning/rules";
 import { createModels } from "../../core/models/models";
+import { TASKS } from "../../core/tasks";
 import { openRecord } from "../../core/record/record";
 import { createTeaching, type Teaching } from "../../core/teaching";
 import { createModelsAdapter } from "./adapter";
@@ -27,7 +28,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "teach")("live teaching", () => {
       await adapter.providers(true);
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
       const port = { ...fakePort({}, { now: Date.now() }), models: adapter };
-      const models = createModels(adapter);
+      const models = createModels(adapter, TASKS);
       const real = createTeaching(models);
       const log: string[] = [];
       const teaching: Teaching = {

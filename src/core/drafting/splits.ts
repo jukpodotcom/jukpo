@@ -18,7 +18,7 @@
  * with a sentence safe to show; nothing is repaired by guessing which part a
  * stray item belongs to. Nothing here writes the record.
  */
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import type { IdeaKind } from "../types";
 import { findJson } from "./json";
 import { asObject, line, objects, sentence } from "./text";
@@ -26,6 +26,14 @@ import { asObject, line, objects, sentence } from "./text";
 export const IDEA_SPLIT_TASK = "idea.splitPlan";
 export const AREA_SPLIT_TASK = "area.splitPlan";
 export const SPACE_SPLIT_TASK = "space.splitPlan";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [IDEA_SPLIT_TASK]: true;
+    [AREA_SPLIT_TASK]: true;
+    [SPACE_SPLIT_TASK]: true;
+  }
+}
 /** Words only each split prompt has: what a fake model matches on. */
 export const IDEA_SPLIT_MARKER = "divide one idea into smaller ideas";
 export const AREA_SPLIT_MARKER = "divide one area into smaller areas";
@@ -104,6 +112,13 @@ Reply with one JSON object and nothing else, no code fence:
 export const IDEA_SPLIT_PROMPT: SystemPrompt = { instructions: IDEA_SPLIT_INSTRUCTIONS, contract: IDEA_SPLIT_CONTRACT };
 export const AREA_SPLIT_PROMPT: SystemPrompt = { instructions: AREA_SPLIT_INSTRUCTIONS, contract: AREA_SPLIT_CONTRACT };
 export const SPACE_SPLIT_PROMPT: SystemPrompt = { instructions: SPACE_SPLIT_INSTRUCTIONS, contract: SPACE_SPLIT_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const SPLIT_ROWS: readonly TaskInfo[] = [
+  { id: IDEA_SPLIT_TASK, group: "planning", tier: "standard", prompt: IDEA_SPLIT_PROMPT, name: "Split an idea", line: "Divides an idea that is too big into smaller ideas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an idea")}`, done: "Split planned", asked: true } },
+  { id: AREA_SPLIT_TASK, group: "planning", tier: "standard", prompt: AREA_SPLIT_PROMPT, name: "Split an area", line: "Divides an area into smaller areas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an area")}`, done: "Split planned", asked: true } },
+  { id: SPACE_SPLIT_TASK, group: "planning", tier: "standard", prompt: SPACE_SPLIT_PROMPT, name: "Split a Space", line: "Divides a Space into smaller Spaces.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "a Space")}`, done: "Split planned", asked: true } },
+];
 
 export function ideaSplitRequest(input: IdeaSplitInput): Request {
   const why = input.why === "points" ? "It has many key points." : input.why === "asked" ? "The learner says it is too big." : "The learner keeps getting some of its key points partly right.";

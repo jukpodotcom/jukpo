@@ -15,7 +15,7 @@
  * Reading never fails.
  */
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "../port";
-import { isTaskId, taskInfo, type TaskId } from "./tasks";
+import type { TaskId, TaskTable } from "./tasks";
 
 /** The most a task's instructions may hold, in characters. */
 export const MAX_INSTRUCTIONS = 8000;
@@ -54,21 +54,22 @@ function instructionsOf(x: unknown): string | null {
   return typeof x === "string" && cleanInstructions(x) === x ? x : null;
 }
 
-export function parseTaskSettings(text: string | null): TaskSettings {
+/** The settings `text` holds, for the tasks of `tasks`. */
+export function parseTaskSettings(tasks: TaskTable, text: string | null): TaskSettings {
   let raw: unknown = null;
   try {
     raw = JSON.parse(text ?? "null");
   } catch {
     // a file that does not parse changes nothing
   }
-  const tasks = isObject(raw) && isObject(raw["tasks"]) ? raw["tasks"] : {};
+  const saved = isObject(raw) && isObject(raw["tasks"]) ? raw["tasks"] : {};
   const out: Partial<Record<TaskId, TaskSetting>> = {};
-  for (const [id, value] of Object.entries(tasks)) {
-    if (!isTaskId(id) || !isObject(value)) continue;
+  for (const [id, value] of Object.entries(saved)) {
+    if (!tasks.has(id) || !isObject(value)) continue;
     const model = modelOf(value["model"]);
     // Instructions that are the default, or for a task that follows another's, change nothing.
     const own = instructionsOf(value["instructions"]);
-    const instructions = own !== null && own !== taskInfo(id).prompt.instructions && taskInfo(id).follows === undefined ? own : null;
+    const instructions = own !== null && own !== tasks.info(id).prompt.instructions && tasks.info(id).follows === undefined ? own : null;
     const setting: TaskSetting = { ...(model !== null ? { model } : {}), ...(instructions !== null ? { instructions } : {}) };
     if (setting.model !== undefined || setting.instructions !== undefined) out[id] = setting;
   }

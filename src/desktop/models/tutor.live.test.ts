@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createModels } from "../../core/models/models";
+import { TASKS } from "../../core/tasks";
 import { createTutor, type TutorContext } from "../../core/tutor";
 import { createModelsAdapter } from "./adapter";
 
@@ -31,7 +32,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "tutor")("tutor live", () => {
     const adapter = createModelsAdapter({ device, home: homedir(), platform: process.platform, version: "live", env: process.env, limits: { check: 90_000, reply: 120_000 } });
     try {
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
-      const tutor = createTutor(createModels(adapter), async () => CONTEXT);
+      const tutor = createTutor(createModels(adapter, TASKS), async () => CONTEXT);
       let pieces = 0;
       tutor.subscribe(() => pieces++);
       await tutor.explain("s_000000000001" as never, "i_000000000001" as never);

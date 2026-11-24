@@ -2,14 +2,16 @@
  * The models/ folder owns every call to a language model that is not a prompt:
  * which model answers a task (models, tiers, tasks, task-settings), the
  * learner's settings for them and their words (customize, providers, usage,
- * model-work-settings), the one error a reply fails with (model-error) and the
- * feed of calls the status bar shows (activity). What a model is asked lives
- * with the work that asks it (drafting/, teaching/, grading/, tutor/).
+ * model-work-settings), the one error a reply fails with (model-error), the
+ * feed of calls the status bar shows (activity) and when each call runs
+ * (scheduler). What a model is asked lives with the work that asks it
+ * (drafting/, teaching/, grading/, tutor/).
  *
  * Models: what the rest of the core uses to get a reply from a language
- * model. A section says what it is doing (`task`, a row of tasks.ts), gives
- * the task's system prompt and the conversation, and gets text back, whole or
- * piece by piece.
+ * model. It is given the task table (the core's entry assembles it from the
+ * prompt folders' rows), so it names no task of its own. A section says what
+ * it is doing (`task`, a row of the table), gives the task's system prompt
+ * and the conversation, and gets text back, whole or piece by piece.
  *
  * Hides, in one place each:
  * - which model answers a task: the learner's choice for that task on this
@@ -22,6 +24,9 @@
  * - that the reply may come from a CLI or a server, and the shape of a
  *   failure: every rejection is a `ModelError` with a code, whatever crossed
  *   the bridge (the port's errors name their code first: "SIGNED_OUT: ...").
+ *
+ * Every call, once its model is chosen, waits for its turn at the scheduler
+ * (scheduler.ts: how many at once, per provider, in what order, and pausing).
  *
  * Also the one place every call is seen, so it feeds the model work feed
  * (`activity`, activity.ts): each call's task, what it is for (`about`), the
@@ -37,10 +42,11 @@ import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, Mo
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, toModelError } from "./model-error";
-import { createActivity, type About, type Activity, type CallTrack } from "./activity";
-import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
+import { createActivity, type Activity, type CallTrack } from "./activity";
+import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
+import { createScheduler, type Work } from "./scheduler";
 
 export { ModelError, toModelError };
 
@@ -53,8 +59,8 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
-  /** Dynamic priority: zero is learner-requested, higher values are automatic. */
-  readonly work?: { readonly rank: () => number };
+  /** The automatic work it belongs to, and so its rank at the scheduler (none: the learner asked for it). */
+  readonly work?: Work;
   /** Called before restarting a suspended streaming call. */
   readonly onRestart?: () => void;
 }
@@ -87,7 +93,7 @@ export interface Models {
   /** Re-evaluate dynamic work priorities after the learner changes focus. */
   refreshWork(): void;
   /** Keep a multi-call job's priority between calls, without taking a model slot. */
-  reserveWork(work: NonNullable<AskOptions["work"]>): () => void;
+  reserveWork(work: Work): () => void;
   queuedWork(): number;
   onWorkQueue(listener: () => void): () => void;
   /** One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them). */
@@ -143,17 +149,17 @@ export const refOf = (choice: ModelChoice): ModelRef => ({ provider: choice.prov
 const tierChoice = (tiers: Tiers, tier: Tier): ModelChoice | null => tiers[tier] ?? tiers.standard;
 
 /** The model that answers `task`: the learner's choice for it if any (a tier, or a model), else its own tier; a tier with none uses Standard's. Null if there is none. */
-export function resolveTask(tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice | null {
+export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice | null {
   const chosen = settings[task]?.model;
-  if (chosen === undefined) return tierChoice(tiers, taskInfo(task).tier);
+  if (chosen === undefined) return tierChoice(tiers, tasks.info(task).tier);
   return typeof chosen === "string" ? tierChoice(tiers, chosen) : chosen;
 }
 
 /** The tier whose model answers `task`, or null when the task has a model of its own. A tier with none falls back to Standard, as `resolveTask` does. */
-export function resolveTier(tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
+export function resolveTier(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
   const chosen = settings[task]?.model;
   if (typeof chosen === "object") return null;
-  const tier = chosen ?? taskInfo(task).tier;
+  const tier = chosen ?? tasks.info(task).tier;
   return tiers[tier] ? tier : "standard";
 }
 
@@ -164,8 +170,8 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
 }
 
 /** The models `askElsewhere` tries, in order: the task's own, then each tier's. */
-export const checkCandidates = (tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
-  [resolveTask(tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
+export const checkCandidates = (tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
+  [resolveTask(tasks, tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
 
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
 const WHERE = "Settings › Model › Customize by task";
@@ -180,9 +186,9 @@ const mayBeWhy = (setting: TaskSetting): string =>
 const UNREACHABLE: readonly string[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
 
 /** What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing was. */
-function changed(s: TaskSettings, task: TaskId): TaskSetting | null {
+function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {
   const model = s[task]?.model;
-  const instructions = s[instructionsTask(task)]?.instructions;
+  const instructions = s[tasks.instructionsTask(task)]?.instructions;
   return model === undefined && instructions === undefined ? null : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
 }
 
@@ -212,11 +218,15 @@ function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: 
   };
 }
 
+/** What the feed says of the diagnostics page's calls, which are no task's. */
+const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered", asked: true };
+
 /**
- * `files` is the device folder, where `tasks.json` is kept; without it (tests), task settings live only as long as this object.
- * `activity` is the feed the calls are told to (a fresh one, on a clock that stands still, if none is given).
+ * `tasks` is the task table (the core's entry assembles it from the prompt folders). `files` is the device folder, where
+ * `tasks.json` is kept; without it (tests), task settings live only as long as this object. `activity` is the feed the calls are
+ * told to (a fresh one, on a clock that stands still, if none is given).
  */
-export function createModels(port: ModelsPort, files: DeviceFiles | null = null, activity: Activity = createActivity({ now: () => 0 })): Models {
+export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFiles | null = null, activity: Activity = createActivity({ now: () => 0 })): Models {
   let held: TaskSettings = {};
   let writing: Promise<unknown> = Promise.resolve();
   const refusals = new Map<TaskId, number>();
@@ -227,141 +237,35 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
   const workLoaded = (async () => {
     if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
   })();
-  const queueListeners = new Set<() => void>();
-  const queueChanged = () => { for (const listener of [...queueListeners]) listener(); };
-  const queuedWork = () => pending.filter((call) => workSettings.background || rank(call) === 0).length;
-  const onWorkQueue = (listener: () => void) => {
-    queueListeners.add(listener);
-    return () => void queueListeners.delete(listener);
-  };
   const tracking = (task: TaskId | "diagnostics", about?: About): CallTrack & { pause(): void } => {
     let current: CallTrack | null = null;
+    const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
     return {
       chose(choice, tier) {
-        current ??= activity.begin(task, about);
+        current ??= activity.begin(task, words, about);
         current.chose(choice, tier);
       },
       status(status) { current?.status(status); },
       end(outcome) {
-        if (!current && outcome.kind === "failed") current = activity.begin(task, about);
+        if (!current && outcome.kind === "failed") current = activity.begin(task, words, about);
         current?.end(outcome);
         current = null;
       },
       pause() { current?.end({ kind: "stopped" }); current = null; },
     };
   };
-  type Scheduled = {
-    choice: ModelChoice;
-    options: AskOptions;
-    start(): Completion;
-    pause(): void;
-    resolve(value: string): void;
-    reject(error: unknown): void;
-    inner: Completion | null;
-    stopped: boolean;
-    suspended: boolean;
-    started: boolean;
-    order: number;
-  };
-  const pending: Scheduled[] = [];
-  const active = new Set<Scheduled>();
-  let workOrder = 0;
-  const reservations = new Map<NonNullable<AskOptions["work"]>, number>();
-  const rank = (call: Scheduled) => call.options.work?.rank() ?? 0;
-  const pumpWork = () => {
-    for (const call of active) {
-      if (!workSettings.background && rank(call) > 0 && !call.suspended) {
-        call.suspended = true;
-        call.pause();
-        call.inner?.stop();
-      }
-    }
-    pending.sort((a, b) => rank(a) - rank(b) || a.order - b.order);
-    for (const call of [...pending]) {
-      if (active.size >= workSettings.callsAtOnce) break;
-      // Do not start another Space's work while the Space on screen has relevant work,
-      // even if there is spare capacity: that work can have another call immediately after this one.
-      if (rank(call) >= 4 && (
-        [...reservations.keys()].some((work) => work.rank() <= 3) ||
-        [...active, ...pending].some((other) => other !== call && other.options.work && rank(other) <= 3)
-      )) continue;
-      const ahead = [...reservations].filter(([work, order]) => {
-        if (work === call.options.work || [...active].some((running) => running.options.work === work) || pending.some((waiting) => waiting.options.work === work)) return false;
-        const priority = work.rank();
-        return priority < rank(call) || (priority === rank(call) && order < call.order);
-      });
-      if (active.size + ahead.length >= workSettings.callsAtOnce) continue;
-      if (rank(call) > 0 && [...active].filter((running) => rank(running) > 0).length + ahead.filter(([work]) => work.rank() > 0).length >= workSettings.callsAtOnce - 1) continue;
-      if (rank(call) > 0 && (!workSettings.background || [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1)) continue;
-      if ([...active].filter((c) => c.choice.provider === call.choice.provider).length >= 3) continue;
-      pending.splice(pending.indexOf(call), 1);
-      active.add(call);
-      call.suspended = false;
-      try {
-        if (call.started) call.options.onRestart?.();
-        call.started = true;
-        call.inner = call.start();
-        call.inner.result.then(
-          (value) => finish(call, null, value),
-          (error: unknown) => finish(call, error),
-        );
-      } catch (error) {
-        finish(call, error);
-      }
-    }
-    const first = pending.find((call) => rank(call) <= 2);
-    if (first && workSettings.background) {
-      const other = [...active].find((call) => !call.suspended && ((rank(first) === 0 && rank(call) > 0 && call.choice.provider === first.choice.provider && [...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3) || (rank(call) >= 4 && (active.size >= workSettings.callsAtOnce || (rank(first) > 0 && [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1) || ([...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3 && call.choice.provider === first.choice.provider)))));
-      if (other) {
-        other.suspended = true;
-        other.pause();
-        other.inner?.stop();
-      }
-    }
-    queueChanged();
-  };
-  const finish = (call: Scheduled, error: unknown, value?: string) => {
-    active.delete(call);
-    call.inner = null;
-    if (call.stopped) call.reject(new ModelError("STOPPED", "Stopped."));
-    else if (call.suspended) pending.push(call);
-    else if (error !== null) call.reject(error);
-    else call.resolve(value!);
-    pumpWork();
-  };
-  const schedule = (choice: ModelChoice, options: AskOptions, start: () => Completion, pause: () => void): Completion => {
-    let call: Scheduled;
-    const result = new Promise<string>((resolve, reject) => {
-      call = { choice, options, start, pause, resolve, reject, inner: null, stopped: false, suspended: false, started: false, order: (options.work && reservations.get(options.work)) ?? ++workOrder };
-      pending.push(call);
-      pumpWork();
-    });
-    return {
-      result,
-      stop() {
-        if (call.stopped) return;
-        call.stopped = true;
-        if (call.inner) call.inner.stop();
-        else {
-          const at = pending.indexOf(call);
-          if (at >= 0) pending.splice(at, 1);
-          call.reject(new ModelError("STOPPED", "Stopped."));
-          pumpWork();
-        }
-      },
-    };
-  };
-  activity.watchQueue(queuedWork, onWorkQueue);
+  const scheduler = createScheduler(() => workSettings);
+  activity.watchQueue(scheduler.queued, scheduler.onQueue);
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
-    if (files) held = parseTaskSettings(await files.readText(DEVICE_FILES.tasks));
+    if (files) held = parseTaskSettings(tasks, await files.readText(DEVICE_FILES.tasks));
     return held;
   };
   /** Changes the settings one at a time, as the file says now. */
   const change = (f: (s: TaskSettings) => TaskSettings): Promise<void> => {
     const run = writing.then(async () => {
-      const before = files ? parseTaskSettings(await files.readText(DEVICE_FILES.tasks)) : held;
+      const before = files ? parseTaskSettings(tasks, await files.readText(DEVICE_FILES.tasks)) : held;
       held = f(before);
       if (files) await files.writeText(DEVICE_FILES.tasks, serializeTaskSettings(held));
     });
@@ -369,14 +273,14 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     return guard(() => run);
   };
   const known = (task: unknown): TaskId => {
-    if (!isTaskId(task)) throw new ModelError("INVALID", "There is no such task.");
+    if (!tasks.has(task)) throw new ModelError("INVALID", "There is no such task.");
     return task;
   };
 
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
   const send = async (track: CallTrack & { pause(): void }, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
     await workLoaded;
-    const inner = schedule(choice, options, () => {
+    const inner = scheduler.schedule({ provider: choice.provider, ...(options.work ? { work: options.work } : {}), ...(options.onRestart ? { onRestart: options.onRestart } : {}) }, () => {
       track.chose(choice, tier);
       return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
@@ -393,32 +297,25 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     }
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
-  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[instructionsTask(task)]?.instructions ?? null);
+  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
   const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
     const track = tracking(task, options.about);
     return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
-      const choice = resolveTask(tiers, s, task);
+      const choice = resolveTask(tasks, tiers, s, task);
       if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      return send(track, resolveTier(tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
+      return send(track, resolveTier(tasks, tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
     });
   };
 
   return {
     activity,
-    queuedWork,
-    onWorkQueue,
-    reserveWork(work) {
-      reservations.set(work, ++workOrder);
-      pumpWork();
-      return () => {
-        reservations.delete(work);
-        pumpWork();
-      };
-    },
+    queuedWork: scheduler.queued,
+    onWorkQueue: scheduler.onQueue,
+    reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {
       await workLoaded;
       await workWriting;
@@ -437,7 +334,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
           await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...next }, null, 2)}\n`);
         }
         workSettings = next;
-        pumpWork();
+        scheduler.refresh();
         for (const listener of [...workListeners]) listener({ ...next });
       });
       workWriting = run.catch(() => undefined);
@@ -447,19 +344,19 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
       workListeners.add(listener);
       return () => void workListeners.delete(listener);
     },
-    refreshWork: pumpWork,
+    refreshWork: scheduler.refresh,
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
       const track = tracking(task, options.about);
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
-        const own = resolveTask(tiers, s, task);
-        const elsewhere = checkCandidates(tiers, s, task).find((c) => refOf(c).provider !== notProvider);
+        const own = resolveTask(tasks, tiers, s, task);
+        const elsewhere = checkCandidates(tasks, tiers, s, task).find((c) => refOf(c).provider !== notProvider);
         const use = elsewhere ?? own;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
         const mine = s[task]?.model;
-        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
+        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tasks, tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
         return { text, independent: elsewhere !== undefined, by: refOf(use) };
       });
     },
@@ -468,7 +365,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
         refusals.delete(task);
         return outcome;
       }
-      const setting = changed(held, task);
+      const setting = changed(tasks, held, task);
       if (!setting) throw new ModelError("INVALID", outcome);
       const count = (refusals.get(task) ?? 0) + 1;
       refusals.set(task, count);
@@ -491,7 +388,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     },
     modelOf: (task) =>
       guard(async () => {
-        const choice = resolveTask(await port.tiers(), await settings(), task);
+        const choice = resolveTask(tasks, await port.tiers(), await settings(), task);
         return choice ? refOf(choice) : null;
       }),
     taskSettings: () => guard(settings),
@@ -507,10 +404,10 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     setTaskInstructions: (task, instructions) =>
       guard(async () => {
         const id = known(task);
-        const follows = taskInfo(id).follows;
-        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${taskInfo(follows).name}”.`);
+        const follows = tasks.info(id).follows;
+        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${tasks.info(follows).name}”.`);
         const clean = instructions === null ? null : cleanInstructions(instructions);
-        const kept = clean === null || clean === taskInfo(id).prompt.instructions ? null : clean;
+        const kept = clean === null || clean === tasks.info(id).prompt.instructions ? null : clean;
         refusals.clear();
         await change((s) => withTask(s, id, { instructions: kept }));
       }),

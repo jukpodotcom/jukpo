@@ -18,6 +18,7 @@ import { createGrader } from "../../core/study/grader";
 import { quoted } from "../../core/learning/evidence";
 import { DEFAULT_RULES } from "../../core/learning/rules";
 import { createModels } from "../../core/models/models";
+import { TASKS } from "../../core/tasks";
 import type { Port } from "../../core/port";
 import { openRecord } from "../../core/record/record";
 import { createDeviceFiles, createRecordFiles } from "../files/files";
@@ -43,7 +44,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
         updates: new FakeUpdates(),
         window: new FakeWindow(),
       };
-      const models = createModels(adapter);
+      const models = createModels(adapter, TASKS);
       const record = await openRecord(port);
       const space = await record.createSpace({ title: "Hashing" });
       const handle = record.space(space);

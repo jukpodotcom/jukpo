@@ -5,7 +5,7 @@
  * it is next shown (or at once, if it is), and the asking is used up.
  */
 import { useEffect, useState } from "react";
-import { instructionsTask, taskInfo, type TaskId } from "../../core";
+import { TASKS, type TaskId } from "../../core";
 import { Button } from "../components/Button";
 import { core, workspace } from "../app/core";
 
@@ -13,7 +13,7 @@ import { core, workspace } from "../app/core";
 let asked: TaskId | null = null;
 const askedListeners = new Set<() => void>();
 function showTask(task: TaskId) {
-  asked = instructionsTask(task);
+  asked = TASKS.instructionsTask(task);
   workspace.setSettingsSection("model");
   workspace.go({ page: "settings" });
   for (const listener of [...askedListeners]) listener();
@@ -45,7 +45,7 @@ export function CustomFailingNotice() {
   useEffect(() => core.models.onCustomFailing((task) => setTasks((all) => (all.includes(task) ? all : [...all, task]))), []);
   const task = tasks[0];
   if (!task) return null;
-  const { name } = taskInfo(task);
+  const { name } = TASKS.info(task);
   const done = () => {
     setTasks((all) => all.slice(1));
     setProblem(null);
@@ -71,7 +71,7 @@ export function CustomFailingNotice() {
           onClick={() =>
             void (async () => {
               await core.models.setTaskModel(task, null);
-              if (!taskInfo(task).follows) await core.models.setTaskInstructions(task, null);
+              if (!TASKS.info(task).follows) await core.models.setTaskInstructions(task, null);
             })().then(done, (e: unknown) => setProblem(messageOf(e)))
           }
         >

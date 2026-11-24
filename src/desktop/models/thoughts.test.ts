@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { THOUGHTS_CAP } from "../../core/port";
-import { THINKING_TASKS, TASK_IDS } from "../../core/models/tasks";
+import { THINKING_TASKS } from "../../core/thoughts";
+import { TASKS } from "../../core/tasks";
 import { createThoughts } from "./thoughts";
 
 describe("which tasks may show their thoughts", () => {
@@ -14,7 +15,7 @@ describe("which tasks may show their thoughts", () => {
       expect(t.text()).toBe("");
     }
     // every listed task is a real one
-    for (const task of THINKING_TASKS) expect(TASK_IDS).toContain(task);
+    for (const task of THINKING_TASKS) expect(TASKS.has(task)).toBe(true);
   });
 });
 

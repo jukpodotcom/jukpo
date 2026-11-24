@@ -3,6 +3,7 @@ import { fakePort } from "../testing/fake-port";
 import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createLessons, lessonIsReady, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { nextNewIdeas } from "../learning";
@@ -79,7 +80,7 @@ async function world(options: Options = {}) {
     };
   };
   const record = await openRecord(port);
-  const models = createModels(port.models);
+  const models = createModels(port.models, TASKS);
   await models.setWorkSettings({ callsAtOnce: 2, background: true });
   let changes = 0;
   const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
@@ -457,7 +458,7 @@ describe("what a restart does not lift", () => {
     const w = await world();
     let kept: string | null = null;
     const memory = { read: async () => kept, write: async (text: string) => void (kept = text) };
-    const make = () => createLessons({ models: createModels(w.port.models), teaching: createTeaching(createModels(w.port.models)), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
+    const make = () => createLessons({ models: createModels(w.port.models, TASKS), teaching: createTeaching(createModels(w.port.models, TASKS)), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
     const first = make();
     const id = await w.idea("A");
     await first.ensure(w.sid, id);

@@ -34,9 +34,15 @@ import type { Grade, Mark } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
-import type { SystemPrompt } from "../models/tasks";
+import type { SystemPrompt, TaskInfo } from "../models/tasks";
 
 export const GRADE_TASK = "answer.grade";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [GRADE_TASK]: true;
+  }
+}
 /** The phrase the e2e fake model matches the grading prompt on. */
 export const GRADE_MARKER = "You are grading typed answers for Jukpo";
 export const MAX_TEXT = 600;
@@ -97,6 +103,11 @@ The "summary", "missing" and "tip" are shown as Markdown, but keep them to plain
 ${CAPABILITIES}`;
 
 export const GRADE_PROMPT: SystemPrompt = { instructions: GRADE_INSTRUCTIONS, contract: GRADE_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const GRADE_ROWS: readonly TaskInfo[] = [
+  { id: GRADE_TASK, group: "grading", tier: "standard", prompt: GRADE_PROMPT, name: "Grade typed answers", line: "Reads what you typed and marks each key point.", activity: { doing: (about) => (about.count === undefined ? "Grading answers" : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`), done: "Answers graded" } },
+];
 
 const MARKS: readonly (Mark | "untested")[] = ["gotIt", "mostly", "partly", "notYet", "untested"];
 const refused = (why: string): ModelError => new ModelError("INVALID", `The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);

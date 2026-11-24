@@ -36,11 +36,10 @@ import type { IdeaId, SpaceId } from "../ids";
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
 import { ModelError, type AskOptions, type Models } from "../models/models";
-import type { About } from "../models/activity";
-import type { SystemPrompt, TaskId } from "../models/tasks";
-import { BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
-import { CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
-import { LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
+import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
+import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
+import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
+import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
 export type { BankInput, BankPoint, BankResult, Dropped, DropReason, LessonText, RefillInput, RefillResult, WholeInput } from "./bank";
 export type { CheckInput, Verdict } from "./check";
@@ -213,3 +212,6 @@ export function createTeaching(models: Models): Teaching {
     },
   };
 }
+
+/** Teaching's rows of the task table, in Settings' order (the core's entry assembles the table). */
+export const TEACHING_ROWS: readonly TaskInfo[] = [...LESSON_ROWS, ...CHECK_ROWS, ...BANK_ROWS];

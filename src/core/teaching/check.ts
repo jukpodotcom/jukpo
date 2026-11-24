@@ -13,12 +13,19 @@
  * (possibly none: the lesson as a whole).
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
+import { LESSON_TASK } from "./lesson";
 import { ReplyError, labels, labelled } from "./shared";
 
 export const CHECK_TASK = "idea.check";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [CHECK_TASK]: true;
+  }
+}
 /** The words by which the check prompt is told apart (the e2e fake matches on it). */
 export const CHECK_MARKER = "You check one Jukpo lesson for mistakes";
 
@@ -47,6 +54,11 @@ export const CHECK_CONTRACT = `The idea, its key points and the lesson are in th
 Reply with one JSON object and nothing else, no code fence: {"ok": true} if it passes, or {"ok": false, "points": ["P1"], "why": "the mistake, in a sentence"} naming the key points taught wrongly (leave "points" empty if it is the lesson as a whole).`;
 
 export const CHECK_PROMPT: SystemPrompt = { instructions: CHECK_INSTRUCTIONS, contract: CHECK_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const CHECK_ROWS: readonly TaskInfo[] = [
+  { id: CHECK_TASK, group: "teaching", tier: "deep", prompt: CHECK_PROMPT, independentOf: LESSON_TASK, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
+];
 
 const j = (text: string) => JSON.stringify(text);
 

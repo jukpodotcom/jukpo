@@ -5,7 +5,7 @@
  * closing with unsaved text asks first.
  */
 import { useState } from "react";
-import { MAX_INSTRUCTIONS, countLine, fixedPart, taskInfo, type TaskId } from "../../../core";
+import { MAX_INSTRUCTIONS, TASKS, countLine, fixedPart, type TaskId } from "../../../core";
 import { Button } from "../../components/Button";
 import { TextArea } from "../../components/Controls";
 import { Dialog } from "../../components/Dialog";
@@ -29,7 +29,7 @@ function Fixed({ label, text, testId }: { label: string; text: string; testId: s
 }
 
 export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; custom: string | null; onClose(): void; onSave(text: string | null): Promise<void> }) {
-  const info = taskInfo(task);
+  const info = TASKS.info(task);
   const saved = custom ?? info.prompt.instructions;
   const [text, setText] = useState(saved);
   const [showDefault, setShowDefault] = useState(false);

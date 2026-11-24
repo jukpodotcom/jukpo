@@ -36,7 +36,7 @@
 import { cleanNote } from "../record/note";
 import { isMarkerLine } from "../content/content";
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
@@ -46,6 +46,12 @@ import { asObject, line, objects, sentence, strings } from "../drafting/text";
 import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readTap, taughtSentence, type PointInfo } from "./shared";
 
 export const LESSON_TASK = "idea.lesson";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [LESSON_TASK]: true;
+  }
+}
 /** The words by which the lesson prompt is told apart (the e2e fake matches on it). */
 export const LESSON_MARKER = "You write one lesson for Jukpo";
 
@@ -213,6 +219,11 @@ ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON obje
 
 export const LESSON_PROMPT: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(false) };
 const LESSON_AGAIN: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(true) };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const LESSON_ROWS: readonly TaskInfo[] = [
+  { id: LESSON_TASK, group: "teaching", tier: "standard", prompt: LESSON_PROMPT, name: "Write a lesson", line: "Writes an idea's lesson: the opener, the cards and their checks.", activity: { doing: (about) => `Writing the lesson for ${nameOr(about, "an idea")}`, done: "Lesson ready", retried: true } },
+];
 
 export function lessonRequest(input: LessonInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
   const j = (text: string) => JSON.stringify(text);

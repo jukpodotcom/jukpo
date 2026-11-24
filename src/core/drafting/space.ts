@@ -18,7 +18,7 @@
  * instructions.
  */
 import { chosenHue, chosenIcon, iconShortlist } from "../look/style";
-import type { SystemPrompt } from "../models/tasks";
+import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
 
@@ -57,6 +57,12 @@ export const MAX_CONTEXTS = 10;
 export const SANE_AREAS = 200;
 
 export const SPACE_TASK = "space.create";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [SPACE_TASK]: true;
+  }
+}
 /** The words every Space prompt starts with: what a fake model matches on. */
 export const SPACE_MARKER = "You start a learner's Space";
 
@@ -86,6 +92,11 @@ Otherwise reply with one JSON object and nothing else, no code fence, with "area
 {"title": "Photosynthesis", "icon": "leaf", "hue": 130, "areas": [{"title": "Light reactions", "afterThis": "Explain how light energy becomes chemical energy."}], "contexts": ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"]}`;
 
 export const SPACE_PROMPT: SystemPrompt = { instructions: SPACE_INSTRUCTIONS, contract: SPACE_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const SPACE_ROWS: readonly TaskInfo[] = [
+  { id: SPACE_TASK, group: "planning", tier: "standard", prompt: SPACE_PROMPT, name: "Start a Space", line: "Turns what you typed into a Space's title and its areas.", activity: { doing: () => "Planning a new Space", done: "Space planned", asked: true } },
+];
 
 /** What a request may add to the line: the line it was picked from, and whether the reply may be a question (default: no). */
 export interface SpaceAsking {

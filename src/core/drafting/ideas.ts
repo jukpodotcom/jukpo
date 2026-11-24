@@ -34,7 +34,7 @@
  * into an id.
  */
 import type { IdeaKind } from "../types";
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
 
@@ -73,6 +73,13 @@ const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"]
 
 export const IDEAS_TASK = "area.open";
 export const REDRAFT_TASK = "area.redraft";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [IDEAS_TASK]: true;
+    [REDRAFT_TASK]: true;
+  }
+}
 /** Words only the redraft's prompt has: what a fake model matches on. */
 export const REDRAFT_MARKER = "This is a redraft.";
 
@@ -141,6 +148,12 @@ export const REDRAFT_PROMPT: SystemPrompt = {
   instructions: IDEAS_INSTRUCTIONS,
   contract: `${IDEAS_CONTRACT}\n\n${REDRAFT_MARKER} Code refused some of the ideas you drafted. Replace only those: write ideas that pass the size test and fix every reason given. Split an idea that is too big into ideas, and drop one that is too small. Reply with {"ideas": [...]} holding only the replacements, at most two for each refused idea, and no "areas" and no "backlinks".`,
 };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const IDEAS_ROWS: readonly TaskInfo[] = [
+  { id: IDEAS_TASK, group: "planning", tier: "standard", prompt: IDEAS_PROMPT, name: "Draft an area's ideas", line: "Writes the ideas of an area, with their key points, when you open it.", activity: { doing: (about) => `Drafting the ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted", asked: true } },
+  { id: REDRAFT_TASK, group: "planning", tier: "standard", prompt: REDRAFT_PROMPT, follows: IDEAS_TASK, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small.", activity: { doing: (about) => `Redrafting ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted", asked: true } },
+];
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };
 

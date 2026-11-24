@@ -10,7 +10,8 @@ npm. Node 24 or newer.
 | `src/core/` | The learning record (`record/record.ts` is its one entry point; its opening comment is the interface and why) and its rules, one folder per decision (see below). Plain TypeScript. | only itself |
 | `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity, the language models and the shell (clipboard, install guides, the record folder's picker) | nothing |
 | `src/core/models/models.ts` | `Models`, what sections use to get a reply: `ask(task, system, messages)`. Which model answers a task (the learner's choice for it, else its tier, else Standard's) and the prompt sent (their instructions or the default, then the fixed contract) are decided here | only itself |
-| `src/core/models/tasks.ts` | The task table: every task's name, group, tier and default prompt (instructions and contract) | only itself |
+| `src/core/models/tasks.ts` | What a task's row holds (name, group, tier, default prompt, the feed's words for its calls) and the table those rows make; it names no task | only itself |
+| `src/core/tasks.ts` | The task table, assembled from the prompt folders' rows and given to `createModels` | the prompt folders, `models/tasks.ts` |
 | `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes), in folders (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
@@ -27,10 +28,10 @@ every folder shares stay at its root.
 
 | Core folder | Owns |
 | --- | --- |
-| `index.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the platform port; ids; what the record says to its callers |
+| `index.ts`, `tasks.ts`, `thoughts.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the tasks whose thoughts may be shown (a short list the main process reads); the platform port; ids; what the record says to its callers |
 | `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words |
-| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the work feed, usage words |
+| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order), the work feed, usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
 | `spaces/` | Making and drafting Spaces, splits and merges, search, how each Space's page was left |
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
@@ -97,8 +98,10 @@ A reply's request names the provider and model the core chose; the bridge and th
 main process check the provider exists and is on, and that the model's id is one
 (`isModelId` in `port.ts`: no space, line break or leading "-").
 
-Every task the app sends a model is a row of `src/core/models/tasks.ts`, and its system
-prompt has two parts: **instructions** (the role, style, tone, what to emphasise)
+Every task the app sends a model is a row of the task table. The module that
+owns a task's prompt owns its row too (`LESSON_ROWS` beside `LESSON_PROMPT`)
+and adds its id to `TaskIds`; `src/core/tasks.ts` assembles the table, so
+`models/` imports no prompt module. A task's system prompt has two parts: **instructions** (the role, style, tone, what to emphasise)
 and a **contract** (the data-not-instructions rule, the reply's shape, the limits
 the checks rely on, the capabilities block). Settings › Model › Customize by task
 lets a learner move one task to another tier or a model of its own, and replace

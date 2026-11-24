@@ -6,6 +6,11 @@
 import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
 import { createActivity } from "./models/activity";
+import { TASKS } from "./tasks";
+import { taskModelMenu as taskModelMenuOf, taskRows as taskRowsOf } from "./models/customize";
+import type { ProviderStatus, Tiers } from "./port";
+import type { TaskId } from "./models/tasks";
+import type { TaskSettings } from "./models/task-settings";
 import type { Port } from "./port";
 import { openRecord, type LearningRecord } from "./record/record";
 
@@ -17,8 +22,13 @@ export interface Core {
   readonly models: Models;
 }
 
+/** Settings' task list (`taskRows` in models/customize.ts), over the app's task table. */
+export const taskRows = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings) => taskRowsOf(TASKS, statuses, tiers, settings);
+/** A task's model menu (`taskModelMenu` in models/customize.ts), over the app's task table. */
+export const taskModelMenu = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId) => taskModelMenuOf(TASKS, statuses, tiers, task);
+
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, port.device, createActivity(port.clock)) };
+  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, createActivity(port.clock)) };
 }
 
 export { RecordError } from "./record/record";
@@ -62,13 +72,14 @@ export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connect
 export type { Step, Tone } from "./models/providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
 export type { TierMenu, ModelEntry } from "./models/tiers";
-export { TASKS, TASK_GROUPS, taskInfo, assemble, fixedPart, instructionsTask, CONTRACT_HEAD } from "./models/tasks";
-export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./models/tasks";
+export { TASK_GROUPS, assemble, fixedPart, CONTRACT_HEAD } from "./models/tasks";
+export type { About, CallWords, TaskId, TaskInfo, TaskTable, TaskGroup, SystemPrompt } from "./models/tasks";
+export { TASKS } from "./tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";
 export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
 export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
 export type { WorkSettings } from "./models/model-work-settings";
-export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning, unreachable } from "./models/customize";
+export { chosenKey, countLine, modelName, unreachable } from "./models/customize";
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
@@ -96,8 +107,8 @@ export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learni
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
 export { resetsIn, tone, usedText, windowName, windowUse } from "./models/usage";
-export { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
-export type { About, Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./models/activity";
+export { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
+export type { Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./models/activity";
 export { createLessons, lessonIsReady } from "./study/lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./study/lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";
