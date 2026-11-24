@@ -46,7 +46,7 @@
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import { answer, claim, feedback, type AnswerOptions, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
+import { answer, claim, feedback, type AnswerOptions, type Answered, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
@@ -420,17 +420,40 @@ export function createStudy(deps: StudyDeps): Study {
 
   // ---- seams: what other modules say, adapted in one place --------------------------------------
 
+  /**
+   * Each idea's answers from the press until they are in the record. A read of the idea open now waits for them, so an idea
+   * left and opened again (at the question it was left on) sees what was given and does not ask it again. The wait is bounded
+   * by the write: it never waits on a model.
+   */
+  const landing = new Map<IdeaId, Set<Promise<unknown>>>();
+  const land = <T>(idea: IdeaId, p: Promise<T>): Promise<T> => {
+    const set = landing.get(idea) ?? new Set<Promise<unknown>>();
+    landing.set(idea, set);
+    set.add(p);
+    p.then(() => undefined, () => undefined).then(() => {
+      set.delete(p);
+      if (set.size === 0 && landing.get(idea) === set) landing.delete(idea);
+    });
+    return p;
+  };
+
   /** The idea open now, and its Space. */
   const scope = (): { handle: SpaceHandle; idea: IdeaId } | null => {
     const handle = spaceOf();
     return handle && session ? { handle, idea: session.idea } : null;
   };
 
-  /** Seam (levels, schedule): the Space as it stands now; of the idea open now, unless the work began on another. */
-  const read = async (on = scope()): Promise<{ state: SpaceState; learning: SpaceLearning; view: IdeaView } | null> => {
-    if (!on) return null;
-    const state = await on.handle.state();
-    const view = ideaIn(state, on.idea);
+  /**
+   * Seam (levels, schedule): the Space as it stands now. Of the idea open now, after its answers still being written (see
+   * `landing`); or of the idea `on` names, at once (an answer's own steps, which must not wait on themselves).
+   */
+  const read = async (on?: { handle: SpaceHandle; idea: IdeaId }): Promise<{ state: SpaceState; learning: SpaceLearning; view: IdeaView } | null> => {
+    const at = on ?? scope();
+    if (!at) return null;
+    const waiting = on ? undefined : landing.get(at.idea);
+    if (waiting) await Promise.allSettled(waiting);
+    const state = await at.handle.state();
+    const view = ideaIn(state, at.idea);
     return view ? { state, learning: learningOf(state, deps.rules(), deps.now()), view } : null;
   };
 
@@ -730,9 +753,12 @@ export function createStudy(deps: StudyDeps): Study {
     return { space: session.space, idea: session.idea, handle, w: work, inLesson, explain: session.step.kind === "explain", how };
   };
 
-  /** Writes an answer: through `answers`, with the practice reason only this device knows. */
-  const write = async (on: Given, r: NonNullable<Awaited<ReturnType<typeof read>>>, question: Question, given: AttemptAnswer, grades: Grade[], guessing: boolean): Promise<{ attempt: EventId; counts: "cold" | "practice"; why: ColdWhy | null }> =>
-    answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, { ...on.how, guessing, grades });
+  /** Reads the idea an answer is given on and writes the answer, through `answers`, as one landing: null if the idea is gone. */
+  const give = (on: Given, question: Question, given: AttemptAnswer, grades: Grade[], guessing: boolean): Promise<{ r: NonNullable<Awaited<ReturnType<typeof read>>>; done: Answered } | null> =>
+    land(on.idea, (async () => {
+      const r = await read(on);
+      return r ? { r, done: await answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, { ...on.how, guessing, grades }) } : null;
+    })());
 
   /** A typed answer this device sent and has not yet marked (the learner left before ticking): marking goes on where it stopped. */
   const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
@@ -746,7 +772,7 @@ export function createStudy(deps: StudyDeps): Study {
   const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, work?.lesson?.cards ?? []);
 
   /** After an answer: what it counted for, whether it used up today, and the next miss count; shown only while its question is. */
-  const settleAnswer = async (on: Given, t: Ticket, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
+  const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean): Promise<void> => {
     const r = await read(on);
     if (!r) return;
     on.w.round = tally(on.w.round, !missed, deps.rules());
@@ -970,10 +996,10 @@ export function createStudy(deps: StudyDeps): Study {
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turns.answer("asking", async (t) => {
         try {
-          const r = await read(on);
-          if (!r) return;
           const result = checkTap(question, options);
-          const done = await write(on, r, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+          const given = await give(on, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+          if (!given) return;
+          const { done } = given;
           t.wrote();
           await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
           // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
@@ -995,9 +1021,9 @@ export function createStudy(deps: StudyDeps): Study {
           const result = checkFill(question, entries);
           // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
           if (result.unreadable) return;
-          const r = await read(on);
-          if (!r) return;
-          const done = await write(on, r, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
+          const given = await give(on, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
+          if (!given) return;
+          const { done } = given;
           t.wrote();
           await settleAnswer(on, t, done, { fill: result }, !result.right);
         } catch (e) {
@@ -1014,10 +1040,10 @@ export function createStudy(deps: StudyDeps): Study {
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turns.answer("asking", async (t) => {
         try {
-          const r = await read(on);
-          if (!r) return;
           // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
-          const done = await write(on, r, question, { text }, [], guessing);
+          const given = await give(on, question, { text }, [], guessing);
+          if (!given) return;
+          const { r, done } = given;
           t.wrote();
           await clearDraft(deps.device, on.idea);
           const after = (await read(on)) ?? r;
@@ -1044,7 +1070,7 @@ export function createStudy(deps: StudyDeps): Study {
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turns.answer("marking", async (t) => {
         try {
-          await on.handle.addGrade(attempt, grade);
+          await land(on.idea, on.handle.addGrade(attempt, grade));
           t.wrote();
           const after = await read(on);
           if (!after) return;

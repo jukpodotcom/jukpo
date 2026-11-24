@@ -811,4 +811,23 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, q)).toHaveLength(1);
   });
 
+  it("an idea left and opened again at the question it was left on, while its answer is being written, does not ask it again", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    // A write ahead of the answer keeps its first read waiting, so the idea opened again reads before the answer is written.
+    const ahead = w.port.record.hold("appendText");
+    const before = w.space.set(w.idea, { take: "mine" });
+    await ahead.reached;
+    const given = w.right();
+    await w.study.leave();
+    // Reopening lands on the question the learner was left at.
+    const opening = w.study.open(w.spaceId, w.idea);
+    const resuming = w.study.resume(q as never);
+    ahead.release();
+    await Promise.all([before, given, opening, resuming]);
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+    expect(askOn(w)?.question.id).not.toBe(q);
+  });
 });
