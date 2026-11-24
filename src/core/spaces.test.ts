@@ -28,13 +28,14 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const record = await openRecord(port);
   const seen: SpaceWork[] = [];
   let changes = 0;
-  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++ });
+  const written: [string, string][] = [];
+  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]) });
   work.subscribe(() => {
     seen.push(work.state());
     onChange?.(work);
   });
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { port, record, work, seen, settle, changes: () => changes };
+  return { port, record, work, seen, settle, changes: () => changes, written };
 }
 
 describe("making a Space from a line", () => {
@@ -251,6 +252,15 @@ describe("opening an area", () => {
     expect(light.ideas[1]!.buildsOn).toEqual([light.ideas[0]!.id]);
     expect(light.ideas[2]!.buildsOn).toEqual([light.ideas[1]!.id]);
     expect(w.work.state().opening).toEqual({});
+  });
+
+  it("says an area's ideas were written, once they are in the record (so the lessons met first can be written ahead), and not when it fails", async () => {
+    const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : ['{"bridges":[]}']));
+    await w.work.openArea(w.id, w.light);
+    expect(w.written).toEqual([[w.id, w.light]]);
+    const failing = await withSpace(() => ["not ideas"]);
+    await failing.work.openArea(failing.id, failing.light);
+    expect(failing.written).toEqual([]);
   });
 
   it("streams the ideas as they arrive, and says it is drafting until it is written", async () => {

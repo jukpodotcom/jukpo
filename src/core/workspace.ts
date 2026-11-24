@@ -260,7 +260,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar({ ...state.sidebar, folders: next });
     },
   });
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read() });
+  // An area's ideas written: the lessons the learner meets first are written ahead, quietly.
+  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => void lessons.prepareFrom(space, { area }).catch(() => undefined) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     if (!grader.state().grading) void read().catch(() => undefined);

@@ -285,7 +285,7 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "prepareFrom" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
@@ -1310,6 +1310,8 @@ export function createStudy(deps: StudyDeps): Study {
     work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
+    // The ideas after the one opened are written ahead, quietly, so the next one is ready when the learner gets there.
+    void Promise.resolve().then(() => deps.lessons.prepareFrom(space, { idea })).catch(() => undefined);
     if (sitting !== null) return g;
     try {
       await toHeadNow(g);

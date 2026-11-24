@@ -13,7 +13,8 @@
  * an idea, then its key points, then what it builds on), that a stopped or
  * failed draft writes nothing, and that bridges are proposed afterwards
  * without the learner waiting or being told if the model cannot (nobody asked
- * for them).
+ * for them), and that the moment an area's ideas are written is told
+ * (`areaWritten`), so the lessons the learner meets first can be written ahead.
  *
  * What a caller may rely on: no method throws; a failure is in the state
  * (`error`, with the model's code so the UI can link to Settings › Model when
@@ -146,6 +147,8 @@ export interface WorkDeps {
   random: RandomPort;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
+  /** An area's ideas were written: the learner will open one of them next (its lessons can be written ahead). Must not throw. */
+  areaWritten?(space: SpaceId, area: AreaId): void;
 }
 
 const NONE: NewSpaceState = { open: false, goal: "", stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null, hasModel: null, question: null };
@@ -453,6 +456,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       job(areaId, null);
       if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
       await deps.changed();
+      deps.areaWritten?.(spaceId, areaId);
       void proposeBridges(record, spaceId, areaId);
     } catch (e) {
       // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".

@@ -35,8 +35,8 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const asked = { capped: false, busy: false, maintain: [] as string[], regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
+  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepareFrom: async (_s: string, from: unknown) => void asked.prepared.push(from), canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {
@@ -316,6 +316,15 @@ describe("I already know this", () => {
     expect(step.missed).not.toBeNull();
     await w.study.lessonAtMissed();
     expect(w.study.state()!.step).toMatchObject({ kind: "card" });
+  });
+});
+
+describe("opening an idea", () => {
+  it("asks for the ideas after it to be written ahead, quietly", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.asked.prepared).toEqual([{ idea: w.idea }]);
   });
 });
 

@@ -8,6 +8,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
+import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { seed } from "./seed";
@@ -125,7 +126,9 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     // The Space "Cell energy" (seeded) has an idea alike, so the Fast tier was asked: a bridge leaves the cluster as a stub labelled with the other Space.
     await expect(win.locator("[data-stub]")).toHaveCount(1, { timeout: 10_000 });
     await expect(win.locator("[data-stub]")).toHaveAttribute("data-to", "Cell energy");
-    const models = () => claude.calls().then((calls) => calls.filter((c) => c.input).map((c) => c.args[c.args.indexOf("--model") + 1]));
+    // Lessons written ahead for the area's first ideas are model calls too, in the background: these are the drafting module's.
+    const teaching = [LESSON_MARKER, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, CHECK_MARKER];
+    const models = () => claude.calls().then((calls) => calls.filter((c) => c.input && !teaching.some((m) => (c.system ?? "").includes(m))).map((c) => c.args[c.args.indexOf("--model") + 1]));
     // The Space, its big picture (written in the background once it was made), the area, then the bridges.
     expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku"]);
 
