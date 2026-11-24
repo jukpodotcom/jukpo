@@ -17,9 +17,13 @@
  *   so the caller regenerates it;
  * - a lesson's cards are marked by comment lines, invisible in Obsidian:
  *   `<!-- jukpo:opener problem -->` then the opener's text, then
- *   `<!-- jukpo:card c_… -->` before each card's text.
+ *   `<!-- jukpo:card c_… -->` before each card's text;
+ * - `parseLesson` gives the opener and cards with one-sentence paragraphs
+ *   joined (`grouped`), so a lesson kept before lessons were written in
+ *   paragraphs reads as prose too; the file itself is never changed.
  */
 import { hashText, type Hash } from "./sha256";
+import { grouped } from "./steps";
 import { isId, type CardId } from "./ids";
 import type { Port } from "./port";
 import type { IdeaId } from "./ids";
@@ -49,9 +53,9 @@ export function parseLesson(markdown: string): { opener: { kind: Opener; text: s
   const cards: { card: CardId; text: string }[] = [];
   for (const section of rest) {
     if (section.what !== "card" || !isId("c", section.arg)) return null;
-    cards.push({ card: section.arg, text: section.lines.join("\n").trim() });
+    cards.push({ card: section.arg, text: grouped(section.lines.join("\n").trim()) });
   }
-  return { opener: { kind, text: first.lines.join("\n").trim() }, cards };
+  return { opener: { kind, text: grouped(first.lines.join("\n").trim()) }, cards };
 }
 
 /** Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set another aside. */
