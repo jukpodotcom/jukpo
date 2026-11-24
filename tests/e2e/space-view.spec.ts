@@ -3,9 +3,9 @@
  * Space's own; folds and the switch survive a restart; a search result that names an idea or area still wins.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { windowUp } from "../support/ui";
 
 const ideas = (area: string) => Array.from({ length: 6 }, (_, i) => `${area} idea ${i + 1}`);
 const areas = (prefix: string) => Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`${prefix} area ${i + 1}`, ideas(`${prefix}${i + 1}`)]));

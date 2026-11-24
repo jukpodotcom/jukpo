@@ -4,7 +4,7 @@
  * the readable lesson's first card, the readable lesson read through, and an old lesson of one-sentence paragraphs read through.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { CHOPPED, READABLE_KEPT, onCard, onReading } from "../e2e/reading";
+import { CHOPPED, READABLE_KEPT, onCard, onReading } from "../support/reading";
 
 const STAGE = process.env["UX_STAGE"] ?? "after";
 

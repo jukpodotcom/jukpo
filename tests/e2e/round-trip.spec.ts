@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { recordNames, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { recordNames, windowUp } from "../support/ui";
 
 test("the home folder's summary travels UI -> core -> port -> adapter and back", async () => {
   const { app, close } = await launch();

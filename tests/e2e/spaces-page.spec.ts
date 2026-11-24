@@ -9,10 +9,10 @@ import { tmpdir } from "node:os";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
 import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { focusedName, shot, tabTo, windowUp } from "./ui";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { focusedName, shot, tabTo, windowUp } from "../support/ui";
 
 declare global {
   interface Window {

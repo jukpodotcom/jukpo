@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { fakePlans, fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { bare, open } from "./ring";
-import { seed } from "./seed";
+import { fakePlans, fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { bare, open } from "../support/ring";
+import { seed } from "../support/seed";
 
 /** What the fake `claude` reports for its plan: a session 42% used, a week 70% used. */
 const USAGE = { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3.5 * 3_600_000).toISOString() }, seven_day: { utilization: 70, resets_at: new Date(Date.now() + 4.2 * 86_400_000).toISOString() } };

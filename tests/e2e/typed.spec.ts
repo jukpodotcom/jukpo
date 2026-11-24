@@ -1,6 +1,6 @@
 /** The typed-answer components (question, self-marking, feedback), driven with the keyboard only, in the diagnostics page's harness. */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
+import { launch } from "../support/launch";
 
 test("a typed answer is sent, self-marked and shown with the model's late grade, from the keyboard alone", async () => {
   const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });

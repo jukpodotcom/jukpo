@@ -1,6 +1,6 @@
 /** The tap components, driven with the keyboard only, in the diagnostics page's harness. */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
+import { launch } from "../support/launch";
 
 test("each tap shape can be answered with the keyboard alone", async () => {
   const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });

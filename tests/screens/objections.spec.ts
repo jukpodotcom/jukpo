@@ -4,9 +4,8 @@
  * the reason shown in place when there is nothing to split or join. Like the other screens it asserts only that each state was reached.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { ring3, withModel } from "../e2e/objections";
-
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
+import { ring3, withModel } from "../support/objections";
+import { THEMES } from "../support/screens";
 
 /** The window in Graphite then in Paper, with the state on screen kept as it is. */
 async function both(win: Page, name: string, of?: (win: Page) => ReturnType<Page["locator"]>) {

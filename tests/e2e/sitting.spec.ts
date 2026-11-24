@@ -1,9 +1,9 @@
 /** Start and the sitting, on a Space whose lessons and banks are in the record and whose evidence is back-dated. */
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { sittingSpace } from "./sitting";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { sittingSpace } from "../support/sitting";
+import { windowUp } from "../support/ui";
 
 async function openSpace(win: Page) {
   win.setDefaultTimeout(8000);

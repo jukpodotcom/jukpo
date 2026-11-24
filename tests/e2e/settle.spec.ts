@@ -6,11 +6,11 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { ring3 } from "./objections";
-import { seed } from "./seed";
-import { windowUp } from "./ui";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { ring3 } from "../support/objections";
+import { seed } from "../support/seed";
+import { windowUp } from "../support/ui";
 
 test.setTimeout(90_000);
 

@@ -10,7 +10,7 @@
  * replies it has, taken off when its last reply ends. A window can stop only
  * its own replies, and at most `most` run at once.
  */
-import type { CompleteRequest, Completion, ModelsPort } from "../core/port";
+import type { CompleteRequest, Completion, ModelsPort } from "../../core/port";
 
 /** What of Electron's `WebContents` this needs; a test gives it an emitter. */
 export interface Sender {

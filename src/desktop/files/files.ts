@@ -1,6 +1,8 @@
 /**
  * The desktop adapter's files: the port's `RecordFiles` and `DeviceFiles` over
- * node:fs, each rooted at one folder.
+ * node:fs, each rooted at one folder. This folder owns the two folders on disk:
+ * where they are and how the record is moved (places.ts), and their files (this
+ * module).
  *
  * Hides: absolute paths, symlinks, atomic replacement, the check behind a
  * conditional write, and the mapping of "not there" to the port's quiet answers.
@@ -34,8 +36,8 @@ import { link, mkdir, open, readdir, readFile, realpath, lstat, rename, rm, stat
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
-import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../core/port";
-import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../core/record/erase";
+import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../../core/port";
+import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../../core/record/erase";
 
 const TEMP = ".tmp";
 

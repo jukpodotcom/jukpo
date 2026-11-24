@@ -1,9 +1,9 @@
 /** A Space with back-dated evidence shows Learned, Holding · worth revisiting, Next and New in its areas list. */
 import { expect, test } from "@playwright/test";
 import type { Grade, Mark } from "../../src/core/types";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { shot, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { shot, windowUp } from "../support/ui";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;

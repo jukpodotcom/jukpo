@@ -4,7 +4,7 @@
  * Like the other screens it asserts only that each state was reached.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { FLOW, NEW_KINDS, run } from "../e2e/rich";
+import { FLOW, NEW_KINDS, run } from "../support/rich";
 
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => { await document.fonts.ready; });

@@ -5,8 +5,8 @@
  * same cards are the screens' (tests/screens/rich.spec.ts).
  */
 import { expect, test } from "@playwright/test";
-import { FLOW, NEW_KINDS, run } from "./rich";
-import { patiently } from "./ui";
+import { FLOW, NEW_KINDS, run } from "../support/rich";
+import { patiently } from "../support/ui";
 
 test("a lesson with a table, maths, code and a flowchart is drawn as such, in both themes, and nothing a model wrote acts", async () => {
   await run(FLOW, async (win) => {

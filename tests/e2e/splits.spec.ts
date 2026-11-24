@@ -8,10 +8,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { expectRows, shot, windowUp } from "./ui";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { expectRows, shot, windowUp } from "../support/ui";
 
 async function withModel(before: (home: string) => Promise<void>, run: (win: Page) => Promise<void>) {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-splits-"));

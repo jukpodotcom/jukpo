@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assemble, fixedPart, taskInfo } from "../../src/core/models/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
-import { launch } from "./launch";
-import { shot } from "./ui";
+import { launch } from "../support/launch";
+import { shot } from "../support/ui";
 
 test.setTimeout(90_000);
 

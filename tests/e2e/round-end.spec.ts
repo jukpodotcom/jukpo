@@ -7,10 +7,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { bare } from "./ring";
-import { seed } from "./seed";
-import { slowModel, startWritten } from "./slow";
+import { launch } from "../support/launch";
+import { bare } from "../support/ring";
+import { seed } from "../support/seed";
+import { slowModel, startWritten } from "../support/slow";
 
 test.describe.configure({ timeout: 240_000 });
 

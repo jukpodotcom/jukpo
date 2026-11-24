@@ -20,7 +20,7 @@ import { DEFAULT_RULES } from "../../core/learning/rules";
 import { createModels } from "../../core/models/models";
 import type { Port } from "../../core/port";
 import { openRecord } from "../../core/record/record";
-import { createDeviceFiles, createRecordFiles } from "../files";
+import { createDeviceFiles, createRecordFiles } from "../files/files";
 import { createModelsAdapter } from "./adapter";
 
 const succeeded = (m: string | undefined) => m === "gotIt" || m === "mostly";

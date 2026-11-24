@@ -4,8 +4,8 @@
  * question and has the lesson written to teach it. A fake `claude` answers; its log says what it was asked.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { ring3, withModel } from "./objections";
-import { shot } from "./ui";
+import { ring3, withModel } from "../support/objections";
+import { shot } from "../support/ui";
 
 const answerFirst = async (win: Page) => {
   await win.getByRole("button", { name: "Practice" }).first().click();

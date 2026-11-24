@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWindow } from "../core/workspace/reopen";
+import { parseWindow } from "../../core/workspace/reopen";
 import { canPlaceWindows, SETTLE_MS, startFrom, watchWindow, type WatchedWindow } from "./window-state";
 
 function fake(bounds = { x: 10, y: 20, width: 900, height: 600 }) {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { launch } from "../e2e/launch";
-import { recordNames, windowUp } from "../e2e/ui";
-import { packagedExecutable } from "./exe";
+import { launch } from "../support/launch";
+import { recordNames, windowUp } from "../support/ui";
+import { packagedExecutable } from "../support/exe";
 
 const executablePath = packagedExecutable();
 

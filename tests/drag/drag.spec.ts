@@ -5,8 +5,8 @@
  * through Move to…, which is also the keyboard's way.
  */
 import { expect, test } from "@playwright/test";
-import { launch } from "../e2e/launch";
-import { drag, drawn, expectRows, folder, newFolder, newSpace, shot, space, undisturbed } from "../e2e/ui";
+import { launch } from "../support/launch";
+import { drag, drawn, expectRows, folder, newFolder, newSpace, shot, space, undisturbed } from "../support/ui";
 
 test("drag and drop: onto a folder or a Space in it goes in; onto the heading, Home or Move out of folder comes out", async () => {
   const { app, close } = await launch();

@@ -3,20 +3,15 @@
  * (`UX_STAGE` names the stage, "after" by default, so the same shots can be taken of an earlier build): a New idea,
  * one Learning with practice ready, and one Learned.
  */
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { Grade, Mark } from "../../src/core/types";
-import { launch } from "../e2e/launch";
-import { DAY, open, ring } from "../e2e/ring";
-import { seed, type Seeder } from "../e2e/seed";
+import { launch } from "../support/launch";
+import { DAY, open, ring } from "../support/ring";
+import { seed, type Seeder } from "../support/seed";
+import { THEMES, scaled } from "../support/screens";
 
 const STAGE = process.env["UX_STAGE"] ?? "after";
 const MODEL = { provider: "openai", model: "m" } as const;
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
-
-async function scaled(app: ElectronApplication, win: Page) {
-  await win.setViewportSize({ width: 1440, height: 900 });
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
-}
 
 /** Ring, opened a week ago and answered on three days since, a typed answer among them confirmed by the model: Learned. */
 async function learned(s: Seeder) {

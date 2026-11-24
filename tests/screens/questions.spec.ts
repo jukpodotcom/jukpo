@@ -9,13 +9,13 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { launch } from "../e2e/launch";
-import { open, ring } from "../e2e/ring";
-import { seed } from "../e2e/seed";
-import { sittingSpace } from "../e2e/sitting";
+import { launch } from "../support/launch";
+import { open, ring } from "../support/ring";
+import { seed } from "../support/seed";
+import { sittingSpace } from "../support/sitting";
+import { THEMES } from "../support/screens";
 
 const DAY = 86_400_000;
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 
 async function start(app: ElectronApplication, scheme: "dark" | "light") {
   const win = await app.firstWindow();

@@ -1,6 +1,6 @@
 /** A lesson set out for reading: card headings, short paragraphs, a captioned diagram and key ideas; an old lesson of one-sentence paragraphs read as prose. */
 import { expect, test } from "@playwright/test";
-import { CHOPPED, READABLE_KEPT, onCard, onReading } from "./reading";
+import { CHOPPED, READABLE_KEPT, onCard, onReading } from "../support/reading";
 
 test("a card the model wrote has its heading, paragraphs, a diagram with what to notice under it, and a key idea", async () => {
   await onCard(async (win) => {

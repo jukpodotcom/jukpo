@@ -21,7 +21,7 @@ import type { AppInfo, ExportFile, Platform, ProviderId, ShellPort, StorageInfo 
 import { collisionKey } from "../core/notes/export-names";
 import { isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
 import { GUIDES, installCommand } from "../core/models/providers";
-import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
+import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./files/places";
 
 export interface ShellHost {
   version: string;

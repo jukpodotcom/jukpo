@@ -12,7 +12,7 @@
  * Pure of Electron: everything it does to the window is a `WatchedWindow` call, so it is tested
  * without one.
  */
-import { parseWindow, serializeWindow, windowToStart, type Rect, type WindowStart, type WindowState } from "../core/workspace/reopen";
+import { parseWindow, serializeWindow, windowToStart, type Rect, type WindowStart, type WindowState } from "../../core/workspace/reopen";
 
 export const WINDOW_FILE = "window.json";
 

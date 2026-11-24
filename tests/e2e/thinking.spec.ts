@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { bare, open } from "./ring";
-import { seed } from "./seed";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { bare, open } from "../support/ring";
+import { seed } from "../support/seed";
 
 const THOUGHT = "Weighing the opener against the <b>cards</b> before I write.";
 

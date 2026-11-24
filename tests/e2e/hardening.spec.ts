@@ -2,8 +2,8 @@
 import { expect, test } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { DEVICE_VISIBLE } from "../../src/core/device/device-files";
-import { launch } from "./launch";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { windowUp } from "../support/ui";
 
 declare global {
   interface Window {

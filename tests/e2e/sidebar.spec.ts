@@ -2,9 +2,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { moveTo, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { moveTo, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "../support/ui";
 
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 

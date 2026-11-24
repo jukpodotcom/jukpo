@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHANNELS } from "./bridge";
+import { CHANNELS } from "../bridge";
 import { createWindowControls, frameFor, platformOf } from "./window-controls";
 
 const own = JSON.stringify({ windowButtons: "own" });

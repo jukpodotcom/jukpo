@@ -7,10 +7,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { bare } from "./ring";
-import { seed } from "./seed";
-import { slowModel, startWritten } from "./slow";
+import { launch } from "../support/launch";
+import { bare } from "../support/ring";
+import { seed } from "../support/seed";
+import { slowModel, startWritten } from "../support/slow";
 
 const card = (win: Page) => win.getByTestId("lesson-card");
 

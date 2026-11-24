@@ -2,7 +2,10 @@
  * The desktop adapter's entry: Electron's main process. Opens the window,
  * answers the bridge's channels with file adapters rooted at the record and
  * device folders, and locks the window down. Everything else (rules, record) lives in
- * the core, in the renderer.
+ * the core, in the renderer. It is the composition root: the parts it wires
+ * live in `bridge.ts` (what crosses), `files/` (the two folders), `window/`
+ * (what the window does once made), `models/` (the providers and replies),
+ * `shell.ts`, `updates.ts` and `machine.ts`.
  *
  * Trust: the renderer is treated as untrusted. It may call only the bridge's
  * methods, from the app's own page, with validated arguments; it cannot
@@ -12,19 +15,19 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, session, 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
-import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
+import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
 import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
-import { createReplies } from "./replies";
+import { createReplies } from "./models/replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
-import { createClosing } from "./closing";
-import { canPlaceWindows, startFrom, watchWindow, WINDOW_FILE } from "./window-state";
-import { createWindowControls, frameFor } from "./window-controls";
+import { createClosing } from "./window/closing";
+import { canPlaceWindows, startFrom, watchWindow, WINDOW_FILE } from "./window/window-state";
+import { createWindowControls, frameFor } from "./window/window-controls";
 import { readFile } from "node:fs/promises";
-import { contextMenuFor } from "./context-menu";
-import { resolvePlaces } from "./places";
+import { contextMenuFor } from "./window/context-menu";
+import { resolvePlaces } from "./files/places";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
 

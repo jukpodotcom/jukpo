@@ -1,8 +1,8 @@
 /** The activity grid fills its column at every content width, text size and window width, on Home and on a Space, with each weekday name level with its row. */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { shot } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { shot } from "../support/ui";
 
 const box = async (l: Locator) => (await l.boundingBox())!;
 

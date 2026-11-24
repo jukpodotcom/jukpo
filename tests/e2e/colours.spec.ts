@@ -1,8 +1,8 @@
 /** A Space's colour is a hue: chosen on the ring in Icon and colour (with the keyboard too), and seen at once in the sidebar's dot, the tile and the graph; a colour an earlier version stored is read as its nearest hue. */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { space } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { space } from "../support/ui";
 
 test("a hue is chosen on the ring with the keyboard and seen in the sidebar dot, the tile and the graph", async () => {
   const { app, close } = await launch({ before: (h) => seed(h, async (s) => void (await s.space("Optics", { Light: ["Lenses", "Mirrors"] }))) });

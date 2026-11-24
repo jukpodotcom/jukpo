@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { shot, space } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { shot, space } from "../support/ui";
 
 /** A Space with two ideas, the first already having a note (made by another device, say). */
 async function seeded(home: string) {

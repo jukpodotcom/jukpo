@@ -36,6 +36,8 @@
  * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
  * allows it (Settings › Model, per device) and the task is one whose thoughts may be shown (thoughts.ts). It is read once, as the
  * call begins, never stored or logged, and forgotten when the call ends.
+ *
+ * The bridge's side of a reply (which window asked for which, and ending a window's replies when it goes) is replies.ts.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

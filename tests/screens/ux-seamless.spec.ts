@@ -7,18 +7,12 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { launch } from "../e2e/launch";
-import { bare, open } from "../e2e/ring";
-import { seed } from "../e2e/seed";
-import { slowModel } from "../e2e/slow";
-
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
-
-async function scaled(app: ElectronApplication, win: Page) {
-  await win.setViewportSize({ width: 1440, height: 900 });
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
-}
+import { expect, test, type Page } from "@playwright/test";
+import { launch } from "../support/launch";
+import { bare, open } from "../support/ring";
+import { seed } from "../support/seed";
+import { slowModel } from "../support/slow";
+import { THEMES, scaled } from "../support/screens";
 
 async function snap(win: Page, name: string, theme: string) {
   await win.mouse.move(1400, 880);
