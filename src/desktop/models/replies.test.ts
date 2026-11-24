@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { FakeModels } from "../core/testing/fake-port";
+import { FakeModels } from "../../core/testing/fake-port";
 import { createReplies, type Sender } from "./replies";
 
 class FakeWindow extends EventEmitter implements Sender {

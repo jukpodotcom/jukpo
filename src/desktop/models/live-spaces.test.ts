@@ -20,7 +20,7 @@ import { createModels } from "../../core/models/models";
 import type { Port } from "../../core/port";
 import { openRecord } from "../../core/record/record";
 import { createSpaceWork } from "../../core/spaces/spaces";
-import { createDeviceFiles, createRecordFiles } from "../files";
+import { createDeviceFiles, createRecordFiles } from "../files/files";
 import { createModelsAdapter } from "./adapter";
 
 describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
