@@ -7,15 +7,15 @@
  * changes what an answer counts for (the 30-minute rule), said through `readsChanged`; how the window's
  * closing saves (what was typed is kept in the device folder first, before anything is waited for, as a
  * reload gives no time; a save that then succeeds clears it again); and that a Space gone from the
- * record takes its notebook with it, while what was typed in it is kept in the device folder's
- * `orphans` (`orphaned` says which Space had any).
+ * record takes its notebook with it, while what was typed in it is handed to `rescue` to keep
+ * (`rescued` says which Space had any).
  *
  * What a caller may rely on: `get` throws only when the record is not open; nothing else throws.
  */
 import type { SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";
 import { createNotebook, type Notebook } from "./notebook";
-import type { NotesDevice } from "./notes-device";
+import type { NotesDevice, Stash } from "./notes-device";
 
 export interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
@@ -24,8 +24,8 @@ export interface Notebooks {
   refresh(space?: SpaceId): Promise<void>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flush(): Promise<void>;
-  /** Lets go of the notebooks of Spaces not in `live`; for each that had unsaved text, kept in `orphans`, `orphaned` is called; if keeping it failed, `notKept` is. */
-  keepSpaces(live: ReadonlySet<SpaceId>, orphaned: (space: SpaceId) => void, notKept: (space: SpaceId) => void): void;
+  /** Lets go of the notebooks of Spaces not in `live`; for each that had unsaved text, `rescue` keeps it and `rescued` is called; if keeping it failed, `notKept` is. */
+  keepSpaces(live: ReadonlySet<SpaceId>, rescue: (space: SpaceId, drafts: Stash) => Promise<void>, rescued: (space: SpaceId) => void, notKept: (space: SpaceId) => void): void;
 }
 
 export interface NotebooksDeps {
@@ -67,13 +67,13 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
       await Promise.all(stashed);
       await deps.device.flush();
     },
-    keepSpaces(live, orphaned, notKept) {
+    keepSpaces(live, rescue, rescued, notKept) {
       for (const [id, nb] of [...kept]) {
         if (live.has(id)) continue;
         kept.delete(id);
-        nb.orphan().then(
+        nb.orphan((drafts) => rescue(id, drafts)).then(
           (had) => {
-            if (had) orphaned(id);
+            if (had) rescued(id);
           },
           () => notKept(id),
         );

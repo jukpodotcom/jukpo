@@ -464,7 +464,7 @@ describe("notes", () => {
     expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
   });
 
-  it("a Space that sync deletes while a note has unsaved text keeps the text in orphans and says so once", async () => {
+  it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
     const { w, port, id } = await withNotes();
     const nb = w.notebook(id);
     await nb.refresh();
@@ -473,10 +473,16 @@ describe("notes", () => {
     await w.refresh();
     await settle();
     await settle();
-    const kept = port.device.paths().filter((p) => p.startsWith("orphans/notes-"));
+    expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
+    const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
     expect(kept).toHaveLength(1);
-    expect(port.device.text(kept[0]!)).toContain("words I had not saved");
-    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was kept in this device's orphans folder.");
+    expect(kept[0]).toMatch(/^Rescued notes\/Stoicism – \d{4}-\d{2}-\d{2}\.md$/);
+    expect(port.record.text(kept[0]!)).toContain("words I had not saved");
+    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was saved to Rescued notes.");
+    // Erasing the Space (here, or by the next start's sweep) leaves the learner's file alone.
+    await (await openRecord(port)).eraseSpace(id);
+    await w.refresh();
+    expect(port.record.paths().filter((p) => p.startsWith("Rescued notes/"))).toEqual(kept);
     w.dismissNotice();
     await w.refresh();
     expect(w.snapshot().notice).toBeNull();

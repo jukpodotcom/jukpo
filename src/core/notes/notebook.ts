@@ -38,7 +38,7 @@ import { learnerMessage } from "../learner-message";
 import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
 import type { NoteCard } from "./notes";
 import type { Note } from "./notes";
-import type { NotesDevice } from "./notes-device";
+import type { NotesDevice, Stash } from "./notes-device";
 import { hashText } from "../record/sha256";
 import { hintMode, ideaKey, markOpen, spaceKey } from "./reads";
 import type { SpaceHandle } from "../record/space";
@@ -108,8 +108,8 @@ export interface Notebook {
    * without this. The next session restores them.
    */
   stash(): Promise<void>;
-  /** The Space is gone: its unsaved text is kept in the device folder's `orphans`, and its stash removed. True if there was any. */
-  orphan(): Promise<boolean>;
+  /** The Space is gone: its unsaved text is handed to `rescue`, and only when that has kept it is its stash removed. True if there was any; rejects if `rescue` did. */
+  orphan(rescue: (drafts: Stash) => Promise<void>): Promise<boolean>;
   /** Which ideas have a card, the same object while that does not change (what the areas list reads, so a keystroke redraws nothing there). */
   noted(): ReadonlySet<string>;
   dismissCopy(key: string, name: string): void;
@@ -430,11 +430,11 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       await notebook.save(key);
     },
     stash: () => persist(true),
-    async orphan() {
+    async orphan(rescue) {
       const drafts: Record<string, { text: string; base: string }> = {};
       for (const [key, e] of entries) if (e.draft !== null) drafts[key] = { text: e.draft, base: hashText(e.card.note.text) };
       if (Object.keys(drafts).length === 0) return false;
-      device.writeOrphan(spaceId, drafts);
+      await rescue(drafts);
       device.writeStash(spaceId, {});
       await device.flush();
       return true;

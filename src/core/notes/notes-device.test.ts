@@ -61,18 +61,16 @@ describe("what the notes keep on this device", () => {
     expect(device.get()).toMatchObject({ spaces: { s_b: kept }, reads: { "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } }, dismissed: { "s_b/n/y.md": "h" } });
     expect(Object.keys(device.get().spaces)).toEqual(["s_b"]);
   });
-  it("removes an erased Space's unsaved text, kept and orphaned, before what is asked for after", async () => {
+  it("removes an erased Space's unsaved text, and an older version's orphaned copy of it", async () => {
     const port = fakePort();
     const device = createNotesDevice(port.device, () => 0, () => undefined);
     await device.load();
     for (const s of ["s_a", "s_b"]) device.writeStash(s, { space: { text: "words", base: "h" } });
-    device.writeOrphan("s_a", { space: { text: "words", base: "h" } });
+    await port.device.writeText("orphans/notes-s_a.json", "{}");
     await device.flush();
-    const forgotten = device.forgetSpaces(new Set(["s_a"]));
-    device.writeOrphan("s_a", { space: { text: "more", base: "h" } });
-    await forgotten;
+    await device.forgetSpaces(new Set(["s_a"]));
     await device.flush();
-    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["orphans/notes-s_a.json"]);
+    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual([]);
     expect(port.device.paths()).toContain("drafts/notes-s_b.json");
   });
   it("tries both files of an erased Space whichever fails, rejects without saying it, and the queue goes on", async () => {
@@ -81,7 +79,7 @@ describe("what the notes keep on this device", () => {
     const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
     await device.load();
     device.writeStash("s_a", { space: { text: "words", base: "h" } });
-    device.writeOrphan("s_a", { space: { text: "older", base: "h" } });
+    await port.device.writeText("orphans/notes-s_a.json", "{}");
     await device.flush();
     const remove = port.device.remove.bind(port.device);
     port.device.remove = async (path) => {

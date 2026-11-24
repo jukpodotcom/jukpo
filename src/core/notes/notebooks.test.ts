@@ -43,14 +43,15 @@ describe("the window's notebooks", () => {
     await t.notebooks.refresh();
     nb.edit("space", "# Stoicism\n\nunsaved");
     const orphaned: SpaceId[] = [];
-    t.notebooks.keepSpaces(new Set(), (s) => orphaned.push(s), () => {});
+    const rescued: string[] = [];
+    t.notebooks.keepSpaces(new Set(), async (_s, drafts) => void rescued.push(...Object.values(drafts).map((d) => d.text)), (s) => orphaned.push(s), () => {});
     await new Promise((r) => setTimeout(r, 0));
     await t.notebooks.flush();
     expect(orphaned).toEqual([t.spaceId]);
-    expect(t.port.device.paths()).toContain(`orphans/notes-${t.spaceId}.json`);
+    expect(rescued).toEqual(["# Stoicism\n\nunsaved"]);
     expect(t.notebooks.get(t.spaceId)).not.toBe(nb);
     const none: SpaceId[] = [];
-    t.notebooks.keepSpaces(new Set(), (s) => none.push(s), () => {});
+    t.notebooks.keepSpaces(new Set(), async () => {}, (s) => none.push(s), () => {});
     await new Promise((r) => setTimeout(r, 0));
     expect(none).toEqual([]);
   });

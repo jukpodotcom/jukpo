@@ -79,6 +79,7 @@ import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type Id
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
+import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
@@ -502,7 +503,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
     notebooks.keepSpaces(
       live,
-      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` }),
+      async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayOf(port.clock.now()))),
+      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
       (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
     );
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
