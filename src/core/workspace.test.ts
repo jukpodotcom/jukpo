@@ -567,4 +567,19 @@ describe("reopening where the learner left", () => {
     expect(slow.work.state().newSpace.open).toBe(true);
     expect(slow.snapshot().route.page).not.toBe("space");
   });
+
+  it("a sitting being restored is not followed after the learner moved", async () => {
+    const port = fakePort();
+    const { w: first } = await started(port);
+    const id = await named(first, "Chemistry");
+    port.device.put("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
+    const slow = createWorkspace(port);
+    const starting = slow.start();
+    slow.work.openNewSpace();
+    await starting;
+    await settle();
+    expect(slow.work.state().newSpace.open).toBe(true);
+    expect(slow.snapshot().route.page).not.toBe("sitting");
+    expect(slow.sittings.state()).toBeNull();
+  });
 });

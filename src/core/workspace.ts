@@ -400,8 +400,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         // Where the learner went is where they are.
       } else if (to.kind === "sitting") {
         set({ settingsSection: saved.settings });
-        await startSitting({ space: to.space, revisitsOnly: to.revisitsOnly });
-        if (state.route.page !== "sitting") go({ page: "space", space: to.space });
+        // Not through `startSitting`: it goes to the sitting's page when it is begun, which a learner who has moved meanwhile must not be taken to.
+        const started = await sittings.begin({ space: to.space, revisitsOnly: to.revisitsOnly });
+        if (moved()) {
+          // They went elsewhere while it was being restored: the sitting is let go, and can be started again from its Space or Home.
+          if (started) void sittings.leave();
+        } else if (started && sittings.state()) go({ page: "sitting", space: to.space });
+        else go({ page: "space", space: to.space });
       } else if (to.kind === "ended") {
         go({ page: "space", space: to.space });
         set({ notice: "Your sitting ended when Jukpo closed. Start another from here when you are ready." });
