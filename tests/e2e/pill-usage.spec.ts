@@ -50,8 +50,9 @@ test("the pill shows only while the model works, with one clock, opens into the 
     // On the idea's own page the wait has its clock there: the pill says the phase, not the seconds again.
     await expect(pill.getByTestId("pill-phase")).toHaveText("thinking");
     await expect(pill.getByTestId("pill-model")).toHaveText("Claude Sonnet");
-    // The notices rise above the pill while it shows; the band it floats over is always there.
-    expect(await pillSpace(win)).toBe("52px");
+    // The notices rise above the pill while it shows; the band it floats over is always there. The pill sets the space in an
+    // effect after it is drawn, so the space is waited for, not read the moment the pill appears.
+    await expect.poll(() => pillSpace(win)).toBe("52px");
     await expect(win.locator(".pane-foot")).toHaveCount(1);
     // A screen reader hears what the learner asked for start, never the seconds.
     await expect(win.getByTestId("activity-announce")).toContainText("Started: Writing the lesson for Vnodes.");
@@ -73,7 +74,7 @@ test("the pill shows only while the model works, with one clock, opens into the 
 
     // Once nothing runs, the pill goes (the band stays: nothing moves).
     await expect(pill).toHaveCount(0, { timeout: 60_000 });
-    expect(await pillSpace(win)).toBe("");
+    await expect.poll(() => pillSpace(win)).toBe("");
 
     // Settings › Appearance turns it off.
     await win.getByRole("button", { name: "Settings", exact: true }).click();
