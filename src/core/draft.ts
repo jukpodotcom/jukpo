@@ -127,7 +127,8 @@ export interface Settled {
 export function settle(draft: Draft, kept: { readonly opener: string; readonly cards: readonly string[] }): Settled {
   const read: number[] = [];
   const passed: number[] = [];
-  let changed = draft.opener !== null && normalised(draft.opener) !== normalised(kept.opener);
+  // The opener is read as it streams: one the learner left half-written is the same if the kept one goes on from it.
+  let changed = draft.opener !== null && !normalised(kept.opener).startsWith(normalised(draft.opener));
   draft.cards.forEach((text, i) => {
     if (text === null) return;
     const mine = kept.cards[i];

@@ -73,6 +73,12 @@ describe("what the reading counts for once the lesson is kept", () => {
     expect(s).toMatchObject({ read: [0, 1], changed: false, place: { at: "card", index: 1 } });
   });
 
+  it("an opener left half-written is not a change, but one that reads differently is", () => {
+    const d = readOn(startDraft(), writing("Open the", ["One.", "Tw"]), 0);
+    expect(settle(d, { opener: "Open the door.", cards: ["One."] }).changed).toBe(false);
+    expect(settle(d, { opener: "Close the door.", cards: ["One."] }).changed).toBe(true);
+  });
+
   it("never counts a card that was not on screen, and a place past the kept lesson's last card is its end", () => {
     const d = readOn(startDraft(), writing("Open.", ["One.", "Two.", "Three."], { done: true }), 3);
     const s = settle(d, { opener: "Open.", cards: ["One.", "Two."] });

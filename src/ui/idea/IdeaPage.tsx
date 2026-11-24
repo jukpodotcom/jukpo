@@ -224,12 +224,14 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   return (
     <>
       <Head view={view} idea={idea} session={session} />
-      <WritingLine session={session} />
+      {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
+      {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
       <div ref={box} className="contents">
       <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
       </div>
-      {(step.kind === "card" || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
+      {/* The tutor works from the kept lesson: none while it is still being written. */}
+      {((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
@@ -483,7 +485,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
             {step.owed ? (
               <>
                 {/* Read while it was written, with no check then: the check now, the card tucked away if it reads as it did. */}
-                <ActivityHeader kind="quickCheck" detail={`card ${step.index + 1} of ${step.of}`} />
+                <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
                 {step.owed === "folded" ? (
                   <details data-testid="owed-card" className="text-small">
                     <summary className="cursor-pointer select-none text-soft">{WAITING.writing.owedCard(step.index + 1)}</summary>
