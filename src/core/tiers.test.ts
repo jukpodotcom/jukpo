@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderStatus, Tiers } from "./port";
-import { levelsOf, NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
+import { levelsOf, shortModel, NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
 
 const st = (id: ProviderStatus["id"], names: string[], over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models: names.map((name) => ({ id: name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, ""), name })), detail: null, account: null, baseUrl: null, hasKey: null, ...over });
 const none: Tiers = { fast: null, standard: null, deep: null };
@@ -49,5 +49,13 @@ describe("a saved choice", () => {
     const gone: Tiers = { ...none, deep: { provider: "codex", model: "gpt-low" } };
     expect(tierMenu(statuses, gone, "deep").kept).toEqual({ choice: gone.deep, label: "GPT (Low) · Codex", unavailable: true });
     expect(tierMenu(null, gone, "deep").kept?.unavailable).toBe(false);
+  });
+});
+
+describe("a model as the activity pill names it", () => {
+  it("is the provider, then the model's name as its provider lists it (else its id with a capital)", () => {
+    const statuses = [{ id: "codex", name: "Codex", enabled: true, state: "available", models: [{ id: "gpt-5.5@high", name: "GPT-5.5 (High)" }], detail: null, account: null, baseUrl: null, hasKey: null }] as const;
+    expect(shortModel(statuses, { provider: "codex", model: "gpt-5.5@high" })).toBe("Codex GPT-5.5 (High)");
+    expect(shortModel(null, { provider: "claude", model: "sonnet" })).toBe("Claude Sonnet");
   });
 });

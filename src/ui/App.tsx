@@ -35,6 +35,7 @@ import { Sidebar } from "./sidebar/Sidebar";
 import { Foot } from "./sidebar/Foot";
 import { UndoToast } from "./archive/UndoToast";
 import { ArchivePage } from "./archive/ArchivePage";
+import { ActivityPill } from "./status/ActivityPill";
 import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
 
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
@@ -127,6 +128,7 @@ function Window() {
       {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} />}
       {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
       <main className={cx("relative mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page", ownFrame ? "mb-1.5" : "my-1.5")}>
+        <div className="relative flex min-h-0 flex-1 flex-col">
         {writing && <NewSpacePage />}
         {!writing && snap.route.page === "home" && <Home />}
         {!writing && snap.route.page === "space" && <SpacePage />}
@@ -135,7 +137,7 @@ function Window() {
         {!writing && snap.route.page === "settings" && <Settings />}
         {!writing && snap.route.page === "archive" && <ArchivePage />}
         {snap.notice && (
-          <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
+          <div role="alert" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>
             <button type="button" className="text-faint hover:text-ink" onClick={() => workspace.dismissNotice()}>
               Dismiss
@@ -149,6 +151,10 @@ function Window() {
         {showDiagnostics && <FillHarness />}
         {showDiagnostics && <TypedHarness />}
         {showDiagnostics && <CodeHarness />}
+        {/* The pane's foot, always there (theme.css): the pill floats over it, and nothing moves when it does. */}
+        <div aria-hidden className="pane-foot"><span /><span /><span /><span /></div>
+        <ActivityPill />
+        </div>
       </main>
       </div>
       {/* After the page in the document, so the keyboard reaches the window's buttons last; drawn first. */}

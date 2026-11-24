@@ -25,6 +25,9 @@ export function Appearance() {
       <SettingRow title="Reduce motion" help="No transitions or animation anywhere. Until you choose, your computer’s own setting is followed.">
         <Switch label="Reduce motion" checked={resolveMotion(appearance.reduceMotion, systemReduces)} onCheckedChange={(reduceMotion) => ws.setAppearance({ reduceMotion })} />
       </SettingRow>
+      <SettingRow title="Model activity" help="While the model works, a small pill at the foot of the page says what it is doing; click it for everything running, waiting and just finished. It is gone when nothing runs.">
+        <Switch label="Show the model’s activity" checked={appearance.activityPill} onCheckedChange={(activityPill) => ws.setAppearance({ activityPill })} />
+      </SettingRow>
       {platform === "linux" && (
         <SettingRow title="Window buttons" help="Who draws the minimise, maximise and close buttons. “System” leaves them to your desktop, which some don’t draw; “Jukpo’s own” puts them in a bar at the top of the window. Takes effect the next time Jukpo starts.">
           <Segmented label="Window buttons" value={appearance.windowButtons} onChange={(windowButtons) => ws.setAppearance({ windowButtons })} choices={WINDOW_BUTTONS} />
