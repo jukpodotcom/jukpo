@@ -42,12 +42,15 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await expectRows(win, ["Organic"]);
 
     // The menu key (or Shift+F10) on the row's button opens the same menu as a right click.
-    await win.getByRole("button", { name: "Organic", exact: true }).focus();
-    await key("Shift+F10");
-    await expect(win.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-    await expect(win.getByRole("menuitem", { name: "Delete" })).toBeVisible();
-    await key("Escape");
-    await expect(win.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
+    // (a Mac has no menu key, and its Shift+F10 opens nothing, so there the menu is not tried)
+    if (process.platform !== "darwin") {
+      await win.getByRole("button", { name: "Organic", exact: true }).focus();
+      await key("Shift+F10");
+      await expect(win.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+      await expect(win.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+      await key("Escape");
+      await expect(win.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
+    }
 
     // Move to… a new folder named in the picker; the focus comes back to the Space.
     await menuTo("More for Organic", "Move to…", ["Rename", "Icon and colour"]);

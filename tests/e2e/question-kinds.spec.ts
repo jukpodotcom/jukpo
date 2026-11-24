@@ -190,7 +190,7 @@ test("write code: a highlighted editor that indents with Tab and lets the keyboa
     // Tab in the editor indents again after the Esc was used up.
     await win.keyboard.type("\n");
     await win.keyboard.press("Tab");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
 
     // Grade yourself: the learner's code and the reference are side by side, highlighted.
     const marking = win.getByTestId("self-mark");

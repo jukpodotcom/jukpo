@@ -95,7 +95,7 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await expectRows(win, ["[New folder]", "[Science]"]);
     await win.getByRole("button", { name: "Open Science" }).click();
     await expectRows(win, ["[New folder]", "[Science]", "  Biology"]);
-    expect((await sidebarJson(home)).folders.find((f: { title: string }) => f.title === "Science").open).toBe(true);
+    await expect.poll(async () => (await sidebarJson(home)).folders.find((f: { title: string }) => f.title === "Science").open).toBe(true);
 
     // Deleting a folder leaves its Spaces.
     await folder(win, "Science").click({ button: "right" });
@@ -188,7 +188,7 @@ test("Move to… opens at the top like search, Done and Escape close it, and Ctr
     await win.getByRole("menuitem", { name: "Move to…" }).click();
     const dialog = win.getByRole("dialog");
     expect((await dialog.boundingBox())!.y).toBeLessThan(150);
-    await win.keyboard.press("Control+k");
+    await win.keyboard.press("ControlOrMeta+k");
     await expect(win.getByRole("dialog")).toHaveCount(1);
     await expect(win.getByRole("textbox", { name: "Search folders" })).toBeVisible();
     await win.getByRole("button", { name: "Done" }).click();
@@ -196,7 +196,7 @@ test("Move to… opens at the top like search, Done and Escape close it, and Ctr
     await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
     await expectRows(win, ["Organic"]);
     // Nothing is open, so Ctrl+K opens search.
-    await win.keyboard.press("Control+k");
+    await win.keyboard.press("ControlOrMeta+k");
     await expect(win.getByRole("dialog", { name: "Search" })).toBeVisible();
   } finally {
     await close();
@@ -323,7 +323,7 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     await win.getByRole("button", { name: "Close Science" }).click();
     await expectRows(win, ["[Science]", "Biology"]);
 
-    await win.keyboard.press("Control+k");
+    await win.keyboard.press("ControlOrMeta+k");
     const palette = win.getByRole("dialog", { name: "Search" });
     await expect(palette).toBeVisible();
     expect(Math.round((await palette.boundingBox())!.width)).toBe(720);
@@ -364,7 +364,7 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     await expect(palette).toHaveCount(0);
 
     // Clicking a result opens it.
-    await win.keyboard.press("Control+k");
+    await win.keyboard.press("ControlOrMeta+k");
     await win.getByRole("textbox", { name: /Search Spaces/ }).fill("organelles");
     await result("Biology › Cells › Organelles").click();
     await expect(win.getByTestId("space-title")).toHaveText("Biology");

@@ -428,18 +428,18 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
       await shot(win, "spaces-home");
 
       // Search: an idea opens its Space's page with the idea in a strip and its area unfolded; an area opens its Space's page with the area unfolded.
-      await win.keyboard.press("Control+k");
+      await win.keyboard.press("ControlOrMeta+k");
       await win.getByRole("textbox", { name: "Search Spaces, areas and ideas" }).fill("nebula");
       await win.keyboard.press("Enter");
       await expect(win.getByTestId("space-title")).toHaveText("Astronomy");
       await expect(win.getByTestId("selected-idea")).toContainText("Nebula");
-      await win.keyboard.press("Control+k");
+      await win.keyboard.press("ControlOrMeta+k");
       await win.getByRole("textbox", { name: "Search Spaces, areas and ideas" }).fill("cells");
       await win.keyboard.press("Enter");
       await expect(win.getByTestId("space-title")).toHaveText("Biology");
       await expect(win.locator("[data-area].border-sage h3")).toHaveText("Cells");
       // A new query and Enter at once: Enter opens a result of the query as typed, never of the one before it.
-      await win.keyboard.press("Control+k");
+      await win.keyboard.press("ControlOrMeta+k");
       const box = win.getByRole("textbox", { name: "Search Spaces, areas and ideas" });
       await box.fill("nebula");
       await box.fill("cells");

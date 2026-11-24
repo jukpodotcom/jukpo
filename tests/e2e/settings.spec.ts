@@ -1,5 +1,5 @@
 /** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
@@ -110,6 +110,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     const status = (id: string) => win.getByTestId(`status-${id}`);
 
     // One row per provider, in alphabetical order, with its state.
+    await expect(win.locator("[data-provider]")).toHaveCount(4);
     expect(await win.locator("[data-provider]").evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["antigravity", "claude", "codex", "openai"]);
     await expect(status("antigravity")).toHaveText("Not installed");
     await expect(status("claude")).toHaveText("Not signed in");
@@ -122,7 +123,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     await expect(row("antigravity")).toContainText("The Antigravity CLI is not on this computer yet. To add it:");
     const steps = row("antigravity").getByRole("listitem");
     await expect(steps).toHaveCount(4);
-    await expect(steps.nth(0)).toContainText("Open a terminal");
+    await expect(steps.nth(0)).toContainText(/Open (a terminal|Terminal)/);
     await expect(win.getByTestId("install-command")).toHaveText("curl -fsSL https://antigravity.google/cli/install.sh | bash");
     await expect(steps.nth(2)).toContainText("press Check again");
     await win.getByRole("button", { name: "Copy the install command" }).click();
@@ -260,7 +261,7 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await spy(app);
     await openSettings(win, "Storage");
     // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
-    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(userData, "record");
+    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(await realpath(userData), "record"); // (the app shows the real place: on macOS a temp folder is reached through a link)
     await expect(win.getByTestId("record-folder")).toHaveText(record);
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);

@@ -10,7 +10,7 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
     const submit = win.getByRole("button", { name: "Submit answer" });
     await expect(submit).toBeDisabled();
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys between the new node and the one before it move, and they go to the new node.");
-    await win.keyboard.press("Control+Enter");
+    await win.keyboard.press("ControlOrMeta+Enter");
 
     // Their own answer and a good one are side by side; nothing is ticked, so every point reads Not yet.
     const marking = win.getByTestId("self-mark");

@@ -23,13 +23,16 @@ export async function openPlus(win: Page, item: "New space" | "New folder") {
   await win.getByRole("menuitem", { name: item }).click();
 }
 
+/** How long to wait for something the app does in the background (the fake model's reply, a diagram drawn): a shared CI machine, a Mac's above all, is several times slower than a desk. */
+export const patiently = (ms: number): number => (process.env["CI"] ? ms * 3 : ms);
+
 /** Makes a Space on the New space page: the words are its title (the fake model names it for them), and it saves itself. */
 export async function newSpace(win: Page, name: string) {
   await openPlus(win, "New space");
   const page = win.getByRole("region", { name: "New space" });
   await page.getByRole("textbox", { name: "What do you want to learn?" }).fill(name);
   await page.getByRole("button", { name: "Create space" }).click();
-  await expect(page).toHaveCount(0, { timeout: 15_000 });
+  await expect(page).toHaveCount(0, { timeout: patiently(15_000) });
   await expect(win.locator(`aside [data-space="${name}"]`).first()).toBeVisible();
 }
 

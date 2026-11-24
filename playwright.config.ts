@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   outputDir: "test-results/artifacts",
-  timeout: 30_000,
+  // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/e2e/ui.ts, whose waits this leaves room for.
+  timeout: process.env["CI"] ? 90_000 : 30_000,
   reporter: "list",
   projects: [
     { name: "main", testDir: "tests/e2e" },

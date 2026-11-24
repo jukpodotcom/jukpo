@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import type { Job } from "./provider";
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "jukpo-claude-"));
+  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-"))); // the real place: a temp folder may be reached through a link or a short name
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -34,7 +34,7 @@ describe("Claude's status", () => {
   it("is signed-out when it says nobody is logged in, or says nothing readable", async () => {
     let { claude } = await setup({ auth: { loggedIn: false } });
     expect((await claude.status(live())).state).toBe("signed-out");
-    root = await mkdtemp(join(tmpdir(), "jukpo-claude-"));
+    root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-claude-"))); // the real place: a temp folder may be reached through a link or a short name
     ({ claude } = await setup({ auth: null }));
     expect((await claude.status(live())).state).toBe("signed-out");
   });

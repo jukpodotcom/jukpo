@@ -87,7 +87,8 @@ describe("desktop files", () => {
     const err = await files.list("f/../../..").catch((e: Error) => e);
     expect(String((err as Error).message)).not.toContain(dir);
     await mkdir(join(dir, "ro"), { mode: 0o500 });
-    if (process.getuid?.() !== 0) {
+    // (a read-only folder is a POSIX mode: Windows ignores it, and root may write anywhere)
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
       const e2 = await files.writeText("ro/x.txt", "x").catch((e: Error) => e);
       expect((e2 as Error).message).toBe("EACCES: writeText ro/x.txt");
     }

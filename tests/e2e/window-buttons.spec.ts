@@ -20,6 +20,32 @@ const own = async (home: string) => {
   await writeFile(join(home, "appearance.json"), `${JSON.stringify({ format: 1, windowButtons: "own" })}\n`);
 };
 const state = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]!; return { minimized: w.isMinimized(), maximized: w.isMaximized(), visible: w.isVisible() }; });
+/** Whether something maximises a window here: asks once, and puts the window back. */
+const hasWindowManager = (app: ElectronApplication) =>
+  app.evaluate(async ({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!;
+    w.maximize();
+    const until = Date.now() + 1500;
+    while (!w.isMaximized() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const done = w.isMaximized();
+    if (done) {
+      w.unmaximize();
+      while (w.isMaximized()) await new Promise((r) => setTimeout(r, 50));
+    }
+    return done;
+  });
+/** The window's maximise and restore recorded, keeping a state of their own and sending the events a window manager would. */
+const standIn = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!;
+    const g = globalThis as unknown as { maximizeCalls: string[] };
+    g.maximizeCalls = [];
+    let maximized = false;
+    w.isMaximized = () => maximized;
+    w.maximize = () => { g.maximizeCalls.push("maximize"); maximized = true; w.emit("maximize"); };
+    w.minimize = () => { g.maximizeCalls.push("minimize"); };
+    w.unmaximize = () => { g.maximizeCalls.push("unmaximize"); maximized = false; w.emit("unmaximize"); };
+  });
 const bar = (win: Page) => win.getByTestId("window-bar");
 
 test("the setting is System until it is changed, is kept on this device, and says it applies after a restart", async () => {
@@ -64,16 +90,22 @@ test("Jukpo's own: labelled buttons minimise, maximise and restore the window an
     }
 
     expect((await state(app)).maximized).toBe(false);
+    const managed = await hasWindowManager(app);
+    // Without a window manager (a bare X server in CI) nothing can maximise a window, so the window's own maximise, restore and
+    // state are stood in for here and the events a manager would send are sent by the test: the buttons must still call them and
+    // the icon must still follow. With a manager the real state is asserted.
+    if (!managed) await standIn(app);
     await win.getByRole("button", { name: "Maximise", exact: true }).focus();
     await win.keyboard.press("Enter");
     await expect.poll(async () => (await state(app)).maximized).toBe(true);
     await expect(win.getByRole("button", { name: "Restore" })).toBeVisible();
     await win.getByRole("button", { name: "Restore" }).click();
     await expect.poll(async () => (await state(app)).maximized).toBe(false);
-    await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
+        await expect(win.getByRole("button", { name: "Maximise" })).toBeVisible();
 
     await win.getByRole("button", { name: "Minimise" }).click();
-    await expect.poll(async () => (await state(app)).minimized).toBe(true);
+    if (managed) await expect.poll(async () => (await state(app)).minimized).toBe(true);
+    else await expect.poll(() => app.evaluate(() => (globalThis as unknown as { maximizeCalls: string[] }).maximizeCalls)).toEqual(["maximize", "unmaximize", "minimize"]);
   } finally {
     await close();
   }

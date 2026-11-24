@@ -56,7 +56,7 @@ test("the notes start as a rail; open, write in the Space notebook, pick an idea
     await expect(panel(win).getByTestId("note-purpose")).toBeVisible();
 
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Read Epictetus this week.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
     await expect(panel(win).getByTestId("note-purpose")).toHaveCount(0);
@@ -72,7 +72,7 @@ test("the notes start as a rail; open, write in the Space notebook, pick an idea
     const dichotomy = await panel(win).locator("[data-note]").getAttribute("data-note");
     // Chosen by the learner: the cursor is in it.
     await expect(editor(win, dichotomy!)).toBeFocused();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" What is up to us is my judgement.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
 
@@ -101,7 +101,7 @@ test("an idea with no note says what a note is for and starts one; the idea's pa
     await expect(empty).toContainText("No note for Premeditation yet");
     await empty.getByRole("button", { name: "Start a note" }).click();
     await expect(panel(win).locator(".cm-content")).toBeFocused();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Imagine it going wrong.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
     // On the idea's page, the panel shows that idea's note, listed first as "This idea".
@@ -166,13 +166,13 @@ test("the panel's open or closed state is remembered, and the rail, the close bu
     await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
     await expect(rail(win)).toBeVisible();
     // The keyboard opens it and puts the cursor in the shown note; again, and it closes.
-    await win.keyboard.press("Control+Shift+N");
+    await win.keyboard.press("ControlOrMeta+Shift+N");
     await expect(panel(win)).toBeVisible();
     await expect(editor(win, "space")).toBeFocused();
     await win.keyboard.type("typed at once");
-    await win.keyboard.press("Control+Shift+N");
+    await win.keyboard.press("ControlOrMeta+Shift+N");
     await expect(panel(win)).toHaveCount(0);
-    await win.keyboard.press("Control+Shift+N");
+    await win.keyboard.press("ControlOrMeta+Shift+N");
     await expect(editor(win, "space")).toContainText("typed at once");
   } finally {
     await launched.close();
@@ -185,7 +185,7 @@ test("maths is drawn in place, and its source shows on the line the cursor is on
     const win = await launched.app.firstWindow();
     await openStoicism(win);
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Area is $\\pi r^2$ and **bold**\n\n$$\n\\int_0^1 x\\,dx\n$$\n\nlast line");
     const content = editor(win, "space");
     await expect(content.locator(".katex")).toHaveCount(2);
@@ -220,7 +220,7 @@ test("a note changed on another device is never overwritten: the learner's text 
     await openStoicism(win);
     const book = panel(win);
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("first words");
     await expect(book.getByTestId("note-status")).toHaveText("Saved");
     const file = join(seedDir(launched.home, id), "space.md");
@@ -241,7 +241,7 @@ test("a note changed on another device is never overwritten: the learner's text 
     await expect(book.getByTestId("note-status")).toHaveText("Saved");
     // And taking theirs, another time: their text replaces the learner's draft, which is not written.
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" extra");
     await writeFile(file, "# Stoicism\n\nsecond phone edit\n");
     await expect(book.getByTestId("changed-elsewhere")).toBeVisible();
@@ -290,7 +290,7 @@ test("Add a note from an idea in the areas list makes it, shows it, ready to typ
     const card = panel(win).locator("section[aria-label='Premeditation']");
     await expect(picker(win)).toContainText("Premeditation");
     await expect(card.locator(".cm-content")).toBeFocused();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Imagine it going wrong.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
     await expect(win.getByRole("button", { name: "Open the note of Premeditation" })).toBeVisible();
@@ -311,7 +311,7 @@ test("export writes the Space as a folder of Markdown files into the folder the 
       (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] });
     }, target);
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Unsaved when export is pressed");
     await panel(win).getByRole("button", { name: "Export the notes" }).click();
     await expect(panel(win).getByTestId("exported")).toContainText("Stoicism");
@@ -349,20 +349,21 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     const win = await launched.app.firstWindow();
     await openStoicism(win);
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("alpha beta gamma");
-    await win.keyboard.press("Control+z");
+    await win.keyboard.press("ControlOrMeta+z");
     await expect(editor(win, "space")).not.toContainText("alpha beta gamma");
-    await win.keyboard.press("Control+Shift+z");
+    await win.keyboard.press("ControlOrMeta+Shift+z");
     await expect(editor(win, "space")).toContainText("alpha beta gamma");
     // Bold from the keyboard: the marks go when the cursor leaves the line.
     await win.keyboard.press("Home");
-    await win.keyboard.press("Control+Shift+ArrowRight");
-    await win.keyboard.press("Control+b");
-    await win.keyboard.press("Control+Home");
+    // the next word: Ctrl+Shift+Right, and Option+Shift+Right on a Mac (where Cmd goes to the line end)
+    await win.keyboard.press(`${process.platform === "darwin" ? "Alt" : "Control"}+Shift+ArrowRight`);
+    await win.keyboard.press("ControlOrMeta+b");
+    await win.keyboard.press("ControlOrMeta+Home");
     await expect(editor(win, "space").locator(".cm-lp-strong")).toHaveText("alpha");
     // Find in note.
-    await win.keyboard.press("Control+f");
+    await win.keyboard.press("ControlOrMeta+f");
     const find = win.getByRole("textbox", { name: "Find in note" });
     await expect(find).toBeFocused();
     await find.fill("gamma");
@@ -398,7 +399,7 @@ test("words are never lost: typing then closing the app at once, or reloading, o
     let win = await launched.app.firstWindow();
     await openStoicism(win);
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     // Typed and the window closed before the pause that saves.
     await win.keyboard.type("last words");
     win = await (await launched.reopen()).firstWindow();
@@ -407,7 +408,7 @@ test("words are never lost: typing then closing the app at once, or reloading, o
 
     // Typed and the page reloaded.
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" and after a reload");
     await win.reload();
     await openStoicism(win);
@@ -417,7 +418,7 @@ test("words are never lost: typing then closing the app at once, or reloading, o
     const file = join(seedDir(launched.home, id), "space.md");
     await expect.poll(() => readFile(file, "utf8")).toContain("after a reload");
     await editor(win, "space").click();
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type(" unanswered");
     await writeFile(file, "# Stoicism\n\nfrom the phone\n");
     await expect(panel(win).getByTestId("changed-elsewhere")).toBeVisible();
@@ -449,10 +450,10 @@ test("a note with Windows line ends keeps them: opening it is not an edit, and t
     await expect(editor(win, "space")).toContainText("line two");
     // Undo straight after opening has nothing to undo, so nothing is written back.
     await editor(win, "space").click();
-    await win.keyboard.press("Control+z");
+    await win.keyboard.press("ControlOrMeta+z");
     await win.waitForTimeout(1500);
     expect(await readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(crlf);
-    await win.keyboard.press("Control+End");
+    await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("x");
     await expect.poll(() => readFile(join(seedDir(launched.home, id), "space.md"), "utf8")).toBe(`${crlf}x`);
   } finally {
