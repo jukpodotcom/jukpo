@@ -57,6 +57,10 @@ export interface CanvasProps {
   className?: string;
   /** Filled in with this picture's camera controls, for `GraphControls` to drive. */
   controls?: RefObject<CanvasControls | null>;
+  /** Where the camera was when the picture was last shown: it starts there instead of fitted. */
+  camera?: Camera | null;
+  /** Told where the camera is, each time it moves. */
+  onCamera?(camera: Camera): void;
 }
 
 export interface CanvasControls {
@@ -82,7 +86,7 @@ export function GraphControls({ controls }: { controls: RefObject<CanvasControls
   );
 }
 
-interface Camera {
+export interface Camera {
   x: number;
   y: number;
   k: number;
@@ -93,11 +97,21 @@ const MAX_K = 3;
 const FIT_K = 3;
 const clamp = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
-export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, order, choose, onChoose, centre, label, compact, className, controls }: CanvasProps) {
+export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabel, dimmed, matches, selected, stubs, order, choose, onChoose, centre, label, compact, className, controls, camera: restored, onCamera }: CanvasProps) {
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, k: 1 });
+  const [camera, setCamera] = useState<Camera>(restored ?? { x: 0, y: 0, k: 1 });
+  const restoring = useRef(false);
+  useLayoutEffect(() => {
+    restoring.current = restored != null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const told = useRef(onCamera);
+  useEffect(() => {
+    told.current = onCamera;
+  });
+  useEffect(() => told.current?.(camera), [camera]);
   const [hover, setHover] = useState<string | null>(null);
   const [roving, setRoving] = useState<string | null>(null);
   const fitted = useRef<Layout | null>(null);
@@ -124,7 +138,8 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
   useLayoutEffect(() => {
     if (fitted.current === layout || size.width === 0) return;
     fitted.current = layout;
-    fit();
+    if (restoring.current) restoring.current = false;
+    else fit();
   }, [layout, size.width, fit]);
 
   // The picture narrows when the inspector opens and widens when it closes: the view keeps its centre, and a chosen idea that would be left under the panel (or off the edge) is brought into view, so what was just clicked is never covered.

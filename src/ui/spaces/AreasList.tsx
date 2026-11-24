@@ -30,6 +30,10 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
   const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
   const upNext = nextOf(state, view.learning);
   const noted = useNoted(state.id);
+  const ws = useWorkspace();
+  const ids = state.areas.map((a) => a.id).join("|");
+  // An area that is gone (split, merged) is forgotten.
+  useEffect(() => ws.spaceViews.keepAreas(state.id, ids === "" ? [] : ids.split("|")), [ws, state.id, ids]);
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex h-6 items-center justify-between gap-3">
@@ -58,7 +62,16 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
   const id = area.id as AreaId;
   const isOpened = area.ideas.length > 0;
   const phase = job?.phase ?? null;
-  const [folded, setFolded] = useState(!unfolded);
+  // How the learner left this area wins over the page's default; where the page was sent wins over both.
+  const [folded, setFolded] = useState(() => {
+    if (focused) return false;
+    const left = ws.spaceViews.get(space).areas[area.id];
+    return left === undefined ? !unfolded : !left;
+  });
+  const toggle = () => {
+    setFolded(!folded);
+    ws.spaceViews.set(space, { areas: { ...ws.spaceViews.get(space).areas, [area.id]: folded } });
+  };
   const levelOf = (i: AreaView["ideas"][number]) => how.ideas.get(i.id)?.level;
   const holding = area.ideas.filter((i) => levelOf(i) === "holding" || levelOf(i) === "mastered").length;
   const learning = area.ideas.filter((i) => levelOf(i) === "learning" || levelOf(i) === "learned").length;
@@ -119,7 +132,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
     >
       <div className="flex items-center gap-2.5 px-4 py-2.5">
         {isOpened && !job ? (
-          <button type="button" aria-expanded={!folded} aria-label={`${folded ? "Show" : "Hide"} the ideas of ${area.title}`} onClick={() => setFolded(!folded)} className="-ml-1 flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
+          <button type="button" aria-expanded={!folded} aria-label={`${folded ? "Show" : "Hide"} the ideas of ${area.title}`} onClick={toggle} className="-ml-1 flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
             <span aria-hidden className="text-small leading-none">{folded ? "▸" : "▾"}</span>
           </button>
         ) : (

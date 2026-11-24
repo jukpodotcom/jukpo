@@ -9,7 +9,7 @@
  */
 import { MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { IdeaId, SpaceId } from "../../core";
+import type { Camera, IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { Notes } from "../notes/Notes";
@@ -55,7 +55,10 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const drafting = useWork().areaDrafts[id] !== undefined;
   // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
-  const [graph, setGraph] = useState(wantsGraph(route));
+  // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
+  const [left] = useState(() => ws.spaceViews.get(id));
+  const explicit = !!(route?.idea || route?.area);
+  const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -78,7 +81,33 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     setGraph(wantsGraph(route));
   }
 
-  const select = (idea: IdeaId | null) => ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
+  // Remembered as the learner goes: the view, and the idea chosen in the graph (choosing none is `select(null)`'s).
+  useEffect(() => {
+    ws.spaceViews.set(id, { graph, ...(route?.idea ? { idea: route.idea } : graph ? {} : { idea: null }) });
+  }, [ws, id, graph, route?.idea]);
+  // The chosen idea comes back once the Space is read (an idea that is gone is not chosen).
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!view || restored.current) return;
+    restored.current = true;
+    const idea = left.idea;
+    if (!explicit && left.graph && idea && view.state.areas.some((a) => a.ideas.some((i) => i.id === idea))) ws.go({ page: "space", space: id, idea: idea as IdeaId });
+  }, [view, ws, id, left, explicit]);
+
+  // The page scrolls back to where it was, unless the route names an idea or area (that scrolls to itself).
+  const body = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  const showing = !!view && !graph;
+  useEffect(() => {
+    if (!showing || scrolled.current) return;
+    scrolled.current = true;
+    if (!explicit && body.current) body.current.scrollTop = left.scroll;
+  }, [showing, explicit, left]);
+
+  const select = (idea: IdeaId | null) => {
+    if (!idea) ws.spaceViews.set(id, { idea: null });
+    ws.go({ page: "space", space: id, ...(idea ? { idea } : {}) });
+  };
   const next = view ? nextOf(view.state, view.learning) : null;
   const tint = colourVar(colour);
   const counts = (() => {
@@ -109,7 +138,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} aside={aside} />;
   }
 
   const actions = (
@@ -142,7 +171,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
 
   return (
-    <Page title={title} testId="space-title" headingRef={heading} aside={aside}>
+    <Page title={title} testId="space-title" headingRef={heading} aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
           <Mark standing={standingFor(view!.learning, picked.i.id)} size={20} />
@@ -237,7 +266,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 }
 
 /** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, heading, aside }: { aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, heading, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
@@ -260,7 +289,7 @@ function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, headi
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />
+        <SpaceGraph camera={camera} onCamera={(c) => ws.spaceViews.set(id, { camera: c })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />
       </div>
       {dialogs}
     </Frame>

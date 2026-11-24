@@ -28,6 +28,7 @@
 import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
+import { createSpaceViews, type SpaceViews } from "./space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "./notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels } from "./models";
@@ -181,6 +182,8 @@ export interface Workspace {
   flushNotes(): Promise<void>;
   /** A Space's notebook (its notes panel's state), made when first asked for and kept while the window lives and the Space does. */
   notebook(space: SpaceId): Notebook;
+  /** How each Space's page was left: folded areas and "Revisits only" (kept on this device), scroll, graph and camera (kept while the window lives). */
+  readonly spaceViews: SpaceViews;
   /** Opens or closes the notes panel, and remembers it. */
   setNotesOpen(open: boolean): void;
   /** Sets the panel's width (brought within its bounds) and remembers it: call it when a resize ends, not on every move. */
@@ -291,6 +294,7 @@ export function createWorkspace(port: Port): Workspace {
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
+  const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
   let tutorShown: IdeaId | null = null;
   const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
@@ -350,6 +354,8 @@ export function createWorkspace(port: Port): Workspace {
     };
     for (const s of all) if (s.status !== "live") forget(s.id);
     for (const id of before) if (!all.some((s) => s.id === id)) forget(id);
+    // What a Space's page remembered goes with the Space.
+    spaceViews.keepSpaces(all.filter((s) => s.status === "live").map((s) => s.id));
     for (const [id, nb] of [...notebooks]) {
       if (all.some((s) => s.status === "live" && s.id === id)) continue;
       notebooks.delete(id);
@@ -568,6 +574,7 @@ export function createWorkspace(port: Port): Workspace {
     flushNotes,
     setNotesOpen,
     setNotesWidth,
+    spaceViews,
     async addNote(space, idea) {
       if (!record) return;
       setNotesOpen(true);
