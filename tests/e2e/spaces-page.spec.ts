@@ -199,7 +199,7 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     const areaOfIdea = await win.getByTestId("inspector-area").textContent();
     await win.getByRole("button", { name: "Open in its area" }).click();
     await expect(win.getByTestId("selected-idea")).toContainText("Proton gradient");
-    await expect(win.locator('[data-area].border-sage h3')).toHaveText(areaOfIdea!);
+    await expect(win.locator('[data-area][data-focused] h3')).toHaveText(areaOfIdea!);
 
     // History is a dialog: the Space's events as lines, today at the top.
     await win.getByRole("button", { name: "View history ›" }).click();
@@ -440,7 +440,7 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
       await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("cells");
       await win.keyboard.press("Enter");
       await expect(win.getByTestId("space-title")).toHaveText("Biology");
-      await expect(win.locator("[data-area].border-sage h3")).toHaveText("Cells");
+      await expect(win.locator("[data-area][data-focused] h3")).toHaveText("Cells");
       // A new query and Enter at once: Enter opens a result of the query as typed, never of the one before it.
       await win.keyboard.press("ControlOrMeta+k");
       const box = win.getByRole("combobox", { name: "Search Spaces, areas and ideas" });
@@ -448,7 +448,7 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
       await box.fill("cells");
       await win.keyboard.press("Enter");
       await expect(win.getByTestId("space-title")).toHaveText("Biology");
-      await expect(win.locator("[data-area].border-sage h3")).toHaveText("Cells");
+      await expect(win.locator("[data-area][data-focused] h3")).toHaveText("Cells");
     },
     70,
     async (home) => {
