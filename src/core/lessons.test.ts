@@ -4,7 +4,7 @@ import type { CompleteRequest, Completion } from "./port";
 import type { IdeaKind } from "./types";
 import { createModels } from "./models";
 import { openRecord } from "./record";
-import { createLessons, lessonIsReady, nextNewIdeas, type Lessons } from "./lessons";
+import { createLessons, ideasFrom, lessonIsReady, nextNewIdeas, type Lessons } from "./lessons";
 import { DEFAULT_RULES } from "./learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "./teaching";
 import { nextQuestion } from "./learning/bank";
@@ -279,6 +279,86 @@ describe("the first bank is only what a first practice needs", () => {
     refuse = false;
     await w.lessons.settle(w.sid);
     expect((await w.view(id)).keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+  });
+});
+
+describe("preparing what the learner meets next, in order", () => {
+  /** Two areas of three ideas each; `opened` are opened. */
+  async function twoAreas(options: Options = {}) {
+    const w = await world(options);
+    const first = (await w.space.state()).areas[0]!.id;
+    const second = await w.space.addArea({ title: "Dark" });
+    const a = [await w.idea("A1"), await w.idea("A2"), await w.idea("A3")];
+    const b: string[] = [];
+    for (const title of ["B1", "B2", "B3"]) {
+      const id = await w.space.addIdea(second, { title, kind: "concept", afterThis: `Do ${title}.` });
+      for (const n of [1, 2, 3]) await w.space.addKeyPoint(id, `${title} key point ${n}`);
+      b.push(id);
+    }
+    return { ...w, first, second, a, b };
+  }
+  const titled = async (w: Awaited<ReturnType<typeof twoAreas>>, ids: string[]) => {
+    const ideas = (await w.space.state()).areas.flatMap((x) => x.ideas);
+    return ids.map((id) => ideas.find((i) => i.id === id)!.title);
+  };
+  const written = (w: { calls: { task: string; text: string }[] }) => w.calls.filter((c) => c.task === LESSON_TASK).map((c) => /Idea: "(\w+)"/.exec(c.text)?.[1]);
+
+  it("from an area: its first ideas; from an idea: the ones after it, on into the next area; never one already opened", async () => {
+    const w = await twoAreas();
+    const state = await w.space.state();
+    expect(await titled(w, ideasFrom(state, { area: w.second as never }, 2))).toEqual(["B1", "B2"]);
+    expect(await titled(w, ideasFrom(state, { idea: w.a[1] as never }, 2))).toEqual(["A3", "B1"]);
+    await w.space.set(w.a[2] as never, { opened: true });
+    expect(await titled(w, ideasFrom(await w.space.state(), { idea: w.a[1] as never }, 2))).toEqual(["B1", "B2"]);
+    expect(ideasFrom(state, { idea: w.b[2] as never }, 2)).toEqual([]);
+  });
+
+  it("an area whose ideas were written gets its first ideas' lessons and first banks, as many as the rules prepare ahead", async () => {
+    const w = await twoAreas();
+    await w.lessons.prepareFrom(w.sid, { area: w.second as never });
+    expect(written(w)).toEqual(["B1", "B2"]);
+    for (const id of w.b.slice(0, 2)) {
+      const idea = await w.view(id);
+      expect(idea.lesson).not.toBeNull();
+      expect(idea.keyPoints.every((k) => k.bank.length > 0)).toBe(true);
+    }
+    expect((await w.view(w.b[2]!)).lesson).toBeNull();
+    // Asked again, nothing is written twice; with the next opened, the lead moves on by one.
+    await w.lessons.prepareFrom(w.sid, { area: w.second as never });
+    await w.space.set(w.b[0] as never, { opened: true });
+    await w.lessons.prepareFrom(w.sid, { idea: w.b[0] as never });
+    expect(written(w)).toEqual(["B1", "B2", "B3"]);
+    await w.lessons.idle();
+  });
+
+  it("a prepared lesson counts for nothing until it is read: not opened, no card read, no place in it, still New", async () => {
+    const w = await twoAreas();
+    await w.lessons.prepareFrom(w.sid, { area: w.first as never });
+    await w.lessons.idle();
+    const idea = await w.view(w.a[0]!);
+    expect(idea.lesson).not.toBeNull();
+    expect(idea.opened).toBe(false);
+    expect(idea.cardReads).toEqual([]);
+    expect(idea.progress).toBeNull();
+    expect(idea.keyPoints.every((k) => k.evidence.length === 0)).toBe(true);
+    // Still the next New idea: what a sitting or Start would pick first.
+    expect(nextNewIdeas(await w.space.state(), 1, DEFAULT_RULES, w.port.clock.now())).toEqual([w.a[0]]);
+  });
+
+  it("background work never holds both slots: the learner's lesson starts at once beside it", async () => {
+    const w = await twoAreas({ gate: true });
+    const ahead = w.lessons.prepareFrom(w.sid, { area: w.first as never });
+    await new Promise((r) => setTimeout(r, 30));
+    // Two ideas to prepare, one call at a time.
+    expect(w.calls).toHaveLength(1);
+    const learner = w.lessons.ensure(w.sid, w.b[0]! as never);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(written(w)).toEqual(["A1", "B1"]);
+    await w.release();
+    await Promise.all([ahead, learner]);
+    await w.release();
+    await w.lessons.idle();
+    expect(w.most()).toBeLessThanOrEqual(2);
   });
 });
 

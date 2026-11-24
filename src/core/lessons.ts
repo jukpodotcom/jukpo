@@ -14,9 +14,13 @@
  * is written, in the background, never in Practice's way; that a lesson that passed is kept in memory when its bank fails,
  * so Retry asks for the bank alone; that an idea without a lesson is written
  * when opened (streamed, ahead of everything else) and the next New ideas are
- * prepared ahead; that at most two model calls are in flight anywhere (a
- * lesson, a bank, a refill or a check each take a turn, the learner's before
- * background work); that an idea is written once however often it is asked for
+ * prepared ahead, in the order the learner meets them (an area's first ideas
+ * once its ideas are written; after an idea opened, the ones that follow); that a
+ * prepared lesson is only written, never opened or read, so it counts for
+ * nothing until the learner reads it; that at most two model calls are in
+ * flight anywhere (a lesson, a bank, a refill or a check each take a turn, the
+ * learner's before background work, and background work never holds both, so
+ * a call the learner waits for never waits behind background work alone); that an idea is written once however often it is asked for
  * (two windows asking write one lesson: the write itself is refused if the idea
  * has a lesson by then); that an idea which cannot be taught as one is split in
  * the record, but only when its first lesson is written, never in a
@@ -49,7 +53,7 @@
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import { kindOf } from "./learning/kinds";
-import type { IdeaId, KeyPointId, SpaceId } from "./ids";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "./ids";
 import { ModelError, toModelError, type Models } from "./models";
 import { RecordError } from "./context";
 import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
@@ -95,6 +99,13 @@ export interface Lessons {
   ensure(space: SpaceId, idea: IdeaId): Promise<void>;
   /** Writes the lesson of the next New ideas of the Space (as many as the rules prepare ahead) that have none. */
   prepareAhead(space: SpaceId): Promise<void>;
+  /**
+   * Writes, in the background, the lessons the learner is about to need, in the order they meet them: from an area whose ideas
+   * were just written, its first ideas; from an idea they opened, the ones after it (area by area; the idea itself is written when
+   * the learner starts it, in their turn). As many as the rules prepare ahead, counting those that have a lesson; never an idea
+   * already opened.
+   */
+  prepareFrom(space: SpaceId, from: PrepareFrom): Promise<void>;
   /** Whether a learner's report may have the idea's lesson written again now: not, if that has been done `rewritesPerDay` times in the last day. */
   canRewrite(idea: IdeaId): boolean;
   /** Writes the idea's lesson afresh (it was reported, or failed its check), told what was reported. The old one stays until the new one is written. */
@@ -128,8 +139,23 @@ export interface LessonsDeps {
   changed(): Promise<void>;
 }
 
-/** Most model calls in flight at once, anywhere. */
+/** Most model calls in flight at once, anywhere. Background work takes at most all but one, so a call the learner waits for never waits behind background work alone. */
 export const MAX_AT_ONCE = 2;
+
+/** Where the learner is, for what to prepare next: an area whose ideas were just written, or an idea they opened. */
+export type PrepareFrom = { readonly area: AreaId } | { readonly idea: IdeaId };
+
+/**
+ * The ideas to prepare from a place, in the order the learner meets them (areas in order, ideas in order): from an area, its
+ * first ideas; from an idea, those after it, then the next areas'. Only ideas not yet opened and with key points, at most
+ * `count` of them, whether or not they have a lesson yet (one that has counts toward the lead).
+ */
+export function ideasFrom(state: SpaceState, from: PrepareFrom, count: number): IdeaId[] {
+  const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
+  const at = "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
+  if (at < 0 || ("idea" in from && at === 0)) return [];
+  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).slice(0, count).map((x) => x.idea.id);
+}
 /** The pause before background work that failed is tried again: this long after the first failure, doubling, never more than the cap. */
 export const RETRY_FIRST_MS = 30_000;
 export const RETRY_CAP_MS = 3_600_000;
@@ -202,22 +228,36 @@ export function createLessons(deps: LessonsDeps): Lessons {
     quiet.add(p);
   };
 
-  // ---- the two at once: model calls, the learner's first --------------------------------------------
+  // ---- the two at once: model calls, the learner's first, background work never in both slots --------------------
   let running = 0;
+  let background = 0;
   const waiting: { priority: () => number; go: () => void }[] = [];
+  const may = (priority: number) => running < MAX_AT_ONCE && (priority === 0 || background < MAX_AT_ONCE - 1);
+  /** Starts every waiting call that may start now, the learner's first. */
+  const pump = () => {
+    waiting.sort((a, b) => a.priority() - b.priority());
+    for (let i = 0; i < waiting.length; ) {
+      const next = waiting[i]!;
+      if (may(next.priority())) {
+        waiting.splice(i, 1);
+        next.go();
+      } else i++;
+    }
+  };
   const acquire = (priority: () => number): Promise<() => void> =>
     new Promise((resolve) => {
-      const release = () => {
-        running--;
-        const next = waiting.sort((a, b) => a.priority() - b.priority()).shift();
-        if (next) next.go();
-      };
       const go = () => {
+        const behind = priority() !== 0;
         running++;
-        resolve(release);
+        if (behind) background++;
+        resolve(() => {
+          running--;
+          if (behind) background--;
+          pump();
+        });
       };
-      if (running < MAX_AT_ONCE) go();
-      else waiting.push({ priority, go });
+      waiting.push({ priority, go });
+      pump();
     });
   /** One model call, in its turn. `job` is the work it belongs to (null for upkeep, which is background). */
   async function turn<T>(job: Job | null, call: () => Promise<T>): Promise<T> {
@@ -567,6 +607,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const state = await handle.state();
       const pick = nextNewIdeas(state, deps.rules().prepareAhead, deps.rules(), deps.now());
       await Promise.all(pick.filter((i) => find(state, i)?.lesson === null && (find(state, i)?.keyPoints.length ?? 0) > 0).map((i) => start(space, i, false, 1)));
+    },
+    async prepareFrom(space, from) {
+      const handle = handleOf(space);
+      if (!handle) return;
+      const state = await handle.state();
+      const pick = ideasFrom(state, from, deps.rules().prepareAhead);
+      await Promise.all(pick.filter((i) => find(state, i)?.lesson === null).map((i) => start(space, i, false, 1)));
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
