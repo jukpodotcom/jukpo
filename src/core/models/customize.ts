@@ -97,7 +97,7 @@ export interface TaskChoice {
 }
 
 /** What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each thinking level its own choice). */
-export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly choices: readonly TaskChoice[] }[] } {
+export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly maker: string | null; readonly choices: readonly TaskChoice[] }[] } {
   const own = tasks.info(task).tier;
   const menu = tierMenu(statuses, tiers, "standard");
   return {
@@ -108,6 +108,7 @@ export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatu
     providers: menu.providers.map((p) => ({
       id: p.id,
       name: p.name,
+      maker: p.maker,
       choices: p.entries.flatMap((e) =>
         e.levels.length === 0 ? [{ key: choiceKey(e.usual), label: e.label, value: e.usual }] : e.levels.map((l) => ({ key: choiceKey(l.choice), label: `${e.label} (${l.label})`, value: l.choice })),
       ),

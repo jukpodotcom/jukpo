@@ -44,11 +44,12 @@ function menuKit(P: Kit) {
       </P.RadioItem>
     );
   }
-  function SubTrigger({ icon, back, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode; /** The submenu opens leftwards: the chevron points that way. */ back?: boolean }) {
+  function SubTrigger({ icon, hint, back, className, children, ...rest }: ComponentPropsWithoutRef<typeof P.SubTrigger> & { icon?: ReactNode; /** A few muted words after the label, as on an item. */ hint?: string | null; /** The submenu opens leftwards: the chevron points that way. */ back?: boolean }) {
     return (
       <P.SubTrigger className={cx(ITEM, "data-[state=open]:bg-hover", className)} {...rest}>
         {icon && <span className={ICON}>{icon}</span>}
         <span className="flex-1">{children}</span>
+        {hint && <span className="text-tiny text-faint">{hint}</span>}
         {back ? <ChevronLeft className="size-3.5 text-faint" /> : <ChevronRight className="size-3.5 text-faint" />}
       </P.SubTrigger>
     );

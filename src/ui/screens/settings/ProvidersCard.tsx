@@ -46,6 +46,7 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2.5">
               <span className="text-body font-medium">{GUIDES[status.id].name}</span>
+              {GUIDES[status.id].maker && <span className="text-tiny text-faint" data-testid={`maker-${status.id}`}>{GUIDES[status.id].maker}</span>}
               <span className="flex items-center gap-1.5 text-tiny text-faint" data-testid={`status-${status.id}`}>
                 <span className={cx("size-1.5 shrink-0 rounded-full", DOT[line.tone])} />
                 <span className="truncate">{line.text}</span>

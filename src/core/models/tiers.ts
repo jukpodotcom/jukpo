@@ -13,7 +13,7 @@
  * once the providers have answered, so nothing changes unseen.
  */
 import type { ModelChoice, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
-import { providerName } from "./providers";
+import { providerMaker, providerName } from "./providers";
 
 export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; readonly hint: string }[] = [
   { id: "fast", label: "Fast", hint: "Quick reads and short notes. A small model is enough." },
@@ -46,7 +46,7 @@ export interface TierMenu {
   /** A saved choice no provider offers now, kept first; `unavailable` once the providers have answered. */
   readonly kept: { readonly choice: ModelChoice; readonly label: string; readonly unavailable: boolean } | null;
   /** Each provider that is on and available, alphabetically as given, with its models: two levels of menu, provider then model. */
-  readonly providers: readonly { readonly id: ProviderId; readonly name: string; readonly entries: readonly ModelEntry[] }[];
+  readonly providers: readonly { readonly id: ProviderId; readonly name: string; readonly maker: string | null; readonly entries: readonly ModelEntry[] }[];
 }
 
 export const sameChoice = (a: ModelChoice | null, b: ModelChoice | null): boolean => (a === null || b === null ? a === b : a.provider === b.provider && a.model === b.model);
@@ -83,7 +83,7 @@ export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tier
         const usual = ordered.find((m) => m.level === USUAL_LEVEL) ?? ordered[Math.floor((ordered.length - 1) / 2)]!;
         return { label: base, usual: choice(usual), levels: ordered.map((m) => ({ choice: choice(m), label: m.level ?? m.name })) };
       });
-      return { id: s.id, name: providerName(s.id), entries };
+      return { id: s.id, name: providerName(s.id), maker: providerMaker(s.id), entries };
     });
   const saved = tiers[tier];
   const kept = saved && !providers.some((p) => p.entries.some((e) => isModel(e, saved))) ? { choice: saved, label: `${keptName(statuses, saved)} · ${providerName(saved.provider)}`, unavailable: statuses !== null } : null;
