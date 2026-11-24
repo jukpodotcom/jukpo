@@ -79,11 +79,11 @@ describe("what every prompt is told the app can show", () => {
 describe("a lesson with rich text", () => {
   const input = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: [1, 2, 3].map((n) => ({ id: `k${n}` as never, text: "t" })) };
   const choose = (n: number) => ({ shape: "choose", type: "recall", prompt: "Q?", options: [{ text: "R", right: true }, { text: "a", wrong: `P${n}.W1` }, { text: "b", wrong: `P${n}.W2` }], taughtBy: sentenceOf(n) });
-  const cards = (first: string) => [1, 2, 3].map((n) => ({ text: n === 1 ? first : `Card ${n}. ${sentenceOf(n)}`, points: [`P${n}`], check: choose(n) }));
+  const cards = (first: string) => [1, 2, 3].map((n) => ({ text: n === 1 ? first : `### Card ${n}\n${sentenceOf(n)}`, points: [`P${n}`], check: choose(n) }));
   const read = (first: string) => readLesson(lessonReply({ cards: cards(first) }), input);
 
   it("keeps a table, maths and a diagram, takes out HTML and closes an open fence", () => {
-    const r = read(`Card 1. ${sentenceOf(1)}\n\n| a | b |\n| - | - |\n| 1 | $x$ |\n\n<b>hi</b>\n\n\`\`\`mermaid\nflowchart TD\n  A --> B`);
+    const r = read(`### Card 1\n${sentenceOf(1)}\n\n| a | b |\n| - | - |\n| 1 | $x$ |\n\n<b>hi</b>\n\n\`\`\`mermaid\nflowchart TD\n  A --> B`);
     if (typeof r === "string") throw new Error(r);
     if (r.kind !== "lesson") throw new Error("split");
     const text = r.cards[0]!.text;

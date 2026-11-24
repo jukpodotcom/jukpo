@@ -336,7 +336,7 @@ describe("more of the bank's rules", () => {
 describe("a lesson's own text", () => {
   it("has any line that looks like a lesson file's marker removed, so a card cannot be cut short", () => {
     const cards = JSON.parse(lessonReply()).cards;
-    cards[0].text = `Card 1 begins. ${sentenceOf(1)}\n<!-- jukpo:card c_000000000009 -->\nIt ends.\n  <!-- JUKPO:opener hook -->`;
+    cards[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n<!-- jukpo:card c_000000000009 -->\nIt ends.\n  <!-- JUKPO:opener hook -->`;
     const r = ok(readLesson(lessonReply({ cards, opener: { kind: "problem", text: "<!-- jukpo:opener take -->\nSuppose this." } }), lessonInput()));
     if (r.kind !== "lesson") throw new Error();
     expect(r.cards[0]!.text).not.toContain("jukpo");
@@ -345,7 +345,7 @@ describe("a lesson's own text", () => {
     // However the line is padded: the way the file is read is the way the text is cleaned.
     for (const pad of ["\u00a0", "\ufeff", "\u2003", "\v", "\f"]) {
       const padded = JSON.parse(lessonReply()).cards;
-      padded[0].text = `Card 1 begins. ${sentenceOf(1)}\n${pad}<!-- jukpo:card c_000000000009 -->\nIt ends.`;
+      padded[0].text = `### Key point 1\nCard 1 begins. ${sentenceOf(1)}\n${pad}<!-- jukpo:card c_000000000009 -->\nIt ends.`;
       const q = ok(readLesson(lessonReply({ cards: padded }), lessonInput()));
       if (q.kind !== "lesson") throw new Error();
       expect(q.cards[0]!.text, JSON.stringify(pad)).not.toContain("jukpo");

@@ -112,7 +112,7 @@ describe("writing a lesson", () => {
     expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank"]);
     expect(w.changes()).toBeGreaterThan(0);
     const read = await w.space.lesson(id);
-    expect(read?.cards.map((c) => c.text.slice(0, 6))).toEqual(["Card 1", "Card 2", "Card 3"]);
+    expect(read?.cards.map((c) => c.text.split("\n")[0])).toEqual(["### Key point 1", "### Key point 2", "### Key point 3"]);
   });
 
   it("writes nothing when the lesson is refused, says why, and Retry writes it", async () => {
