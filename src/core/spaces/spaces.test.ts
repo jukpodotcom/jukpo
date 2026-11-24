@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
 import type { AreaId } from "../ids";
@@ -24,7 +25,7 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   await port.models.setTier("fast", { provider: "claude", model: "haiku" });
   port.models.script = (r) => script(r.task);
-  const models = createModels(port.models);
+  const models = createModels(port.models, TASKS);
   const record = await openRecord(port);
   const seen: SpaceWork[] = [];
   let changes = 0;
@@ -109,7 +110,7 @@ describe("making a Space from a line", () => {
 
   it("with no model chosen says so and offers the way back to the words", async () => {
     const port = fakePort();
-    const models = createModels(port.models);
+    const models = createModels(port.models, TASKS);
     const record = await openRecord(port);
     const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
     work.openNewSpace();
@@ -764,7 +765,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
-    const second = createSpaceWork({ models: createModels(w.port.models), drafting: createDrafting(createModels(w.port.models)), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const second = createSpaceWork({ models: createModels(w.port.models, TASKS), drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await Promise.all([w.work.ensureOverview(id), second.ensureOverview(id)]);
     const log = (await w.record.space(id).state()).overview;

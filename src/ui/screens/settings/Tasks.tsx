@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   chosenKey,
+  TASKS,
   taskModelMenu,
   taskRows,
   type ProviderStatus,
@@ -88,7 +89,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
     return onAsked(take);
   }, []);
   const changed = Object.keys(settings).length;
-  const groups = taskRows(statuses, tiers, settings);
+  const groups = taskRows(TASKS, statuses, tiers, settings);
   return (
     <div>
       <Card sub title="By task" help="Each task runs on its workload’s model with its own instructions, unless you change it here.">
@@ -159,7 +160,7 @@ function TaskLine({ row, statuses, tiers, settings, onModel, onEdit, onReset }: 
   const { task } = row;
   // A task that follows another's instructions is changed only by its own model; its instructions are changed on the other's row.
   const changed = row.modelChanged || (row.instructionsChanged && !row.follows);
-  const menu = taskModelMenu(statuses, tiers, task.id);
+  const menu = taskModelMenu(TASKS, statuses, tiers, task.id);
   const all = [...menu.tiers, ...menu.providers.flatMap((p) => p.choices)];
   return (
     <div data-task={task.id} className="flex items-center gap-4 px-4 py-2">

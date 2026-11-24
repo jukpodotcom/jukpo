@@ -30,14 +30,13 @@
  */
 import type { ChatMessage } from "../port";
 import { ModelError, onThoughts, type Models } from "../models/models";
-import type { About } from "../models/activity";
-import type { SystemPrompt, TaskId } from "../models/tasks";
-import { BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
-import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
-import { OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
+import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
+import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
+import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
+import { OVERVIEW_ROWS, OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
 import type { Candidate } from "./shortlist";
-import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest, type AreaSplitInput, type AreaSplitPlan, type IdeaSplitInput, type IdeaSplitPlan, type SpaceSplitInput, type SpaceSplitPlan } from "./splits";
-import { SPACE_TASK, previewSpace, readSpaceDraft, readSpaceReply, spaceRequest, type SpaceAsking, type SpaceDraft, type SpacePreview, type SpaceReply } from "./space";
+import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, SPLIT_ROWS, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest, type AreaSplitInput, type AreaSplitPlan, type IdeaSplitInput, type IdeaSplitPlan, type SpaceSplitInput, type SpaceSplitPlan } from "./splits";
+import { SPACE_ROWS, SPACE_TASK, previewSpace, readSpaceDraft, readSpaceReply, spaceRequest, type SpaceAsking, type SpaceDraft, type SpacePreview, type SpaceReply } from "./space";
 
 export type { AreaDraft, SpaceAsking, SpaceDraft, SpacePreview, SpaceQuestion, SpaceReply } from "./space";
 export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
@@ -148,3 +147,6 @@ export function createDrafting(models: Models): Drafting {
     },
   };
 }
+
+/** Drafting's rows of the task table, in Settings' order (the core's entry assembles the table). */
+export const DRAFTING_TASKS: readonly TaskInfo[] = [...SPACE_ROWS, ...IDEAS_ROWS, ...OVERVIEW_ROWS, ...BRIDGES_ROWS, ...SPLIT_ROWS];

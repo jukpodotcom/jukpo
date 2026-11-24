@@ -18,9 +18,15 @@
  */
 
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
-import type { SystemPrompt } from "../models/tasks";
+import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 
 export const OVERVIEW_TASK = "space.overview";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [OVERVIEW_TASK]: true;
+  }
+}
 /** Words only the big picture's prompt has: what a fake model matches on. */
 export const OVERVIEW_MARKER = "you write its big picture";
 export const MIN_WORDS = 150;
@@ -50,6 +56,11 @@ Use at most a few short paragraphs and, if it helps, one list of the areas, or o
 ${CAPABILITIES}`;
 
 export const OVERVIEW_PROMPT: SystemPrompt = { instructions: OVERVIEW_INSTRUCTIONS, contract: OVERVIEW_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const OVERVIEW_ROWS: readonly TaskInfo[] = [
+  { id: OVERVIEW_TASK, group: "planning", tier: "standard", prompt: OVERVIEW_PROMPT, thoughts: true, name: "Write the big picture", line: "Writes the map of a Space you read before its first idea.", activity: { doing: (about) => `Writing the big picture of ${nameOr(about, "a Space")}`, done: "Big picture ready" } },
+];
 
 export function overviewRequest(input: OverviewInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
   const j = (text: string) => JSON.stringify(text);

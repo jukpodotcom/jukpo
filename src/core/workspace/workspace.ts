@@ -51,6 +51,7 @@ import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
+import { TASKS } from "../tasks";
 import { GRADE_TASK } from "../grading/grade";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
@@ -274,7 +275,7 @@ const WHERE = DEVICE_FILES.where;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
-export function createWorkspace(port: Port, models: Models = createModels(port.models, port.device)): Workspace {
+export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
   let lastSeen = "";

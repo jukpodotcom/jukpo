@@ -12,7 +12,7 @@
  * are dropped; and it refuses only a reply with no JSON object. An empty list
  * is a good answer ("none of these").
  */
-import type { SystemPrompt } from "../models/tasks";
+import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson } from "./json";
 import { asObject, objects, sentence } from "./text";
 import type { Candidate, IdeaRef } from "./shortlist";
@@ -24,6 +24,12 @@ export interface BridgeDraft {
 }
 
 export const BRIDGES_TASK = "bridge.suggest";
+/** This module's tasks, added to `TaskId` (models/ names no task). */
+declare module "../models/tasks" {
+  interface TaskIds {
+    [BRIDGES_TASK]: true;
+  }
+}
 const SENTENCE_MAX = 300;
 /** A small model, asked to choose among twelve pairs, chose seven in a live run: most of them stretched. Few, real bridges are worth more. */
 export const MAX_BRIDGES = 4;
@@ -41,6 +47,11 @@ Reply with one JSON object and nothing else, no code fence:
 Use {"bridges": []} when none is connected.`;
 
 export const BRIDGES_PROMPT: SystemPrompt = { instructions: BRIDGES_INSTRUCTIONS, contract: BRIDGES_CONTRACT };
+
+/** This module's rows of the task table (the core's entry assembles it). */
+export const BRIDGES_ROWS: readonly TaskInfo[] = [
+  { id: BRIDGES_TASK, group: "planning", tier: "fast", prompt: BRIDGES_PROMPT, name: "Suggest bridges", line: "Picks real connections between ideas in different Spaces.", activity: { doing: () => "Looking for bridges between Spaces", done: "Bridges found" } },
+];
 
 const j = (text: string) => JSON.stringify(text);
 const card = (ref: IdeaRef) => `${j(ref.title)} (Space: ${j(ref.spaceTitle)}; area: ${j(ref.area)})${ref.afterThis ? `: ${j(ref.afterThis)}` : ""}${ref.keyPoints.length > 0 ? `\n   key points: ${ref.keyPoints.slice(0, 3).map(j).join(" | ")}` : ""}`;

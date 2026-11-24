@@ -7,7 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { assemble, fixedPart, taskInfo } from "../../src/core/models/tasks";
+import { assemble, fixedPart } from "../../src/core/models/tasks";
+import { TASKS } from "../../src/core/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { launch } from "../support/launch";
 import { shot } from "../support/ui";
@@ -65,7 +66,7 @@ test("a task moved to its own model with the learner's instructions sends exactl
   try {
     const win = await app.firstWindow();
     await win.setViewportSize({ width: 1440, height: 900 });
-    const space = taskInfo("space.create");
+    const space = TASKS.info("space.create");
     await openCustomize(win);
 
     // Every task is listed, by group, on its tier and the model the tier resolves to.

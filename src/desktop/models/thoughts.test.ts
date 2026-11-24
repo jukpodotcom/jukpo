@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { THOUGHTS_CAP } from "../../core/port";
-import { THINKING_TASKS, TASK_IDS } from "../../core/models/tasks";
+import { TASKS } from "../../core/tasks";
 import { createThoughts } from "./thoughts";
+
+const THINKING_TASKS = TASKS.rows.filter((t) => t.thoughts).map((t) => t.id);
 
 describe("which tasks may show their thoughts", () => {
   it("are the lesson, the tutor, the drafting and splits, grading and the lesson check", () => {
@@ -13,8 +15,8 @@ describe("which tasks may show their thoughts", () => {
       expect(t.add("a question and its answer")).toBe(false);
       expect(t.text()).toBe("");
     }
-    // every listed task is a real one
-    for (const task of THINKING_TASKS) expect(TASK_IDS).toContain(task);
+    // every listed task is a real one, and may show them
+    for (const task of THINKING_TASKS) expect(TASKS.has(task) && TASKS.mayShowThoughts(task)).toBe(true);
   });
 });
 

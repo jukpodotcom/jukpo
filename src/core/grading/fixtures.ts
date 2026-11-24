@@ -5,6 +5,7 @@ import type { ModelRef } from "../types";
 import { openRecord, type LearningRecord } from "../record/record";
 import type { SpaceHandle } from "../record/space";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 
 export const REF: ModelRef = { provider: "claude-code", model: "haiku" };
 
@@ -31,7 +32,7 @@ export async function gradingWorld(rules?: string) {
     if (at !== undefined) port.time.now = at;
     return handle.recordAttempt({ idea, keyPoints: [k1, k2], question: q, prompt: "Which keys move when a node joins?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [{ by: { kind: "learner" }, points: {} }] });
   };
-  return { port, record, handle, space, idea, k1, k2, question, answer, asked, models: createModels(port.models), script: (f: (task: string, user: string) => string | Error) => { port.models.script = (r) => { const out = f(r.task, r.messages[0]?.content ?? ""); return out instanceof Error ? out : [out]; }; } };
+  return { port, record, handle, space, idea, k1, k2, question, answer, asked, models: createModels(port.models, TASKS), script: (f: (task: string, user: string) => string | Error) => { port.models.script = (r) => { const out = f(r.task, r.messages[0]?.content ?? ""); return out instanceof Error ? out : [out]; }; } };
 }
 
 /** A grading reply naming labels P1 and P2 for answer A1 (and A2, A3…). */

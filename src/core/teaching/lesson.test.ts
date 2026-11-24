@@ -2,6 +2,7 @@ import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 import { tid } from "../testing/testkit";
 import { createTeaching, LESSON_TASK } from ".";
 import { lessonRedo, lessonRequest, readLesson, type LessonInput } from "./lesson";
@@ -75,7 +76,7 @@ describe("a second try at a lesson's form", () => {
       asked.push(request.messages.length);
       return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
     };
-    const teaching = createTeaching(createModels(port.models));
+    const teaching = createTeaching(createModels(port.models, TASKS));
     const got = await teaching.lesson(input, () => undefined).result;
     expect(asked).toEqual([1, 3]);
     expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
@@ -92,7 +93,7 @@ describe("a second try at a lesson's form", () => {
     const replies = [[first.slice(0, 200), first.slice(200)], [lessonReply()]];
     port.models.script = () => replies.shift() ?? [];
     const seen: { cards: number; done: boolean; opener: string }[] = [];
-    await createTeaching(createModels(port.models)).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
+    await createTeaching(createModels(port.models, TASKS)).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
     const last = seen.at(-1)!;
     expect(last.done).toBe(true);
     expect(last.cards).toBe(JSON.parse(first).cards.length);

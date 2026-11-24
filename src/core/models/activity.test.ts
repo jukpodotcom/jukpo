@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./activity";
+import { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT, type Activity } from "./activity";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
 import type { IdeaId, SpaceId } from "../ids";
-import type { SystemPrompt } from "./tasks";
+import type { About, SystemPrompt, TaskId } from "./tasks";
+import { TASKS } from "../tasks";
 
 const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };
+/** A call of `task` starts, with the words its row gives, as models.ts begins one. */
+const begin = (activity: Activity, task: TaskId, about?: About) => activity.begin(task, TASKS.info(task).activity, about);
 const user = [{ role: "user", content: "The learner's own words, never shown in the feed" }] as const;
 
 describe("the model work feed", () => {
@@ -63,7 +66,7 @@ describe("the model work feed", () => {
 
   it("keeps the last RECENT_KEPT finished calls, newest first", () => {
     const activity = createActivity({ now: () => 5 });
-    for (let i = 0; i < RECENT_KEPT + 3; i++) activity.begin("idea.ask", { name: `Idea ${i}` }).end({ kind: "done" });
+    for (let i = 0; i < RECENT_KEPT + 3; i++) begin(activity, "idea.ask", { name: `Idea ${i}` }).end({ kind: "done" });
     const recent = activity.view().recent;
     expect(recent).toHaveLength(RECENT_KEPT);
     expect(recent[0]?.line).toBe(`Answering your question on Idea ${RECENT_KEPT + 2}`);
@@ -101,14 +104,14 @@ describe("the model work feed", () => {
       throw new Error("bad listener");
     });
     activity.subscribe(() => heard++);
-    expect(() => activity.begin("idea.ask").end({ kind: "done" })).not.toThrow();
+    expect(() => begin(activity, "idea.ask").end({ kind: "done" })).not.toThrow();
     expect(heard).toBe(2);
   });
 
   it("says which calls ended between two views in the order they ended, whatever their ids", () => {
     const activity = createActivity({ now: () => 0 });
-    const early = activity.begin("idea.lesson", { name: "Early" });
-    const late = activity.begin("idea.lesson", { name: "Late" });
+    const early = begin(activity, "idea.lesson", { name: "Early" });
+    const late = begin(activity, "idea.lesson", { name: "Late" });
     const before = activity.view();
     late.end({ kind: "done" });
     early.end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
@@ -119,35 +122,44 @@ describe("the model work feed", () => {
   it("offers Try again only for a failed call of an idea's lesson work whose idea is known, until a later one of it starts", () => {
     const activity = createActivity({ now: () => 0 });
     const ids = { space: "s" as SpaceId, idea: "i" as IdeaId };
-    activity.begin("bank.refill", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
-    activity.begin("bank.refill", { name: "Quorums" }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
-    activity.begin("idea.ask", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
-    activity.begin("idea.lesson", { name: "Quorums", ...ids }).end({ kind: "stopped" });
+    begin(activity, "bank.refill", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    begin(activity, "bank.refill", { name: "Quorums" }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    begin(activity, "idea.ask", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    begin(activity, "idea.lesson", { name: "Quorums", ...ids }).end({ kind: "stopped" });
     const view = activity.view();
     expect(view.recent.map((c) => canRetry(c, view))).toEqual([false, false, false, true]);
     // Tried again: the refill is under way, and the failed one no longer offers it.
-    activity.begin("bank.refill", { name: "Quorums", ...ids });
+    begin(activity, "bank.refill", { name: "Quorums", ...ids });
     const after = activity.view();
     expect(canRetry(after.recent[3]!, after)).toBe(false);
   });
 
   it("knows the calls the learner asked for: the tasks they start, and work on the idea on screen; not background work", () => {
     const activity = createActivity({ now: () => 0 });
-    activity.begin("idea.explain", { name: "A" });
-    activity.begin("idea.lesson", { name: "B", idea: "b" as IdeaId });
-    activity.begin("bank.refill", { name: "C", idea: "c" as IdeaId });
+    begin(activity, "idea.explain", { name: "A" });
+    begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId });
+    begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId });
     expect(activity.view().running.map((c) => askedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
     expect(activity.view().running.map((c) => askedFor(c, undefined))).toEqual([true, false, false]);
   });
 
-  it("has a line for every task, falling back to plain words when the caller gave no name", () => {
-    expect(callLine("area.open", { name: "Replication" })).toBe("Drafting the ideas for Replication");
-    expect(callLine("bank.refill", {})).toBe("Topping up questions for an idea");
-    expect(callLine("answer.grade", { count: 1 })).toBe("Grading 1 answer");
-    expect(callLine("diagnostics")).toBe("Trying a model");
+  it("has a line for every task, falling back to plain words when the caller gave no name", async () => {
+    const doing = (task: TaskId, about: About) => TASKS.info(task).activity.doing(about);
+    expect(doing("area.open", { name: "Replication" })).toBe("Drafting the ideas for Replication");
+    expect(doing("bank.refill", {})).toBe("Topping up questions for an idea");
+    expect(doing("answer.grade", { count: 1 })).toBe("Grading 1 answer");
+    for (const task of TASKS.rows) {
+      expect(task.activity.doing({}), task.id).not.toBe("");
+      expect(task.activity.done, task.id).not.toBe("");
+    }
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const { models } = createCore(port);
+    await models.askTier("standard", "x", user).result;
+    expect(models.activity.view().recent[0]).toMatchObject({ task: "diagnostics", line: "Trying a model", done: "Answered", asked: true });
     const activity = createActivity({ now: () => 0 });
-    activity.begin("idea.lesson", { name: "Vnodes" }).end({ kind: "done" });
-    activity.begin("answer.grade", { count: 2 }).end({ kind: "done" });
+    begin(activity, "idea.lesson", { name: "Vnodes" }).end({ kind: "done" });
+    begin(activity, "answer.grade", { count: 2 }).end({ kind: "done" });
     expect(activity.view().recent.map(doneLine)).toEqual(["Answers graded", "Lesson ready"]);
   });
 });

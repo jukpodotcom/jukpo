@@ -6,6 +6,7 @@ import { createWorkspace, type Workspace } from "./workspace";
 import { whenIconsLoaded } from "../look/style";
 import { createLessons } from "../study/lessons";
 import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 import { createTeaching } from "../teaching";
 import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillReply } from "../teaching/fixtures";
@@ -489,7 +490,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
     for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
     await space.set(idea, { opened: true });
-    const lessons = createLessons({ models: createModels(port.models), teaching: createTeaching(createModels(port.models)), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
+    const lessons = createLessons({ models: createModels(port.models, TASKS), teaching: createTeaching(createModels(port.models, TASKS)), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
     await lessons.ensure(sid, idea);
     await lessons.idle();
     return { record, sid, space, idea };

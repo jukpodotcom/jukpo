@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { checkWarning, chosenKey, countLine, taskModelMenu, taskRows } from "./customize";
+import { TASKS } from "../tasks";
 import type { ProviderStatus, Tiers } from "../port";
 
 const claude = (model: string) => ({ provider: "claude", model }) as const;
 const tiers: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: null };
 const status = (id: ProviderStatus["id"], models: { id: string; name: string }[]): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models, detail: null, account: null, baseUrl: null, hasKey: null });
 const statuses = [status("claude", [{ id: "sonnet", name: "Sonnet 5.5" }, { id: "opus", name: "Opus 5.5" }]), status("codex", [{ id: "g@low", name: "GPT-5.5 (Low)" }, { id: "g@high", name: "GPT-5.5 (High)" }])];
-const row = (settings: Parameters<typeof taskRows>[2], id: string) => taskRows(statuses, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
+const row = (settings: Parameters<typeof taskRows>[3], id: string) => taskRows(TASKS, statuses, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
 
 describe("the task list", () => {
   it("lists the groups in order, and each task where it runs: its tier and the model that answers (Standard's for a tier with none)", () => {
-    expect(taskRows(statuses, tiers, {}).map((g) => g.label)).toEqual(["Planning a Space", "Teaching", "Questions", "Grading", "Tutor"]);
+    expect(taskRows(TASKS, statuses, tiers, {}).map((g) => g.label)).toEqual(["Planning a Space", "Teaching", "Questions", "Grading", "Tutor"]);
     expect(row({}, "bridge.suggest")).toMatchObject({ runsOn: "Fast · Haiku · Claude", choice: "Default (Fast)", modelChanged: false, instructionsChanged: false });
     expect(row({}, "idea.check").runsOn).toBe("Deep · Sonnet 5.5 · Claude");
-    expect(taskRows(null, { fast: null, standard: null, deep: null }, {})[0]!.rows[0]!.runsOn).toBe("Standard · no model yet");
+    expect(taskRows(TASKS, null, { fast: null, standard: null, deep: null }, {})[0]!.rows[0]!.runsOn).toBe("Standard · no model yet");
   });
 
   it("says what was changed: moved to a tier, a model of its own, instructions", () => {
@@ -25,7 +26,7 @@ describe("the task list", () => {
 
 describe("a task's model menu", () => {
   it("offers its own tier as the default, the other tiers, then each provider's models at each level", () => {
-    const menu = taskModelMenu(statuses, tiers, "bridge.suggest");
+    const menu = taskModelMenu(TASKS, statuses, tiers, "bridge.suggest");
     expect(menu.tiers.map((t) => [t.label, t.value])).toEqual([["Default (Fast)", null], ["Standard", "standard"], ["Deep", "deep"]]);
     expect(menu.providers.map((p) => p.choices.map((c) => c.label))).toEqual([["Sonnet 5.5", "Opus 5.5"], ["GPT-5.5 (Low)", "GPT-5.5 (High)"]]);
     expect(chosenKey({}, "bridge.suggest")).toBe("default");
@@ -38,26 +39,26 @@ describe("a task's model menu", () => {
 
 describe("the check moved onto the writer's provider", () => {
   it("says nothing unless the check was moved, or when it is on another provider", () => {
-    expect(checkWarning(tiers, {})).toBeNull();
-    expect(checkWarning(tiers, { "idea.check": { model: { provider: "codex", model: "g" } } })).toBeNull();
+    expect(checkWarning(TASKS, tiers, {})).toBeNull();
+    expect(checkWarning(TASKS, tiers, { "idea.check": { model: { provider: "codex", model: "g" } } })).toBeNull();
   });
   it("says another tier's model checks when one is elsewhere, and that the check is not independent when none is", () => {
     const elsewhere: Tiers = { ...tiers, deep: { provider: "codex", model: "g" } };
-    expect(checkWarning(elsewhere, { "idea.check": { model: "fast" } })).toMatch(/also writes the lessons.*another provider will check instead/);
-    expect(checkWarning(tiers, { "idea.check": { model: "fast" } })).toMatch(/not independently checked/);
+    expect(checkWarning(TASKS, elsewhere, { "idea.check": { model: "fast" } })).toMatch(/also writes the lessons.*another provider will check instead/);
+    expect(checkWarning(TASKS, tiers, { "idea.check": { model: "fast" } })).toMatch(/not independently checked/);
   });
 });
 
 describe("more of what a row says", () => {
   it("the check warning shows when the lesson writer was moved onto the check's provider too", () => {
     const split: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: { provider: "codex", model: "g" } };
-    expect(checkWarning(split, {})).toBeNull();
-    expect(checkWarning(split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } })).toMatch(/Codex, which also writes the lessons/);
+    expect(checkWarning(TASKS, split, {})).toBeNull();
+    expect(checkWarning(TASKS, split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } })).toMatch(/Codex, which also writes the lessons/);
   });
 
   it("a task's own model that cannot answer now says why; a tier's model is the tiers' business", () => {
     const off = statuses.map((s) => (s.id === "codex" ? { ...s, enabled: false } : s));
-    const rowIn = (st: typeof statuses, settings: Parameters<typeof taskRows>[2], id: string) => taskRows(st, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
+    const rowIn = (st: typeof statuses, settings: Parameters<typeof taskRows>[3], id: string) => taskRows(TASKS, st, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
     expect(rowIn(off, { "idea.ask": { model: { provider: "codex", model: "g@high" } } }, "idea.ask").warning).toMatch(/turned off/);
     expect(rowIn(statuses, { "idea.ask": { model: { provider: "codex", model: "gone" } } }, "idea.ask").warning).toMatch(/no longer offers/);
     expect(rowIn(statuses, { "idea.ask": { model: { provider: "codex", model: "g@high" } } }, "idea.ask").warning).toBeNull();

@@ -6,6 +6,7 @@
 import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
 import { createActivity } from "./models/activity";
+import { TASKS } from "./tasks";
 import type { Port } from "./port";
 import { openRecord, type LearningRecord } from "./record/record";
 
@@ -18,7 +19,7 @@ export interface Core {
 }
 
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, port.device, createActivity(port.clock)) };
+  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, createActivity(port.clock)) };
 }
 
 export { RecordError } from "./record/record";
@@ -62,8 +63,9 @@ export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connect
 export type { Step, Tone } from "./models/providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
 export type { TierMenu, ModelEntry } from "./models/tiers";
-export { TASKS, TASK_GROUPS, taskInfo, assemble, fixedPart, instructionsTask, CONTRACT_HEAD } from "./models/tasks";
-export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./models/tasks";
+export { TASK_GROUPS, assemble, fixedPart, CONTRACT_HEAD } from "./models/tasks";
+export type { About, CallWords, TaskId, TaskInfo, TaskTable, TaskGroup, SystemPrompt } from "./models/tasks";
+export { TASKS } from "./tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";
 export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
 export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
@@ -96,8 +98,8 @@ export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learni
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
 export { resetsIn, tone, usedText, windowName, windowUse } from "./models/usage";
-export { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
-export type { About, Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./models/activity";
+export { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
+export type { Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./models/activity";
 export { createLessons, lessonIsReady } from "./study/lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./study/lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";

@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { createDrafting } from "../../core/drafting";
 import { FakeShell, FakeWindow, FakeUpdates } from "../../core/testing/fake-port";
 import { createModels } from "../../core/models/models";
+import { TASKS } from "../../core/tasks";
 import type { Port } from "../../core/port";
 import { openRecord } from "../../core/record/record";
 import { createSpaceWork } from "../../core/spaces/spaces";
@@ -42,7 +43,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
         updates: new FakeUpdates(),
         window: new FakeWindow(),
       };
-      const models = createModels(adapter);
+      const models = createModels(adapter, TASKS);
       const drafting = createDrafting(models);
       const record = await openRecord(port);
 

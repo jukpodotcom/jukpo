@@ -7,7 +7,9 @@
  * with the work that asks it (drafting/, teaching/, grading/, tutor/).
  *
  * Models: what the rest of the core uses to get a reply from a language
- * model. A section says what it is doing (`task`, a row of tasks.ts), gives
+ * model. It is given the task table (the core's entry assembles it from the
+ * prompt folders' rows), so it names no task of its own. A section says what
+ * it is doing (`task`, a row of the table), gives
  * the task's system prompt and the conversation, and gets text back, whole or
  * piece by piece.
  *
@@ -37,8 +39,8 @@ import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, Mo
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, toModelError } from "./model-error";
-import { createActivity, type About, type Activity, type CallTrack } from "./activity";
-import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
+import { createActivity, type Activity, type CallTrack } from "./activity";
+import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
 
@@ -143,17 +145,17 @@ export const refOf = (choice: ModelChoice): ModelRef => ({ provider: choice.prov
 const tierChoice = (tiers: Tiers, tier: Tier): ModelChoice | null => tiers[tier] ?? tiers.standard;
 
 /** The model that answers `task`: the learner's choice for it if any (a tier, or a model), else its own tier; a tier with none uses Standard's. Null if there is none. */
-export function resolveTask(tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice | null {
+export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice | null {
   const chosen = settings[task]?.model;
-  if (chosen === undefined) return tierChoice(tiers, taskInfo(task).tier);
+  if (chosen === undefined) return tierChoice(tiers, tasks.info(task).tier);
   return typeof chosen === "string" ? tierChoice(tiers, chosen) : chosen;
 }
 
 /** The tier whose model answers `task`, or null when the task has a model of its own. A tier with none falls back to Standard, as `resolveTask` does. */
-export function resolveTier(tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
+export function resolveTier(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
   const chosen = settings[task]?.model;
   if (typeof chosen === "object") return null;
-  const tier = chosen ?? taskInfo(task).tier;
+  const tier = chosen ?? tasks.info(task).tier;
   return tiers[tier] ? tier : "standard";
 }
 
@@ -164,8 +166,8 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
 }
 
 /** The models `askElsewhere` tries, in order: the task's own, then each tier's. */
-export const checkCandidates = (tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
-  [resolveTask(tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
+export const checkCandidates = (tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
+  [resolveTask(tasks, tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
 
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
 const WHERE = "Settings › Model › Customize by task";
@@ -180,9 +182,9 @@ const mayBeWhy = (setting: TaskSetting): string =>
 const UNREACHABLE: readonly string[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
 
 /** What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing was. */
-function changed(s: TaskSettings, task: TaskId): TaskSetting | null {
+function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {
   const model = s[task]?.model;
-  const instructions = s[instructionsTask(task)]?.instructions;
+  const instructions = s[tasks.instructionsTask(task)]?.instructions;
   return model === undefined && instructions === undefined ? null : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
 }
 
@@ -212,11 +214,15 @@ function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: 
   };
 }
 
+/** What the feed says of the diagnostics page's calls, which are no task's. */
+const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered", asked: true };
+
 /**
- * `files` is the device folder, where `tasks.json` is kept; without it (tests), task settings live only as long as this object.
- * `activity` is the feed the calls are told to (a fresh one, on a clock that stands still, if none is given).
+ * `tasks` is the task table (the core's entry assembles it from the prompt folders). `files` is the device folder, where
+ * `tasks.json` is kept; without it (tests), task settings live only as long as this object. `activity` is the feed the calls are
+ * told to (a fresh one, on a clock that stands still, if none is given).
  */
-export function createModels(port: ModelsPort, files: DeviceFiles | null = null, activity: Activity = createActivity({ now: () => 0 })): Models {
+export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFiles | null = null, activity: Activity = createActivity({ now: () => 0 })): Models {
   let held: TaskSettings = {};
   let writing: Promise<unknown> = Promise.resolve();
   const refusals = new Map<TaskId, number>();
@@ -236,14 +242,15 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
   };
   const tracking = (task: TaskId | "diagnostics", about?: About): CallTrack & { pause(): void } => {
     let current: CallTrack | null = null;
+    const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
     return {
       chose(choice, tier) {
-        current ??= activity.begin(task, about);
+        current ??= activity.begin(task, words, about);
         current.chose(choice, tier);
       },
       status(status) { current?.status(status); },
       end(outcome) {
-        if (!current && outcome.kind === "failed") current = activity.begin(task, about);
+        if (!current && outcome.kind === "failed") current = activity.begin(task, words, about);
         current?.end(outcome);
         current = null;
       },
@@ -355,13 +362,13 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
-    if (files) held = parseTaskSettings(await files.readText(DEVICE_FILES.tasks));
+    if (files) held = parseTaskSettings(tasks, await files.readText(DEVICE_FILES.tasks));
     return held;
   };
   /** Changes the settings one at a time, as the file says now. */
   const change = (f: (s: TaskSettings) => TaskSettings): Promise<void> => {
     const run = writing.then(async () => {
-      const before = files ? parseTaskSettings(await files.readText(DEVICE_FILES.tasks)) : held;
+      const before = files ? parseTaskSettings(tasks, await files.readText(DEVICE_FILES.tasks)) : held;
       held = f(before);
       if (files) await files.writeText(DEVICE_FILES.tasks, serializeTaskSettings(held));
     });
@@ -369,7 +376,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     return guard(() => run);
   };
   const known = (task: unknown): TaskId => {
-    if (!isTaskId(task)) throw new ModelError("INVALID", "There is no such task.");
+    if (!tasks.has(task)) throw new ModelError("INVALID", "There is no such task.");
     return task;
   };
 
@@ -393,17 +400,17 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     }
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
-  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[instructionsTask(task)]?.instructions ?? null);
+  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
   const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
     const track = tracking(task, options.about);
     return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
-      const choice = resolveTask(tiers, s, task);
+      const choice = resolveTask(tasks, tiers, s, task);
       if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      return send(track, resolveTier(tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
+      return send(track, resolveTier(tasks, tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
     });
   };
 
@@ -453,13 +460,13 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
       const track = tracking(task, options.about);
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
-        const own = resolveTask(tiers, s, task);
-        const elsewhere = checkCandidates(tiers, s, task).find((c) => refOf(c).provider !== notProvider);
+        const own = resolveTask(tasks, tiers, s, task);
+        const elsewhere = checkCandidates(tasks, tiers, s, task).find((c) => refOf(c).provider !== notProvider);
         const use = elsewhere ?? own;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
         const mine = s[task]?.model;
-        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
+        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tasks, tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
         return { text, independent: elsewhere !== undefined, by: refOf(use) };
       });
     },
@@ -468,7 +475,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
         refusals.delete(task);
         return outcome;
       }
-      const setting = changed(held, task);
+      const setting = changed(tasks, held, task);
       if (!setting) throw new ModelError("INVALID", outcome);
       const count = (refusals.get(task) ?? 0) + 1;
       refusals.set(task, count);
@@ -491,7 +498,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     },
     modelOf: (task) =>
       guard(async () => {
-        const choice = resolveTask(await port.tiers(), await settings(), task);
+        const choice = resolveTask(tasks, await port.tiers(), await settings(), task);
         return choice ? refOf(choice) : null;
       }),
     taskSettings: () => guard(settings),
@@ -507,10 +514,10 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
     setTaskInstructions: (task, instructions) =>
       guard(async () => {
         const id = known(task);
-        const follows = taskInfo(id).follows;
-        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${taskInfo(follows).name}”.`);
+        const follows = tasks.info(id).follows;
+        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${tasks.info(follows).name}”.`);
         const clean = instructions === null ? null : cleanInstructions(instructions);
-        const kept = clean === null || clean === taskInfo(id).prompt.instructions ? null : clean;
+        const kept = clean === null || clean === tasks.info(id).prompt.instructions ? null : clean;
         refusals.clear();
         await change((s) => withTask(s, id, { instructions: kept }));
       }),

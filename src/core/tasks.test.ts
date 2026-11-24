@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { areaSplitRequest, ideaSplitRequest, spaceSplitRequest } from "../drafting/splits";
-import { bridgesRequest } from "../drafting/bridges";
-import { ideasRequest, redraftRequest } from "../drafting/ideas";
-import { overviewRequest } from "../drafting/overview";
-import { spaceRequest } from "../drafting/space";
-import { fakePort } from "../testing/fake-port";
-import { gradeAnswers } from "../grading/grade";
-import { createModels } from "./models";
-import { bankRequest, refillRequest, wholeRequest } from "../teaching/bank";
-import { checkRequest } from "../teaching/check";
-import { lessonRequest } from "../teaching/lesson";
-import { request as tutor, type TutorContext } from "../tutor/prompt";
-import { CONTRACT_HEAD, TASK_GROUPS, TASK_IDS, TASKS, assemble, fixedPart, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
-import type { BankInput, RefillInput, WholeInput } from "../teaching/bank";
+import { areaSplitRequest, ideaSplitRequest, spaceSplitRequest } from "./drafting/splits";
+import { bridgesRequest } from "./drafting/bridges";
+import { ideasRequest, redraftRequest } from "./drafting/ideas";
+import { overviewRequest } from "./drafting/overview";
+import { spaceRequest } from "./drafting/space";
+import { fakePort } from "./testing/fake-port";
+import { gradeAnswers } from "./grading/grade";
+import { createModels } from "./models/models";
+import { bankRequest, refillRequest, wholeRequest } from "./teaching/bank";
+import { checkRequest } from "./teaching/check";
+import { lessonRequest } from "./teaching/lesson";
+import { request as tutor, type TutorContext } from "./tutor/prompt";
+import { CONTRACT_HEAD, TASK_GROUPS, assemble, fixedPart, type SystemPrompt, type TaskId } from "./models/tasks";
+import { TASKS } from "./tasks";
+import type { BankInput, RefillInput, WholeInput } from "./teaching/bank";
 
 const facts = { space: { title: "S", contexts: [], kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, lesson: { opener: { kind: "hook", text: "x" }, cards: [] } };
 const point = { id: "k1", text: "P", mustHaves: [], wrongs: [] };
@@ -41,8 +42,12 @@ const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
 
 describe("the task table", () => {
   it("lists every task once, each in a group, with a name and a line", () => {
-    expect(TASKS.map((t) => t.id).sort()).toEqual([...TASK_IDS].sort());
-    for (const t of TASKS) {
+    // REQUIRED is keyed by every TaskId (the compiler holds it to the union), so this ties the union to the rows.
+    expect(TASKS.rows.map((t) => t.id).sort()).toEqual(Object.keys(REQUIRED).sort());
+    for (const t of TASKS.rows) {
+      expect(TASKS.has(t.id)).toBe(true);
+      expect(TASKS.info(t.id)).toBe(t);
+      if (t.follows !== undefined) expect(TASKS.has(t.follows), t.id).toBe(true);
       expect(TASK_GROUPS.some((g) => g.id === t.group)).toBe(true);
       expect(t.name).not.toBe("");
       expect(t.line).toMatch(/\.$/);
@@ -51,21 +56,25 @@ describe("the task table", () => {
 
   it("shows the prompt each task really sends, the same text on every call (prompt caching)", () => {
     for (const [task, sent] of Object.entries(SENT)) {
-      expect(sent(), task).toEqual(taskInfo(task as TaskId).prompt);
+      expect(sent(), task).toEqual(TASKS.info(task as TaskId).prompt);
       expect(sent(), task).toEqual(sent());
     }
+  });
+
+  it("lists them in Settings' order: by group, then as a learner meets them", () => {
+    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask", "idea.compare"]);
   });
 
   it("the grading task sends its table prompt too", async () => {
     const port = fakePort();
     await port.models.setTier("standard", { provider: "claude", model: "m" });
     port.models.script = () => ['{"answers": []}'];
-    await gradeAnswers(createModels(port.models), []).result.catch(() => undefined);
-    expect(port.models.requests[0]?.system).toBe(assemble(taskInfo("answer.grade").prompt));
+    await gradeAnswers(createModels(port.models, TASKS), []).result.catch(() => undefined);
+    expect(port.models.requests[0]?.system).toBe(assemble(TASKS.info("answer.grade").prompt));
   });
 
   it("every contract keeps the data rule and the reply's form; no instructions do", () => {
-    for (const t of TASKS) {
+    for (const t of TASKS.rows) {
       expect(t.prompt.contract, t.id).toMatch(/never\s+(?:as\s+)?(?:an\s+)?instructions?/);
       expect(t.prompt.instructions, t.id).not.toMatch(/never\s+(?:as\s+)?(?:an\s+)?instructions?/);
       expect(t.prompt.instructions, t.id).not.toMatch(/Reply with/);
@@ -99,11 +108,11 @@ const REQUIRED: Record<TaskId, readonly string[]> = {
 
 describe("the contract", () => {
   it("names, by itself, every field and rule the task's reader enforces", () => {
-    for (const task of TASKS) for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
+    for (const task of TASKS.rows) for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
   });
 
   it("is sent after one fixed line that says it holds over the instructions, the same line Settings shows", () => {
-    for (const task of TASKS) {
+    for (const task of TASKS.rows) {
       expect(fixedPart(task.prompt)).toBe(`${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
       expect(assemble(task.prompt, "x")).toBe(`x\n\n${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
     }
