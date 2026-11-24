@@ -69,23 +69,10 @@ export function ActivityPill() {
   const onScreen = "idea" in route ? route.idea : undefined;
   const view = useActivity();
   const [open, setOpen] = useState(false);
-  const note = useEndNote(onScreen);
+  // Something the learner waits on finished ("Lesson ready", "Questions ready"): leaves fall once (`burst`), even while other work
+  // runs on. (Waiting for all work to stop meant they almost never fell: background work rarely pauses.)
+  const { note, burst } = useEndNote(onScreen);
   const working = view.running.length > 0;
-  const [burst, setBurst] = useState(0);
-  const was = useRef(false);
-  useEffect(() => {
-    // Work ending is a moment: leaves fall once. Only when it stays ended for a moment, so the gap between one call and the next is not an ending.
-    if (working) {
-      was.current = true;
-      return;
-    }
-    if (!was.current) return;
-    const timer = setTimeout(() => {
-      was.current = false;
-      setBurst((n) => n + 1);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [working]);
   const shown = on;
 
   useEffect(() => {
@@ -108,7 +95,7 @@ export function ActivityPill() {
                 aria-label="Model activity"
                 className="pointer-events-auto flex h-8 max-w-[min(640px,calc(100%-32px))] whitespace-nowrap animate-[pill-in_200ms_ease-out] items-center gap-2.5 relative isolate min-w-[176px] justify-center overflow-hidden rounded-full border border-line bg-card px-3.5 text-small shadow-float hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover"
               >
-                {!working && leaves && !reduced && burst > 0 && <Leaves burst={burst} />}
+                {leaves && !reduced && burst > 0 && <Leaves burst={burst} />}
                 {/* An ending the learner should hear of is said for its moment, even while other work runs on. */}
                 {note && !open ? <Ended note={note} /> : <Working view={view} onScreen={onScreen} open={open} />}
               </button>
@@ -198,8 +185,9 @@ function Ended({ note }: { note: Note }) {
 }
 
 /** The last call the learner asked for that ended (or any that failed), kept for a moment. */
-function useEndNote(onScreen: IdeaId | undefined): Note | null {
+function useEndNote(onScreen: IdeaId | undefined): { note: Note | null; burst: number } {
   const [note, setNote] = useState<Note | null>(null);
+  const [burst, setBurst] = useState(0);
   const screen = useRef(onScreen);
   useEffect(() => {
     screen.current = onScreen;
@@ -215,6 +203,7 @@ function useEndNote(onScreen: IdeaId | undefined): Note | null {
       if (!last) return;
       const kind = last.outcome?.kind === "failed" ? "failed" : "done";
       setNote({ kind, call: last });
+      if (kind === "done") setBurst((n) => n + 1);
       clearTimeout(timer);
       timer = setTimeout(() => setNote(null), kind === "failed" ? FAILED_MS : DONE_MS);
     });
@@ -223,7 +212,7 @@ function useEndNote(onScreen: IdeaId | undefined): Note | null {
       clearTimeout(timer);
     };
   }, []);
-  return note;
+  return { note, burst };
 }
 
 function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; onScreen: IdeaId | undefined; spaceOnScreen: SpaceId | undefined }) {
