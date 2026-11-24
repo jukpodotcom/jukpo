@@ -4,12 +4,6 @@
  * model that comes in levels) thinking level. What each menu offers, and what
  * its closed button says, is the core's (tiers.ts).
  */
-import {
-  Orbit,
-  Plug,
-  Sparkles,
-  SquareTerminal,
-} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   isModel,
@@ -27,14 +21,9 @@ import {
 import { Card, SettingRow } from "../../components/Card";
 import { SelectButton } from "../../components/Controls";
 import { DropdownMenu } from "../../components/Menu";
+import { PROVIDER_ICONS } from "../../components/provider-icons";
 import { core } from "../../app/core";
 
-const ICONS: Record<ProviderId, typeof Plug> = {
-  antigravity: Orbit,
-  claude: Sparkles,
-  codex: SquareTerminal,
-  openai: Plug,
-};
 const NONE: Tiers = { fast: null, standard: null, deep: null };
 
 export function TiersCard({
@@ -168,7 +157,7 @@ function TierSelect({
               </div>
             )}
             {menu.providers.map((p) => {
-              const Icon = ICONS[p.id];
+              const Icon = PROVIDER_ICONS[p.id];
               return (
                 <DropdownMenu.Sub key={p.id}>
                   <DropdownMenu.SubTrigger

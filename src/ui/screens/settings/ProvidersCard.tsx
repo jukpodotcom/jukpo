@@ -7,17 +7,17 @@
  * core's (providers.ts); the key goes to the main process in the same change as
  * the address and never comes back (only whether one is kept).
  */
-import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Orbit, Plug, RefreshCw, Sparkles, SquareTerminal } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Switch, TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
+import { PROVIDER_ICONS } from "../../components/provider-icons";
 import { shell } from "../../app/core";
 import type { Providers } from "./useProviders";
 
-export const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };
 const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-edge" };
 
 export function ProvidersCard({ providers }: { providers: Providers }) {
@@ -33,7 +33,7 @@ export function ProvidersCard({ providers }: { providers: Providers }) {
 }
 
 function Row({ status, providers, open, onToggle }: { status: ProviderStatus; providers: Providers; open: boolean; onToggle(): void }) {
-  const Icon = ICONS[status.id];
+  const Icon = PROVIDER_ICONS[status.id];
   const checking = providers.asking.has(status.id) && status.enabled;
   const line = checking ? { text: "Checking…", tone: "muted" as Tone, detail: null } : statusLine(status);
   const error = providers.errors[status.id];
