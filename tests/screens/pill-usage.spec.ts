@@ -1,7 +1,8 @@
 /**
  * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the
  * pill while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards,
- * "✓ Lesson ready", a failure with its reason and Try again, the list with the calls waiting unfolded, and the Usage popover from the sidebar's foot. Three
+ * "✓ Lesson ready", a failure with its reason and Try again, the list with the calls waiting unfolded and its
+ * Background work switch, and the Usage popover from the sidebar's foot. Three
  * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
  * its credits) and Antigravity, which reports nothing.
  */
@@ -89,7 +90,7 @@ for (const [scheme, theme] of THEMES) {
     });
   });
 
-  test(`the pill's list with the calls waiting unfolded (another Space's, and why it waits) in ${theme}`, async () => {
+  test(`the pill's list with the calls waiting unfolded (another Space's, and why it waits) and the Background work switch, in ${theme}`, async () => {
     const days = Date.now() - 10 * 86_400_000;
     const seeded: Parameters<typeof seed>[1] = async (s) => {
       await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);

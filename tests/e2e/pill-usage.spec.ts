@@ -130,7 +130,7 @@ test("the Usage button opens a card per provider in use, each limit with its use
   }
 });
 
-test("the pill names each call waiting for a turn, with its Space and why it waits, ", async () => {
+test("the pill names each call waiting for a turn, with its Space and why it waits, and turns background work off and on with Settings", async () => {
   test.setTimeout(120_000);
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-queue-"));
   // A model that thinks for seconds, and two calls at once: one slot is the learner's, so the lessons written ahead wait in line.
@@ -146,6 +146,7 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
       });
     },
   });
+  const rules = async () => JSON.parse(await readFile(join(launched.home, "rules.json"), "utf8")) as { background: boolean };
   try {
     const win = await launched.app.firstWindow();
     const pill = win.getByTestId("activity-pill");
@@ -169,6 +170,27 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     // The Space on screen's own calls do not name it.
     await expect(list.getByTestId("activity-queued").filter({ hasText: "in Optics" })).toHaveCount(0);
 
+    // The switch at the list's foot is Settings' own: off, the waiting background work is no longer in line.
+    const background = list.getByRole("switch", { name: "Background work" });
+    await expect(background).toHaveAttribute("aria-checked", "true");
+    await background.click();
+    await expect(background).toHaveAttribute("aria-checked", "false");
+    await expect.poll(async () => (await rules()).background).toBe(false);
+    await expect(list.getByTestId("activity-waiting")).toHaveCount(0, { timeout: 10_000 });
+    await win.keyboard.press("Escape");
+
+    // Settings shows it at once, and turning it on there shows in the pill.
+    await win.getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" }).click();
+    const inSettings = win.getByRole("switch", { name: "Background work" });
+    await expect(inSettings).toHaveAttribute("aria-checked", "false");
+    await inSettings.click();
+    await expect(inSettings).toHaveAttribute("aria-checked", "true");
+    await expect.poll(async () => (await rules()).background).toBe(true);
+    await win.locator('aside [data-space="Hashing"]').click();
+    await expect(pill).toBeVisible({ timeout: 15_000 });
+    await pill.click();
+    await expect(list.getByRole("switch", { name: "Background work" })).toHaveAttribute("aria-checked", "true");
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });

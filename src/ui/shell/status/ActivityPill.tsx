@@ -11,8 +11,9 @@
  * background, what waits (a line that unfolds into each waiting call, in the
  * feed's words, with its Space when it is not the one on screen and why it
  * waits when the Space on screen goes first), what just finished (✓) and what
- * failed (its reason, and Try again where the core can start the work again).
- * When work the
+ * failed (its reason, and Try again where the core can start the work again),
+ * and at its foot the Background work switch (the same setting as Settings ›
+ * Model › Model work, `useWorkSettings`). When work the
  * learner asked for ends well, the pill says so briefly ("✓ Lesson ready ·
  * Vnodes") and fades. Never any prompt, reply or thought.
  *
@@ -36,6 +37,8 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
+import { Switch } from "../../components/Controls";
+import { useWorkSettings } from "../../app/useWorkSettings";
 import { cx } from "../../components/cx";
 import { core } from "../../app/core";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
@@ -222,6 +225,7 @@ function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; o
           </ul>
         </>
       )}
+      <BackgroundSwitch />
     </>
   );
 }
@@ -256,6 +260,22 @@ function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spa
         </ul>
       )}
     </li>
+  );
+}
+
+/** The Background work switch: the one setting, kept by the core, that Settings › Model › Model work shows too. */
+function BackgroundSwitch() {
+  const work = useWorkSettings();
+  return (
+    <div data-testid="activity-background" className="mt-1 border-t border-line px-2.5 pb-1 pt-2">
+      <div className="flex items-center gap-2.5">
+        <span className="flex-1 text-ink">Background work</span>
+        <fieldset disabled={work.busy || work.settings === null} className="flex">
+          <Switch label="Background work" checked={work.settings?.background ?? false} onCheckedChange={(background) => work.settings && work.change({ ...work.settings, background })} />
+        </fieldset>
+      </div>
+      {work.error && <p role="alert" className="pt-1 text-tiny text-danger">{work.error}</p>}
+    </div>
   );
 }
 
