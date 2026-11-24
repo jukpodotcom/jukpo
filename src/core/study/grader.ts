@@ -36,7 +36,7 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { ModelError, toModelError, type Models } from "../models/models";
+import { toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -63,8 +63,6 @@ export interface Grader {
 export interface GraderDeps {
   record(): LearningRecord | null;
   models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
-  /** The model that answers the Standard tier, as the record names it (null if none is chosen). */
-  modelOf(): Promise<ModelRef | null>;
   rules(): Rules;
 }
 
@@ -145,15 +143,12 @@ export function createGrader(deps: GraderDeps): Grader {
     let graded: Graded[];
     let by: ModelRef;
     try {
-      const ref = await deps.modelOf();
-      if (!ref) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
-      by = ref;
       if (mine !== generation) return "stopped";
       if (automatic && !(await deps.models.workSettings()).background) return "stopped";
       const call = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
       currentAutomatic = automatic;
       current = call;
-      graded = await call.result;
+      ({ graded, by } = await call.result);
       if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
     } catch (e) {
       const m = toModelError(e);

@@ -104,7 +104,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
         stopped = true;
         reply.stop();
       };
-      const whole = await reply.result;
+      const { text: whole } = await reply.result;
       if (!alive()) return;
       const read = readReply(whole);
       publish(typeof read === "string" ? { ...base, status: "done", text: read, error: null } : { ...base, status: "failed", text: "", error: read.refused });

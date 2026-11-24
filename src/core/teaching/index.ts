@@ -81,8 +81,6 @@ export function createTeaching(models: Models): Teaching {
   function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<T> {
     let text = "";
     let settled = false;
-    // Who writes is who answers when it is asked: a tier changed while the reply is coming does not change the author.
-    const by = models.modelOf(task);
     const reply = models.ask(task, request.system, request.messages, {
       json: true,
       about,
@@ -95,11 +93,9 @@ export function createTeaching(models: Models): Teaching {
       ...(onStatus ? { onStatus: (status: ModelStatus) => !settled && onStatus(status) } : {}),
     });
     const result = (async () => {
-      const whole = await reply.result;
-      const author = await by;
-      const done = models.checked(task, read(whole));
-      if (!author) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
-      return { value: done, by: author };
+      // The author is the model that answered this call, not the one a later read of the settings would name.
+      const { text, by } = await reply.result;
+      return { value: models.checked(task, read(text)), by };
     })();
     void result.then(() => (settled = true), () => (settled = true));
     return { result, stop: () => reply.stop() };

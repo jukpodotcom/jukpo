@@ -102,7 +102,7 @@ export function createDrafting(models: Models): Drafting {
         onPartial(partial);
       },
     });
-    const result = reply.result.then((whole) => {
+    const result = reply.result.then(({ text: whole }) => {
       return models.checked(task, read(whole));
     });
     void result.then(() => (settled = true), () => (settled = true));

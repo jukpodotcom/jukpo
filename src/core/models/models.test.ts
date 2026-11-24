@@ -38,6 +38,16 @@ describe("which model answers a task", () => {
     expect(none.models.requests).toEqual([]);
   });
 
+  it("a reply names the model that was asked for it", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    await choose(port, "deep", "opus");
+    const { models } = createCore(port);
+    expect((await models.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "sonnet" });
+    await models.setTaskModel("idea.lesson", "deep");
+    expect((await models.ask("idea.lesson", prompt, user).result).by).toEqual({ provider: "claude-code", model: "opus" });
+  });
+
   it("a task moved to another tier, or to a model of its own, goes there; putting it back restores its tier", async () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
@@ -243,7 +253,7 @@ it("pieces reach onText as they are written, and json is passed only when asked"
   await choose(port, "standard", "sonnet");
   port.models.script = () => ["{", '"a":1', "}"];
   const seen: string[] = [];
-  const text = await createCore(port).models.ask("idea.lesson", prompt, user, { json: true, onText: (p) => seen.push(p) }).result;
+  const { text } = await createCore(port).models.ask("idea.lesson", prompt, user, { json: true, onText: (p) => seen.push(p) }).result;
   expect(seen).toEqual(["{", '"a":1', "}"]);
   expect(text).toBe('{"a":1}');
   expect(port.models.requests[0]?.json).toBe(true);
@@ -319,11 +329,11 @@ describe("model call admission", () => {
     expect(models.activity.view().running).toHaveLength(1);
     expect(models.activity.view().queued).toBe(0);
     calls[0]!.resolve("foreground");
-    expect(await promoted.result).toBe("foreground");
+    expect((await promoted.result).text).toBe("foreground");
     await models.setWorkSettings({ callsAtOnce: 4, background: true });
     await tick();
     expect(calls).toHaveLength(3);
     calls[2]!.resolve("background");
-    expect(await automatic.result).toBe("background");
+    expect((await automatic.result).text).toBe("background");
   });
 });
