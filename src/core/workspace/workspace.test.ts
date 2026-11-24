@@ -645,7 +645,7 @@ describe("starting a sitting", () => {
       asked();
       return { stop: reply.stop, result: held.then(() => reply.result) };
     };
-    return { w, id, writing, release };
+    return { w, port, id, writing, release };
   }
 
   it("opens the sitting's page before its first lesson is written: the sitting shows the lesson being written", async () => {
@@ -660,6 +660,22 @@ describe("starting a sitting", () => {
       await start;
     }
     expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+  });
+
+  it("a sitting restored at start opens its page before its first lesson is written", async () => {
+    const { port, id, writing, release } = await heldLesson();
+    await port.device.writeText("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
+    const again = createWorkspace(port);
+    const starting = again.start();
+    await writing;
+    try {
+      expect(again.snapshot().route).toEqual({ page: "sitting", space: id });
+    } finally {
+      release();
+      await starting;
+    }
+    expect(again.snapshot().route).toEqual({ page: "sitting", space: id });
+    expect(again.sittings.state()?.space).toBe(id);
   });
 
   it("a Start the learner left while it was being planned does not take them back to it", async () => {

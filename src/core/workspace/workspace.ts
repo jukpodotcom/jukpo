@@ -428,21 +428,16 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         // Where the learner went is where they are.
       } else if (to.kind === "sitting") {
         set({ settingsSection: saved.settings });
-        // Not through `startSitting`: a learner who has moved meanwhile is not taken to the sitting's page. One who has not is taken
-        // there as soon as it is under way; leaving it from there ends it (`go`).
+        // Not through `startSitting`: a learner who has moved meanwhile is not taken to the sitting's page, and the sitting is let go
+        // at once (it can be started again from its Space or Home). One who has not is taken there as soon as it is under way;
+        // leaving it from there ends it (`go`).
         let followed = false;
         const started = await sittings.begin({ space: to.space, revisitsOnly: to.revisitsOnly }, (space) => {
-          if (moved()) return;
+          if (moved()) return void sittings.leave();
           followed = true;
           go({ page: "sitting", space });
         });
-        if (followed) {
-          // On the sitting's page, or gone from it (which ended the sitting).
-        } else if (moved()) {
-          // They went elsewhere while it was being restored: the sitting is let go, and can be started again from its Space or Home.
-          if (started) void sittings.leave();
-        } else if (started && sittings.state()) go({ page: "sitting", space: to.space });
-        else go({ page: "space", space: to.space });
+        if (!followed && !moved() && !(started && sittings.state())) go({ page: "space", space: to.space });
       } else if (to.kind === "ended") {
         go({ page: "space", space: to.space });
         set({ notice: "Your sitting ended when Jukpo closed. Start another from here when you are ready." });
