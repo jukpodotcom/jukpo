@@ -422,8 +422,13 @@ secondary: it cannot be setuid, so it relies on unprivileged user namespaces,
 which Ubuntu 23.10 and newer block for unconfined apps through AppArmor
 (`kernel.apparmor_restrict_unprivileged_userns=1`). There the AppImage fails to
 start unless you add an AppArmor profile for it or relax that sysctl; prefer the deb.
-The e2e tests pass `--no-sandbox` only when `CI` is set; the release workflow
-relaxes the sysctl on its runner instead and tests with the sandbox on.
+Playwright starts every Electron app on Linux with `--no-sandbox` unless asked not to,
+so the e2e tests, which run the app from the source folder (its Electron has no
+setuid `chrome-sandbox`), run without the sandbox. The packaged-app test asks
+Playwright for the sandbox (`chromiumSandbox`) and checks that the renderer really
+runs under it; the release workflow relaxes the sysctl on its runner so that this
+passes there. `npm run verify:package` does the same on your machine, which needs
+unprivileged user namespaces.
 
 ## Releasing
 
