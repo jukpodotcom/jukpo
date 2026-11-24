@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import type { Job, Provider, Standing } from "./provider";
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "jukpo-adapter-"));
+  root = await realpath(await mkdtemp(join(tmpdir(), "jukpo-adapter-"))); // the real place: a temp folder may be reached through a link or a short name
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 

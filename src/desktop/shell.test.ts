@@ -139,7 +139,8 @@ describe("exporting notes", () => {
   it("a cancelled picker writes nothing", async () => {
     expect(await createShell(host()).exportNotes("Stoicism", files)).toBeNull();
   });
-  it("a failure carries a code and a relative name, never a place on this computer, and leaves nothing behind", async () => {
+  // A read-only folder is a POSIX mode: Windows ignores it, so there the export cannot fail this way.
+  it.skipIf(process.platform === "win32")("a failure carries a code and a relative name, never a place on this computer, and leaves nothing behind", async () => {
     const target = join(root, "readonly");
     await mkdir(target);
     await chmod(target, 0o500);
