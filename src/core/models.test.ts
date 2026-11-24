@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "./fake-port";
 import { createCore } from "./index";
-import { ModelError, createModels, toModelError } from "./models";
+import { ModelError, createModels, providersInUse, toModelError } from "./models";
 import { CONTRACT_HEAD, assemble, taskInfo, TASKS, type SystemPrompt } from "./tasks";
 
 const user = [{ role: "user", content: "hi" }] as const;
@@ -279,4 +279,13 @@ it("every failure is a ModelError with its code, whatever prefix a transport put
   expect(crossed.message).toBe("Claude Code took too long.");
   expect(toModelError(new Error("boom")).code).toBe("FAILED");
   expect(toModelError("ODD: thing").code).toBe("FAILED");
+});
+
+describe("the providers in use", () => {
+  it("are those a tier or a task's own model points at, in the providers' order, each once", () => {
+    const claude = { provider: "claude", model: "sonnet" } as const;
+    expect(providersInUse({ fast: null, standard: claude, deep: claude }, {})).toEqual(["claude"]);
+    expect(providersInUse({ fast: { provider: "codex", model: "gpt" }, standard: claude, deep: null }, { "idea.lesson": { model: { provider: "antigravity", model: "g" } }, "idea.bank": { model: "deep" } })).toEqual(["antigravity", "claude", "codex"]);
+    expect(providersInUse({ fast: null, standard: null, deep: null }, {})).toEqual([]);
+  });
 });

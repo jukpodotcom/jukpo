@@ -145,6 +145,10 @@ export interface Lessons {
   forgetSpace(space: SpaceId): void;
   /** Resolves when no quiet work (a check, the regeneration after one, upkeep) is left. */
   idle(): Promise<void>;
+  /** How many model calls wait for a turn now (read-only: what the model work feed shows as queued). */
+  queued(): number;
+  /** Calls `listener` whenever that number may have changed. Returns the unsubscribe. */
+  onQueue(listener: () => void): () => void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -314,6 +318,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
   }
   const held = new Set<Held>();
   const waiting: { work: Work; go: () => void }[] = [];
+  /** Who hears that the number waiting may have changed (the model work feed). */
+  const queueListeners = new Set<() => void>();
+  const queueMoved = () => queueListeners.forEach((l) => l());
   /** Lesson jobs between two of their calls: each keeps its place, so a slot it may take is not given to work less relevant meanwhile. */
   const between = new Set<Work>();
   const byRelevance = (a: Work, b: Work) => a.rank() - b.rank() || a.order - b.order;
@@ -330,6 +337,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       next.go();
     }
     waiting.sort((a, b) => byRelevance(a.work, b.work));
+    queueMoved();
     const first = waiting[0];
     if (!first || first.work.rank() > PREPARING) return;
     const other = [...held].find((h) => !h.yielding && h.work.rank() >= OTHER_SPACE);
@@ -412,7 +420,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * Asks for what each key point still needs for a first practice, and the whole-idea question Explain it asks, one call each in
    * the job's turn; a call that fails is left for upkeep. Adds to `questions`. Only a first bank the filters left short pays this.
    */
-  async function topUp(job: Job, facts: { space: RefillInput["space"]; idea: RefillInput["idea"]; lesson: LessonText }, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
+  async function topUp(job: Job, facts: { space: RefillInput["space"]; idea: RefillInput["idea"]; lesson: LessonText; about?: RefillInput["about"] }, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
     const rules = deps.rules();
     const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
     for (const point of points) {
@@ -475,7 +483,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         ? told.map((c) => ({ what: c.what, note: c.note, ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}), ...(c.question ? { question: c.question.prompt } : {}) }))
         : [];
       const { value, by } = await turn(job.work, () => {
-        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
+        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
           if (!job.stopped) setState(job, { preview });
         }, (status) => {
           if (!job.stopped) setState(job, { status });
@@ -496,7 +504,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
     setState(job, { step: "questions", status: null });
     const criteria = new Map(lesson.criteria.map((c) => [c.keyPoint, c]));
-    const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) } };
+    const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) }, about: { space: job.space, idea: ideaId } };
     const points = pointsOf(idea, criteria);
     const used = contextsOf(idea);
     const bank = await turn(job.work, () => {
@@ -549,7 +557,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (job) setState(job, { checking: true });
     try {
       const { value, by } = await turn(job?.work ?? workOf(() => upkeepRank(space, ideaId)), () => {
-        const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by);
+        const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by);
         if (job) job.stop = () => asked.stop();
         return asked;
       });
@@ -689,7 +697,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const rules = deps.rules();
         const now = deps.now();
         const cards = read.lesson.cards.map((c) => c.card);
-        const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text };
+        const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text, about: { space, idea: ideaId } };
         const contexts = contextsOf(idea);
         const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
         const withdrawn = replacing.get(ideaId)?.splice(0) ?? [];
@@ -824,6 +832,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     async idle() {
       while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...upkeep.values()]);
+    },
+    queued: () => waiting.length,
+    onQueue(listener) {
+      queueListeners.add(listener);
+      return () => void queueListeners.delete(listener);
     },
     subscribe(listener) {
       listeners.add(listener);

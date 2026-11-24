@@ -38,7 +38,7 @@ import { isMarkerLine } from "../content";
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
 import type { SystemPrompt } from "../tasks";
 import { listed, paragraphs } from "../steps";
-import type { KeyPointId } from "../ids";
+import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../space";
 import { findJson, partialJson } from "../drafting/json";
@@ -127,6 +127,8 @@ export interface LessonInput {
   readonly points: readonly { readonly id: KeyPointId; readonly text: string }[];
   /** An earlier lesson of this idea was reported wrong or failed its check: write it afresh; `why` is what the check said, if it said. */
   readonly again?: { readonly why: string | null; readonly complaints?: readonly Complaint[] };
+  /** The idea's lesson work this belongs to, for the model work feed (never sent to the model). */
+  readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
 }
 
 /** What a finished lesson reply is, ready for `Space.setTeaching` (which also needs who wrote it, and the bank). */

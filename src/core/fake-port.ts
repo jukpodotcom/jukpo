@@ -11,7 +11,7 @@
  */
 import { hashText } from "./sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "./erase";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -174,6 +174,17 @@ export class FakeModels implements ModelsPort {
   }
   async setTier(tier: Tier, choice: ModelChoice | null) {
     this.tierChoices[tier] = choice;
+  }
+  /** What `usage` answers. */
+  usages: ProviderUsage[] = [];
+  /** The providers `usage` was asked to read again. */
+  readonly refreshed: string[] = [];
+  /** The providers in use each `usage` was told of. */
+  readonly usageAsked: (readonly string[])[] = [];
+  async usage(inUse: readonly string[], refresh?: string) {
+    this.usageAsked.push(inUse);
+    if (refresh !== undefined) this.refreshed.push(refresh);
+    return this.usages;
   }
   complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion {
     this.requests.push(request);

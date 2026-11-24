@@ -114,7 +114,7 @@ async function world(options: Options = {}) {
     };
     return { id, handle, add };
   };
-  return { port, record, space, sid, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
+  return { port, record, space, sid, models, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
 }
 
 const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
@@ -564,10 +564,20 @@ describe("the Space on screen goes first", () => {
     await w.idea("Gamma");
     // The learner goes to this Space's page: its next ideas are written ahead, at once.
     const before = w.calls.length;
+    // The model work feed hears the queue as it moves.
+    w.models.activity.watchQueue(() => w.lessons.queued(), (l) => w.lessons.onQueue(l));
+    let waitedAgain = false;
+    w.models.activity.subscribe(() => {
+      if (w.models.activity.view().recent.some((c) => c.task === "bank.refill" && c.outcome?.kind === "stopped") && w.models.activity.view().queued > 0) waitedAgain = true;
+    });
     w.lessons.show(w.sid);
     w.lessons.focus(null);
     await w.lessons.prepare(w.sid);
     expect(w.stops).toEqual(["bank.refill"]);
+    // The call that yielded is a stop, never a failure, and it waits for a turn again.
+    const feed = w.models.activity.view();
+    expect(feed.recent.filter((c) => c.outcome?.kind === "failed")).toEqual([]);
+    expect(waitedAgain).toBe(true);
     // Each idea finished (its lesson, then its bank) before the next, and nothing of the other Space between them.
     expect(w.calls.slice(before, before + 4).map(label)).toEqual([`${LESSON_TASK}:Alpha`, "idea.bank:Alpha", `${LESSON_TASK}:Beta`, "idea.bank:Beta"]);
     const ideas = (await w.space.state()).areas[0]!.ideas;
@@ -627,10 +637,17 @@ describe("preparing ahead", () => {
   it("writes at most two at once, each idea once, however often it is asked for", async () => {
     const w = await world({ gate: true });
     const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];
+    let told = 0;
+    w.lessons.onQueue(() => told++);
     const asked = Promise.all([...ids, ...ids, ids[0]!].map((i) => w.lessons.ensure(w.sid, i)));
+    await w.tick();
+    // Two run; the other two wait for a turn, and the feed can read how many, and hears when it moves.
+    expect(w.lessons.queued()).toBe(2);
+    expect(told).toBeGreaterThan(0);
     await w.release();
     await asked;
     expect(w.most()).toBeLessThanOrEqual(2);
+    expect(w.lessons.queued()).toBe(0);
     expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(4);
     for (const id of ids) expect((await w.view(id)).lesson).not.toBeNull();
   });

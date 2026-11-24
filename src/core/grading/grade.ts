@@ -173,7 +173,7 @@ export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] {
 
 /** Asks the grading task's model to grade `asks`. */
 export function gradeAnswers(models: Pick<Models, "ask" | "checked">, asks: readonly GradeAsk[]): { readonly result: Promise<Graded[]>; stop(): void } {
-  const call: Completion = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true });
+  const call: Completion = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length } });
     // A reply that cannot be used is refused as the task's, so a custom prompt that may be why is said.
   const result = call.result.then((text) => {
     let graded: Graded[] | string;

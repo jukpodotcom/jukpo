@@ -5,6 +5,7 @@
  */
 import { summariseHome, type HomeSummary } from "./home";
 import { createModels, type Models } from "./models";
+import { createActivity } from "./activity";
 import type { Port } from "./port";
 import { openRecord, type LearningRecord } from "./record";
 
@@ -17,7 +18,7 @@ export interface Core {
 }
 
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, port.device) };
+  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, port.device, createActivity(port.clock)) };
 }
 
 export { RecordError } from "./record";
@@ -32,14 +33,14 @@ export type * from "./types";
 export type { HomeSummary } from "./home";
 export type * from "./ids";
 export { isId, newId } from "./ids";
-export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, ProviderStatus, ProviderState, ProviderPatch, ModelInfo, ModelChoice, ModelErrorCode, Tier, Tiers, ChatMessage, CompleteRequest, Completion } from "./port";
+export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, ProviderStatus, ProviderState, ProviderPatch, ModelInfo, ModelChoice, ModelErrorCode, Tier, Tiers, ChatMessage, CompleteRequest, Completion, ProviderUsage, UsageFact, UsageWindow } from "./port";
 export { PROVIDER_IDS, TIERS } from "./port";
 export type { UpdateStatus, UpdatesOff, UpdatesPort } from "./port";
 export { updateLine } from "./updates";
 export { listed } from "./steps";
 export { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramProblem, repairMarkdown } from "./rich";
 export type { UpdateLine } from "./updates";
-export { ModelError, toModelError } from "./models";
+export { ModelError, providersInUse, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
 
 export { createWorkspace } from "./workspace";
@@ -58,7 +59,7 @@ export { THEMES, TEXT_SIZES, WIDTHS, WINDOW_BUTTONS, resolveTheme, resolveMotion
 export type { Appearance } from "./appearance";
 export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./providers";
 export type { Step, Tone } from "./providers";
-export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
+export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./tiers";
 export type { TierMenu, ModelEntry } from "./tiers";
 export { TASKS, TASK_GROUPS, taskInfo, assemble, fixedPart, instructionsTask, CONTRACT_HEAD } from "./tasks";
 export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./tasks";
@@ -90,6 +91,9 @@ export { learningOf, nextNewIdea } from "./learning";
 export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learning";
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
+export { resetsIn, tone, usedText, windowName, windowUse } from "./usage";
+export { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./activity";
+export type { About, Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./activity";
 export { createLessons, lessonIsReady, nextNewIdeas, MAX_AT_ONCE } from "./lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";

@@ -29,7 +29,7 @@
  * sentence saying why the whole reply is refused: it is not JSON (`NOT_QUESTIONS`), a label names
  * something that is not there, or nothing in it survived.
  */
-import type { KeyPointId } from "../ids";
+import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { IdeaKind } from "../types";
 import type { TeachingQuestion } from "../space";
 import { findJson } from "../drafting/json";
@@ -85,6 +85,8 @@ interface IdeaFacts {
   readonly space: { readonly title: string; readonly contexts: readonly string[] };
   readonly idea: { readonly title: string; readonly kind: IdeaKind; readonly afterThis: string };
   readonly lesson: LessonText;
+  /** The idea's lesson work this belongs to, for the model work feed (never sent to the model). */
+  readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
 }
 export interface BankPoint {
   readonly id: KeyPointId;

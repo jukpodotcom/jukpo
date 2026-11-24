@@ -90,6 +90,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       const asked = kind === "explain" ? request.explain(known) : kind === "compare" ? request.compare(known, question ?? "") : request.ask(known, question ?? "");
       let text = "";
       const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : kind === "compare" ? COMPARE_TASK : ASK_TASK, asked.system, asked.messages, {
+        about: { name: known.idea.title, space, idea },
         onStatus: onThoughts((thoughts) => {
           if (alive() && !stopped && text === "") publish({ ...base, status: "streaming", text, error: null, thoughts });
         }),

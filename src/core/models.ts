@@ -16,16 +16,21 @@
  *   failure: every rejection is a `ModelError` with a code, whatever crossed
  *   the bridge (the port's errors name their code first: "SIGNED_OUT: ...").
  *
+ * Also the one place every call is seen, so it feeds the model work feed
+ * (`activity`, activity.ts): each call's task, what it is for (`about`), the
+ * model and tier chosen, its status and how it ended. No content goes there.
+ *
  * A caller may rely on: `ask` never throws, it returns a reply whose `result`
  * rejects; `stop()` is safe at any moment, including before the reply has
  * started; a custom prompt goes nowhere but the provider that answers the
  * task; and no provider, key or address is visible here.
  */
 import type { ModelRef } from "./types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "./port";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "./port";
 import { PROVIDER_IDS, TIERS, isModelId } from "./port";
 import { DEVICE_FILES } from "./device-files";
 import { ModelError, toModelError } from "./model-error";
+import { createActivity, type About, type Activity, type CallTrack } from "./activity";
 import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 
@@ -38,6 +43,8 @@ export interface AskOptions {
   readonly onText?: (text: string) => void;
   /** What the model is doing before and while it writes (thinking, writing, and the seconds so far); no content. */
   readonly onStatus?: (status: ModelStatus) => void;
+  /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
+  readonly about?: About;
 }
 
 /**
@@ -60,6 +67,8 @@ export interface ElsewhereReply {
 }
 
 export interface Models {
+  /** Every call made through this object, as it happens (activity.ts). */
+  readonly activity: Activity;
   /** One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them). */
   ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Completion;
   /** The model that answers `task`, as the record names a model; null if none is chosen. */
@@ -95,6 +104,8 @@ export interface Models {
   /** Whether a reply's thoughts may be shown to the learner (per device; on unless turned off). */
   showThinking(): Promise<boolean>;
   setShowThinking(on: boolean): Promise<void>;
+  /** What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt); `refresh` is read again now. */
+  usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
 }
 
 const guard = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -115,6 +126,20 @@ export function resolveTask(tiers: Tiers, settings: TaskSettings, task: TaskId):
   const chosen = settings[task]?.model;
   if (chosen === undefined) return tierChoice(tiers, taskInfo(task).tier);
   return typeof chosen === "string" ? tierChoice(tiers, chosen) : chosen;
+}
+
+/** The tier whose model answers `task`, or null when the task has a model of its own. A tier with none falls back to Standard, as `resolveTask` does. */
+export function resolveTier(tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
+  const chosen = settings[task]?.model;
+  if (typeof chosen === "object") return null;
+  const tier = chosen ?? taskInfo(task).tier;
+  return tiers[tier] ? tier : "standard";
+}
+
+/** The providers some tier or task points at, in the providers' order: the ones whose usage the learner cares about. */
+export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId[] {
+  const used = new Set<ProviderId>([...TIERS.map((t) => tiers[t]?.provider), ...Object.values(settings).map((s) => (typeof s?.model === "object" ? s.model.provider : undefined))].filter((p): p is ProviderId => p !== undefined));
+  return PROVIDER_IDS.filter((p) => used.has(p));
 }
 
 /** The models `askElsewhere` tries, in order: the task's own, then each tier's. */
@@ -140,11 +165,18 @@ function changed(s: TaskSettings, task: TaskId): TaskSetting | null {
   return model === undefined && instructions === undefined ? null : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
 }
 
-/** A reply that waits for `start` and can be stopped before it has begun. */
-function deferred<T>(start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
+/** A reply that waits for `start` and can be stopped before it has begun; `track` hears how it ended. */
+function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
   let stopped = false;
   let inner: { stop(): void } | null = null;
   const result = guard(() => start(() => stopped, (i) => (inner = i)));
+  result.then(
+    () => track.end({ kind: "done" }),
+    (e: unknown) => {
+      const error = toModelError(e);
+      track.end(error.code === "STOPPED" ? { kind: "stopped" } : { kind: "failed", code: error.code, reason: error.message });
+    },
+  );
   // A reply nobody awaits (stopped, then forgotten) must not be an unhandled rejection.
   result.catch(() => undefined);
   return {
@@ -156,8 +188,11 @@ function deferred<T>(start: (isStopped: () => boolean, began: (inner: { stop(): 
   };
 }
 
-/** `files` is the device folder, where `tasks.json` is kept; without it (tests), task settings live only as long as this object. */
-export function createModels(port: ModelsPort, files: DeviceFiles | null = null): Models {
+/**
+ * `files` is the device folder, where `tasks.json` is kept; without it (tests), task settings live only as long as this object.
+ * `activity` is the feed the calls are told to (a fresh one, on a clock that stands still, if none is given).
+ */
+export function createModels(port: ModelsPort, files: DeviceFiles | null = null, activity: Activity = createActivity({ now: () => 0 })): Models {
   let held: TaskSettings = {};
   let writing: Promise<unknown> = Promise.resolve();
   const refusals = new Map<TaskId, number>();
@@ -184,8 +219,12 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
   };
 
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
-    const inner = port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => options.onStatus?.(status));
+  const send = async (track: CallTrack, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
+    track.chose(choice, tier);
+    const inner = port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
+      track.status(status);
+      options.onStatus?.(status);
+    });
     began(inner);
     try {
       return await inner.result;
@@ -199,19 +238,23 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[instructionsTask(task)]?.instructions ?? null);
   const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
-  const ask: Models["ask"] = (task, system, messages, options = {}) =>
-    deferred(async (stopped, began) => {
+  const ask: Models["ask"] = (task, system, messages, options = {}) => {
+    const track = activity.begin(task, options.about);
+    return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
       const choice = resolveTask(tiers, s, task);
       if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      return send(choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
+      return send(track, resolveTier(tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
     });
+  };
 
   return {
+    activity,
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
-      return deferred(async (stopped, began) => {
+      const track = activity.begin(task, options.about);
+      return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tiers, s, task);
         const elsewhere = checkCandidates(tiers, s, task).find((c) => refOf(c).provider !== notProvider);
@@ -219,7 +262,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
         const mine = s[task]?.model;
-        const text = await send(use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
+        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
         return { text, independent: elsewhere !== undefined, by: refOf(use) };
       });
     },
@@ -240,11 +283,13 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
       return () => void listeners.delete(listener);
     },
     askTier(tier, system, messages, options = {}) {
-      return deferred(async (stopped, began) => {
-        const choice = tierChoice(await port.tiers(), tier);
+      const track = activity.begin("diagnostics", options.about);
+      return deferred(track, async (stopped, began) => {
+        const tiers = await port.tiers();
+        const choice = tierChoice(tiers, tier);
         if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        return send(choice, "diagnostics", system, messages, options, began);
+        return send(track, tiers[tier] ? tier : "standard", choice, "diagnostics", system, messages, options, began);
       });
     },
     modelOf: (task) =>
@@ -284,5 +329,11 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
     setTier: (tier, choice) => guard(() => port.setTier(tier, choice)),
     showThinking: () => guard(() => port.showThinking()),
     setShowThinking: (on) => guard(() => port.setShowThinking(on)),
+    usage: (refresh) =>
+      guard(async () => {
+        // Only the providers something points at are read: one installed and never used costs nothing.
+        const inUse = providersInUse(await port.tiers(), await settings());
+        return refresh === undefined ? port.usage(inUse) : port.usage(inUse, refresh);
+      }),
   };
 }
