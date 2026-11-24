@@ -540,3 +540,345 @@ describe("a report", () => {
     expect(ask.tag.counts).toBe(false);
   });
 });
+
+describe("work that finishes after the screen has moved on", () => {
+  /** Another idea in the same area, with a tap question and a fill question of its own. */
+  async function another(w: Awaited<ReturnType<typeof world>>, title: string) {
+    const area = (await w.space.state()).areas[0]!.id as never;
+    const idea = await w.space.addIdea(area, { title, kind: "concept" });
+    const kp = await w.space.addKeyPoint(idea, `${title} point`);
+    const base = { keyPoints: [kp], type: "recall" as const, taughtBy: { sentence: "t" } };
+    await w.space.setTeaching(idea, {
+      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+      questions: [
+        { ...base, form: "tap" as const, shape: "choose" as const, prompt: `${title} tap`, options: [{ text: "right" }, { text: "wrong" }], key: [0] },
+        { ...base, form: "fill" as const, prompt: `${title} [[1]]`, gaps: [{ kind: "text" as const, accepted: ["yes"] }] },
+      ],
+      questionsBy: MODEL,
+    } as never);
+    return idea;
+  }
+  const bankOf = async (w: Awaited<ReturnType<typeof world>>, idea: string) => (await w.space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.keyPoints.flatMap((k) => k.bank);
+  const attemptsOn = async (w: Awaited<ReturnType<typeof world>>, question: string) =>
+    (await w.space.state()).areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints.flatMap((k) => k.evidence)).filter((a) => a.question === question).map((a) => a.id).filter((id, i, all) => all.indexOf(id) === i);
+  /** Every grading flush from now on waits until the test says the model has answered. */
+  const holdGrading = (w: Awaited<ReturnType<typeof world>>): (() => void) => {
+    const waiting: (() => void)[] = [];
+    w.deps.grading.flush = () => new Promise<undefined>((r) => void waiting.push(() => r(undefined)));
+    return () => waiting.splice(0).forEach((answer) => answer());
+  };
+  const askOn = (w: Awaited<ReturnType<typeof world>>) => (w.study.state()!.step as { ask?: { question: { id: string }; stage: string } }).ask ?? null;
+
+  it("a typed answer sent in one idea, finishing after another idea is open, is kept and lands nowhere on the other's question", async () => {
+    const w = await world({ typedFirst: true });
+    const b = await another(w, "Other");
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    const theirs = (await bankOf(w, b)).find((q) => q.form === "tap")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    const clearing = w.port.device.hold("remove", (p) => p.startsWith("drafts/"));
+    const sent = w.study.sendTyped("only nearby keys move", false);
+    await clearing.reached;
+    await w.study.open(w.spaceId, b);
+    await w.study.resume(theirs.id);
+    clearing.release();
+    await sent;
+    expect(w.study.state()!.idea).toBe(b);
+    expect(askOn(w)).toMatchObject({ question: { id: theirs.id }, stage: "asking" });
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+  });
+
+  it("an answer whose question was moved on from while it was written is kept, and the question now on screen is left alone", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const first = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const given = w.right();
+    await writing.reached;
+    // The record reads in turn behind its writes: Next's read is queued before the answer's own read after its write.
+    const moving = w.study.next();
+    writing.release();
+    await Promise.all([given, moving]);
+    const now = askOn(w)!.question.id;
+    expect(now).not.toBe(first);
+    expect(askOn(w)).toMatchObject({ question: { id: now }, stage: "asking" });
+    expect(await attemptsOn(w, first)).toHaveLength(1);
+  });
+
+  it("a second tap while the first is being written does nothing: one attempt", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const first = w.right();
+    await writing.reached;
+    const second = w.right();
+    writing.release();
+    await Promise.all([first, second]);
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+    expect(askOn(w)).toMatchObject({ question: { id: q }, stage: "answered" });
+  });
+
+  it("a second fill while the first is being written does nothing: one attempt", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    const fill = (await bankOf(w, b)).find((q) => q.form === "fill")!;
+    await w.study.open(w.spaceId, b);
+    await w.study.resume(fill.id);
+    const writing = w.port.record.hold("appendText");
+    const first = w.study.answerFill(["yes"], false);
+    await writing.reached;
+    const second = w.study.answerFill(["yes"], false);
+    writing.release();
+    await Promise.all([first, second]);
+    expect(await attemptsOn(w, fill.id)).toHaveLength(1);
+  });
+
+  it("a second send, or a second set of marks, while the first is being written does nothing: one attempt, one grade", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    let writing = w.port.record.hold("appendText");
+    const sent = [w.study.sendTyped("only nearby keys move", false)];
+    await writing.reached;
+    sent.push(w.study.sendTyped("only nearby keys move", false));
+    writing.release();
+    await Promise.all(sent);
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+    expect(askOn(w)).toMatchObject({ stage: "marking" });
+    const before = w.port.record.calls.filter((c) => c.op === "append").length;
+    writing = w.port.record.hold("appendText");
+    const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
+    const marks = [w.study.marked(grade)];
+    await writing.reached;
+    marks.push(w.study.marked(grade));
+    writing.release();
+    await Promise.all(marks);
+    expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
+    expect(askOn(w)).toMatchObject({ stage: "answered" });
+  });
+
+  it("opening one idea, then another while the first waits on the grading of the idea left: the last one opened is open", async () => {
+    const w = await world();
+    const b = await another(w, "B");
+    const c = await another(w, "C");
+    await w.study.open(w.spaceId, w.idea);
+    const graded = holdGrading(w);
+    const toB = w.study.open(w.spaceId, b);
+    const toC = w.study.open(w.spaceId, c);
+    await toC;
+    expect(w.study.state()!.idea).toBe(c);
+    graded();
+    await toB;
+    expect(w.study.state()!.idea).toBe(c);
+    expect(w.study.state()!.step.kind).toBe("head");
+  });
+
+  it("a run of \"I already know this\" waiting on its grading holds no other idea's Next", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    const graded = holdGrading(w);
+    let judged: Promise<void> | null = null;
+    while (!judged) {
+      const step = w.study.state()!.step as unknown as { ask: { question: { form: string }; layout: { options: { id: never; text: string }[] } } };
+      if (step.ask.question.form === "tap") await w.study.answerTap([step.ask.layout.options.find((o) => o.text === "right")!.id], false);
+      else {
+        await w.study.sendTyped("only nearby keys move", false);
+        await w.study.marked({ by: { kind: "learner" }, points: {} } as never);
+      }
+      const moving = w.study.next();
+      if ((w.study.state()!.step as { result?: string | null }).result === "reading") judged = moving;
+      else await moving;
+    }
+    await w.study.open(w.spaceId, b);
+    await w.study.continueLesson();
+    expect(w.study.state()!.step.kind).toBe("opener");
+    await w.study.next();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    graded();
+    await judged;
+  });
+
+  it("a highlight made as an idea in another Space is opened is kept with the idea it was made on", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const elsewhere = await w.record.createSpace({ title: "T" });
+    const there = w.record.space(elsewhere);
+    const theirs = await there.addIdea(await there.addArea({ title: "A" }), { title: "X", kind: "concept" });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.readLesson();
+    const card = (w.study.state()!.step as unknown as { cards: { id: never; text: string }[] }).cards[0]!;
+    // The record reads in turn behind its writes: a write held keeps the highlight's read waiting while the other idea opens.
+    const writing = w.port.record.hold("appendText");
+    const before = w.space.set(w.idea, { take: "mine" });
+    await writing.reached;
+    const marking = w.study.highlight(card.id, card.text);
+    const opening = w.study.open(elsewhere, theirs);
+    writing.release();
+    await Promise.all([before, marking, opening]);
+    expect(w.study.state()!.idea).toBe(theirs);
+    const kept = (await w.space.state()).areas[0]!.ideas[0]!.highlights;
+    expect(kept.map((h) => h.quote)).toEqual([card.text]);
+  });
+
+  /** The one read of the Space right after the next `write` (an attempt or a grade) fails, as a disk gone for a moment would: what was written stays written. */
+  const failReadAfter = (w: Awaited<ReturnType<typeof world>>, write: "recordAttempt" | "addGrade") => {
+    const real = w.record;
+    let failNext = false;
+    const space = (id: never) => {
+      const h = real.space(id) as unknown as Record<string | symbol, unknown>;
+      return new Proxy(h, {
+        get(t, k) {
+          if (k === write) return async (...a: unknown[]) => {
+            const out = await (t[k] as (...x: unknown[]) => Promise<unknown>)(...a);
+            failNext = true;
+            return out;
+          };
+          if (k === "state" && failNext) return () => ((failNext = false), Promise.reject(new Error("READ: the disk went away")));
+          const v = t[k];
+          return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(t) : v;
+        },
+      });
+    };
+    w.deps.record = () => new Proxy(real, { get: (t, k) => (k === "space" ? space : typeof (t as never)[k] === "function" ? ((t as never)[k] as (...x: unknown[]) => unknown).bind(t) : (t as never)[k]) });
+  };
+
+  it("an answer written whose screen could not be drawn after cannot be given again: one attempt", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    failReadAfter(w, "recordAttempt");
+    await w.right();
+    expect(askOn(w)).toMatchObject({ question: { id: q }, stage: "answered" });
+    await w.right();
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+  });
+
+  it("a typed answer sent whose screen could not be read after still opens its marking, and cannot be sent again", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    failReadAfter(w, "recordAttempt");
+    await w.study.sendTyped("only nearby keys move", false);
+    expect(askOn(w)).toMatchObject({ question: { id: typed.id }, stage: "marking" });
+    await w.study.sendTyped("only nearby keys move", false);
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+  });
+
+  it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    await w.study.sendTyped("only nearby keys move", false);
+    failReadAfter(w, "addGrade");
+    const before = w.port.record.calls.filter((c) => c.op === "append").length;
+    const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
+    await w.study.marked(grade);
+    await w.study.marked(grade);
+    expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
+  });
+
+  it("a take written as another idea opens is kept, and that idea's page is not moved on", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    const seen: { idea: string; take: string | null }[] = [];
+    w.study.subscribe(() => {
+      const s = w.study.state();
+      if (s) seen.push({ idea: s.idea, take: s.take });
+    });
+    const writing = w.port.record.hold("appendText");
+    const saving = w.study.saveTake("my view");
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    writing.release();
+    await Promise.all([saving, opening]);
+    expect(seen.filter((s) => s.idea === b).map((s) => s.take)).not.toContain("my view");
+    expect(w.study.state()).toMatchObject({ idea: b, step: { kind: "head" } });
+    expect((await w.space.state()).areas[0]!.ideas.find((i) => i.id === w.idea)!.take).toBe("my view");
+  });
+
+  it("an answer still being written as another idea opens is kept, and nothing of it shows on the other", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const given = w.right();
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    writing.release();
+    await Promise.all([given, opening]);
+    expect(w.study.state()).toMatchObject({ idea: b, error: null, step: { kind: "head" } });
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+  });
+
+  it("an idea left and opened again at the question it was left on, while its answer is being written, does not ask it again", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    // A write ahead of the answer keeps its first read waiting, so the idea opened again reads before the answer is written.
+    const ahead = w.port.record.hold("appendText");
+    const before = w.space.set(w.idea, { take: "mine" });
+    await ahead.reached;
+    const given = w.right();
+    await w.study.leave();
+    // Reopening lands on the question the learner was left at.
+    const opening = w.study.open(w.spaceId, w.idea);
+    const resuming = w.study.resume(q as never);
+    ahead.release();
+    await Promise.all([before, given, opening, resuming]);
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+    expect(askOn(w)?.question.id).not.toBe(q);
+  });
+
+  it("a report still being written holds no report on another idea opened meanwhile", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    const writing = w.port.record.hold("appendText");
+    const first = w.study.report("error", "lesson");
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    const second = w.study.report("error", "lesson");
+    writing.release();
+    await Promise.all([first, opening, second]);
+    expect(w.asked.reports.map((r) => r.idea)).toEqual([w.idea, b]);
+  });
+
+  it("a late grade whose answer cannot be drawn again fails quietly", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    await w.study.sendTyped("only nearby keys move", false);
+    let graded!: () => void;
+    const answered = new Promise<undefined>((r) => (graded = () => r(undefined)));
+    w.deps.grading.answered = () => answered;
+    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+    const real = w.record;
+    w.deps.record = () => ({ ...real, space: () => ({ state: () => Promise.reject(new Error("READ: the disk went away")) }) }) as never;
+    const failures: unknown[] = [];
+    const seen = (e: unknown) => void failures.push(e);
+    process.on("unhandledRejection", seen);
+    try {
+      graded();
+      await answered;
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      process.off("unhandledRejection", seen);
+    }
+    expect(failures).toEqual([]);
+  });
+});

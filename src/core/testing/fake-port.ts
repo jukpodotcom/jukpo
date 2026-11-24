@@ -10,7 +10,9 @@
  * It also keeps a log of every call (`calls`), so a test can prove what was
  * and was not written. Two devices sharing one synced record are two ports
  * built over the same `FakeRecordFiles` for `record` and different `device`
- * folders. Time and randomness are the test's: `time.now` is set by hand, and
+ * folders. A test can `hold` a change (an append, a write, a removal) at its
+ * start, before it has any effect, and release it when it chooses: two things
+ * at once, made to meet in a known order. Time and randomness are the test's: `time.now` is set by hand, and
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "../record/sha256";
@@ -19,10 +21,42 @@ import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expec
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
+type Change = "appendText" | "writeText" | "remove";
+interface Held { readonly op: Change; readonly match: (path: string) => boolean; readonly open: Promise<void>; readonly arrived: () => void }
+
 class FakeFiles {
   readonly store = new Map<string, { text: string; modified: number }>();
   private last = 0;
+  protected readonly held: Held[] = [];
   constructor(private readonly now: () => number = () => 0) {}
+
+  /**
+   * Holds every `op` on a path `match` accepts, at its start and before it has any effect, until `release`. `reached`
+   * resolves when the first one is held. A gated promise, not a timer: what a test makes meet, meets.
+   */
+  hold(op: Change, match: (path: string) => boolean = () => true): { reached: Promise<void>; release(): void } {
+    let open!: () => void;
+    let arrived!: () => void;
+    const held: Held = { op, match, open: new Promise<void>((r) => (open = r)), arrived: () => arrived() };
+    const reached = new Promise<void>((r) => (arrived = r));
+    this.held.push(held);
+    return {
+      reached,
+      release: () => {
+        const i = this.held.indexOf(held);
+        if (i !== -1) this.held.splice(i, 1);
+        open();
+      },
+    };
+  }
+  /** Waits while a `hold` covers this change. */
+  protected async gate(op: Change, path: string): Promise<void> {
+    for (const h of [...this.held]) {
+      if (h.op !== op || !h.match(path)) continue;
+      h.arrived();
+      await h.open;
+    }
+  }
 
   /** A modified time that differs after every change, as a real file's does. */
   protected touch(): number {
@@ -36,6 +70,7 @@ class FakeFiles {
     return this.store.get(path)?.text ?? null;
   }
   async appendText(path: string, text: string) {
+    if (this.held.length > 0) await this.gate("appendText", path);
     const old = this.store.get(path)?.text ?? "";
     const lead = old === "" || old.endsWith("\n") ? "" : "\n";
     this.store.set(path, { text: old + lead + text, modified: this.touch() });
@@ -123,6 +158,7 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
     );
   }
   async writeText(path: string, text: string, expect: Expect): Promise<boolean> {
+    if (this.held.length > 0) await this.gate("writeText", path);
     await this.allowWrite("writeText", path);
     const have = await this.stat(path);
     const ok = expect === "absent" ? have === null : have !== null && have.kind === "file" && have.size === expect.size && have.modified === expect.modified && hashText(this.store.get(path)?.text ?? "") === expect.hash;
@@ -138,9 +174,11 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
 
 export class FakeDeviceFiles extends FakeFiles implements DeviceFiles {
   async writeText(path: string, text: string) {
+    if (this.held.length > 0) await this.gate("writeText", path);
     this.store.set(path, { text, modified: this.touch() });
   }
   async remove(path: string) {
+    if (this.held.length > 0) await this.gate("remove", path);
     const pre = path === "" ? "" : `${path.replace(/\/$/, "")}/`;
     for (const key of [...this.store.keys()]) if (key === path || key.startsWith(pre)) this.store.delete(key);
   }
