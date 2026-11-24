@@ -1,7 +1,8 @@
 /**
  * The shell/ folder is what stays around every page: the window (this module),
  * its own top bar (WindowBar), the sidebar (sidebar/), the activity pill and
- * usage (status/) and the search palette (search/).
+ * usage (status/), the search palette (search/) and the notice that a changed
+ * task keeps failing (CustomFailingNotice).
  *
  * The window: the sidebar and the main area. It starts the workspace, applies
  * the appearance to the document (the theme file reads only these attributes),
@@ -24,7 +25,7 @@ import { TooltipProvider, Tooltip } from "../components/Tooltip";
 import { core, useWindowFrame, workspace } from "../app/core";
 import { WindowBar } from "./WindowBar";
 import { Diagnostics } from "../screens/diagnostics/Diagnostics";
-import { CustomFailingNotice } from "../screens/settings/Tasks";
+import { CustomFailingNotice } from "./CustomFailingNotice";
 import { FillHarness } from "../screens/diagnostics/FillHarness";
 import { TapHarness } from "../screens/diagnostics/TapHarness";
 import { CodeHarness, TypedHarness } from "../screens/diagnostics/TypedHarness";
