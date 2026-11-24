@@ -214,4 +214,4 @@ export function createTeaching(models: Models): Teaching {
 }
 
 /** Teaching's rows of the task table, in Settings' order (the core's entry assembles the table). */
-export const TEACHING_TASKS: readonly TaskInfo[] = [...LESSON_ROWS, ...CHECK_ROWS, ...BANK_ROWS];
+export const TEACHING_ROWS: readonly TaskInfo[] = [...LESSON_ROWS, ...CHECK_ROWS, ...BANK_ROWS];

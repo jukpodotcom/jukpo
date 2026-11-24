@@ -55,7 +55,7 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
         modelChanged: chosen !== undefined,
         instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
         follows: task.follows ? tasks.info(task.follows) : null,
-        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, task.id === "idea.check" ? checkWarning(tasks, tiers, settings) : null].filter((w) => w !== null).join(" ") || null,
+        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, checkWarning(tasks, tiers, settings, task.id)].filter((w) => w !== null).join(" ") || null,
       };
     }),
   }));
@@ -64,12 +64,13 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
 /**
  * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the check or the
  * lesson writer so that both are on one provider, say what happens: another tier's model is used if one is elsewhere, else the
- * check is not independent.
+ * check is not independent. Null for a task that checks no other's work (`independentOf`).
  */
-export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSettings): string | null {
-  if (settings["idea.check"]?.model === undefined && settings["idea.lesson"]?.model === undefined) return null;
-  const check = resolveTask(tasks, tiers, settings, "idea.check");
-  const writer = resolveTask(tasks, tiers, settings, "idea.lesson");
+export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
+  const checked = tasks.info(task).independentOf;
+  if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
+  const check = resolveTask(tasks, tiers, settings, task);
+  const writer = resolveTask(tasks, tiers, settings, checked);
   if (!check || !writer || refOf(check).provider !== refOf(writer).provider) return null;
   const name = providerName(check.provider);
   const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);

@@ -30,7 +30,7 @@ import type { IdeaId, SpaceId } from "../ids";
 import { onThoughts, toModelError, type Models } from "../models/models";
 import { ASK_TASK, COMPARE_TASK, EXPLAIN_TASK, readReply, request, type TutorContext } from "./prompt";
 
-export { TUTOR_ROWS as TUTOR_TASKS, ASK_MARKER, ASK_TASK, COMPARE_MARKER, COMPARE_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_GUESS_CHARS, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_QUESTION_CHARS } from "./prompt";
+export { TUTOR_ROWS, ASK_MARKER, ASK_TASK, COMPARE_MARKER, COMPARE_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_GUESS_CHARS, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_QUESTION_CHARS } from "./prompt";
 export type { TutorContext } from "./prompt";
 export { readContext } from "./context";
 

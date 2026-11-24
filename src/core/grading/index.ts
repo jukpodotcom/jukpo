@@ -11,7 +11,7 @@
  * after the reply passed its checks); an objection writes only what it says; a draft
  * never fails a caller (a missing or foreign draft reads as empty).
  */
-export { GRADE_ROWS as GRADING_TASKS, GRADE_TASK, GRADE_MARKER, GRADE_PROMPT, gradeAnswers, gradeMessage, readGrades } from "./grade";
+export { GRADE_ROWS, GRADE_TASK, GRADE_MARKER, GRADE_PROMPT, gradeAnswers, gradeMessage, readGrades } from "./grade";
 export type { GradeAsk, Graded, GradedPoints } from "./grade";
 export { dispute, report } from "./objections";
 export type { Objection } from "./objections";

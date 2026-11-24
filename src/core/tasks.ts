@@ -10,10 +10,10 @@
  * (`tasks.test.ts` holds a record keyed by every `TaskId` and checks it
  * against the rows); the table is fixed for the app's life.
  */
-import { DRAFTING_TASKS } from "./drafting";
-import { GRADING_TASKS } from "./grading";
+import { DRAFTING_ROWS } from "./drafting";
+import { GRADE_ROWS } from "./grading";
 import { taskTable } from "./models/tasks";
-import { TEACHING_TASKS } from "./teaching";
-import { TUTOR_TASKS } from "./tutor";
+import { TEACHING_ROWS } from "./teaching";
+import { TUTOR_ROWS } from "./tutor";
 
-export const TASKS = taskTable([...DRAFTING_TASKS, ...TEACHING_TASKS, ...GRADING_TASKS, ...TUTOR_TASKS]);
+export const TASKS = taskTable([...DRAFTING_ROWS, ...TEACHING_ROWS, ...GRADE_ROWS, ...TUTOR_ROWS]);

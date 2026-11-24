@@ -16,6 +16,7 @@ import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
+import { LESSON_TASK } from "./lesson";
 import { ReplyError, labels, labelled } from "./shared";
 
 export const CHECK_TASK = "idea.check";
@@ -56,7 +57,7 @@ export const CHECK_PROMPT: SystemPrompt = { instructions: CHECK_INSTRUCTIONS, co
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const CHECK_ROWS: readonly TaskInfo[] = [
-  { id: CHECK_TASK, group: "teaching", tier: "deep", prompt: CHECK_PROMPT, thoughts: true, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
+  { id: CHECK_TASK, group: "teaching", tier: "deep", prompt: CHECK_PROMPT, independentOf: LESSON_TASK, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
 ];
 
 const j = (text: string) => JSON.stringify(text);

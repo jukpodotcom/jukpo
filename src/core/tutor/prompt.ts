@@ -100,9 +100,9 @@ export const COMPARE_PROMPT: SystemPrompt = { instructions: COMPARE_INSTRUCTIONS
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const TUTOR_ROWS: readonly TaskInfo[] = [
-  { id: EXPLAIN_TASK, group: "tutor", tier: "standard", prompt: EXPLAIN_PROMPT, thoughts: true, name: "Explain it simpler", line: "Says an idea again, more plainly, with an everyday example.", activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered", asked: true } },
-  { id: ASK_TASK, group: "tutor", tier: "standard", prompt: ASK_PROMPT, thoughts: true, name: "Answer your question", line: "Answers a question you ask about an idea.", activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered", asked: true } },
-  { id: COMPARE_TASK, group: "tutor", tier: "fast", prompt: COMPARE_PROMPT, thoughts: true, name: "Compare your first guess", line: "Says what your first guess got right, once you have read the lesson.", activity: { doing: (about) => `Comparing your first guess on ${nameOr(about, "an idea")}`, done: "Answered", asked: true } },
+  { id: EXPLAIN_TASK, group: "tutor", tier: "standard", prompt: EXPLAIN_PROMPT, name: "Explain it simpler", line: "Says an idea again, more plainly, with an everyday example.", activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered", asked: true } },
+  { id: ASK_TASK, group: "tutor", tier: "standard", prompt: ASK_PROMPT, name: "Answer your question", line: "Answers a question you ask about an idea.", activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered", asked: true } },
+  { id: COMPARE_TASK, group: "tutor", tier: "fast", prompt: COMPARE_PROMPT, name: "Compare your first guess", line: "Says what your first guess got right, once you have read the lesson.", activity: { doing: (about) => `Comparing your first guess on ${nameOr(about, "an idea")}`, done: "Answered", asked: true } },
 ];
 
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);

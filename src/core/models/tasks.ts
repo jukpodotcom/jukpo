@@ -4,7 +4,7 @@
  *
  * A row says what a learner reads about the task in Settings (its name, one
  * line on what it does, its group), the tier it runs on unless the learner
- * moves it, whether its thoughts may be shown, what the model work feed says
+ * moves it, the task whose work it checks if any, what the model work feed says
  * of its calls, and its default system prompt, split in two:
  *
  * - **instructions**: the role, the teaching style, the tone and what to
@@ -102,12 +102,8 @@ export interface TaskInfo {
   readonly prompt: SystemPrompt;
   /** A task that has no instructions of its own but follows another's (a redraft follows the draft it repairs). */
   readonly follows?: TaskId;
-  /**
-   * Whether its thoughts may be shown to the learner: the main process sends thought text for these tasks and for nothing else.
-   * A thought about a question holds the question and its answer, so the question tasks (the bank, a refill, a whole-idea
-   * question) never have it. A task gets it only after reading what its thoughts would hold.
-   */
-  readonly thoughts?: true;
+  /** A check of another task's work, so made on another provider than the one that answers that task (`Models.askElsewhere`). */
+  readonly independentOf?: TaskId;
   /** What the model work feed says of its calls (activity.ts). */
   readonly activity: CallWords;
 }
@@ -122,8 +118,6 @@ export interface TaskTable {
   has(x: unknown): x is TaskId;
   /** The task whose instructions `task` is sent with: its own, or those of the task it follows. */
   instructionsTask(id: TaskId): TaskId;
-  /** Whether the thoughts of a reply for `task` (as a request names it, so any text) may be shown. */
-  mayShowThoughts(task: string): boolean;
 }
 
 /** The table of `rows`, which must name each task once, in Settings' order. */
@@ -136,6 +130,5 @@ export function taskTable(rows: readonly TaskInfo[]): TaskTable {
     info,
     has,
     instructionsTask: (id) => info(id).follows ?? id,
-    mayShowThoughts: (task) => has(task) && info(task).thoughts === true,
   };
 }

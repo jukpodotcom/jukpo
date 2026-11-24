@@ -7,6 +7,10 @@ import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
 import { createActivity } from "./models/activity";
 import { TASKS } from "./tasks";
+import { taskModelMenu as taskModelMenuOf, taskRows as taskRowsOf } from "./models/customize";
+import type { ProviderStatus, Tiers } from "./port";
+import type { TaskId } from "./models/tasks";
+import type { TaskSettings } from "./models/task-settings";
 import type { Port } from "./port";
 import { openRecord, type LearningRecord } from "./record/record";
 
@@ -17,6 +21,11 @@ export interface Core {
   /** Replies from language models. */
   readonly models: Models;
 }
+
+/** Settings' task list (`taskRows` in models/customize.ts), over the app's task table. */
+export const taskRows = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings) => taskRowsOf(TASKS, statuses, tiers, settings);
+/** A task's model menu (`taskModelMenu` in models/customize.ts), over the app's task table. */
+export const taskModelMenu = (statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId) => taskModelMenuOf(TASKS, statuses, tiers, task);
 
 export function createCore(port: Port): Core {
   return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, createActivity(port.clock)) };
@@ -70,7 +79,7 @@ export { MAX_INSTRUCTIONS } from "./models/task-settings";
 export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
 export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
 export type { WorkSettings } from "./models/model-work-settings";
-export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning, unreachable } from "./models/customize";
+export { chosenKey, countLine, modelName, unreachable } from "./models/customize";
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 

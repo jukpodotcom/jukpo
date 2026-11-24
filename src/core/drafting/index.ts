@@ -149,4 +149,4 @@ export function createDrafting(models: Models): Drafting {
 }
 
 /** Drafting's rows of the task table, in Settings' order (the core's entry assembles the table). */
-export const DRAFTING_TASKS: readonly TaskInfo[] = [...SPACE_ROWS, ...IDEAS_ROWS, ...OVERVIEW_ROWS, ...BRIDGES_ROWS, ...SPLIT_ROWS];
+export const DRAFTING_ROWS: readonly TaskInfo[] = [...SPACE_ROWS, ...IDEAS_ROWS, ...OVERVIEW_ROWS, ...BRIDGES_ROWS, ...SPLIT_ROWS];

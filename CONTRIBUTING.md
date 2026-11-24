@@ -28,7 +28,7 @@ every folder shares stay at its root.
 
 | Core folder | Owns |
 | --- | --- |
-| `index.ts`, `tasks.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the platform port; ids; what the record says to its callers |
+| `index.ts`, `tasks.ts`, `thoughts.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the tasks whose thoughts may be shown (a short list the main process reads); the platform port; ids; what the record says to its callers |
 | `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words |
 | `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order), the work feed, usage words |
