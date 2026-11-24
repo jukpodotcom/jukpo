@@ -1,6 +1,6 @@
 /**
  * Settings: a title bar with a "Search settings" field, a rail on the left
- * (Appearance, Model, Storage, About: a dot on a hairline, filled for the
+ * (Appearance, Model, Storage, Recently deleted, About: a dot on a hairline, filled for the
  * current one) and the chosen group's cards to its right, the group's title and
  * help outside each card. Typing in the field shows every group's matching
  * rows instead, and a card with none is gone.
@@ -13,6 +13,7 @@ import { TextInput } from "../components/Controls";
 import { About } from "./About";
 import { Appearance } from "./Appearance";
 import { ProvidersCard } from "./ProvidersCard";
+import { RecentlyDeleted } from "./RecentlyDeleted";
 import { Storage } from "./Storage";
 import { TasksCard } from "./Tasks";
 import { ThinkingCard } from "./Thinking";
@@ -26,6 +27,7 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance" },
   { id: "model", label: "Model" },
   { id: "storage", label: "Storage" },
+  { id: "deleted", label: "Recently deleted" },
   { id: "about", label: "About" },
 ] as const;
 
@@ -43,7 +45,7 @@ export function Settings() {
       {/* While searching, a group none of whose cards matched is dimmed in the rail: the cards decide whether they match, so the page is asked. */}
       <div
         data-searching={searching || undefined}
-        className="flex min-h-0 flex-1 [&[data-searching]:not(:has([data-group=appearance]_section))_[data-rail=appearance]]:opacity-40 [&[data-searching]:not(:has([data-group=model]_section))_[data-rail=model]]:opacity-40 [&[data-searching]:not(:has([data-group=storage]_section))_[data-rail=storage]]:opacity-40 [&[data-searching]:not(:has([data-group=about]_section))_[data-rail=about]]:opacity-40"
+        className="flex min-h-0 flex-1 [&[data-searching]:not(:has([data-group=appearance]_section))_[data-rail=appearance]]:opacity-40 [&[data-searching]:not(:has([data-group=model]_section))_[data-rail=model]]:opacity-40 [&[data-searching]:not(:has([data-group=storage]_section))_[data-rail=storage]]:opacity-40 [&[data-searching]:not(:has([data-group=deleted]_section))_[data-rail=deleted]]:opacity-40 [&[data-searching]:not(:has([data-group=about]_section))_[data-rail=about]]:opacity-40"
       >
         <nav aria-label="Settings sections" className="w-[200px] shrink-0 pl-5 pt-7">
           {SECTIONS.map(({ id, label }, i) => {
@@ -66,6 +68,7 @@ export function Settings() {
               {show("appearance") && <div data-group="appearance"><Appearance /></div>}
               {show("model") && <div data-group="model"><ModelSection /></div>}
               {show("storage") && <div data-group="storage"><Storage /></div>}
+              {show("deleted") && <div data-group="deleted"><RecentlyDeleted /></div>}
               {show("about") && <div data-group="about"><About /></div>}
               {searching && <NoMatch query={query} />}
             </div>

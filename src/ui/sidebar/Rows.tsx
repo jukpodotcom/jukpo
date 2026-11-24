@@ -90,22 +90,13 @@ export interface SpaceRowProps {
 
 export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renaming, onMove, onStyle }: SpaceRowProps) {
   const ws = useWorkspace();
-  const [confirming, setConfirming] = useState(false);
   const title = useRef<HTMLButtonElement>(null);
   const { attributes, listeners, setNodeRef: dragRef, isDragging } = useDraggable({ id: `space:${space.id}` });
   const { setNodeRef: dropRef, isOver } = useDroppable({ id: `space:${space.id}` });
   const indent = depth === 1 ? "pl-5.5" : "";
 
-  if (confirming) {
-    const cancel = () => {
-      setConfirming(false);
-      setTimeout(() => title.current?.focus(), 0);
-    };
-    return <Confirm label={`Delete ${space.title}`} indent={indent} question={<><b className="font-semibold">Delete “{space.title}”?</b> Its ideas and evidence, and its bridges to other Spaces, will be removed. This cannot be undone.</>} onDelete={() => void ws.deleteSpace(space.id)} onCancel={cancel} />;
-  }
-
   const rename = () => ws.edit({ kind: "space", id: space.id });
-  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onDelete={() => setConfirming(true)} />;
+  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onDelete={() => void ws.deleteSpace(space.id)} />;
 
   return (
     <ContextMenu.Root>

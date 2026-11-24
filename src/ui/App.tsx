@@ -32,6 +32,7 @@ import { WORDS } from "./words";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
+import { UndoToast } from "./trash/UndoToast";
 import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
 
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
@@ -138,6 +139,7 @@ function Window() {
             </button>
           </div>
         )}
+        <UndoToast />
         <CustomFailingNotice />
         {showDiagnostics && <Diagnostics models={core.models} />}
         {showDiagnostics && <TapHarness />}
