@@ -183,6 +183,15 @@ out, an open fence closed), and what a diagram may be (`diagramProblem`: the kin
 `DIAGRAM_KINDS`, a size bound, no click handlers). A lesson or big picture with a diagram too large
 to draw is refused. Add a diagram kind only after a test draws it (`tests/e2e/rich.spec.ts`).
 
+A lesson is written to be scanned, then read (the lesson prompt in `src/core/teaching/lesson.ts`
+says how, with an example card): each card opens with a `### ` heading, prose is in paragraphs of
+2 to 4 sentences, a diagram is followed by an italic line saying what to notice, and a card may end
+with `> **Key idea:** …`. A reply whose cards lack a heading or are mostly one-sentence paragraphs is
+asked for once more with what to fix (`lessonRedo`); a second refusal is final. `parse.ts` reads the
+italic line after a diagram as its caption and the key-idea quote as a callout. A lesson kept before
+this reads as prose too: `parseLesson` joins runs of one-sentence paragraphs (`grouped`, next to
+`listed` in `src/core/steps.ts`); its headings cannot be invented, so it has none.
+
 ## Splits and merges
 
 `src/core/learning/size.ts` is when a part of a Space is offered a split or a merge (every threshold is in
