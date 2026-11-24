@@ -1,4 +1,4 @@
-/** The activity pill: shown only while the model works, with one clock; its list; "✓ Lesson ready"; the setting that turns it off. The Usage popover from the sidebar, with the fake plans. */
+/** The activity pill: always there, quiet when idle, with one clock while the model works; its list; "✓ Lesson ready"; the setting that turns it off. The Usage popover from the sidebar, with the fake plans. */
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -33,16 +33,17 @@ async function start(scratch: string) {
 
 const pillSpace = (win: import("@playwright/test").Page) => win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pill-space").trim());
 
-test("the pill shows only while the model works, with one clock, opens into the list, says the lesson is ready, and can be turned off", async () => {
+test("the pill is always there (quiet when idle), with one clock, opens into the list, says the lesson is ready, and can be turned off", async () => {
   const scratch = await scratchDir("jukpo-e2e-pill-");
   const launched = await start(scratch);
   try {
     const win = await launched.app.firstWindow();
     const pill = win.getByTestId("activity-pill");
     await expect(win.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
-    // Nothing runs: no pill.
-    await expect(pill).toHaveCount(0);
-    expect(await pillSpace(win)).toBe("");
+    // Nothing runs: the pill is there, quiet.
+    await expect(pill).toHaveText("Nothing running");
+    await expect(pill).toHaveAttribute("data-state-working", "no");
+    await expect.poll(() => pillSpace(win)).toBe("52px");
 
     await open(win, "Vnodes");
     await win.getByRole("button", { name: "Start the lesson" }).click();
@@ -72,15 +73,17 @@ test("the pill shows only while the model works, with one clock, opens into the 
     await win.getByRole("button", { name: "Back to Space" }).click();
     await expect(pill.getByTestId("pill-phase")).toHaveText(/^\w+ · \d+ s$/, { timeout: 15_000 });
 
-    // Once nothing runs, the pill goes (the band stays: nothing moves).
-    await expect(pill).toHaveCount(0, { timeout: 60_000 });
-    await expect.poll(() => pillSpace(win)).toBe("");
+    // Once nothing runs, the pill is quiet again (nothing moves).
+    await expect(pill).toHaveAttribute("data-state-working", "no", { timeout: 60_000 });
+    await expect.poll(() => pillSpace(win)).toBe("52px");
 
     // Settings › Appearance turns it off.
     await win.getByRole("button", { name: "Settings", exact: true }).click();
     await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
     await win.getByRole("switch", { name: "Show the model’s activity" }).click();
     await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill).toBe(false);
+    await expect(pill).toHaveCount(0);
+    await expect.poll(() => pillSpace(win)).toBe("");
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });
@@ -193,6 +196,58 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     await expect(list.getByRole("switch", { name: "Background work" })).toHaveAttribute("aria-checked", "true");
   } finally {
     await launched.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+const savedLeaves = async (home: string) => JSON.parse(await readFile(join(home, "appearance.json"), "utf8").catch(() => "{}")).leaves;
+const toAppearance = async (win: import("@playwright/test").Page) => {
+  await win.getByRole("button", { name: "Settings", exact: true }).click();
+  await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
+};
+
+test("falling leaves drift in the idle pill, the Appearance switch removes them and the choice persists, and reduced motion shows none", async () => {
+  const scratch = await scratchDir("jukpo-e2e-leaves-");
+  const launched = await start(scratch);
+  let relaunched: Awaited<ReturnType<typeof start>> | null = null;
+  try {
+    const win = await launched.app.firstWindow();
+    const leaves = win.getByTestId("pill-leaves");
+    await expect(leaves).toHaveCount(1);
+    // Browsing screen: one drifting leaf at most.
+    await expect(leaves).toHaveAttribute("data-mode", "drift");
+    await expect(leaves.locator(".pill-leaf")).toHaveCount(1);
+    // Learning screen: one still leaf, nothing animated.
+    await open(win, "Vnodes");
+    // (Opening an idea starts work ahead; the leaf is there once it is done.)
+    await expect(leaves).toHaveAttribute("data-mode", "still", { timeout: 60_000 });
+    await expect(leaves.locator(".pill-leaf-still")).toHaveCount(1);
+    await expect(leaves.locator(".pill-leaf")).toHaveCount(0);
+    await toAppearance(win);
+    await win.getByRole("switch", { name: "Falling leaves" }).click();
+    await expect(leaves).toHaveCount(0);
+    await expect.poll(() => savedLeaves(launched.home)).toBe(false);
+    await win.getByRole("switch", { name: "Falling leaves" }).click();
+    await expect(leaves).toHaveCount(1);
+    // Reduce motion overrides the switch.
+    await win.getByRole("switch", { name: "Reduce motion" }).click();
+    await expect(leaves).toHaveCount(0);
+    await expect(win.getByRole("switch", { name: "Falling leaves" })).toBeChecked();
+    await win.getByRole("switch", { name: "Reduce motion" }).click();
+    await expect(leaves).toHaveCount(1);
+    await win.getByRole("switch", { name: "Falling leaves" }).click();
+    await expect.poll(() => savedLeaves(launched.home)).toBe(false);
+    // A restart: a fresh window on the device folder's saved choices.
+    const saved = await readFile(join(launched.home, "appearance.json"), "utf8");
+    await launched.close();
+    relaunched = await launch({ before: (h) => writeFile(join(h, "appearance.json"), saved) });
+    const again = await relaunched.app.firstWindow();
+    await expect(again.getByTestId("activity-pill")).toBeVisible();
+    await expect(again.getByTestId("pill-leaves")).toHaveCount(0);
+    await toAppearance(again);
+    await expect(again.getByRole("switch", { name: "Falling leaves" })).not.toBeChecked();
+  } finally {
+    await (relaunched ?? launched).close().catch(() => undefined);
     await rm(scratch, { recursive: true, force: true });
   }
 });

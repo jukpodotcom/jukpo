@@ -62,9 +62,26 @@ async function withModel(scheme: "dark" | "light", options: { think: number; fai
 }
 
 for (const [scheme, theme] of THEMES) {
+  test(`the idle pill: a leaf drifting on a browsing page, a still leaf on a learning page, in ${theme}`, async () => {
+    await withModel(scheme, { think: 50 }, async (win) => {
+      const pill = win.getByTestId("activity-pill");
+      await expect(pill).toHaveText("Nothing running");
+      // A still frame of the drift: the one leaf held a quarter of the way down.
+      await win.addStyleTag({ content: ".pill-leaf-drift { animation-delay: -3s !important; animation-play-state: paused !important; }" });
+      await expect(win.getByTestId("pill-leaves")).toHaveAttribute("data-mode", "drift");
+      await rest(win);
+      await snap(win, "137-pill-idle-leaf-drifting", theme);
+      await open(win, "Vnodes");
+      // Opening an idea starts work ahead; the leaf shows once it is done.
+      await expect(win.getByTestId("pill-leaves")).toHaveAttribute("data-mode", "still", { timeout: 30_000 });
+      await rest(win);
+      await snap(win, "138-pill-idle-still-leaf-learning", theme);
+    });
+  });
+
   test(`the Usage popover, and the pill while lessons are written and its list, in ${theme}`, async () => {
     await withModel(scheme, { think: 60_000 }, async (win) => {
-      await expect(win.getByTestId("activity-pill")).toHaveCount(0);
+      await expect(win.getByTestId("activity-pill")).toHaveText("Nothing running");
       await win.getByTestId("usage-button").click();
       const usage = win.getByTestId("usage-popover");
       await expect(usage.getByTestId("usage-none-antigravity")).toBeVisible();
