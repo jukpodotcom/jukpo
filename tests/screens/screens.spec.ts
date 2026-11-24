@@ -815,11 +815,10 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "idea-71-not-started", theme);
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await expect(win.getByTestId("lesson-writing")).toBeVisible();
-      await expect(win.getByTestId("lesson-writing").locator("p, h3").nth(1)).toBeVisible({ timeout: 10_000 });
       await rest(win);
       await snap(win, "idea-74-writing-the-lesson", theme);
-      await win.getByTestId("lesson-writing").getByRole("button", { name: "Start the lesson" }).click({ timeout: 30_000 });
-      await expect(win.getByTestId("opener")).toBeVisible();
+      // Read as it is written: the opening problem comes in its own look as soon as it streams.
+      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
       await rest(win);
       await snap(win, "idea-75-problem-first", theme);
       await win.getByTestId("opener").getByRole("button", { name: "Why this?" }).click();

@@ -7,34 +7,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { BANK_MARKER, LESSON_MARKER } from "../../src/core";
-import { bankReply, lessonReply } from "../../src/core/teaching/fixtures";
-import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
-import { bare, open } from "./ring";
+import { bare } from "./ring";
 import { seed } from "./seed";
-
-const pieces = (text: string, n: number) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
-
-/** The fake model, writing the lesson in many small pieces and the bank after a long pause. */
-export async function slowModel(scratch: string, options: { pieceMs?: number; bankMs?: number } = {}) {
-  const fake = await fakeSpacesModel(scratch, 10);
-  const config = await fake.claude.config();
-  const slow = [
-    { when: LESSON_MARKER, reply: pieces(lessonReply(), 40), pieceDelayMs: options.pieceMs ?? 250 },
-    { when: BANK_MARKER, reply: pieces(bankReply(), 2), pieceDelayMs: options.bankMs ?? 6000 },
-  ];
-  await fake.claude.configure({ ...config, replies: [...slow, ...(config.replies ?? [])] });
-  return fake;
-}
-
-/** Starts the lesson of the idea with no lesson and skips its opening problem as soon as it can. */
-async function start(win: Page) {
-  await open(win, "Vnodes");
-  await win.getByRole("button", { name: "Start the lesson" }).click();
-  await expect(win.getByTestId("opener")).toBeVisible({ timeout: 60_000 });
-  await win.getByRole("button", { name: "Skip", exact: true }).click();
-}
+import { slowModel, startWritten } from "./slow";
 
 const card = (win: Page) => win.getByTestId("lesson-card");
 
@@ -47,7 +23,7 @@ test("card 1 is read while card 2 is written, and nothing jumps when the lesson 
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();
-    await start(win);
+    await startWritten(win);
     // Card 1 comes in the card's own look, whole, with the writing still going on above it.
     await expect(card(win)).toHaveAttribute("data-state", "draft", { timeout: 30_000 });
     await expect(card(win)).toContainText("Card 1 begins.");
@@ -81,7 +57,7 @@ test("past the end of what is written the next card is waited for in place, and 
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();
-    await start(win);
+    await startWritten(win);
     await expect(card(win)).toContainText("Card 1 begins.", { timeout: 30_000 });
     await win.getByRole("button", { name: "Next card" }).click();
     // Card 2 is still being written: said in its place, and it appears there on its own.
@@ -115,7 +91,7 @@ test("leaving while the lesson is written and coming back goes on at the card th
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();
-    await start(win);
+    await startWritten(win);
     await expect(card(win)).toContainText("Card 1 begins.", { timeout: 30_000 });
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(card(win)).toContainText("Card 2 begins.", { timeout: 30_000 });

@@ -69,8 +69,12 @@ export function Tab({ on, onClick, children, ...rest }: { on: boolean; onClick()
   );
 }
 
-/** Seconds the current step has taken, once it is long enough to notice. It counts from when it is shown, so a new step (a new `key`) starts again at nothing. */
-function Elapsed() {
+/**
+ * Seconds a wait has taken, once it is long enough to notice: the one clock a wait shows. It counts from when it is
+ * shown (when the learner began waiting), so a new wait (a new `key`) starts again at nothing, and work changing
+ * underneath (a second try, the next call) never restarts it.
+ */
+export function Elapsed() {
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setSecs((n) => n + 1), 1000);

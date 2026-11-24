@@ -13,7 +13,7 @@ import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
 import * as Marks from "../components/Marks";
-import { Chip, Verdict } from "../components/Marks";
+import { Chip, Elapsed, Verdict } from "../components/Marks";
 import { Eyebrow, Foot, Part, StepCard } from "../components/StepCard";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
@@ -252,11 +252,11 @@ function GuessText({ guess, problem, label, testId }: { guess: string; problem: 
   );
 }
 
-/** A wait, said in full: a spinner and what is happening, then (muted) how long and what to do meanwhile. */
-function Waiting({ what, hint }: { what: string; hint?: string }) {
+/** A wait, said in full: a spinner and what is happening (with its one clock, if `clock`), then (muted) how long and what to do meanwhile. */
+function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
     <div role="status" className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {what}</p>
+      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> <span data-testid="wait-what">{what}{clock && <Elapsed />}</span></p>
       {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );
@@ -351,7 +351,7 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
         <Part>
           <ActivityHeader kind="lessonCard" detail={of ? `card ${w.index + 1} of about ${of}` : `card ${w.index + 1}`} />
           {/* The thinking status joins the wait here, where the learner is looking. */}
-          <Waiting what={WAITING.writing.nextCard(w.index + 1)} hint={WAITING.writing.modelDoing(l?.status ?? null) ?? WAITING.writing.nextCardHint} />
+          <Waiting key={w.index} what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))} hint={WAITING.writing.nextCardHint} clock />
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>{leave}</Foot>
@@ -363,7 +363,7 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
       <StepCard label={WAITING.writing.questionsWait} testId="questions-waiting">
         <Part>
           <ActivityHeader kind="quickCheck" />
-          <Waiting what={WAITING.writing.questionsWait} hint={WAITING.writing.questionsHint} />
+          <Waiting what={[WAITING.writing.questionsWait, WAITING.writing.modelDoing(l?.status ?? null)].filter(Boolean).join(" · ")} hint={WAITING.writing.questionsHint} clock />
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>

@@ -242,21 +242,24 @@ test("a lesson that is not yet written is written when the learner starts it, an
   }
 });
 
-test("a lesson whose model thinks first says so, with the seconds, then shows the cards as they come", async () => {
+test("a lesson whose model thinks first says so in words, with one clock for the wait, then shows the opening as it comes", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
-  const model = await fakeSpacesModel(scratch, 10, 3500);
+  const model = await fakeSpacesModel(scratch, 10, 6000);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();
     await open(win, "Vnodes");
     await win.getByRole("button", { name: "Start the lesson" }).click();
     const writing = win.getByTestId("lesson-writing");
-    await expect(writing).toContainText(/The model is thinking… \(\d+ s\)/);
-    // The seconds count on while it thinks, and the thought itself is never shown.
-    await expect.poll(async () => Number(/\((\d+) s\)/.exec((await writing.textContent()) ?? "")?.[1] ?? 0)).toBeGreaterThanOrEqual(2);
+    await expect(writing).toContainText("thinking…");
+    // One clock, counted from when the learner began waiting: never the model's own seconds beside it.
+    await expect(writing).toContainText(/\d+ s/, { timeout: 6000 });
+    const durations = async () => (await win.locator("body").innerText()).match(/\d+ s\b/g) ?? [];
+    await expect.poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0)).toBeGreaterThanOrEqual(4);
+    expect(await durations()).toHaveLength(1);
     await expect(writing).not.toContainText("private thought");
     await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
-    await expect(win.getByText(/The model is thinking/)).toHaveCount(0);
+    await expect(win.getByText(/thinking…/)).toHaveCount(0);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
