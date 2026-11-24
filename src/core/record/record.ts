@@ -106,7 +106,7 @@ import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { view, type SpaceState } from "./replay";
+import { view, whole, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -389,8 +389,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    * The Spaces of `lineage` that stay, yet whose state would change were the logs of `ids` erased. A Space reads every log of
    * its lineage, not only those of the Spaces it came from: an edit made on a device that had not yet seen a split can put
    * an area in one part while an idea in it was written to the other part's log. Such a Space is a reader as a successor is,
-   * whatever links it: the test is the one that matters, its state with and without those logs. The logs that stay are
-   * folded first in both, so the two folds meet every shared thing in the same order and equal states serialise alike.
+   * whatever links it: the test is the one that matters, its state with and without those logs, whole (an archived Space's
+   * content too, which unarchiving brings back, though its view shows none). The logs that stay are folded first in both, so
+   * the two folds meet every shared thing in the same order and equal states serialise alike.
    */
   async function keptReaders(ids: readonly SpaceId[], lineage: readonly SpaceId[]): Promise<SpaceId[]> {
     const staying = lineage.filter((m) => !ids.includes(m));
@@ -404,7 +405,12 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       }
     }
     for (const m of ids) for (const line of await readLines(port, m)) all.add(line);
-    return staying.filter((m) => JSON.stringify(view(all, m, rules)) !== JSON.stringify(view(kept, m, rules)));
+    // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
+    // now, so it is a reader until it can (when in doubt, nothing is erased).
+    return staying.filter((m) => {
+      const now = whole(all, m, rules);
+      return now.status === "waiting" || JSON.stringify(now) !== JSON.stringify(whole(kept, m, rules));
+    });
   }
 
   /**
