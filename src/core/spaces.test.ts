@@ -781,3 +781,79 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(await w.record.space(id).overview()).toBe(WORDS);
   });
 });
+
+describe("narrowing a whole discipline at entry", () => {
+  const ask = JSON.stringify({ ask: { question: "Which part of chemistry first?", choices: ["General chemistry", "Organic chemistry"] } });
+  /** Asks about "Chemistry" if it may; maps anything else. Records what each request said. */
+  const script = (seen: string[]) => (task: string, content = "") => {
+    void task;
+    seen.push(content);
+    return [content.includes("is allowed.") ? ask : SPACE];
+  };
+  async function asking(seen: string[]) {
+    const w = await world(() => ["{}"]);
+    w.port.models.script = (r) => script(seen)(r.task, r.messages[0]!.content);
+    w.work.openNewSpace();
+    await w.settle();
+    w.work.setGoal("Chemistry");
+    return w;
+  }
+
+  it("shows the question, and a choice is one new request with the line as context that cannot ask again", async () => {
+    const seen: string[] = [];
+    const w = await asking(seen);
+    expect(await w.work.startNewSpace()).toBeNull();
+    expect(w.work.state().newSpace).toMatchObject({ stage: "ask", goal: "Chemistry", question: { choices: ["General chemistry", "Organic chemistry"] } });
+    expect(await w.record.spaces()).toEqual([]);
+    const made = await w.work.answerQuestion({ choice: 1 });
+    expect(made).toMatchObject({ here: true });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toContain(JSON.stringify("Organic chemistry"));
+    expect(seen[1]).toContain(`first wrote, as a JSON string: ${JSON.stringify("Chemistry")}`);
+    expect(seen[1]).toContain("not allowed.");
+    expect((await w.record.space(made!.id).state()).title).toBe("Photosynthesis");
+  });
+
+  it("Keep maps the broad line without asking; so does words of their own", async () => {
+    const seen: string[] = [];
+    const w = await asking(seen);
+    await w.work.startNewSpace();
+    expect(await w.work.answerQuestion({ keep: true })).not.toBeNull();
+    expect(seen[1]).toContain(JSON.stringify("Chemistry"));
+    expect(seen[1]).not.toContain("first wrote");
+    expect(seen[1]).toContain("not allowed.");
+    const other = await asking([]);
+    await other.work.startNewSpace();
+    expect(await other.work.answerQuestion({ words: "   " })).toBeNull();
+    expect(other.work.state().newSpace.stage).toBe("ask");
+    expect(await other.work.answerQuestion({ words: " the periodic table " })).not.toBeNull();
+  });
+
+  it("asks once for a line: Back and Create again maps it; a nonsense choice does nothing", async () => {
+    const seen: string[] = [];
+    const w = await asking(seen);
+    await w.work.startNewSpace();
+    expect(await w.work.answerQuestion({ choice: 5 })).toBeNull();
+    w.work.changeWords();
+    expect(w.work.state().newSpace).toMatchObject({ stage: "write", goal: "Chemistry", question: null });
+    expect(await w.work.startNewSpace()).not.toBeNull();
+    expect(seen[1]).toContain("not allowed.");
+  });
+
+  it("keeps the question when the page is left, and a failed choice is tried again without asking", async () => {
+    let failed = false;
+    const w = await world(() => ["{}"]);
+    w.port.models.script = (r) => (r.messages[0]!.content.includes("is allowed.") ? [ask] : !failed && (failed = true) ? new Error("boom") : [SPACE]);
+    w.work.openNewSpace();
+    await w.settle();
+    w.work.setGoal("Chemistry");
+    await w.work.startNewSpace();
+    w.work.closeNewSpace();
+    expect(w.work.state().newSpace).toMatchObject({ open: false, stage: "ask" });
+    w.work.openNewSpace();
+    expect(w.work.state().newSpace).toMatchObject({ open: true, stage: "ask" });
+    expect(await w.work.answerQuestion({ choice: 0 })).toBeNull();
+    expect(w.work.state().newSpace.stage).toBe("failed");
+    expect(await w.work.startNewSpace()).not.toBeNull();
+  });
+});
