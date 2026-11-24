@@ -5,28 +5,19 @@
  * window lives, where the page was scrolled and where the graph's camera was.
  * Per Space, so one Space's state never shows in another.
  *
- * Hides: that the first four are kept on this device (in the notes' device file, validated when
- * read) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a Space or area that is gone is dropped from both
+ * Hides: that the first four are kept on this device (in the notes' device file, whose shape and
+ * reading are notes-device.ts's) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a Space or area that is gone is dropped from both
  * (stale ids are never an error, they are forgotten); and that a Space never seen reads as
  * `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and
  * areas still exist. What an explicit target (a search result, Back) shows is the route's, and
  * the page lets it win over what is remembered here.
  */
-import type { NotesDevice } from "../notes/notes-device";
+import { isDefaultKept, type KeptView, type NotesDevice } from "../notes/notes-device";
 
 export interface Camera {
   readonly x: number;
   readonly y: number;
   readonly k: number;
-}
-
-/** The part kept on the device: an area's explicit choice (true: unfolded, false: folded; absent: the page's default) and the switch. */
-export interface KeptView {
-  readonly areas: Readonly<Record<string, boolean>>;
-  readonly revisitsOnly: boolean;
-  /** The full graph was open, and the idea chosen in it. */
-  readonly graph: boolean;
-  readonly idea: string | null;
 }
 
 /** The part kept for the session. */
@@ -38,23 +29,6 @@ export interface SessionView {
 export type SpaceViewState = KeptView & SessionView;
 
 export const FRESH: SpaceViewState = { areas: {}, revisitsOnly: false, graph: false, idea: null, scroll: 0, camera: null };
-
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
-const isDefault = (k: KeptView) => !k.revisitsOnly && !k.graph && k.idea === null && Object.keys(k.areas).length === 0;
-
-/** Any value as the device's record of kept views: what is not well-formed is left out, field by field. */
-export function parseKept(raw: unknown): Record<string, KeptView> {
-  const out: Record<string, KeptView> = {};
-  if (!isObject(raw)) return out;
-  for (const [space, v] of Object.entries(raw)) {
-    if (!isObject(v)) continue;
-    const areas: Record<string, boolean> = {};
-    if (isObject(v["areas"])) for (const [a, open] of Object.entries(v["areas"])) if (typeof open === "boolean") areas[a] = open;
-    const kept: KeptView = { areas, revisitsOnly: v["revisitsOnly"] === true, graph: v["graph"] === true, idea: typeof v["idea"] === "string" ? v["idea"] : null };
-    if (!isDefault(kept)) out[space] = kept;
-  }
-  return out;
-}
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
@@ -72,7 +46,7 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
   const keep = (space: string, kept: KeptView) =>
     notes.update((d) => {
       const rest = Object.fromEntries(Object.entries(d.spaces).filter(([s]) => s !== space));
-      return { ...d, spaces: isDefault(kept) ? rest : { ...rest, [space]: kept } };
+      return { ...d, spaces: isDefaultKept(kept) ? rest : { ...rest, [space]: kept } };
     });
   return {
     get,

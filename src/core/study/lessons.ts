@@ -32,7 +32,8 @@
  * key point short of the bank's size is topped up, a whole-idea question is
  * added; for every opened idea, and an idea prepared ahead whose bank is still
  * short); that a question reported as wrong is replaced by the same upkeep, one
- * question for its key point, told what the learner said (`replaceQuestion`);
+ * question for its key point, told what the learner said (`answerReport`
+ * decides what answers a report);
  * that a lesson written again is told what the learner reported about the one
  * before (read from the record, and the lesson it writes says which reports it
  * answers, so a report made while it was being written, or on another device,
@@ -67,7 +68,7 @@ import type { ModelErrorCode, ModelStatus } from "../port";
 import type { IdeaView, SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
 import type { SpaceHandle, TeachingQuestion } from "../record/space";
-import type { ModelRef } from "../types";
+import type { ModelRef, Question } from "../types";
 import { MAX_COMPLAINTS } from "../teaching";
 import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, Teaching as Teacher } from "../teaching";
 
@@ -113,15 +114,16 @@ export interface Lessons {
   focus(idea: IdeaId | null): void;
   /** The Space on screen (null for none): its background work goes before every other Space's, and another Space's call yields to its lessons written ahead. */
   show(space: SpaceId | null): void;
-  /** Whether a learner's report may have the idea's lesson written again now: not, if that has been done `rewritesPerDay` times in the last day. */
-  canRewrite(idea: IdeaId): boolean;
-  /** Writes the idea's lesson afresh (it was reported, or failed its check), told what was reported. The old one stays until the new one is written. */
+  /** Writes the idea's lesson afresh (a split or a merge changed the idea, or its check failed), told what was reported. The old one stays until the new one is written. */
   regenerate(space: SpaceId, idea: IdeaId): Promise<void>;
   /**
-   * A question of the idea was reported as wrong and withdrawn: asks, in upkeep, for one question on its key point to take its place
-   * (told the prompt and what the learner said), so the bank keeps its size. Resolves when that upkeep is over; never throws.
+   * A learner's report on the idea is in the record: starts the work that answers it, in the background, and says which. A question
+   * reported as wrong and withdrawn is replaced by one on its key point, told its prompt and what the learner said, so the bank keeps
+   * its size (a whole-idea or transfer question is left to upkeep: "none"); anything else (a card, the lesson, a question it did not
+   * teach) has the lesson written again, unless that has been done `rewritesPerDay` times in the last day ("capped": the report
+   * waits in the record for a later rewrite). Returns at once; `idle` waits for the work.
    */
-  replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void>;
+  answerReport(space: SpaceId, idea: IdeaId, report: LessonReport): ReportAnswer;
   /**
    * Upkeep of the idea's bank and its check: retires spent transfer cases, tops up short key points, adds a whole-idea question, asks
    * for the check if none was made. `urgent`: the learner waits for it (its calls take the learner's turn). Upkeep that left the bank
@@ -146,6 +148,21 @@ export interface Lessons {
   onQueue(listener: () => void): () => void;
   subscribe(listener: () => void): () => void;
 }
+
+/** A learner's report, as the work answering it needs it: what was said, of what, and for a question, which and whether it was withdrawn. */
+export interface LessonReport {
+  readonly what: "error" | "notTaught";
+  readonly on: "question" | "card" | "lesson";
+  /** The question reported, when `on` is "question". */
+  readonly question?: Pick<Question, "keyPoints" | "type" | "prompt">;
+  /** The record withdrew the question (reported as wrong). */
+  readonly retired: boolean;
+  /** What the learner said, cleaned; null for nothing. */
+  readonly note: string | null;
+}
+
+/** The work a report started: a question to take a withdrawn one's place, the lesson written again, none (past the day's rewrites: "capped"), or none needed. */
+export type ReportAnswer = "replace" | "rewrite" | "capped" | "none";
 
 export interface LessonsDeps {
   models: Models;
@@ -491,6 +508,17 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   const canRewrite = (idea: IdeaId): boolean => recent(idea).length < deps.rules().rewritesPerDay;
 
+  /**
+   * A withdrawn question's replacement, asked of upkeep (told the prompt and what the learner said), so the bank keeps its size.
+   * Resolves when that upkeep is over; never throws.
+   */
+  async function replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void> {
+    replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
+    // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
+    await upkeep.get(idea)?.catch(() => undefined);
+    if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
+  }
+
   // ---- the jobs ---------------------------------------------------------------------------------------------------
   function start(space: SpaceId, idea: IdeaId, again: boolean, asked: boolean): Promise<void> {
     const had = jobs.get(idea);
@@ -717,13 +745,19 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const view = await lessonOf(space, idea);
       if (view && view.keyPoints.length > 0) await start(space, idea, true, true);
     },
-    canRewrite,
     maintain: (space, idea, urgent) => maintainIdea(space, idea, urgent ?? false),
-    async replaceQuestion(space, idea, keyPoint, withdrawn) {
-      replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
-      // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
-      await upkeep.get(idea)?.catch(() => undefined);
-      if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
+    answerReport(space, idea, report) {
+      if (report.on === "question" && report.what === "error") {
+        // A practice question of one key point is replaced; a whole-idea or transfer one is left to upkeep.
+        const q = report.question;
+        if (!report.retired || !q || q.keyPoints.length !== 1 || q.type === "transfer") return "none";
+        detach(replaceQuestion(space, idea, q.keyPoints[0]!, { prompt: q.prompt, note: report.note }));
+        return "replace";
+      }
+      // A card, the lesson, or a question it did not teach: the lesson is written again, as far as the day's rewrites allow.
+      if (!canRewrite(idea)) return "capped";
+      detach(lessons.regenerate(space, idea));
+      return "rewrite";
     },
     async settle(space) {
       if (!(await deps.models.workSettings()).background) return;

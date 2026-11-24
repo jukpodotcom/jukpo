@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createNotesDevice } from "../notes/notes-device";
-import { createSpaceViews, FRESH, parseKept } from "./space-view";
+import { createSpaceViews, FRESH } from "./space-view";
 
 async function setup() {
   const port = fakePort();
@@ -44,10 +44,5 @@ describe("how each Space's page was left", () => {
     t.views.set("a", { revisitsOnly: false });
     await t.device.flush();
     expect(t.device.get().spaces).toEqual({});
-  });
-  it("reads what is odd as the default, field by field", () => {
-    expect(parseKept(null)).toEqual({});
-    expect(parseKept([1])).toEqual({});
-    expect(parseKept({ a: 3, b: { areas: { x: "yes", y: false }, revisitsOnly: "true" }, c: { areas: [], revisitsOnly: true } })).toEqual({ b: { areas: { y: false }, revisitsOnly: false, graph: false, idea: null }, c: { areas: {}, revisitsOnly: true, graph: false, idea: null } });
   });
 });

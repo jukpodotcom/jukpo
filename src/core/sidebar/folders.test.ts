@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FolderId } from "../ids";
-import { addFolder, arrange, isInFolder, choosable, deleteFolder, dropOnto, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
+import { addFolder, arrange, isInFolder, choosable, deleteFolder, dropOnto, forgetSpaces, moveTo, noFolders, parseFolders, pick, pickerRows, renameFolder, reveal, setOpen, stepRow, type Folders } from "./folders";
 
 const f = (n: number) => `f_${String(n).padStart(12, "0")}` as FolderId;
 const sp = (id: string, title = id) => ({ id, title });
@@ -120,5 +120,19 @@ describe("the Move to… picker", () => {
     const blank = pick(state, "y", { kind: "new", title: null }, () => f(9));
     expect(blank.state.folders.at(-1)!.title).toBe("New folder");
     expect(blank.rename).toBe(f(9));
+  });
+});
+
+describe("Spaces erased from the record", () => {
+  it("lose their folder entries; the folders stay, and nothing else changes", () => {
+    const state = moveTo(moveTo(addFolder(noFolders(), f(1), "F"), "x", f(1)), "y", f(1));
+    const after = forgetSpaces(state, new Set(["x", "z"]));
+    expect(after.of).toEqual({ y: f(1) });
+    expect(after.folders).toBe(state.folders);
+  });
+  it("is the same state when none of them had a folder", () => {
+    const state = moveTo(addFolder(noFolders(), f(1), "F"), "x", f(1));
+    expect(forgetSpaces(state, new Set(["z"]))).toBe(state);
+    expect(forgetSpaces(state, new Set())).toBe(state);
   });
 });

@@ -4,11 +4,14 @@ import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
 import { createModels } from "../models/models";
 import { openRecord } from "../record/record";
-import { createLessons, ideasFrom, lessonIsReady, nextNewIdeas, RETRY_FIRST_MS, type Lessons } from "./lessons";
+import { createLessons, ideasFrom, lessonIsReady, nextNewIdeas, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
 import { nextQuestion } from "../learning/bank";
 import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, transfer, whole } from "../teaching/fixtures";
+
+/** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
+const ON_LESSON: LessonReport = { what: "error", on: "lesson", retired: false, note: null };
 
 let refills = 0;
 const refillFor = (request: CompleteRequest): string => {
@@ -474,12 +477,13 @@ describe("what a restart does not lift", () => {
     await first.ensure(w.sid, id);
     for (let n = 0; n < DEFAULT_RULES.rewritesPerDay; n++) await first.regenerate(w.sid, id);
     await first.idle();
-    expect(first.canRewrite(id)).toBe(false);
+    expect(first.answerReport(w.sid, id, ON_LESSON)).toBe("capped");
     const second = make();
     await second.settle(w.sid);
-    expect(second.canRewrite(id)).toBe(false);
+    expect(second.answerReport(w.sid, id, ON_LESSON)).toBe("capped");
     w.port.time.now += 25 * 60 * 60 * 1000;
-    expect(second.canRewrite(id)).toBe(true);
+    expect(second.answerReport(w.sid, id, ON_LESSON)).toBe("rewrite");
+    await second.idle();
   });
 });
 
@@ -987,11 +991,14 @@ describe("what the learner reported", () => {
     await w.space.retireQuestion(gone.id, "reported");
     expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(size - 1);
     const calls = w.calls.length;
-    await w.lessons.replaceQuestion(w.sid, id, point.id, { prompt: gone.prompt, note: "two answers are right" });
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: gone, retired: true, note: "two answers are right" })).toBe("replace");
+    await w.lessons.idle();
     const refill = w.calls.slice(calls).filter((c) => c.task === "bank.refill");
     expect(refill).toHaveLength(1);
     expect(refill[0]!.text).toContain(`A question was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`);
     expect(refill[0]!.text).toContain('"two answers are right"');
+    // A wrong question is answered by its replacement alone: the lesson is not written again.
+    expect(w.calls.slice(calls).filter((c) => c.task === "idea.lesson")).toEqual([]);
     const after = (await w.view(id)).keyPoints[0]!;
     expect(after.bank.length).toBeGreaterThanOrEqual(size);
     expect(after.bank.map((q) => q.id)).not.toContain(gone.id);
@@ -1033,7 +1040,6 @@ describe("what the learner reported", () => {
     await w.lessons.idle();
     const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
     await w.space.report({ what: "notTaught", idea: id, question: asked.id });
-    expect(w.lessons.canRewrite(id)).toBe(true);
     await w.lessons.settle(w.sid);
     await w.lessons.idle();
     const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson").length;
@@ -1041,7 +1047,7 @@ describe("what the learner reported", () => {
     expect((await w.view(id)).complaints).toEqual([]);
     // Three rewrites in a day are the cap: a fourth report waits, and settling does not write it.
     for (let n = 0; n < 2; n++) await w.lessons.regenerate(w.sid, id);
-    expect(w.lessons.canRewrite(id)).toBe(false);
+    expect(w.lessons.answerReport(w.sid, id, ON_LESSON)).toBe("capped");
     const again = (await w.view(id)).keyPoints[0]!.bank[0]!;
     await w.space.report({ what: "notTaught", idea: id, question: again.id });
     const before = lessonCalls();
@@ -1051,7 +1057,6 @@ describe("what the learner reported", () => {
     expect((await w.view(id)).complaints).toHaveLength(1);
     // A day later it is written, with what was said.
     w.port.time.now += 25 * 60 * 60 * 1000;
-    expect(w.lessons.canRewrite(id)).toBe(true);
     await w.lessons.settle(w.sid);
     await w.lessons.idle();
     expect(lessonCalls()).toBe(before + 1);
@@ -1065,8 +1070,62 @@ describe("what the learner reported", () => {
     await w.lessons.idle();
     const point = (await w.view(id)).keyPoints[0]!;
     const size = point.bank.length;
-    await w.lessons.replaceQuestion(w.sid, id, point.id, { prompt: "p", note: null });
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: [point.id], type: "recall", prompt: "p" }, retired: true, note: null })).toBe("replace");
+    await w.lessons.idle();
     expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(size);
+  });
+
+  it("a report on a card, on the lesson, or on a question it did not teach has the lesson written again, told what was said", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson");
+    const card = (await w.space.lesson(id))!.cards[0]!.card;
+    await w.space.report({ what: "error", idea: id, card, note: "card is wrong" });
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "card", retired: false, note: "card is wrong" })).toBe("rewrite");
+    await w.lessons.idle();
+    expect(lessonCalls()).toHaveLength(2);
+    expect(lessonCalls()[1]!.text).toContain("card is wrong");
+    const q = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: q.id, note: "never said" });
+    expect(w.lessons.answerReport(w.sid, id, { what: "notTaught", on: "question", question: q, retired: false, note: "never said" })).toBe("rewrite");
+    await w.lessons.idle();
+    expect(lessonCalls()).toHaveLength(3);
+    expect(lessonCalls()[2]!.text).toContain('"never said"');
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
+  it("a question reported as wrong that is a whole-idea or transfer one, or was not withdrawn, is left to upkeep: nothing is asked for", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const points = (await w.view(id)).keyPoints.map((k) => k.id);
+    const calls = w.calls.length;
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: points, type: "apply", prompt: "whole" }, retired: true, note: null })).toBe("none");
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: [points[0]!], type: "transfer", prompt: "case" }, retired: true, note: null })).toBe("none");
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: [points[0]!], type: "recall", prompt: "kept" }, retired: false, note: null })).toBe("none");
+    await w.lessons.idle();
+    expect(w.calls.slice(calls)).toEqual([]);
+  });
+
+  it("past the day's rewrites a report starts nothing and says it waits; a wrong question is still replaced", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    for (let n = 0; n < DEFAULT_RULES.rewritesPerDay; n++) await w.lessons.regenerate(w.sid, id);
+    await w.lessons.idle();
+    const before = w.calls.filter((c) => c.task === "idea.lesson").length;
+    expect(w.lessons.answerReport(w.sid, id, { what: "notTaught", on: "lesson", retired: false, note: null })).toBe("capped");
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "card", retired: false, note: null })).toBe("capped");
+    await w.lessons.idle();
+    expect(w.calls.filter((c) => c.task === "idea.lesson")).toHaveLength(before);
+    const point = (await w.view(id)).keyPoints[0]!;
+    expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: [point.id], type: "recall", prompt: "p" }, retired: true, note: null })).toBe("replace");
+    await w.lessons.idle();
+    expect(w.calls.filter((c) => c.task === "idea.lesson")).toHaveLength(before);
   });
 });
 

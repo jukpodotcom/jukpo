@@ -28,8 +28,7 @@ async function world() {
       tell();
     },
     regenerate: async () => undefined,
-    canRewrite: () => true,
-    replaceQuestion: async () => undefined,
+    answerReport: () => "rewrite",
     maintain: async () => undefined,
     prepare: async () => undefined,
     focus: () => undefined,

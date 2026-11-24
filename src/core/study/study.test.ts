@@ -4,7 +4,7 @@ import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads
 import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import { KNOW_IT_WAITS, createStudy } from "./study";
-import type { Lessons } from "./lessons";
+import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -35,8 +35,13 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
+  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], reports: [] as { idea: string; report: LessonReport }[], propose: [] as unknown[] };
+  // What work answers a report is lessons.ts's (tested there): this one only says whether the day's rewrites are used up.
+  const answerReport = (_s: string, idea: string, report: LessonReport): ReportAnswer => {
+    asked.reports.push({ idea, report });
+    return report.on === "question" && report.what === "error" ? "replace" : asked.capped ? "capped" : "rewrite";
+  };
+  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport, maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {
@@ -411,8 +416,7 @@ describe("what a report does", () => {
     const i = await idea(w);
     expect(i.reports).toEqual([expect.objectContaining({ what: "error", question: ask.question.id, attempt: ask.attempt, note: "the key is wrong" })]);
     expect(i.keyPoints[0]!.bank.map((q) => q.id)).not.toContain(ask.question.id);
-    expect(w.asked.replace).toEqual([{ keyPoint: w.kp, prompt: ask.question.prompt, note: "the key is wrong" }]);
-    expect(w.asked.regenerate).toEqual([]);
+    expect(w.asked.reports).toEqual([{ idea: w.idea, report: { what: "error", on: "question", question: { keyPoints: [w.kp], type: expect.any(String), prompt: ask.question.prompt }, retired: true, note: "the key is wrong" } }]);
     expect(w.study.state()!.notice).toMatch(/new question is being written.*minute.*carry on/);
   });
 
@@ -420,7 +424,7 @@ describe("what a report does", () => {
     const { w } = await answered();
     await w.study.report("error", "question", "   ");
     expect((await idea(w)).reports[0]).not.toHaveProperty("note");
-    expect(w.asked.replace[0]!.note).toBeNull();
+    expect(w.asked.reports[0]!.report.note).toBeNull();
   });
 
   it("not taught on a question: the answer is cancelled, the question kept, the lesson asked for again, nothing replaced", async () => {
@@ -429,8 +433,7 @@ describe("what a report does", () => {
     const i = await idea(w);
     expect(i.reports).toEqual([expect.objectContaining({ what: "notTaught", question: ask.question.id, attempt: ask.attempt, note: "never said why" })]);
     expect(i.keyPoints[0]!.bank.map((q) => q.id)).toContain(ask.question.id);
-    expect(w.asked.regenerate).toEqual([w.idea]);
-    expect(w.asked.replace).toEqual([]);
+    expect(w.asked.reports).toEqual([{ idea: w.idea, report: expect.objectContaining({ what: "notTaught", on: "question", question: expect.objectContaining({ prompt: ask.question.prompt }), retired: false, note: "never said why" }) }]);
     expect(w.study.state()!.notice).toMatch(/written again so that it teaches this.*minute.*the question comes back after it/);
   });
 
@@ -450,10 +453,10 @@ describe("what a report does", () => {
     const { w } = await answered();
     await Promise.all([w.study.report("error", "question", "twice"), w.study.report("error", "question", "twice")]);
     expect((await idea(w)).reports).toHaveLength(1);
-    expect(w.asked.replace).toHaveLength(1);
+    expect(w.asked.reports).toHaveLength(1);
   });
 
-  it("past the day's rewrites the report is kept, no rewrite is asked for, and the notice says it waits", async () => {
+  it("past the day's rewrites the report is kept, and the notice says it waits", async () => {
     const w = await world({ readDaysAgo: 2 });
     w.asked.capped = true;
     await w.study.open(w.spaceId, w.idea);
@@ -461,7 +464,7 @@ describe("what a report does", () => {
     await w.study.startCards();
     await w.study.report("error", "card", "still wrong");
     expect((await idea(w)).reports).toHaveLength(1);
-    expect(w.asked.regenerate).toEqual([]);
+    expect(w.asked.reports).toEqual([{ idea: w.idea, report: expect.objectContaining({ what: "error", on: "card" }) }]);
     expect(w.study.state()!.notice).toMatch(/several times today.*kept.*next time/);
   });
 
@@ -472,7 +475,7 @@ describe("what a report does", () => {
     await w.study.startCards();
     await w.study.report("error", "card", "it says 3");
     expect((await idea(w)).reports).toEqual([expect.objectContaining({ what: "error", note: "it says 3" })]);
-    expect(w.asked.regenerate).toEqual([w.idea]);
+    expect(w.asked.reports).toEqual([{ idea: w.idea, report: { what: "error", on: "card", retired: false, note: "it says 3" } }]);
   });
 });
 

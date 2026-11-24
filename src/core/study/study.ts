@@ -3,7 +3,7 @@
  * draw: free study of one idea (this module), where the learner is in a
  * lesson and where each press takes them (reading, over draft: the lesson read
  * while it is written), one answer's claim (answers), the lesson cache and when owed
- * lesson work is looked at (lessons, settling), the model's grading of typed
+ * lesson work is asked for (lessons, lesson-work), the model's grading of typed
  * answers (grader) and sittings (sittings). What counts as learning is asked of
  * learning/; what a model is asked, of teaching/ and grading/.
  *
@@ -291,7 +291,7 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "prepare" | "focus" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "answerReport" | "maintain" | "prepare" | "focus" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
@@ -1159,15 +1159,11 @@ export function createStudy(deps: StudyDeps): Study {
           : on === "card" && card ? { on: "card", idea, card }
           : { on: "lesson", idea };
         const retired = await report(spaceOf()!, what, objection, note);
-        // A question reported as wrong is retired and its answer cancelled, and one question takes its place (a practice question of
-        // one key point; a whole-idea or transfer one is left to upkeep); a card or the lesson freezes the idea until a new lesson is
-        // written; a question that was not taught stays, and the lesson is written to teach it, as far as the day's rewrites allow.
-        let notice: string = NOTICE[what][objection.on];
-        if (objection.on === "question" && what === "error") {
-          const q = ask!.question;
-          if (retired && q.keyPoints.length === 1 && q.type !== "transfer") void deps.lessons.replaceQuestion(c.s.space, idea, q.keyPoints[0]!, { prompt: q.prompt, note: cleanNote(note) });
-        } else if (deps.lessons.canRewrite(idea)) void deps.lessons.regenerate(c.s.space, idea).catch(() => undefined);
-        else notice = CAPPED;
+        // A question reported as wrong is retired and its answer cancelled; a card or the lesson freezes the idea until a new lesson
+        // is written; a question that was not taught stays. What work answers it is the lesson cache's (lessons.ts).
+        const q = objection.on === "question" ? ask!.question : null;
+        const answered = deps.lessons.answerReport(c.s.space, idea, { what, on: objection.on, ...(q ? { question: { keyPoints: q.keyPoints, type: q.type, prompt: q.prompt } } : {}), retired, note: cleanNote(note) });
+        const notice = answered === "capped" ? CAPPED : NOTICE[what][objection.on];
         await toHeadNow(c.g, { notice });
         void settle();
       } catch (e) {

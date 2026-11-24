@@ -33,10 +33,10 @@ every folder shares stay at its root.
 | `spaces/` | Making and drafting Spaces, splits and merges, style and icons, search, how each Space's page was left |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
 | `notes/` | The learner's notes: files, text, the notebook panel, reads (the 30-minute rule's data), covering, export |
-| `study/` | Sessions on ideas: free study, the lesson being written, answers, the lesson cache, settling, grading, sittings |
+| `study/` | Sessions on ideas: free study, the lesson being written, answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
-| `workspace/` | The one store the window draws, and where it reopens |
+| `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), and where it reopens |
 | `testing/` | The fake port, hand-built events and the several-device simulator; never used by the app |
 
 `src/ui/` is the screens and what they share. A folder used by one screen sits
@@ -203,7 +203,7 @@ shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
 stopped or failed draft writes nothing. `record/history.ts` turns a Space's events into
 the lines of its History and the days of Home's activity grid; `spaces/style.ts` is the
-icon catalogue and the colour names (a colour's value is `--space-<id>` in
+icon catalogue and `record/colour.ts` the colour names (a colour's value is `--space-<id>` in
 `theme.css`, the one place, checked for contrast in both themes by
 `tests/ui/palette.test.ts`).
 

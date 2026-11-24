@@ -1,6 +1,7 @@
 /**
- * The workspace/ folder owns the one store the window draws (this module) and
- * where the window finds itself again at launch (reopen).
+ * The workspace/ folder owns the one store the window draws (this module), the
+ * route and where it goes when its Space is gone (route), and where the window
+ * finds itself again at launch (reopen).
  *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
@@ -22,7 +23,12 @@
  * - that the record may not open (a folder chosen for it is missing): the
  *   sidebar and Settings still work, so the learner can choose another folder;
  * - the Space list's freshness: `refresh()` reads the record again (for another
- *   device's changes arriving by sync).
+ *   device's changes arriving by sync), and each read tells the owners of what
+ *   follows from it, one verb each: what this device keeps for an erased Space
+ *   (sidebar/folders, notes/notes-device), a Space stranded by an erasure
+ *   (record/stranded), the drafts, page state and notebook of a Space gone
+ *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
+ *   a changed record may owe (study/lesson-work) and where the route goes (route);
  *
  * - archiving a Space: it is held back for `undoSeconds` (the window's toast
  *   counts them and calls `commitArchive`; Undo calls `undoArchive`), and only
@@ -30,16 +36,17 @@
  *   during the hold loses the archiving (the Space stays), the safe way round.
  *   Nothing is ever erased but by Delete forever, asked for in the Archive; one
  *   another device deleted forever is erased here when the record is read again
- *   (carrying out that choice), and this device's sidebar and page state for it
+ *   (carrying out that choice), and this device's sidebar and notes state for it
  *   are forgotten.
  *
  * What a caller may rely on: no method throws; a failure is `snapshot().notice`
  * and the change is not shown as made. A selected Space that is deleted, or
- * that sync takes away, is replaced by Home.
+ * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
 import { exportNotes, exportNotice } from "../notes/export";
-import { createNotebook, type Notebook } from "../notes/notebook";
+import type { Notebook } from "../notes/notebook";
+import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
@@ -51,7 +58,7 @@ import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from
 import { dayOf } from "../record/calendar";
 import type { HistoryEntry } from "../record/history";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
-import { createSettling } from "../study/settling";
+import { createLessonWork } from "../study/lesson-work";
 import { createLessons, type Lessons } from "../study/lessons";
 import { createTeaching } from "../teaching";
 import { createGrader, type Grader } from "../study/grader";
@@ -67,28 +74,13 @@ import { parseAppearance, serializeAppearance, type Appearance } from "../device
 import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
 import type { LearningRecord, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
+import { createStrandedWatch } from "../record/stranded";
+import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
-import { addFolder, arrange, deleteFolder, dropOnto, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
+import { addFolder, arrange, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
 import { orderSpaces, type SortId } from "../sidebar/order";
 import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "../sidebar/store";
 import type { Port } from "../port";
-
-export type Route =
-  | { readonly page: "home" }
-  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId; readonly idea?: IdeaId }
-  /** One idea, to study freely: see study.ts. */
-  | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId }
-  /** A sitting in one Space: see sittings.ts. */
-  | { readonly page: "sitting"; readonly space: SpaceId }
-  | { readonly page: "settings" }
-  /** The Archive: the archived Spaces, each to unarchive or delete forever. */
-  | { readonly page: "archive" };
-
-/** The Space a route is in, if any. */
-const spaceIn = (route: Route): SpaceId | null => ("space" in route ? route.space : null);
-
-/** The sections of the Settings page; the one last open is remembered while the window is. */
-export type SettingsSection = "appearance" | "model" | "storage" | "about";
 
 /**
  * A Space in the Archive. `unarchivable` is false for one deleted before the Archive existed (that delete is final): it can
@@ -275,8 +267,6 @@ export interface Workspace {
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
 type Parts = Omit<Snapshot, "spaces" | "rows" | "archive">;
 const DAY = 86_400_000;
-/** A Space whose beginning has not arrived for this long, while markers exist, is told of as stranded: a sync has long had time to bring it. */
-const STRANDED_AFTER = 10 * 60_000;
 
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
@@ -295,10 +285,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
     memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
   });
-  // The app opens on Home: no Space is on screen until the learner goes to one.
-  lessons.show(null);
-  // What lesson work a Space owes (a report no lesson answered, a frozen idea, a bank to keep up) is looked at in the background.
-  const settling = createSettling((space) => lessons.settle(space));
+  // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
+  const lessonWork = createLessonWork(lessons);
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
@@ -308,10 +296,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     now: () => port.clock.now(),
     utcOffset: (at) => port.clock.utcOffset(at),
     changed: () => read(),
-    // The ideas a split made, or a merge changed, get a lesson written afresh in the background; the old text stays readable until it arrives.
-    regenerate: (space, ideas) => {
-      for (const idea of ideas) void lessons.regenerate(space, idea).catch(() => undefined);
-    },
+    regenerate: (space, ideas) => lessonWork.ideasChanged(space, ideas),
     // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => {
       const id = makeFolderId();
@@ -320,8 +305,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar({ ...state.sidebar, folders: next });
     },
   });
-  // An area's ideas written: the lessons the learner meets first are written ahead, quietly.
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => void lessons.prepare(space, { area }).catch(() => undefined) });
+  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     if (!grader.state().grading) void read().catch(() => undefined);
@@ -343,7 +327,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => readNow(space, idea),
     },
-    noteStarted: (space) => void notebooks.get(space)?.refresh(),
+    noteStarted: (space) => void notebooks.refresh(space),
     changed: () => read(),
   });
   const sittings = createSittings({
@@ -351,14 +335,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
   });
-  /** Spaces seen with events but no beginning, since when; and those already told of. */
-  const waitingSince = new Map<SpaceId, number>();
-  const strandedTold = new Set<SpaceId>();
+  const stranded = createStrandedWatch();
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
-  const notebooks = new Map<SpaceId, Notebook>();
   const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
+  // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
+  const notebooks = createNotebooks({ record: () => record, device: notesDevice, now: () => port.clock.now(), readsChanged: () => void study.retag() });
   const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
   let tutorShown: IdeaId | null = null;
@@ -495,35 +478,20 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What another device erased goes here too, before anything is listed; then what this device keeps for it.
     await record.sweep();
     const erasedNow = await record.erased();
-    forgetErased(erasedNow);
+    const kept = forgetSpaces(folders(), erasedNow);
+    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
+    notesDevice.forgetSpaces(erasedNow);
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
-    // A Space whose folder has events but whose beginning never arrives: once markers exist, the likeliest cause is another
-    // device erasing the Space that made it (a split) while this or a third device worked in it. It cannot converge, so the
-    // learner is told once, after it has stayed so for `STRANDED_AFTER` (sync has had its chance), and nothing is erased by guess.
-    const nowMs = port.clock.now();
-    for (const id of [...waitingSince.keys()]) if (!all.some((s) => s.id === id && s.status === "waiting")) waitingSince.delete(id);
-    for (const s of all) if (s.status === "waiting" && !waitingSince.has(s.id)) waitingSince.set(s.id, nowMs);
-    const stranded = erasedNow.size > 0 && [...waitingSince].some(([id, since]) => nowMs - since >= STRANDED_AFTER && !strandedTold.has(id) && strandedTold.add(id));
-    if (stranded) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
-    // A Space that sync took away (or another window deleted) takes its drafts with it.
-    const forget = (id: SpaceId) => {
-      spaceWork.forgetSpace(id);
-      lessons.forgetSpace(id);
-    };
-    for (const s of all) if (s.status !== "live") forget(s.id);
-    for (const id of before) if (!all.some((s) => s.id === id)) forget(id);
-    // What a Space's page remembered goes with the Space.
-    spaceViews.keepSpaces(all.filter((s) => s.status === "live").map((s) => s.id));
-    for (const [id, nb] of [...notebooks]) {
-      if (all.some((s) => s.status === "live" && s.id === id)) continue;
-      notebooks.delete(id);
-      // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
-      void nb.orphan().then((kept) => {
-        if (kept) set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` });
-      });
-    }
+    if (stranded.check(all, erasedNow.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
+    // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
+    const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
+    for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
+    for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
+    spaceViews.keepSpaces([...live]);
+    // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
+    notebooks.keepSpaces(live, (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` }));
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
@@ -534,15 +502,22 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     lastSeen = seen;
     // The record changed (by sync, or here): the Space on screen may owe lesson work (a report from another device, say).
     const on = spaceIn(state.route);
-    if (lastToken !== null && token !== lastToken && on) settling.ask(on);
-    if (lastToken !== null && token !== lastToken) void study.recordChanged();
+    if (lastToken !== null && token !== lastToken) {
+      if (on) lessonWork.recordChanged(on);
+      void study.recordChanged();
+    }
     lastToken = token;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
-    const route = state.route;
-    const gone = (route.page === "space" || route.page === "idea" || route.page === "sitting") && (!all.some((s) => s.status === "live" && s.id === route.space) || route.space === state.pendingArchive?.id);
-    if (gone && sittings.state()) void sittings.leave();
-    if (gone && study.state()) void study.leave();
-    set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
+    const to = recovered(state.route, (s) => !live.has(s) || s === state.pendingArchive?.id);
+    if (to && sittings.state()) void sittings.leave();
+    if (to && study.state()) void study.leave();
+    set({ ...(to ? { route: to } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
+  }
+
+  /** A Space that is going, or gone: the drafts under way in it end, so nothing they were doing is written to it. */
+  function forgetDrafts(id: SpaceId): void {
+    spaceWork.forgetSpace(id);
+    lessons.forgetSpace(id);
   }
 
   async function act(run: (r: LearningRecord) => Promise<void>): Promise<void> {
@@ -556,33 +531,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
   }
 
-  /** This device's own state for Spaces erased from the record: their sidebar folder, and how their page was left. */
-  function forgetErased(gone: ReadonlySet<SpaceId>): void {
-    if (gone.size === 0) return;
-    const of = folders().of;
-    if (Object.keys(of).some((s) => gone.has(s as SpaceId))) {
-      setSidebar({ ...state.sidebar, folders: { ...folders(), of: Object.fromEntries(Object.entries(of).filter(([s]) => !gone.has(s as SpaceId))) } });
-    }
-    const d = notesDevice.get();
-    const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
-    if (Object.keys(d.spaces).some((s) => gone.has(s as SpaceId)) || Object.keys(d.reads).some((k) => gone.has(keyOf(k) as SpaceId)) || Object.keys(d.dismissed).some((k) => [...gone].some((s) => k.startsWith(s)))) {
-      notesDevice.update((n) => ({
-        ...n,
-        spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s as SpaceId))),
-        reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k) as SpaceId))),
-        dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => ![...gone].some((s) => k.startsWith(s)))),
-      }));
-    }
-  }
-
   /** Writes the delete that was waiting for its undo time to pass, if there is one. */
   async function commitArchive(): Promise<void> {
     const pending = state.pendingArchive;
     if (!pending) return;
     set({ pendingArchive: null });
     // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
-    spaceWork.forgetSpace(pending.id);
-    lessons.forgetSpace(pending.id);
+    forgetDrafts(pending.id);
     await act((r) => r.archiveSpace(pending.id));
   }
 
@@ -605,44 +560,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       void grader.flush();
       await reopen(record);
       await read();
-      // Lesson work an earlier run left owed (a rewrite lost to a restart, or failed), in every Space, quietly.
-      for (const s of all) if (s.status === "live") settling.ask(s.id);
+      lessonWork.started(all.filter((s) => s.status === "live").map((s) => s.id));
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
     }
   }
 
-  function notebook(space: SpaceId): Notebook {
-    let nb = notebooks.get(space);
-    if (!nb) {
-      if (!record) throw new Error("the record is not open");
-      nb = createNotebook({ space: record.space(space), spaceId: space, device: notesDevice, now: () => port.clock.now() });
-      notebooks.set(space, nb);
-      // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
-      let seen = notesDevice.get().reads;
-      nb.subscribe(() => {
-        if (notesDevice.get().reads === seen) return;
-        seen = notesDevice.get().reads;
-        void study.retag();
-      });
-      void nb.refresh();
-    }
-    return nb;
-  }
-
-  async function flushNotes(): Promise<void> {
-    const all = [...notebooks.values()];
-    // Kept first, before anything is waited for (a reload gives no time for that); a save that then succeeds clears it again.
-    const kept = all.map((nb) => nb.stash());
-    await Promise.all(all.map((nb) => nb.saveAll()));
-    await Promise.all(kept);
-    await notesDevice.flush();
-  }
   // The window asks before it goes: what was typed is saved first, and a delete still undoable is written.
   port.window.beforeClose(async () => {
     // The step is as fresh as the window's last moment, so "left a while ago" is measured from now.
     remember(true);
-    await Promise.all([flushNotes(), commitArchive()]);
+    await Promise.all([notebooks.flush(), commitArchive()]);
     await writes;
   });
   study.subscribe(() => remember());
@@ -683,15 +611,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
-    // A Space opened: what it owes is settled, and its next New ideas are written ahead, all in the background, its work before
-    // every other Space's.
     const opened = spaceIn(route);
-    lessons.show(opened);
-    if (opened && opened !== spaceIn(state.route)) {
-      settling.ask(opened);
-      void lessons.prepare(opened).catch(() => undefined);
-    }
-    const revealed = route.page === "space" || route.page === "idea" || route.page === "sitting" ? reveal(folders(), route.space) : folders();
+    lessonWork.opened(opened, spaceIn(state.route));
+    const revealed = opened ? reveal(folders(), opened) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
@@ -728,7 +650,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       try {
         await read(false);
         // Notes are files another device may have changed: the record's change token does not cover them.
-        await Promise.all([...notebooks.values()].map((nb) => nb.refresh()));
+        await notebooks.refresh();
       } catch (e) {
         fail(e);
       }
@@ -743,7 +665,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
       if (target.note !== undefined && record) {
         setNotesOpen(true);
-        notebook(target.space).show(target.note);
+        notebooks.get(target.space).show(target.note);
       }
     },
     async searchIndex() {
@@ -797,15 +719,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       }
       return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out, offers: splits.offers(state) };
     },
-    notebook,
-    flushNotes,
+    notebook: (space) => notebooks.get(space),
+    flushNotes: () => notebooks.flush(),
     setNotesOpen,
     setNotesWidth,
     spaceViews,
     async addNote(space, idea) {
       if (!record) return;
       setNotesOpen(true);
-      await notebook(space).add(idea);
+      await notebooks.get(space).add(idea);
     },
     async removeHighlight(space, highlight) {
       if (!record) return;
@@ -820,7 +742,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record) return null;
       try {
         set({ notice: null });
-        await notebook(space).saveAll();
+        await notebooks.get(space).saveAll();
         const handle = record.space(space);
         const [spaceState, cards] = await Promise.all([handle.state(), handle.notes()]);
         const out = exportNotes(spaceState.title, cards);
@@ -870,9 +792,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record || !entry) return;
       if (record.readOnly || entry.readOnly) return set({ notice: "This Space was made by a newer Jukpo: update to change it." });
       await commitArchive();
-      const route = state.route;
-      const here = (route.page === "space" || route.page === "idea" || route.page === "sitting") && route.space === id;
-      if (here) go({ page: "home" });
+      const to = recovered(state.route, (s) => s === id);
+      if (to) go(to);
       // Home and the pages read again (`revision`): the Space leaves every list at once, not only the sidebar.
       set({ pendingArchive: { id, title: entry.title, seconds: rules.undoSeconds }, notice: null, revision: state.revision + 1 });
     },

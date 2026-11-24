@@ -39,7 +39,7 @@ import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, Quest
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
 import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "../types";
 import { cleanNote } from "./note";
-import { fallbackColour } from "../spaces/style";
+import { fallbackColour } from "./colour";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";

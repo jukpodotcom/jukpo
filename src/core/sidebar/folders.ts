@@ -117,6 +117,15 @@ export function reveal(state: Folders, space: string): Folders {
   return folder ? setOpen(state, folder.id, true) : state;
 }
 
+/**
+ * `state` without the folder entries of Spaces erased from the record (Delete forever, here or on another device): unlike a Space
+ * merely gone, one erased never comes back, so its entry is forgotten rather than ignored.
+ */
+export function forgetSpaces(state: Folders, gone: ReadonlySet<string>): Folders {
+  if (!Object.keys(state.of).some((s) => gone.has(s))) return state;
+  return { ...state, of: Object.fromEntries(Object.entries(state.of).filter(([s]) => !gone.has(s))) };
+}
+
 /** Folder `id` deleted; its Spaces are in no folder. */
 export function deleteFolder(state: Folders, id: FolderId): Folders {
   if (state.folders.every((f) => f.id !== id)) return state;

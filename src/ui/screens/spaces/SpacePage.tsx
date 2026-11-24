@@ -32,7 +32,7 @@ import { AreasList } from "./AreasList";
 import { HistoryDialog } from "./HistoryDialog";
 import { ConnectModel, useHasModel } from "./ConnectModel";
 import { Start } from "../sitting/Start";
-import { ModelLink } from "./NewSpacePage";
+import { ModelLink } from "../../components/ModelLink";
 import { useHistory, useSpaceView } from "../../app/useRead";
 
 export function SpacePage() {

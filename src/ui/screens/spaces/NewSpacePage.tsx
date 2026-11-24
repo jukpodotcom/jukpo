@@ -15,7 +15,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import type { WorkError } from "../../../core";
 import { Button, Keycap } from "../../components/Button";
 import { cx } from "../../components/cx";
 import { TextArea, TextInput } from "../../components/Controls";
@@ -25,28 +24,8 @@ import { Page } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { SpaceTile } from "../../style/SpaceTile";
 import { ConnectModel } from "./ConnectModel";
+import { ModelLink } from "../../components/ModelLink";
 import { useWork, useWorkspace } from "../../app/workspace";
-
-/** The errors that Settings › Model can fix. */
-const FIXABLE = new Set(["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"]);
-
-export function ModelLink({ error, onGo }: { error: WorkError; onGo?(): void }) {
-  const ws = useWorkspace();
-  if (!FIXABLE.has(error.code)) return null;
-  return (
-    <button
-      type="button"
-      className="text-sage-ink underline-offset-2 hover:underline"
-      onClick={() => {
-        onGo?.();
-        ws.setSettingsSection("model");
-        ws.go({ page: "settings" });
-      }}
-    >
-      Open Settings › Model
-    </button>
-  );
-}
 
 const EXAMPLES = ["Organic chemistry for the MCAT", "Thinking, Fast and Slow", "How the immune system fights infection", "Music theory for guitarists", "Index fund investing basics", "System design for interviews"];
 

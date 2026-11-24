@@ -44,7 +44,8 @@ export { ModelError, providersInUse, toModelError } from "./models/models";
 export type { Models, AskOptions } from "./models/models";
 
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace/workspace";
+export type { Workspace, Snapshot, Editing, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace/workspace";
+export type { Route, SettingsSection } from "./workspace/route";
 export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces/spaces";
 export type { IdeaDraft } from "./drafting";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER, SPACE_MARKER, SPACE_SPLIT_MARKER } from "./drafting";
@@ -69,7 +70,8 @@ export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning,
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
-export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, fallbackColour, styleOf, searchIcons } from "./spaces/style";
+export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, styleOf, searchIcons } from "./spaces/style";
+export { HUES, DEFAULT_HUE, hueOf, colourOfHue, fallbackColour } from "./record/colour";
 export type { IconEntry, Style } from "./spaces/style";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion, blankMark, blanksOf, numberedDiagram, isPairing } from "./learning/taps";
 export { checkFill, fillAnswer, promptParts, unreadableGaps, validateFillQuestion } from "./learning/fill";
