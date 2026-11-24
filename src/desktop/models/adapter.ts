@@ -1,4 +1,11 @@
 /**
+ * The models/ folder is the models port in the main process: one module per
+ * provider (claude, codex, antigravity, openai) behind `Provider` (provider.ts),
+ * put behind the port by this module; how children are started and ended
+ * (launcher, executables, jsonrpc, openurl), what is kept on disk (store), how
+ * it fails (fault), thoughts and timing, the bridge's side of a reply
+ * (replies.ts), and the fakes its tests use. Nothing here is the renderer's.
+ *
  * The desktop adapter's models port: the one object main.ts hands to the
  * bridge, which puts the four providers behind the core's `ModelsPort`.
  *

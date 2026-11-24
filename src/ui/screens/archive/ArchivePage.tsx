@@ -1,4 +1,7 @@
 /**
+ * The screens/archive/ folder: the Archive (this module) and the toast that
+ * follows archiving a Space (UndoToast).
+ *
  * The Archive: every archived Space, each with Unarchive and Delete forever.
  * Opened from "Archived" at the foot of the sidebar. Archiving keeps a Space
  * whole and out of the way; Delete forever is the only way anything is erased,

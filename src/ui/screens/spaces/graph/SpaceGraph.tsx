@@ -1,4 +1,10 @@
 /**
+ * The graph/ folder is the picture of Spaces and ideas: the Space graph (this
+ * module), what the layout takes (graphModel), the layout run to rest with a
+ * seed so a Space always draws the same (layout.ts), the SVG canvas and its
+ * camera (GraphCanvas), the inspector, the banner, an idea's mark and the
+ * activity grid.
+ *
  * The Space graph: the Space's ideas as nodes in clusters (one per area),
  * builds-on and bridges as links, a search, a filter by area, and the
  * inspector for the selected idea. Selection is the route's (`route.idea`),

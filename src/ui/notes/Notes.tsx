@@ -1,4 +1,10 @@
 /**
+ * The notes/ folder is the notes beside a Space's pages: what a page mounts
+ * (this module), the open panel (NotesPanel), its picker (NotePicker, picker.ts),
+ * the shown note (NoteView), an idea's gathered highlights (Gathered) and the
+ * editor (editor/). Its state is the core's notebook session (useNotebook), so
+ * the panel keeps nothing a page change could lose.
+ *
  * The notes beside every page of a Space (the Space page, an idea and its
  * questions, a sitting): the one thing a page mounts, as its `aside`. Closed,
  * a slim rail on the right edge that says "Notes" and how many have words in

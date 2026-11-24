@@ -1,4 +1,8 @@
 /**
+ * The status/ folder is what the window says about model work: the activity
+ * pill (this module), the Usage popover (UsagePanel) and what both read
+ * (useModelWork, over the core's feed).
+ *
  * The activity pill: what the model is doing, shown only while it works,
  * floating centred a little above the foot of the main pane. A breathing dot,
  * the line ("Writing the lesson for Vnodes"), the phase in words and one

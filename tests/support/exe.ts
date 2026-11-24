@@ -1,3 +1,6 @@
+/**
+ * Where the unpacked packaged app is, for tests/packaged/ (launch.ts starts it when given its path).
+ */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 

@@ -1,4 +1,8 @@
 /**
+ * The splits/ folder is the split and merge offer: the card (this module), the
+ * dialog that shows a plan and asks yes (ProposalDialog) and the core's splits
+ * store as React state (useSplits). When to offer, and the plan, are the core's.
+ *
  * The offer card: what a Space is offered from the learner's evidence (an idea that
  * may be two, or one that could join its neighbour), one row each, with "Look at it" (which asks for the plan; nothing
  * changes until the learner says yes in the dialog) and "Not now" (not offered

@@ -1,4 +1,7 @@
 /**
+ * The screens/sitting/ folder: the sitting's page (this module) and its Start
+ * button (Start), which Home and a Space's page show.
+ *
  * The sitting's page (the route `{ page: "sitting" }`): the one step the
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as

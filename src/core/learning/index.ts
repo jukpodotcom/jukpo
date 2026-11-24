@@ -1,4 +1,12 @@
 /**
+ * The learning/ folder owns how ideas stand and what a learner is asked next:
+ * every number (rules), cold evidence (cold), what an answer says about a key
+ * point (evidence), levels, when a point comes back (schedule), which question
+ * comes next (bank), what a sitting does next (sitting), when a part is offered
+ * a split or a merge (size), a question's kind (kinds) and checking answers by
+ * code (taps, fill, marks). All of it is pure: a function of a replayed Space,
+ * the rules and `now`; nothing here writes.
+ *
  * Learning: how a Space's ideas stand, for every screen that says so. The one
  * function a caller needs is `learningOf(state, rules, now)`; the rules it
  * applies are decided in `cold`, `evidence`, `levels` and `schedule`, and

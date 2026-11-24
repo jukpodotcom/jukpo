@@ -4,8 +4,9 @@
  * (log, calendar), the fold and replay that turn events into a Space (fold,
  * replay, positions), one Space's changes (space), the hash that names a
  * generated file (sha256), the one line a learner adds to a report (note),
- * erasure (erase), the open record's shared queue (context), and readings of
- * it (history, home). The rest of the core opens the record through this
+ * erasure (erase) and a Space it stranded (stranded), the open record's shared
+ * queue (context), what a Space's colour is (colour), and readings of it
+ * (history, home). The rest of the core opens the record through this
  * module and changes a Space through its handle.
  *
  * The learning record: the one module the UI uses to open the record, list,

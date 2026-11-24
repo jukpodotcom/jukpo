@@ -6,7 +6,7 @@
  * This directory is the one place that knows what the model is asked and how it
  * must answer for teaching: every prompt, every reply's schema, the labels that
  * stand for ids, and the checks a finished reply passes (`lesson.ts`,
- * `bank.ts`, `check.ts`). Nothing here writes the record; `../study/lessons.ts` does,
+ * `bank.ts`, `check.ts`, and what they share, `shared.ts`). Nothing here writes the record; `../study/lessons.ts` does,
  * after `result` has resolved.
  *
  * Hides: tiers (Standard writes; the check goes to another provider's tier if

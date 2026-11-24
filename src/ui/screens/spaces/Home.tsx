@@ -1,4 +1,9 @@
 /**
+ * The screens/spaces/ folder is the pages about Spaces: Home (this module) with
+ * its full graph and History (HomeGraph, HomeHistory), a Space's page
+ * (SpacePage, AreasList, HistoryDialog, HistoryView), the New space page
+ * (NewSpacePage, ConnectModel) and graph/, the picture both draw.
+ *
  * Home: a greeting and the date, the graph banner (every Space as a cluster,
  * with the bridges between them), one card of Space rows (the Spaces worked in
  * most recently first, each with its next idea and its counts), and 52 weeks of

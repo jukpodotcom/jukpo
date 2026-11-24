@@ -1,4 +1,9 @@
 /**
+ * The screens/settings/ folder is Settings: the page (this module) and one
+ * module per card (Appearance, Tiers, Tasks and TaskEditor, ProvidersCard,
+ * Thinking, Work, Usage, Storage, About). Every value is the core's or the
+ * device's; a card shows it and asks for a change.
+ *
  * Settings: a title bar with a "Search settings" field, a rail on the left
  * (Appearance, Model, Storage, About: a dot on a hairline, filled for the
  * current one) and the chosen group's cards to its right, the group's title and
