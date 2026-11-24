@@ -66,6 +66,7 @@ import type { Hash } from "../record/sha256";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
+import type { Grader } from "./grader";
 
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -292,7 +293,8 @@ export interface StudyDeps {
   lessons: Pick<Lessons, "ensure" | "answerReport" | "maintain" | "prepare" | "focus" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
-  grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
+  /** The model's reading of typed answers: an answer is sent as it is marked, and what waits is flushed when the learner leaves the idea outside a sitting. */
+  grading: Pick<Grader, "answered" | "flush" | "subscribe">;
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
   /** An idea's note was started from an Explain it, in this Space: its notes panel reads the notes again. */
@@ -737,7 +739,7 @@ export function createStudy(deps: StudyDeps): Study {
       deps.lessons.focus(null);
       deps.reads.hide(s.idea);
       // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
-      if (sitting === null) await deps.grading.leftIdea(s.space);
+      if (sitting === null) await deps.grading.flush(s.space);
     },
 
     async continueLesson() {
@@ -1200,7 +1202,7 @@ export function createStudy(deps: StudyDeps): Study {
     // The run is over: its typed answers are read, and then it has passed or it has not.
     setStep({ kind: "know", index: step.index, of: step.of, ask: null, result: "reading", missed: null });
     // The run closes like a sitting: whatever waits is read now.
-    await deps.grading.leftIdea(c.s.space);
+    await deps.grading.flush(c.s.space);
     await finishRun(c.g);
   }
 

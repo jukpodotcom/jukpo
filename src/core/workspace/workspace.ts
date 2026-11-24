@@ -168,19 +168,10 @@ export interface Workspace {
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
   /**
-   * When the model's reading of typed answers is fetched (the grader's triggers, as plain functions for the screens that own the
-   * moments): none waits on the model or throws, and each resolves when the grading it started is over. App start flushes by itself.
+   * The model's reading of typed answers (study/grader.ts): study and sittings send an answer and flush what waits at the moments
+   * they own, and app start flushes by itself. None waits on the model or throws; each resolves when the grading it started is over.
    */
-  readonly grading: {
-    /** A typed answer was just written in `space`: a batch is graded once enough wait. */
-    answered(space: SpaceId, attempt: EventId): Promise<void>;
-    /** The learner left an idea. */
-    leftIdea(space: SpaceId): Promise<void>;
-    /** A sitting closed. */
-    sittingClosed(space: SpaceId): Promise<void>;
-    state: Grader["state"];
-    subscribe: Grader["subscribe"];
-  };
+  readonly grading: Pick<Grader, "answered" | "flush" | "state" | "subscribe">;
   /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
   readonly splits: SplitsApi;
   /** The idea being studied, if an idea's page is open: see study.ts. */
@@ -303,7 +294,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
-    grading: { answered: (space, attempt) => grader.answered(space, attempt), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    grading: grader,
     reads: {
       // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
       show(idea, ready) {
@@ -321,7 +312,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const sittings = createSittings({
     record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), utcOffset: (at) => port.clock.utcOffset(at), random: port.random, device: port.device, study,
     ensureOverview: (space) => spaceWork.ensureOverview(space),
-    grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    grading: grader,
   });
   const stranded = createStrandedWatch();
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
@@ -618,13 +609,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   return {
-    grading: {
-      answered: (space, attempt) => grader.answered(space, attempt),
-      leftIdea: (space) => grader.flush(space),
-      sittingClosed: (space) => grader.flush(space),
-      state: () => grader.state(),
-      subscribe: (listener) => grader.subscribe(listener),
-    },
+    grading: grader,
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);

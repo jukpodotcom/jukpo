@@ -67,7 +67,7 @@ async function world() {
   const reads = { show: () => null, hide: () => undefined, recent: () => null };
   const deps = {
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
-    grading: { answered: async () => undefined, leftIdea: async () => undefined, subscribe: () => () => undefined },
+    grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
     reads, noteStarted: () => undefined, changed: async () => undefined,
   };
   const study = createStudy(deps as never);

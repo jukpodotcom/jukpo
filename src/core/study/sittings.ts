@@ -37,6 +37,7 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn, type SpaceState } from "../record/replay";
 import type { Study } from "./study";
 import { DEVICE_FILES } from "../device/device-files";
+import type { Grader } from "./grader";
 
 export type { Close } from "../learning/sitting";
 
@@ -101,7 +102,8 @@ export interface SittingsDeps {
   study: Study;
   /** The Space's big picture is written if it has none (and the model is there). */
   ensureOverview(space: SpaceId): Promise<void>;
-  grading: { sittingClosed(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
+  /** The model's reading of typed answers: what waits is flushed when a sitting closes. */
+  grading: Pick<Grader, "flush" | "subscribe">;
 }
 
 const FILE = DEVICE_FILES.sittings;
@@ -278,7 +280,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const close = await closeNow(r);
     if (!live(g)) return;
     publish({ step: { kind: "close", close }, error: null });
-    void deps.grading.sittingClosed(r.space).then(async () => {
+    void deps.grading.flush(r.space).then(async () => {
       if (!live(g)) return;
       const later = await closeNow(r);
       if (live(g)) publish({ step: { kind: "close", close: later } });
@@ -442,7 +444,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       session = null;
       for (const l of listeners) l();
       await deps.study.leave();
-      void deps.grading.sittingClosed(r.space).catch(() => undefined);
+      void deps.grading.flush(r.space).catch(() => undefined);
     },
 
     async retry() {

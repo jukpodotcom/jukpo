@@ -53,16 +53,16 @@ describe("the workspace's grading triggers", () => {
   });
   it("answered grades that answer alone, and not the others waiting", async () => {
     const two = await startedWithoutModel(2);
-    await two.ws.grading.leftIdea(tid("s", 99)); // a flush of nothing: the model's absence was only for the start
+    await two.ws.grading.flush(tid("s", 99)); // a flush of nothing: the model's absence was only for the start
     await two.ws.grading.answered(two.space, two.ids[1]!);
     expect(await two.graded()).toEqual([false, true]);
   });
-  it("leaving an idea and closing a sitting grade what is short of a batch", async () => {
+  it("a flush (leaving an idea, closing a sitting) grades what is short of a batch", async () => {
     const left = await startedWithoutModel(1);
-    await left.ws.grading.leftIdea(left.space);
+    await left.ws.grading.flush(left.space);
     expect(await left.graded()).toEqual([true]);
     const closed = await startedWithoutModel(2);
-    await closed.ws.grading.sittingClosed(closed.space);
+    await closed.ws.grading.flush(closed.space);
     expect(await closed.graded()).toEqual([true, true]);
   });
 });
