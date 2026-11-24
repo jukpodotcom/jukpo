@@ -755,9 +755,21 @@ describe("work that finishes after the screen has moved on", () => {
     const q = askOn(w)!.question.id;
     failReadAfter(w, "recordAttempt");
     await w.right();
-    expect(w.study.state()!.error).not.toBeNull();
+    expect(askOn(w)).toMatchObject({ question: { id: q }, stage: "answered" });
     await w.right();
     expect(await attemptsOn(w, q)).toHaveLength(1);
+  });
+
+  it("a typed answer sent whose screen could not be read after still opens its marking, and cannot be sent again", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    failReadAfter(w, "recordAttempt");
+    await w.study.sendTyped("only nearby keys move", false);
+    expect(askOn(w)).toMatchObject({ question: { id: typed.id }, stage: "marking" });
+    await w.study.sendTyped("only nearby keys move", false);
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
   });
 
   it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {

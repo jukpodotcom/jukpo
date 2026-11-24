@@ -428,7 +428,8 @@ export function createStudy(deps: StudyDeps): Study {
   /**
    * Each idea's answers from the press until they are in the record. A read of the idea open now waits for them, so an idea
    * left and opened again (at the question it was left on) sees what was given and does not ask it again. The wait is bounded
-   * by the write: it never waits on a model.
+   * by the write: it never waits on a model. A record write that never settles holds that idea's page (no other's): accepted,
+   * because the write is the record and cannot be skipped.
    */
   const landing = new Map<IdeaId, Set<Promise<unknown>>>();
   const land = <T>(idea: IdeaId, p: Promise<T>): Promise<T> => {
@@ -778,10 +779,11 @@ export function createStudy(deps: StudyDeps): Study {
 
   /** After an answer: what it counted for, whether it used up today, and the next miss count; shown only while its question is. */
   const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean): Promise<void> => {
-    const r = await read(on);
-    if (!r) return;
+    // A read that fails after the answer is written still shows it answered, from what was written: the question is claimed for
+    // good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the read.
+    const r = await read(on).catch(() => null);
     on.w.round = tally(on.w.round, !missed, deps.rules());
-    const standing = r.learning.ideas.get(r.view.id);
+    const standing = r?.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.w.sitting;
     setAsk(t, (now) => ({ ...now, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }));
     void settle();
@@ -1051,7 +1053,8 @@ export function createStudy(deps: StudyDeps): Study {
           const { r, done } = given;
           t.wrote();
           await clearDraft(deps.device, on.idea);
-          const after = (await read(on)) ?? r;
+          // The state read before the write stands in if the read after it fails: the answer is written, so marking must open.
+          const after = (await read(on).catch(() => null)) ?? r;
           setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }));
         } catch (e) {
           failOn(t, e);
