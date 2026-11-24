@@ -36,8 +36,11 @@
  * - no intent throws: a failure is `session.error`, and the record is as it
  *   was (an answer is written once, when it is given);
  * - an intent made for an idea that is no longer open does nothing;
- * - leaving an idea (`leave`) ends what was on screen, keeps the card and the
- *   draft, and asks for the grading of what waits;
+ * - of several ideas opened one after another, the last one opened is open,
+ *   whatever order their reads finish in;
+ * - leaving an idea (`leave`) ends what was on screen at once, keeps the card
+ *   and the draft, and asks for the grading of what waits without waiting for
+ *   it (so opening the next idea never waits on a model);
  * - a sitting drives the session through `sit` (one question on chosen points)
  *   and `sitLesson` (an idea's lesson): the answers carry the sitting's id, no
  *   page-level stop or "that's what counts" speaks, and moving between ideas
@@ -210,7 +213,7 @@ export interface Study {
   subscribe(listener: () => void): () => void;
   /** An idea's page was opened. */
   open(space: SpaceId, idea: IdeaId): Promise<void>;
-  /** The page was left (or the window is going). */
+  /** The page was left (or the window is going): the session ends at once, and the grading of what waits is asked for, not waited on. */
   leave(): Promise<void>;
   /** A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. */
   sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<void>;
@@ -764,7 +767,7 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sit(space, idea, ask) {
       const g = await enter(space, idea, ask.sitting);
-      if (g === null || !work) return;
+      if (g === null || !work || !live(g)) return;
       work.sit = ask;
       work.run = null;
       try {
@@ -777,21 +780,13 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sitLesson(space, idea, sitting) {
       const g = await enter(space, idea, sitting);
-      if (g === null || !work) return;
+      if (g === null || !work || !live(g)) return;
       work.sit = null;
       await study.continueLesson();
     },
 
     async leave() {
-      const s = session;
-      if (!s) return;
-      const sitting = work?.sitting ?? null;
-      end();
-      for (const l of listeners) l();
-      deps.lessons.focus(null);
-      deps.reads.hide(s.idea);
-      // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
-      if (sitting === null) await deps.grading.flush(s.space);
+      close();
     },
 
     async continueLesson() {
@@ -1228,10 +1223,26 @@ export function createStudy(deps: StudyDeps): Study {
     },
   };
 
-  /** Opens the idea's session (for a sitting, if one is given), unless it is already open that way; the work's generation, or null if nothing was opened. */
+  /** Ends the session on screen, at once. Its grading is asked for and not waited on: navigation never waits on a model. */
+  function close(): void {
+    const s = session;
+    if (!s) return;
+    const sitting = work?.sitting ?? null;
+    end();
+    for (const l of listeners) l();
+    deps.lessons.focus(null);
+    deps.reads.hide(s.idea);
+    // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
+    if (sitting === null) void deps.grading.flush(s.space).catch(() => undefined);
+  }
+
+  /**
+   * Opens the idea's session (for a sitting, if one is given), unless it is already open that way; the work's generation, or null if
+   * nothing was opened. The old session is closed and the new one's generation taken before the first await, so the last open wins.
+   */
   async function enter(space: SpaceId, idea: IdeaId, sitting: SittingId | null): Promise<number | null> {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
-    await study.leave();
+    close();
     const g = ++gen;
     work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };

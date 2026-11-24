@@ -655,4 +655,21 @@ describe("an answer while the screen moves", () => {
     expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
     expect(askOn(w)).toMatchObject({ stage: "answered" });
   });
+
+  it("opening one idea, then another while the first waits on the grading of the idea left: the last one opened is open", async () => {
+    const w = await world();
+    const b = await another(w, "B");
+    const c = await another(w, "C");
+    await w.study.open(w.spaceId, w.idea);
+    let graded!: () => void;
+    w.deps.grading.flush = () => new Promise<undefined>((r) => (graded = () => r(undefined)));
+    const toB = w.study.open(w.spaceId, b);
+    const toC = w.study.open(w.spaceId, c);
+    await toC;
+    expect(w.study.state()!.idea).toBe(c);
+    graded?.();
+    await toB;
+    expect(w.study.state()!.idea).toBe(c);
+    expect(w.study.state()!.step.kind).toBe("head");
+  });
 });
