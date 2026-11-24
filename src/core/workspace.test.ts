@@ -118,6 +118,7 @@ describe("Spaces", () => {
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
     await w.deleteSpace(cells.id);
+    await w.commitDelete();
     expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
@@ -290,6 +291,7 @@ describe("going somewhere", () => {
     const other = createWorkspace(port);
     await other.start();
     await other.deleteSpace(id);
+    await other.commitDelete();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
@@ -401,7 +403,7 @@ describe("notes", () => {
     const nb = w.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nwords I had not saved");
-    await (await openRecord(port)).deleteSpace(id);
+    await (await openRecord(port)).trashSpace(id);
     await w.refresh();
     await settle();
     await settle();
@@ -583,5 +585,95 @@ describe("reopening where the learner left", () => {
     expect(slow.work.state().newSpace.open).toBe(true);
     expect(slow.snapshot().route.page).not.toBe("sitting");
     expect(slow.sittings.state()).toBeNull();
+  });
+});
+
+describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
+  it("a delete is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
+    const { w, port } = await started();
+    const id = await named(w, "Chemistry");
+    w.go({ page: "space", space: id });
+    const appends = port.record.calls.length;
+    await w.deleteSpace(id);
+    expect(w.snapshot()).toMatchObject({ spaces: [], trash: [], route: { page: "home" }, pendingDelete: { id, title: "Chemistry", seconds: 10 }, trashDays: 30 });
+    expect(port.record.calls.length).toBe(appends);
+    w.undoDelete();
+    expect(titles(w)).toEqual(["Chemistry"]);
+    expect(w.snapshot().pendingDelete).toBeNull();
+    await w.commitDelete();
+    expect(port.record.calls.length).toBe(appends);
+  });
+
+  it("when the undo time is over it goes to Recently deleted; Restore brings it back with its folder", async () => {
+    const { w } = await started();
+    const id = await named(w, "Chemistry");
+    w.moveTo(id, { kind: "new", title: "Science" });
+    await w.deleteSpace(id);
+    await w.commitDelete();
+    expect(w.snapshot().pendingDelete).toBeNull();
+    expect(w.snapshot().trash.map((t) => [t.entry.title, t.restorable, t.erasesAt - t.entry.trashedAt!])).toEqual([["Chemistry", true, 30 * 86_400_000]]);
+    await w.restoreSpace(id);
+    expect(w.snapshot().trash).toEqual([]);
+    expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
+  });
+
+  it("a second delete writes the first; closing the window writes a delete still undoable", async () => {
+    const { w, port } = await started();
+    const a = await named(w, "A");
+    const b = await named(w, "B");
+    await w.deleteSpace(a);
+    await w.deleteSpace(b);
+    expect(w.snapshot().trash.map((t) => t.entry.id)).toEqual([a]);
+    expect(w.snapshot().pendingDelete?.id).toBe(b);
+    await port.window.closing();
+    expect(w.snapshot().trash.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
+  });
+
+  it("Delete forever erases the Space and forgets this device's folder entry and page state for it", async () => {
+    const { w, port } = await started();
+    const id = await named(w, "Chemistry");
+    w.moveTo(id, { kind: "new", title: "Science" });
+    w.spaceViews.set(id, { revisitsOnly: true });
+    await w.deleteSpace(id);
+    await w.commitDelete();
+    await w.eraseSpace(id);
+    expect(w.snapshot().trash).toEqual([]);
+    expect(w.snapshot().notice).toBeNull();
+    expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
+    expect(w.snapshot().sidebar.folders.of).toEqual({});
+    await w.flushNotes();
+    expect(port.device.text("notes.json") ?? "").not.toContain(id);
+    expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
+  });
+
+  it("a Space past its days in the trash is erased as the app opens; one within them is kept", async () => {
+    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
+    const { w } = await started(port);
+    const old = await named(w, "Old");
+    const fresh = await named(w, "Fresh");
+    await w.deleteSpace(old);
+    await w.commitDelete();
+    port.time.now += 20 * 86_400_000;
+    await w.deleteSpace(fresh);
+    await w.commitDelete();
+    port.time.now += 10 * 86_400_000 + 1;
+    const again = createWorkspace(port);
+    await again.start();
+    expect(again.snapshot().trash.map((t) => t.entry.title)).toEqual(["Fresh"]);
+    expect(port.record.paths().some((p) => p.startsWith(`spaces/${old}/`))).toBe(false);
+    expect(port.record.paths().some((p) => p.startsWith(`spaces/${fresh}/`))).toBe(true);
+  });
+
+  it("a Space another device erased goes from this one when it reads the record again, folder entry and all", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    w.moveTo(id, { kind: "new", title: "Science" });
+    const other = await openRecord(port);
+    await other.trashSpace(id);
+    await other.eraseSpace(id);
+    await w.refresh();
+    expect(w.snapshot()).toMatchObject({ spaces: [], trash: [] });
+    expect(w.snapshot().sidebar.folders.of).toEqual({});
   });
 });

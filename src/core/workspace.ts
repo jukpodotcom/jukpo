@@ -21,6 +21,13 @@
  * - the Space list's freshness: `refresh()` reads the record again (for another
  *   device's changes arriving by sync).
  *
+ * - deleting a Space: it is held back for `undoSeconds` (the window's toast
+ *   counts them and calls `commitDelete`; Undo calls `undoDelete`), and only
+ *   then, or when the window closes, goes to Recently deleted (the record's
+ *   trash). A Space in the trash longer than `trashDays` is erased when the app
+ *   opens; one another device erased is erased here when the record is read
+ *   again, and this device's sidebar and page state for it are forgotten.
+ *
  * What a caller may rely on: no method throws; a failure is `snapshot().notice`
  * and the change is not shown as made. A selected Space that is deleted, or
  * that sync takes away, is replaced by Home.
@@ -74,7 +81,17 @@ export type Route =
 const spaceIn = (route: Route): SpaceId | null => ("space" in route ? route.space : null);
 
 /** The sections of the Settings page; the one last open is remembered while the window is. */
-export type SettingsSection = "appearance" | "model" | "storage" | "about";
+export type SettingsSection = "appearance" | "model" | "storage" | "deleted" | "about";
+
+/** A Space in Recently deleted, and when it will be erased for good (ms). `restorable` is false for one deleted before there was a trash. */
+export interface TrashedSpace {
+  readonly entry: SpaceEntry;
+  readonly erasesAt: number;
+  /** Whole days since it was deleted, and whole days (rounded up) until it is erased, as of when the list was drawn: 0 is "today" and "the next time the app opens". */
+  readonly daysAgo: number;
+  readonly daysLeft: number;
+  readonly restorable: boolean;
+}
 
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
@@ -106,6 +123,8 @@ export interface HomeView {
   readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
   readonly bridges: readonly BridgeView[];
   readonly activity: readonly { day: string; count: number }[];
+  /** The Spaces whose events Home's History lists: the live ones and those in Recently deleted (an erased Space's history goes with it). */
+  readonly historySpaces: readonly { readonly id: SpaceId; readonly title: string }[];
   /** Today, for the person using it: "2026-11-22". */
   readonly today: string;
 }
@@ -115,8 +134,14 @@ export interface Snapshot {
   /** Why the record did not open, for "failed"; safe to show. */
   readonly problem: string | null;
   readonly readOnly: boolean;
-  /** The live Spaces, in the sidebar's sort. */
+  /** The live Spaces, in the sidebar's sort (one being deleted, still undoable, left out). */
   readonly spaces: readonly SpaceEntry[];
+  /** Recently deleted: the Spaces in the trash, the most recently deleted first. */
+  readonly trash: readonly TrashedSpace[];
+  /** A Space just deleted, still undoable for `seconds`; null if none. */
+  readonly pendingDelete: { readonly id: SpaceId; readonly title: string; readonly seconds: number } | null;
+  /** How many days a Space stays in Recently deleted before it is erased. */
+  readonly trashDays: number;
   readonly sidebar: Sidebar;
   /** What the sidebar draws, top to bottom: folders and the Spaces in them that are open, then the Spaces in no folder. */
   readonly rows: readonly Entry<SpaceEntry>[];
@@ -210,7 +235,16 @@ export interface Workspace {
   /** Changes a Space's icon and colour (names from style.ts). */
   setStyle(id: SpaceId, style: Pick<SpaceChange, "icon" | "colour">): Promise<void>;
   renameSpace(id: SpaceId, title: string): Promise<void>;
+  /** Deletes a Space, undoably: it goes from the sidebar at once and is written to Recently deleted by `commitDelete` (a second delete commits the first). */
   deleteSpace(id: SpaceId): Promise<void>;
+  /** Undo: the Space just deleted comes back as it was; nothing was written. */
+  undoDelete(): void;
+  /** The undo time is over (or the window is closing): the Space just deleted goes to Recently deleted. */
+  commitDelete(): Promise<void>;
+  /** Recently deleted's Restore. */
+  restoreSpace(id: SpaceId): Promise<void>;
+  /** Recently deleted's Delete forever: the Space is erased on this device and, as they sync, on the others. */
+  eraseSpace(id: SpaceId): Promise<void>;
   createFolder(): void;
   renameFolder(id: FolderId, title: string): void;
   deleteFolder(id: FolderId): void;
@@ -233,7 +267,8 @@ export interface Workspace {
 }
 
 /** What is held; the Spaces and rows of a snapshot are worked out from it. */
-type Parts = Omit<Snapshot, "spaces" | "rows">;
+type Parts = Omit<Snapshot, "spaces" | "rows" | "trash" | "trashDays">;
+const DAY = 86_400_000;
 
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
@@ -308,7 +343,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
   });
-  let parts: Parts = { status: "loading", problem: null, readOnly: false, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
+  let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingDelete: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
   const notebooks = new Map<SpaceId, Notebook>();
@@ -331,12 +366,20 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
-    const spaces = orderSpaces(entries.filter((s) => s.status === "live"), parts.sidebar.sort);
+    const spaces = orderSpaces(entries.filter((s) => s.status === "live" && s.id !== parts.pendingDelete?.id), parts.sidebar.sort);
+    const trash = entries
+      .filter((s) => (s.status === "trashed" || s.status === "deleted") && s.trashedAt !== null)
+      .map((entry) => {
+        const erasesAt = entry.trashedAt! + rules.trashDays * DAY;
+        const now = port.clock.now();
+        return { entry, erasesAt, daysAgo: Math.max(0, Math.floor((now - entry.trashedAt!) / DAY)), daysLeft: Math.max(0, Math.ceil((erasesAt - now) / DAY)), restorable: entry.status === "trashed" };
+      })
+      .sort((a, b) => b.entry.trashedAt! - a.entry.trashedAt! || (a.entry.id < b.entry.id ? -1 : 1));
     const rows = arrange(spaces, parts.sidebar.folders, parts.sidebar.sort).filter((e, _i, list) => {
       if (e.kind === "folder" || e.folder === null) return true;
       return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
     });
-    return { ...parts, spaces, rows };
+    return { ...parts, spaces, rows, trash, trashDays: rules.trashDays };
   }
 
   function set(change: Partial<Parts>): void {
@@ -438,6 +481,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(force = true): Promise<void> {
     if (!record) return;
+    // What another device erased goes here too, before anything is listed; then what this device keeps for it.
+    await record.sweep();
+    forgetErased(await record.erased());
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
@@ -473,7 +519,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     lastToken = token;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const route = state.route;
-    const gone = (route.page === "space" || route.page === "idea" || route.page === "sitting") && !all.some((s) => s.status === "live" && s.id === route.space);
+    const gone = (route.page === "space" || route.page === "idea" || route.page === "sitting") && (!all.some((s) => s.status === "live" && s.id === route.space) || route.space === state.pendingDelete?.id);
     if (gone && sittings.state()) void sittings.leave();
     if (gone && study.state()) void study.leave();
     set({ ...(gone ? { route: { page: "home" } as Route } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
@@ -488,6 +534,43 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     } catch (e) {
       fail(e);
     }
+  }
+
+  /** This device's own state for Spaces erased from the record: their sidebar folder, and how their page was left. */
+  function forgetErased(gone: ReadonlySet<SpaceId>): void {
+    if (gone.size === 0) return;
+    const of = folders().of;
+    if (Object.keys(of).some((s) => gone.has(s as SpaceId))) {
+      setSidebar({ ...state.sidebar, folders: { ...folders(), of: Object.fromEntries(Object.entries(of).filter(([s]) => !gone.has(s as SpaceId))) } });
+    }
+    const d = notesDevice.get();
+    const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
+    if (Object.keys(d.spaces).some((s) => gone.has(s as SpaceId)) || Object.keys(d.reads).some((k) => gone.has(keyOf(k) as SpaceId)) || Object.keys(d.dismissed).some((k) => [...gone].some((s) => k.startsWith(s)))) {
+      notesDevice.update((n) => ({
+        ...n,
+        spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s as SpaceId))),
+        reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k) as SpaceId))),
+        dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => ![...gone].some((s) => k.startsWith(s)))),
+      }));
+    }
+  }
+
+  /** Erases what has been in the trash longer than the rules keep it: asked once, as the app opens. */
+  async function purge(): Promise<void> {
+    if (!record || record.readOnly) return;
+    const now = port.clock.now();
+    for (const t of state.trash) if (t.erasesAt <= now) await record.eraseSpace(t.entry.id).catch(fail);
+  }
+
+  /** Writes the delete that was waiting for its undo time to pass, if there is one. */
+  async function commitDelete(): Promise<void> {
+    const pending = state.pendingDelete;
+    if (!pending) return;
+    set({ pendingDelete: null });
+    // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
+    spaceWork.forgetSpace(pending.id);
+    lessons.forgetSpace(pending.id);
+    await act((r) => r.trashSpace(pending.id));
   }
 
   /** Starts once: a second call (a remounted window) waits for the first. */
@@ -511,6 +594,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await read();
       // Lesson work an earlier run left owed (a rewrite lost to a restart, or failed), in every Space, quietly.
       for (const s of all) if (s.status === "live") settling.ask(s.id);
+      // A Space past its days in the trash is erased now; an erasure a crash cut short was finished by the read.
+      if (state.trash.some((t) => t.erasesAt <= port.clock.now())) {
+        await purge();
+        await read();
+      }
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
     }
@@ -542,11 +630,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     await Promise.all(kept);
     await notesDevice.flush();
   }
-  // The window asks before it goes: what was typed is saved first.
+  // The window asks before it goes: what was typed is saved first, and a delete still undoable is written.
   port.window.beforeClose(async () => {
     // The step is as fresh as the window's last moment, so "left a while ago" is measured from now.
     remember(true);
-    await flushNotes();
+    await Promise.all([flushNotes(), commitDelete()]);
     await writes;
   });
   study.subscribe(() => remember());
@@ -741,7 +829,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readHome() {
       const now = port.clock.now();
       const today = dayOf(now, port.clock.utcOffset(now));
-      if (!record) return { spaces: [], bridges: [], activity: [], today };
+      if (!record) return { spaces: [], bridges: [], activity: [], historySpaces: [], today };
       const live = all.filter((s) => s.status === "live");
       const states = await Promise.all(
         live.map(async (entry) => {
@@ -751,7 +839,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       );
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
-      return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), today };
+      const historySpaces = [...states.map((s) => s.entry), ...state.trash.map((t) => t.entry)].map((e) => ({ id: e.id, title: e.title }));
+      return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), historySpaces, today };
     },
     async setBridge(bridge, change) {
       await act((r) => r.setBridge(bridge, change));
@@ -766,10 +855,26 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await act((r) => r.space(id).set(id, { title: text }));
     },
     async deleteSpace(id) {
-      // Drafts under way in it are ended first: nothing they were doing may be written to a Space that is going.
-      spaceWork.forgetSpace(id);
-      lessons.forgetSpace(id);
-      await act((r) => r.deleteSpace(id));
+      const entry = all.find((s) => s.id === id && s.status === "live");
+      if (!record || !entry) return;
+      if (record.readOnly || entry.readOnly) return set({ notice: "This Space was made by a newer Jukpo: update to change it." });
+      await commitDelete();
+      const route = state.route;
+      const here = (route.page === "space" || route.page === "idea" || route.page === "sitting") && route.space === id;
+      if (here) go({ page: "home" });
+      set({ pendingDelete: { id, title: entry.title, seconds: rules.undoSeconds }, notice: null });
+    },
+    undoDelete() {
+      if (state.pendingDelete) set({ pendingDelete: null });
+    },
+    commitDelete,
+    async restoreSpace(id) {
+      await act((r) => r.restoreSpace(id));
+    },
+    async eraseSpace(id) {
+      await act(async (r) => {
+        await r.eraseSpace(id);
+      });
     },
 
     createFolder() {

@@ -89,16 +89,21 @@ describe("History of a Space", () => {
 });
 
 describe("activity", () => {
-  it("counts events per day across the live Spaces, oldest day first", async () => {
+  it("counts events per day across the live Spaces and those in Recently deleted, oldest day first; an erased Space's days are gone", async () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 9) });
     const record = await openRecord(port);
     const a = await record.createSpace({ title: "A" });
     port.time.now += 2 * DAY;
     const b = await record.createSpace({ title: "B" });
     await record.space(b).addArea({ title: "x" });
+    port.time.now += DAY;
     const gone = await record.createSpace({ title: "Gone" });
-    await record.deleteSpace(gone);
+    // In Recently deleted it can come back, so its days still count (the trash itself is an event of that day).
+    await record.trashSpace(gone);
     void a;
+    expect(await record.activity()).toEqual([{ day: "2026-11-01", count: 1 }, { day: "2026-11-03", count: 2 }, { day: "2026-11-04", count: 2 }]);
+    // Erased, its days go with it: no anonymous tally is kept.
+    await record.eraseSpace(gone);
     expect(await record.activity()).toEqual([{ day: "2026-11-01", count: 1 }, { day: "2026-11-03", count: 2 }]);
     expect(activityOf([{ at: 0, tz: 0 }, { at: 1, tz: 0 }])).toEqual([{ day: "1970-01-01", count: 2 }]);
   });

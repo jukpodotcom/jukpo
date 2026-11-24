@@ -85,6 +85,10 @@ export interface Rules {
   readonly stopAfterMisses: number;
   /** Reopening: a lesson card or question left this many hours ago is not resumed; the idea opens at its head, and a sitting is said to have ended. */
   readonly reopenHours: number;
+  /** A deleted Space can be undone for this many seconds before it goes to Recently deleted. */
+  readonly undoSeconds: number;
+  /** A Space in Recently deleted is erased for good this many days after it was deleted (checked when the app opens). */
+  readonly trashDays: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -122,6 +126,8 @@ export const DEFAULT_RULES: Rules = {
   offerSnoozeDays: 30,
   stopAfterMisses: 2,
   reopenHours: 12,
+  undoSeconds: 10,
+  trashDays: 30,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -190,5 +196,7 @@ export function parseRules(text: string | null): Rules {
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
     stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
     reopenHours: pick(raw["reopenHours"], nonNegative, d.reopenHours),
+    undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),
+    trashDays: pick(raw["trashDays"], nonNegative, d.trashDays),
   };
 }

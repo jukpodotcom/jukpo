@@ -3,7 +3,9 @@
  * so a test can say "device b, at time 5, renames the idea" and nothing else.
  * Not used by the app.
  */
-import type { Id } from "./ids";
+import type { Id, SpaceId } from "./ids";
+import type { FakeRecordFiles } from "./fake-port";
+import { monthOf } from "./calendar";
 import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "./events";
 
 /** A valid id of kind `prefix` for a small number or a short name: tid("i", 1), tid("d", "a"). */
@@ -42,6 +44,17 @@ export function ev(draft: Draft, at: At = {}): Event {
   const parsed = parseLine(JSON.stringify(line));
   if (parsed.kind !== "event") throw new Error(`testkit: ${draft.kind} does not parse: ${JSON.stringify(line)}`);
   return parsed.event;
+}
+
+/**
+ * A `space.delete` as Jukpo wrote it before Recently deleted existed (it writes `space.trash` now), brought into `record` as a
+ * sync tool brings a line, by a device of its own, at `at`: for tests of records that hold one.
+ */
+export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
+  const dev = tid("d", "legacy");
+  const path = `spaces/${space}/log/${dev}/${monthOf(at)}.jsonl`;
+  const line = JSON.stringify({ id: tid("e", `del${++serial}`), kind: "space.delete", v: 1, h: [at, 0], dev, at, tz: 0, map: true, space });
+  record.put(path, `${record.text(path) ?? ""}${line}\n`);
 }
 
 export const parsedOf = (events: Event[]): Parsed[] => events.map((event) => ({ kind: "event", event }));

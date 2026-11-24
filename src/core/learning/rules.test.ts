@@ -38,6 +38,8 @@ describe("the rules", () => {
       offerSnoozeDays: 30,
       stopAfterMisses: 2,
       reopenHours: 12,
+      undoSeconds: 10,
+      trashDays: 30,
     });
   });
 

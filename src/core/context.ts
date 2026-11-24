@@ -56,10 +56,11 @@ export function makeSerial(): Ctx["serial"] {
   };
 }
 
-export function makeScopes(port: Port, identity: Identity, discover: (space: SpaceId) => Promise<SpaceId[]>): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> {
+export function makeScopes(port: Port, identity: Identity, discover: (space: SpaceId) => Promise<SpaceId[]>): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & { /** Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot follow. */ forgetAll(): void } {
   const scopes = new Map<SpaceId, Scope>();
   const bridgeScope = new Scope(port, identity, { home: "" });
   return {
+    forgetAll: () => scopes.clear(),
     refreshAll: async () => {
       for (const s of [...scopes.values(), bridgeScope]) await s.refresh();
     },

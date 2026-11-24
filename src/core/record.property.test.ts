@@ -55,6 +55,7 @@ function checkNoRewrite(before: Map<string, string>, d: SimDevice) {
 function checkCalls(d: SimDevice) {
   for (const call of d.record.calls) {
     if (call.op === "append") expect(call.path).toMatch(/\/log\/|^log\//);
+    else if (call.op === "erase") throw new Error(`nothing here erases, yet ${call.space} was`);
     else if (call.expect === "absent") expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
     else expect(call.path).toMatch(/\/notes\//);
   }
@@ -141,7 +142,8 @@ async function run(sim: Simulation, op: Op, step: number) {
       if (other) await record.mergeSpaces([sid], other);
       return;
     }
-    if (kind === 9 && op.b % 6 === 0) return void (await record.deleteSpace(sid));
+    if (kind === 9 && op.b % 6 === 0) return void (await record.trashSpace(sid));
+    if (kind === 9 && op.b % 6 === 1) return void (await record.restoreSpace(sid));
 
     const state = await space.state();
     const areas = state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id as AreaId);
