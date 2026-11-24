@@ -5,9 +5,12 @@
  * may not provide) are allowed, and recomputed when the text, the selection,
  * the syntax tree or the focus changes.
  *
- * Hides: CodeMirror's decoration API, the widgets' DOM, and that KaTeX is
- * loaded on first use (a formula shows its source until the library arrives,
- * then is drawn), so the editor itself does not carry it.
+ * Hides: CodeMirror's decoration API, the widgets' DOM, and that KaTeX and Mermaid
+ * are loaded on first use (a formula shows its source until the library arrives,
+ * then is drawn), so the editor itself does not carry them. A diagram is drawn by
+ * the same function as a lesson's (`prose/diagram.ts`: one Mermaid setup, the same
+ * refusal, strict configuration and SVG sanitising); it is drawn again when the
+ * theme or text size changes, and keeps the old picture until the new one is ready.
  */
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
@@ -37,6 +40,82 @@ class MathWidget extends WidgetType {
       renderMath(k, this.tex, el, this.display);
     });
     return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** The theme and text size on now, as one string; watched so a drawn diagram follows a change. */
+const look = (): string => `${document.documentElement.dataset["theme"]}/${document.documentElement.dataset["text"]}`;
+
+/** A ```mermaid fence drawn in place. Its source is shown, with a quiet word, when it cannot be drawn. */
+class DiagramWidget extends WidgetType {
+  private watch: MutationObserver | null = null;
+  constructor(readonly source: string) {
+    super();
+  }
+  eq(other: DiagramWidget) {
+    return other.source === this.source;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("div");
+    el.className = "cm-lp-diagram";
+    el.setAttribute("data-testid", "note-diagram-loading");
+    el.setAttribute("aria-busy", "true");
+    // A press on the diagram puts the cursor at it, which opens its source for editing.
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
+      view.focus();
+    });
+    let asked = 0;
+    const draw = () => {
+      const mine = ++asked;
+      void import("../../prose/diagram")
+        .then((d) => d.drawDiagram(this.source))
+        .then(
+          (svg) => {
+            if (mine !== asked) return;
+            // Replaced only now that the new picture exists: a redraw never leaves an empty box.
+            const figure = document.createElement("div");
+            figure.className = "cm-lp-diagram-box";
+            figure.setAttribute("role", "img");
+            figure.setAttribute("aria-label", `Diagram. ${this.source}`);
+            figure.innerHTML = svg;
+            el.replaceChildren(figure);
+            el.setAttribute("data-testid", "note-diagram");
+            el.removeAttribute("aria-busy");
+            view.requestMeasure();
+          },
+          () => {
+            if (mine !== asked) return;
+            const box = document.createElement("pre");
+            box.className = "cm-lp-diagram-box cm-lp-diagram-source";
+            box.textContent = this.source;
+            const word = document.createElement("div");
+            word.className = "cm-lp-diagram-word";
+            word.textContent = "This diagram couldn't be drawn.";
+            el.replaceChildren(box, word);
+            el.setAttribute("data-testid", "note-diagram-failed");
+            el.removeAttribute("aria-busy");
+            view.requestMeasure();
+          },
+        );
+    };
+    draw();
+    let shown = look();
+    this.watch = new MutationObserver(() => {
+      if (look() === shown) return;
+      shown = look();
+      draw();
+    });
+    this.watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-text"] });
+    return el;
+  }
+  destroy() {
+    this.watch?.disconnect();
+    this.watch = null;
   }
   ignoreEvent() {
     return true;
@@ -103,6 +182,8 @@ export function toDecorations(pieces: readonly Piece[]): DecorationSet {
         return Decoration.replace({ widget: new CheckboxWidget(p.checked) }).range(p.from, p.to);
       case "math":
         return Decoration.replace({ widget: new MathWidget(p.tex, p.display, p.block), block: p.block }).range(p.from, p.to);
+      case "diagram":
+        return Decoration.replace({ widget: new DiagramWidget(p.source), block: true }).range(p.from, p.to);
     }
   });
   return Decoration.set(ranges, true);
@@ -110,7 +191,7 @@ export function toDecorations(pieces: readonly Piece[]): DecorationSet {
 
 const focusChanged = StateEffect.define<boolean>();
 
-/** The blocks of maths drawn in place: from a state field, as CodeMirror requires, and found without walking the text of the note. */
+/** The blocks of maths and diagrams drawn in place: from a state field, as CodeMirror requires, and found without walking the text of the note. */
 const mathBlocks = StateField.define<{ set: DecorationSet; focused: boolean; tree: unknown }>({
   create: (state) => ({ set: toDecorations(plan(state, { ranges: state.selection.ranges, focused: false }, { blocks: "only" })), focused: false, tree: syntaxTree(state) }),
   update(value, tr) {
