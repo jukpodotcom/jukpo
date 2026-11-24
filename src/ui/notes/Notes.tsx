@@ -129,6 +129,9 @@ function Sized({ children }: { children: React.ReactNode }) {
   const saved = useSnapshot().notesWidth;
   const [live, setLive] = useState<number | null>(null);
   const box = useRef<HTMLElement>(null);
+  /** Ends the drag under way, if any, without keeping its width: its window listeners and the page's cursor are the panel's, so they go with it. */
+  const endDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDrag.current?.(), []);
   const width = live ?? saved;
 
   /** The most the panel can be now: its bound, and the room the page must keep. */
@@ -145,6 +148,7 @@ function Sized({ children }: { children: React.ReactNode }) {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    endDrag.current?.();
     // The drag is followed on the window, as the sidebar's is: if the panel draws its edge again mid-drag, the old element's capture and listeners go with it, and the width would stop where it was.
     e.currentTarget.setPointerCapture(e.pointerId);
     const pointer = e.pointerId;
@@ -160,12 +164,17 @@ function Sized({ children }: { children: React.ReactNode }) {
       if (ev.pointerId !== pointer) return;
       // Moves are delivered once a frame, so under load the last one may only be told by the release: take its place too. A cancel's place is not the pointer's.
       if (ev.type === "pointerup") move(ev);
+      end();
+      commit(last);
+    };
+    const end = () => {
+      endDrag.current = null;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       document.body.style.removeProperty("cursor");
-      commit(last);
     };
+    endDrag.current = end;
     document.body.style.cursor = "col-resize";
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
