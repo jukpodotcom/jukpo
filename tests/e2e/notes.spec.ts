@@ -126,6 +126,14 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     const width = async () => Math.round((await panel(win).boundingBox())!.width);
     await expect.poll(width).toBe(360);
     const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });
+    // The sidebar's collapse slides the panel's edge: wait until it is still before pressing on it, or the drag starts where the edge was.
+    let last = -1;
+    await expect.poll(async () => {
+      const x = Math.round((await handle().boundingBox())!.x);
+      const still = x === last;
+      last = x;
+      return still;
+    }).toBe(true);
     const box = (await handle().boundingBox())!;
     await win.mouse.move(box.x + box.width / 2, box.y + 200);
     await win.mouse.down();
