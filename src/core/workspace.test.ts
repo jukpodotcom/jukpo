@@ -647,22 +647,83 @@ describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
     expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
   });
 
-  it("a Space past its days in the trash is erased as the app opens; one within them is kept", async () => {
+  const DAYMS = 86_400_000;
+  const alive = (port: FakePort, id: SpaceId) => port.record.paths().some((p) => p.startsWith(`spaces/${id}/`));
+
+  it("this device erases a Space past its days by itself only in a session it has kept current, never on the first read", async () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
+    // This device read the record an hour ago (a device with no such history erases nothing by itself in its first session).
+    await port.device.writeText("trash.json", JSON.stringify({ format: 1, seen: {}, lastRead: port.time.now - 3_600_000 }));
     const { w } = await started(port);
     const old = await named(w, "Old");
     const fresh = await named(w, "Fresh");
     await w.deleteSpace(old);
     await w.commitDelete();
-    port.time.now += 20 * 86_400_000;
+    // A day at a time, as a window open on the desk reads the record: the view stays current.
+    for (let day = 1; day <= 20; day++) {
+      port.time.now += DAYMS;
+      await w.refresh();
+    }
     await w.deleteSpace(fresh);
     await w.commitDelete();
-    port.time.now += 10 * 86_400_000 + 1;
-    const again = createWorkspace(port);
-    await again.start();
-    expect(again.snapshot().trash.map((t) => t.entry.title)).toEqual(["Fresh"]);
-    expect(port.record.paths().some((p) => p.startsWith(`spaces/${old}/`))).toBe(false);
-    expect(port.record.paths().some((p) => p.startsWith(`spaces/${fresh}/`))).toBe(true);
+    for (let day = 21; day <= 29; day++) {
+      port.time.now += DAYMS;
+      await w.refresh();
+    }
+    expect(alive(port, old)).toBe(true);
+    expect(w.snapshot().trash.find((t) => t.entry.id === old)?.daysLeft).toBe(1);
+    port.time.now += DAYMS + 1;
+    await w.refresh();
+    expect(alive(port, old)).toBe(false);
+    expect(alive(port, fresh)).toBe(true);
+    expect(w.snapshot().trash.map((t) => t.entry.title)).toEqual(["Fresh"]);
+  });
+
+  it("a session that starts after a long absence, or with the clock gone back, erases nothing by itself; the next current one does", async () => {
+    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
+    const { w } = await started(port);
+    const id = await named(w, "Old");
+    await w.deleteSpace(id);
+    await w.commitDelete();
+    await w.refresh();
+    // Away for 40 days: sync may not have brought a restore made elsewhere yet.
+    port.time.now += 40 * DAYMS;
+    const back = createWorkspace(port);
+    await back.start();
+    port.time.now += 10 * 60_000;
+    await back.refresh();
+    expect(alive(port, id)).toBe(true);
+    // The clock going back is a stale view too.
+    port.time.now -= 3 * 60_000;
+    const behind = createWorkspace(port);
+    await behind.start();
+    port.time.now += 10 * 60_000;
+    await behind.refresh();
+    expect(alive(port, id)).toBe(true);
+    // A next session that finds this device read the record lately: not on its first read, only after the quiet minutes.
+    const next = createWorkspace(port);
+    await next.start();
+    expect(alive(port, id)).toBe(true);
+    port.time.now += 6 * 60_000;
+    await next.refresh();
+    expect(alive(port, id)).toBe(false);
+  });
+
+  it("the days count from when this device first saw it in the trash: a writer whose clock is behind, or an old delete, cannot shorten them", async () => {
+    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
+    const { w } = await started(port);
+    const id = await named(w, "Elsewhere");
+    // Another device, its clock 60 days behind, trashes it.
+    const realNow = port.time.now;
+    port.time.now = realNow - 60 * DAYMS;
+    await (await openRecord(port)).trashSpace(id);
+    port.time.now = realNow;
+    await w.refresh();
+    expect(w.snapshot().trash.map((t) => [t.entry.title, t.daysAgo, t.daysLeft])).toEqual([["Elsewhere", 0, 30]]);
+    port.time.now += 10 * 60_000;
+    await w.refresh();
+    expect(alive(port, id)).toBe(true);
+    expect(JSON.parse(port.device.text("trash.json")!).seen[id]).toBe(realNow);
   });
 
   it("a Space another device erased goes from this one when it reads the record again, folder entry and all", async () => {

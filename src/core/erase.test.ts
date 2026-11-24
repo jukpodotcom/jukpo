@@ -4,7 +4,7 @@ import { openRecord, RecordError, type LearningRecord } from "./record";
 import { replay } from "./replay";
 import { Simulation } from "./simulator";
 import { ev, parsedOf, putLegacyDelete, tid } from "./testkit";
-import { eraseSpaceWith, markerPath, mayErase, writeGuard } from "./erase";
+import { eraseCheck, eraseSpaceWith, markerPath, markerText, writeGuard } from "./erase";
 import { checkArgs } from "../desktop/bridge";
 import type { AreaId, SpaceId } from "./ids";
 
@@ -28,7 +28,8 @@ describe("trash and untrash in replay", () => {
     for (const events of [[create, trash, untrash], [untrash, trash, create]]) expect(replay(parsedOf(events), S).status).toBe("live");
     const later = ev({ kind: "space.trash", space: S }, { h: 7, at: 7_000 });
     for (const events of [[create, trash, untrash, later], [later, untrash, create, trash]]) {
-      expect(replay(parsedOf(events), S)).toMatchObject({ status: "trashed", trashedAt: 7_000, areas: [] });
+      // When it went is the event's place in the order, not its writer's wall clock.
+      expect(replay(parsedOf(events), S)).toMatchObject({ status: "trashed", trashedAt: 7, areas: [] });
     }
   });
 
@@ -42,19 +43,24 @@ describe("trash and untrash in replay", () => {
 
   it("a delete written before Recently deleted wins over both; a retirement wins over the trash", () => {
     const del = ev({ kind: "space.delete", space: S }, { h: 3, at: 3_000 });
-    expect(replay(parsedOf([create, del, ev({ kind: "space.untrash", space: S }, { h: 9 })]), S)).toMatchObject({ status: "deleted", trashedAt: 3_000 });
+    expect(replay(parsedOf([create, del, ev({ kind: "space.untrash", space: S }, { h: 9 })]), S)).toMatchObject({ status: "deleted", trashedAt: 3 });
     const into = tid("s", 2);
     const merged = [create, ev({ kind: "space.trash", space: S }, { h: 3 }), ev({ kind: "space.create", space: into, title: "Y" }, { h: 1, dev: "b" }), ev({ kind: "space.merge", from: [S], into }, { h: 4, dev: "b" })];
     expect(replay(parsedOf(merged), S)).toMatchObject({ status: "retired", trashedAt: null });
   });
 
-  it("only a Space whose own logs say trashed, deleted or retired may be marked", () => {
+  it("only a Space whose own logs say trashed, deleted or retired may be marked; a newer Jukpo's line, and what it was split or merged into, are said", () => {
     const lines = (...events: ReturnType<typeof ev>[]) => [events.map((e) => JSON.stringify(e)).join("\n")];
-    expect(mayErase(S, lines(create))).toBe(false);
-    expect(mayErase(S, lines(create, ev({ kind: "space.trash", space: S }, { h: 2 })))).toBe(true);
-    expect(mayErase(S, lines(create, ev({ kind: "space.trash", space: S }, { h: 2 }), ev({ kind: "space.untrash", space: S }, { h: 3 })))).toBe(false);
-    expect(mayErase(S, lines(create, ev({ kind: "space.delete", space: S }, { h: 2 })))).toBe(true);
-    expect(mayErase(S, ["not json", ""])).toBe(false);
+    const gone = (...events: ReturnType<typeof ev>[]) => eraseCheck(S, lines(...events)).gone;
+    expect(gone(create)).toBe(false);
+    expect(gone(create, ev({ kind: "space.trash", space: S }, { h: 2 }))).toBe(true);
+    expect(gone(create, ev({ kind: "space.trash", space: S }, { h: 2 }), ev({ kind: "space.untrash", space: S }, { h: 3 }))).toBe(false);
+    expect(gone(create, ev({ kind: "space.delete", space: S }, { h: 2 }))).toBe(true);
+    expect(eraseCheck(S, ["not json", ""]).gone).toBe(false);
+    const newer = JSON.stringify({ id: tid("e", "nw"), kind: "space.reshape", v: 1, h: [9, 0], dev: tid("d", "b"), at: 9, tz: 0, map: true });
+    expect(eraseCheck(S, [...lines(create, ev({ kind: "space.trash", space: S }, { h: 2 })), newer]).newer).toBe(true);
+    const into = tid("s", 2);
+    expect(eraseCheck(S, lines(create, ev({ kind: "space.merge", from: [S], into }, { h: 2 }))).successors).toEqual([into]);
   });
 });
 
@@ -94,12 +100,13 @@ describe("the record's trash", () => {
     const other = await oneSpace(record, "Other");
     await space.startNote({ idea });
     await space.setOverview("# The big picture", { provider: "openai", model: "m" });
-    await port.device.writeText(`drafts/${idea}.json`, "{}");
-    await port.device.writeText(`drafts/${idea}.guess.json`, "{}");
+    // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
+    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
     await port.device.writeText(`drafts/notes-${id}.json`, "{}");
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
-    await port.device.writeText(`drafts/${other.idea}.json`, "{}");
+    await port.device.writeText(`drafts/${other.idea}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other.id }));
     expect(folderOf(port.record, id).some((p) => p.includes("/notes/"))).toBe(true);
     await record.trashSpace(id);
     const recordBefore = port.record.paths().filter((p) => !p.startsWith(`spaces/${id}/`));
@@ -109,7 +116,7 @@ describe("the record's trash", () => {
     expect(port.record.text(markerPath(id))).toBe(`{"format":1,"space":"${id}"}\n`);
     expect(port.record.paths().filter((p) => p !== markerPath(id))).toEqual(recordBefore);
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
-    expect(port.device.text(`drafts/${other.idea}.json`)).toBe("{}");
+    expect(port.device.text(`drafts/${other.idea}.json`)).toContain("mine");
     expect((await record.spaces()).map((e) => e.id)).toEqual([other.id]);
     expect(await record.erased()).toEqual(new Set([id]));
     // Gone means gone: no write can make the folder again, and nothing can be erased a second time to any effect.
@@ -272,14 +279,95 @@ describe("the erase port is a boundary", () => {
     await expect(port.record.writeText(`./Erased/${S}.json`, "{}", "absent")).rejects.toThrow(/^DENIED/);
     await expect(port.record.appendText(`erased/x`, "{}")).rejects.toThrow(/^DENIED/);
     expect(writeGuard(`spaces/x/../${S}/log/a.jsonl`)).toEqual({ kind: "space", space: S });
-    expect(writeGuard(`SPACES/${S.toUpperCase()}/notes/space.md`)).toEqual({ kind: "space", space: S });
+    // Other spellings a file system may read as the same folder are refused outright.
+    for (const odd of [`SPACES/${S}/notes/space.md`, `spaces/${S.toUpperCase()}/notes/space.md`, `spaces/${S}./log/a.jsonl`, `spaces/${S} /log/a.jsonl`, `erased./${S}.json`, `spaces/S_0000~1/log/a.jsonl`, `spaces/${S}/notes/space.md:stream`, "spaces/notanid/x"]) {
+      expect(writeGuard(odd), odd).not.toEqual({ kind: "space", space: S });
+      expect(writeGuard(odd), odd).not.toBeNull();
+      await expect(port.record.appendText(odd, "x"), odd).rejects.toThrow(/^(UNSAFE|DENIED)/);
+    }
     expect(writeGuard("log/d/2026-11.jsonl")).toBeNull();
   });
 
   it("the 30 days and the undo seconds are rules, tunable on the device", async () => {
     const { parseRules } = await import("./learning/rules");
-    expect(parseRules('{"trashDays": 0, "undoSeconds": 2}')).toMatchObject({ trashDays: 0, undoSeconds: 2 });
-    expect(parseRules('{"trashDays": -1, "undoSeconds": 0}')).toMatchObject({ trashDays: 30, undoSeconds: 10 });
+    expect(parseRules('{"trashDays": 1, "undoSeconds": 2}')).toMatchObject({ trashDays: 1, undoSeconds: 2 });
+    // Never 0: an override must not erase everything in the trash at the next open.
+    expect(parseRules('{"trashDays": 0, "undoSeconds": 0}')).toMatchObject({ trashDays: 30, undoSeconds: 10 });
     void DAY;
+  });
+});
+
+describe("when in doubt, nothing is erased", () => {
+  it("the port refuses a Space split into parts that are not all erased, however it is asked", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "Big" });
+    const one = await record.space(id).addArea({ title: "One" });
+    const two = await record.space(id).addArea({ title: "Two" });
+    const [p] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
+    await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
+    await record.trashSpace(p);
+    await record.eraseSpace(p);
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
+
+  it("a line from a newer Jukpo stops erasing: by the learner, by the port, and by the days", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await record.trashSpace(id);
+    const newer = JSON.stringify({ id: tid("e", "nw"), kind: "space.reshape", v: 1, h: [Number.MAX_SAFE_INTEGER - 1, 0], dev: tid("d", "b"), at: 1, tz: 0, map: true });
+    port.record.put(`spaces/${id}/log/${tid("d", "b")}/2026-11.jsonl`, `${newer}\n`);
+    expect((await record.spaces())[0]).toMatchObject({ status: "trashed", readOnly: true });
+    await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NEWER/);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
+
+  it("a Space deleted on one device while another merged it into a live Space is still read: not offered, not erased", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const { id } = await oneSpace(ra);
+    const t = await ra.createSpace({ title: "T" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.spaces();
+    await ra.mergeSpaces([id], t);
+    putLegacyDelete(b.record, id, sim.time + 1);
+    sim.syncAll();
+    const entry = (await ra.spaces()).find((e) => e.id === id)!;
+    expect(entry).toMatchObject({ stillRead: true });
+    await expect(ra.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
+    await expect(a.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
+  });
+
+  it("a marker file that is not exactly a marker erases nothing, is set aside, and still stops writes into the folder", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space } = await oneSpace(record);
+    port.record.put(markerPath(id), "");
+    expect(await record.erased()).toEqual(new Set());
+    expect(await record.sweep()).toEqual([]);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+    expect(port.device.text(`damaged/erased-${id}.json`)).toBe("");
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^MARKER_DAMAGED/);
+    await expect(space.addArea({ title: "x" })).rejects.toThrow(/ERASED/);
+    port.record.put(markerPath(id), markerText(id));
+    expect(await record.sweep()).toEqual([id]);
+  });
+
+  it("unsent answers of a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, idea } = await oneSpace(record);
+    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await record.trashSpace(id);
+    await port.record.eraseSpace(id);
+    // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
+    expect(await record.sweep()).toEqual([]);
+    expect(port.device.text(`drafts/${idea}.json`)).toBeNull();
   });
 });

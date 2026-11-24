@@ -330,5 +330,43 @@ describe("properties of the record under random edits and delivery", () => {
       { numRuns: Math.ceil(RUNS * 0.75), endOnFailure: true },
     );
   }, 120_000);
+
+  it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(opArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
+        const sim = new Simulation(2, seed);
+        const first = await sim.devices[0]!.open();
+        const sid = await first.createSpace({ title: "S" });
+        await first.space(sid).addArea({ title: "A" });
+        sim.syncAll();
+        for (const [step, op] of ops.entries()) {
+          sim.advance(1000);
+          await run(sim, op, step);
+        }
+        sim.syncAll();
+        const d = sim.devices[which % 2]!;
+        const record = await d.restart();
+        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "trashed");
+        const target = candidates[which % Math.max(1, candidates.length)];
+        if (!target) return;
+        if (target.status === "live") await record.trashSpace(target.id).catch(() => undefined);
+        const before = await world(d);
+        const files = snapshot(d);
+        const erased = await record.eraseSpace(target.id).catch((e: unknown) => {
+          if (e instanceof RecordError) return [] as SpaceId[];
+          throw e;
+        });
+        const after = await world(d);
+        // Nothing outside the erased folders and their markers changed.
+        const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
+        for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
+        for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
+        // Every Space not erased reads the same as before.
+        for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
+        for (const id of erased) expect(after.states.has(id)).toBe(false);
+      }),
+      { numRuns: Math.ceil(RUNS / 3), endOnFailure: true },
+    );
+  }, 120_000);
 });
 

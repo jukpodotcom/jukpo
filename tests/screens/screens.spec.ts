@@ -1133,6 +1133,8 @@ for (const [scheme, theme] of THEMES) {
           await s.record.space(recent as never).set(recent as never, { icon: "guitar", colour: "hue:340" });
           s.clock.now = Date.now() - DAY;
           await s.record.trashSpace(recent as never);
+          // This device saw them go when they went (its own count of the days).
+          await writeFile(join(home, "trash.json"), JSON.stringify({ format: 1, seen: { [gone]: Date.now() - 25 * DAY, [recent]: Date.now() - DAY }, lastRead: Date.now() - 3_600_000 }));
         }),
     });
     try {

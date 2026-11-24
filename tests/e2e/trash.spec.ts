@@ -101,8 +101,8 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     expect(await erasedOnDisk(home)).toEqual([`${gone}.json`]);
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
 
+    // It reopens where it was left (Recently deleted); the sidebar is what shows the Spaces.
     win = await (await reopen()).firstWindow();
-    await windowUp(win);
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
     expect(await spacesOnDisk(home)).toEqual(after);
   } finally {
@@ -110,28 +110,59 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
   }
 });
 
-test("a Space past its 30 days in Recently deleted is erased when the app opens; a newer one stays", async () => {
+test("a Space this device has counted 30 days in Recently deleted is erased; a newer one stays, counted from when this device first saw it", async () => {
   let old = "";
+  let fresh = "";
   const { app, close, home } = await launch({
-    before: (home) =>
-      seed(home, async (s) => {
+    before: async (home) => {
+      await seed(home, async (s) => {
         s.clock.now = Date.now() - 40 * DAY;
         old = await s.space("Old", { Basics: ["One"] });
-        s.clock.now = Date.now() - 31 * DAY;
         await s.record.trashSpace(old as never);
-        s.clock.now = Date.now() - 2 * DAY;
-        const fresh = await s.space("Fresh", { Basics: ["One"] });
+        s.clock.now = Date.now() - 3 * DAY;
+        fresh = await s.space("Fresh", { Basics: ["One"] });
         await s.record.trashSpace(fresh as never);
-      }),
+      });
+      // This device saw Old in the trash 31 days ago and Fresh 2 days ago, and last read the record an hour ago (a current
+      // view). The quiet minutes before erasing by itself are set to none, so the test need not wait for them.
+      const now = Date.now();
+      await writeFile(join(home, "trash.json"), JSON.stringify({ format: 1, seen: { [old]: now - 31 * DAY, [fresh]: now - 2 * DAY }, lastRead: now - 3_600_000 }));
+      await writeFile(join(home, "rules.json"), '{"trashQuietMinutes": 0}\n');
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await expect.poll(() => spacesOnDisk(home)).not.toContain(old);
+    await recentlyDeleted(win);
+    await expect(win.locator('[data-trashed="Fresh"]')).toContainText("Deleted 2 days ago · erased in 28 days");
+    await expect(win.locator('[data-trashed="Old"]')).toHaveCount(0);
+    expect(await erasedOnDisk(home)).toEqual([`${old}.json`]);
+    expect(await spacesOnDisk(home)).toContain(fresh);
+  } finally {
+    await close();
+  }
+});
+
+test("with no history of reading the record on this device, nothing is erased by itself, however old its trash", async () => {
+  let old = "";
+  const { app, close, home } = await launch({
+    before: async (home) => {
+      await seed(home, async (s) => {
+        s.clock.now = Date.now() - 400 * DAY;
+        old = await s.space("Old", { Basics: ["One"] });
+        await s.record.trashSpace(old as never);
+      });
+      await writeFile(join(home, "rules.json"), '{"trashQuietMinutes": 0}\n');
+    },
   });
   try {
     const win = await app.firstWindow();
     await windowUp(win);
     await recentlyDeleted(win);
-    await expect(win.locator('[data-trashed="Fresh"]')).toContainText("Deleted 2 days ago · erased in 28 days");
-    await expect(win.locator('[data-trashed="Old"]')).toHaveCount(0);
-    expect(await spacesOnDisk(home)).not.toContain(old);
-    expect(await erasedOnDisk(home)).toEqual([`${old}.json`]);
+    await expect(win.locator('[data-trashed="Old"]')).toContainText("Deleted today · erased in 30 days");
+    await focusAgain(win);
+    expect(await spacesOnDisk(home)).toContain(old);
   } finally {
     await close();
   }
