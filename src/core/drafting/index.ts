@@ -71,7 +71,7 @@ export interface Drafting {
    */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void, onThinking?: (thoughts: string) => void): Drafted<IdeasDraft>;
   /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
-  /** The Space's big picture, about two minutes of reading (Standard tier). */
+  /** The Space's big picture, about two minutes of reading (Standard tier), asked for as the learner's own work (no rank: it is part of making the Space). */
   overview(input: OverviewInput): Drafted<OverviewDraft>;
   /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
   splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
@@ -137,7 +137,8 @@ export function createDrafting(models: Models): Drafting {
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
-    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false, undefined, true),
+    // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
+    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false),
     splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
     splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readAreaSplit(t, input)),
     splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), { name: input.title }, null, () => {}, (t) => readSpaceSplit(t, input)),

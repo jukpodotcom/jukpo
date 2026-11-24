@@ -624,7 +624,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
-    // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
+    // A Space made before it had a big picture (or whose model was away, or whose first try failed) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
     const opened = spaceIn(route);
     lessonWork.opened(opened, spaceIn(state.route));

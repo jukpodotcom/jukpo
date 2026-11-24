@@ -127,8 +127,10 @@ export interface SpaceWorkApi {
   changeWords(): void;
 
   /**
-   * Writes the Space's big picture in the background if it has none: drafts it, and saves it only if the Space still has none then
-   * (two windows asking write one). Nothing is shown and a failure is not reported: it is asked for again at the next Start.
+   * Writes the Space's big picture if it has none: drafts it, and saves it only if the Space still has none then (two windows asking
+   * write one). It is part of making the Space, so it is started the moment a Space (or a Space's first areas) is written, as the
+   * learner's own work: it runs with background work off and waits behind no other Space's work, but the Space never waits for it.
+   * Nothing is shown on the page and a failure is not reported: opening the Space's page or its next Start asks again.
    */
   ensureOverview(space: SpaceId): Promise<void>;
   /** Drafts the areas of a Space that has none, from its title, and writes them. */
@@ -472,13 +474,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     }
   }
 
-  /** The Space's big picture, drafted and written once. */
+  /** The Space's big picture, drafted and written once (the learner's work: `drafting.overview` gives it no rank of its own). */
   async function ensureOverview(spaceId: SpaceId): Promise<void> {
     const record = deps.record();
     if (!record || writingOverview.has(spaceId)) return;
     writingOverview.add(spaceId);
     try {
-      if (!(await deps.models.workSettings()).background) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
