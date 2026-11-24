@@ -143,8 +143,10 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await expect.poll(width).toBe(344);
     // Closing the app before the width is written would lose it: wait for the device file to say so.
     await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth).toBe(344);
+    // The app opens where it was left: on the Space, the sidebar still collapsed, the panel open.
     win = await (await launched.reopen()).firstWindow();
-    await openStoicism(win);
+    await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
+    await expect(panel(win)).toBeVisible();
     await expect.poll(width).toBe(344);
     await handle().dblclick();
     await expect.poll(width).toBe(360);

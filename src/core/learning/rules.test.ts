@@ -37,6 +37,7 @@ describe("the rules", () => {
       mergeWords: 3,
       offerSnoozeDays: 30,
       stopAfterMisses: 2,
+      reopenHours: 12,
     });
   });
 

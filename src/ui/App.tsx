@@ -70,20 +70,24 @@ function Window() {
   const snap = useSnapshot();
   const writing = useWork().newSpace.open;
   const [searching, setSearching] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  // Remembered on this device (the sidebar file), so a restart finds it as it was left.
+  const collapsed = snap.sidebar.collapsed;
+  const setCollapsed = (on: boolean) => workspace.setCollapsed(on);
   useAppearance();
   const ownFrame = useWindowFrame() === "own";
 
   // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
+  // Not on the first showing, nor when the stored choice arrives with the start: only when the learner changes it.
   const first = useRef(true);
+  const ready = snap.status === "ready";
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
+    if (first.current || !ready) {
+      first.current = !ready;
       return;
     }
     const t = setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="${collapsed ? "Show the sidebar" : "Collapse the sidebar"}"]`)?.focus(), 0);
     return () => clearTimeout(t);
-  }, [collapsed]);
+  }, [collapsed, ready]);
 
   useEffect(() => {
     void workspace.start();

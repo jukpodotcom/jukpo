@@ -222,6 +222,11 @@ export interface Study {
   /** The lesson once more, in full, with no questions. */
   readLesson(): Promise<void>;
   practice(): Promise<void>;
+  /**
+   * Reopening: shows the question the learner was left at, the same one and not a new one, with its unsent draft. Nothing is asked,
+   * answered or written. A question that is gone or was answered leaves the idea at its head.
+   */
+  resume(question: QuestionId): Promise<void>;
   knowIt(): Promise<void>;
   /** From the opener on to the first card (from "guessed", the lesson itself). */
   startCards(): Promise<void>;
@@ -916,6 +921,23 @@ export function createStudy(deps: StudyDeps): Study {
           return;
         }
         await askNext(c.g);
+      } catch (e) {
+        fail(c.g, e);
+      }
+    },
+
+    async resume(question) {
+      const c = current();
+      if (!c) return;
+      try {
+        const r = await read();
+        if (!live(c.g) || !r) return;
+        const q = bankOf(r.view).find((b) => b.id === question);
+        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled))) return;
+        c.w.lesson ??= await lessonOf();
+        c.w.asked.add(q.id);
+        const ask = await asking(r.state, c.s.idea, q, false);
+        if (live(c.g)) setStep({ kind: "practice", ask });
       } catch (e) {
         fail(c.g, e);
       }

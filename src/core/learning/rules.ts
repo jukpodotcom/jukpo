@@ -83,6 +83,8 @@ export interface Rules {
   readonly offerSnoozeDays: number;
   /** Free study on one idea stops, kindly, after this many misses in a row. */
   readonly stopAfterMisses: number;
+  /** Reopening: a lesson card or question left this many hours ago is not resumed; the idea opens at its head, and a sitting is said to have ended. */
+  readonly reopenHours: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -119,6 +121,7 @@ export const DEFAULT_RULES: Rules = {
   mergeWords: 3,
   offerSnoozeDays: 30,
   stopAfterMisses: 2,
+  reopenHours: 12,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -186,5 +189,6 @@ export function parseRules(text: string | null): Rules {
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
     stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
+    reopenHours: pick(raw["reopenHours"], nonNegative, d.reopenHours),
   };
 }

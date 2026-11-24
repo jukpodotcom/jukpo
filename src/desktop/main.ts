@@ -8,7 +8,7 @@
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
@@ -20,6 +20,7 @@ import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device-files";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { createClosing } from "./closing";
+import { canPlaceWindows, startFrom, watchWindow, WINDOW_FILE } from "./window-state";
 import { createWindowControls, frameFor } from "./window-controls";
 import { readFile } from "node:fs/promises";
 import { contextMenuFor } from "./context-menu";
@@ -161,13 +162,23 @@ function lockDown(): void {
 /** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
 let quitting = false;
 
-function openWindow(frame: "system" | "own"): void {
+/**
+ * `memory` is the device folder's files, where the window's last size, place and state are kept (window-state.ts); the window
+ * opens as it was left, within the screens there are now, and only a platform that lets an app place windows is given a place.
+ */
+async function openWindow(frame: "system" | "own", memory: { readText(path: string): Promise<string | null>; writeText(path: string, text: string): Promise<void> }): Promise<void> {
+  const area = (d: Electron.Display) => d.workArea;
+  const primary = screen.getPrimaryDisplay();
+  const screens = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map(area);
+  const placeable = canPlaceWindows(process.platform, process.env, app.commandLine.getSwitchValue("ozone-platform"));
+  const start = startFrom(await memory.readText(WINDOW_FILE).catch(() => null), screens, placeable);
   const win = new BrowserWindow({
     // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws the buttons.
     ...(frame === "own" ? { frame: false } : {}),
     title: "Jukpo",
-    width: 960,
-    height: 640,
+    width: start.width,
+    height: start.height,
+    ...(start.at ? { x: start.at.x, y: start.at.y } : {}),
     show: false,
     ...(app.isPackaged ? {} : { icon: join(__dirname, "../../build/icon.png") }), // packaged apps get theirs from the installer
     webPreferences: {
@@ -177,7 +188,13 @@ function openWindow(frame: "system" | "own"): void {
       sandbox: true,
     },
   });
+  // Maximised or full screen before it is shown, so it never flashes at its normal size.
+  if (start.maximized) win.maximize();
+  if (start.fullscreen) win.setFullScreen(true);
   win.once("ready-to-show", () => win.show());
+  const watch = watchWindow(win, { write: (text) => void memory.writeText(WINDOW_FILE, text).catch(() => undefined), later: (run, ms) => void setTimeout(run, ms) }, start.maximized || start.fullscreen ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height } : null);
+  for (const event of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "minimize", "restore"] as const) win.on(event as "resize", () => watch.changed());
+  win.on("close", () => watch.closing());
   // Before the window goes, the renderer saves what was typed (closing.ts).
   const closing = createClosing({
     ask: () => win.webContents.send(CLOSE_ASK),
@@ -244,9 +261,10 @@ if (!app.requestSingleInstanceLock()) {
     const device = await registerPort();
     // Made once: a change of the choice applies at the next start.
     const frame = frameFor(process.platform, await readFile(join(device, DEVICE_FILES.appearance), "utf8").catch(() => null));
-    openWindow(frame);
+    const memory = createDeviceFiles(device);
+    await openWindow(frame, memory);
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) openWindow(frame);
+      if (BrowserWindow.getAllWindows().length === 0) void openWindow(frame, memory);
     });
   });
 }

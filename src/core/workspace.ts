@@ -35,6 +35,7 @@ import { createModels, type Models } from "./models";
 import { GRADE_TASK } from "./grading/grade";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { DEVICE_FILES } from "./device-files";
+import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWorkApi } from "./spaces";
@@ -224,6 +225,8 @@ export interface Workspace {
   setSort(sort: SortId): void;
   /** Sets and remembers the sidebar's width (a drag in progress is the sidebar's own business, and only its end comes here). */
   setWidth(width: number): void;
+  /** Collapses the sidebar to its rail, or brings it back, and remembers which. */
+  setCollapsed(collapsed: boolean): void;
   setAppearance(change: Partial<Appearance>): void;
   dismissNotice(): void;
   dismissMoveNotice(): void;
@@ -234,6 +237,7 @@ type Parts = Omit<Snapshot, "spaces" | "rows">;
 
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
+const WHERE = DEVICE_FILES.where;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
@@ -346,6 +350,81 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     writes = writes.then(() => port.device.writeText(path, text)).catch(fail);
   }
 
+  // ---- where to reopen (reopen.ts): the page and the idea's step, kept as they change; nothing is kept until the start has chosen where to land.
+  let where: Where = NOWHERE;
+  let remembering = false;
+  const sameWhere = (a: Where, b: Where) => serializeWhere({ ...a, at: 0 }) === serializeWhere({ ...b, at: 0 });
+  function remember(force = false): void {
+    if (!remembering) return;
+    const route = state.route;
+    const was = where.route.page === "idea" && route.page === "idea" && where.route.idea === route.idea ? where : null;
+    const studying = study.state();
+    const here = route.page === "idea" && studying?.idea === route.idea ? studying : null;
+    const next: Where = {
+      route,
+      settings: state.settingsSection,
+      area: was?.area ?? null,
+      step: here ? stepOf(here.step) : null,
+      sitting: route.page === "sitting" ? { revisitsOnly: sittings.state()?.revisitsOnly ?? where.sitting?.revisitsOnly ?? false } : null,
+      at: port.clock.now(),
+    };
+    if (!force && sameWhere(next, where)) return;
+    where = next;
+    persist(WHERE, serializeWhere(next));
+    // An idea's area, so a split or merge that takes the idea away leaves the learner in its area.
+    if (route.page === "idea" && next.area === null && record) {
+      const { space, idea } = route;
+      void record.space(space).state().then((st) => {
+        const area = st.areas.find((a) => a.ideas.some((i) => i.id === idea))?.id;
+        if (area && where.route.page === "idea" && where.route.idea === idea) {
+          where = { ...where, area: area as AreaId };
+          persist(WHERE, serializeWhere(where));
+        }
+      }, () => undefined);
+    }
+  }
+
+  /** The start: lands where the learner left off (reopen.ts says where), before anything is drawn. Asks and answers nothing. */
+  async function reopen(rec: LearningRecord): Promise<void> {
+    try {
+      // The window is drawn (as Home) while this runs: a learner who has already gone somewhere is not taken from it.
+      const first = state.route;
+      const moved = () => state.route !== first || spaceWork.state().newSpace.open;
+      const saved = parseWhere(await port.device.readText(WHERE).catch(() => null));
+      const route = saved.route;
+      const live = route.page === "space" || route.page === "idea" || route.page === "sitting" ? (await rec.spaces()).some((e) => e.status === "live" && e.id === route.space) : false;
+      const st = live && route.page !== "home" && route.page !== "settings" ? await rec.space(route.space).state() : null;
+      const known = (id: SpaceId) => (st && st.id === id && st.status === "live" ? { areas: st.areas.map((a) => ({ id: a.id, ideas: a.ideas.map((i) => i.id) })) } : null);
+      const to = landing(saved, known, port.clock.now(), rules.reopenHours);
+      if (moved()) {
+        // Where the learner went is where they are.
+      } else if (to.kind === "sitting") {
+        set({ settingsSection: saved.settings });
+        // Not through `startSitting`: it goes to the sitting's page when it is begun, which a learner who has moved meanwhile must not be taken to.
+        const started = await sittings.begin({ space: to.space, revisitsOnly: to.revisitsOnly });
+        if (moved()) {
+          // They went elsewhere while it was being restored: the sitting is let go, and can be started again from its Space or Home.
+          if (started) void sittings.leave();
+        } else if (started && sittings.state()) go({ page: "sitting", space: to.space });
+        else go({ page: "space", space: to.space });
+      } else if (to.kind === "ended") {
+        go({ page: "space", space: to.space });
+        set({ notice: "Your sitting ended when Jukpo closed. Start another from here when you are ready." });
+      } else {
+        set({ settingsSection: to.settings });
+        if (to.route.page !== "home") go(to.route);
+        if (to.route.page === "idea" && to.step) {
+          await opening;
+          if (state.route === to.route) await (to.step.kind === "card" ? study.continueLesson() : study.resume(to.step.question));
+        }
+      }
+    } catch {
+      // Reopening is a courtesy: whatever went wrong, the learner is at Home.
+    }
+    remembering = true;
+    remember(true);
+  }
+
   function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}, save = true): void {
     set({ sidebar, ...change });
     if (save) persist(SIDEBAR, serializeSidebar(sidebar));
@@ -425,6 +504,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       set({ readOnly: record.readOnly });
       // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();
+      await reopen(record);
       await read();
       // Lesson work an earlier run left owed (a rewrite lost to a restart, or failed), in every Space, quietly.
       for (const s of all) if (s.status === "live") settling.ask(s.id);
@@ -460,7 +540,14 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     await notesDevice.flush();
   }
   // The window asks before it goes: what was typed is saved first.
-  port.window.beforeClose(flushNotes);
+  port.window.beforeClose(async () => {
+    // The step is as fresh as the window's last moment, so "left a while ago" is measured from now.
+    remember(true);
+    await flushNotes();
+    await writes;
+  });
+  study.subscribe(() => remember());
+  sittings.subscribe(() => remember());
 
   function setNotesOpen(open: boolean): void {
     if (state.notesOpen === open) return;
@@ -481,6 +568,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     return made;
   }
 
+  async function startSitting(options: BeginOptions): Promise<void> {
+    set({ notice: null });
+    const started = await sittings.begin(options);
+    const now = sittings.state();
+    if (started && now) go({ page: "sitting", space: now.space });
+    else if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
+  }
+
+  /** The idea session being opened by the last `go`, for a reopen that goes on from it. */
+  let opening: Promise<void> = Promise.resolve();
+
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
@@ -496,12 +594,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
-    if (route.page === "idea") void study.open(route.space, route.idea);
+    if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
     // A reply belongs to the idea it was asked about.
     if (tutor.state() && !(route.page === "idea" && route.idea === tutor.state()?.idea)) tutor.clear();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
+    remember();
   }
 
   return {
@@ -537,6 +636,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     go,
     setSettingsSection(settingsSection) {
       set({ settingsSection });
+      remember();
     },
     open(target) {
       go({ page: "space", space: target.space, ...(target.area ? { area: target.area } : {}), ...(target.idea ? { idea: target.idea } : {}) });
@@ -565,13 +665,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     splits,
     study,
     sittings,
-    async startSitting(options) {
-      set({ notice: null });
-      const started = await sittings.begin(options);
-      const now = sittings.state();
-      if (started && now) go({ page: "sitting", space: now.space });
-      else if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
-    },
+    startSitting,
     tutor,
     work: {
       ...spaceWork,
@@ -704,6 +798,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     setWidth(width) {
       setSidebar({ ...state.sidebar, width: clampWidth(width) });
+    },
+    setCollapsed(collapsed) {
+      if (state.sidebar.collapsed !== collapsed) setSidebar({ ...state.sidebar, collapsed });
     },
     setAppearance(change) {
       const appearance = { ...state.appearance, ...change };

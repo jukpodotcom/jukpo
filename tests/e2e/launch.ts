@@ -17,8 +17,8 @@ export interface Launched {
   /** The folder passed as --user-data-dir, which the single-instance lock is per. */
   userData: string;
   close(): Promise<void>;
-  /** Quits the app and starts it again on the same folders: a learner who closed it and came back. The new app is `app`'s successor; use the returned one. */
-  reopen(): Promise<ElectronApplication>;
+  /** Quits the app and starts it again on the same folders: a learner who closed it and came back. `whileClosed` runs between the two (a sync that changed the record, say). The new app is `app`'s successor; use the returned one. */
+  reopen(whileClosed?: () => Promise<void>): Promise<ElectronApplication>;
 }
 
 export async function launch(opts: { executablePath?: string; env?: Record<string, string>; before?: (home: string) => Promise<void>; /** No model is chosen at all (the default is a fake `claude`, chosen for the Standard and Fast tiers, that names a Space for the words it is asked about). */ noModel?: boolean; /** Leave the record's place to the app (JUKPO_HOME unset, the data folder inside the throwaway root), so the learner may choose it. `home` is then the root, and the device folder is `userData`. */ ownPlace?: boolean } = {}): Promise<Launched> {
@@ -72,6 +72,6 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
     home,
     userData: userDataPath,
     close: async () => { await app.close().catch(() => undefined); await rm(root, { recursive: true, force: true }); },
-    reopen: async () => { await app.close(); app = await start(); return app; },
+    reopen: async (whileClosed) => { await app.close(); await whileClosed?.(); app = await start(); return app; },
   };
 }

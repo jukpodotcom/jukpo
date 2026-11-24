@@ -1,11 +1,12 @@
 /**
  * How a learner left each Space's page: which areas they unfolded or folded, the
- * "Revisits only" switch, and, for as long as the window lives, where the page was scrolled,
- * whether the full graph was open, which idea was chosen in it and where its camera was.
+ * "Revisits only" switch, whether the full graph was open and which idea was chosen in it
+ * (all kept on this device, so a restart finds the Space as it was left), and, for as long as the
+ * window lives, where the page was scrolled and where the graph's camera was.
  * Per Space, so one Space's state never shows in another.
  *
- * Hides: that the first two are kept on this device (in the notes' device file, validated when
- * read) and the rest only in memory; that a Space or area that is gone is dropped from both
+ * Hides: that the first four are kept on this device (in the notes' device file, validated when
+ * read) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a Space or area that is gone is dropped from both
  * (stale ids are never an error, they are forgotten); and that a Space never seen reads as
  * `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and
  * areas still exist. What an explicit target (a search result, Back) shows is the route's, and
@@ -23,22 +24,23 @@ export interface Camera {
 export interface KeptView {
   readonly areas: Readonly<Record<string, boolean>>;
   readonly revisitsOnly: boolean;
+  /** The full graph was open, and the idea chosen in it. */
+  readonly graph: boolean;
+  readonly idea: string | null;
 }
 
 /** The part kept for the session. */
 export interface SessionView {
   readonly scroll: number;
-  readonly graph: boolean;
-  readonly idea: string | null;
   readonly camera: Camera | null;
 }
 
 export type SpaceViewState = KeptView & SessionView;
 
-export const FRESH: SpaceViewState = { areas: {}, revisitsOnly: false, scroll: 0, graph: false, idea: null, camera: null };
+export const FRESH: SpaceViewState = { areas: {}, revisitsOnly: false, graph: false, idea: null, scroll: 0, camera: null };
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
-const isDefault = (k: KeptView) => !k.revisitsOnly && Object.keys(k.areas).length === 0;
+const isDefault = (k: KeptView) => !k.revisitsOnly && !k.graph && k.idea === null && Object.keys(k.areas).length === 0;
 
 /** Any value as the device's record of kept views: what is not well-formed is left out, field by field. */
 export function parseKept(raw: unknown): Record<string, KeptView> {
@@ -48,7 +50,7 @@ export function parseKept(raw: unknown): Record<string, KeptView> {
     if (!isObject(v)) continue;
     const areas: Record<string, boolean> = {};
     if (isObject(v["areas"])) for (const [a, open] of Object.entries(v["areas"])) if (typeof open === "boolean") areas[a] = open;
-    const kept: KeptView = { areas, revisitsOnly: v["revisitsOnly"] === true };
+    const kept: KeptView = { areas, revisitsOnly: v["revisitsOnly"] === true, graph: v["graph"] === true, idea: typeof v["idea"] === "string" ? v["idea"] : null };
     if (!isDefault(kept)) out[space] = kept;
   }
   return out;
@@ -77,8 +79,8 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
     set(space, change) {
       const now = get(space);
       const next = { ...now, ...change };
-      session.set(space, { scroll: next.scroll, graph: next.graph, idea: next.idea, camera: next.camera });
-      if (next.revisitsOnly !== now.revisitsOnly || next.areas !== now.areas) keep(space, { areas: next.areas, revisitsOnly: next.revisitsOnly });
+      session.set(space, { scroll: next.scroll, camera: next.camera });
+      if (next.revisitsOnly !== now.revisitsOnly || next.areas !== now.areas || next.graph !== now.graph || next.idea !== now.idea) keep(space, { areas: next.areas, revisitsOnly: next.revisitsOnly, graph: next.graph, idea: next.idea });
     },
     keepSpaces(live) {
       const alive = new Set(live);
@@ -90,7 +92,7 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
       const alive = new Set(live);
       const now = get(space);
       const areas = Object.fromEntries(Object.entries(now.areas).filter(([a]) => alive.has(a)));
-      if (Object.keys(areas).length !== Object.keys(now.areas).length) keep(space, { areas, revisitsOnly: now.revisitsOnly });
+      if (Object.keys(areas).length !== Object.keys(now.areas).length) keep(space, { areas, revisitsOnly: now.revisitsOnly, graph: now.graph, idea: now.idea });
     },
   };
 }

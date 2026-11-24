@@ -21,10 +21,10 @@ describe("how each Space's page was left", () => {
     expect(views.get("a")).toMatchObject({ areas: { x: true }, revisitsOnly: true, scroll: 300, graph: true, idea: "i1" });
     expect(views.get("b")).toEqual(FRESH);
   });
-  it("keeps folds and the switch across a restart, but not scroll, graph or camera", async () => {
+  it("keeps folds, the switch, the open graph and its chosen idea across a restart, but not scroll or camera", async () => {
     const t = await setup();
     t.views.set("a", { areas: { x: true, y: false }, revisitsOnly: true, scroll: 300, graph: true, camera: { x: 1, y: 2, k: 1 } });
-    expect(await t.reopen().then((v) => v.get("a"))).toEqual({ ...FRESH, areas: { x: true, y: false }, revisitsOnly: true });
+    expect(await t.reopen().then((v) => v.get("a"))).toEqual({ ...FRESH, areas: { x: true, y: false }, revisitsOnly: true, graph: true });
   });
   it("forgets Spaces that are gone, and areas that are gone", async () => {
     const t = await setup();
@@ -48,6 +48,6 @@ describe("how each Space's page was left", () => {
   it("reads what is odd as the default, field by field", () => {
     expect(parseKept(null)).toEqual({});
     expect(parseKept([1])).toEqual({});
-    expect(parseKept({ a: 3, b: { areas: { x: "yes", y: false }, revisitsOnly: "true" }, c: { areas: [], revisitsOnly: true } })).toEqual({ b: { areas: { y: false }, revisitsOnly: false }, c: { areas: {}, revisitsOnly: true } });
+    expect(parseKept({ a: 3, b: { areas: { x: "yes", y: false }, revisitsOnly: "true" }, c: { areas: [], revisitsOnly: true } })).toEqual({ b: { areas: { y: false }, revisitsOnly: false, graph: false, idea: null }, c: { areas: {}, revisitsOnly: true, graph: false, idea: null } });
   });
 });

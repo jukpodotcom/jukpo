@@ -548,3 +548,40 @@ describe("lesson work a Space owes is settled in the background", () => {
     expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
   });
 });
+
+describe("reopening where the learner left", () => {
+  it("lands on the saved page before the first draw, and never takes a learner away from where they went while it was reading", async () => {
+    const port = fakePort();
+    const { w: first } = await started(port);
+    const id = await named(first, "Chemistry");
+    first.go({ page: "space", space: id });
+    await first.refresh();
+    await settle();
+    // A start that finds the page kept lands on it.
+    const again = createWorkspace(port);
+    await again.start();
+    expect(again.snapshot().route).toEqual({ page: "space", space: id });
+    // A start whose file read is slow: the learner opens the New space page meanwhile and stays there.
+    const slow = createWorkspace(port);
+    const starting = slow.start();
+    slow.work.openNewSpace();
+    await starting;
+    expect(slow.work.state().newSpace.open).toBe(true);
+    expect(slow.snapshot().route.page).not.toBe("space");
+  });
+
+  it("a sitting being restored is not followed after the learner moved", async () => {
+    const port = fakePort();
+    const { w: first } = await started(port);
+    const id = await named(first, "Chemistry");
+    await port.device.writeText("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
+    const slow = createWorkspace(port);
+    const starting = slow.start();
+    slow.work.openNewSpace();
+    await starting;
+    await settle();
+    expect(slow.work.state().newSpace.open).toBe(true);
+    expect(slow.snapshot().route.page).not.toBe("sitting");
+    expect(slow.sittings.state()).toBeNull();
+  });
+});
