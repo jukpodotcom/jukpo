@@ -584,6 +584,15 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis", { timeout: 15_000 });
       await rest(win);
       await snap(win, "47-new-space-drafted-space-page", theme);
+      // The big picture, written as part of making the Space: the quiet link beside the subtitle, then the dialog it opens.
+      await expect(win.getByTestId("big-picture-link")).toBeVisible({ timeout: 15_000 });
+      await rest(win);
+      await snap(win, "68-space-big-picture-link", theme);
+      await win.getByTestId("big-picture-link").click();
+      await expect(win.getByTestId("big-picture")).toContainText("Plants turn light into food");
+      await win.mouse.move(1400, 300);
+      await snap(win, "69-space-big-picture-open", theme);
+      await win.keyboard.press("Escape");
       // Opening an area: the steps, the ideas arriving, then a reply that is not what was asked for.
       await win.getByRole("button", { name: "Open area Light reactions" }).click();
       await expect(win.locator("[data-arriving-idea]").first()).toBeVisible({ timeout: 10_000 });
