@@ -22,11 +22,11 @@ describe("the model work feed", () => {
     });
     const started = port.clock.now();
     const reply = models.ask("idea.lesson", prompt, user, { about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId } });
-    expect(models.activity.view().running[0]).toMatchObject({ task: "idea.lesson", line: "Writing the lesson for Leader election", phase: "starting", startedAt: started, model: null });
+    expect(models.activity.view().running).toEqual([]);
     await reply.result;
     const done = models.activity.view();
     expect(done.running).toEqual([]);
-    expect(done.recent[0]).toMatchObject({ outcome: { kind: "done" }, model: { provider: "claude", model: "sonnet", tier: "standard" }, about: { name: "Leader election", space: "s1", idea: "i1" } });
+    expect(done.recent[0]).toMatchObject({ task: "idea.lesson", line: "Writing the lesson for Leader election", startedAt: started, outcome: { kind: "done" }, model: { provider: "claude", model: "sonnet", tier: "standard" }, about: { name: "Leader election", space: "s1", idea: "i1" } });
     expect(seen).toEqual(["1:starting:-:-", "1:starting:sonnet:-", "1:thinking:sonnet:-", "0:thinking:sonnet:done"]);
     // Nothing the model was sent, or wrote, is kept.
     expect(JSON.stringify(done)).not.toMatch(/learner's own words|Be brief|ok/);
@@ -40,9 +40,15 @@ describe("the model work feed", () => {
     await models.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
     expect(models.activity.view().recent[0]).toMatchObject({ line: "Looking for bridges between Spaces", outcome: { kind: "failed", code: "SIGNED_OUT", reason: "Claude is not signed in." }, model: { tier: "standard" } });
     port.models.script = () => ["a", "b"];
-    const stopped = models.ask("idea.explain", prompt, user, { about: { name: "Quorums" } });
-    stopped.stop();
-    await stopped.result.catch(() => undefined);
+    const before = models.activity.view().recent;
+    const notStarted = models.ask("idea.explain", prompt, user);
+    notStarted.stop();
+    await expect(notStarted.result).rejects.toMatchObject({ code: "STOPPED" });
+    expect(models.activity.view().recent).toEqual(before);
+
+    port.models.thinking = [{ phase: "thinking", seconds: 0 }];
+    const stopped = models.ask("idea.explain", prompt, user, { about: { name: "Quorums" }, onStatus: () => stopped.stop() });
+    await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
     expect(models.activity.view().recent[0]).toMatchObject({ line: "Explaining Quorums more simply", outcome: { kind: "stopped" } });
     await models.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
     await models.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
