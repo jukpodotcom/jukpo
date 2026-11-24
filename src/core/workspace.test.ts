@@ -546,6 +546,8 @@ describe("lesson work a Space owes is settled in the background", () => {
     await until(() => port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')));
     await w.lessons.idle();
     expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
+  });
+});
 
 describe("reopening where the learner left", () => {
   it("lands on the saved page before the first draw, and never takes a learner away from where they went while it was reading", async () => {
@@ -572,7 +574,7 @@ describe("reopening where the learner left", () => {
     const port = fakePort();
     const { w: first } = await started(port);
     const id = await named(first, "Chemistry");
-    port.device.put("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
+    await port.device.writeText("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
     const slow = createWorkspace(port);
     const starting = slow.start();
     slow.work.openNewSpace();
