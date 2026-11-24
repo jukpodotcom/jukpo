@@ -631,14 +631,24 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
   });
 
-  it("Delete forever erases the Space and forgets this device's folder entry and page state for it", async () => {
+  it("Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved notes for it", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
+    const other = await named(w, "Physics");
     w.moveTo(id, { kind: "new", title: "Science" });
     w.spaceViews.set(id, { revisitsOnly: true });
+    // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
+    const [idea, kept] = ["i_000000000001", "i_000000000002"];
+    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
+    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+    await port.device.writeText(`drafts/${kept}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other }));
     await w.archiveSpace(id);
     await w.commitArchive();
     await w.eraseSpace(id);
+    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+    expect(port.device.text(`drafts/${kept}.json`)).toContain("mine");
     expect(w.snapshot().archive).toEqual([]);
     expect(w.snapshot().notice).toBeNull();
     expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
@@ -677,5 +687,20 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ spaces: [], archive: [] });
     expect(w.snapshot().sidebar.folders.of).toEqual({});
+  });
+
+  it("unsent answers and unsaved notes of a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    const idea = "i_000000000001";
+    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
+    await (await openRecord(port)).archiveSpace(id);
+    // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
+    await port.record.eraseSpace(id);
+    await w.refresh();
+    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
   });
 });

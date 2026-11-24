@@ -54,8 +54,10 @@
  *   folder, a clone writing as this device);
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
  *   Spaces split or merged into it that nothing left reads), the record-wide
- *   markers that make every device do the same, and what of this device's
- *   folder goes with them (erase.ts holds the rule the port applies).
+ *   markers that make every device do the same, and the lines this device kept
+ *   aside for them (erase.ts holds the rule the port applies). What else this
+ *   device keeps for an erased Space (unsent answers, unsaved notes) is its
+ *   owners' to forget when they are told what `erased()` lists.
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
@@ -104,7 +106,6 @@ import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { draftsOf } from "../grading/draft";
 import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
@@ -197,8 +198,8 @@ export interface LearningRecord {
    * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
-   * whatever it wrote there meanwhile. This device's own leftovers for them (unsent answers, kept-aside lines, unsaved notes)
-   * go too. Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
+   * whatever it wrote there meanwhile. The lines this device kept aside for them go too (its other leftovers, unsent answers
+   * and unsaved notes, are forgotten by their owners from `erased()`). Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
    * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
@@ -361,7 +362,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
   const damagedMarkers = new Set<string>();
-  /** Erased Spaces whose leftovers on this device were cleared in this session. */
+  /** Erased Spaces whose kept-aside lines on this device were cleared in this session. */
   const cleared = new Set<SpaceId>();
 
   /**
@@ -407,9 +408,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /**
-   * Erases the folders of `ids` (markers first: the port's rule), then this device's own leftovers for them. The ideas are
-   * found before the folders go, so their unsent answers can go too. Every scope is read afresh afterwards: a fold never
-   * forgets an event, so the folds that read the erased folders are dropped instead.
+   * Erases the folders of `ids` (markers first: the port's rule). Every scope is read afresh afterwards: a fold never forgets an
+   * event, so the folds that read the erased folders are dropped instead.
    */
   async function eraseFolders(ids: readonly SpaceId[]): Promise<void> {
     try {
@@ -424,20 +424,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /**
-   * This device's leftovers for erased Spaces, whether this device erased the folder or sync took it away first: kept-aside
-   * lines, unsaved notes, and unsent answers and guesses (each names its Space). Once per Space per session.
-   */
+  /** The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away first. Once per Space per session. */
   async function clearLeftovers(gone: ReadonlySet<SpaceId>): Promise<void> {
-    const fresh = [...gone].filter((sid) => !cleared.has(sid));
-    if (fresh.length === 0) return;
-    for (const sid of fresh) {
+    for (const sid of gone) {
+      if (cleared.has(sid)) continue;
       cleared.add(sid);
       await port.device.remove(`orphans/${sid}`);
-      await port.device.remove(`orphans/notes-${sid}.json`);
-      await port.device.remove(`drafts/notes-${sid}.json`);
     }
-    for (const path of await draftsOf(port.device, new Set(fresh))) await port.device.remove(path);
   }
 
   /** Every idea of a live Space, with where it is, in the order of `spaces()`: what a bridge's ends are looked for in. */

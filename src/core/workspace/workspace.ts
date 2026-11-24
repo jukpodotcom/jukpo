@@ -25,7 +25,7 @@
  * - the Space list's freshness: `refresh()` reads the record again (for another
  *   device's changes arriving by sync), and each read tells the owners of what
  *   follows from it, one verb each: what this device keeps for an erased Space
- *   (sidebar/folders, notes/notes-device), a Space stranded by an erasure
+ *   (sidebar/folders, notes/notes-device, grading/draft), a Space stranded by an erasure
  *   (record/stranded), the drafts, page state and notebook of a Space gone
  *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
  *   a changed record may owe (study/lesson-work) and where the route goes (route);
@@ -53,6 +53,7 @@ import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, 
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { GRADE_TASK } from "../grading/grade";
+import { createDraftSweep } from "../grading/draft";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
@@ -266,6 +267,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
   const lessonWork = createLessonWork(lessons);
+  const draftSweep = createDraftSweep(port.device);
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
@@ -457,12 +459,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(force = true): Promise<void> {
     if (!record) return;
-    // What another device erased goes here too, before anything is listed; then what this device keeps for it.
+    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here).
     await record.sweep();
     const erasedNow = await record.erased();
     const kept = forgetSpaces(folders(), erasedNow);
     if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
-    notesDevice.forgetSpaces(erasedNow);
+    await Promise.all([notesDevice.forgetSpaces(erasedNow), draftSweep.forgetSpaces(erasedNow)]);
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ModelError } from "../models/models";
 import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
-import { clearDraft, readDraft, writeDraft } from "./draft";
+import { clearDraft, createDraftSweep, readDraft, writeDraft, writeGuess } from "./draft";
 import { NOTE_MAX, cleanNote } from "../record/note";
 import { dispute, report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
@@ -124,6 +124,26 @@ describe("the unsent draft", () => {
     expect(await readDraft(device, w.idea, w.question)).toBe("");
     await writeDraft(device, w.idea, w.question, "y");
     await clearDraft(device, w.idea);
+    expect(await readDraft(device, w.idea, w.question)).toBe("");
+  });
+  it("of an erased Space is forgotten with its guesses, found by the Space it names; each Space's are looked for once while the sweep lives", async () => {
+    const w = await gradingWorld();
+    const device = w.port.device;
+    const other = tid("i", 9);
+    await writeDraft(device, w.idea, w.question, "half", w.space);
+    await writeGuess(device, w.idea, "lesson", "guess", w.space);
+    await writeDraft(device, other, w.question, "mine", tid("s", 9));
+    await device.writeText(`drafts/${tid("i", 8)}.json`, JSON.stringify({ question: w.question, text: "names no Space" }));
+    const sweep = createDraftSweep(device);
+    await sweep.forgetSpaces(new Set([w.space]));
+    expect(device.paths().filter((p) => p.startsWith("drafts/")).sort()).toEqual([`drafts/${tid("i", 8)}.json`, `drafts/${other}.json`]);
+    await writeDraft(device, w.idea, w.question, "again", w.space);
+    let lists = 0;
+    const list = device.list.bind(device);
+    device.list = async (path) => (lists++, list(path));
+    await sweep.forgetSpaces(new Set([w.space]));
+    expect(lists).toBe(0);
+    await createDraftSweep(device).forgetSpaces(new Set([w.space]));
     expect(await readDraft(device, w.idea, w.question)).toBe("");
   });
 });
