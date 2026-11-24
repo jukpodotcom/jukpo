@@ -4,14 +4,14 @@
  * applies are decided in `cold`, `evidence`, `levels` and `schedule`, and
  * nothing here re-decides them.
  *
- * Hides: which idea is next (D26), the ranking of the points that are ready,
+ * Hides: which idea is next, the ranking of the points that are ready,
  * and the memo. `learningOf` is memoised on (state, rules, the minute), so a
  * screen may ask on every render; a window that gains focus, or a minute that
  * passes while a Space is shown, asks again with a later `now`.
  *
  * What a caller may rely on: the result is a pure function of its arguments
  * (and of `now` only through its minute); nothing is written; `ready` is
- * never shown as a count (D41), it is for the sitting's planner; a Space that
+ * never shown as a count, it is for the sitting's planner; a Space that
  * is not live has no ideas, so no standings.
  */
 import type { IdeaId, KeyPointId } from "../ids";

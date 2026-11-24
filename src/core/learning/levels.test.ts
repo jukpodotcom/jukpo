@@ -122,7 +122,7 @@ describe("levels", () => {
     expect(partly.readyAt).toBe(D0 + 3 * DAY + 16 * HOUR); // back in a day: the 16 hours a day is
   });
 
-  it("a return after a gap that covers the next step too advances two steps (D9), never more", () => {
+  it("a return after a gap that covers the next step too advances two steps, never more", () => {
     expect(learn([...world(), answer(D0 + DAY), answer(D0 + 8 * DAY)], D0 + 9 * DAY).points[0]!.step).toBe(3); // 7 days after a 2-day step, whose next gap is 2 too
     expect(learn([...world(), answer(D0 + DAY), answer(D0 + 4 * DAY)], D0 + 9 * DAY).points[0]!.step).toBe(2); // 3 days covers only the one gap
     expect(learn([...world(), answer(D0 + 400 * DAY)], D0 + 400 * DAY).points[0]!.step).toBe(2);
@@ -164,7 +164,7 @@ describe("levels", () => {
     expect(learn([...events, answer(D0 + 80 * DAY, { marks: "notYet" })], D0 + 80 * DAY)).toMatchObject({ level: "holding", worthRevisiting: true });
   });
 
-  it("Mastered shows only after Holding (D19), and remembered for grows", () => {
+  it("Mastered shows only after Holding, and remembered for grows", () => {
     const mastered = (events: Event[]) => [...events, ev({ kind: "mastered", idea: I1, on: true }, at(D0 + 50 * DAY))];
     expect(learn(mastered(toHolding()), D0 + 60 * DAY)).toMatchObject({ level: "mastered", worthRevisiting: false, countsToday: false });
     expect(learn(mastered(toLearned()), D0 + 60 * DAY).level).toBe("learned");
@@ -172,7 +172,7 @@ describe("levels", () => {
     expect(learn(toLearned(), D0 + 60 * DAY).rememberedFor).toBe(2 * DAY);
   });
 
-  it("an I already know this run that passes makes the idea Holding; one that fails leaves ordinary evidence (D18)", () => {
+  it("an I already know this run that passes makes the idea Holding; one that fails leaves ordinary evidence", () => {
     const run = (marks: Mark) => [
       ...world([K1, K2], null), transfer(901),
       answer(D0, { points: [K1], sitting: "run", via: "knowIt" }),
@@ -185,7 +185,7 @@ describe("levels", () => {
     expect(failed.points.map((p) => p.last?.mark)).toEqual(["gotIt", "notYet"]);
   });
 
-  it("pending and disagreeing grades count for nothing yet (D14, D13)", () => {
+  it("pending and disagreeing grades count for nothing yet", () => {
     const typed = (grades: Grade[]) => [...world(), answer(D0 + DAY, { form: "typed", grades }), answer(D0 + 3 * DAY, { form: "typed", grades }), answer(D0 + 5 * DAY, { form: "typed", grades })];
     expect(learn(typed([learner({ [K1]: "gotIt" })]), D0 + 5 * DAY).level).toBe("learning"); // the learner's mark alone: levels wait
     expect(learn(typed([learner({ [K1]: "gotIt" }), model({ [K1]: "partly" })]), D0 + 5 * DAY).level).toBe("learning"); // disagree
@@ -194,7 +194,7 @@ describe("levels", () => {
     expect(waiting.points[0]).toMatchObject({ step: 1, last: { mark: "gotIt", confirmed: false } }); // the learner's mark times the point
   });
 
-  it("the quote check: a Got it that does not quote the learner reads as Partly (D15)", () => {
+  it("the quote check: a Got it that does not quote the learner reads as Partly", () => {
     expect(quoted("Here are MY own   words!", "my own words")).toBe(true);
     expect(quoted("here are my own wrds about it", "my own words")).toBe(true); // one typo in twelve letters
     expect(quoted("here is my owm", "my own")).toBe(false); // too short to forgive one
