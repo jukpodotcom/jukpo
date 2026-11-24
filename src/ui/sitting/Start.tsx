@@ -13,7 +13,12 @@ import { useSnapshot, useWorkspace } from "../workspace";
 export function Start({ space }: { space?: SpaceId }) {
   const ws = useWorkspace();
   const revision = useSnapshot().revision;
-  const [revisits, setRevisits] = useState(false);
+  // On a Space's page the switch is how that Space was left; on Home it is this visit's.
+  const [revisits, setRevisits] = useState(() => (space ? ws.spaceViews.get(space).revisitsOnly : false));
+  const choose = (on: boolean) => {
+    setRevisits(on);
+    if (space) ws.spaceViews.set(space, { revisitsOnly: on });
+  };
   const [chosen, setChosen] = useState<{ space: SpaceId; title: string } | null | undefined>(undefined);
 
   // Home: the Space with the most at risk, asked again when the record is read again.
@@ -31,7 +36,7 @@ export function Start({ space }: { space?: SpaceId }) {
   return (
     <section aria-label="Start" data-testid="start" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-line bg-card px-4 py-3 shadow-card">
       <label className="flex items-center gap-2 text-small text-soft">
-        <Switch checked={revisits} onCheckedChange={setRevisits} label="Revisits only" />
+        <Switch checked={revisits} onCheckedChange={choose} label="Revisits only" />
         Revisits only
       </label>
       <span className="flex-1" />

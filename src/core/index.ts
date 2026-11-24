@@ -74,6 +74,7 @@ export type { RandomPort } from "./port";
 export type { Notebook, NotebookView, CardView, Choice } from "./notebook";
 export { READ_WINDOW_MS, HINT_TEXT, recentRead } from "./reads";
 export { PANEL_WIDTH } from "./notes-device";
+export type { Camera, SpaceViews, SpaceViewState } from "./space-view";
 export { coverOf } from "./notes-cover";
 export type { CoverPage } from "./notes-cover";
 export type { Recent } from "./reads";

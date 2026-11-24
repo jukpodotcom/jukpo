@@ -9,7 +9,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { IdeaId, SpaceView } from "../../core";
+import type { Camera, IdeaId, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
@@ -20,7 +20,7 @@ import { Inspector } from "./Inspector";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
 
 /** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
-export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {
+export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
   // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
@@ -32,6 +32,8 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { vi
   const [areas, setAreas] = useState<ReadonlySet<string>>(new Set());
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
   const clicked = useRef(false);
+  // A camera put back where it was is not moved to the chosen idea the first time.
+  const keepCamera = useRef(camera !== null);
   const controls = useRef<CanvasControls>(null);
 
   const matches = useMemo(() => searchIdeas(model, query), [model, query]);
@@ -42,8 +44,9 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { vi
 
   // A selection that came from outside the picture (a search result, the inspector's links) brings that idea to the middle.
   useEffect(() => {
-    if (selected && !clicked.current) setCentre((c) => ({ id: selected, n: (c?.n ?? 0) + 1 }));
+    if (selected && !clicked.current && !keepCamera.current) setCentre((c) => ({ id: selected, n: (c?.n ?? 0) + 1 }));
     clicked.current = false;
+    keepCamera.current = false;
   }, [selected]);
 
   const toggle = (id: string) => setAreas((now) => {
@@ -136,6 +139,8 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools }: { vi
             order={order}
             choose="nodes"
             centre={centre}
+            camera={camera}
+            onCamera={onCamera}
             onChoose={(id) => {
               clicked.current = id !== selected;
               onSelect(id as IdeaId | null);
