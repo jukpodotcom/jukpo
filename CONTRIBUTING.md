@@ -51,7 +51,7 @@ core's do, with their main module's comment.
 | --- | --- |
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
-| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, with what runs and waits and the Background work switch, and usage) and `search/` |
+| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits and the Background work switch, and usage) and `search/` |
 | `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, the New space page; `graph/` is the picture both draw), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |

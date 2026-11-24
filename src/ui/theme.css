@@ -216,6 +216,21 @@ button, input { font: inherit; color: inherit; }
   100% { opacity: 0; }
 }
 
+/* The pill's leaves when work ends: each falls once and a little sideways, turning slowly, fading in and out; transform and opacity only. */
+@keyframes leaf-fall {
+  0% { opacity: 0; transform: translate(0, -14px) rotate(var(--r0)); }
+  15%, 75% { opacity: var(--o); }
+  100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--r1)); }
+}
+.pill-leaf {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 13px;
+  opacity: 0;
+  animation: leaf-fall 6s linear var(--delay) 1 both;
+}
+
 /*
  * The pane's foot: a band where the activity pill floats, there whether or not it shows, so nothing moves when it
  * appears. The blur ramps from none at its top to strongest at the bottom edge: four layers, each blurring more and

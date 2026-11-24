@@ -47,7 +47,7 @@ export function FillHarness() {
   const [open, setOpen] = useState(false);
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Fill harness</button>;
   return (
-    <div data-testid="fill-harness" className="fixed inset-0 z-20 overflow-y-auto bg-page p-6">
+    <div data-testid="fill-harness" className="fixed inset-0 z-20 overflow-y-auto bg-page p-6 pb-[calc(1.5rem+var(--pill-space,0px))]">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-heading font-semibold">Fill</h2>

@@ -94,7 +94,7 @@ export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
   const reset = () => { setText(""); setSent(null); setValue({ ticked: [], chosen: {} }); setGrade(null); setModel("pending"); setNotice(""); };
 
   return (
-    <div data-testid={sample.testId} className="fixed inset-0 z-20 overflow-y-auto bg-page p-6">
+    <div data-testid={sample.testId} className="fixed inset-0 z-20 overflow-y-auto bg-page p-6 pb-[calc(1.5rem+var(--pill-space,0px))]">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-heading font-semibold">{sample.title}</h2>

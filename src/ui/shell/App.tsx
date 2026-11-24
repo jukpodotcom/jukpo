@@ -154,11 +154,16 @@ function Window() {
         )}
         <UndoToast />
         <CustomFailingNotice />
-        {showDiagnostics && <Diagnostics models={core.models} />}
-        {showDiagnostics && <TapHarness />}
-        {showDiagnostics && <FillHarness />}
-        {showDiagnostics && <TypedHarness />}
-        {showDiagnostics && <CodeHarness />}
+        {/* The test harnesses, inline at the foot: clear of the pill like any page. */}
+        {showDiagnostics && (
+          <div className="pb-[var(--pill-space,0px)]">
+          {showDiagnostics && <Diagnostics models={core.models} />}
+          {showDiagnostics && <TapHarness />}
+          {showDiagnostics && <FillHarness />}
+          {showDiagnostics && <TypedHarness />}
+          {showDiagnostics && <CodeHarness />}
+          </div>
+        )}
         {/* The pane's foot, always there (theme.css): the pill floats over it, and nothing moves when it does. */}
         <div aria-hidden className="pane-foot"><span /><span /><span /><span /></div>
         <ActivityPill />

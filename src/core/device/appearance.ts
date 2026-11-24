@@ -1,6 +1,6 @@
 /**
  * Appearance: theme, text size, content width, reduced motion, and whether
- * the activity pill shows. Pure.
+ * the activity pill shows and its leaves fall. Pure.
  *
  * Responsible for the choices, their words (the settings page's labels), and
  * what is stored: the device folder's `appearance.json`, per device because a
@@ -34,9 +34,11 @@ export interface Appearance {
   readonly thinkingOpen: boolean;
   /** Whether the activity pill (what the model is doing, shown only while it works) appears; on unless turned off. */
   readonly activityPill: boolean;
+  /** Whether a few quiet leaves drift down in the activity pill while nothing runs; on unless turned off. Reduced motion overrides it. */
+  readonly leaves: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false, activityPill: true };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false, activityPill: true, leaves: true };
 
 const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
 
@@ -56,6 +58,7 @@ export function parseAppearance(text: string | null): Appearance {
     windowButtons: pick(WINDOW_BUTTONS, o["windowButtons"], DEFAULT_APPEARANCE.windowButtons),
     thinkingOpen: typeof o["thinkingOpen"] === "boolean" ? o["thinkingOpen"] : DEFAULT_APPEARANCE.thinkingOpen,
     activityPill: typeof o["activityPill"] === "boolean" ? o["activityPill"] : DEFAULT_APPEARANCE.activityPill,
+    leaves: typeof o["leaves"] === "boolean" ? o["leaves"] : DEFAULT_APPEARANCE.leaves,
   };
 }
 
