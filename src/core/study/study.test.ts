@@ -562,6 +562,12 @@ describe("work that finishes after the screen has moved on", () => {
   const bankOf = async (w: Awaited<ReturnType<typeof world>>, idea: string) => (await w.space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.keyPoints.flatMap((k) => k.bank);
   const attemptsOn = async (w: Awaited<ReturnType<typeof world>>, question: string) =>
     (await w.space.state()).areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints.flatMap((k) => k.evidence)).filter((a) => a.question === question).map((a) => a.id).filter((id, i, all) => all.indexOf(id) === i);
+  /** Every grading flush from now on waits until the test says the model has answered. */
+  const holdGrading = (w: Awaited<ReturnType<typeof world>>): (() => void) => {
+    const waiting: (() => void)[] = [];
+    w.deps.grading.flush = () => new Promise<undefined>((r) => void waiting.push(() => r(undefined)));
+    return () => waiting.splice(0).forEach((answer) => answer());
+  };
   const askOn = (w: Awaited<ReturnType<typeof world>>) => (w.study.state()!.step as { ask?: { question: { id: string }; stage: string } }).ask ?? null;
 
   it("a typed answer sent in one idea, finishing after another idea is open, is kept and lands nowhere on the other's question", async () => {
@@ -661,16 +667,42 @@ describe("work that finishes after the screen has moved on", () => {
     const b = await another(w, "B");
     const c = await another(w, "C");
     await w.study.open(w.spaceId, w.idea);
-    let graded!: () => void;
-    w.deps.grading.flush = () => new Promise<undefined>((r) => (graded = () => r(undefined)));
+    const graded = holdGrading(w);
     const toB = w.study.open(w.spaceId, b);
     const toC = w.study.open(w.spaceId, c);
     await toC;
     expect(w.study.state()!.idea).toBe(c);
-    graded?.();
+    graded();
     await toB;
     expect(w.study.state()!.idea).toBe(c);
     expect(w.study.state()!.step.kind).toBe("head");
+  });
+
+  it("a run of \"I already know this\" waiting on its grading holds no other idea's Next", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    const graded = holdGrading(w);
+    let judged: Promise<void> | null = null;
+    while (!judged) {
+      const step = w.study.state()!.step as unknown as { ask: { question: { form: string }; layout: { options: { id: never; text: string }[] } } };
+      if (step.ask.question.form === "tap") await w.study.answerTap([step.ask.layout.options.find((o) => o.text === "right")!.id], false);
+      else {
+        await w.study.sendTyped("only nearby keys move", false);
+        await w.study.marked({ by: { kind: "learner" }, points: {} } as never);
+      }
+      const moving = w.study.next();
+      if ((w.study.state()!.step as { result?: string | null }).result === "reading") judged = moving;
+      else await moving;
+    }
+    await w.study.open(w.spaceId, b);
+    await w.study.continueLesson();
+    expect(w.study.state()!.step.kind).toBe("opener");
+    await w.study.next();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    graded();
+    await judged;
   });
 
   it("a highlight made as an idea in another Space is opened is kept with the idea it was made on", async () => {

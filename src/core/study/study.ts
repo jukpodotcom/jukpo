@@ -344,6 +344,8 @@ const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.b
 /** What a session holds that the page does not draw. */
 interface Work {
   gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+  /** An intent that moves the page on is under way in this session (see `once`). */
+  busy: boolean;
 }
 
 /**
@@ -375,15 +377,18 @@ export function createStudy(deps: StudyDeps): Study {
   let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
-  /** An intent that moves the page on is ignored while one is under way: a double press is one press. */
-  let busy = false;
+  /**
+   * An intent that moves the page on is ignored while one is under way in the same session: a double press is one press. Another
+   * idea opened meanwhile is a session of its own, never held by a wait (a run's grading) in the one left.
+   */
   const once = async (run: () => Promise<void>): Promise<void> => {
-    if (busy) return;
-    busy = true;
+    const w = work;
+    if (!w || w.busy) return;
+    w.busy = true;
     try {
       await run();
     } finally {
-      busy = false;
+      w.busy = false;
     }
   };
   const listeners = new Set<() => void>();
@@ -1246,7 +1251,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     close();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null };
+    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is
