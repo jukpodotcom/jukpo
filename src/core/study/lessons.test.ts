@@ -496,6 +496,42 @@ describe("background preparation switch", () => {
     expect((await w.view(id)).lesson).not.toBeNull();
   });
 
+  it("urgent practice promotes upkeep paused with background work off: its call runs again, once, in the learner's turn", async () => {
+    const w = await world({ hold: ["bank.refill"] });
+    const idea = await w.idea("A");
+    w.lessons.show(w.sid);
+    w.lessons.focus(idea);
+    await w.lessons.ensure(w.sid, idea);
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await vi.waitFor(() => expect(w.stops).toEqual(["bank.refill"]));
+    const asked = tasks(w.calls).filter((t) => t === "bank.refill").length;
+    const urgent = w.lessons.maintain(w.sid, idea, true);
+    await vi.waitFor(() => expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(asked + 1));
+    expect(w.models.activity.view().running.map((c) => c.task)).toEqual(["bank.refill"]);
+    expect(w.models.activity.view().queued).toEqual([]);
+    await w.release();
+    await urgent;
+  });
+
+  it("urgent practice promotes upkeep waiting at background rank: it takes the learner's turn, and no second upkeep starts", async () => {
+    const w = await world({ hold: ["bank.refill"] });
+    const a = await w.idea("A");
+    const b = await w.idea("B");
+    await w.lessons.ensure(w.sid, a);
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+    // A's upkeep holds the one background slot; B's waits behind it.
+    await w.lessons.ensure(w.sid, b);
+    await vi.waitFor(() => expect(w.models.activity.view().queued.map((c) => c.task)).toContain("bank.refill"));
+    const urgent = w.lessons.maintain(w.sid, b, true);
+    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => c.task)).toEqual(["bank.refill", "bank.refill"]));
+    expect(w.models.activity.view().queued).toEqual([]);
+    expect(w.stops).toEqual([]);
+    await w.release();
+    await urgent;
+    await w.lessons.idle();
+  });
+
   it("re-enabling prepares only the next two ideas in the Space on screen", async () => {
     const w = await world();
     await w.models.setWorkSettings({ callsAtOnce: 4, background: false });

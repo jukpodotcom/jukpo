@@ -230,7 +230,8 @@ interface Job {
 
 export function createLessons(deps: LessonsDeps): Lessons {
   const jobs = new Map<IdeaId, Job>();
-  const upkeep = new Map<IdeaId, Promise<void>>();
+  /** Upkeep under way, one per idea: when it is over, and whether the learner waits for it (read by its calls' rank, so it can be raised while they wait or run). */
+  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean }>();
   /** Withdrawn questions waiting for upkeep to write their replacements. */
   const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null }[]>();
   /** When each idea's lesson was last written again (the last day's). */
@@ -481,7 +482,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   async function replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void> {
     replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
     // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
-    await upkeep.get(idea)?.catch(() => undefined);
+    await upkeep.get(idea)?.done.catch(() => undefined);
     if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
   }
 
@@ -581,14 +582,25 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return handle ? ideaIn(await handle.state(), idea) : undefined;
   };
 
-  /** Spent transfer cases retired, short key points topped up, a whole-idea question added, and the check asked for if it was never made. One at a time per idea. */
+  /**
+   * Spent transfer cases retired, short key points topped up, a whole-idea question added, and the check asked for if it was never made.
+   * One at a time per idea: asked for again while it runs, the same upkeep is returned, raised to the learner's turn if `urgent` (its
+   * calls waiting, or paused with background work off, go next), never a second one beside it.
+   */
   function maintainIdea(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
     const running = upkeep.get(ideaId);
-    if (running) return running;
-    const calls = workOf(() => (urgent ? RANK.learner : upkeepRank(space, ideaId)));
+    if (running) {
+      if (urgent && !running.urgent) {
+        running.urgent = true;
+        pump();
+      }
+      return running.done;
+    }
+    const entry = { done: Promise.resolve(), urgent };
+    const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
-      if (!urgent && !(await deps.models.workSettings()).background) return;
+      if (!entry.urgent && !(await deps.models.workSettings()).background) return;
       const handle = handleOf(space);
       if (!handle) return;
       try {
@@ -657,8 +669,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // Upkeep is quiet: the record is as it was, and it is tried again.
       }
     })();
-    upkeep.set(ideaId, work);
-    return work.finally(() => { release(); upkeep.delete(ideaId); });
+    entry.done = work.finally(() => { release(); upkeep.delete(ideaId); });
+    upkeep.set(ideaId, entry);
+    return entry.done;
   }
 
   const lessons: Lessons = {
@@ -755,7 +768,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       for (const [idea, job] of [...jobs]) if (job.space === space) this.stop(idea);
     },
     async idle() {
-      while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...upkeep.values()]);
+      while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...[...upkeep.values()].map((u) => u.done)]);
     },
     queued: deps.models.queuedWork,
     onQueue: deps.models.onWorkQueue,
