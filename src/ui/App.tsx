@@ -32,7 +32,8 @@ import { WORDS } from "./words";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
-import { UndoToast } from "./trash/UndoToast";
+import { UndoToast } from "./archive/UndoToast";
+import { ArchivePage } from "./archive/ArchivePage";
 import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
 
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
@@ -131,6 +132,7 @@ function Window() {
         {!writing && snap.route.page === "idea" && <IdeaPage />}
         {!writing && snap.route.page === "sitting" && <SittingPage />}
         {!writing && snap.route.page === "settings" && <Settings />}
+        {!writing && snap.route.page === "archive" && <ArchivePage />}
         {snap.notice && (
           <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>

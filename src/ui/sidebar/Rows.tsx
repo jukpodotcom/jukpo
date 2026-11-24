@@ -10,7 +10,7 @@
  * opened) draws that row and not every row.
  */
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ChevronDown, ChevronRight, FolderOutput, MoreHorizontal, Palette, Pencil } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderOutput, MoreHorizontal, Palette, Pencil } from "lucide-react";
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Folder, SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -56,7 +56,7 @@ function Confirm({ label, question, indent, onDelete, onCancel }: { label: strin
 }
 
 /** The items both menus share, as a function of the kit that renders them. */
-function SpaceItems({ kit, onRename, onStyle, onMove, onDelete }: { kit: typeof DropdownMenu; onRename(): void; onStyle(): void; onMove(): void; onDelete(): void }) {
+function SpaceItems({ kit, onRename, onStyle, onMove, onArchive }: { kit: typeof DropdownMenu; onRename(): void; onStyle(): void; onMove(): void; onArchive(): void }) {
   return (
     <>
       <kit.Item icon={<Pencil className="size-3.5" />} onSelect={onRename}>
@@ -69,8 +69,8 @@ function SpaceItems({ kit, onRename, onStyle, onMove, onDelete }: { kit: typeof 
         Move to…
       </kit.Item>
       <kit.Separator />
-      <kit.Item danger onSelect={onDelete}>
-        Delete
+      <kit.Item icon={<Archive className="size-3.5" />} onSelect={onArchive}>
+        {WORDS.archive}
       </kit.Item>
     </>
   );
@@ -96,7 +96,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
   const indent = depth === 1 ? "pl-5.5" : "";
 
   const rename = () => ws.edit({ kind: "space", id: space.id });
-  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onDelete={() => void ws.deleteSpace(space.id)} />;
+  const items = (kit: typeof DropdownMenu) => <SpaceItems kit={kit} onRename={rename} onStyle={() => onStyle(space.id)} onMove={() => onMove(space.id)} onArchive={() => void ws.archiveSpace(space.id)} />;
 
   return (
     <ContextMenu.Root>

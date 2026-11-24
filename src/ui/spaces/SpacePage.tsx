@@ -7,7 +7,7 @@
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
  * opens straight onto it.
  */
-import { MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
+import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Camera, IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -149,8 +149,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Separator />
-        <DropdownMenu.Item danger onSelect={() => void ws.deleteSpace(id)}>
-          Delete
+        <DropdownMenu.Item icon={<Archive className="size-3.5" />} onSelect={() => void ws.archiveSpace(id)}>
+          Archive
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>

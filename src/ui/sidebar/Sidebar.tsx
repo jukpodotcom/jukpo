@@ -1,6 +1,7 @@
 /**
  * The sidebar: logo and search at the top; Home; the Spaces group (a sort menu
- * and a + menu) with its folders and Spaces; Settings at the bottom. Its width
+ * and a + menu) with its folders and Spaces; at the bottom, Archived (with its
+ * count, only while something is archived) and Settings. Its width
  * is dragged on its right edge and remembered by the workspace.
  *
  * Drag and drop is dnd-kit: Spaces drag; folders, Spaces, Home, the "Spaces"
@@ -9,7 +10,7 @@
  * `dropOnto` in the core.
  */
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { Home, ListFilter, PanelLeftClose, Plus, Search, Settings as SettingsIcon, FolderPlus } from "lucide-react";
+import { Archive, Home, ListFilter, PanelLeftClose, Plus, Search, Settings as SettingsIcon, FolderPlus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { clampWidth, isInFolder, SORTS, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -115,6 +116,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
   const writing = useWork().newSpace.open;
   const { route: current, editing } = snap;
   const route = writing ? ({ page: "none" } as unknown as typeof current) : current;
+  const archived = snap.archive.length;
   const platform = usePlatform();
   const dragged = snap.spaces.find((s) => s.id === dragging);
   const inFolder = dragging !== null && isInFolder(snap.sidebar.folders, dragging);
@@ -188,6 +190,16 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
       </DndContext>
 
       <div className="shrink-0 border-t border-line p-2">
+        {archived > 0 && (
+          <button type="button" onClick={() => ws.go({ page: "archive" })} aria-current={route.page === "archive" ? "page" : undefined} className={cx(navRow, route.page === "archive" ? "bg-selected font-semibold text-ink" : "text-faint hover:bg-hover hover:text-ink")}>
+            {route.page === "archive" && <Marker />}
+            <Archive className="size-3.5 shrink-0" />
+            <span className="flex-1 text-left">{WORDS.archived}</span>
+            <span className="text-tiny tabular-nums text-faint" aria-label={`${archived} archived`}>
+              {archived}
+            </span>
+          </button>
+        )}
         <button type="button" onClick={() => ws.go({ page: "settings" })} aria-current={route.page === "settings" ? "page" : undefined} className={cx(navRow, route.page === "settings" ? "bg-selected font-semibold text-ink" : "text-faint hover:bg-hover hover:text-ink")}>
           {route.page === "settings" && <Marker />}
           <SettingsIcon className="size-3.5 shrink-0" />
