@@ -541,7 +541,7 @@ describe("a report", () => {
   });
 });
 
-describe("an answer while the screen moves", () => {
+describe("work that finishes after the screen has moved on", () => {
   /** Another idea in the same area, with a tap question and a fill question of its own. */
   async function another(w: Awaited<ReturnType<typeof world>>, title: string) {
     const area = (await w.space.state()).areas[0]!.id as never;
@@ -671,5 +671,26 @@ describe("an answer while the screen moves", () => {
     await toB;
     expect(w.study.state()!.idea).toBe(c);
     expect(w.study.state()!.step.kind).toBe("head");
+  });
+
+  it("a highlight made as an idea in another Space is opened is kept with the idea it was made on", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const elsewhere = await w.record.createSpace({ title: "T" });
+    const there = w.record.space(elsewhere);
+    const theirs = await there.addIdea(await there.addArea({ title: "A" }), { title: "X", kind: "concept" });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.readLesson();
+    const card = (w.study.state()!.step as unknown as { cards: { id: never; text: string }[] }).cards[0]!;
+    // The record reads in turn behind its writes: a write held keeps the highlight's read waiting while the other idea opens.
+    const writing = w.port.record.hold("appendText");
+    const before = w.space.set(w.idea, { take: "mine" });
+    await writing.reached;
+    const marking = w.study.highlight(card.id, card.text);
+    const opening = w.study.open(elsewhere, theirs);
+    writing.release();
+    await Promise.all([before, marking, opening]);
+    expect(w.study.state()!.idea).toBe(theirs);
+    const kept = (await w.space.state()).areas[0]!.ideas[0]!.highlights;
+    expect(kept.map((h) => h.quote)).toEqual([card.text]);
   });
 });

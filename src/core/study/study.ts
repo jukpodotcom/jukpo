@@ -1106,13 +1106,15 @@ export function createStudy(deps: StudyDeps): Study {
       const file = step && (step.kind === "card" || step.kind === "reading") ? step.file : null;
       const there = step?.kind === "card" ? step.id === card : step?.kind === "reading" ? step.cards.some((x) => x.id === card) : false;
       const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
-      if (!c || !file || !there || words === "") return;
+      // The Space it is made in, taken now: another idea may be open by the time it is written.
+      const handle = spaceOf();
+      if (!c || !handle || !file || !there || words === "") return;
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
         // The same words, with nothing beside them, are already highlighted.
-        const had = ideaIn(await spaceOf()!.state(), c.s.idea)?.highlights ?? [];
+        const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
         if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
-        await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
+        await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
         await deps.changed();
       } catch (e) {
         fail(c.g, e);
