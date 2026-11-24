@@ -1011,10 +1011,10 @@ describe("bridges", () => {
     const near = await record.space(a.id).addIdea(a.area, { title: "Near", kind: "fact" });
     const across = await record.addBridge([idea, a.idea], "Both are about control", "model");
     await record.addBridge([a.idea, near], "Within one Space");
-    expect(await record.bridgesOf(a.id)).toEqual([{ id: across, sentence: "Both are about control", state: "suggested", by: "model", mine: a.idea, other: { idea, title: "Other idea", space: second, spaceTitle: "Other" } }]);
-    expect(await record.bridgesOf(second)).toMatchObject([{ id: across, mine: idea, other: { idea: a.idea, title: "Dichotomy", space: a.id, spaceTitle: "Stoicism" } }]);
+    expect(await record.bridgesOf(await record.space(a.id).state())).toEqual([{ id: across, sentence: "Both are about control", state: "suggested", by: "model", mine: a.idea, other: { idea, title: "Other idea", space: second, spaceTitle: "Other" } }]);
+    expect(await record.bridgesOf(await record.space(second).state())).toMatchObject([{ id: across, mine: idea, other: { idea: a.idea, title: "Dichotomy", space: a.id, spaceTitle: "Stoicism" } }]);
     await record.archiveSpace(second);
-    expect(await record.bridgesOf(a.id)).toEqual([]);
+    expect(await record.bridgesOf(await record.space(a.id).state())).toEqual([]);
   });
 });
 

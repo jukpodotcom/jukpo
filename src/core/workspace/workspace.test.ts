@@ -122,6 +122,34 @@ describe("Spaces", () => {
     await w.commitArchive();
     expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
+  it("a Space's page is one reading: its bridges are those of the ideas its state shows, whatever arrives while it is read", async () => {
+    const { w, port } = await started();
+    const rec = await openRecord(port);
+    const plants = await rec.createSpace({ title: "Plants" });
+    const area = await rec.space(plants).addArea({ title: "Area" });
+    await rec.space(plants).addIdea(area, { title: "Proton gradient", kind: "concept" });
+    const cells = await rec.createSpace({ title: "Cells" });
+    const pumps = await rec.space(cells).addIdea(await rec.space(cells).addArea({ title: "Area" }), { title: "Proton pumps", kind: "concept" });
+    await w.refresh();
+    // Once the page's state is read, another device adds an idea to it, bridged to Cells: it arrives the next time the Space's logs are looked at.
+    const state = (await rec.space(plants).state()).areas.flatMap((a) => a.ideas.map((i) => i.id));
+    let arrived = false;
+    let looks = 0;
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => {
+      if (!arrived && path === `spaces/${plants}/log` && ++looks === 2) {
+        arrived = true;
+        const late = await rec.space(plants).addIdea(area, { title: "Arrived late", kind: "concept" });
+        await rec.addBridge([late, pumps], "Both move protons.");
+      }
+      return list(path);
+    };
+    const view = await w.readSpace(plants);
+    expect(arrived).toBe(true);
+    const shown = view.state.areas.flatMap((a) => a.ideas.map((i) => i.id));
+    expect(shown).toEqual(state);
+    for (const b of view.bridges) expect(shown).toContain(b.mine);
+  });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
     const { w, port } = await started();
     await named(w, "A");

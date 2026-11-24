@@ -698,7 +698,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
       const state = await record.space(id).state();
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(id), offers: splits.offers(state) };
+      // One reading of the Space: its bridges are those of the ideas this state shows.
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(state), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
