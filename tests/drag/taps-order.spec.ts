@@ -11,6 +11,8 @@ test("a step dragged above another takes its place", async () => {
     const rows = order.getByRole("listitem");
     const words = async () => (await rows.allInnerTexts()).map((t) => t.replace(/^\d+\.\s*/, "").trim());
     const before = await words();
+    // The mouse reaches only what is inside the window: the list may sit below its bottom edge on a small screen.
+    await order.scrollIntoViewIfNeeded();
     const last = await rows.nth(2).getByRole("button").boundingBox();
     const first = await rows.nth(0).getByRole("button").boundingBox();
     const [x, y] = [last!.x + last!.width / 2, last!.y + last!.height / 2];
