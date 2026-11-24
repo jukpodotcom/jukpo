@@ -987,3 +987,39 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 }
+
+for (const [scheme, theme] of THEMES) {
+  test(`a note with a drawn diagram, and with the cursor in it, in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: async (h) => {
+        await withNotes(h);
+        await seed(h, async (s) => {
+          const entry = (await s.record.spaces()).find((e) => e.title === A)!;
+          const handle = s.record.space(entry.id);
+          const text = `${NOTEBOOK}\nHow a vote travels:\n\n\`\`\`mermaid\nflowchart LR\n  Candidate[Candidate] --> Vote[Asks for votes]\n  Vote --> Majority{Majority?}\n  Majority -->|yes| Leader[Becomes leader]\n  Majority -->|no| Candidate\n\`\`\`\n\nThen the leader sends heartbeats.\n`;
+          await handle.writeNote("space", text, await handle.startNote("space"));
+        });
+      },
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await openSpace(win, A);
+      await win.getByTestId("notes-rail").getByRole("button").click();
+      const diagram = win.getByTestId("notes-panel").getByTestId("note-diagram");
+      await diagram.scrollIntoViewIfNeeded();
+      await expect(diagram.locator("svg")).toBeVisible({ timeout: 15_000 });
+      await rest(win);
+      await snap(win, "74-notes-diagram-drawn", theme);
+      await diagram.click();
+      await expect(win.getByTestId("notes-panel").getByTestId("note-diagram")).toHaveCount(0);
+      await expect(win.getByTestId("notes-panel").locator("[data-note='space'] .cm-content").getByText("flowchart LR")).toBeVisible();
+      // The editor keeps the focus here (an editor without it draws everything); only the pointer moves away.
+      await win.mouse.move(1400, 880);
+      await snap(win, "74-notes-diagram-source", theme);
+    } finally {
+      await close();
+    }
+  });
+}

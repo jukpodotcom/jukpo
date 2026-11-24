@@ -194,3 +194,44 @@ describe("scope: a long note costs what is on screen", () => {
     expect(plan(s, { ranges: s.selection.ranges, focused: true }, { blocks: "skip" }).some((p) => p.kind === "math")).toBe(false);
   });
 });
+
+describe("mermaid diagrams", () => {
+  const diagrams = (source: string, scope?: Parameters<typeof plan>[2]) => {
+    const at = source.indexOf("|");
+    const doc = source.replace("|", "");
+    const state = EditorState.create({ doc, extensions: [markdownSupport()], selection: { anchor: at === -1 ? 0 : at } });
+    ensureSyntaxTree(state, doc.length, 5000);
+    return plan(state, { ranges: state.selection.ranges, focused: at !== -1 }, scope);
+  };
+  const fence = "```mermaid\nflowchart LR\n  A --> B\n```";
+
+  it("a closed fence away from the cursor is one diagram piece over the whole fence", () => {
+    const out = diagrams(`${fence}\n\n|after`);
+    expect(out.filter((p) => p.kind === "diagram")).toEqual([{ kind: "diagram", from: 0, to: fence.length, source: "flowchart LR\n  A --> B" }]);
+    // Drawn in place of the box: nothing else is said about its lines.
+    expect(out.some((p) => p.kind === "line" || p.kind === "hide")).toBe(false);
+  });
+  it("shows its source, as a fenced box, while the cursor is anywhere in it", () => {
+    for (const inside of ["```mermaid\nflow|chart LR\n  A --> B\n```", "|```mermaid\nflowchart LR\n  A --> B\n```", "```mermaid\nflowchart LR\n  A --> B\n```|"]) {
+      const out = diagrams(inside);
+      expect(out.some((p) => p.kind === "diagram")).toBe(false);
+      expect(out.filter((p) => p.kind === "line")).toHaveLength(4);
+    }
+  });
+  it("is the state field's alone, like a block of maths", () => {
+    const text = `${fence}\n\n|after`;
+    expect(diagrams(text, { blocks: "only" }).map((p) => p.kind)).toEqual(["diagram"]);
+    expect(diagrams(text, { blocks: "skip" })).toEqual([]);
+    expect(diagrams("```mermaid\nA\n```\n\n|x", { blocks: "skip" }).some((p) => p.kind === "line")).toBe(false);
+  });
+  it("an unclosed, empty or other-language fence is not a diagram", () => {
+    expect(diagrams("```mermaid\nflowchart LR\n\n|x").some((p) => p.kind === "diagram")).toBe(false);
+    expect(diagrams("```mermaid\n```\n\n|x").some((p) => p.kind === "diagram")).toBe(false);
+    expect(diagrams("```ts\nconst a = 1;\n```\n\n|x").some((p) => p.kind === "diagram")).toBe(false);
+    // Left as a box when it is not drawn, in every mode.
+    expect(diagrams("```ts\nconst a = 1;\n```\n\n|x", { blocks: "skip" }).some((p) => p.kind === "line")).toBe(true);
+  });
+  it("an editor without the focus draws it", () => {
+    expect(pieces(`${fence}`, false).out.filter((p) => p.kind === "diagram")).toHaveLength(1);
+  });
+});

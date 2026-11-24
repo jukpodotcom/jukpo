@@ -8,6 +8,7 @@ import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type ChangeSpec } from "@codemirror/state";
 import type { KeyBinding } from "@codemirror/view";
 import { toggleTaskAt } from "./decorations";
+import { mermaidSource } from "./plan";
 
 /** Wraps each selection in `mark`; if it is already wrapped (the marks just outside, or inside), takes them off. */
 const wrap = (mark: string): KeyBinding["run"] => (view) => {
@@ -26,27 +27,27 @@ const wrap = (mark: string): KeyBinding["run"] => (view) => {
 };
 
 /**
- * Up and Down from the line beside a block of maths go into it. A drawn block
- * has no text for the cursor to land in, so the arrow keys would step over it,
- * and its source could not be reached from the keyboard.
+ * Up and Down from the line beside a block of maths, or a diagram, go into it. A
+ * drawn block has no text for the cursor to land in, so the arrow keys would step
+ * over it, and its source could not be reached from the keyboard.
  */
-const intoMaths = (direction: 1 | -1): KeyBinding["run"] => (view) => {
+const intoBlock = (direction: 1 | -1): KeyBinding["run"] => (view) => {
   const { state } = view;
   const head = state.selection.main;
   if (!head.empty) return false;
   const line = state.doc.lineAt(head.head);
   const target = direction === 1 ? line.to + 1 : line.from - 1;
   if (target < 0 || target > state.doc.length) return false;
-  const node = syntaxTree(state).resolveInner(target, direction);
-  const block = node.name === "BlockMath" ? node : node.parent?.name === "BlockMath" ? node.parent : null;
+  let block: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(target, direction);
+  while (block && !(block.name === "BlockMath" || (block.name === "FencedCode" && mermaidSource(state.doc, block) !== null))) block = block.parent;
   if (!block) return false;
   view.dispatch({ selection: { anchor: direction === 1 ? block.from : block.to }, scrollIntoView: true });
   return true;
 };
 
 export const noteKeymap: readonly KeyBinding[] = [
-  { key: "ArrowDown", run: intoMaths(1) },
-  { key: "ArrowUp", run: intoMaths(-1) },
+  { key: "ArrowDown", run: intoBlock(1) },
+  { key: "ArrowUp", run: intoBlock(-1) },
   { key: "Mod-b", run: wrap("**") },
   { key: "Mod-i", run: wrap("*") },
   { key: "Mod-e", run: wrap("`") },
