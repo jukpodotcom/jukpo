@@ -34,7 +34,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       port.time.now = NOW;
     }
   }
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
   const study = createStudy({

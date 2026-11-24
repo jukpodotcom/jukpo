@@ -161,7 +161,8 @@ export function createTeaching(models: Models): Teaching {
             lesson: input.lesson,
             point,
             others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
-            need: { practice: input.practice, transfer: true },
+            // The learner waits for this: what the first bank asked for, and no transfer case (upkeep writes those).
+            need: { practice: input.practice, transfer: false },
             have: { types: [], prompts: questions.map((q) => q.prompt), contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))] },
           };
           const one = run(REFILL_TASK, refillRequest(ask), (t) => readRefill(t, ask), undefined, onStatus);

@@ -7,7 +7,7 @@
  * time. `parseRules` takes the file's text (or null for no file) and never
  * throws: text that is not a JSON object changes nothing, and a key whose
  * value is unusable (wrong type, negative, not finite, a list of the wrong
- * length, or one that decreases) keeps its default while the good keys beside it still apply. Nested
+ * length, one that decreases, or a first bank larger than the bank) keeps its default while the good keys beside it still apply. Nested
  * keys (`selfMark`) are checked the same way, each on its own.
  * Unknown keys are ignored.
  *
@@ -29,6 +29,12 @@ export interface Rules {
   readonly combineDays: number;
   /** The least number of unretired questions a key point's bank holds. */
   readonly bankMin: number;
+  /**
+   * The practice questions per key point the first bank asks for: what a first practice needs (one or two questions on each
+   * key point, and a re-ask after a miss can use the lesson's own check). The lesson is ready once they are written; the
+   * rest of the bank (up to `bankMin`, and the transfer cases) is written in the background after it. At most `bankMin`.
+   */
+  readonly firstBank: number;
   /** A bank with fewer fresh questions than this is refilled. */
   readonly refillBelow: number;
   /** The most refreshers shown in one sitting. */
@@ -87,6 +93,7 @@ export const DEFAULT_RULES: Rules = {
   revisitFactor: 2,
   combineDays: 3,
   bankMin: 6,
+  firstBank: 2,
   refillBelow: 2,
   maxRefreshers: 3,
   firstBackDays: 7,
@@ -144,6 +151,7 @@ export function parseRules(text: string | null): Rules {
   const perPoint = raw["questionsPerPoint"];
   const questionsPerPoint: readonly [number, number] =
     Array.isArray(perPoint) && perPoint.length === 2 && atLeastOne(perPoint[0]) && atLeastOne(perPoint[1]) && perPoint[0] <= perPoint[1] ? [perPoint[0], perPoint[1]] : d.questionsPerPoint;
+  const bankMin = pick(raw["bankMin"], whole, d.bankMin);
   return {
     coldWindowHours: pick(raw["coldWindowHours"], nonNegative, d.coldWindowHours),
     gapsDays,
@@ -151,7 +159,8 @@ export function parseRules(text: string | null): Rules {
     notesMinutes: pick(raw["notesMinutes"], nonNegative, d.notesMinutes),
     revisitFactor: pick(raw["revisitFactor"], factor, d.revisitFactor),
     combineDays: pick(raw["combineDays"], nonNegative, d.combineDays),
-    bankMin: pick(raw["bankMin"], whole, d.bankMin),
+    bankMin,
+    firstBank: pick(raw["firstBank"], (v): v is number => atLeastOne(v) && v <= bankMin, Math.min(d.firstBank, bankMin)),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
     maxRefreshers: pick(raw["maxRefreshers"], whole, d.maxRefreshers),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),

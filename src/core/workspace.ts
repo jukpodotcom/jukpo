@@ -38,6 +38,7 @@ import { DEVICE_FILES } from "./device-files";
 import { dayOf } from "./calendar";
 import type { HistoryEntry } from "./history";
 import { createSpaceWork, type SpaceWorkApi } from "./spaces";
+import { createSettling } from "./settling";
 import { createLessons, type Lessons } from "./lessons";
 import { createTeaching } from "./teaching";
 import { createGrader, type Grader } from "./grader";
@@ -67,6 +68,9 @@ export type Route =
   /** A sitting in one Space: see sittings.ts. */
   | { readonly page: "sitting"; readonly space: SpaceId }
   | { readonly page: "settings" };
+
+/** The Space a route is in, if any. */
+const spaceIn = (route: Route): SpaceId | null => ("space" in route ? route.space : null);
 
 /** The sections of the Settings page; the one last open is remembered while the window is. */
 export type SettingsSection = "appearance" | "model" | "storage" | "about";
@@ -237,8 +241,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
   let lastSeen = "";
+  /** The record's change token at the last read, without the minute: null before the first. */
+  let lastToken: string | null = null;
   let rules: Rules = DEFAULT_RULES;
-  const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
+  const lessons = createLessons({
+    models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
+    memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
+  });
+  // What lesson work a Space owes (a report no lesson answered, a frozen idea, a bank to keep up) is looked at in the background.
+  const settling = createSettling((space) => lessons.settle(space));
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
@@ -260,7 +271,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       setSidebar({ ...state.sidebar, folders: next });
     },
   });
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read() });
+  // An area's ideas written: the lessons the learner meets first are written ahead, quietly.
+  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => void lessons.prepare(space, { area }).catch(() => undefined) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     if (!grader.state().grading) void read().catch(() => undefined);
@@ -369,9 +381,14 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
     const minute = state.route.page === "settings" ? "" : `@${Math.floor(port.clock.now() / 60_000)}`;
-    const seen = `${await record.changeToken()}${minute}`;
+    const token = await record.changeToken();
+    const seen = `${token}${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
+    // The record changed (by sync, or here): the Space on screen may owe lesson work (a report from another device, say).
+    const on = spaceIn(state.route);
+    if (lastToken !== null && token !== lastToken && on) settling.ask(on);
+    lastToken = token;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const route = state.route;
     const gone = (route.page === "space" || route.page === "idea" || route.page === "sitting") && !all.some((s) => s.status === "live" && s.id === route.space);
@@ -409,6 +426,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();
       await read();
+      // Lesson work an earlier run left owed (a rewrite lost to a restart, or failed), in every Space, quietly.
+      for (const s of all) if (s.status === "live") settling.ask(s.id);
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
     }
@@ -467,6 +486,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
+    // A Space opened: what it owes is settled, and its next New ideas are written ahead, all in the background.
+    const opened = spaceIn(route);
+    if (opened && opened !== spaceIn(state.route)) {
+      settling.ask(opened);
+      void lessons.prepare(opened).catch(() => undefined);
+    }
     const revealed = route.page === "space" || route.page === "idea" || route.page === "sitting" ? reveal(folders(), route.space) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();

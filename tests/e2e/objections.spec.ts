@@ -88,7 +88,7 @@ test("This wasn't taught on a question: the answer is set aside, the lesson is w
     await expect(win.getByTestId("idea-notice")).toContainText("the question comes back after it");
     await expect(win.getByTestId("idea-notice")).not.toContainText("won't ask");
     await expect.poll(async () => (await asked()).some((c) => c.input.includes("left something out") && c.input.includes("a question the learner met and the lesson had not taught") && c.input.includes('"never said what moves"'))).toBe(true);
-    await expect.poll(async () => (await asked()).some((c) => c.input.includes("include a fair version of each") && c.input.includes("Which moves when a node joins"))).toBe(true);
+    await expect.poll(async () => (await asked()).some((c) => c.input.includes("write a fair version of each") && c.input.includes("Which moves when a node joins"))).toBe(true);
     await expect(win.getByTestId("lesson-error")).toHaveCount(0);
   });
 });

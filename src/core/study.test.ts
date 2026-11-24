@@ -3,7 +3,7 @@ import { fakePort } from "./fake-port";
 import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "./reads";
 import { DEFAULT_RULES } from "./learning/rules";
 import { openRecord } from "./record";
-import { createStudy } from "./study";
+import { KNOW_IT_WAITS, createStudy } from "./study";
 import type { Lessons } from "./lessons";
 
 const DAY = 86_400_000;
@@ -35,8 +35,8 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const asked = { capped: false, busy: false, regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
+  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {
@@ -316,6 +316,28 @@ describe("I already know this", () => {
     expect(step.missed).not.toBeNull();
     await w.study.lessonAtMissed();
     expect(w.study.state()!.step).toMatchObject({ kind: "card" });
+  });
+});
+
+describe("opening an idea", () => {
+  it("asks for the ideas after it to be written ahead, quietly", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.asked.prepared).toEqual([{ idea: w.idea }]);
+  });
+});
+
+describe("I already know this, before the rest of the bank is written", () => {
+  it("with no unseen case yet, asks nothing, says so, and asks for the rest of the bank", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    for (const k of (await w.space.state()).areas[0]!.ideas[0]!.keyPoints) for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    expect(w.study.state()!.step.kind).toBe("head");
+    expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.asked.maintain).toEqual([w.idea]);
   });
 });
 
