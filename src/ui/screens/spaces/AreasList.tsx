@@ -126,10 +126,11 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
     <li
       data-area={area.id}
       data-state={job ? job.phase : isOpened ? "opened" : "closed"}
+      data-focused={focused || undefined}
       ref={(el) => {
         if (focused && el) el.scrollIntoView?.({ block: "nearest" });
       }}
-      className={cx("border-l-2", focused ? "border-sage bg-hover" : "border-transparent")}
+      className={cx("border-l-2", focused ? "border-l-sage bg-hover" : "border-l-transparent")}
     >
       <div className="flex items-center gap-2.5 px-4 py-2.5">
         {isOpened && !job ? (
@@ -221,7 +222,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
             const mine = how.ideas.get(i.id);
             const second = [i.afterThis, mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
             return (
-              <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-sage bg-hover")}>
+              <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-l-sage bg-hover")}>
                 <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={`${standingWord(standing)}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">
                   <Mark standing={standing} />
                   <span className="min-w-0 flex-1">
