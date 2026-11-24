@@ -1008,7 +1008,7 @@ export function createStudy(deps: StudyDeps): Study {
           t.wrote();
           await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
           // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
-          if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false));
+          if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false)).catch(() => undefined);
         } catch (e) {
           failOn(t, e);
         }
@@ -1085,7 +1085,7 @@ export function createStudy(deps: StudyDeps): Study {
           const reading = !on.explain && fb.pending;
           await settleAnswer(on, t, { attempt, counts: counted.counts ? "cold" : "practice", why: counted.why }, { typed: fb.typed, pending: reading, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
           // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
-          if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false));
+          if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false)).catch(() => undefined);
         } catch (e) {
           failOn(t, e);
         }
@@ -1341,7 +1341,7 @@ export function createStudy(deps: StudyDeps): Study {
     void settle();
   }
 
-  /** The answer on screen drawn again from the record (the model's grade may have come), if it is still `attempt`; `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
+  /** The answer on screen drawn again from the record (the model's grade may have come), if it is still `attempt` (a read that fails leaves it as it was: callers catch); `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
   async function redraw(attempt: EventId, reading: boolean | null): Promise<void> {
     const t = turns.here();
     const r = await read();

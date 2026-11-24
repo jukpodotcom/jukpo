@@ -844,4 +844,29 @@ describe("work that finishes after the screen has moved on", () => {
     await Promise.all([first, opening, second]);
     expect(w.asked.reports.map((r) => r.idea)).toEqual([w.idea, b]);
   });
+
+  it("a late grade whose answer cannot be drawn again fails quietly", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    await w.study.sendTyped("only nearby keys move", false);
+    let graded!: () => void;
+    const answered = new Promise<undefined>((r) => (graded = () => r(undefined)));
+    w.deps.grading.answered = () => answered;
+    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+    const real = w.record;
+    w.deps.record = () => ({ ...real, space: () => ({ state: () => Promise.reject(new Error("READ: the disk went away")) }) }) as never;
+    const failures: unknown[] = [];
+    const seen = (e: unknown) => void failures.push(e);
+    process.on("unhandledRejection", seen);
+    try {
+      graded();
+      await answered;
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      process.off("unhandledRejection", seen);
+    }
+    expect(failures).toEqual([]);
+  });
 });
