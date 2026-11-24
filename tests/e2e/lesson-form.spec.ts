@@ -35,3 +35,12 @@ test("an old lesson of one-sentence paragraphs reads as paragraphs, its list and
     await expect(win.getByTestId("lesson-opener").locator("p")).toHaveCount(1);
   });
 });
+
+test("the lesson read through draws its diagram in Graphite when it opens, and again after the theme changes", async () => {
+  await onReading(READABLE_KEPT, async (win, theme) => {
+    const diagram = win.getByTestId("lesson-reading").getByTestId("diagram");
+    await expect(diagram.locator("svg .node"), theme).toHaveCount(4, { timeout: 15_000 });
+    await expect(diagram, theme).toContainText("Excited electrons");
+    await expect(win.getByTestId("diagram-loading")).toHaveCount(0);
+  });
+});

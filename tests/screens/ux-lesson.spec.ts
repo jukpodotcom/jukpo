@@ -15,13 +15,14 @@ async function snap(win: Page, testId: string, name: string, theme: string) {
 
 test("a card set out for reading", async () => {
   await onCard(async (win, theme) => {
-    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg")).toBeVisible({ timeout: 15_000 });
+    await expect(win.getByTestId("card-text").getByTestId("diagram").locator("svg .node")).toHaveCount(4, { timeout: 15_000 });
     await snap(win, "lesson-card", "01-card", theme);
   });
 });
 test("the readable lesson read through", async () => {
   await onReading(READABLE_KEPT, async (win, theme) => {
-    await expect(win.getByTestId("lesson-reading").locator("svg").first()).toBeVisible({ timeout: 15_000 });
+    // The diagram's own nodes, not any svg: the header's (i) icon is one, and is there before the diagram is drawn.
+    await expect(win.getByTestId("lesson-reading").getByTestId("diagram").locator("svg .node")).toHaveCount(4, { timeout: 15_000 });
     await snap(win, "lesson-reading", "02-reading", theme);
   });
 });
