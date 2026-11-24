@@ -34,12 +34,13 @@
  * If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why.
  * Hidden `.<name>.copy-*` siblings left by a crashed move are removed at start.
- * `settings.json` is rewritten whole with every field it had kept.
+ * `settings.json` is changed only under its `record` key, through the file's
+ * one writer (settings.ts), which keeps every other key.
  */
-import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createDeviceFiles } from "./files";
+import { changeSettings, readSettings, type Settings } from "./settings";
 
 export const RECORD_MARKER = "jukpo-record.json";
 const SETTINGS = "settings.json";
@@ -66,25 +67,6 @@ export interface Environment {
   readonly userData: string;
 }
 
-type Settings = Record<string, unknown>;
-type SettingsRead = { state: "ok"; settings: Settings } | { state: "damaged" };
-
-async function readSettings(device: string): Promise<SettingsRead> {
-  let text: string;
-  try {
-    text = await readFile(join(device, SETTINGS), "utf8");
-  } catch (e) {
-    if ((e as { code?: string }).code === "ENOENT" || (e as { code?: string }).code === "ENOTDIR") return { state: "ok", settings: {} };
-    throw e;
-  }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? { state: "ok", settings: parsed as Settings } : { state: "damaged" };
-  } catch {
-    return { state: "damaged" };
-  }
-}
-
 const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again" };
 
 /** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
@@ -99,8 +81,14 @@ const recordOf = (s: Settings): Settings => (typeof s["record"] === "object" && 
 const withoutNext = (r: Settings): Settings => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "next"));
 const absolutePath = (x: unknown): string | null => (typeof x === "string" && isAbsolute(x) ? x : null);
 
-async function writeSettings(device: string, settings: Settings): Promise<void> {
-  await createDeviceFiles(device).writeText(SETTINGS, `${JSON.stringify({ format: 1, ...settings }, null, 2)}\n`);
+/** Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes nothing. */
+async function changeRecord(device: string, change: (record: Settings) => Settings): Promise<void> {
+  const changed = await changeSettings(device, (settings) => {
+    const before = recordOf(settings);
+    const after = change(before);
+    return after === before ? settings : { ...settings, record: after };
+  });
+  if (!changed) throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
 }
 
 function defaultRecord({ env, platform, home, userData }: Environment): string {
@@ -115,12 +103,8 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
   const device = where.userData;
   const fallback = defaultRecord(where);
-  const read = await readSettings(device);
-  if (read.state === "damaged") {
-    return { device, record: fallback, notice: null, problem: DAMAGED };
-  }
-  let { settings } = read;
-  if (!wellFormed(settings)) return { device, record: fallback, notice: null, problem: DAMAGED };
+  const settings = await readSettings(device);
+  if (settings === "damaged" || !wellFormed(settings)) return { device, record: fallback, notice: null, problem: DAMAGED };
   let saved = absolutePath(recordOf(settings)["path"]);
   let current = saved ?? fallback;
   let notice: string | null = null;
@@ -131,13 +115,11 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
     await removeStaleCopies(join(next, "Jukpo"));
     try {
       const target = await moveRecord(current, next);
-      settings = { ...settings, record: { ...withoutNext(recordOf(settings)), path: target } };
-      await writeSettings(device, settings);
+      await changeRecord(device, (record) => ({ ...withoutNext(record), path: target }));
       saved = target;
       current = target;
     } catch (e) {
-      settings = { ...settings, record: withoutNext(recordOf(settings)) };
-      await writeSettings(device, settings);
+      await changeRecord(device, withoutNext);
       notice = `The record was not moved, and is still where it was: ${(e as Error).message}`;
     }
   }
@@ -153,9 +135,7 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 /** Saves the learner's choice of folder; it takes effect, and is carried out, at the next start. */
 export async function requestRecordFolder(device: string, chosen: string): Promise<void> {
   if (!isAbsolute(chosen)) throw new Error("EINVAL: the record folder must be an absolute path");
-  const read = await readSettings(device);
-  if (read.state === "damaged") throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
-  await writeSettings(device, { ...read.settings, record: { ...recordOf(read.settings), next: resolve(chosen) } });
+  await changeRecord(device, (record) => ({ ...record, next: resolve(chosen) }));
 }
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
@@ -229,16 +209,13 @@ async function removeStaleCopies(record: string): Promise<void> {
 
 /** Forgets a folder chosen for the next start. */
 export async function cancelRecordFolderRequest(device: string): Promise<void> {
-  const read = await readSettings(device);
-  if (read.state === "damaged") throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
-  if (recordOf(read.settings)["next"] === undefined) return;
-  await writeSettings(device, { ...read.settings, record: withoutNext(recordOf(read.settings)) });
+  await changeRecord(device, (record) => (record["next"] === undefined ? record : withoutNext(record)));
 }
 
 /** The folder chosen to be used from the next start, as saved, or null. */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
-  const read = await readSettings(device);
-  return read.state === "ok" ? absolutePath(recordOf(read.settings)["next"]) : null;
+  const settings = await readSettings(device);
+  return settings === "damaged" ? null : absolutePath(recordOf(settings)["next"]);
 }
 
 /**

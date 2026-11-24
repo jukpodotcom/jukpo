@@ -1,8 +1,8 @@
 /**
  * The desktop adapter's files: the port's `RecordFiles` and `DeviceFiles` over
  * node:fs, each rooted at one folder. This folder owns the two folders on disk:
- * where they are and how the record is moved (places.ts), and their files (this
- * module).
+ * where they are and how the record is moved (places.ts), the device folder's
+ * settings.json and its one writer (settings.ts), and their files (this module).
  *
  * Hides: absolute paths, symlinks, atomic replacement, the check behind a
  * conditional write, and the mapping of "not there" to the port's quiet answers.
