@@ -241,6 +241,35 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`the end of a practice round, in ${theme}`, async () => {
+    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })) });
+    try {
+      const win = await start(app, scheme);
+      await open(win);
+      await win.getByRole("button", { name: "Practice" }).first().click();
+      const end = win.getByTestId("round-end");
+      const option = win.getByText(/^Right \d$/);
+      const box = win.getByRole("textbox", { name: "Your answer" });
+      for (let i = 0; i < 20; i++) {
+        await expect(option.or(box).or(end)).toBeVisible();
+        if (await end.isVisible()) break;
+        if (await box.isVisible()) {
+          await box.fill("Only the nearby keys move.");
+          await win.getByRole("button", { name: "Submit answer" }).click();
+          await win.getByRole("button", { name: "Save my marks" }).click();
+        } else {
+          await option.click();
+          await win.getByRole("button", { name: "Submit answer" }).click();
+        }
+        await win.getByRole("button", { name: "Next question" }).click();
+      }
+      await expect(end).toContainText("Round done");
+      await snap(win, "26-practice-round-done", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed question in practice, in ${theme}`, async () => {
     // At the third success with none typed, the next question is typed.
     const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] })) });
