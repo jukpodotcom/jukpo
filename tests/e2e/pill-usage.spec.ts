@@ -79,7 +79,7 @@ test("the pill shows only while the model works, with one clock, opens into the 
     await win.getByRole("button", { name: "Settings", exact: true }).click();
     await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
     await win.getByRole("switch", { name: "Show the model’s activity" }).click();
-    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8")).activityPill).toBe(false);
+    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill).toBe(false);
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });
