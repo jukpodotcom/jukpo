@@ -201,7 +201,8 @@ describe("the scheduler", () => {
     const learner = h.ask("learner", "codex");
     await tick();
     expect(h.running()).toContain("learner");
-    expect(h.paused).toHaveLength(1);
+    // Of two of the same rank, the one started last is paused: the least work is lost.
+    expect(h.paused).toEqual(["second"]);
     for (const call of h.started) call.resolve("ok");
     await learner.result;
     await tick();

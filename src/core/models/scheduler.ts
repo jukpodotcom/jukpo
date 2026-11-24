@@ -162,7 +162,8 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
    * background work the background slots are) any eligible call. Eligible: another Space's work; and for the learner's call any
    * background call, whatever its rank, when its provider is full or background work holds the learner's slot (more than
    * `callsAtOnce - 1`, as after `callsAtOnce` is lowered or the learner moved on), so that slot is never lost. A call already
-   * being paused counts as gone, so one blocker pauses one call; of the eligible, the highest rank (least wanted) goes.
+   * being paused counts as gone, so one blocker pauses one call; of the eligible, the highest rank (least wanted)
+   * goes, and of those the one started last (the least work lost).
    */
   const toPause = (): Call | undefined => {
     const { callsAtOnce, background } = settings();
@@ -178,7 +179,7 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     const lowest = learnerMayTakeAny ? RANK.learner : RANK.spaceOnScreen;
     return live
       .filter((c) => rank(c) > lowest && (!providerBlocks || c.request.provider === provider))
-      .reduce<Call | undefined>((pick, c) => (pick && rank(pick) >= rank(c) ? pick : c), undefined);
+      .reduce<Call | undefined>((pick, c) => (pick && rank(pick) > rank(c) ? pick : c), undefined);
   };
 
   const suspend = (call: Call) => {
