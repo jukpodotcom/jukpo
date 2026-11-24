@@ -57,20 +57,25 @@ const isConflictOf = (name: string, base: string) =>
   name.endsWith(".md") && name !== `${base}.md` && (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
 
 /**
- * Text already read, by file, kept while the file is as it was (the same size and modified time, which a folder listing
+ * Text already read, by file, kept while the file looks as it was (the same size and modified time, which a folder listing
  * says for free): a refresh that finds nothing changed reads no file. Per record, so another record never shares it.
+ * The look can lie: a sync tool that preserves times can replace a note with other text of the same size, and nothing
+ * the listing says tells. So an entry is trusted only for `TRUST_MS` after the file was read, and then read again once:
+ * a stale note is never stale for long, and a refresh within the window still reads nothing.
  */
-const known = new WeakMap<object, Map<string, { size: number; modified: number; text: string }>>();
+const TRUST_MS = 60_000;
+const known = new WeakMap<object, Map<string, { size: number; modified: number; text: string; readAt: number }>>();
 
 async function textOf(port: Port, dir: string, entry: DirEntry): Promise<string | null> {
   const files = known.get(port.record) ?? new Map();
   known.set(port.record, files);
   const path = `${dir}/${entry.name}`;
+  const now = port.clock.now();
   const had = files.get(path);
-  if (had && had.size === entry.size && had.modified === entry.modified) return had.text;
+  if (had && had.size === entry.size && had.modified === entry.modified && now - had.readAt < TRUST_MS) return had.text;
   const text = await port.record.readText(path);
   if (text === null) files.delete(path);
-  else files.set(path, { size: entry.size, modified: entry.modified, text });
+  else files.set(path, { size: entry.size, modified: entry.modified, text, readAt: now });
   return text;
 }
 
