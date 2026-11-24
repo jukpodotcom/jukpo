@@ -37,8 +37,8 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
   next?: ReactNode;
   leave?: ReactNode;
   quiet?: ReactNode;
-  onNotTaught?(): void;
-  onReport?(): void;
+  onNotTaught?(note: string): void;
+  onReport?(note: string): void;
 }) {
   const form = useId();
   const unreadable = unreadableGaps(question, value);
