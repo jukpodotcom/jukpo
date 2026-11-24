@@ -34,6 +34,7 @@
  * (or a card's `save: "failed"`) and the draft is kept.
  */
 import type { IdeaId, SpaceId } from "../ids";
+import { learnerMessage } from "../learner-message";
 import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
 import type { NoteCard } from "./notes";
 import type { Note } from "./notes";
@@ -126,7 +127,6 @@ interface Entry {
   versionKnown: boolean;
 }
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; device: NotesDevice; now: () => number }): Notebook {
   const { space, spaceId, device, now } = deps;
@@ -236,7 +236,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     try {
       return await space.readNote(e.card.ref);
     } catch (cause) {
-      error = messageOf(cause);
+      error = learnerMessage(cause);
       return null;
     }
   }
@@ -270,7 +270,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       return false;
     } catch (cause) {
       e.failed = true;
-      error = messageOf(cause);
+      error = learnerMessage(cause);
       return false;
     } finally {
       e.saving = false;
@@ -323,7 +323,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           error = null;
         } catch (cause) {
           if (status === "loading") status = "failed";
-          error = messageOf(cause);
+          error = learnerMessage(cause);
         }
         syncReads();
         void persist(false);
@@ -397,7 +397,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
         await notebook.refresh();
         notebook.show(idea);
       } catch (cause) {
-        error = messageOf(cause);
+        error = learnerMessage(cause);
         emit();
       }
     },

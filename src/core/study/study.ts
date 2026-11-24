@@ -49,6 +49,7 @@
 import { answer, claim, feedback, type AnswerOptions, type Answered, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
+import { learnerMessage } from "../learner-message";
 import { startNoteFrom } from "../notes/idea-note";
 import { createReading, type At, type CardMove, type DraftMove, type Walk } from "./reading";
 import { ask as askOn, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
@@ -333,7 +334,7 @@ const NOTICE = {
   },
 } as const;
 
-const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
+
 const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
 const isFill = (q: Question): q is FillQuestion => q.form === "fill";
@@ -506,7 +507,7 @@ export function createStudy(deps: StudyDeps): Study {
   const setStep = (g: number, step: Step, extra: Partial<IdeaSession> = {}): void => publish(g, { step, notice: null, error: null, ...extra });
 
   const fail = (g: number, e: unknown): void => {
-    publish(g, { error: MESSAGE(e) });
+    publish(g, { error: learnerMessage(e) });
   };
 
   const settle = async (): Promise<void> => {
@@ -791,7 +792,7 @@ export function createStudy(deps: StudyDeps): Study {
 
   /** An answer's failure, said only while its question is on screen. */
   const failOn = (t: Ticket, e: unknown): void => {
-    if (t.live()) emit({ error: MESSAGE(e) });
+    if (t.live()) emit({ error: learnerMessage(e) });
   };
 
   // ---- the intents ------------------------------------------------------------------------------

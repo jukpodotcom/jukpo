@@ -29,6 +29,7 @@
  * - an intent made after the sitting ended does nothing.
  */
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
+import { learnerMessage } from "../learner-message";
 import { learningOf, type SpaceLearning } from "../learning";
 import { awayFor, canSit, chooseSpace, closeOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "../learning/sitting";
 import type { Rules } from "../learning/rules";
@@ -108,7 +109,7 @@ export interface SittingsDeps {
 
 const FILE = DEVICE_FILES.sittings;
 const DAY = 86_400_000;
-const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
+
 
 /** The first sentence of a card, short enough to be one line. */
 function firstSentence(text: string): string {
@@ -308,7 +309,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
   });
 
   const fail = (g: number, e: unknown): void => {
-    if (going(g)) publish({ error: MESSAGE(e) });
+    if (going(g)) publish({ error: learnerMessage(e) });
   };
 
   // ---- the intents -----------------------------------------------------------------------------------

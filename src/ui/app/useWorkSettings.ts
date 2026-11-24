@@ -8,7 +8,7 @@
  * kept; a change that fails keeps the old setting and says why in `error`.
  */
 import { useEffect, useState } from "react";
-import type { WorkSettings } from "../../core";
+import { learnerMessage, type WorkSettings } from "../../core";
 import { core } from "./core";
 
 export interface WorkSettingsHandle {
@@ -18,7 +18,6 @@ export interface WorkSettingsHandle {
   change(next: WorkSettings): void;
 }
 
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function useWorkSettings(): WorkSettingsHandle {
   const [settings, setSettings] = useState<WorkSettings | null>(null);
@@ -30,7 +29,7 @@ export function useWorkSettings(): WorkSettingsHandle {
     const stop = core.models.onWorkSettings((value) => current && setSettings(value));
     void core.models.workSettings().then(
       (value) => current && setSettings(value),
-      (e: unknown) => current && setError(message(e)),
+      (e: unknown) => current && setError(learnerMessage(e)),
     );
     return () => {
       current = false;
@@ -45,7 +44,7 @@ export function useWorkSettings(): WorkSettingsHandle {
     void core.models.setWorkSettings(next).then(
       () => setBusy(false),
       (e: unknown) => {
-        setError(message(e));
+        setError(learnerMessage(e));
         setBusy(false);
       },
     );

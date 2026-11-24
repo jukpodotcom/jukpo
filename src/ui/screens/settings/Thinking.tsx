@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Card, SettingRow } from "../../components/Card";
 import { Switch } from "../../components/Controls";
+import { learnerMessage } from "../../../core";
 import { core } from "../../app/core";
 
 export function ThinkingCard() {
@@ -19,7 +20,7 @@ export function ThinkingCard() {
     setError(null);
     core.models.setShowThinking(next).catch((e: unknown) => {
       setOn(!next);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(learnerMessage(e));
     });
   };
   return (

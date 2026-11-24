@@ -6,10 +6,9 @@
  * works one out.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Platform, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
+import { learnerMessage, type Platform, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
 import { core, shell } from "../../app/core";
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useProviders() {
   const [statuses, setStatuses] = useState<ProviderStatus[] | null>(null);
@@ -56,7 +55,7 @@ export function useProviders() {
       try {
         await core.models.setProvider(id, patch);
       } catch (e) {
-        remember(id, messageOf(e));
+        remember(id, learnerMessage(e));
       }
       await check([id]);
     },
@@ -66,7 +65,7 @@ export function useProviders() {
       try {
         await core.models.signIn(id);
       } catch (e) {
-        remember(id, messageOf(e));
+        remember(id, learnerMessage(e));
       }
       setSigningIn(null);
       await check([id]);

@@ -9,7 +9,7 @@
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
+import { learnerMessage, connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Switch, TextInput } from "../../components/Controls";
@@ -90,7 +90,7 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
       await run();
       then?.();
     } catch (e) {
-      setTrouble(e instanceof Error ? e.message : String(e));
+      setTrouble(learnerMessage(e));
     }
   };
   return (

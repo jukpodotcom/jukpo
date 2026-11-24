@@ -53,7 +53,7 @@ describe("starting", () => {
   it("a record that will not open is a failure with a reason, and Settings still works", async () => {
     const port = fakePort({ "jukpo-record.json": "{ torn" });
     const { w } = await started(port);
-    expect(w.snapshot()).toMatchObject({ status: "failed", problem: expect.stringContaining("damaged") });
+    expect(w.snapshot()).toMatchObject({ status: "failed", problem: "jukpo-record.json does not parse; it was left alone" });
     w.go({ page: "settings" });
     w.setAppearance({ theme: "dark" });
     expect(w.snapshot().route.page).toBe("settings");
