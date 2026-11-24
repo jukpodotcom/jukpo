@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { aboutCards, forward, readable, readSoFar, seen, settle, showing, startDraft, type Draft } from "./draft";
 import type { LessonState } from "./lessons";
 
-const writing = (opener: string, cards: string[], more: Partial<LessonState> & { done?: boolean } = {}): LessonState => ({
+const writing = (opener: string, cards: string[], more: { step?: LessonState["step"]; done?: boolean } = {}): LessonState => ({
   phase: "writing",
-  step: "lesson",
+  step: more.step ?? "lesson",
   preview: { openerKind: "hook", opener, cards, done: more.done ?? false },
+  status: null,
   checking: false,
   error: null,
-  ...more,
 });
 
 /** Reads on from the opener through `n` cards of `r`, as a learner pressing Next would. */

@@ -13,9 +13,9 @@
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 
-export function StepCard({ label, testId, role, children }: { label: string; testId?: string; role?: "alert" | "status"; children: ReactNode }) {
+export function StepCard({ label, testId, role, state, children }: { label: string; testId?: string; role?: "alert" | "status"; /** A word for tests and styles: "draft" for a card of a lesson still being written. */ state?: string; children: ReactNode }) {
   return (
-    <section aria-label={label} data-testid={testId} role={role} className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
+    <section aria-label={label} data-testid={testId} data-state={state} role={role} className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
       {children}
     </section>
   );

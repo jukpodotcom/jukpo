@@ -24,7 +24,7 @@ async function world() {
   const lessons = {
     lessonState: () => state,
     ensure: async () => {
-      state ??= { phase: "writing", step: "lesson", preview: null, checking: false, error: null };
+      state ??= { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null };
       tell();
     },
     regenerate: async () => undefined,
@@ -34,7 +34,7 @@ async function world() {
   };
   /** The model has written this much (cards begun), or ended its reply. */
   const stream = (opener: string, cards: string[], done = false) => {
-    state = { phase: "writing", step: "lesson", preview: { openerKind: "hook", opener, cards, done }, checking: false, error: null };
+    state = { phase: "writing", step: "lesson", preview: { openerKind: "hook", opener, cards, done }, status: null, checking: false, error: null };
     tell();
   };
   const tap = (n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, card: n, prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] });
@@ -48,12 +48,12 @@ async function world() {
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
       questions: [...cards.map((_, i) => tap(i)), tap(7), tap(8), tap(9), typed], questionsBy: MODEL,
     });
-    state = { phase: "ready", step: null, preview: null, checking: false, error: null };
+    state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
     tell();
     await settled();
   };
   const fail = () => {
-    state = { phase: "failed", step: null, preview: null, checking: false, error: { code: "INVALID", message: "The model wrote an empty card." } };
+    state = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "The model wrote an empty card." } };
     tell();
   };
   const reads = { show: () => null, hide: () => undefined, recent: () => null };
