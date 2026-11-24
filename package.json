@@ -69,13 +69,13 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "node scripts/on-display.mjs playwright test --project=main && node scripts/on-display.mjs playwright test --project=drag --workers=1",
-    "screens": "npm run build && node scripts/on-display.mjs playwright test -c playwright.screens.config.ts",
+    "screens": "npm run build && node scripts/on-display.mjs playwright test --project=screens",
     "screens:compare": "bash scripts/compare-screens.sh",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
     "release:prepare": "node scripts/release-prepare.mts",
     "package": "npm run build && electron-builder --publish never",
     "package:dir": "npm run build && electron-builder --dir --publish never",
-    "verify:package": "npm run package:dir && node scripts/on-display.mjs playwright test -c playwright.packaged.config.ts"
+    "verify:package": "npm run package:dir && node scripts/on-display.mjs playwright test --project=packaged"
   },
   "engines": {
     "node": ">=24"
