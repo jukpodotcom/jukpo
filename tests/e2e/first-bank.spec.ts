@@ -3,15 +3,14 @@
  * bank quickly, and takes a long time over each refill. Practice is there as soon as the first bank is, and the rest
  * (with the unseen cases "I already know this" needs) arrives later, without the learner waiting for it.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { REFILL_MARKER } from "../../src/core";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";
 import { slowModel, startWritten } from "../support/slow";
+import { scratchDir } from "../support/scratch";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -21,7 +20,7 @@ const knowIt = async (win: Page) => {
 };
 
 test("Practice comes with the small first bank, and the rest of the bank arrives later in the background", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-first-bank-"));
+  const scratch = await scratchDir("jukpo-e2e-first-bank-");
   const fake = await slowModel(scratch, { pieceMs: 20, bankMs: 200, refillMs: 15_000 });
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   const refills = async () => (await fake.claude.calls()).filter((c) => (c.system ?? "").includes(REFILL_MARKER) && (c.input ?? "").includes('"Vnodes"')).length;

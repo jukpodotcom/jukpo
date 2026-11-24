@@ -1,13 +1,12 @@
 /** The idea page, on a Space whose lesson and bank are already in the record (the fake model is not asked to write them). */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { TUTOR_COMPARE } from "../support/canned/tutor";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 test("a New idea: skip the problem, read the cards with their taps, Explain it, and it is Learning", async () => {
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
@@ -173,7 +172,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
 });
 
 test("at the third success with none typed the next question is typed; the fake grader agrees and the idea is Learned", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
+  const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
   try {
@@ -200,7 +199,7 @@ test("at the third success with none typed the next question is typed; the fake 
 });
 
 test("I already know this: a right answer for every key point and the transfer case make the idea Holding", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
+  const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {
@@ -226,7 +225,7 @@ test("I already know this: a right answer for every key point and the transfer c
 });
 
 test("a lesson that is not yet written is written when the learner starts it, and is read as it comes", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
+  const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
@@ -245,7 +244,7 @@ test("a lesson that is not yet written is written when the learner starts it, an
 });
 
 test("a lesson whose model thinks first says so in words, with one clock for the wait, then shows the opening as it comes", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
+  const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 10, 6000);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
@@ -354,7 +353,7 @@ async function readCards(win: import("@playwright/test").Page) {
 }
 
 test("a guess is acknowledged at once, kept above the cards, and compared with the lesson by the model before Explain it", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-guess-"));
+  const scratch = await scratchDir("jukpo-e2e-guess-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {

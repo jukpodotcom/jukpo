@@ -4,15 +4,13 @@
  * questions getting ready (on a card, and past the last card), the questions come, and the line a lesson set out
  * again since it was read gets. The fake model is slow on purpose; each step waits for what its picture shows.
  */
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
 import { seed } from "../support/seed";
 import { slowModel } from "../support/slow";
 import { THEMES, scaled } from "../support/screens";
+import { scratchDir } from "../support/scratch";
 
 async function snap(win: Page, name: string, theme: string) {
   await win.mouse.move(1400, 880);
@@ -32,7 +30,7 @@ const status = (win: Page) => win.getByTestId("writing-status");
 
 for (const [scheme, theme] of THEMES) {
   test(`reading a lesson as it is written, in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-seamless-"));
+    const scratch = await scratchDir("jukpo-screens-seamless-");
     const fake = await slowModel(scratch, { pieceMs: 450, bankMs: 12_000 });
     const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
     try {
@@ -65,7 +63,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`a lesson set out again since it was read, in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-seamless-"));
+    const scratch = await scratchDir("jukpo-screens-seamless-");
     const fake = await slowModel(scratch, { pieceMs: 150, bankMs: 6000, redo: true });
     const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
     try {

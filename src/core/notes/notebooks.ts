@@ -24,8 +24,8 @@ export interface Notebooks {
   refresh(space?: SpaceId): Promise<void>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flush(): Promise<void>;
-  /** Lets go of the notebooks of Spaces not in `live`; for each that had unsaved text, kept in `orphans`, `orphaned` is called. */
-  keepSpaces(live: ReadonlySet<SpaceId>, orphaned: (space: SpaceId) => void): void;
+  /** Lets go of the notebooks of Spaces not in `live`; for each that had unsaved text, kept in `orphans`, `orphaned` is called; if keeping it failed, `notKept` is. */
+  keepSpaces(live: ReadonlySet<SpaceId>, orphaned: (space: SpaceId) => void, notKept: (space: SpaceId) => void): void;
 }
 
 export interface NotebooksDeps {
@@ -67,13 +67,16 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
       await Promise.all(stashed);
       await deps.device.flush();
     },
-    keepSpaces(live, orphaned) {
+    keepSpaces(live, orphaned, notKept) {
       for (const [id, nb] of [...kept]) {
         if (live.has(id)) continue;
         kept.delete(id);
-        void nb.orphan().then((had) => {
-          if (had) orphaned(id);
-        });
+        nb.orphan().then(
+          (had) => {
+            if (had) orphaned(id);
+          },
+          () => notKept(id),
+        );
       }
     },
   };

@@ -1,7 +1,5 @@
 /** Support for the rich-text tests and screens: a lesson written by the fake model with a table, maths, code, HTML and a diagram in its first card, opened in both themes. */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { cardText, lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "./fakes";
@@ -9,6 +7,7 @@ import { launch } from "./launch";
 import { bare, open } from "./ring";
 import { seed } from "./seed";
 import { patiently } from "./ui";
+import { scratchDir } from "./scratch";
 
 export const card = (diagram: string) =>
   [
@@ -57,7 +56,7 @@ async function toCard(win: Page) {
 
 /** Runs `check` on the lesson card in Graphite, then (the theme changed under the open card) in Paper. */
 export async function run(diagram: string, check: (win: Page, theme: string) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-rich-"));
+  const scratch = await scratchDir("jukpo-e2e-rich-");
   const model = await lesson(scratch, diagram);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {

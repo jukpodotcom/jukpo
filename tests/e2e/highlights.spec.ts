@@ -1,6 +1,5 @@
 /** An idea's note, highlights and the tutor, on the idea page with the notes panel beside it. */
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { TUTOR_ASK, TUTOR_EXPLAIN } from "../support/canned/tutor";
@@ -9,6 +8,7 @@ import { launch } from "../support/launch";
 import { DAY, ring } from "../support/ring";
 import { windowUp } from "../support/ui";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 const MIN = 60_000;
 
@@ -171,7 +171,7 @@ test("a note read 31 minutes back no longer makes an answer practice", async () 
 });
 
 test("Explain it simpler and Ask anything stream a reply from the model", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-tutor-"));
+  const scratch = await scratchDir("jukpo-e2e-tutor-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seeded(h, null)) });
   try {
@@ -194,7 +194,7 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
 });
 
 test("the answer to Explain it starts the idea's note", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-tutor-"));
+  const scratch = await scratchDir("jukpo-e2e-tutor-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {

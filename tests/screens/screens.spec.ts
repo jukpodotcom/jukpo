@@ -10,8 +10,7 @@
  * and so does a capture whose state is not what its name says (each step waits for what it shows).
  * `npm run screens:compare <reference folder>` lays these beside another folder's pictures of the same names.
  */
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { IdeaId, SpaceId } from "../../src/core";
@@ -22,6 +21,7 @@ import { moveTo, newFolder, space } from "../support/ui";
 import { bare, open, ring } from "../support/ring";
 import { sittingSpace } from "../support/sitting";
 import { THEMES, scaled } from "../support/screens";
+import { scratchDir } from "../support/scratch";
 
 const DAY = 86_400_000;
 const A = "Distributed systems for system design interviews";
@@ -264,7 +264,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`a seeded record in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-"));
+    const scratch = await scratchDir("jukpo-screens-");
     const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings"), before: async (h) => (await tiersChosen(h), await seeded(h)) });
     try {
       const win = await app.firstWindow();
@@ -516,7 +516,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`providers that are not working in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-providers-"));
+    const scratch = await scratchDir("jukpo-screens-providers-");
     const { app, close } = await launch({ env: await fakeEnvironment(scratch, "provider-states") });
     try {
       const win = await app.firstWindow();
@@ -544,7 +544,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`making a Space and its areas with a model in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-model-"));
+    const scratch = await scratchDir("jukpo-screens-model-");
     const model = await fakeSpacesModel(scratch, 500);
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seeded(h)) });
     try {
@@ -693,7 +693,7 @@ for (const [scheme, theme] of THEMES) {
 // Splits: the offer card on a Space's page and the plan shown before the learner says yes (the original has no screen for these, so no reference number: they are 100 and 101).
 for (const [scheme, theme] of THEMES) {
   test(`the split offer and its proposal in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-splits-"));
+    const scratch = await scratchDir("jukpo-screens-splits-");
     const model = await fakeSpacesModel(scratch, 10);
     const { app, close } = await launch({
       env: model.env,
@@ -817,7 +817,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`a New idea, its lesson being written, and its problem first, in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-idea-"));
+    const scratch = await scratchDir("jukpo-screens-idea-");
     const model = await fakeSpacesModel(scratch, 1500);
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
     try {
@@ -845,7 +845,7 @@ for (const [scheme, theme] of THEMES) {
   });
 
   test(`the first guess: shown back, kept above the cards, and compared after the last card, in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-guess-"));
+    const scratch = await scratchDir("jukpo-screens-guess-");
     const model = await fakeSpacesModel(scratch, 10);
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
     try {
@@ -962,7 +962,7 @@ for (const [scheme, theme] of THEMES) {
 // An idea's note, highlights and the tutor (beside reference screen 76, "Ask anything about this", and the idea page with the notes panel open): the lesson read through with a highlight and a margin note, the tutor's reply, and a question that is practice because the note is open.
 for (const [scheme, theme] of THEMES) {
   test(`the idea page with its note, highlights and the tutor in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-l9-"));
+    const scratch = await scratchDir("jukpo-screens-l9-");
     const model = await fakeSpacesModel(scratch, 10);
     const { app, close } = await launch({
       env: model.env,
@@ -1097,7 +1097,7 @@ for (const [scheme, theme] of THEMES) {
 
 for (const [scheme, theme] of THEMES) {
   test(`the model's thinking beside a lesson's wait, in ${theme}`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-thinking-"));
+    const scratch = await scratchDir("jukpo-screens-thinking-");
     const model = await fakeSpacesModel(scratch, 10, 12_000, "The opener should make them guess before the cards explain the rule, so I will lead with a small case. ");
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
     try {

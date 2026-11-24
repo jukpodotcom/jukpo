@@ -1,12 +1,12 @@
 /** The activity pill: shown only while the model works, with one clock; its list; "✓ Lesson ready"; the setting that turns it off. The Usage popover from the sidebar, with the fake plans. */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { fakePlans, fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 /** What the fake `claude` reports for its plan: a session 42% used, a week 70% used. */
 const USAGE = { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3.5 * 3_600_000).toISOString() }, seven_day: { utilization: 70, resets_at: new Date(Date.now() + 4.2 * 86_400_000).toISOString() } };
@@ -34,7 +34,7 @@ async function start(scratch: string) {
 const pillSpace = (win: import("@playwright/test").Page) => win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pill-space").trim());
 
 test("the pill shows only while the model works, with one clock, opens into the list, says the lesson is ready, and can be turned off", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-"));
+  const scratch = await scratchDir("jukpo-e2e-pill-");
   const launched = await start(scratch);
   try {
     const win = await launched.app.firstWindow();
@@ -88,7 +88,7 @@ test("the pill shows only while the model works, with one clock, opens into the 
 });
 
 test("work the learner waits for ends with a brief “Lesson ready”", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-done-"));
+  const scratch = await scratchDir("jukpo-e2e-pill-done-");
   const launched = await start(scratch);
   try {
     const win = await launched.app.firstWindow();
@@ -103,7 +103,7 @@ test("work the learner waits for ends with a brief “Lesson ready”", async ()
 });
 
 test("the Usage button opens a card per provider in use, each limit with its use and reset, and one that reports nothing; Settings › Model opens it too", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-usage-"));
+  const scratch = await scratchDir("jukpo-e2e-usage-");
   const launched = await start(scratch);
   try {
     const win = await launched.app.firstWindow();
@@ -132,7 +132,7 @@ test("the Usage button opens a card per provider in use, each limit with its use
 
 test("the pill names each call waiting for a turn, with its Space and why it waits, and turns background work off and on with Settings", async () => {
   test.setTimeout(120_000);
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-queue-"));
+  const scratch = await scratchDir("jukpo-e2e-pill-queue-");
   // A model that thinks for seconds, and two calls at once: one slot is the learner's, so the lessons written ahead wait in line.
   const model = await fakeSpacesModel(scratch, 10, 4000);
   const launched = await launch({

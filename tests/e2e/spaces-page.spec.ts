@@ -4,8 +4,7 @@
  * folders is read or written.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
 import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core";
@@ -13,6 +12,7 @@ import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
 import { focusedName, shot, tabTo, windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 declare global {
   interface Window {
@@ -35,7 +35,7 @@ async function events(home: string): Promise<{ kind: string; [k: string]: unknow
 }
 
 async function withModel(run: (ctx: { win: Page; home: string; claude: Awaited<ReturnType<typeof fakeSpacesModel>>["claude"]; model: Awaited<ReturnType<typeof fakeSpacesModel>> }) => Promise<void>, delay = 70, before?: (home: string) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-spaces-"));
+  const scratch = await scratchDir("jukpo-e2e-spaces-");
   const model = await fakeSpacesModel(scratch, delay);
   const { app, home, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await before?.(h)) });
   try {

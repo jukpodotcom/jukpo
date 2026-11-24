@@ -4,14 +4,14 @@
  * Reset all puts every task back. What is kept is the device folder's tasks.json, never the record.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assemble, fixedPart } from "../../src/core/models/tasks";
 import { TASKS } from "../../src/core/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { launch } from "../support/launch";
 import { shot } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 test.setTimeout(90_000);
 
@@ -19,7 +19,7 @@ const SPACE = JSON.stringify({ title: "Knots", contexts: ["a boat", "a climbing 
 const MINE = "You start a learner's Space, and you name it like a sailor would.";
 
 async function setUp() {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-tasks-"));
+  const scratch = await scratchDir("jukpo-e2e-tasks-");
   const bin = join(scratch, "fakebin");
   // Told apart by the user message, so it answers whatever the learner's instructions say.
   const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: [{ when: "What I want to learn", reply: [SPACE] }] });

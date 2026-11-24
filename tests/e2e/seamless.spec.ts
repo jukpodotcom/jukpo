@@ -3,14 +3,13 @@
  * learner reads card 1 while card 2 is written, the screen never swaps when the lesson is done, and the questions
  * take the place of their wait when they come.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";
 import { slowModel, startWritten } from "../support/slow";
+import { scratchDir } from "../support/scratch";
 
 const card = (win: Page) => win.getByTestId("lesson-card");
 
@@ -18,7 +17,7 @@ const card = (win: Page) => win.getByTestId("lesson-card");
 test.describe.configure({ timeout: 120_000 });
 
 test("card 1 is read while card 2 is written, and nothing jumps when the lesson is done or its questions come", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-seamless-"));
+  const scratch = await scratchDir("jukpo-e2e-seamless-");
   const fake = await slowModel(scratch);
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
@@ -52,7 +51,7 @@ test("card 1 is read while card 2 is written, and nothing jumps when the lesson 
 });
 
 test("past the end of what is written the next card is waited for in place, and after the last the questions take the wait's place", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-seamless-"));
+  const scratch = await scratchDir("jukpo-e2e-seamless-");
   const fake = await slowModel(scratch, { pieceMs: 300, bankMs: 8000 });
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
@@ -86,7 +85,7 @@ test("past the end of what is written the next card is waited for in place, and 
 });
 
 test("leaving while the lesson is written and coming back goes on at the card the learner was on", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-seamless-"));
+  const scratch = await scratchDir("jukpo-e2e-seamless-");
   const fake = await slowModel(scratch, { pieceMs: 400, bankMs: 10_000 });
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {

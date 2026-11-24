@@ -2,8 +2,7 @@
  * The Space on screen is prepared first: another Space's bank upkeep, slow and under way, never holds up the lesson of the
  * next idea in the Space the learner opens. The call in flight for the other Space gives up its turn, and is asked again after.
  */
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
@@ -11,6 +10,7 @@ import { launch } from "../support/launch";
 import { seed } from "../support/seed";
 import { slowModel } from "../support/slow";
 import { space, windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 test.setTimeout(120_000);
 
@@ -18,7 +18,7 @@ test.setTimeout(120_000);
 const REFILL_MS = 40_000;
 
 test("with another Space's refills under way, opening a Space writes its next idea's lesson first", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-on-screen-"));
+  const scratch = await scratchDir("jukpo-e2e-on-screen-");
   const model = await slowModel(scratch, { pieceMs: 5, bankMs: 100, refillMs: REFILL_MS });
   let quiet = "";
   const launched = await launch({

@@ -3,9 +3,7 @@
  * paragraphs, bold key terms, a diagram with its caption, key ideas), written by the fake model; and a
  * lesson kept before lessons were set out that way (every sentence its own paragraph), as stored.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "./fakes";
@@ -13,6 +11,7 @@ import { launch } from "./launch";
 import { DAY, bare, open, ring } from "./ring";
 import { seed } from "./seed";
 import { THEMES } from "./screens";
+import { scratchDir } from "./scratch";
 
 /** The three cards, each teaching `sentenceOf(n)` (the fixtures' key point n). */
 export const READABLE = [
@@ -99,7 +98,7 @@ async function toCard(win: Page) {
 
 /** Runs `check` on the first card of the readable lesson, in Graphite and then Paper. */
 export async function onCard(check: (win: Page, theme: string) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-reading-"));
+  const scratch = await scratchDir("jukpo-e2e-reading-");
   const fake = await model(scratch);
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {

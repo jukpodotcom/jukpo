@@ -76,6 +76,12 @@ export interface Teaching {
 /** What a call is for, for the model work feed: the idea's title, and its ids when the caller gave them. */
 const aboutOf = (input: { readonly idea: { readonly title: string }; readonly about?: { readonly space: SpaceId; readonly idea: IdeaId } }): About => ({ name: input.idea.title, ...(input.about ?? {}) });
 
+/** A top-up is for one key point, and an idea has several: the feed names which, so the lines for one idea do not read as a repeat. */
+const refillAbout = (ask: RefillInput): About => {
+  const text = ask.point.text.trim().replace(/\s+/g, " ");
+  return { ...aboutOf(ask), name: `${ask.idea.title} · ${text.length > 32 ? `${text.slice(0, 31).trimEnd()}…` : text}` };
+};
+
 export function createTeaching(models: Models): Teaching {
   /** A started reply and how to read it: `read` turns the whole text into a value or a reason. */
   function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<T> {
@@ -169,7 +175,7 @@ export function createTeaching(models: Models): Teaching {
             need: { practice: input.practice, transfer: false },
             have: { types: [], prompts: questions.map((q) => q.prompt), contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))] },
           };
-          const one = run(REFILL_TASK, refillRequest(ask), aboutOf(ask), (t) => readRefill(t, ask), undefined, onStatus, work);
+          const one = run(REFILL_TASK, refillRequest(ask), refillAbout(ask), (t) => readRefill(t, ask), undefined, onStatus, work);
           current = one;
           try {
             const got = await one.result;
@@ -194,7 +200,7 @@ export function createTeaching(models: Models): Teaching {
         },
       };
     },
-    refill: (input, work) => run(REFILL_TASK, refillRequest(input), aboutOf(input), (t) => readRefill(t, input), undefined, undefined, work),
+    refill: (input, work) => run(REFILL_TASK, refillRequest(input), refillAbout(input), (t) => readRefill(t, input), undefined, undefined, work),
     whole: (input, work) => run(WHOLE_TASK, wholeRequest(input), aboutOf(input), (t) => readWhole(t, input), undefined, undefined, work),
     check(input, writtenBy, work) {
       const request = checkRequest(input);

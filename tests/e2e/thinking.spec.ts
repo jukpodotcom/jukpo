@@ -1,17 +1,17 @@
 /** The model's thinking: hidden behind a quiet button by a wait, shown as plain text when asked, never for the question tasks, and off when the setting says so. */
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 const THOUGHT = "Weighing the opener against the <b>cards</b> before I write.";
 
 async function startLesson(options: { showThinking?: boolean } = {}) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-thinking-"));
+  const scratch = await scratchDir("jukpo-e2e-thinking-");
   const model = await fakeSpacesModel(scratch, 10, 3500, THOUGHT);
   const launched = await launch({ env: model.env, before: async (h) => (await model.choose(h, options), await seed(h, bare)) });
   const win = await launched.app.firstWindow();

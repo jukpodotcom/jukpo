@@ -1,12 +1,11 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "../support/fakes";
 import { launch } from "../support/launch";
 import { windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 declare global {
   interface Window {
@@ -15,7 +14,7 @@ declare global {
 }
 
 test("the diagnostics page lists the four providers' states and gets a reply through the port", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
+  const scratch = await scratchDir("jukpo-e2e-fake-");
   const { app, close } = await launch({ env: { ...(await fakeEnvironment(scratch, "signed-in-claude")), JUKPO_DIAGNOSTICS: "1" } });
   try {
     const win = await app.firstWindow();

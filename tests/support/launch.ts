@@ -13,9 +13,9 @@ import { _electron as electron, type ElectronApplication } from "@playwright/tes
 import { chmod } from "node:fs/promises";
 import { dirname } from "node:path";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchDir } from "./scratch";
 
 export interface Launched {
   app: ElectronApplication;
@@ -33,7 +33,7 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
   if (process.platform === "linux" && (process.env["WAYLAND_DISPLAY"] || process.env["XDG_SESSION_TYPE"] === "wayland") && process.env["JUKPO_E2E_VISIBLE"] !== "1") {
     throw new Error("These tests would open windows on your desktop. Run them through the npm scripts or `node scripts/on-display.mjs npx playwright test …`, or set JUKPO_E2E_VISIBLE=1 to watch them.");
   }
-  const root = await mkdtemp(join(tmpdir(), "jukpo-e2e-"));
+  const root = await scratchDir("jukpo-e2e-");
   const home = join(root, "home");
   // JUKPO_HOME is the device folder; the record is its record/ folder.
   await mkdir(join(home, "record", "notes"), { recursive: true });

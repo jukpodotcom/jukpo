@@ -2,15 +2,14 @@
  * Lessons written ahead: once an area's ideas are written, its first idea's lesson and first bank are written in the
  * background, so the learner who opens it finds the lesson there and starts it with no wait.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
 import { lessonReply, question, refillReply, whole } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 test.setTimeout(90_000);
 
@@ -22,7 +21,7 @@ const twoPointLesson = (() => {
 const twoPointBank = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(2, 0), question(2, 1), whole({ points: ["P1", "P2"] })] });
 
 test("an area's first idea is written ahead once the area is opened: the learner starts its lesson with no wait", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-ahead-"));
+  const scratch = await scratchDir("jukpo-e2e-ahead-");
   const model = await fakeSpacesModel(scratch, 30);
   const config = await model.claude.config();
   await model.claude.configure({

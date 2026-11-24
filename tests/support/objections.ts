@@ -1,12 +1,11 @@
 /** Support for the objections' tests and screens: a Ring idea with more key points, opened with a fake model whose log the test can read. */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { DAY, open, ring } from "./ring";
 import { seed, type Seeder } from "./seed";
+import { scratchDir } from "./scratch";
 
 /** The Ring idea with two more key points (four more with `five`) (so its lesson, written afresh, can name P1 to P3) and, if asked, a neighbour. */
 export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: boolean; five?: boolean } = {}) {
@@ -21,7 +20,7 @@ export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: 
 }
 
 export async function withModel(before: (s: Seeder) => Promise<void>, run: (win: Page, asked: () => Promise<{ system: string; input: string }[]>) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-objections-"));
+  const scratch = await scratchDir("jukpo-e2e-objections-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, before)) });
   try {

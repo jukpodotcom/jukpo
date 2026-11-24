@@ -499,7 +499,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
     spaceViews.keepSpaces([...live]);
     // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
-    notebooks.keepSpaces(live, (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` }));
+    notebooks.keepSpaces(
+      live,
+      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` }),
+      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
+    );
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
