@@ -1,5 +1,5 @@
 /**
- * A Space's page: its title bar (the name, Rename and the "…" menu), its head (tile, name,
+ * A Space's page: its title bar (the name and the "…" menu, which renames it), its head (tile, name,
  * the next idea), a graph banner whose expand button opens the graph at full size, the card
  * of areas, and this Space's activity with "View history ›" (a dialog). A page sent to an
  * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
@@ -112,36 +112,31 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} aside={aside} />;
   }
 
-  const rename = (
-    <>
-      <Button variant="secondary" onClick={() => setRenaming(true)}>
-        <Pencil className="size-3" /> Rename
-      </Button>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="quiet" icon aria-label="Space actions">
-            <MoreHorizontal className="size-3.5" />
-          </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end">
-          <DropdownMenu.Item icon={<Pencil className="size-3.5" />} onSelect={() => setTimeout(() => setRenaming(true), 0)}>
-            Rename
+  const actions = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button variant="quiet" icon aria-label="Space actions">
+          <MoreHorizontal className="size-3.5" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end">
+        <DropdownMenu.Item icon={<Pencil className="size-3.5" />} onSelect={() => setTimeout(() => setRenaming(true), 0)}>
+          Rename
+        </DropdownMenu.Item>
+        <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
+          Icon and colour
+        </DropdownMenu.Item>
+        {view && view.state.areas.filter((a) => a.id !== "unsorted").length > 1 && (
+          <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
+            Split this Space…
           </DropdownMenu.Item>
-          <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
-            Icon and colour
-          </DropdownMenu.Item>
-          {view && view.state.areas.filter((a) => a.id !== "unsorted").length > 1 && (
-            <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
-              Split this Space…
-            </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item danger onSelect={() => setDeleting(true)}>
-            Delete
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    </>
+        )}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item danger onSelect={() => setDeleting(true)}>
+          Delete
+        </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
   );
 
   const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
@@ -198,7 +193,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
             Draft its areas
           </Button>
         )}
-        {rename}
+        {actions}
       </header>
 
       {hasModel === false && <ConnectModel stacked testId="space-no-model" />}
