@@ -17,8 +17,7 @@ test("a step dragged above another takes its place", async () => {
     await win.mouse.down();
     await win.mouse.move(first!.x + 30, first!.y + 4, { steps: 12 });
     await win.mouse.up();
-    const after = await words();
-    expect(after[0]).toBe(before[2]);
+    await expect.poll(async () => (await words())[0]).toBe(before[2]);
   } finally {
     await close();
   }
