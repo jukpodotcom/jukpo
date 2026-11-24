@@ -202,7 +202,7 @@ function TaskLine({ row, statuses, tiers, settings, onModel, onEdit, onReset }: 
             {menu.providers.length > 0 && <DropdownMenu.Separator />}
             {menu.providers.map((p) => (
               <DropdownMenu.Sub key={p.id}>
-                <DropdownMenu.SubTrigger>{p.name}</DropdownMenu.SubTrigger>
+                <DropdownMenu.SubTrigger hint={p.maker}>{p.name}</DropdownMenu.SubTrigger>
                 <DropdownMenu.SubContent>
                   {p.choices.map((c) => (
                     <DropdownMenu.RadioItem key={c.key} value={c.key}>

@@ -162,6 +162,7 @@ function TierSelect({
                 <DropdownMenu.Sub key={p.id}>
                   <DropdownMenu.SubTrigger
                     icon={<Icon className="size-3.5" />}
+                    hint={p.maker}
                   >
                     {p.name}
                   </DropdownMenu.SubTrigger>

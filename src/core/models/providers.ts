@@ -18,6 +18,8 @@ import type { Platform, ProviderId, ProviderStatus } from "../port";
 
 export interface ProviderGuide {
   readonly name: string;
+  /** Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may be anyone's server. */
+  readonly maker?: string;
   readonly about: string;
   /** For a provider reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn when that fails, and the sign-in button's words. */
   readonly cli?: {
@@ -33,16 +35,19 @@ export interface ProviderGuide {
 export const GUIDES: Readonly<Record<ProviderId, ProviderGuide>> = {
   antigravity: {
     name: "Antigravity",
+    maker: "Google Gemini",
     about: "Your Google AI plan, through the Antigravity CLI (agy).",
     cli: { name: "The Antigravity CLI", install: { unix: "curl -fsSL https://antigravity.google/cli/install.sh | bash", windows: "irm https://antigravity.google/cli/install.ps1 | iex" }, guide: "https://antigravity.google/docs/cli", signIn: "Sign in with Google" },
   },
   claude: {
     name: "Claude",
+    maker: "Anthropic",
     about: "Your Claude plan, through Claude Code.",
     cli: { name: "Claude Code", install: { unix: "curl -fsSL https://claude.ai/install.sh | bash", windows: "irm https://claude.ai/install.ps1 | iex" }, guide: "https://code.claude.com/docs/en/setup", signIn: "Sign in with Claude" },
   },
   codex: {
     name: "Codex",
+    maker: "OpenAI",
     about: "Your ChatGPT plan, through the Codex CLI.",
     cli: {
       name: "The Codex CLI",
@@ -56,6 +61,9 @@ export const GUIDES: Readonly<Record<ProviderId, ProviderGuide>> = {
     about: "Any server that speaks OpenAI's API: OpenAI, the Gemini API, OpenRouter, Anthropic's compatible endpoint (https://api.anthropic.com/v1), Ollama and LM Studio.",
   },
 };
+
+/** Whose models a provider's are, where a menu or a settings row says so: "Anthropic"; null when it has none to name. */
+export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.maker ?? null;
 
 /** A provider's name: "Claude". */
 export const providerName = (id: ProviderId): string => GUIDES[id]?.name ?? String(id);

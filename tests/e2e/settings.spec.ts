@@ -194,9 +194,10 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
       await win.keyboard.press("ArrowRight");
     };
     await win.getByRole("button", { name: "Standard model" }).click();
-    await expect(items).toHaveText(["Codex"]);
+    // A provider says whose models it has, after its name.
+    await expect(items).toHaveText(["CodexOpenAI"]);
     await openProvider("Codex");
-    await expect(items).toHaveText(["Codex", "GPT-5.5"]);
+    await expect(items).toHaveText(["CodexOpenAI", "GPT-5.5"]);
     const menu = (await items.filter({ hasText: "Codex" }).boundingBox())!;
     const sub = (await items.filter({ hasText: "GPT-5.5" }).boundingBox())!;
     expect(sub.x + sub.width).toBeLessThanOrEqual(menu.x + 2);
