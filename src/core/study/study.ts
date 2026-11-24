@@ -2,7 +2,8 @@
  * The study/ folder owns the learner's work on ideas as sessions the pages
  * draw: free study of one idea (this module), where the learner is in a
  * lesson and where each press takes them (reading, over draft: the lesson read
- * while it is written), one answer's claim (answers), the lesson cache and when owed
+ * while it is written), what to ask next and when a round ends (practice), one
+ * answer's claim (answers), the lesson cache and when owed
  * lesson work is asked for (lessons, lesson-work), the model's grading of typed
  * answers (grader) and sittings (sittings). What counts as learning is asked of
  * learning/; what a model is asked, of teaching/ and grading/.
@@ -13,16 +14,14 @@
  * an answer counts for and what to say about it are all here.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn
- * with its one tap, Explain it; or the next question for the points that are ready; or a run of questions that
- * could make the idea Holding); how a question is chosen (the ready points
- * from `learningOf`, the forced typed answer, the transfer case at the long
- * revisit, then `nextQuestion` from the bank; "I already know this" with no
- * unseen case yet asks nothing and says so, while the rest of the bank is
- * written); the tag before an answer
+ * with its one tap, Explain it; or the question practice.ts says is next, and
+ * its end-of-round card; or a run of questions that could make the idea
+ * Holding, drawn as practice.ts says; with no unseen case yet it asks nothing
+ * and says so, while the rest of the bank is written); the tag before an answer
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
  * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record; given, it is shown back at once, and again beside the lesson after the last card); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
- * misses in a row that end free study kindly; that an Explain it's words start
+ * misses in a row that end free study kindly (counted here, judged by practice.ts); that an Explain it's words start
  * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
  * learning/ module decides: levels, readiness, cold, marks and grading are
@@ -46,13 +45,12 @@
  */
 import { answer, claim, feedback, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
-import { succeeded } from "../learning/evidence";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
 import { createReading, type At, type CardMove, type DraftMove, type Walk } from "./reading";
+import { ask as askOn, carry, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
 import type { Waiting } from "./draft";
 import { learningOf, type SpaceLearning } from "../learning";
-import { nextQuestion, type Choice } from "../learning/bank";
 import type { ColdWhy } from "../learning/cold";
 import { cleanNote } from "../record/note";
 import { asked, type Offer } from "../learning/size";
@@ -65,7 +63,7 @@ import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import type { Hash } from "../record/sha256";
-import type { IdeaView, KeyPointView, SpaceState } from "../record/replay";
+import type { IdeaView, SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 
@@ -342,7 +340,7 @@ export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
   /** What the session holds that the page does not draw. */
   let work: {
-    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; tally: { answered: number; right: number }; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
   } | null = null;
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
   const lessonReading = createReading();
@@ -601,48 +599,12 @@ export function createStudy(deps: StudyDeps): Study {
 
   // ---- questions -------------------------------------------------------------------------------
 
-  /** The points to ask about now: this idea's ready points, most at risk first, else every point. */
-  const pointsToAsk = (r: NonNullable<Awaited<ReturnType<typeof read>>>): { points: KeyPointId[]; choice: Choice } => {
-    const standing = r.learning.ideas.get(r.view.id);
-    const ready = r.learning.ready.filter((x) => x.idea === r.view.id).map((x) => x.point);
-    // A sitting names the points; free study asks the ready ones, else all.
-    const points = work?.sit ? [...work.sit.points] : ready.length > 0 ? ready : r.view.keyPoints.map((k) => k.id);
-    // The most at risk point decides (`ready` is in that order): its forced typed answer, or the transfer case its idea is owed.
-    const first = standing?.points.find((p) => p.id === points[0]);
-    const choice: { typed?: boolean; transfer?: boolean } = {};
-    const isReady = points[0] !== undefined && ready.includes(points[0]);
-    if (isReady && first?.needsTyped) choice.typed = true;
-    if (isReady && first?.needsTransfer) choice.transfer = true;
-    return { points, choice };
-  };
+  /** What practice.ts is told: the idea and the Space as they stand, what this session asked, and the sitting's ask. */
+  const practiceAt = (r: NonNullable<Awaited<ReturnType<typeof read>>>): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: work!.asked, sit: work!.sit });
 
-  const chooseQuestion = (r: NonNullable<Awaited<ReturnType<typeof read>>>): Question | null => {
-    const w = work!;
-    const { points, choice } = pointsToAsk(r);
-    const rules = deps.rules();
-    const now = deps.now();
-    const exclude = [...w.asked];
-    // Asked again: in a new form, so not the question the point was last answered with.
-    if (w.sit?.practice === "reAsk") {
-      const last = r.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
-      if (last) exclude.push(last.question);
-    }
-    // Never a question this round already asked: when the bank is used up the round ends (the top-up is written in the background).
-    return nextQuestion(r.view, points, now, rules, { ...choice, exclude });
-  };
-
-  /** How a round that has asked all it can stands now: what it did, what is left to ask, and where to go on. */
-  const roundEnd = (r: NonNullable<Awaited<ReturnType<typeof read>>>): RoundEnd => {
-    const w = work!;
-    const { points, choice } = pointsToAsk(r);
-    const exclude = [...w.asked];
-    let fresh = 0;
-    for (let q = nextQuestion(r.view, points, deps.now(), deps.rules(), { ...choice, exclude }); q; q = nextQuestion(r.view, points, deps.now(), deps.rules(), { ...choice, exclude })) {
-      exclude.push(q.id);
-      fresh++;
-    }
-    return { answered: w.tally.answered, right: w.tally.right, fresh, next: nextTitle(r.state, r.learning, r.view.id) };
-  };
+  /** The end-of-round card: what the round did, what is left to ask, and where to go on. */
+  const roundEnd = (r: NonNullable<Awaited<ReturnType<typeof read>>>, left: number): RoundEnd =>
+    ({ answered: work!.round.answered, right: work!.round.right, fresh: left, next: nextTitle(r.state, r.learning, r.view.id) });
 
   /** The bank may have grown while the end-of-round card is up: draw it again, so "Keep practising" opens the moment there is more. */
   const refreshRoundEnd = async (g: number): Promise<void> => {
@@ -650,26 +612,27 @@ export function createStudy(deps: StudyDeps): Study {
     if (step?.kind !== "practice" || !step.done) return;
     const r = await read();
     if (!live(g) || !r || session?.step !== step) return;
-    const done = roundEnd(r);
+    const done = roundEnd(r, fresh(practiceAt(r)));
     if (done.fresh !== step.done.fresh) setStep({ kind: "practice", ask: null, done });
   };
 
   const askNext = async (g: number): Promise<void> => {
     const r = await read();
     if (!live(g) || !r || !session) return;
-    const q = chooseQuestion(r);
-    if (!q) {
-      if (work!.asked.size === 0) {
-        setStep({ kind: "practice", ask: null });
-        return;
-      }
-      setStep({ kind: "practice", ask: null, done: roundEnd(r) });
+    const next = askOn(practiceAt(r));
+    if (next.to === "nothing") {
+      setStep({ kind: "practice", ask: null });
+      return;
+    }
+    if (next.to === "end") {
+      setStep({ kind: "practice", ask: null, done: roundEnd(r, next.fresh) });
       // The rest of the bank is asked for now: the card says so, and opens when it lands.
       const space = session.space;
       const idea = session.idea;
       void Promise.resolve().then(() => deps.lessons.maintain(space, idea, true)).catch(() => undefined);
       return;
     }
+    const q = next.question;
     work!.asked.add(q.id);
     deps.reads.hide(session.idea);
     const ask = await asking(r.state, session.idea, q, false);
@@ -725,9 +688,7 @@ export function createStudy(deps: StudyDeps): Study {
   const settleAnswer = async (g: number, ask: Ask, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
     const r = await read();
     if (!live(g) || !r) return;
-    work!.misses = missed ? work!.misses + 1 : 0;
-    work!.tally.answered++;
-    if (!missed) work!.tally.right++;
+    work!.round = tally(work!.round, !missed);
     const standing = r.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep() && !work!.sitting;
     setAsk({ ...ask, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday });
@@ -812,8 +773,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c) return;
       try {
         c.w.run = null;
-        c.w.misses = 0;
-        c.w.tally = { answered: 0, right: 0 };
+        c.w.round = NEW_TALLY;
         c.w.lesson ??= await lessonOf();
         // An answer sent and left unmarked is marked first.
         const r = await read();
@@ -853,23 +813,14 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         const r = await read();
         if (!live(c.g) || !r) return;
-        // One question for each key point (a tap where there is one, so the answer is settled at once) and one transfer case.
-        const rules = deps.rules();
-        const now = deps.now();
-        const questions: Question[] = [];
-        for (const k of r.view.keyPoints) {
-          const q = nextQuestion(r.view, [k.id], now, rules, { exclude: questions.map((x) => x.id) });
-          if (q) questions.push(q);
-        }
-        const transfer = r.view.keyPoints.map((k: KeyPointView) => nextQuestion(r.view, [k.id], now, rules, { transfer: true })).find((q) => q !== null) ?? null;
-        // A run with no unseen case could never be passed: right after the lesson is written, the rest of the bank (the unseen
-        // cases with it) is still being written in the background. Say so, and ask for it, rather than ask for nothing.
-        if (!transfer) {
+        const run = knowRun(r.view, deps.rules(), deps.now());
+        // A run with no unseen case could never be passed: say so, and ask for the rest of the bank, rather than ask for nothing.
+        if (run.to === "wait") {
           publish({ notice: KNOW_IT_WAITS });
           void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
           return;
         }
-        questions.push(transfer);
+        const questions = [...run.questions];
         c.w.run = { id: newId("t", deps.random), questions, attempts: [] };
         const ask = await asking(r.state, c.s.idea, questions[0]!, false);
         if (!live(c.g)) return;
@@ -1048,7 +999,7 @@ export function createStudy(deps: StudyDeps): Study {
           return toHeadNow(c.g);
         }
         if (step.kind === "practice") {
-          if (c.w.misses >= deps.rules().stopAfterMisses) {
+          if (carry(c.w.round, deps.rules()) === "stop") {
             const r = await read();
             if (!live(c.g) || !r) return;
             setStep({ kind: "stopped", next: nextTitle(r.state, r.learning, c.s.idea) });
@@ -1218,7 +1169,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     await study.leave();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), misses: 0, tally: { answered: 0, right: 0 }, run: null, sitting, sit: null };
+    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is
@@ -1239,12 +1190,13 @@ export function createStudy(deps: StudyDeps): Study {
     const run = c.w.run;
     if (!run) return;
     if (step.ask?.attempt) run.attempts.push(step.ask.attempt);
-    if (step.index + 1 < run.questions.length) {
+    const next = knowNext(run.questions, step.index);
+    if (next.to === "question") {
       const r = await read();
       if (!live(c.g) || !r) return;
-      const ask = await asking(r.state, c.s.idea, run.questions[step.index + 1]!, false);
+      const ask = await asking(r.state, c.s.idea, next.question, false);
       if (!live(c.g)) return;
-      setStep({ kind: "know", index: step.index + 1, of: step.of, ask, result: null, missed: null });
+      setStep({ kind: "know", index: next.index, of: step.of, ask, result: null, missed: null });
       return;
     }
     // The run is over: its typed answers are read, and then it has passed or it has not.
@@ -1257,26 +1209,11 @@ export function createStudy(deps: StudyDeps): Study {
   async function finishRun(g: number): Promise<void> {
     const r = await read();
     if (!live(g) || !r || !work?.run || !session) return;
-    const level = r.learning.ideas.get(r.view.id)?.level;
-    const passed = level === "holding" || level === "mastered";
-    const waiting = r.view.keyPoints.some((k) => k.evidence.some((a) => work!.run!.attempts.includes(a.id) && a.outcome?.pending));
     const step = session.step;
     if (step.kind !== "know") return;
-    if (passed) setStep({ ...step, result: "passed" });
-    else if (waiting) setStep({ ...step, result: "reading" });
-    else {
-      // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
-      const run = work.run.attempts;
-      let first: KeyPointId | null = null;
-      for (const id of run) {
-        for (const k of r.view.keyPoints) {
-          const e = k.evidence.find((a) => a.id === id);
-          if (e?.outcome && !succeeded(e.outcome.mark) && first === null) first = k.id;
-        }
-        if (first) break;
-      }
-      setStep({ ...step, result: "missed", missed: first ?? r.view.keyPoints[0]?.id ?? null });
-    }
+    // Passed, still being read, or missed (the run's answers count as any others do, and the lesson opens at the first point missed).
+    const end = runResult(r.view, r.learning, work.run.attempts);
+    setStep(end.result === "missed" ? { ...step, result: "missed", missed: end.missed } : { ...step, result: end.result });
     void settle();
   }
 
