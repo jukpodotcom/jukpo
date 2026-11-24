@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { createNotesDevice, DEFAULT_NOTES, PANEL_WIDTH, parseNotes } from "./notes-device";
+import { createNotesDevice, DEFAULT_NOTES, PANEL_WIDTH, parseKept, parseNotes } from "./notes-device";
 
 describe("what the notes keep on this device", () => {
   it("a missing, torn or odd file is the defaults, field by field", () => {
@@ -37,5 +37,13 @@ describe("what the notes keep on this device", () => {
     await device.flush();
     expect(errors).toHaveLength(1);
     expect(device.get().hintSeen).toBe(4);
+  });
+});
+
+describe("how each Space's page was left, as the file keeps it", () => {
+  it("reads what is odd as the default, field by field", () => {
+    expect(parseKept(null)).toEqual({});
+    expect(parseKept([1])).toEqual({});
+    expect(parseKept({ a: 3, b: { areas: { x: "yes", y: false }, revisitsOnly: "true" }, c: { areas: [], revisitsOnly: true } })).toEqual({ b: { areas: { y: false }, revisitsOnly: false, graph: false, idea: null }, c: { areas: {}, revisitsOnly: true, graph: false, idea: null } });
   });
 });
