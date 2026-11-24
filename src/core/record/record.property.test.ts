@@ -9,10 +9,11 @@ import { RecordError } from "./context";
 import { Fold } from "./fold";
 import { parseLine, type Parsed } from "./events";
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
-import type { LearningRecord } from "./record";
+import { openRecord, type LearningRecord } from "./record";
 import { replay, type SpaceState } from "./replay";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import { tid } from "../testing/testkit";
+import { fakePort } from "../testing/fake-port";
 
 /** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
@@ -40,6 +41,9 @@ interface Op {
 // Key points, splits and merges are the interesting cases and need something to act on, so they are asked for more often.
 const kindArb = fc.oneof({ weight: 5, arbitrary: fc.nat(40) }, { weight: 3, arbitrary: fc.constantFrom(11, 12, 12, 15, 18, 19, 20, 21, 7, 8, 22, 23, 25, 27, 28, 31) });
 const opArb: fc.Arbitrary<Op> = fc.record({ dev: fc.nat(2), kind: kindArb, a: fc.nat(1000), b: fc.nat(1000), c: fc.nat(1000) });
+// Erasing is interesting where Spaces share history: splits and merges (whose `b` lets them happen), the areas they need, and answers in their parts.
+const lineageArb: fc.Arbitrary<Op> = fc.record({ dev: fc.nat(2), kind: fc.constantFrom(0, 1, 7, 7, 8, 10, 10, 11, 12, 28, 28), a: fc.nat(1000), b: fc.nat(250).map((x) => x * 4), c: fc.nat(1000) });
+const eraseOpArb = fc.oneof({ weight: 2, arbitrary: opArb }, { weight: 1, arbitrary: lineageArb });
 
 const pick = <T>(list: readonly T[], n: number): T | undefined => (list.length === 0 ? undefined : list[n % list.length]);
 
@@ -192,6 +196,42 @@ async function run(sim: Simulation, op: Op, step: number) {
   }
 }
 
+const same = (a: unknown, b: unknown): boolean => {
+  try {
+    expect(a).toEqual(b);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space unarchived there. */
+async function held(files: ReadonlyMap<string, string>, now: number): Promise<Map<SpaceId, SpaceState>> {
+  const record = await openRecord(fakePort(Object.fromEntries(files), { now }));
+  for (const e of await record.spaces()) if (e.status === "archived") await record.unarchiveSpace(e.id).catch(() => undefined);
+  const out = new Map<SpaceId, SpaceState>();
+  for (const e of await record.spaces()) out.set(e.id, await record.space(e.id).state());
+  return out;
+}
+
+/**
+ * A copy of `files` with `target` erased by the port's rule alone, and with it every retired Space the rule then lets go (each
+ * whose every successor has gone): what erasing takes, without the record's check of the Spaces that stay.
+ */
+async function erasedByPort(files: ReadonlyMap<string, string>, now: number, target: SpaceId, list: readonly { id: SpaceId; status: string }[]): Promise<Map<string, string>> {
+  const port = fakePort(Object.fromEntries(files), { now });
+  await port.record.eraseSpace(target);
+  const retired = list.filter((e) => e.status === "retired").map((e) => e.id);
+  for (let more = true; more; ) {
+    more = false;
+    for (const id of retired) {
+      if (port.record.paths().every((p) => !p.startsWith(`spaces/${id}/`))) continue;
+      more = await port.record.eraseSpace(id).then(() => true, () => more);
+    }
+  }
+  return new Map(port.record.paths().map((p) => [p, port.record.text(p)!]));
+}
+
 /** The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and "first time", is its own). */
 async function world(d: SimDevice) {
   const record = await d.open();
@@ -333,8 +373,17 @@ describe("properties of the record under random edits and delivery", () => {
     );
   }, 120_000);
 
-  const erasing = () =>
-    fc.asyncProperty(fc.array(opArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
+  type Candidate = { id: SpaceId; status: string; sharesHistory: boolean };
+  /** Any Space that can be archived or is. */
+  const anyOne = (candidates: Candidate[], which: number) => candidates[which % Math.max(1, candidates.length)];
+  /** Half the time, one that shares history with another, if there is one. */
+  const relatedFirst = (candidates: Candidate[], which: number) => {
+    const related = candidates.filter((e) => e.sharesHistory);
+    return anyOne(which % 2 === 0 && related.length > 0 ? related : candidates, Math.floor(which / 2));
+  };
+  // The regressions replay the generator and choice they were found with; new runs lean toward shared history.
+  const erasing = (opsArb = eraseOpArb, choose = relatedFirst) =>
+    fc.asyncProperty(fc.array(opsArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
       const sim = new Simulation(2, seed);
       const first = await sim.devices[0]!.open();
       const sid = await first.createSpace({ title: "S" });
@@ -348,23 +397,41 @@ describe("properties of the record under random edits and delivery", () => {
       const d = sim.devices[which % 2]!;
       const record = await d.restart();
       const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
-      const target = candidates[which % Math.max(1, candidates.length)];
+      const target = choose(candidates, which);
       if (!target) return;
       if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
       const before = await world(d);
       const files = snapshot(d);
-      const erased = await record.eraseSpace(target.id).catch((e: unknown) => {
-        if (e instanceof RecordError) return [] as SpaceId[];
-        throw e;
-      });
+      const now = d.port.time.now;
+      let erased: SpaceId[] = [];
+      let refusal: RecordError | null = null;
+      try {
+        erased = await record.eraseSpace(target.id);
+      } catch (e) {
+        if (!(e instanceof RecordError)) throw e;
+        refusal = e;
+      }
       const after = await world(d);
       // Nothing outside the erased folders and their markers changed.
       const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
       for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
       for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
-      // Every Space not erased reads the same as before.
+      // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it was.
       for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
       for (const id of erased) expect(after.states.has(id)).toBe(false);
+      const was = await held(files, now);
+      if (refusal === null) {
+        const is = await held(snapshot(d), now);
+        for (const [id, state] of is) expect(state, id).toEqual(was.get(id));
+        return;
+      }
+      // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that stays.
+      expect(refusal.code).toBe("read-only");
+      const entry = before.list.find((e) => e.id === target.id)!;
+      if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
+      const would = await held(await erasedByPort(files, now, target.id, before.list), now);
+      const changed = [...would].some(([id, state]) => !same(state, was.get(id)));
+      expect(changed, `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`).toBe(true);
     });
 
   it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
@@ -372,7 +439,7 @@ describe("properties of the record under random edits and delivery", () => {
   }, 120_000);
 
   it.each(ERASE_REGRESSIONS)("the erasing failures it found stay fixed: %o", async (replay) => {
-    await fc.assert(erasing(), { endOnFailure: true, ...replay });
+    await fc.assert(erasing(opArb, anyOne), { endOnFailure: true, ...replay });
   });
 });
 
