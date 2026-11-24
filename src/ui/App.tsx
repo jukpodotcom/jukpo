@@ -32,6 +32,7 @@ import { WORDS } from "./words";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
+import { Foot } from "./sidebar/Foot";
 import { UndoToast } from "./archive/UndoToast";
 import { ArchivePage } from "./archive/ArchivePage";
 import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
@@ -173,6 +174,9 @@ function Rail({ onSearch, onShow }: { onSearch(): void; onShow(): void }) {
           <Search className="size-3.5" />
         </Button>
       </Tooltip>
+      {/* The sidebar's foot, stacked: the Archive and Settings stay one click away with the sidebar folded. */}
+      <div className="flex-1" />
+      <Foot stacked />
     </nav>
   );
 }
