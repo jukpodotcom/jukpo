@@ -2,12 +2,12 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { SPACE_MARKER } from "../../src/core";
-import { L2_REPLIES } from "./canned/l2";
-import { L8_REPLIES } from "./canned/l8";
+import { DRAFTING_REPLIES } from "./canned/drafting";
+import { SPLIT_REPLIES } from "./canned/splits";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
-import { L3_REPLIES } from "./canned/l3";
-import { L6_REPLIES } from "./canned/l6";
-import { L9_REPLIES } from "./canned/l9";
+import { LESSON_REPLIES } from "./canned/lessons";
+import { GRADING_REPLIES } from "./canned/grading";
+import { TUTOR_REPLIES } from "./canned/tutor";
 
 const CODEX = (account: string, models: string, rateLimits = "{ rateLimits: {} }") => `#!/usr/bin/env node
 if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
@@ -145,13 +145,13 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
-  ...L2_REPLIES(pieces, delay),
-  ...L8_REPLIES,
+  ...DRAFTING_REPLIES(pieces, delay),
+  ...SPLIT_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
   // A lesson streams in pieces too, so the waiting screen can be seen while it is written.
-  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think, ...(thought !== undefined ? { thought } : {}) })),
-  ...L6_REPLIES(),
-  ...L9_REPLIES(),
+  ...LESSON_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think, ...(thought !== undefined ? { thought } : {}) })),
+  ...GRADING_REPLIES(),
+  ...TUTOR_REPLIES(),
 ];
 
 /** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */

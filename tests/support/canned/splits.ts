@@ -11,7 +11,7 @@ const labels = (prefix: string, from: number, to: number) => Array.from({ length
 export const AREA_PLAN = JSON.stringify({ areas: [{ title: "First half", afterThis: "Say the first half.", ideas: labels("I", 1, 5) }, { title: "Second half", afterThis: "Say the second half.", ideas: labels("I", 6, 10) }] });
 export const SPACE_PLAN = JSON.stringify({ spaces: [{ title: "Organic", areas: labels("A", 1, 8) }, { title: "Inorganic", areas: labels("A", 9, 16) }] });
 
-export const L8_REPLIES = [
+export const SPLIT_REPLIES = [
   { when: IDEA_SPLIT_MARKER, reply: [IDEA_PLAN] },
   { when: AREA_SPLIT_MARKER, reply: [AREA_PLAN] },
   { when: SPACE_SPLIT_MARKER, reply: [SPACE_PLAN] },

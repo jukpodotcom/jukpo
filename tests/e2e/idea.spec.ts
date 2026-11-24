@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { L9_COMPARE } from "../support/canned/l9";
+import { TUTOR_COMPARE } from "../support/canned/tutor";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, DAY, open, ring } from "../support/ring";
@@ -382,7 +382,7 @@ test("a guess is acknowledged at once, kept above the cards, and compared with t
     const compare = win.getByTestId("compare");
     await expect(compare).toContainText("Your guess vs the lesson");
     await expect(compare).toContainText(ASKED);
-    await expect(win.getByTestId("compare-comment")).toContainText(L9_COMPARE);
+    await expect(win.getByTestId("compare-comment")).toContainText(TUTOR_COMPARE);
     await expect(win.getByTestId("tutor")).toHaveCount(0);
     await expect(win.getByRole("button", { name: "Continue", exact: true })).toBeFocused();
     await win.keyboard.press("Enter");
