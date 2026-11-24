@@ -187,6 +187,8 @@ export interface Teaching {
   readonly questions: readonly TeachingQuestion[];
   /** The model that wrote the questions. */
   readonly questionsBy: ModelRef;
+  /** The reports of the learner this lesson was written to answer (replay stops offering those to a rewrite). */
+  readonly told?: readonly EventId[];
 }
 
 /** An idea as a draft makes it: its key points and what it builds on come with it. */
@@ -584,7 +586,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
         // The file first, then the events naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
-        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by }];
+        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by, ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}) }];
         // Everything is written with the lesson it belongs to, and nothing older is deleted or retired: the old lesson's
         // must-haves, wrong answers and questions stay for the answers that name them, and are simply no longer active.
         const wrongIds = new Map<KeyPointId, WrongId[]>();

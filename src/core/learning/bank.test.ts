@@ -13,10 +13,16 @@ const q = (type: Question["type"], over: Record<string, unknown> = {}): Question
   ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
 const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
-const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, evidence, contextsSeen: [] }) as unknown as KeyPointView;
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
 
 describe("which question next", () => {
+  it("never gives a question the learner said was not taught, until a lesson has answered it", () => {
+    const [held, other] = [q("recall"), q("apply")];
+    const p = { ...point([held, other]), held: [held.id] } as KeyPointView;
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(other.id);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES, { exclude: [other.id] })).toBeNull();
+  });
   it("is the one whose type, then context, was used longest ago, among those unseen in 21 days", () => {
     const a = q("recall", { context: "kitchen" });
     const b = q("apply", { context: "bus" });

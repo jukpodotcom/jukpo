@@ -38,7 +38,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const closed: string[] = [];
   const overviews: string[] = [];
   const study = createStudy({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons,
+    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
     grading: { answered: async () => undefined, leftIdea: async () => { closed.push("left"); }, subscribe: () => () => undefined },
     reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, noteStarted: () => undefined, changed: async () => undefined,
   });

@@ -57,8 +57,8 @@ function Body({ ask, study, rules, showTag, activity, detail, context, next, lea
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
   const today = answered && ask.thatsToday ? <p data-testid="thats-today" className="text-body text-soft">{PRACTICE.today}</p> : null;
-  const notTaught = () => void study.report("notTaught", "question");
-  const report = () => void study.report("error", "question");
+  const notTaught = (note: string) => void study.report("notTaught", "question", note);
+  const report = (note: string) => void study.report("error", "question", note);
 
   return (
     <div aria-label="Question" role="group" data-testid="ask" className="divide-y divide-line">

@@ -42,6 +42,8 @@ import { startNoteFrom } from "./idea-note";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
 import type { ColdWhy } from "./learning/cold";
+import { cleanNote } from "./note";
+import { asked, type Offer } from "./learning/size";
 import { overallWord, type OverallWord } from "./learning/marks";
 import type { Rules } from "./learning/rules";
 import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "./learning/taps";
@@ -220,8 +222,13 @@ export interface Study {
   lessonAtMissed(): Promise<void>;
   /** "I did say that" on one key point. */
   dispute(point: KeyPointId): Promise<void>;
-  /** "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole. */
-  report(what: "notTaught" | "error", on: "question" | "card" | "lesson"): Promise<void>;
+  /**
+   * "This wasn't taught" or "Report an error": on the question on screen, the card, or the lesson as a whole, with what the learner said
+   * (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and replaced; one that was not taught
+   * stays and the lesson is written again to teach it; a card or the lesson is written again.
+   */
+  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string): Promise<void>;
+  /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /** Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it was made on. */
   highlight(card: CardId, quote: string, note?: string): Promise<void>;
@@ -250,7 +257,9 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "lessonState" | "subscribe">;
+  /** The proposal the learner reads before a split or a join is written (splits.ts). */
+  splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
@@ -265,6 +274,23 @@ export const MAX_QUOTE = 600;
 export const MAX_MARGIN_NOTE = 1000;
 
 // ---- the work ---------------------------------------------------------------------------------
+
+/** A report is in, and this idea's lesson has been written again as often as a day allows: it waits for the next one. */
+const CAPPED = "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile.";
+
+/** What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. */
+const NOTICE = {
+  error: {
+    question: "Thank you. That answer was set aside and we won't ask that question again. A new question is being written to take its place, usually about a minute; carry on meanwhile.",
+    card: "Thank you. The lesson is being written again with what you said, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
+    lesson: "Thank you. The lesson is being written again with what you said, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
+  },
+  notTaught: {
+    question: "Thank you. That answer was set aside. The lesson is being written again so that it teaches this, usually about a minute; read it when it is ready and the question comes back after it.",
+    card: "Thank you. The lesson is being written again to teach what was missing, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
+    lesson: "Thank you. The lesson is being written again to teach what was missing, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
+  },
+} as const;
 
 const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
 const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
@@ -283,6 +309,7 @@ export function createStudy(deps: StudyDeps): Study {
   /** What the session holds that the page does not draw. */
   let work: { gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null } | null = null;
   let gen = 0;
+  let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
   /** An intent that moves the page on is ignored while one is under way: a double press is one press. */
@@ -958,9 +985,11 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
-    async report(what, on) {
+    async report(what, on, note) {
       const c = current();
-      if (!c) return;
+      if (!c || reporting) return;
+      // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
+      reporting = true;
       try {
         const step = c.s.step;
         const ask = "ask" in step ? step.ask : null;
@@ -970,14 +999,22 @@ export function createStudy(deps: StudyDeps): Study {
           on === "question" && ask ? { on: "question", idea, question: ask.question.id, ...(ask.attempt ? { attempt: ask.attempt } : {}) }
           : on === "card" && card ? { on: "card", idea, card }
           : { on: "lesson", idea };
-        await report(spaceOf()!, what, objection);
-        // A question is retired and its answer cancelled; a card or the lesson freezes the idea until a new lesson is written.
-        const frozen = objection.on !== "question";
-        if (frozen) void deps.lessons.regenerate(c.s.space, idea);
-        await toHeadNow(c.g, { notice: frozen ? "Thank you. The lesson will be written again, and answers until then have been set aside." : "Thank you. That answer has been set aside, and the question won't be asked again." });
+        const retired = await report(spaceOf()!, what, objection, note);
+        // A question reported as wrong is retired and its answer cancelled, and one question takes its place (a practice question of
+        // one key point; a whole-idea or transfer one is left to upkeep); a card or the lesson freezes the idea until a new lesson is
+        // written; a question that was not taught stays, and the lesson is written to teach it, as far as the day's rewrites allow.
+        let notice: string = NOTICE[what][objection.on];
+        if (objection.on === "question" && what === "error") {
+          const q = ask!.question;
+          if (retired && q.keyPoints.length === 1 && q.type !== "transfer") void deps.lessons.replaceQuestion(c.s.space, idea, q.keyPoints[0]!, { prompt: q.prompt, note: cleanNote(note) });
+        } else if (deps.lessons.canRewrite(idea)) void deps.lessons.regenerate(c.s.space, idea).catch(() => undefined);
+        else notice = CAPPED;
+        await toHeadNow(c.g, { notice });
         void settle();
       } catch (e) {
         fail(c.g, e);
+      } finally {
+        reporting = false;
       }
     },
 
@@ -985,9 +1022,18 @@ export function createStudy(deps: StudyDeps): Study {
       const c = current();
       if (!c) return;
       try {
-        await spaceOf()!.set(c.s.idea, { size });
-        publish({ notice: size === "tooBig" ? "Noted: this one is too big." : "Noted: this one is too small." });
-        void settle();
+        // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says why.
+        const state = await spaceOf()!.state();
+        const idea = ideaOf(state, c.s.idea);
+        if (!idea) return;
+        const answer = asked(state, idea, size);
+        if ("cannot" in answer) publish({ notice: answer.cannot });
+        else if (deps.lessons.lessonState(idea.id)?.phase === "writing") publish({ notice: `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose it. Try again when it is ready.` });
+        else if (deps.splits.busy()) publish({ notice: "Another split or join is open or being worked out. Finish or cancel it first, then try again." });
+        else {
+          publish({ notice: null });
+          void deps.splits.propose(c.s.space, answer.offer);
+        }
       } catch (e) {
         fail(c.g, e);
       }

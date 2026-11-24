@@ -53,6 +53,8 @@ export interface Rules {
   readonly gradeBatch: number;
   /** A question disputed this many times is retired. */
   readonly retireDisputes: number;
+  /** The most times in a day a learner's report may have an idea's lesson written again; later reports wait for the next rewrite. */
+  readonly rewritesPerDay: number;
   /** A question whose quote check fails this many times is retired as flagged. */
   readonly retireQuoteFails: number;
   /** Unseen transfer cases kept per key point. */
@@ -97,6 +99,7 @@ export const DEFAULT_RULES: Rules = {
   questionsPerPoint: [1, 2],
   gradeBatch: 3,
   retireDisputes: 2,
+  rewritesPerDay: 3,
   retireQuoteFails: 2,
   transferUnseen: 1,
   notesHintShows: 3,
@@ -161,6 +164,7 @@ export function parseRules(text: string | null): Rules {
     questionsPerPoint,
     gradeBatch: pick(raw["gradeBatch"], atLeastOne, d.gradeBatch),
     retireDisputes: pick(raw["retireDisputes"], atLeastOne, d.retireDisputes),
+    rewritesPerDay: pick(raw["rewritesPerDay"], atLeastOne, d.rewritesPerDay),
     retireQuoteFails: pick(raw["retireQuoteFails"], atLeastOne, d.retireQuoteFails),
     transferUnseen: pick(raw["transferUnseen"], whole, d.transferUnseen),
     notesHintShows: pick(raw["notesHintShows"], whole, d.notesHintShows),

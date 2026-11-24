@@ -71,6 +71,8 @@ export interface BankInput extends IdeaFacts {
   readonly practice: number;
   /** Contexts that questions of this idea have had before (an older lesson's, or retired ones): a transfer case uses none of them. */
   readonly used?: readonly string[];
+  /** Questions the learner met that the lesson had not taught (the lesson was written again to teach them): a fair version of each belongs in the bank. */
+  readonly missed?: readonly string[];
 }
 export interface WholeInput extends IdeaFacts {
   /** All the idea's key points: the question is on every one. */
@@ -85,6 +87,8 @@ export interface RefillInput extends IdeaFacts {
   readonly need: { readonly practice: number; readonly transfer: boolean };
   /** What the key point's bank already has: types and contexts used, and prompts (so none is repeated), and the contexts of the idea's other questions. */
   readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; readonly contexts: readonly string[] };
+  /** A question the learner reported as wrong and that was withdrawn, with what they said: this one replaces it. */
+  readonly replaces?: { readonly prompt: string; readonly note: string | null };
 }
 
 export type DropReason = "untaught" | "shape" | "transferContext" | "repeated" | "misplaced";
@@ -167,6 +171,7 @@ export function bankRequest(input: BankInput): { system: string; messages: { rol
     "Key points:",
     ...info.flatMap((p, i) => pointLines(p, input.points[i]!)),
     `Practice questions to write for each key point: at least ${input.practice}.`,
+    ...(input.missed && input.missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Among the questions, include a fair version of each, on the key point it is about:", ...input.missed.map((p) => `- ${j(p)}`)] : []),
     `The lesson: ${j(whole(input.lesson))}`,
   ];
   return { system: SYSTEM_BANK, messages: [{ role: "user", content: lines.join("\n") }] };
@@ -182,6 +187,7 @@ export function refillRequest(input: RefillInput): { system: string; messages: {
     `Write ${input.need.practice} practice ${input.need.practice === 1 ? "question" : "questions"}${input.need.transfer ? " and one transfer question" : ""}.`,
     `Types already used for it: ${input.have.types.length > 0 ? input.have.types.join(", ") : "none"}. Aim for at least ${MIN_TYPES} different types overall.`,
     ...(input.have.prompts.length > 0 ? ["Questions it already has (write none of these):", ...input.have.prompts.map((p) => `- ${j(p)}`)] : []),
+    ...(input.replaces ? [`A question was reported as wrong and withdrawn: ${j(input.replaces.prompt)}. ${input.replaces.note ? `The learner said what was wrong with it: ${j(input.replaces.note)}. ` : ""}Write a question that does not have that problem, and is not the same question.`] : []),
     `Contexts already used by this idea's questions (a transfer case must use none of them): ${input.have.contexts.length > 0 ? input.have.contexts.map(j).join("; ") : "none"}`,
     `The lesson: ${j(whole(input.lesson))}`,
   ];

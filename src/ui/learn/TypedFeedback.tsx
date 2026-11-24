@@ -96,7 +96,7 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(): void; onReport?(): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
+export function TypedFeedback({ points, summary, reading, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; onDispute?(point: KeyPointId): void; onNotTaught?(note: string): void; onReport?(note: string): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
   const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
   const read = points.some((p) => p.model !== null);
   const again = points.filter(needsReteach);

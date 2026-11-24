@@ -19,6 +19,7 @@ import { Button } from "../components/Button";
 import { Verdict } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
 import { ANSWERED, type ActivityKind } from "../words";
+import { Objections } from "./Objections";
 import { TapChoose } from "./TapChoose";
 import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
@@ -39,14 +40,16 @@ export interface StepHead {
 }
 
 /** The quiet actions of an answered question, in one row: the two ways to say the question was wrong, and any the host adds. */
-export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(): void; onReport?(): void; more?: ReactNode }) {
+export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(note: string): void; onReport?(note: string): void; more?: ReactNode }) {
   if (!onNotTaught && !onReport && !more) return null;
   return (
-    <>
-      {onNotTaught && <Button variant="quiet" onClick={onNotTaught}>{ANSWERED.notTaught}</Button>}
-      {onReport && <Button variant="quiet" onClick={onReport}>{ANSWERED.report}</Button>}
-      {more}
-    </>
+    <Objections
+      objections={[
+        ...(onNotTaught ? [{ what: "notTaught" as const, label: ANSWERED.notTaught, onSend: onNotTaught }] : []),
+        ...(onReport ? [{ what: "error" as const, label: ANSWERED.report, onSend: onReport }] : []),
+      ]}
+      more={more}
+    />
   );
 }
 
@@ -68,8 +71,8 @@ export function TapAsk({ question, layout, value, onChange, result, guessing, on
   leave?: ReactNode;
   /** More quiet actions, always at the foot's right. */
   quiet?: ReactNode;
-  onNotTaught?(): void;
-  onReport?(): void;
+  onNotTaught?(note: string): void;
+  onReport?(note: string): void;
 }) {
   const Shape = SHAPES[question.shape];
   const ready = answerOf(value) !== null;

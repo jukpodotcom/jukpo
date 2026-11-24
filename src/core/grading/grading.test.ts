@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ModelError } from "../models";
 import { GRADE_MARKER, GRADE_SYSTEM, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, readDraft, writeDraft } from "./draft";
+import { NOTE_MAX, cleanNote } from "../note";
 import { dispute, report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testkit";
@@ -178,12 +179,66 @@ describe("what a learner says against a question", () => {
     expect(await bankOf(w)).toEqual([]);
     expect(s.areas[0]!.ideas[0]!.frozen).toBe(false);
   });
-  it("This wasn't taught on a question cancels its answer too", async () => {
+  it("This wasn't taught on a question cancels its answer and keeps the question: it is the lesson that is short", async () => {
     const w = await gradingWorld();
     const a = await w.answer("one", w.question, 1);
     await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question, attempt: a });
-    expect((await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence[0]).toMatchObject({ cancelled: true });
-    expect(await bankOf(w)).toEqual([]);
+    const idea = (await w.handle.state()).areas[0]!.ideas[0]!;
+    expect(idea.keyPoints[0]!.evidence[0]).toMatchObject({ cancelled: true });
+    expect(await bankOf(w)).toEqual([w.question]);
+    expect(idea.frozen).toBe(false);
+    expect(idea.complaints).toMatchObject([{ what: "notTaught", note: null, question: { id: w.question } }]);
+  });
+  it("a note is stored on the report as one line of plain text, cut at its limit, and an empty one is not stored", async () => {
+    const w = await gradingWorld();
+    await report(w.handle, "error", { on: "question", idea: w.idea, question: w.question }, "  the\n\tkey is\u0007 wrong  ");
+    await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question }, "x".repeat(NOTE_MAX + 50));
+    await report(w.handle, "error", { on: "lesson", idea: w.idea }, " \n ");
+    const reports = (await w.handle.state()).areas[0]!.ideas[0]!.reports;
+    expect(reports.map((r) => r.note)).toEqual(["the key is wrong", "x".repeat(NOTE_MAX), undefined]);
+    expect(cleanNote("a\u2028b")).toBe("a b");
+  });
+  it("a complaint stays until a lesson says it was written to answer it: one made while that lesson was written is not lost", async () => {
+    const w = await gradingWorld();
+    const by = { provider: "claude-code", model: "m" } as const;
+    await w.handle.setLesson(w.idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }], by });
+    await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question }, "first");
+    await report(w.handle, "notTaught", { on: "lesson", idea: w.idea }, "second");
+    const [first, second] = (await w.handle.state()).areas[0]!.ideas[0]!.complaints;
+    // The lesson written for the first only.
+    const draft = { lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card two", keyPoints: [w.k1, w.k2] }], by }, criteria: [], checklist: [], questions: [], questionsBy: by };
+    await w.handle.setTeaching(w.idea, { ...draft, told: [first!.id] });
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints.map((c) => c.id)).toEqual([second!.id]);
+    await w.handle.setTeaching(w.idea, { ...draft, lesson: { ...draft.lesson, cards: [{ text: "Card three", keyPoints: [w.k1, w.k2] }] }, told: [second!.id] });
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
+  });
+  it("a lesson recorded without `told` answers the reports made before it, and a held question is out of the bank's picks until then", async () => {
+    const w = await gradingWorld();
+    await report(w.handle, "notTaught", { on: "question", idea: w.idea, question: w.question });
+    const point = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!;
+    expect(point.held).toEqual([w.question]);
+    await w.handle.setLesson(w.idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }], by: { provider: "claude-code", model: "m" } });
+    const after = (await w.handle.state()).areas[0]!.ideas[0]!;
+    expect(after.complaints).toEqual([]);
+    expect(after.keyPoints[0]!.held).toEqual([]);
+  });
+  it("a note that arrived from another device is cleaned when read, whatever it holds", async () => {
+    const w = await gradingWorld();
+    await w.handle.report({ what: "error", idea: w.idea, note: `a\n\u0007${"y".repeat(500)}` });
+    const note = (await w.handle.state()).areas[0]!.ideas[0]!.reports[0]!.note!;
+    expect(note.startsWith("a y")).toBe(true);
+    expect(Array.from(note).length).toBe(NOTE_MAX);
+  });
+  it("an error reported on a question is not a complaint against the lesson; one on a card is, with the words the learner gave", async () => {
+    const w = await gradingWorld();
+    await w.handle.setLesson(w.idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1, w.k2] }], by: { provider: "claude-code", model: "m" } });
+    const lesson = (await w.handle.lesson(w.idea))!;
+    await report(w.handle, "error", { on: "question", idea: w.idea, question: w.question }, "the question is odd");
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
+    await report(w.handle, "error", { on: "card", idea: w.idea, card: lesson.cards[0]!.card }, "it says 3, it is 4");
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toMatchObject([{ what: "error", note: "it says 3, it is 4", card: lesson.cards[0]!.card }]);
+    await w.handle.setLesson(w.idea, { opener: { kind: "hook", text: "Hi" }, cards: [{ text: "Card two", keyPoints: [w.k1, w.k2] }], by: { provider: "claude-code", model: "m" } });
+    expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
   });
   it("a report on a card freezes the idea and leaves its questions alone", async () => {
     const w = await gradingWorld();

@@ -95,7 +95,8 @@ test("a report on a card writes the lesson again and says so, and answers after 
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByRole("button", { name: "Report an error in this card" }).click();
-    await expect(win.getByTestId("idea-notice")).toContainText("answers until then have been set aside");
+    await win.getByTestId("objection-send").click();
+    await expect(win.getByTestId("idea-notice")).toContainText("Answers until then were set aside");
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("practice");
   } finally {

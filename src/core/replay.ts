@@ -38,6 +38,7 @@
 import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "./ids";
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
 import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "./types";
+import { cleanNote } from "./note";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
 import { DEFAULT_RULES, type Rules } from "./learning/rules";
@@ -131,6 +132,8 @@ export interface KeyPointView {
   readonly wrongs: { readonly id: WrongId; readonly text: string; readonly why: string }[];
   /** The key point's added, unretired questions. */
   readonly bank: Question[];
+  /** The bank's questions the learner said were not taught, while no lesson has answered it: not asked until one does (their answers' evidence would be on a point the lesson had not taught). */
+  readonly held: readonly QuestionId[];
   /** Every context any question of the key point has had, active or not (retired, or of an older lesson): a new transfer case avoids them all. */
   readonly contextsSeen: string[];
   readonly evidence: AttemptView[];
@@ -172,7 +175,14 @@ export interface IdeaView {
   /** Older lessons, newest first: shown while the newest file is still syncing. */
   readonly earlierLessons: LessonRef[];
   readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null }[];
-  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId }[];
+  readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId; readonly note?: string }[];
+  /**
+   * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
+   * taught" anywhere (a question's prompt comes with it), that no lesson of the idea says it was written to answer (`told` on
+   * `lesson.set`; a lesson written before that was recorded answers the reports made before it). A rewrite is written from these. A
+   * reported question is not one: it is replaced, and the lesson is not blamed.
+   */
+  readonly complaints: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly note: string | null; readonly card?: CardId; readonly question?: { readonly id: QuestionId; readonly prompt: string } }[];
 }
 
 export interface AreaView {
@@ -530,10 +540,27 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     const idea = resolve(h.idea);
     if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note: h.note ?? null }]);
   }
+  // Whether a lesson of the idea (its own, or one it was split from) was written to answer the report.
+  const answeredBy = (idea: string, r: Stamp & { id: EventId }): boolean => {
+    const seen = new Set<string>();
+    for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
+      seen.add(cur);
+      for (const l of fold.lessons.get(cur as IdeaId) ?? []) if (l.told ? l.told.includes(r.id) : compareEvents(l, r) > 0) return true;
+      cur = get(cur)?.origin ?? null;
+    }
+    return false;
+  };
   const reports = new Map<string, IdeaView["reports"]>();
+  const complaints = new Map<string, IdeaView["complaints"]>();
   for (const r of [...fold.reports].sort(compareEvents)) {
     const idea = resolve(r.idea);
-    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}) }]);
+    const note = cleanNote(r.note);
+    if (idea !== null) reports.set(idea, [...(reports.get(idea) ?? []), { id: r.id, what: r.what, ...(r.question ? { question: r.question } : {}), ...(r.card ? { card: r.card } : {}), ...(r.attempt ? { attempt: r.attempt } : {}), ...(note ? { note } : {}) }]);
+    if (idea === null) continue;
+    const lessonLevel = r.card !== undefined || (r.question === undefined && r.attempt === undefined);
+    if (!(r.what === "notTaught" || lessonLevel) || answeredBy(idea, r)) continue;
+    const asked = r.question ? fold.questions.get(r.question)?.question : undefined;
+    complaints.set(idea, [...(complaints.get(idea) ?? []), { id: r.id, what: r.what, note, ...(r.card ? { card: r.card } : {}), ...(asked ? { question: { id: asked.id, prompt: asked.prompt } } : {}) }]);
   }
 
   const cardReads = new Map<string, CardRead[]>();
@@ -602,6 +629,8 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     return { latest: null, earlier: [] };
   };
 
+  const held = new Set<QuestionId>([...complaints.values()].flatMap((list) => list.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.id] : []))));
+
   // ---- put it together
   // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
   const keyPointView = (id: string, shown: Hash | null): KeyPointView => {
@@ -612,6 +641,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       mustHaves: sorted(mustHavesIn, id).filter((m) => active(get(m.id)?.get<string>("lesson"))).map((m) => ({ id: m.id as MustHaveId, text: text(m.id, "text") })),
       wrongs: sorted(wrongsIn, id).filter((w) => active(get(w.id)?.get<string>("lesson"))).map((w) => ({ id: w.id as WrongId, text: text(w.id, "text"), why: text(w.id, "why") })),
       bank: (banks.get(id) ?? []).filter((b) => active(b.lesson)).map((b) => b.question),
+      held: (banks.get(id) ?? []).filter((b) => active(b.lesson) && held.has(b.question.id)).map((b) => b.question.id),
       contextsSeen: contexts.get(id) ?? [],
       evidence: evidence.get(id) ?? [],
       readAt: readAt.get(id) ?? null,
@@ -655,6 +685,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
       earlierLessons: earlier,
       highlights: highlights.get(id) ?? [],
       reports: reports.get(id) ?? [],
+      complaints: complaints.get(id) ?? [],
     };
   };
   const ideasOfArea = (list: Sib[]) => [...list].sort(byPosThenId).filter((i) => !hiddenIdeas.has(i.id)).map((i) => ideaView(i.id));

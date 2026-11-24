@@ -265,7 +265,7 @@ export function createWorkspace(port: Port): Workspace {
   const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
-    record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons,
+    record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
     grading: { answered: (space, attempt) => grader.answered(space, attempt), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
     reads: {
       // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
