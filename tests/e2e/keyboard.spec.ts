@@ -166,6 +166,13 @@ test("the search palette is a combobox over its results: the active option is na
       return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
     }).toBe(true);
     await shot(win, "search-combobox");
+
+    // A list that moves under a resting pointer (it opens, grows or scrolls) makes no choice: Chromium tells that as a move of
+    // zero. A pointer that really moves does choose.
+    await options.nth(3).dispatchEvent("mousemove", { movementX: 0, movementY: 0, bubbles: true });
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await options.nth(3).dispatchEvent("mousemove", { movementX: 2, movementY: 1, bubbles: true });
+    await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
   } finally {
     await close();
   }
