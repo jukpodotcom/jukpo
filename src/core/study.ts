@@ -153,7 +153,8 @@ export type Step =
   | { readonly kind: "explain"; readonly ask: Ask }
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
-  | { readonly kind: "practice"; readonly ask: Ask | null }
+  /** `ask` is null when there is nothing to give; `done` then says the round has asked all it has (rather than that nothing is written or due yet). */
+  | { readonly kind: "practice"; readonly ask: Ask | null; readonly done?: true }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
   | { readonly kind: "stopped"; readonly next: { readonly idea: IdeaId; readonly title: string } | null };
@@ -719,11 +720,8 @@ export function createStudy(deps: StudyDeps): Study {
       const last = r.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
       if (last) exclude.push(last.question);
     }
-    return (
-      nextQuestion(r.view, points, now, rules, { ...choice, exclude }) ??
-      nextQuestion(r.view, points, now, rules, { ...choice, exclude: [] }) ??
-      nextQuestion(r.view, points, now, rules, {})
-    );
+    // Never a question this round already asked: when the bank is used up the round ends (the top-up is written in the background).
+    return nextQuestion(r.view, points, now, rules, { ...choice, exclude });
   };
 
   const askNext = async (g: number): Promise<void> => {
@@ -731,7 +729,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (!live(g) || !r || !session) return;
     const q = chooseQuestion(r);
     if (!q) {
-      setStep({ kind: "practice", ask: null });
+      setStep(work!.asked.size > 0 ? { kind: "practice", ask: null, done: true } : { kind: "practice", ask: null });
       return;
     }
     work!.asked.add(q.id);

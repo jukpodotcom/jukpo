@@ -160,6 +160,26 @@ describe("studying an idea", () => {
     expect(ask.counted).toEqual({ counts: false, why: "inLesson" });
   });
 
+  it("a practice round never repeats a question: when the bank is used up the round ends", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const seen: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null; done?: true };
+      if (step.ask === null) {
+        expect(step.done).toBe(true);
+        break;
+      }
+      seen.push(step.ask.question.id);
+      await w.right();
+      await w.study.next();
+    }
+    expect(seen).toHaveLength(6);
+    expect(new Set(seen).size).toBe(6);
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: true });
+  });
+
   it("practice a day on: the first answer counts and says what counts for today; the next is practice with its tag", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);

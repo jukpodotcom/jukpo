@@ -617,7 +617,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
             <>
               <Part>
                 <ActivityHeader kind="practice" />
-                <p data-testid="no-question" className="text-body text-soft">{WAITING.noQuestion}</p>
+                <p data-testid="no-question" className="text-body text-soft">{step.done ? WAITING.roundDone : WAITING.noQuestion}</p>
               </Part>
               <Foot>
                 <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>Read the lesson</Button>

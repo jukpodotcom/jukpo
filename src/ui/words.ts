@@ -201,6 +201,7 @@ export const WAITING = {
   gradingLater: "When a model is connected. Your own marks stand until then.",
   knowReading: "Reading your answers… usually under a minute. You can go on: the result will show on this idea’s page.",
   noQuestion: "There is no question to ask yet: the questions are still being written, or none is due. Read the lesson again meanwhile, or come back later.",
+  roundDone: "That is every question there is for this idea in this round. More are being written; come back later, or read the lesson again meanwhile.",
   newSpace: "Usually under a minute. You can leave this page: the space appears in the sidebar when it is ready.",
   draftAreas: "Usually under a minute. You can leave this page: the areas appear here when they are ready.",
   openArea: "Usually under a minute. You can open other ideas meanwhile; the ideas appear here as they are written.",
