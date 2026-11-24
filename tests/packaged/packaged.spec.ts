@@ -3,10 +3,8 @@ import { launch } from "../support/launch";
 import { recordNames, windowUp } from "../support/ui";
 import { packagedExecutable } from "../support/exe";
 
-const executablePath = packagedExecutable();
-
 test("the packaged app starts and shows the round trip", async () => {
-  test.skip(!executablePath, "no packaged app in dist/ (run `npm run package:dir`)");
+  const executablePath = packagedExecutable();
   const { app, close } = await launch({ executablePath });
   try {
     const win = await app.firstWindow();
