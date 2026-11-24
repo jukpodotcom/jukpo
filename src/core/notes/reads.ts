@@ -3,7 +3,8 @@
  * for an answer. Pure.
  *
  * The rule (the learning design's): an answer counts as a cold attempt only if
- * the learner has not looked at that idea's material in the last 30 minutes;
+ * the learner has not looked at that idea's material within the window the
+ * rules name (`notesMinutes`, 30 by default);
  * its note counts while its card is open, and the Space notebook (free text)
  * counts for every idea in the Space. Closing the panel before answering does
  * not undo having read.
@@ -17,14 +18,11 @@
  *
  * Hides: that an open card is read "now" however long ago it was last written
  * down (a heartbeat keeps `at` near, and a start settles a card left open by a
- * crash to its last heartbeat), and that the window is strict (exactly 30
- * minutes later is cold again).
+ * crash to its last heartbeat), and that the window is strict (exactly the
+ * window later is cold again). The window is always given, from the rules: there
+ * is no second copy of its length here.
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { DEFAULT_RULES } from "../learning/rules";
-
-/** The floor of the rule, kept here as the one place it is tuned. */
-export const READ_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
 
 /** A note's key in `Reads`: the Space's notebook, or one idea's note. */
 export const spaceKey = (space: SpaceId): string => `space:${space}`;
@@ -55,7 +53,7 @@ export function setShown(reads: Reads, key: string, shown: boolean, now: number)
 }
 
 /** After a start: nothing is open (the window was closed), each note last read when it was last known open; what is past the window is forgotten. */
-export function settle(reads: Reads, now: number, windowMs = READ_WINDOW_MS): Reads {
+export function settle(reads: Reads, now: number, windowMs: number): Reads {
   const next: Record<string, { at: number; open: boolean }> = {};
   for (const [key, r] of Object.entries(reads)) if (now - r.at < windowMs) next[key] = { at: r.at, open: false };
   return next;
@@ -71,10 +69,10 @@ export interface Recent {
 }
 
 /**
- * Whether any of `keys` (an idea's note and its Space's notebook) was read in
- * the last 30 minutes at `now`, and the latest such reading; null if not.
+ * Whether any of `keys` (an idea's note and its Space's notebook) was read
+ * within `windowMs` before `now`, and the latest such reading; null if not.
  */
-export function recentRead(reads: Reads, keys: readonly string[], now: number, windowMs = READ_WINDOW_MS): Recent | null {
+export function recentRead(reads: Reads, keys: readonly string[], now: number, windowMs: number): Recent | null {
   let best: Recent | null = null;
   for (const key of keys) {
     const r = reads[key];
@@ -91,10 +89,10 @@ export const HINT_LINES = 3;
 
 /**
  * What the panel says about the rule on an opened card: nothing for an idea
- * with no ready points, the line ("Reading this makes answers on it practice
- * for the next 30 minutes.") until it has been seen three times, then a small
- * clock icon with the line on hover.
+ * with no ready points, the line (`hintText`) until it has been seen three
+ * times, then a small clock icon with the line on hover.
  */
 export const hintMode = (seen: number, ready: boolean): "line" | "icon" | null => (!ready ? null : seen < HINT_LINES ? "line" : "icon");
 
-export const HINT_TEXT = "Reading this makes answers on it practice for the next 30 minutes.";
+/** The line that says the rule, for a window of `minutes` (the rules' `notesMinutes`). */
+export const hintText = (minutes: number): string => `Reading this makes answers on it practice for the next ${minutes === 1 ? "minute" : `${minutes} minutes`}.`;

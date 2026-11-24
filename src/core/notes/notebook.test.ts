@@ -4,7 +4,11 @@ import type { IdeaId } from "../ids";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice, type NotesDevice } from "./notes-device";
 import { openRecord } from "../record/record";
-import { recentRead } from "./reads";
+import { recentRead as readWithin, type Reads } from "./reads";
+import { DEFAULT_RULES } from "../learning/rules";
+
+/** Was any of `keys` read lately: in the rules' default window (the one the notes device here keeps) unless a test names one. */
+const recentRead = (reads: Reads, keys: readonly string[], now: number, windowMs = DEFAULT_RULES.notesMinutes * 60_000) => readWithin(reads, keys, now, windowMs);
 
 async function setup() {
   const port: FakePort = fakePort();

@@ -3,7 +3,8 @@
  * shown back, a wait said in full, and which highlights belong to a card.
  */
 import { Clock, Loader2 } from "lucide-react";
-import { HINT_TEXT, type IdeaSession, type IdeaView } from "../../../../core";
+import type { IdeaSession, IdeaView } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { Elapsed } from "../../../components/Marks";
 import { Eyebrow, Part } from "../../../components/StepCard";
 import { GUESS } from "../../../app/words";
@@ -14,11 +15,12 @@ export type StepOf<K extends IdeaSession["step"]["kind"]> = Extract<IdeaSession[
 
 /** Reading the lesson makes answers on the idea practice for a while: the line the first three times, then a clock. */
 export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
+  const text = useWorkspace().readsHint();
   if (!mode) return null;
   return mode === "line" ? (
-    <p data-testid="reads-hint" className="text-small text-faint">{HINT_TEXT}</p>
+    <p data-testid="reads-hint" className="text-small text-faint">{text}</p>
   ) : (
-    <span data-testid="reads-hint" title={HINT_TEXT} className="inline-flex w-fit items-center gap-1 text-small text-faint"><Clock className="size-3.5" aria-label={HINT_TEXT} /></span>
+    <span data-testid="reads-hint" title={text} className="inline-flex w-fit items-center gap-1 text-small text-faint"><Clock className="size-3.5" aria-label={text} /></span>
   );
 }
 

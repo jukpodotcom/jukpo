@@ -14,7 +14,7 @@
  */
 import { Check, Clock, Download, EyeOff, PanelRightClose } from "lucide-react";
 import { useEffect, useState } from "react";
-import { HINT_TEXT, ideaIn, type CardView, type IdeaId, type SpaceId } from "../../core";
+import { ideaIn, type CardView, type IdeaId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -34,6 +34,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
   const { notebook, view } = useNotebook(space);
   const spaceView = useSpaceView(space);
   const [exported, setExported] = useState<string | null>(null);
+  const hint = ws.readsHint();
   // The learner chose to show the notes for this question; the next question has another key, so it covers them again.
   const [shownFor, setShownFor] = useState<string | null>(null);
   const covered = cover !== null && shownFor !== cover;
@@ -89,8 +90,8 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
         </div>
         {card && <SaveState save={card.save} />}
         {view.hint === "icon" && (
-          <Tooltip label={HINT_TEXT}>
-            <span data-testid="practice-hint-icon" aria-label={HINT_TEXT} role="img" tabIndex={0} className="flex size-5.5 items-center justify-center rounded-chip text-faint">
+          <Tooltip label={hint}>
+            <span data-testid="practice-hint-icon" aria-label={hint} role="img" tabIndex={0} className="flex size-5.5 items-center justify-center rounded-chip text-faint">
               <Clock className="size-3.5" aria-hidden />
             </span>
           </Tooltip>
@@ -121,7 +122,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
       )}
       {view.hint === "line" && (
         <p data-testid="practice-hint" className="flex shrink-0 items-start gap-1.5 border-b border-line px-5 py-2 text-tiny text-soft">
-          <Clock className="mt-0.5 size-3 shrink-0" aria-hidden /> {HINT_TEXT}
+          <Clock className="mt-0.5 size-3 shrink-0" aria-hidden /> {hint}
         </p>
       )}
       <div className="relative min-h-0 flex-1">

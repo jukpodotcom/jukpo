@@ -95,7 +95,7 @@ export type { QuestionKind } from "./learning/kinds";
 export type { TapResult, TapLayout, DraftAnswer, OptionMark } from "./learning/taps";
 export type { RandomPort } from "./port";
 export type { Notebook, NotebookView, CardView, Choice } from "./notes/notebook";
-export { READ_WINDOW_MS, HINT_TEXT, recentRead } from "./notes/reads";
+export { recentRead } from "./notes/reads";
 export { PANEL_WIDTH } from "./notes/notes-device";
 export type { Camera, SpaceViews, SpaceViewState } from "./spaces/space-view";
 export { coverOf } from "./notes/notes-cover";
