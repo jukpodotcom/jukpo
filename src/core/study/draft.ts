@@ -1,7 +1,7 @@
 /**
  * The lesson read while it is being written: what of it may be shown now,
  * where the learner is in it, and what that reading counts for once the
- * lesson is kept. Pure. study.ts holds one `Draft` per idea and asks this
+ * lesson is kept. Pure. reading.ts holds one `Draft` per idea and asks this
  * module every question about it; the page only draws the answers.
  *
  * Hides: that the opener is shown as it streams but a card only once it is
