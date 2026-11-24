@@ -66,7 +66,7 @@ import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
 import { createLessonWork } from "../study/lesson-work";
 import { createLessons, type Lessons } from "../study/lessons";
 import { createTeaching } from "../teaching";
-import { createGrader, type Grader } from "../study/grader";
+import { createGrader } from "../study/grader";
 import { createSplits, type Offer, type SplitsApi } from "../spaces/splits";
 import { createStudy, type Study } from "../study/study";
 import { createSittings, type BeginOptions, type Sittings } from "../study/sittings";
@@ -171,11 +171,6 @@ export interface Workspace {
   readonly work: SpaceWorkApi;
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
-  /**
-   * The model's reading of typed answers (study/grader.ts): study and sittings send an answer and flush what waits at the moments
-   * they own, and app start flushes by itself. None waits on the model or throws; each resolves when the grading it started is over.
-   */
-  readonly grading: Pick<Grader, "answered" | "flush" | "state" | "subscribe">;
   /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
   readonly splits: SplitsApi;
   /** The idea being studied, if an idea's page is open: see study.ts. */
@@ -647,7 +642,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   return {
-    grading: grader,
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);

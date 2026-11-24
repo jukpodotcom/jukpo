@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import { createWorkspace } from "./workspace";
-import { REF } from "../grading/fixtures";
-import { tid } from "../testing/testkit";
 import type { EventId } from "../ids";
 
-/** A Space with one typed answer on this device that no model has graded, and a model that grades every answer Got it. */
-async function waiting() {
-  const port = fakePort();
+const DAY = 86_400_000;
+const MODEL = { provider: "openai", model: "m" } as const;
+
+/** A Space with a read lesson and a typed question, and a model that grades every answer Got it. */
+async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
+  const port = fakePort({}, { now: 1_000 * DAY });
   await port.models.setTier("standard", { provider: "claude", model: "haiku" });
   port.models.script = (r) => {
     const answers = (JSON.parse(r.messages[0]!.content) as { answers: { answer: string; learner: string; points: { point: string }[] }[] }).answers;
@@ -20,27 +21,50 @@ async function waiting() {
   const area = await h.addArea({ title: "A" });
   const idea = await h.addIdea(area, { title: "I", kind: "fact" });
   const k = await h.addKeyPoint(idea, "P");
-  await h.addMustHave(k, "m");
-  const question = await h.addQuestion({ form: "typed", keyPoints: [k], type: "recall", prompt: "?", reference: "r", taughtBy: { sentence: "t" } }, REF);
-  const answer = (text: string): Promise<EventId> => h.recordAttempt({ idea, keyPoints: [k], question, prompt: "?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [] });
+  await h.setTeaching(idea, {
+    lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [k] }], by: MODEL },
+    criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [] }], checklist: [],
+    questions: [{ keyPoints: [k], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" }], questionsBy: MODEL,
+  });
+  port.time.now = 997 * DAY;
+  await h.set(idea, { opened: true });
+  const lesson = (await h.lesson(idea))!;
+  for (const c of lesson.cards) await h.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+  port.time.now = 1_000 * DAY;
+  const question = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id;
+  /** An answer left in the record as an earlier run would have: typed, this device's, the learner marked it and no model has read it. */
+  const answer = async (text: string): Promise<EventId> => {
+    // Yesterday's, so that today's first answer is still a first one.
+    port.time.now = 999 * DAY;
+    try {
+      return await attempt(text);
+    } finally {
+      port.time.now = 1_000 * DAY;
+    }
+  };
+  const attempt = (text: string): Promise<EventId> => h.recordAttempt({ idea, keyPoints: [k], question, prompt: "?", form: "typed", answer: { text }, counts: "cold", via: "free", grades: [{ by: { kind: "learner" }, points: { [k]: { mark: learnerMark } } }] });
   const graded = async () => (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.grades.some((g) => g.by.kind === "model"));
-  return { port, space, answer, graded };
+  return { port, space, idea, k, answer, graded };
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-/** The app has started with no model chosen (so its own flush at start could grade nothing) and the learner then chooses one. */
-async function startedWithoutModel(answers: number) {
-  const w = await waiting();
-  const ids: EventId[] = [];
-  for (let i = 0; i < answers; i++) ids.push(await w.answer(`words ${i}`));
-  const tier = w.port.models.tierChoices.standard;
-  await w.port.models.setTier("standard", null);
+/** The app has started with nothing waiting (so its own flush at start graded nothing), and `earlier` answers wait since: left by a failed grading, say. */
+async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt") {
+  const w = await waiting(learnerMark);
   const ws = createWorkspace(w.port);
   await ws.start();
   await settle();
-  expect(await w.graded()).toEqual(Array(answers).fill(false));
-  await w.port.models.setTier("standard", tier);
-  return { ...w, ws, ids };
+  for (let i = 0; i < earlier; i++) await w.answer(`words ${i}`);
+  expect(await w.graded()).toEqual(Array(earlier).fill(false));
+  return { ...w, ws };
+}
+
+/** The learner opens the idea, is asked the typed question and sends this answer: the next thing is for them to mark it. */
+async function sends(w: Awaited<ReturnType<typeof started>>, text: string) {
+  await w.ws.study.open(w.space, w.idea);
+  await w.ws.study.practice();
+  await w.ws.study.sendTyped(text, false);
+  await settle();
 }
 
 describe("the workspace's grading triggers", () => {
@@ -51,18 +75,28 @@ describe("the workspace's grading triggers", () => {
     await settle();
     expect(await w.graded()).toEqual([true]);
   });
-  it("answered grades that answer alone, and not the others waiting", async () => {
-    const two = await startedWithoutModel(2);
-    await two.ws.grading.flush(tid("s", 99)); // a flush of nothing: the model's absence was only for the start
-    await two.ws.grading.answered(two.space, two.ids[1]!);
-    expect(await two.graded()).toEqual([false, true]);
+  it("marking an answer grades that answer alone, and not the others waiting", async () => {
+    const two = await started(2);
+    await sends(two, "words now");
+    expect(await two.graded()).toEqual([false, false, false]);
+    await two.ws.study.marked({ by: { kind: "learner" }, points: { [two.k]: { mark: "gotIt" } } });
+    await settle();
+    expect(await two.graded()).toEqual([false, false, true]);
   });
-  it("a flush (leaving an idea, closing a sitting) grades what is short of a batch", async () => {
-    const left = await startedWithoutModel(1);
-    await left.ws.grading.flush(left.space);
+  it("leaving an idea grades what is short of a batch", async () => {
+    const left = await started(1);
+    await left.ws.study.open(left.space, left.idea);
+    await left.ws.study.leave();
+    await settle();
     expect(await left.graded()).toEqual([true]);
-    const closed = await startedWithoutModel(2);
-    await closed.ws.grading.flush(closed.space);
+  });
+  it("closing a sitting grades what waits", async () => {
+    const closed = await started(2, "notYet");
+    await closed.ws.startSitting({ space: closed.space, revisitsOnly: true });
+    await settle();
+    expect(closed.ws.sittings.state()).not.toBeNull();
+    await closed.ws.sittings.stop();
+    await settle();
     expect(await closed.graded()).toEqual([true, true]);
   });
 });
