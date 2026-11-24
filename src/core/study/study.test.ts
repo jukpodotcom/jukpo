@@ -540,3 +540,64 @@ describe("a report", () => {
     expect(ask.tag.counts).toBe(false);
   });
 });
+
+describe("an answer while the screen moves", () => {
+  /** Another idea in the same area, with a tap question and a fill question of its own. */
+  async function another(w: Awaited<ReturnType<typeof world>>, title: string) {
+    const area = (await w.space.state()).areas[0]!.id as never;
+    const idea = await w.space.addIdea(area, { title, kind: "concept" });
+    const kp = await w.space.addKeyPoint(idea, `${title} point`);
+    const base = { keyPoints: [kp], type: "recall" as const, taughtBy: { sentence: "t" } };
+    await w.space.setTeaching(idea, {
+      lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
+      questions: [
+        { ...base, form: "tap" as const, shape: "choose" as const, prompt: `${title} tap`, options: [{ text: "right" }, { text: "wrong" }], key: [0] },
+        { ...base, form: "fill" as const, prompt: `${title} [[1]]`, gaps: [{ kind: "text" as const, accepted: ["yes"] }] },
+      ],
+      questionsBy: MODEL,
+    } as never);
+    return idea;
+  }
+  const bankOf = async (w: Awaited<ReturnType<typeof world>>, idea: string) => (await w.space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.keyPoints.flatMap((k) => k.bank);
+  const attemptsOn = async (w: Awaited<ReturnType<typeof world>>, question: string) =>
+    (await w.space.state()).areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints.flatMap((k) => k.evidence)).filter((a) => a.question === question).map((a) => a.id).filter((id, i, all) => all.indexOf(id) === i);
+  const askOn = (w: Awaited<ReturnType<typeof world>>) => (w.study.state()!.step as { ask?: { question: { id: string }; stage: string } }).ask ?? null;
+
+  it("a typed answer sent in one idea, finishing after another idea is open, is kept and lands nowhere on the other's question", async () => {
+    const w = await world({ typedFirst: true });
+    const b = await another(w, "Other");
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    const theirs = (await bankOf(w, b)).find((q) => q.form === "tap")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    const clearing = w.port.device.hold("remove", (p) => p.startsWith("drafts/"));
+    const sent = w.study.sendTyped("only nearby keys move", false);
+    await clearing.reached;
+    await w.study.open(w.spaceId, b);
+    await w.study.resume(theirs.id);
+    clearing.release();
+    await sent;
+    expect(w.study.state()!.idea).toBe(b);
+    expect(askOn(w)).toMatchObject({ question: { id: theirs.id }, stage: "asking" });
+    expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+  });
+
+  it("an answer whose question was moved on from while it was written is kept, and the question now on screen is left alone", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const first = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const given = w.right();
+    await writing.reached;
+    // The record reads in turn behind its writes: Next's read is queued before the answer's own read after its write.
+    const moving = w.study.next();
+    writing.release();
+    await Promise.all([given, moving]);
+    const now = askOn(w)!.question.id;
+    expect(now).not.toBe(first);
+    expect(askOn(w)).toMatchObject({ question: { id: now }, stage: "asking" });
+    expect(await attemptsOn(w, first)).toHaveLength(1);
+  });
+});

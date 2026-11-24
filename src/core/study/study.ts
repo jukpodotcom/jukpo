@@ -3,7 +3,7 @@
  * draw: free study of one idea (this module), where the learner is in a
  * lesson and where each press takes them (reading, over draft: the lesson read
  * while it is written), what to ask next and when a round ends (practice), one
- * answer's claim (answers), the lesson cache and when owed
+ * answer's claim (answers), the question on screen as one turn (turns), the lesson cache and when owed
  * lesson work is asked for (lessons, lesson-work), the model's grading of typed
  * answers (grader) and sittings (sittings). What counts as learning is asked of
  * learning/; what a model is asked, of teaching/ and grading/.
@@ -43,7 +43,7 @@
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import { answer, claim, feedback, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
+import { answer, claim, feedback, type AnswerOptions, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
@@ -67,6 +67,7 @@ import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 import type { Grader } from "./grader";
+import { createTurns, type Ticket } from "./turns";
 
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -337,12 +338,34 @@ const isFill = (q: Question): q is FillQuestion => q.form === "fill";
 /** The questions of an idea's bank, once each. */
 const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
 
+/** What a session holds that the page does not draw. */
+interface Work {
+  gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+}
+
+/**
+ * What an answer is given on, taken at the press: its later steps write to this idea and read it again, whatever is on
+ * screen by then, so an answer the learner gave is never lost; what they show goes through the turn's ticket.
+ */
+interface Given {
+  readonly space: SpaceId;
+  readonly idea: IdeaId;
+  readonly handle: SpaceHandle;
+  /** The session it was given in: its round counts the answer even if the screen has moved on. */
+  readonly w: Work;
+  readonly inLesson: boolean;
+  readonly explain: boolean;
+  /** How it is written: where it was given, the run or sitting it belongs to, and the reason for practice only this device knows. */
+  readonly how: How;
+}
+/** `AnswerOptions` but for what each answer adds (its grades, whether it was a guess), kept one kind of `via` at a time. */
+type How<O = AnswerOptions> = O extends AnswerOptions ? Omit<O, "guessing" | "grades"> : never;
+
 export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
-  /** What the session holds that the page does not draw. */
-  let work: {
-    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
-  } | null = null;
+  let work: Work | null = null;
+  /** The question on screen, as one turn: an answer's later steps change it only while it is still there (turns.ts). */
+  const turns = createTurns();
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
   const lessonReading = createReading();
   let gen = 0;
@@ -362,29 +385,45 @@ export function createStudy(deps: StudyDeps): Study {
   };
   const listeners = new Set<() => void>();
 
-  const publish = (change: Partial<IdeaSession>): void => {
+  const emit = (change: Partial<IdeaSession>): void => {
     if (!session) return;
     session = { ...session, ...change };
     for (const l of listeners) l();
   };
+  /** Every change the page draws but a question's own (`setAsk`): a step put on screen is a move of the turn. */
+  const publish = (change: Partial<IdeaSession>): void => {
+    if (session && change.step !== undefined) turns.moved();
+    emit(change);
+  };
+  /** The session ends (nothing is on screen until another is opened): every ticket to it is stale. */
+  const end = (): void => {
+    session = null;
+    work = null;
+    turns.moved();
+  };
   const spaceOf = (): SpaceHandle | null => (session ? (deps.record()?.space(session.space) ?? null) : null);
-  const current = (): { s: IdeaSession; w: NonNullable<typeof work>; g: number } | null => (session && work ? { s: session, w: work, g: work.gen } : null);
+  const current = (): { s: IdeaSession; w: Work; g: number } | null => (session && work ? { s: session, w: work, g: work.gen } : null);
   /** True while the idea the work began for is still the one open. */
   const live = (g: number): boolean => work !== null && work.gen === g;
 
   // ---- seams: what other modules say, adapted in one place --------------------------------------
 
-  /** Seam (levels, schedule): the Space as it stands now. */
-  const read = async (): Promise<{ state: SpaceState; learning: SpaceLearning; view: IdeaView } | null> => {
+  /** The idea open now, and its Space. */
+  const scope = (): { handle: SpaceHandle; idea: IdeaId } | null => {
     const handle = spaceOf();
-    if (!handle || !session) return null;
-    const state = await handle.state();
-    const view = ideaIn(state, session.idea);
+    return handle && session ? { handle, idea: session.idea } : null;
+  };
+
+  /** Seam (levels, schedule): the Space as it stands now; of the idea open now, unless the work began on another. */
+  const read = async (on = scope()): Promise<{ state: SpaceState; learning: SpaceLearning; view: IdeaView } | null> => {
+    if (!on) return null;
+    const state = await on.handle.state();
+    const view = ideaIn(state, on.idea);
     return view ? { state, learning: learningOf(state, deps.rules(), deps.now()), view } : null;
   };
 
   /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
-  const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean): { practice: "inLesson" | "notesOpen" | "afterRefresher" | "reAsk" | undefined; until: number | null; minutes: number | null } => {
+  const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean): { practice: AnswerOptions["practice"]; until: number | null; minutes: number | null } => {
     if (inLesson) return { practice: "inLesson", until: null, minutes: null };
     // A sitting's own reason (a reminder just given, a re-ask) comes before what was read.
     if (work?.sit?.practice) return { practice: work.sit.practice, until: null, minutes: null };
@@ -466,7 +505,7 @@ export function createStudy(deps: StudyDeps): Study {
   // ---- lessons: reading.ts says where to go; here it is drawn, and what it counts for written --------
 
   /** What reading is told: the step on screen, the lesson being read, the writing, the guess. */
-  const atOf = (s: IdeaSession, w: NonNullable<typeof work>): At => ({ step: s.step, kept: w.lesson, job: deps.lessons.lessonState(s.idea), guess: s.guess });
+  const atOf = (s: IdeaSession, w: Work): At => ({ step: s.step, kept: w.lesson, job: deps.lessons.lessonState(s.idea), guess: s.guess });
 
   /** A card's quick check, if it has one the learner has not answered. */
   const checkOf = (view: IdeaView, card: CardId): TapQuestion | null => {
@@ -658,21 +697,30 @@ export function createStudy(deps: StudyDeps): Study {
     return step && "ask" in step ? step.ask : null;
   };
   const inLessonStep = (): boolean => session?.step.kind === "card" || session?.step.kind === "explain";
-  const setAsk = (ask: Ask): void => {
-    const step = withAsk(ask);
-    if (step) publish({ step });
+  /** Changes the question on screen, if `t` is still its turn: `change` is given the Ask as it is now and returns it unchanged to change nothing. */
+  const setAsk = (t: Ticket, change: (now: Ask) => Ask): void => {
+    const now = askOf();
+    if (!t.live() || !now) return;
+    const next = change(now);
+    const step = next === now ? null : withAsk(next);
+    if (step) emit({ step });
+  };
+
+  /** The answer about to be given to the question on screen: what it is given on, taken now (see `Given`). */
+  const given = (): Given | null => {
+    const handle = spaceOf();
+    if (!session || !work || !handle) return null;
+    const inLesson = inLessonStep();
+    const { practice } = deviceReason(session.space, session.idea, inLesson);
+    const reason = practice ? { practice } : {};
+    const via = inLesson ? ("lesson" as const) : work.sitting ? ("sitting" as const) : ("free" as const);
+    const how = work.run ? { ...reason, via: "knowIt" as const, sitting: work.run.id } : work.sitting ? { ...reason, via, sitting: work.sitting } : { ...reason, via };
+    return { space: session.space, idea: session.idea, handle, w: work, inLesson, explain: session.step.kind === "explain", how };
   };
 
   /** Writes an answer: through `answers`, with the practice reason only this device knows. */
-  const write = async (r: NonNullable<Awaited<ReturnType<typeof read>>>, ask: Ask, given: AttemptAnswer, grades: Grade[], guessing: boolean): Promise<{ attempt: EventId; counts: "cold" | "practice"; why: ColdWhy | null }> => {
-    const s = session!;
-    const lesson = inLessonStep();
-    const { practice } = deviceReason(s.space, s.idea, lesson);
-    const via = work?.run ? ("knowIt" as const) : lesson ? ("lesson" as const) : work?.sitting ? ("sitting" as const) : ("free" as const);
-    const base = { guessing, ...(practice ? { practice } : {}), grades };
-    const options = via === "knowIt" ? { ...base, via, sitting: work!.run!.id } : work?.sitting ? { ...base, via, sitting: work.sitting } : { ...base, via };
-    return answer(spaceOf()!, r.state, deps.rules(), deps.now(), s.idea, ask.question, given, options);
-  };
+  const write = async (on: Given, r: NonNullable<Awaited<ReturnType<typeof read>>>, question: Question, given: AttemptAnswer, grades: Grade[], guessing: boolean): Promise<{ attempt: EventId; counts: "cold" | "practice"; why: ColdWhy | null }> =>
+    answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, { ...on.how, guessing, grades });
 
   /** A typed answer this device sent and has not yet marked (the learner left before ticking): marking goes on where it stopped. */
   const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
@@ -685,15 +733,20 @@ export function createStudy(deps: StudyDeps): Study {
   /** The answer on screen's feedback, as the record has it now (the model's grade may have come since). */
   const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, work?.lesson?.cards ?? []);
 
-  /** After an answer: what it counted for, whether it used up today, and the next miss count. */
-  const settleAnswer = async (g: number, ask: Ask, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
-    const r = await read();
-    if (!live(g) || !r) return;
-    work!.round = tally(work!.round, !missed, deps.rules());
+  /** After an answer: what it counted for, whether it used up today, and the next miss count; shown only while its question is. */
+  const settleAnswer = async (on: Given, t: Ticket, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
+    const r = await read(on);
+    if (!r) return;
+    on.w.round = tally(on.w.round, !missed, deps.rules());
     const standing = r.learning.ideas.get(r.view.id);
-    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep() && !work!.sitting;
-    setAsk({ ...ask, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday });
+    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.w.sitting;
+    setAsk(t, (now) => ({ ...now, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }));
     void settle();
+  };
+
+  /** An answer's failure, said only while its question is on screen. */
+  const failOn = (t: Ticket, e: unknown): void => {
+    if (t.live()) publish({ error: MESSAGE(e) });
   };
 
   // ---- the intents ------------------------------------------------------------------------------
@@ -733,8 +786,7 @@ export function createStudy(deps: StudyDeps): Study {
       const s = session;
       if (!s) return;
       const sitting = work?.sitting ?? null;
-      session = null;
-      work = null;
+      end();
       for (const l of listeners) l();
       deps.lessons.focus(null);
       deps.reads.hide(s.idea);
@@ -901,56 +953,62 @@ export function createStudy(deps: StudyDeps): Study {
     },
 
     async answerTap(options, guessing, reason) {
-      const c = current();
+      const on = given();
       const ask = askOf();
-      if (!c || !ask || ask.stage !== "asking" || !isTap(ask.question)) return;
+      if (!on || !ask || ask.stage !== "asking" || !isTap(ask.question)) return;
+      const question = ask.question;
       // A choice that asks for a reason is answered with one: the pick is checked now, the reason is read by the grader.
-      const said = ask.question.reason !== undefined ? (reason ?? "").trim() : "";
-      if (ask.question.reason !== undefined && said === "") return;
+      const said = question.reason !== undefined ? (reason ?? "").trim() : "";
+      if (question.reason !== undefined && said === "") return;
+      const t = turns.here();
       try {
-        const r = await read();
-        if (!live(c.g) || !r) return;
-        const result = checkTap(ask.question, options);
-        const done = await write(r, ask, tapAnswer(options, said === "" ? undefined : said), [tapGrade(ask.question, result)], guessing);
-        await settleAnswer(c.g, ask, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
+        const r = await read(on);
+        if (!r) return;
+        const result = checkTap(question, options);
+        const done = await write(on, r, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+        await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
         // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
-        if (said !== "") void deps.grading.answered(c.s.space, done.attempt).then(() => redraw(c.g, done.attempt, false));
+        if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false));
       } catch (e) {
-        fail(c.g, e);
+        failOn(t, e);
       }
     },
 
     async answerFill(entries, guessing) {
-      const c = current();
+      const on = given();
       const ask = askOf();
-      if (!c || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
+      if (!on || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
+      const question = ask.question;
+      const t = turns.here();
       try {
-        const r = await read();
-        if (!live(c.g) || !r) return;
-        const result = checkFill(ask.question, entries);
+        const result = checkFill(question, entries);
         // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
         if (result.unreadable) return;
-        const done = await write(r, ask, fillAnswer(entries), [tapGrade(ask.question, result)], guessing);
-        await settleAnswer(c.g, ask, done, { fill: result }, !result.right);
+        const r = await read(on);
+        if (!r) return;
+        const done = await write(on, r, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
+        await settleAnswer(on, t, done, { fill: result }, !result.right);
       } catch (e) {
-        fail(c.g, e);
+        failOn(t, e);
       }
     },
 
     async sendTyped(text, guessing) {
-      const c = current();
+      const on = given();
       const ask = askOf();
-      if (!c || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;
+      if (!on || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;
+      const question = ask.question;
+      const t = turns.here();
       try {
-        const r = await read();
-        if (!live(c.g) || !r) return;
+        const r = await read(on);
+        if (!r) return;
         // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
-        const done = await write(r, ask, { text }, [], guessing);
-        await clearDraft(deps.device, c.s.idea);
-        const after = (await read()) ?? r;
-        setAsk({ ...ask, stage: "marking", sent: text, markPoints: markPointsOf(after.view, ask.question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } });
+        const done = await write(on, r, question, { text }, [], guessing);
+        await clearDraft(deps.device, on.idea);
+        const after = (await read(on)) ?? r;
+        setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }));
       } catch (e) {
-        fail(c.g, e);
+        failOn(t, e);
       }
     },
 
@@ -959,28 +1017,28 @@ export function createStudy(deps: StudyDeps): Study {
       if (!session || !ask || ask.stage !== "asking") return;
       const { idea, space } = session;
       drafts = drafts.then(() => writeDraft(deps.device, idea, ask.question.id, text, space));
-      setAsk({ ...ask, draft: text });
+      setAsk(turns.here(), (now) => ({ ...now, draft: text }));
     },
 
     async marked(grade) {
-      const c = current();
+      const on = given();
       const ask = askOf();
-      if (!c || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt || !ask.counted) return;
+      if (!on || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt || !ask.counted) return;
+      const { question, sent, attempt, counted } = ask;
+      const t = turns.here();
       try {
-        await spaceOf()!.addGrade(ask.attempt, grade);
-        const after = await read();
-        if (!live(c.g) || !after) return;
-        const fb = feedbackOf(after.view, ask, ask.attempt);
-        const explain = c.s.step.kind === "explain";
+        await on.handle.addGrade(attempt, grade);
+        const after = await read(on);
+        if (!after) return;
+        const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
         // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is graded at once, alone, once the learner has marked it.
-        if (explain && (await startNoteFrom(spaceOf()!, c.s.idea, after.view.title, ask.sent))) deps.noteStarted(c.s.space);
-        const attempt = ask.attempt;
-        const reading = !explain && fb.pending;
-        await settleAnswer(c.g, ask, { attempt, counts: ask.counted.counts ? "cold" : "practice", why: ask.counted.why }, { typed: fb.typed, pending: !explain && fb.pending, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
+        if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, sent))) deps.noteStarted(on.space);
+        const reading = !on.explain && fb.pending;
+        await settleAnswer(on, t, { attempt, counts: counted.counts ? "cold" : "practice", why: counted.why }, { typed: fb.typed, pending: reading, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
         // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
-        if (reading) void deps.grading.answered(c.s.space, attempt).then(() => redraw(c.g, attempt, false));
+        if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false));
       } catch (e) {
-        fail(c.g, e);
+        failOn(t, e);
       }
     },
 
@@ -1027,14 +1085,13 @@ export function createStudy(deps: StudyDeps): Study {
       const c = current();
       const ask = askOf();
       if (!c || !ask || ask.stage !== "asking") return;
+      const t = turns.here();
       try {
         const r = await read();
-        if (!live(c.g) || !r) return;
+        if (!r || !t.live()) return;
         const tag = tagOf(r.state, c.s.idea, ask.question, inLessonStep());
-        const now = askOf();
-        // The question may have moved on while the tag was worked out.
-        if (!now || now.question.id !== ask.question.id || now.stage !== "asking") return;
-        if (JSON.stringify(tag) !== JSON.stringify(now.tag)) setAsk({ ...now, tag });
+        // Answered while the tag was worked out: the tag it was answered with stays.
+        setAsk(t, (now) => (now.stage !== "asking" || JSON.stringify(tag) === JSON.stringify(now.tag) ? now : { ...now, tag }));
       } catch {
         // A tag that cannot be worked out stays as it was; answering works it out again.
       }
@@ -1158,8 +1215,7 @@ export function createStudy(deps: StudyDeps): Study {
       const c = current();
       if (!c) return;
       const { space, idea } = c.s;
-      session = null;
-      work = null;
+      end();
       await study.open(space, idea);
     },
   };
@@ -1217,13 +1273,16 @@ export function createStudy(deps: StudyDeps): Study {
     void settle();
   }
 
-  /** The answer on screen drawn again from the record (the model's grade may have come); `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
-  async function redraw(g: number, attempt: EventId, reading: boolean | null): Promise<void> {
+  /** The answer on screen drawn again from the record (the model's grade may have come), if it is still `attempt`; `reading` says whether the grader is still on it (`null`: as the screen has it now, which a redraw that raced a later one must not undo). */
+  async function redraw(attempt: EventId, reading: boolean | null): Promise<void> {
+    const t = turns.here();
     const r = await read();
-    const ask = askOf();
-    if (!live(g) || !r || !ask || ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return;
-    const fb = feedbackOf(r.view, ask, attempt);
-    setAsk({ ...ask, typed: fb.typed, pending: fb.pending, reading: (reading ?? ask.reading) && fb.pending, summary: fb.summary, word: fb.word });
+    if (!r) return;
+    setAsk(t, (ask) => {
+      if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
+      const fb = feedbackOf(r.view, ask, attempt);
+      return { ...ask, typed: fb.typed, pending: fb.pending, reading: (reading ?? ask.reading) && fb.pending, summary: fb.summary, word: fb.word };
+    });
   }
 
   // The model's grade arrives later and finds an answer on screen: it is drawn again from the record. A run in "reading" is judged again.
@@ -1234,9 +1293,7 @@ export function createStudy(deps: StudyDeps): Study {
       const ask = askOf();
       if (c.s.step.kind === "know" && c.s.step.result === "reading") return finishRun(c.g);
       if (!ask?.attempt || ask.stage !== "answered" || !ask.typed) return;
-      const r = await read();
-      if (!live(c.g) || !r) return;
-      return redraw(c.g, ask.attempt, null);
+      return redraw(ask.attempt, null);
     })().catch(() => undefined);
   });
 
