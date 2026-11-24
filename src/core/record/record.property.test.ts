@@ -205,13 +205,22 @@ const same = (a: unknown, b: unknown): boolean => {
   }
 };
 
-/** What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space unarchived there. */
-async function held(files: ReadonlyMap<string, string>, now: number): Promise<Map<SpaceId, SpaceState>> {
+/**
+ * What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space unarchived there.
+ * An archived Space from a newer Jukpo cannot be unarchived: it is left out of `states` and named in `unread`, never compared
+ * empty against empty. Any other unarchive must succeed.
+ */
+async function held(files: ReadonlyMap<string, string>, now: number): Promise<{ states: Map<SpaceId, SpaceState>; unread: SpaceId[] }> {
   const record = await openRecord(fakePort(Object.fromEntries(files), { now }));
-  for (const e of await record.spaces()) if (e.status === "archived") await record.unarchiveSpace(e.id).catch(() => undefined);
-  const out = new Map<SpaceId, SpaceState>();
-  for (const e of await record.spaces()) out.set(e.id, await record.space(e.id).state());
-  return out;
+  const unread: SpaceId[] = [];
+  for (const e of await record.spaces()) {
+    if (e.status !== "archived") continue;
+    if (e.readOnly) unread.push(e.id);
+    else await record.unarchiveSpace(e.id);
+  }
+  const states = new Map<SpaceId, SpaceState>();
+  for (const e of await record.spaces()) if (!unread.includes(e.id)) states.set(e.id, await record.space(e.id).state());
+  return { states, unread };
 }
 
 /**
@@ -419,10 +428,14 @@ describe("properties of the record under random edits and delivery", () => {
       // Every Space not erased reads the same as before, and holds the same: an archived one, unarchived, is as it was.
       for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
       for (const id of erased) expect(after.states.has(id)).toBe(false);
+      // What follows reads Spaces through replay, as the erase check does: it checks erase against replay's meaning of a Space,
+      // not that meaning itself (a lineage-wide last activity would pass here). That meaning, for a split's parts, is pinned by the
+      // unit tests in erase.test.ts. Every device is fully synced here, so no Space of a lineage is waiting for its create.
       const was = await held(files, now);
       if (refusal === null) {
         const is = await held(snapshot(d), now);
-        for (const [id, state] of is) expect(state, id).toEqual(was.get(id));
+        expect(is.unread).toEqual(was.unread.filter((id) => !erased.includes(id)));
+        for (const [id, state] of is.states) expect(state, id).toEqual(was.states.get(id));
         return;
       }
       // A refusal is right only for a Space that cannot be erased now, or when erasing would change a Space that stays.
@@ -430,8 +443,9 @@ describe("properties of the record under random edits and delivery", () => {
       const entry = before.list.find((e) => e.id === target.id)!;
       if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
       const would = await held(await erasedByPort(files, now, target.id, before.list), now);
-      const changed = [...would].some(([id, state]) => !same(state, was.get(id)));
-      expect(changed, `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`).toBe(true);
+      const changed = [...would.states].some(([id, state]) => !same(state, was.states.get(id)));
+      // A Space that could not be read whole cannot clear a refusal: only one with nothing unread must have changed.
+      if (would.unread.length === 0) expect(changed, `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`).toBe(true);
     });
 
   it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
