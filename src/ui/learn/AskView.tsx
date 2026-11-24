@@ -10,15 +10,15 @@
  * once answered) and the way out (`leave`, always); the foot holds them.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../../core";
-import { ReasonFeedback } from "../../learn/ReasonFeedback";
-import { SelfMark, type SelfMarkValue } from "../../learn/SelfMark";
-import { FillAsk } from "../../learn/FillAsk";
-import { TapAsk } from "../../learn/TapAsk";
-import { TypedFeedback } from "../../learn/TypedFeedback";
-import { TypedQuestion } from "../../learn/TypedQuestion";
+import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { ReasonFeedback } from "./ReasonFeedback";
+import { SelfMark, type SelfMarkValue } from "./SelfMark";
+import { FillAsk } from "./FillAsk";
+import { TapAsk } from "./TapAsk";
+import { TypedFeedback } from "./TypedFeedback";
+import { TypedQuestion } from "./TypedQuestion";
 import { practiceNote } from "./tag";
-import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../../app/words";
+import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../app/words";
 
 export interface AskProps {
   ask: Ask;

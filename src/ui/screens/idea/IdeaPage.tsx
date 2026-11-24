@@ -25,7 +25,7 @@ import { DropdownMenu } from "../../components/Menu";
 import { useSpaceView } from "../../app/useRead";
 import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, ROUND_END, WAITING, WARM_UP, WORTH_REVISITING } from "../../app/words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../../app/workspace";
-import { AskView } from "./AskView";
+import { AskView } from "../../learn/AskView";
 import { Highlightable } from "./Highlights";
 import { Prose } from "../../content/prose/Prose";
 import { Tutor } from "./Tutor";

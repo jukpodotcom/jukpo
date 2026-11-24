@@ -15,7 +15,7 @@ import type { Close, IdeaSession, SittingState, Study } from "../../../core";
 import { ActivityHeader } from "../../components/ActivityHeader";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
-import { AskView } from "../idea/AskView";
+import { AskView } from "../../learn/AskView";
 import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../../content/prose/Prose";
 import { Foot, Part, StepCard } from "../../components/StepCard";
