@@ -16,7 +16,7 @@
  * the numbers), and the card draws no level and computes nothing.
  */
 import { Scissors } from "lucide-react";
-import type { IdeaId, Offer, SpaceId, SpaceView } from "../../core";
+import { ideaIn, type IdeaId, type Offer, type SpaceId, type SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { useWorkspace } from "../app/workspace";
 import { ProposalDialog } from "./ProposalDialog";
@@ -24,7 +24,7 @@ import { useSplits } from "./useSplits";
 
 type View = Pick<SpaceView, "state" | "offers">;
 
-const ideaTitle = (view: View, id: IdeaId) => view.state.areas.flatMap((a) => a.ideas).find((i) => i.id === id)?.title ?? "";
+const ideaTitle = (view: View, id: IdeaId) => ideaIn(view.state, id)?.title ?? "";
 
 /** One sentence for an offer. */
 export function offerSentence(view: View, offer: Offer): string {

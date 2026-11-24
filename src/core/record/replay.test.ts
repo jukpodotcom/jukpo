@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ev, parsedOf, tid, type At } from "../testing/testkit";
 import { parseLine, type Draft, type Event } from "./events";
-import { replay, type IdeaView, type SpaceState } from "./replay";
+import { ideaIn, replay, type IdeaView, type SpaceState } from "./replay";
 
 const S = tid("s", 1);
 const A1 = tid("a", 1), A2 = tid("a", 2), A3 = tid("a", 3);
@@ -91,6 +91,13 @@ describe("repair: Unsorted", () => {
     const s = make([space(), idea(I1, A3, "m")]);
     expect(s.areas.map((a) => a.id)).toEqual(["unsorted"]);
     expect(make([space(), idea(I1, A3, "m"), area(A3, "a", { h: 2 })]).areas.map((a) => a.id)).toEqual([A3]);
+  });
+
+  it("ideaIn finds an idea in whichever area it sits, Unsorted included, and nothing for an id the Space does not show", () => {
+    const s = make([space(), area(), idea(I1), idea(I2, A3, "n")]);
+    expect(ideaIn(s, I1)?.title).toBe("Idea");
+    expect(ideaIn(s, I2)).toBe(s.areas.find((a) => a.id === "unsorted")?.ideas[0]);
+    expect(ideaIn(s, I3)).toBeUndefined();
   });
 
   it("there is no Unsorted while it has no ideas", () => {

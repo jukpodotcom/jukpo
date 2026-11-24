@@ -37,6 +37,7 @@ export type { HistoryEntry, HistoryDay, HistoryKind } from "./record/history";
 export { groupByDay, activityGrid } from "./record/history";
 export { dayOf } from "./record/calendar";
 export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef, CheckView, CardRead } from "./record/replay";
+export { ideaIn } from "./record/replay";
 export type { NoteRef, Note, NoteVersion } from "./notes/notes";
 export type * from "./types";
 

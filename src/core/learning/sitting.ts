@@ -36,7 +36,7 @@
  * sitting); no number of the learning design is written here (see rules.ts).
  */
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
-import type { AttemptView, IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type AttemptView, type IdeaView, type SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
 import type { Level } from "./levels";
 import { nextNewIdea, type SpaceLearning } from "./index";
@@ -93,7 +93,6 @@ export interface Progress {
 
 export const newProgress = (): Progress => ({ asked: new Set(), refreshed: new Set(), reasked: new Set(), done: new Set(), overviewShown: false, more: null });
 
-export const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 
 // ---- the Space -----------------------------------------------------------------------------------------------------
 
@@ -248,7 +247,7 @@ function practiceFor(c: Context, progress: Progress): { idea: IdeaId; point: Key
 /** A question about `point` and its idea's other points that come ready together, with a refresher first when the point is long forgotten. */
 function question(c: Context, progress: Progress, idea: IdeaId, point: KeyPointId): Item {
   const { learning, rules, now, state } = c;
-  const view = ideaOf(state, idea);
+  const view = ideaIn(state, idea);
   const points = groupOf(point, idea, learning, rules, now, progress);
   // At most `maxRefreshers` a sitting; the most forgotten point of the group gets it.
   if (progress.refreshed.size < rules.maxRefreshers) {
@@ -353,7 +352,7 @@ export function closeOf(input: {
   for (const [id, was] of before.ideas) {
     const now_ = after.ideas.get(id);
     if (!now_ || now_.level === was.level) continue;
-    const title = ideaOf(state, id)?.title;
+    const title = ideaIn(state, id)?.title;
     if (title) moved.push(`${title}: ${LEVEL_WORD[was.level]} to ${LEVEL_WORD[now_.level]}`);
   }
 

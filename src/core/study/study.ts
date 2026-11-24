@@ -63,7 +63,7 @@ import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import type { Hash } from "../record/sha256";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 
@@ -328,7 +328,6 @@ const NOTICE = {
 } as const;
 
 const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
-const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
 const isFill = (q: Question): q is FillQuestion => q.form === "fill";
@@ -378,7 +377,7 @@ export function createStudy(deps: StudyDeps): Study {
     const handle = spaceOf();
     if (!handle || !session) return null;
     const state = await handle.state();
-    const view = ideaOf(state, session.idea);
+    const view = ideaIn(state, session.idea);
     return view ? { state, learning: learningOf(state, deps.rules(), deps.now()), view } : null;
   };
 
@@ -400,7 +399,7 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   const nextTitle = (state: SpaceState, learning: SpaceLearning, idea: IdeaId): IdeaSession["next"] => {
-    const next = learning.nextNew && learning.nextNew !== idea ? ideaOf(state, learning.nextNew) : undefined;
+    const next = learning.nextNew && learning.nextNew !== idea ? ideaIn(state, learning.nextNew) : undefined;
     return next ? { idea: next.id, title: next.title } : null;
   };
 
@@ -1049,7 +1048,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
         // The same words, with nothing beside them, are already highlighted.
-        const had = (await spaceOf()!.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === c.s.idea)?.highlights ?? [];
+        const had = ideaIn(await spaceOf()!.state(), c.s.idea)?.highlights ?? [];
         if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
         await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
         await deps.changed();
@@ -1129,7 +1128,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says why.
         const state = await spaceOf()!.state();
-        const idea = ideaOf(state, c.s.idea);
+        const idea = ideaIn(state, c.s.idea);
         if (!idea) return;
         const answer = asked(state, idea, size);
         if ("cannot" in answer) publish({ notice: answer.cannot });

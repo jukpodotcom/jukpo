@@ -34,7 +34,7 @@ import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDism
 import type { Level } from "../learning/levels";
 import type { DeviceFiles, ModelErrorCode } from "../port";
 import type { LearningRecord } from "../record/record";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type SpaceState } from "../record/replay";
 import type { Rules } from "../learning/rules";
 import type { IdeaKind } from "../types";
 import { toModelError } from "../models/models";
@@ -128,7 +128,6 @@ const failure = (e: unknown): SplitsError => {
   return { code: m.code, message: m.message };
 };
 
-const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => list[n]!);
 
 /** What `accept` writes, worked out when the proposal was made: names and ids only. */
@@ -168,7 +167,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const live = () => mine === epoch;
 
       if (offer.kind === "splitIdea") {
-        const idea = ideaOf(current, offer.idea);
+        const idea = ideaIn(current, offer.idea);
         if (!idea) throw new RecordError("not-found", "gone");
         opening = base(space, offer, idea.title);
         set({ proposal: opening });
@@ -195,8 +194,8 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       }
 
       if (offer.kind === "mergeIdea") {
-        const small = ideaOf(current, offer.idea);
-        const into = ideaOf(current, offer.into);
+        const small = ideaIn(current, offer.idea);
+        const into = ideaIn(current, offer.into);
         if (!small || !into) throw new RecordError("not-found", "gone");
         const level = mergeLevels(small, into, r, now);
         opening = base(space, offer, small.title);

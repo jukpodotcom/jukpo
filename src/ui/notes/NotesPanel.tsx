@@ -14,7 +14,7 @@
  */
 import { Check, Clock, Download, EyeOff, PanelRightClose } from "lucide-react";
 import { useEffect, useState } from "react";
-import { HINT_TEXT, type CardView, type IdeaId, type SpaceId } from "../../core";
+import { HINT_TEXT, ideaIn, type CardView, type IdeaId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -78,7 +78,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
 
   const areas = spaceView?.state.areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => ({ id: i.id as string, title: i.title })) })) ?? null;
   const card = view.cards.find((c) => c.key === view.current);
-  const ideaTitle = areas?.flatMap((a) => a.ideas).find((i) => i.id === view.current)?.title ?? null;
+  const ideaTitle = (spaceView ? ideaIn(spaceView.state, view.current)?.title : undefined) ?? null;
   const title = card?.title ?? ideaTitle ?? (view.current === "space" ? "Space notebook" : "Note");
 
   return (

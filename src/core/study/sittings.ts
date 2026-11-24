@@ -30,11 +30,11 @@
  */
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
 import { learningOf, type SpaceLearning } from "../learning";
-import { awayFor, canSit, chooseSpace, closeOf, ideaOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "../learning/sitting";
+import { awayFor, canSit, chooseSpace, closeOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "../learning/sitting";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import type { SpaceState } from "../record/replay";
+import { ideaIn, type SpaceState } from "../record/replay";
 import type { Study } from "./study";
 import { DEVICE_FILES } from "../device/device-files";
 
@@ -200,7 +200,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (item.kind === "continue" || item.kind === "new" || item.kind === "everything") r.progress.more = null;
     r.item = item;
     r.lessonShown = false;
-    const title = (idea: IdeaId): string => ideaOf(got.state, idea)?.title ?? "";
+    const title = (idea: IdeaId): string => ideaIn(got.state, idea)?.title ?? "";
     const handle = spaceOf(r.space)!;
     switch (item.kind) {
       case "overview": {
@@ -210,7 +210,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         return;
       }
       case "refresher": {
-        const view = ideaOf(got.state, item.idea);
+        const view = ideaIn(got.state, item.idea);
         const lesson = await handle.lesson(item.idea).catch(() => null);
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
@@ -251,7 +251,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
   /** A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at (which is shown below it). Null at the first card. */
   const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
-    const view = ideaOf(state, idea);
+    const view = ideaIn(state, idea);
     const lesson = await spaceOf(r.space)?.lesson(idea).catch(() => null);
     if (!view?.progress || !lesson) return null;
     const at = lesson.cards.findIndex((c) => c.card === view.progress!.card);

@@ -36,7 +36,7 @@ import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
-import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { belongsTo, ideaIn, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -244,7 +244,6 @@ function slotsAfter(fold: Fold, from: string, next: string | undefined, count: n
 }
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
-const findIdea = (state: SpaceState, idea: IdeaId) => ideasOf(state).find((i) => i.id === idea);
 const findArea = (state: SpaceState, area: AreaId): AreaView | undefined => state.areas.find((a) => a.id === area);
 const findKeyPoint = (state: SpaceState, kp: KeyPointId) => ideasOf(state).flatMap((i) => i.keyPoints).find((k) => k.id === kp);
 
@@ -371,13 +370,13 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
   const holds = (state: SpaceState, opts: Held | undefined) => {
     for (const [container, items] of Object.entries(opts?.expect ?? {})) {
-      const now = container.startsWith("i_") ? findIdea(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
+      const now = container.startsWith("i_") ? ideaIn(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
       if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
     }
   };
   const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id);
   const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
-  const keyPointOrder = (state: SpaceState, idea: IdeaId) => findIdea(state, idea)?.keyPoints.map((k) => k.id) ?? [];
+  const keyPointOrder = (state: SpaceState, idea: IdeaId) => ideaIn(state, idea)?.keyPoints.map((k) => k.id) ?? [];
 
   const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
   const setThing = (target: string, c: Record<string, unknown>): Promise<void> => {
@@ -529,7 +528,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       return change((state, fold) => {
         holds(state, opts);
         need(fold, idea, ...parts.flatMap((p) => p.keyPoints));
-        const source = findIdea(state, idea);
+        const source = ideaIn(state, idea);
         const order = state.areas.find((a) => a.ideas.some((i) => i.id === idea))?.ideas.map((i) => i.id) ?? [];
         const slots = slotsAfter(fold, idea, order[order.indexOf(idea) + 1], parts.length);
         return {
@@ -552,7 +551,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const sources = from.filter((i) => i !== into);
         const moving = sources.flatMap((i) => keyPointOrder(state, i));
         const pos = after(fold, keyPointOrder(state, into), moving.length);
-        const title = (i: IdeaId) => findIdea(state, i)?.title ?? fold.entities.get(i)?.get<string>("title") ?? "";
+        const title = (i: IdeaId) => ideaIn(state, i)?.title ?? fold.entities.get(i)?.get<string>("title") ?? "";
         return {
           drafts: [{ kind: "idea.merge", from: sources, into, keyPoints: moving.map((keyPoint, i) => ({ keyPoint: keyPoint as KeyPointId, pos: pos[i]! })) }],
           result: undefined,
@@ -576,7 +575,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     },
     addChecklistItem: (idea, text, at) => {
       const item = mk("x");
-      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: placeAmong(fold, findIdea(state, idea)?.checklist.map((c) => c.id) ?? [], at), text }], result: item }));
+      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: placeAmong(fold, ideaIn(state, idea)?.checklist.map((c) => c.id) ?? [], at), text }], result: item }));
     },
 
     setLesson: (idea, lesson) => {
@@ -591,7 +590,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     },
     setTeaching: (idea, teaching, { expect } = {}) =>
       change(async (state, fold) => {
-        const view = findIdea(state, idea);
+        const view = ideaIn(state, idea);
         need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
         if (expect !== undefined && (view?.lesson?.file ?? null) !== expect) return { drafts: [], result: null };
         const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
@@ -633,7 +632,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       }),
     lesson: (idea) =>
       read(async (state) => {
-        const found = findIdea(state, idea);
+        const found = ideaIn(state, idea);
         const candidates: LessonRef[] = found ? [...(found.lesson ? [found.lesson] : []), ...found.earlierLessons] : [];
         for (const [index, ref] of candidates.entries()) {
           const markdown = await readContent(ctx.port, homes().map((h) => lessonFolder(h, ref.idea)), ref.file);
@@ -704,7 +703,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       }),
 
     readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
-    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (findIdea(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
+    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
     notes: () =>
       read(async (state, fold) => {
