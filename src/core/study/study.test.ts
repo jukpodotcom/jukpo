@@ -725,4 +725,42 @@ describe("work that finishes after the screen has moved on", () => {
     const kept = (await w.space.state()).areas[0]!.ideas[0]!.highlights;
     expect(kept.map((h) => h.quote)).toEqual([card.text]);
   });
+
+  it("a take written as another idea opens is kept, and that idea's page is not moved on", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    const seen: { idea: string; take: string | null }[] = [];
+    w.study.subscribe(() => {
+      const s = w.study.state();
+      if (s) seen.push({ idea: s.idea, take: s.take });
+    });
+    const writing = w.port.record.hold("appendText");
+    const saving = w.study.saveTake("my view");
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    writing.release();
+    await Promise.all([saving, opening]);
+    expect(seen.filter((s) => s.idea === b).map((s) => s.take)).not.toContain("my view");
+    expect(w.study.state()).toMatchObject({ idea: b, step: { kind: "head" } });
+    expect((await w.space.state()).areas[0]!.ideas.find((i) => i.id === w.idea)!.take).toBe("my view");
+  });
+
+  it("an answer still being written as another idea opens is kept, and nothing of it shows on the other", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    const writing = w.port.record.hold("appendText");
+    const given = w.right();
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    writing.release();
+    await Promise.all([given, opening]);
+    expect(w.study.state()).toMatchObject({ idea: b, error: null, step: { kind: "head" } });
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+  });
+
 });
