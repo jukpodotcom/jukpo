@@ -60,7 +60,7 @@
  */
 import { kindOf } from "../learning/kinds";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import { ModelError, toModelError, type Models } from "../models/models";
+import { ModelError, RANK, toModelError, type Models } from "../models/models";
 import { RecordError } from "../record/context";
 import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
@@ -178,9 +178,6 @@ export interface LessonsDeps {
   changed(): Promise<void>;
 }
 
-/** The rank of another Space's work (not the one on screen): last, and it yields its call to the Space on screen's. */
-const OTHER_SPACE = 4;
-
 /** The pause before background work that failed is tried again: this long after the first failure, doubling, never more than the cap. */
 export const RETRY_FIRST_MS = 30_000;
 export const RETRY_CAP_MS = 3_600_000;
@@ -270,20 +267,18 @@ export function createLessons(deps: LessonsDeps): Lessons {
   // ---- relevance of lesson work at the model scheduler ------------------------------------------------------------
   /**
    * The idea and the Space on screen; undefined until told (then every asked job is the learner's, and every Space is on screen).
-   * A call's rank is read while it waits and while it runs (lower goes first):
-   * 0, the learner waits for it (work they asked for, on the idea on screen);
-   * 1, the idea on screen's own background work (its upkeep, its check);
-   * 2, a first lesson in the Space on screen (written ahead, or one the learner left);
-   * 3, the Space on screen's other work (other ideas' upkeep, a lesson written again);
-   * 4, another Space's work.
-   * Calls of the same rank are admitted in their request order.
+   * A call's rank (`RANK`, lower goes first) is read while it waits and while it runs: the learner's, work they asked for on the
+   * idea on screen; on screen, that idea's own background work (its upkeep, its check); a first lesson in the Space on screen
+   * (written ahead, or one the learner left); the Space on screen's other work (other ideas' upkeep, a lesson written again);
+   * another Space's. Calls of the same rank are admitted in their request order.
    */
   let focused: IdeaId | null | undefined;
   let shown: SpaceId | null | undefined;
   const onScreen = (idea: IdeaId) => focused === undefined || focused === idea;
   const spaceShown = (space: SpaceId) => shown === undefined || shown === space;
-  const jobRank = (job: Job) => (job.asked && onScreen(job.idea) ? 0 : focused === job.idea ? 1 : !spaceShown(job.space) ? OTHER_SPACE : job.again ? 3 : 2);
-  const upkeepRank = (space: SpaceId, idea: IdeaId) => (onScreen(idea) && spaceShown(space) ? 1 : spaceShown(space) ? 3 : OTHER_SPACE);
+  const jobRank = (job: Job) =>
+    job.asked && onScreen(job.idea) ? RANK.learner : focused === job.idea ? RANK.onScreen : !spaceShown(job.space) ? RANK.otherSpace : job.again ? RANK.spaceOnScreen : RANK.firstLesson;
+  const upkeepRank = (space: SpaceId, idea: IdeaId) => (onScreen(idea) && spaceShown(space) ? RANK.onScreen : spaceShown(space) ? RANK.spaceOnScreen : RANK.otherSpace);
   const pump = () => deps.models.refreshWork();
   const workOf = (rank: () => number, stopped: () => boolean = () => false): Work => ({ rank, stopped });
   async function turn<T>(work: Work, call: () => { result: Promise<T>; stop(): void }): Promise<T> {
@@ -590,7 +585,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   function maintainIdea(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
     const running = upkeep.get(ideaId);
     if (running) return running;
-    const calls = workOf(() => (urgent ? 0 : upkeepRank(space, ideaId)));
+    const calls = workOf(() => (urgent ? RANK.learner : upkeepRank(space, ideaId)));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
       if (!urgent && !(await deps.models.workSettings()).background) return;
@@ -683,7 +678,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     async prepare(space, from) {
       // Selection itself can read the record asynchronously. Keep its place until
       // the selected jobs have registered, so away work cannot restart in that gap.
-      const release = deps.models.reserveWork(workOf(() => spaceShown(space) ? 2 : OTHER_SPACE));
+      const release = deps.models.reserveWork(workOf(() => (spaceShown(space) ? RANK.firstLesson : RANK.otherSpace)));
       let selected: Promise<void>[];
       try {
         if (!(await deps.models.workSettings()).background) return;

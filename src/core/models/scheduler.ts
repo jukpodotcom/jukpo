@@ -11,7 +11,7 @@
  * - the order: a call's rank (lower first, read again at each turn) and,
  *   within a rank, the order it was asked for (a reserved job keeps its
  *   place between its calls, `reserve`);
- * - that another Space's work (`OTHER_SPACE`) waits while the Space on
+ * - that another Space's work (`RANK.otherSpace`) waits while the Space on
  *   screen has work, and gives up its slot to it;
  * - pausing: with background work turned off, or when the learner's call
  *   needs a provider full of background work, a running call is paused (its
@@ -24,8 +24,7 @@
  * A caller may rely on: a call's `result` settles once, with the reply of
  * its last start or its error; a pause is never a failure (the call waits
  * again, and `onRestart` is called before it starts again); `stop()` is safe
- * at any moment and rejects with `STOPPED`; the ranks are lessons.ts's scale
- * (0, the learner waits for it, to 4, another Space's work).
+ * at any moment and rejects with `STOPPED`. A rank is one of `RANK`'s.
  */
 import type { Completion, ProviderId } from "../port";
 import { ModelError } from "./model-error";
@@ -58,14 +57,28 @@ export interface Scheduler {
 
 /** The most calls that run on one provider at the same time. */
 export const CALLS_PER_PROVIDER = 3;
-/** The rank of what the learner is waiting for. */
-const FOR_THE_LEARNER = 0;
+
+/**
+ * The rank scale, lower first; every rank a caller gives is one of these. The
+ * scheduler acts on three lines in it: `learner` (the slot kept for them),
+ * `firstLesson` (the highest rank that may pause a running call to take its
+ * place) and `spaceOnScreen` (the highest rank of the Space on screen's work;
+ * anything above it is another Space's and yields to it).
+ */
+export const RANK = {
+  /** The learner waits for it. */
+  learner: 0,
+  /** Background work beside what the learner is doing: the idea on screen's upkeep and check, an automatic draft or grading. */
+  onScreen: 1,
+  /** A first lesson in the Space on screen (written ahead, or one the learner left). */
+  firstLesson: 2,
+  /** The Space on screen's other work (other ideas' upkeep, a lesson written again). */
+  spaceOnScreen: 3,
+  /** Another Space's work. */
+  otherSpace: 4,
+} as const;
 /** The highest rank that may pause a running call to take its place. */
-const MAY_PREEMPT = 2;
-/** The highest rank of the Space on screen's work. */
-const SPACE_ON_SCREEN = 3;
-/** The rank of another Space's work. */
-const OTHER_SPACE = 4;
+const MAY_PREEMPT = RANK.firstLesson;
 
 interface Call {
   readonly request: CallRequest;
@@ -93,8 +106,8 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
   let lastOrder = 0;
   const queueListeners = new Set<() => void>();
 
-  const rank = (call: Call): number => call.request.work?.rank() ?? FOR_THE_LEARNER;
-  const isBackground = (call: Call): boolean => rank(call) > FOR_THE_LEARNER;
+  const rank = (call: Call): number => call.request.work?.rank() ?? RANK.learner;
+  const isBackground = (call: Call): boolean => rank(call) > RANK.learner;
   const onProvider = (provider: ProviderId): number => count(running, (c) => c.request.provider === provider);
   const providerFull = (provider: ProviderId): boolean => onProvider(provider) >= CALLS_PER_PROVIDER;
   const backgroundRunning = (): number => count(running, isBackground);
@@ -105,9 +118,9 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
    * that work may ask for its next call the moment this one would have started.
    */
   const yieldsToSpaceOnScreen = (call: Call): boolean =>
-    rank(call) >= OTHER_SPACE &&
-    ([...reservations.keys()].some((work) => work.rank() <= SPACE_ON_SCREEN) ||
-      [...running, ...waiting].some((other) => other !== call && other.request.work !== undefined && rank(other) <= SPACE_ON_SCREEN));
+    rank(call) > RANK.spaceOnScreen &&
+    ([...reservations.keys()].some((work) => work.rank() <= RANK.spaceOnScreen) ||
+      [...running, ...waiting].some((other) => other !== call && other.request.work !== undefined && rank(other) <= RANK.spaceOnScreen));
 
   /** Reserved jobs between calls that come before `call` (a lower rank, or the same and asked for earlier): each is owed a slot first. */
   const reservedAhead = (call: Call): Work[] =>
@@ -128,7 +141,7 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     if (isBackground(call)) {
       if (!background) return false;
       // One slot is the learner's: background work, running or owed, takes the others.
-      if (backgroundRunning() + count(ahead, (work) => work.rank() > FOR_THE_LEARNER) >= callsAtOnce - 1) return false;
+      if (backgroundRunning() + count(ahead, (work) => work.rank() > RANK.learner) >= callsAtOnce - 1) return false;
     }
     return !providerFull(call.request.provider);
   };
@@ -143,11 +156,11 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     const first = waiting.find((c) => rank(c) <= MAY_PREEMPT);
     if (!first || !background) return undefined;
     const provider = first.request.provider;
-    const learnerWaitsOnFullProvider = rank(first) === FOR_THE_LEARNER && providerFull(provider);
+    const learnerWaitsOnFullProvider = rank(first) === RANK.learner && providerFull(provider);
     const otherSpaceHoldsItsSlot = (c: Call) =>
       running.size >= callsAtOnce || (isBackground(first) && backgroundRunning() >= callsAtOnce - 1) || (providerFull(provider) && c.request.provider === provider);
     return [...running].find(
-      (c) => !c.suspended && ((learnerWaitsOnFullProvider && isBackground(c) && c.request.provider === provider) || (rank(c) >= OTHER_SPACE && otherSpaceHoldsItsSlot(c))),
+      (c) => !c.suspended && ((learnerWaitsOnFullProvider && isBackground(c) && c.request.provider === provider) || (rank(c) > RANK.spaceOnScreen && otherSpaceHoldsItsSlot(c))),
     );
   };
 
@@ -229,7 +242,7 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
       };
     },
     refresh: turn,
-    queued: () => count(waiting, (call) => settings().background || rank(call) === FOR_THE_LEARNER),
+    queued: () => count(waiting, (call) => settings().background || rank(call) === RANK.learner),
     onQueue(listener) {
       queueListeners.add(listener);
       return () => void queueListeners.delete(listener);
