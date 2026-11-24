@@ -484,7 +484,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // The token before the list: a change between the two makes the next read count as new, never one that changed look old.
     const token = await record.changeToken();
     const listed = await record.spaces();
-    if (mine < readShown) return;
+    if (mine < readShown) {
+      // A read asked for by a change outside the token (a dismissed offer) still has the pages read again.
+      if (force) set({ revision: state.revision + 1 });
+      return;
+    }
     readShown = mine;
     // From here to `set`, nothing waits.
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));

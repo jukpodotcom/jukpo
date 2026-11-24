@@ -296,6 +296,36 @@ describe("going somewhere", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
+  it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    let gated = false;
+    let calls = 0;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => {
+      const out = await list(path);
+      if (path === "spaces" && gated && ++calls === 2) {
+        reached();
+        await gate;
+      }
+      return out;
+    };
+    const revision = w.snapshot().revision;
+    gated = true;
+    // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
+    const changed = w.unarchiveSpace(id);
+    await held;
+    await w.refresh();
+    expect(w.snapshot().revision).toBe(revision);
+    open();
+    await changed;
+    expect(w.snapshot().revision).toBe(revision + 1);
+  });
   it("a refresh overtaken by a later one does not send the learner Home from a Space the later one found", async () => {
     const port = fakePort();
     const { w } = await started(port);
