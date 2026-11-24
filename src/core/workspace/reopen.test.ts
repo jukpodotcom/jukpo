@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { landing, NOWHERE, parseWhere, parseWindow, serializeWhere, serializeWindow, stepOf, windowToStart, type Known, type Rect, type Where } from "./reopen";
-import type { AreaId, IdeaId, QuestionId, SpaceId } from "./ids";
+import type { AreaId, IdeaId, QuestionId, SpaceId } from "../ids";
 
 const S = "s_00000000000a" as SpaceId;
 const A = "a_00000000000a" as AreaId;

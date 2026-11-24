@@ -5,7 +5,7 @@
  * Hides: how the summary is worked out. The UI shows `text` and may rely on
  * `entries` being sorted by name.
  */
-import type { DirEntry, Port } from "./port";
+import type { DirEntry, Port } from "../port";
 
 export interface HomeSummary {
   readonly entries: readonly DirEntry[];

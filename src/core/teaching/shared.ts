@@ -20,9 +20,9 @@ import type { KeyPointId, OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import type { FillGap, TapQuestion } from "../types";
-import type { WrongRef } from "../space";
+import type { WrongRef } from "../record/space";
 import { line, objects, sentence } from "../drafting/text";
-import { repairMarkdown } from "../rich";
+import { repairMarkdown } from "../content/rich";
 
 /** A line of a question as the learner will see it: one line, in a form the renderer can show. */
 const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));

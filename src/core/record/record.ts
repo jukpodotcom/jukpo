@@ -83,17 +83,17 @@
  * caller wants the Space, not a query language over events.
  */
 import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
-import { Identity } from "./device";
+import { Identity } from "../device/device";
 import { compareEvents } from "./events";
-import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "./ids";
+import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf } from "./history";
 import { linesAfter, readEvents, spaceHome } from "./log";
-import type { Port } from "./port";
-import type { BridgeChange, By, SpaceKind } from "./types";
-import { parseRules, type Rules } from "./learning/rules";
-import { DEVICE_FILES } from "./device-files";
+import type { Port } from "../port";
+import type { BridgeChange, By, SpaceKind } from "../types";
+import { parseRules, type Rules } from "../learning/rules";
+import { DEVICE_FILES } from "../device/device-files";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { draftsOf } from "./grading/draft";
+import { draftsOf } from "../grading/draft";
 import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";

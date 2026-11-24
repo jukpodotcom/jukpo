@@ -13,7 +13,7 @@
  * What a caller may rely on: `ask` returns at once and never throws; nothing
  * waits for a run; `idle` resolves when no run is left (for tests).
  */
-import type { SpaceId } from "./ids";
+import type { SpaceId } from "../ids";
 
 export interface Settling {
   /** Something may be owed in the Space: it is settled in the background, once more after a run under way at most. */

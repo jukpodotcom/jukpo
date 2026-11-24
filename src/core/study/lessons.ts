@@ -56,20 +56,20 @@
  * (or has failed), never waiting for its check, a regeneration that follows it,
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
-import { kindOf } from "./learning/kinds";
-import type { AreaId, IdeaId, KeyPointId, SpaceId } from "./ids";
-import { ModelError, toModelError, type Models } from "./models";
-import { RecordError } from "./context";
-import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
-import { learningOf, nextNewIdea } from "./learning";
-import type { Rules } from "./learning/rules";
-import type { ModelErrorCode, ModelStatus } from "./port";
-import type { IdeaView, SpaceState } from "./replay";
-import type { LearningRecord } from "./record";
-import type { SpaceHandle, TeachingQuestion } from "./space";
-import type { ModelRef } from "./types";
-import { MAX_COMPLAINTS } from "./teaching";
-import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, Teaching as Teacher } from "./teaching";
+import { kindOf } from "../learning/kinds";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
+import { ModelError, toModelError, type Models } from "../models/models";
+import { RecordError } from "../record/context";
+import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "../learning/bank";
+import { learningOf, nextNewIdea } from "../learning";
+import type { Rules } from "../learning/rules";
+import type { ModelErrorCode, ModelStatus } from "../port";
+import type { IdeaView, SpaceState } from "../record/replay";
+import type { LearningRecord } from "../record/record";
+import type { SpaceHandle, TeachingQuestion } from "../record/space";
+import type { ModelRef } from "../types";
+import { MAX_COMPLAINTS } from "../teaching";
+import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, Teaching as Teacher } from "../teaching";
 
 export interface LessonError {
   readonly code: ModelErrorCode | "RECORD";

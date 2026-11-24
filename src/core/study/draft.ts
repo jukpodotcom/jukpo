@@ -20,8 +20,8 @@
  * never counts a card the learner did not have on screen.
  */
 import type { LessonState } from "./lessons";
-import { MAX_CARDS, MIN_CARDS } from "./teaching";
-import type { Opener } from "./types";
+import { MAX_CARDS, MIN_CARDS } from "../teaching";
+import type { Opener } from "../types";
 
 /** Where the learner is: the opener, a card (0-based), or past the last card. */
 export type Place = { readonly at: "opener" } | { readonly at: "card"; readonly index: number } | { readonly at: "end" };

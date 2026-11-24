@@ -23,11 +23,11 @@
  * - nothing is ever rewritten: a log file is only appended to.
  */
 import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Stamp } from "./events";
-import type { Identity } from "./device";
+import type { Identity } from "../device/device";
 import { Fold } from "./fold";
-import { isId, newId, type DeviceId, type SpaceId } from "./ids";
+import { isId, newId, type DeviceId, type SpaceId } from "../ids";
 import { monthOf } from "./calendar";
-import type { Port } from "./port";
+import type { Port } from "../port";
 
 const DAY = 86_400_000;
 const logDir = (home: string) => (home === "" ? "log" : `${home}/log`);

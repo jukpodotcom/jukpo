@@ -36,7 +36,7 @@
  */
 import { Fold } from "./fold";
 import { parseLine } from "./events";
-import { isId, type SpaceId } from "./ids";
+import { isId, type SpaceId } from "../ids";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";

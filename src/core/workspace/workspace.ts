@@ -34,41 +34,41 @@
  * and the change is not shown as made. A selected Space that is deleted, or
  * that sync takes away, is replaced by Home.
  */
-import { createDrafting } from "./drafting";
-import { exportNotes, exportNotice } from "./export";
-import { createNotebook, type Notebook } from "./notebook";
-import { createSpaceViews, type SpaceViews } from "./space-view";
-import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "./notes-device";
-import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
-import { createModels, type Models } from "./models";
-import { GRADE_TASK } from "./grading/grade";
-import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
-import { DEVICE_FILES } from "./device-files";
+import { createDrafting } from "../drafting";
+import { exportNotes, exportNotice } from "../notes/export";
+import { createNotebook, type Notebook } from "../notes/notebook";
+import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
+import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
+import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
+import { createModels, type Models } from "../models/models";
+import { GRADE_TASK } from "../grading/grade";
+import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
+import { DEVICE_FILES } from "../device/device-files";
 import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
-import { dayOf } from "./calendar";
-import type { HistoryEntry } from "./history";
-import { createSpaceWork, type SpaceWorkApi } from "./spaces";
-import { createSettling } from "./settling";
-import { createLessons, type Lessons } from "./lessons";
-import { createTeaching } from "./teaching";
-import { createGrader, type Grader } from "./grader";
-import { createSplits, type Offer, type SplitsApi } from "./splits";
-import { createStudy, type Study } from "./study";
-import { createSittings, type BeginOptions, type Sittings } from "./sittings";
-import { createTutor, readContext, type Tutor } from "./tutor";
-import type { BridgeChange, SpaceChange } from "./types";
-import type { BridgeView } from "./record";
-import type { SpaceState } from "./replay";
-import { learningOf, type SpaceLearning } from "./learning";
-import { parseAppearance, serializeAppearance, type Appearance } from "./appearance";
-import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "./ids";
-import type { LearningRecord, SpaceEntry } from "./record";
-import { openRecord } from "./record";
-import { searchItems, type SearchItem, type SearchTarget } from "./search";
-import { addFolder, arrange, deleteFolder, dropOnto, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "./sidebar/folders";
-import { orderSpaces, type SortId } from "./sidebar/order";
-import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "./sidebar/store";
-import type { Port } from "./port";
+import { dayOf } from "../record/calendar";
+import type { HistoryEntry } from "../record/history";
+import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
+import { createSettling } from "../study/settling";
+import { createLessons, type Lessons } from "../study/lessons";
+import { createTeaching } from "../teaching";
+import { createGrader, type Grader } from "../study/grader";
+import { createSplits, type Offer, type SplitsApi } from "../spaces/splits";
+import { createStudy, type Study } from "../study/study";
+import { createSittings, type BeginOptions, type Sittings } from "../study/sittings";
+import { createTutor, readContext, type Tutor } from "../tutor";
+import type { BridgeChange, SpaceChange } from "../types";
+import type { BridgeView } from "../record/record";
+import type { SpaceState } from "../record/replay";
+import { learningOf, type SpaceLearning } from "../learning";
+import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
+import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
+import type { LearningRecord, SpaceEntry } from "../record/record";
+import { openRecord } from "../record/record";
+import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
+import { addFolder, arrange, deleteFolder, dropOnto, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
+import { orderSpaces, type SortId } from "../sidebar/order";
+import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "../sidebar/store";
+import type { Port } from "../port";
 
 export type Route =
   | { readonly page: "home" }

@@ -11,7 +11,7 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
-import { collisionKey, isReserved, utf8Length } from "../core/export-names";
+import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
 import { isId } from "../core/ids";
 import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
 

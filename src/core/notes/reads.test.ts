@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardsKey, HINT_LINES, hintMode, markOpen, READ_WINDOW_MS, recentRead, setShown, settle, tutorKey } from "./reads";
-import { DEFAULT_RULES } from "./learning/rules";
+import { DEFAULT_RULES } from "../learning/rules";
 
 const MIN = 60_000;
 

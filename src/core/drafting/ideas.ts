@@ -34,7 +34,7 @@
  * into an id.
  */
 import type { IdeaKind } from "../types";
-import type { SystemPrompt } from "../tasks";
+import type { SystemPrompt } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
 

@@ -19,7 +19,7 @@
  * - the step to resume is `null` unless the route is the idea it was left on, it is recent, and
  *   it is a step that can be resumed.
  */
-import { isId, type AreaId, type QuestionId, type SpaceId } from "./ids";
+import { isId, type AreaId, type QuestionId, type SpaceId } from "../ids";
 import type { Route, SettingsSection } from "./workspace";
 
 // ---- the window ----------------------------------------------------------------------------

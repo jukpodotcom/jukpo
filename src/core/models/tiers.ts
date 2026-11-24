@@ -12,7 +12,7 @@
  * a saved choice no provider offers any more stays visible, marked unavailable
  * once the providers have answered, so nothing changes unseen.
  */
-import type { ModelChoice, ProviderId, ProviderStatus, Tier, Tiers } from "./port";
+import type { ModelChoice, ProviderId, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
 
 export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; readonly hint: string }[] = [

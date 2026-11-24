@@ -13,10 +13,10 @@
  * one at a time, and that a failed write is reported once and the change still
  * stands on screen.
  */
-import type { DeviceFiles } from "./port";
+import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
-import { DEVICE_FILES } from "./device-files";
-import { parseKept, type KeptView } from "./space-view";
+import { DEVICE_FILES } from "../device/device-files";
+import { parseKept, type KeptView } from "../spaces/space-view";
 
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;

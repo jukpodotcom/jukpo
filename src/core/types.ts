@@ -10,7 +10,7 @@
  * wrong answer, lesson, card, question, bank, attempt, bridge.
  */
 import type { CardId, EventId, IdeaId, KeyPointId, MustHaveId, OptionId, QuestionId, SittingId, WrongId } from "./ids";
-import type { Hash } from "./sha256";
+import type { Hash } from "./record/sha256";
 
 export type By = "learner" | "model";
 export type IdeaKind = "fact" | "concept" | "procedure" | "viewpoint";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkWarning, chosenKey, countLine, taskModelMenu, taskRows } from "./customize";
-import type { ProviderStatus, Tiers } from "./port";
+import type { ProviderStatus, Tiers } from "../port";
 
 const claude = (model: string) => ({ provider: "claude", model }) as const;
 const tiers: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: null };

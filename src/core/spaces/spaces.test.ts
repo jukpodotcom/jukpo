@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDrafting } from "./drafting";
-import { fakePort } from "./fake-port";
-import { createModels } from "./models";
-import { openRecord } from "./record";
+import { createDrafting } from "../drafting";
+import { fakePort } from "../testing/fake-port";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
-import type { AreaId } from "./ids";
+import type { AreaId } from "../ids";
 import { whenIconsLoaded } from "./style";
 
 beforeAll(() => whenIconsLoaded());
@@ -613,7 +613,7 @@ describe("opening several areas, and a Space that goes", () => {
   });
 
   it("the work has its own subscription: it is told of every streamed chunk, and the workspace's snapshot is not", async () => {
-    const { createWorkspace } = await import("./workspace");
+    const { createWorkspace } = await import("../workspace/workspace");
     const port = fakePort();
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     port.models.script = () => Array.from({ length: 30 }, (_, i) => IDEAS.slice(i * 8, i * 8 + 8));

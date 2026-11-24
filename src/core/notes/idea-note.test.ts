@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
+import { fakePort } from "../testing/fake-port";
 import { startNoteFrom } from "./idea-note";
-import { openRecord } from "./record";
+import { openRecord } from "../record/record";
 
 async function world() {
   const record = await openRecord(fakePort());

@@ -27,20 +27,20 @@
  * the record is as it was; one proposal at a time; `accept` of a proposal that
  * is not ready does nothing.
  */
-import type { AreaId, IdeaId, KeyPointId, SpaceId } from "./ids";
-import type { Drafting } from "./drafting";
-import { RecordError } from "./context";
-import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer, type Proposable } from "./learning/size";
-import type { Level } from "./learning/levels";
-import type { DeviceFiles, ModelErrorCode } from "./port";
-import type { LearningRecord } from "./record";
-import type { IdeaView, SpaceState } from "./replay";
-import type { Rules } from "./learning/rules";
-import type { IdeaKind } from "./types";
-import { toModelError } from "./models";
-import { DEVICE_FILES } from "./device-files";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
+import type { Drafting } from "../drafting";
+import { RecordError } from "../record/context";
+import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer, type Proposable } from "../learning/size";
+import type { Level } from "../learning/levels";
+import type { DeviceFiles, ModelErrorCode } from "../port";
+import type { LearningRecord } from "../record/record";
+import type { IdeaView, SpaceState } from "../record/replay";
+import type { Rules } from "../learning/rules";
+import type { IdeaKind } from "../types";
+import { toModelError } from "../models/models";
+import { DEVICE_FILES } from "../device/device-files";
 
-export type { Offer, Proposable } from "./learning/size";
+export type { Offer, Proposable } from "../learning/size";
 
 const DISMISSED = DEVICE_FILES.offers;
 

@@ -3,7 +3,7 @@
  * that the prompt modules (which refuse replies) and models.ts (which the task
  * table feeds) do not import each other.
  */
-import type { ModelErrorCode } from "./port";
+import type { ModelErrorCode } from "../port";
 
 const CODES: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"];
 

@@ -16,8 +16,8 @@
  * that answer); a question still being fetched is covered, so the notes are
  * never on screen as one arrives.
  */
-import type { IdeaSession } from "./study";
-import type { SittingState } from "./sittings";
+import type { IdeaSession } from "../study/study";
+import type { SittingState } from "../study/sittings";
 
 export type CoverPage = "space" | "idea" | "sitting" | "other";
 

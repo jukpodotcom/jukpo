@@ -22,11 +22,11 @@
  *   joined (`grouped`), so a lesson kept before lessons were written in
  *   paragraphs reads as prose too; the file itself is never changed.
  */
-import { hashText, type Hash } from "./sha256";
+import { hashText, type Hash } from "../record/sha256";
 import { grouped } from "./steps";
-import { isId, type CardId } from "./ids";
-import type { Port } from "./port";
-import type { IdeaId } from "./ids";
+import { isId, type CardId } from "../ids";
+import type { Port } from "../port";
+import type { IdeaId } from "../ids";
 
 type Opener = "hook" | "problem" | "worked" | "take";
 

@@ -1,9 +1,9 @@
 /** The lesson read as it is written: the study session over a lesson job the test streams by hand. */
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { DEFAULT_RULES } from "./learning/rules";
+import { fakePort } from "../testing/fake-port";
+import { DEFAULT_RULES } from "../learning/rules";
 import type { LessonState } from "./lessons";
-import { openRecord } from "./record";
+import { openRecord } from "../record/record";
 import { createStudy, type Step } from "./study";
 
 const DAY = 86_400_000;

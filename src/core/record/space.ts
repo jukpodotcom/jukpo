@@ -25,15 +25,15 @@
 import { RecordError, type Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";
 import { readEvents } from "./log";
-import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "./content";
+import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "../content/content";
 import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
-import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "./ids";
+import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "../ids";
 import type { Scope } from "./log";
-import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
-import { learningOf } from "./learning";
-import { validateFillQuestion } from "./learning/fill";
-import { validateTapQuestion } from "./learning/taps";
+import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "../notes/notes";
+import { learningOf } from "../learning";
+import { validateFillQuestion } from "../learning/fill";
+import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
@@ -41,7 +41,7 @@ import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
   FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
-} from "./types";
+} from "../types";
 
 /**
  * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held. Checked in the

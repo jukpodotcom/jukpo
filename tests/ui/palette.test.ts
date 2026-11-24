@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HUES } from "../../src/core/style";
+import { HUES } from "../../src/core/spaces/style";
 
 const css = readFileSync(new URL("../../src/ui/theme.css", import.meta.url), "utf8");
 

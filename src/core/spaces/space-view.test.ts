@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { createNotesDevice } from "./notes-device";
+import { fakePort } from "../testing/fake-port";
+import { createNotesDevice } from "../notes/notes-device";
 import { createSpaceViews, FRESH, parseKept } from "./space-view";
 
 async function setup() {

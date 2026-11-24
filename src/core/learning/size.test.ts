@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
-import { openRecord } from "../record";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
 import type { IdeaId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
 import { DEFAULT_RULES } from "./rules";

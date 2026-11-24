@@ -3,7 +3,7 @@
  * the list of every note), whether it is saved, export and close; under it the
  * 30-minute line when it is due; then the one note shown, or, for an idea with
  * no note yet, what a note is for and a way to start one. Its state is the
- * Space's notebook session (core/notebook.ts), not this component's, so drawing
+ * Space's notebook session (core/notes/notebook.ts), not this component's, so drawing
  * it again on another page of the Space finds the note and the drafts as they
  * were.
  *
@@ -29,7 +29,7 @@ const HEARTBEAT_MS = 60_000;
 /** The last request each notebook has been answered with, so a panel drawn again (another page, closed and opened) answers a request made while it was gone, once. */
 const answered = new WeakMap<object, number>();
 
-export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; idea: string | null; /** The question the notes are covered for (core/notes-cover.ts), or null. */ cover: string | null; onClose(): void }) {
+export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; idea: string | null; /** The question the notes are covered for (core/notes/notes-cover.ts), or null. */ cover: string | null; onClose(): void }) {
   const ws = useWorkspace();
   const { notebook, view } = useNotebook(space);
   const spaceView = useSpaceView(space);

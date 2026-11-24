@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { openRecord } from "./record";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
 import { createWorkspace } from "./workspace";
-import { REF } from "./grading/fixtures";
-import { tid } from "./testkit";
-import type { EventId } from "./ids";
+import { REF } from "../grading/fixtures";
+import { tid } from "../testing/testkit";
+import type { EventId } from "../ids";
 
 /** A Space with one typed answer on this device that no model has graded, and a model that grades every answer Got it. */
 async function waiting() {

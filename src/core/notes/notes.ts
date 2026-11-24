@@ -21,10 +21,10 @@
  *   loses nothing;
  * - a note is never deleted with its idea: `removedNotes` lists them.
  */
-import type { IdeaId } from "./ids";
-import type { DirEntry, Expect, Port } from "./port";
+import type { IdeaId } from "../ids";
+import type { DirEntry, Expect, Port } from "../port";
 import { headingOf } from "./note-text";
-import { hashText } from "./sha256";
+import { hashText } from "../record/sha256";
 
 export type NoteRef = "space" | { readonly idea: IdeaId };
 

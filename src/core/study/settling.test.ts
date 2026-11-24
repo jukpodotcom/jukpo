@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSettling } from "./settling";
-import type { SpaceId } from "./ids";
+import type { SpaceId } from "../ids";
 
 const A = "s_aaaaaaaaaaaa" as SpaceId;
 const B = "s_bbbbbbbbbbbb" as SpaceId;

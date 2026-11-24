@@ -20,7 +20,7 @@
  * `add` is cheap and `version` counts changes, so a reader can keep what it
  * derived until the version moves. Nothing here reads a file or a clock.
  */
-import type { EventId, IdeaId, QuestionId, SpaceId } from "./ids";
+import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";
 import { compareEvents, type By, type Event, type EventOf, type Parsed, type Stamp } from "./events";
 

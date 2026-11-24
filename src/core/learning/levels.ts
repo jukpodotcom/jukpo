@@ -33,7 +33,7 @@
  * What a caller may rely on: the result is a pure function of the idea, the
  * rules and `now`; the level does not change with `now`.
  */
-import type { IdeaView } from "../replay";
+import type { IdeaView } from "../record/replay";
 import type { KeyPointId } from "../ids";
 import type { Mark } from "../types";
 import { wouldCount } from "./cold";

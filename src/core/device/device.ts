@@ -21,9 +21,9 @@
  * - a `device.json` that does not parse is copied to `damaged/` and never
  *   overwritten in place; a new id is made.
  */
-import { isId, newId, type DeviceId, type EventId } from "./ids";
-import { compareHlc, type Hlc } from "./events";
-import type { Port } from "./port";
+import { isId, newId, type DeviceId, type EventId } from "../ids";
+import { compareHlc, type Hlc } from "../record/events";
+import type { Port } from "../port";
 import { DEVICE_FILES } from "./device-files";
 
 const FILE = DEVICE_FILES.device;

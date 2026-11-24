@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createDrafting } from "./drafting";
-import { fakePort } from "./fake-port";
-import { learningOf } from "./learning";
-import { createModels } from "./models";
-import { openRecord } from "./record";
+import { createDrafting } from "../drafting";
+import { fakePort } from "../testing/fake-port";
+import { learningOf } from "../learning";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
 import { createSplits } from "./splits";
-import type { IdeaId, KeyPointId, SpaceId } from "./ids";
-import type { SpaceState } from "./replay";
+import type { IdeaId, KeyPointId, SpaceId } from "../ids";
+import type { SpaceState } from "../record/replay";
 
 const DAY = 86_400_000;
 

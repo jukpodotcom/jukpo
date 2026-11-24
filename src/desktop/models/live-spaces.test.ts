@@ -15,11 +15,11 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDrafting } from "../../core/drafting";
-import { FakeShell, FakeWindow, FakeUpdates } from "../../core/fake-port";
-import { createModels } from "../../core/models";
+import { FakeShell, FakeWindow, FakeUpdates } from "../../core/testing/fake-port";
+import { createModels } from "../../core/models/models";
 import type { Port } from "../../core/port";
-import { openRecord } from "../../core/record";
-import { createSpaceWork } from "../../core/spaces";
+import { openRecord } from "../../core/record/record";
+import { createSpaceWork } from "../../core/spaces/spaces";
 import { createDeviceFiles, createRecordFiles } from "../files";
 import { createModelsAdapter } from "./adapter";
 

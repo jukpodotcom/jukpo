@@ -37,29 +37,29 @@
  *   does not ask for grading (the sitting's close does).
  */
 import { answer, claim } from "./answers";
-import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "./grading";
-import { quoted, succeeded } from "./learning/evidence";
-import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
-import { startNoteFrom } from "./idea-note";
+import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
+import { quoted, succeeded } from "../learning/evidence";
+import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
+import { startNoteFrom } from "../notes/idea-note";
 import { forward, readable, readSoFar, seen, settle as settleDraft, showing, startDraft, type Draft, type Place, type Waiting } from "./draft";
-import { openerFor } from "./teaching";
-import { learningOf, type SpaceLearning } from "./learning";
-import { nextQuestion, type Choice } from "./learning/bank";
-import type { ColdWhy } from "./learning/cold";
-import { cleanNote } from "./note";
-import { asked, type Offer } from "./learning/size";
-import { overallWord, type OverallWord } from "./learning/marks";
-import type { Rules } from "./learning/rules";
-import { checkFill, fillAnswer, type FillResult } from "./learning/fill";
-import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "./learning/taps";
+import { openerFor } from "../teaching";
+import { learningOf, type SpaceLearning } from "../learning";
+import { nextQuestion, type Choice } from "../learning/bank";
+import type { ColdWhy } from "../learning/cold";
+import { cleanNote } from "../record/note";
+import { asked, type Offer } from "../learning/size";
+import { overallWord, type OverallWord } from "../learning/marks";
+import type { Rules } from "../learning/rules";
+import { checkFill, fillAnswer, type FillResult } from "../learning/fill";
+import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "../learning/taps";
 import type { Lessons, LessonState } from "./lessons";
-import type { Recent } from "./reads";
-import type { DeviceFiles, RandomPort } from "./port";
-import type { LearningRecord } from "./record";
-import type { Hash } from "./sha256";
-import type { IdeaView, KeyPointView, SpaceState } from "./replay";
-import type { SpaceHandle } from "./space";
-import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
+import type { Recent } from "../notes/reads";
+import type { DeviceFiles, RandomPort } from "../port";
+import type { LearningRecord } from "../record/record";
+import type { Hash } from "../record/sha256";
+import type { IdeaView, KeyPointView, SpaceState } from "../record/replay";
+import type { SpaceHandle } from "../record/space";
+import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 
 // ---- what the page draws ------------------------------------------------------------------
 

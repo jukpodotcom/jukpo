@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ModelError } from "../models";
+import { ModelError } from "../models/models";
 import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, readDraft, writeDraft } from "./draft";
-import { NOTE_MAX, cleanNote } from "../note";
+import { NOTE_MAX, cleanNote } from "../record/note";
 import { dispute, report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
-import { tid } from "../testkit";
-import { fakePort } from "../fake-port";
-import { openRecord } from "../record";
+import { tid } from "../testing/testkit";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
 
 const ask = (n: number, ...points: string[]): GradeAsk => ({
   attempt: tid("e", n), question: "Q?", reference: "R", answer: `answer ${n}`,

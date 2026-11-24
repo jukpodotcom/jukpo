@@ -14,7 +14,7 @@
  * with no name, instructions that are blank, too long or not plain text.
  * Reading never fails.
  */
-import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "./port";
+import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "../port";
 import { isTaskId, taskInfo, type TaskId } from "./tasks";
 
 /** The most a task's instructions may hold, in characters. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FillGap } from "../types";
 import { checkFill, fillAnswer, normalise, parseNumber, promptParts, unreadableGaps, validateFillQuestion } from "./fill";
 import { tapGrade } from "./taps";
-import { tid } from "../testkit";
+import { tid } from "../testing/testkit";
 
 const text = (...accepted: string[]): FillGap => ({ kind: "text", accepted });
 const number = (value: number, tolerance = 0, unit?: string): FillGap => ({ kind: "number", value, tolerance, ...(unit ? { unit } : {}) });

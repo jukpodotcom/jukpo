@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fakePort, FakeRecordFiles } from "./fake-port";
+import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
 import { replay } from "./replay";
-import { Simulation } from "./simulator";
-import { ev, parsedOf, putLegacyDelete, tid } from "./testkit";
+import { Simulation } from "../testing/simulator";
+import { ev, parsedOf, putLegacyDelete, tid } from "../testing/testkit";
 import { eraseCheck, eraseSpaceWith, markerPath, markerText, writeGuard } from "./erase";
-import { checkArgs } from "../desktop/bridge";
-import type { AreaId, SpaceId } from "./ids";
+import { checkArgs } from "../../desktop/bridge";
+import type { AreaId, SpaceId } from "../ids";
 
 const S = tid("s", 1);
 const create = ev({ kind: "space.create", space: S, title: "Stoicism" }, { h: 1 });
@@ -288,7 +288,7 @@ describe("the erase port is a boundary", () => {
   });
 
   it("the undo seconds are a rule, tunable on the device", async () => {
-    const { parseRules } = await import("./learning/rules");
+    const { parseRules } = await import("../learning/rules");
     expect(parseRules('{"undoSeconds": 2}')).toMatchObject({ undoSeconds: 2 });
     expect(parseRules('{"undoSeconds": 0}')).toMatchObject({ undoSeconds: 10 });
   });

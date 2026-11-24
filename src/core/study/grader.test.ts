@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createGrader, waitingIn } from "./grader";
-import { gradeMessage } from "./grading";
-import { gradingWorld, reply, REF } from "./grading/fixtures";
-import { DEFAULT_RULES } from "./learning/rules";
-import { fakePort } from "./fake-port";
-import { openRecord } from "./record";
-import type { EventId } from "./ids";
+import { gradeMessage } from "../grading";
+import { gradingWorld, reply, REF } from "../grading/fixtures";
+import { DEFAULT_RULES } from "../learning/rules";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
+import type { EventId } from "../ids";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 

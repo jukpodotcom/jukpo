@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProviderStatus, Tiers } from "./port";
+import type { ProviderStatus, Tiers } from "../port";
 import { levelsOf, shortModel, NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
 
 const st = (id: ProviderStatus["id"], names: string[], over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models: names.map((name) => ({ id: name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, ""), name })), detail: null, account: null, baseUrl: null, hasKey: null, ...over });

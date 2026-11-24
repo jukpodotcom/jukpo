@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ev, parsedOf, tid } from "./testkit";
+import { ev, parsedOf, tid } from "../testing/testkit";
 import { parseLine, type Draft, type Event } from "./events";
 import { arr, id, obj, str } from "./schema";
 import { replay, type IdeaView } from "./replay";

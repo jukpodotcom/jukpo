@@ -37,7 +37,7 @@
  * An optional field added to a kind does not change its `v`; a change a
  * reader must understand raises it. This app knows version 1 of every kind.
  */
-import type { SpaceId } from "./ids";
+import type { SpaceId } from "../ids";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
 
 export const CURRENT_VERSION = 1;

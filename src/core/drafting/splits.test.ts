@@ -1,4 +1,4 @@
-import { assemble } from "../tasks";
+import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
 import { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest } from "./splits";
 

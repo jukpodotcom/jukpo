@@ -22,17 +22,17 @@
  * moment; one area has at most one job at a time (opening it again while it
  * drafts does nothing; opening it after a failure is Retry).
  */
-import type { Drafting, IdeaDraft, SpaceQuestion } from "./drafting";
-import { SANE_IDEAS, shortlist } from "./drafting";
-import { sameKey } from "./drafting/text";
-import { OVERVIEW_TASK } from "./drafting/overview";
-import type { AreaId, SpaceId } from "./ids";
-import type { ModelErrorCode, RandomPort } from "./port";
-import type { LearningRecord } from "./record";
-import { RecordError } from "./context";
+import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
+import { SANE_IDEAS, shortlist } from "../drafting";
+import { sameKey } from "../drafting/text";
+import { OVERVIEW_TASK } from "../drafting/overview";
+import type { AreaId, SpaceId } from "../ids";
+import type { ModelErrorCode, RandomPort } from "../port";
+import type { LearningRecord } from "../record/record";
+import { RecordError } from "../record/context";
 import { colourOfHue, newSpaceColour, whenIconsLoaded } from "./style";
-import { ModelError, toModelError, type Models } from "./models";
-import type { By } from "./types";
+import { ModelError, toModelError, type Models } from "../models/models";
+import type { By } from "../types";
 
 export interface WorkError {
   readonly code: ModelErrorCode | "RECORD";

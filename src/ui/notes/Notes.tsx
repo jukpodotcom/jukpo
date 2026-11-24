@@ -31,7 +31,7 @@ const STEP = 16;
 export function Notes({ space, idea }: { space: SpaceId; idea: string | null }) {
   const ws = useWorkspace();
   const { notesOpen: open, route } = useSnapshot();
-  // While a question is being answered the panel keeps its place and width, and only its note is hidden (see core/notes-cover.ts).
+  // While a question is being answered the panel keeps its place and width, and only its note is hidden (see core/notes/notes-cover.ts).
   const cover = coverOf(route.page === "space" || route.page === "idea" || route.page === "sitting" ? route.page : "other", useStudy(), useSitting());
   const rail = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"picker" | "editor" | "rail" | null>(null);

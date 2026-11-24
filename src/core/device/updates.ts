@@ -4,7 +4,7 @@
  * test can read every sentence. Hides nothing of the platform: the status
  * arrives already decided by the main process.
  */
-import type { UpdateStatus, UpdatesOff } from "./port";
+import type { UpdateStatus, UpdatesOff } from "../port";
 
 const OFF: Record<UpdatesOff, string> = {
   unpackaged: "this copy is running from source",

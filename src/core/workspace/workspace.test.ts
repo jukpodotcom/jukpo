@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { fakePort, type FakePort } from "./fake-port";
-import type { AreaId, FolderId, SpaceId } from "./ids";
-import { openRecord } from "./record";
+import { fakePort, type FakePort } from "../testing/fake-port";
+import type { AreaId, FolderId, SpaceId } from "../ids";
+import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
-import { whenIconsLoaded } from "./style";
-import { createLessons } from "./lessons";
-import { createModels } from "./models";
-import { createTeaching } from "./teaching";
-import { DEFAULT_RULES } from "./learning/rules";
-import { CONTEXTS, bankReply, lessonReply, refillReply } from "./teaching/fixtures";
+import { whenIconsLoaded } from "../spaces/style";
+import { createLessons } from "../study/lessons";
+import { createModels } from "../models/models";
+import { createTeaching } from "../teaching";
+import { DEFAULT_RULES } from "../learning/rules";
+import { CONTEXTS, bankReply, lessonReply, refillReply } from "../teaching/fixtures";
 
 beforeAll(() => whenIconsLoaded());
 

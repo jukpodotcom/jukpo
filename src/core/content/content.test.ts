@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isMarkerLine, lessonMarkdown, parseLesson } from "./content";
-import { tid } from "./testkit";
+import { tid } from "../testing/testkit";
 
 const C = tid("c", 1);
 

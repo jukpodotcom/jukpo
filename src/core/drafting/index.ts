@@ -13,7 +13,7 @@
  * with a validated draft or rejects with a `ModelError` (code `INVALID` and a
  * sentence for the learner when the reply was not what was asked for, the
  * provider's own code otherwise). Nothing here writes the record; that is
- * `../spaces.ts`, after `result` has resolved.
+ * `../spaces/spaces.ts`, after `result` has resolved.
  *
  * What a caller may rely on: `stop()` is safe at any moment, and ends the
  * reply with `STOPPED`; `onPartial` is called with what the reply has said so
@@ -29,9 +29,9 @@
  * kinds of idea) would still edit every registered kind.
  */
 import type { ChatMessage } from "../port";
-import { ModelError, onThoughts, type Models } from "../models";
-import type { About } from "../activity";
-import type { SystemPrompt, TaskId } from "../tasks";
+import { ModelError, onThoughts, type Models } from "../models/models";
+import type { About } from "../models/activity";
+import type { SystemPrompt, TaskId } from "../models/tasks";
 import { BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
 import { OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";

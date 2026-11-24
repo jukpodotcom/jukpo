@@ -13,7 +13,7 @@
  * Obsidian opens is exactly what the record holds.
  */
 import { collisionKey, cutBytes, unreserved } from "./export-names";
-import type { ExportFile } from "./port";
+import type { ExportFile } from "../port";
 import type { NoteCard } from "./notes";
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold

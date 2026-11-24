@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramKind, diagramProblem, diagramsIn, oversizedDiagram, repairMarkdown } from "./rich";
-import { OVERVIEW_PROMPT } from "./drafting/overview";
-import { GRADE_PROMPT } from "./grading/grade";
-import { lessonRequest, readLesson } from "./teaching/lesson";
-import { lessonReply, sentenceOf } from "./teaching/fixtures";
-import { request as tutorRequest } from "./tutor/prompt";
+import { OVERVIEW_PROMPT } from "../drafting/overview";
+import { GRADE_PROMPT } from "../grading/grade";
+import { lessonRequest, readLesson } from "../teaching/lesson";
+import { lessonReply, sentenceOf } from "../teaching/fixtures";
+import { request as tutorRequest } from "../tutor/prompt";
 
 describe("repairMarkdown", () => {
   it("takes tags and comments out and keeps the words between", () => {

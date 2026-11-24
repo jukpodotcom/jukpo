@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./activity";
-import { fakePort } from "./fake-port";
-import { createCore } from "./index";
-import type { IdeaId, SpaceId } from "./ids";
+import { fakePort } from "../testing/fake-port";
+import { createCore } from "../index";
+import type { IdeaId, SpaceId } from "../ids";
 import type { SystemPrompt } from "./tasks";
 
 const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };

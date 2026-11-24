@@ -11,9 +11,9 @@
  * Not used by the app.
  */
 import { FakeDeviceFiles, FakeRecordFiles, fakePort, type FakePort } from "./fake-port";
-import { parseLine, type Parsed } from "./events";
-import type { SpaceId } from "./ids";
-import { openRecord, type LearningRecord } from "./record";
+import { parseLine, type Parsed } from "../record/events";
+import type { SpaceId } from "../ids";
+import { openRecord, type LearningRecord } from "../record/record";
 
 const START = Date.UTC(2026, 10, 22, 9);
 

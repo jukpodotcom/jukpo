@@ -12,8 +12,8 @@
  * written by another window a moment ago, this does nothing and says false.
  */
 import { bodyOf, headingOf } from "./note-text";
-import type { SpaceHandle } from "./space";
-import type { IdeaId } from "./ids";
+import type { SpaceHandle } from "../record/space";
+import type { IdeaId } from "../ids";
 
 /** Writes `# <title>` and the explanation as the idea's note if the idea has none; true if it did. */
 export async function startNoteFrom(space: Pick<SpaceHandle, "readNote" | "writeNote">, idea: IdeaId, title: string, explanation: string): Promise<boolean> {

@@ -25,10 +25,10 @@
  * started; a custom prompt goes nowhere but the provider that answers the
  * task; and no provider, key or address is visible here.
  */
-import type { ModelRef } from "./types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "./port";
-import { PROVIDER_IDS, TIERS, isModelId } from "./port";
-import { DEVICE_FILES } from "./device-files";
+import type { ModelRef } from "../types";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
+import { PROVIDER_IDS, TIERS, isModelId } from "../port";
+import { DEVICE_FILES } from "../device/device-files";
 import { ModelError, toModelError } from "./model-error";
 import { createActivity, type About, type Activity, type CallTrack } from "./activity";
 import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";

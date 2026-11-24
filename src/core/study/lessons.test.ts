@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import type { CompleteRequest, Completion } from "./port";
-import type { IdeaKind } from "./types";
-import { createModels } from "./models";
-import { openRecord } from "./record";
+import { fakePort } from "../testing/fake-port";
+import type { CompleteRequest, Completion } from "../port";
+import type { IdeaKind } from "../types";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
 import { createLessons, ideasFrom, lessonIsReady, nextNewIdeas, RETRY_FIRST_MS, type Lessons } from "./lessons";
-import { DEFAULT_RULES } from "./learning/rules";
-import { createTeaching, CHECK_TASK, LESSON_TASK } from "./teaching";
-import { nextQuestion } from "./learning/bank";
-import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, transfer, whole } from "./teaching/fixtures";
+import { DEFAULT_RULES } from "../learning/rules";
+import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
+import { nextQuestion } from "../learning/bank";
+import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, transfer, whole } from "../teaching/fixtures";
 
 let refills = 0;
 const refillFor = (request: CompleteRequest): string => {

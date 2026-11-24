@@ -20,8 +20,8 @@
  * crash to its last heartbeat), and that the window is strict (exactly 30
  * minutes later is cold again).
  */
-import type { IdeaId, SpaceId } from "./ids";
-import { DEFAULT_RULES } from "./learning/rules";
+import type { IdeaId, SpaceId } from "../ids";
+import { DEFAULT_RULES } from "../learning/rules";
 
 /** The floor of the rule, kept here as the one place it is tuned. */
 export const READ_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;

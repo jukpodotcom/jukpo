@@ -8,10 +8,10 @@
  * new sibling goes from the same stale list, and a read never sees half an
  * operation.
  */
-import type { Identity } from "./device";
+import type { Identity } from "../device/device";
 import { Scope, spaceHome } from "./log";
-import type { SpaceId } from "./ids";
-import type { Port } from "./port";
+import type { SpaceId } from "../ids";
+import type { Port } from "../port";
 
 export type ErrorCode =
   | "read-only"   // the record or the Space was made by a newer Jukpo, or is retired or deleted: nothing may be written
@@ -28,7 +28,7 @@ export class RecordError extends Error {
   }
 }
 
-import type { Rules } from "./learning/rules";
+import type { Rules } from "../learning/rules";
 
 export interface Ctx {
   /** The learning rules in force: the app's, with this device's `rules.json` over them. */

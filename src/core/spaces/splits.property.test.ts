@@ -5,13 +5,13 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { learningOf } from "./learning";
-import { mergeLevels, splitLevels } from "./learning/size";
-import { openRecord } from "./record";
-import type { KeyPointId } from "./ids";
-import type { IdeaView } from "./replay";
-import type { Mark } from "./types";
+import { fakePort } from "../testing/fake-port";
+import { learningOf } from "../learning";
+import { mergeLevels, splitLevels } from "../learning/size";
+import { openRecord } from "../record/record";
+import type { KeyPointId } from "../ids";
+import type { IdeaView } from "../record/replay";
+import type { Mark } from "../types";
 
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 40);
 const DAY = 86_400_000;

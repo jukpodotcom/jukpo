@@ -9,8 +9,8 @@
  * the Space; a lesson or note that is missing reads as null, never an error.
  */
 import type { IdeaId } from "../ids";
-import { bodyOf } from "../note-text";
-import type { SpaceHandle } from "../space";
+import { bodyOf } from "../notes/note-text";
+import type { SpaceHandle } from "../record/space";
 import type { TutorContext } from "./prompt";
 
 export async function readContext(space: Pick<SpaceHandle, "state" | "lesson" | "readNote">, idea: IdeaId): Promise<TutorContext | null> {

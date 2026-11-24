@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "./reads";
-import { DEFAULT_RULES } from "./learning/rules";
-import { openRecord } from "./record";
+import { fakePort } from "../testing/fake-port";
+import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "../notes/reads";
+import { DEFAULT_RULES } from "../learning/rules";
+import { openRecord } from "../record/record";
 import { KNOW_IT_WAITS, createStudy } from "./study";
 import type { Lessons } from "./lessons";
 

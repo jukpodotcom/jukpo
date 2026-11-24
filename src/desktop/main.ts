@@ -16,7 +16,7 @@ import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } 
 import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
-import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device-files";
+import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
 import { createReplies } from "./replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { createClosing } from "./closing";

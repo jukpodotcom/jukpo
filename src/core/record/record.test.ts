@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
+import { fakePort } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
-import { Simulation, type SimDevice } from "./simulator";
-import type { SpaceId } from "./ids";
-import { putLegacyDelete, tid } from "./testkit";
+import { Simulation, type SimDevice } from "../testing/simulator";
+import type { SpaceId } from "../ids";
+import { putLegacyDelete, tid } from "../testing/testkit";
 import type { SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { parseLine } from "./events";
@@ -433,7 +433,7 @@ describe("generated content", () => {
     expect(await space.lesson(idea)).toBeNull();
     expect(port.device.paths().filter((p) => p.startsWith("damaged/"))).toHaveLength(1);
     // regenerating the same bytes puts the right ones back under the same name
-    const { writeContent } = await import("./content");
+    const { writeContent } = await import("../content/content");
     expect(await writeContent(port, `spaces/${id}/lessons/${idea}`, real)).toBe(file);
     expect(port.record.text(path)).toBe(real);
     expect(await space.lesson(idea)).toMatchObject({ file });

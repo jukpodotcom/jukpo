@@ -33,14 +33,14 @@
  * What a caller may rely on: no method throws; a failure is `error` in the view
  * (or a card's `save: "failed"`) and the draft is kept.
  */
-import type { IdeaId, SpaceId } from "./ids";
+import type { IdeaId, SpaceId } from "../ids";
 import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
 import type { NoteCard } from "./notes";
 import type { Note } from "./notes";
 import type { NotesDevice } from "./notes-device";
-import { hashText } from "./sha256";
+import { hashText } from "../record/sha256";
 import { hintMode, ideaKey, markOpen, spaceKey } from "./reads";
-import type { SpaceHandle } from "./space";
+import type { SpaceHandle } from "../record/space";
 
 export interface CardView {
   readonly key: string;

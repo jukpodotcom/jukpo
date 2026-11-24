@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProviderStatus } from "./port";
+import type { ProviderStatus } from "../port";
 import { connectSteps, GUIDES, openaiChange, planAdvice, statusLine } from "./providers";
 
 const status = (over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id: "claude", name: "Claude", enabled: true, state: "available", models: [], detail: null, account: null, baseUrl: null, hasKey: null, ...over });

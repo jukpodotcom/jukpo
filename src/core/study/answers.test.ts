@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { answer } from "./answers";
-import { fakePort } from "./fake-port";
-import { openRecord } from "./record";
-import { DEFAULT_RULES } from "./learning/rules";
-import { tid } from "./testkit";
-import type { Grade, TapQuestion } from "./types";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
+import { DEFAULT_RULES } from "../learning/rules";
+import { tid } from "../testing/testkit";
+import type { Grade, TapQuestion } from "../types";
 
 const DAY = 86_400_000;
 const START = 1_000 * DAY;

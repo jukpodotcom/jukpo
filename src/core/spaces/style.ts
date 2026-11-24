@@ -14,8 +14,8 @@
  * choice of candidates from words.
  */
 
-import type { RandomPort } from "./port";
-import { below } from "./learning/taps";
+import type { RandomPort } from "../port";
+import { below } from "../learning/taps";
 
 export interface IconEntry {
   readonly id: string;

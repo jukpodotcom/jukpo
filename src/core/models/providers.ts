@@ -14,7 +14,7 @@
  * list of providers and their order are the core's (`PROVIDER_IDS`); a provider
  * with no entry here still gets a row, named by its id.
  */
-import type { Platform, ProviderId, ProviderStatus } from "./port";
+import type { Platform, ProviderId, ProviderStatus } from "../port";
 
 export interface ProviderGuide {
   readonly name: string;

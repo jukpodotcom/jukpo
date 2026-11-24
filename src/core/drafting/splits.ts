@@ -7,7 +7,7 @@
  * "afterThis", "points": ["P1"]}]}`, `{"areas": [{"title", "afterThis", "ideas":
  * ["I1"]}]}`, `{"spaces": [{"title", "areas": ["A1"]}]}`), and that the model
  * never sees an id: things are labelled P1, I1, A1 in the prompt and the plan
- * names them by their place in the input, which the caller (`../splits.ts`) maps
+ * names them by their place in the input, which the caller (`../spaces/splits.ts`) maps
  * to ids. The learner's words go in as JSON strings, which are data.
  *
  * What a caller may rely on: a plan that comes back places every point, idea or
@@ -18,7 +18,7 @@
  * with a sentence safe to show; nothing is repaired by guessing which part a
  * stray item belongs to. Nothing here writes the record.
  */
-import type { SystemPrompt } from "../tasks";
+import type { SystemPrompt } from "../models/tasks";
 import type { IdeaKind } from "../types";
 import { findJson } from "./json";
 import { asObject, line, objects, sentence } from "./text";

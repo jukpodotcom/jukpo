@@ -7,9 +7,9 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeModels, FakeShell, FakeUpdates, FakeWindow } from "../../src/core/fake-port";
+import { FakeModels, FakeShell, FakeUpdates, FakeWindow } from "../../src/core/testing/fake-port";
 import type { Port } from "../../src/core/port";
-import { openRecord, type LearningRecord } from "../../src/core/record";
+import { openRecord, type LearningRecord } from "../../src/core/record/record";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files";
 
 const noQuestion = { question: "q_000000000001", prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] } as const;

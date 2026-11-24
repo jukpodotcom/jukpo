@@ -18,8 +18,8 @@
  * dispute and no second retirement.
  */
 import type { CardId, EventId, IdeaId, KeyPointId, QuestionId } from "../ids";
-import { cleanNote } from "../note";
-import type { SpaceHandle } from "../space";
+import { cleanNote } from "../record/note";
+import type { SpaceHandle } from "../record/space";
 
 type Space = Pick<SpaceHandle, "state" | "dispute" | "report" | "retireQuestion">;
 

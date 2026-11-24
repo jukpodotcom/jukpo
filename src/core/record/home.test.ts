@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createCore } from "./index";
-import { fakePort } from "./fake-port";
+import { createCore } from "../index";
+import { fakePort } from "../testing/fake-port";
 
 describe("homeSummary", () => {
   it("says so when the record folder is empty", async () => {

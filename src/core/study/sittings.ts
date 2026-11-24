@@ -28,17 +28,17 @@
  *   the half-read lesson;
  * - an intent made after the sitting ended does nothing.
  */
-import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "./ids";
-import { learningOf, type SpaceLearning } from "./learning";
-import { awayFor, canSit, chooseSpace, closeOf, ideaOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "./learning/sitting";
-import type { Rules } from "./learning/rules";
-import type { DeviceFiles, RandomPort } from "./port";
-import type { LearningRecord } from "./record";
-import type { SpaceState } from "./replay";
+import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
+import { learningOf, type SpaceLearning } from "../learning";
+import { awayFor, canSit, chooseSpace, closeOf, ideaOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "../learning/sitting";
+import type { Rules } from "../learning/rules";
+import type { DeviceFiles, RandomPort } from "../port";
+import type { LearningRecord } from "../record/record";
+import type { SpaceState } from "../record/replay";
 import type { Study } from "./study";
-import { DEVICE_FILES } from "./device-files";
+import { DEVICE_FILES } from "../device/device-files";
 
-export type { Close } from "./learning/sitting";
+export type { Close } from "../learning/sitting";
 
 /** Where the sitting is, for the page. The question or lesson card itself is the idea session's (`Study.state()`). */
 export type SittingStep =

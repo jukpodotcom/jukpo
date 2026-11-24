@@ -1,10 +1,10 @@
 /** Test support for grading: a Space with one idea of two key points and a typed question, on a fake port. Not used by the app. */
-import { fakePort } from "../fake-port";
+import { fakePort } from "../testing/fake-port";
 import type { EventId, IdeaId, KeyPointId, QuestionId, SpaceId } from "../ids";
 import type { ModelRef } from "../types";
-import { openRecord, type LearningRecord } from "../record";
-import type { SpaceHandle } from "../space";
-import { createModels } from "../models";
+import { openRecord, type LearningRecord } from "../record/record";
+import type { SpaceHandle } from "../record/space";
+import { createModels } from "../models/models";
 
 export const REF: ModelRef = { provider: "claude-code", model: "haiku" };
 

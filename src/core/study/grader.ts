@@ -31,16 +31,16 @@
  * - a Got it or Mostly without a quote is written as the model said it; replay
  *   reads it as Partly.
  */
-import type { EventId, IdeaId, KeyPointId, SpaceId } from "./ids";
-import type { Hash } from "./sha256";
-import { wordsOf } from "./learning/evidence";
-import { gradeAnswers, type GradeAsk, type Graded } from "./grading";
-import type { Rules } from "./learning/rules";
-import { ModelError, toModelError, type Models } from "./models";
-import type { LearningRecord } from "./record";
-import type { SpaceState } from "./replay";
-import type { ModelErrorCode } from "./port";
-import type { ModelRef } from "./types";
+import type { EventId, IdeaId, KeyPointId, SpaceId } from "../ids";
+import type { Hash } from "../record/sha256";
+import { wordsOf } from "../learning/evidence";
+import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
+import type { Rules } from "../learning/rules";
+import { ModelError, toModelError, type Models } from "../models/models";
+import type { LearningRecord } from "../record/record";
+import type { SpaceState } from "../record/replay";
+import type { ModelErrorCode } from "../port";
+import type { ModelRef } from "../types";
 
 export interface GraderState {
   /** A batch is with the model now. */

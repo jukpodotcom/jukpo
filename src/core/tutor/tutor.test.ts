@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
-import { createModels } from "../models";
-import { openRecord } from "../record";
+import { fakePort } from "../testing/fake-port";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
 import { request, MAX_GUESS_CHARS, MAX_HIGHLIGHTS, MAX_LESSON_CHARS } from "./prompt";
 import { ASK_MARKER, COMPARE_MARKER, EXPLAIN_MARKER, createTutor, readContext } from "./index";
 

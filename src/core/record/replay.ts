@@ -35,17 +35,17 @@
  * refuses. What is not here: levels, readiness and the rest of the learning
  * rules, which are derived from this evidence by rules that live with the app.
  */
-import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "./ids";
+import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "../ids";
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
-import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "./types";
+import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "../types";
 import { cleanNote } from "./note";
-import { fallbackColour } from "./style";
+import { fallbackColour } from "../spaces/style";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
-import { DEFAULT_RULES, type Rules } from "./learning/rules";
-import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "./learning/cold";
-import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "./learning/evidence";
-import { start, type Track } from "./learning/schedule";
+import { DEFAULT_RULES, type Rules } from "../learning/rules";
+import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
+import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
+import { start, type Track } from "../learning/schedule";
 
 
 const MAX_STEPS = 16;

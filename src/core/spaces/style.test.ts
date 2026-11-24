@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
+import { fakePort } from "../testing/fake-port";
 import { chosenHue, chosenIcon, fallbackColour, newSpaceColour, colourOfHue, DEFAULT_HUE, hueOf, HUES, iconOf, icons, iconShortlist, whenIconsLoaded, NO_ICON, searchIcons, styleOf } from "./style";
 
 beforeAll(() => whenIconsLoaded());

@@ -11,7 +11,7 @@
  * thinking level, else its id), and that a task moved to a tier is shown as
  * that tier, not as the model the tier has today.
  */
-import type { ModelChoice, ProviderStatus, Tier, Tiers } from "./port";
+import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
 import { refOf, resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";

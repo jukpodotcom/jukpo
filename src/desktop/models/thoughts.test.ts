@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { THOUGHTS_CAP } from "../../core/port";
-import { THINKING_TASKS, TASK_IDS } from "../../core/tasks";
+import { THINKING_TASKS, TASK_IDS } from "../../core/models/tasks";
 import { createThoughts } from "./thoughts";
 
 describe("which tasks may show their thoughts", () => {

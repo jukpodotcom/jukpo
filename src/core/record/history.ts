@@ -17,9 +17,9 @@
  */
 import { dayOf } from "./calendar";
 import type { Event } from "./events";
-import type { EventId } from "./ids";
-import type { By } from "./types";
-import { MARK_WORDS } from "./learning/marks";
+import type { EventId } from "../ids";
+import type { By } from "../types";
+import { MARK_WORDS } from "../learning/marks";
 
 export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "archived" | "unarchived" | "answer";
 

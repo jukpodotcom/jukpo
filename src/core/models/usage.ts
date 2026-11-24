@@ -10,7 +10,7 @@
  * to a whole percent; nothing is estimated, and a value the provider did not
  * give is left out of the words, never filled in.
  */
-import type { UsageWindow } from "./port";
+import type { UsageWindow } from "../port";
 
 const HOUR = 60;
 const DAY = 24 * HOUR;

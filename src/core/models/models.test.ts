@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { createCore } from "./index";
+import { fakePort } from "../testing/fake-port";
+import { createCore } from "../index";
 import { ModelError, createModels, providersInUse, toModelError } from "./models";
 import { CONTRACT_HEAD, assemble, taskInfo, TASKS, type SystemPrompt } from "./tasks";
 

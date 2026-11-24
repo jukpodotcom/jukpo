@@ -7,7 +7,7 @@
  * a field a newer Jukpo added is allowed, and an optional field added later
  * does not change a kind's version (see events.ts).
  */
-import { isId, type Id } from "./ids";
+import { isId, type Id } from "../ids";
 import { isHash, type Hash } from "./sha256";
 import { isPos, type Pos } from "./positions";
 

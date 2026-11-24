@@ -31,13 +31,13 @@
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { IdeaKind } from "../types";
-import type { TeachingQuestion } from "../space";
+import type { TeachingQuestion } from "../record/space";
 import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
-import { CAPABILITIES, repairMarkdown } from "../rich";
-import type { SystemPrompt } from "../tasks";
+import { CAPABILITIES, repairMarkdown } from "../content/rich";
+import type { SystemPrompt } from "../models/tasks";
 import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";

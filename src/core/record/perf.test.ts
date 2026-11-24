@@ -9,13 +9,13 @@
  * magnitude slower; set JUKPO_PERF=1 to print the numbers.
  */
 import { describe, expect, it } from "vitest";
-import { learningOf } from "./learning";
-import { DEFAULT_RULES } from "./learning/rules";
-import { FakeRecordFiles, fakePort } from "./fake-port";
+import { learningOf } from "../learning";
+import { DEFAULT_RULES } from "../learning/rules";
+import { FakeRecordFiles, fakePort } from "../testing/fake-port";
 import { openRecord } from "./record";
 import { parseLine } from "./events";
 import { replay } from "./replay";
-import { tid } from "./testkit";
+import { tid } from "../testing/testkit";
 import { monthOf } from "./calendar";
 
 const S = tid("s", 1);

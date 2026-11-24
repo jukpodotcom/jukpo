@@ -12,7 +12,7 @@
  * areas still exist. What an explicit target (a search result, Back) shows is the route's, and
  * the page lets it win over what is remembered here.
  */
-import type { NotesDevice } from "./notes-device";
+import type { NotesDevice } from "../notes/notes-device";
 
 export interface Camera {
   readonly x: number;

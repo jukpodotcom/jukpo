@@ -24,11 +24,11 @@
  * - Shortening: the path is cut to fit a line, the middle parts first, then
  *   the first; the name is never cut.
  */
-import type { AreaId, IdeaId, SpaceId } from "./ids";
-import { folderTitleOf, type Folders } from "./sidebar/folders";
-import { bodyOf } from "./note-text";
-import type { NoteCard } from "./notes";
-import type { SpaceState } from "./replay";
+import type { AreaId, IdeaId, SpaceId } from "../ids";
+import { folderTitleOf, type Folders } from "../sidebar/folders";
+import { bodyOf } from "../notes/note-text";
+import type { NoteCard } from "../notes/notes";
+import type { SpaceState } from "../record/replay";
 
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];

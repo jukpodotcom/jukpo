@@ -45,7 +45,7 @@
  */
 import type { OptionId } from "../ids";
 import type { RandomPort } from "../port";
-import { diagramProblem } from "../rich";
+import { diagramProblem } from "../content/rich";
 import type { AttemptAnswer, Grade, TapQuestion } from "../types";
 
 type Option = TapQuestion["options"][number];

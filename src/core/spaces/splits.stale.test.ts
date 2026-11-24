@@ -3,13 +3,13 @@
  * written and the learner is told. Two devices share one record.
  */
 import { describe, expect, it } from "vitest";
-import { createDrafting } from "./drafting";
-import { fakePort, FakeRecordFiles } from "./fake-port";
-import { createModels } from "./models";
-import { openRecord } from "./record";
+import { createDrafting } from "../drafting";
+import { fakePort, FakeRecordFiles } from "../testing/fake-port";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
 import { createSplits } from "./splits";
 import type { Offer } from "./splits";
-import type { KeyPointId } from "./ids";
+import type { KeyPointId } from "../ids";
 
 const DAY = 86_400_000;
 const STALE = "This changed on another device. Ask again?";

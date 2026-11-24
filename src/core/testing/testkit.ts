@@ -3,10 +3,10 @@
  * so a test can say "device b, at time 5, renames the idea" and nothing else.
  * Not used by the app.
  */
-import type { Id, SpaceId } from "./ids";
+import type { Id, SpaceId } from "../ids";
 import type { FakeRecordFiles } from "./fake-port";
-import { monthOf } from "./calendar";
-import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "./events";
+import { monthOf } from "../record/calendar";
+import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "../record/events";
 
 /** A valid id of kind `prefix` for a small number or a short name: tid("i", 1), tid("d", "a"). */
 export function tid<P extends string>(prefix: P, n: number | string): Id<P> {

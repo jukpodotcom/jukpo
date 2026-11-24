@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { fakePort, type FakePort } from "./fake-port";
-import type { IdeaId } from "./ids";
+import { fakePort, type FakePort } from "../testing/fake-port";
+import type { IdeaId } from "../ids";
 import { createNotebook, type Notebook } from "./notebook";
 import { createNotesDevice, type NotesDevice } from "./notes-device";
-import { openRecord } from "./record";
+import { openRecord } from "../record/record";
 import { recentRead } from "./reads";
 
 async function setup() {

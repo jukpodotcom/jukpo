@@ -11,11 +11,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../../core/fake-port";
-import { createLessons } from "../../core/lessons";
+import { fakePort } from "../../core/testing/fake-port";
+import { createLessons } from "../../core/study/lessons";
 import { DEFAULT_RULES } from "../../core/learning/rules";
-import { createModels } from "../../core/models";
-import { openRecord } from "../../core/record";
+import { createModels } from "../../core/models/models";
+import { openRecord } from "../../core/record/record";
 import { createTeaching, type Teaching } from "../../core/teaching";
 import { createModelsAdapter } from "./adapter";
 

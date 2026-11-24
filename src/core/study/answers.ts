@@ -13,12 +13,12 @@
  * has one. `counts` is "cold" when at least one of the question's key points
  * would take it as cold evidence.
  */
-import type { EventId, KeyPointId, SittingId } from "./ids";
-import type { IdeaView, SpaceState } from "./replay";
-import type { AttemptAnswer, Grade, Question } from "./types";
-import type { SpaceHandle } from "./space";
-import { judge, type ColdWhy } from "./learning/cold";
-import type { Rules } from "./learning/rules";
+import type { EventId, KeyPointId, SittingId } from "../ids";
+import type { IdeaView, SpaceState } from "../record/replay";
+import type { AttemptAnswer, Grade, Question } from "../types";
+import type { SpaceHandle } from "../record/space";
+import { judge, type ColdWhy } from "../learning/cold";
+import type { Rules } from "../learning/rules";
 
 interface AnswerBase {
   readonly guessing?: boolean;

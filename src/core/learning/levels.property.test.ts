@@ -6,12 +6,12 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ev, parsedOf, tid } from "../testkit";
-import type { Draft, Event } from "../events";
-import { fakePort } from "../fake-port";
-import { openRecord } from "../record";
-import { replay, type SpaceState } from "../replay";
-import { hashText } from "../sha256";
+import { ev, parsedOf, tid } from "../testing/testkit";
+import type { Draft, Event } from "../record/events";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
+import { replay, type SpaceState } from "../record/replay";
+import { hashText } from "../record/sha256";
 import type { Grade, Mark } from "../types";
 import { learningOf } from "./index";
 import { succeeded } from "./evidence";

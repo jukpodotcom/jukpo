@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
-import { DEFAULT_RULES } from "./learning/rules";
-import { openRecord } from "./record";
+import { fakePort } from "../testing/fake-port";
+import { DEFAULT_RULES } from "../learning/rules";
+import { openRecord } from "../record/record";
 import { createSittings } from "./sittings";
 import { createStudy } from "./study";
 import type { Lessons } from "./lessons";

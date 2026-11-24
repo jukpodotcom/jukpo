@@ -21,17 +21,17 @@
  * which keeps prompt caching working. The prompt modules own their text; this
  * table only names and groups it.
  */
-import { AREA_SPLIT_PROMPT, AREA_SPLIT_TASK, IDEA_SPLIT_PROMPT, IDEA_SPLIT_TASK, SPACE_SPLIT_PROMPT, SPACE_SPLIT_TASK } from "./drafting/splits";
-import { BRIDGES_PROMPT, BRIDGES_TASK } from "./drafting/bridges";
-import { IDEAS_PROMPT, IDEAS_TASK, REDRAFT_PROMPT, REDRAFT_TASK } from "./drafting/ideas";
-import { OVERVIEW_PROMPT, OVERVIEW_TASK } from "./drafting/overview";
-import { SPACE_PROMPT, SPACE_TASK } from "./drafting/space";
-import { GRADE_PROMPT, GRADE_TASK } from "./grading/grade";
-import type { Tier } from "./port";
-import { BANK_PROMPT, BANK_TASK, REFILL_PROMPT, REFILL_TASK, WHOLE_PROMPT, WHOLE_TASK } from "./teaching/bank";
-import { CHECK_PROMPT, CHECK_TASK } from "./teaching/check";
-import { LESSON_PROMPT, LESSON_TASK } from "./teaching/lesson";
-import { ASK_PROMPT, ASK_TASK, COMPARE_PROMPT, COMPARE_TASK, EXPLAIN_PROMPT, EXPLAIN_TASK } from "./tutor/prompt";
+import { AREA_SPLIT_PROMPT, AREA_SPLIT_TASK, IDEA_SPLIT_PROMPT, IDEA_SPLIT_TASK, SPACE_SPLIT_PROMPT, SPACE_SPLIT_TASK } from "../drafting/splits";
+import { BRIDGES_PROMPT, BRIDGES_TASK } from "../drafting/bridges";
+import { IDEAS_PROMPT, IDEAS_TASK, REDRAFT_PROMPT, REDRAFT_TASK } from "../drafting/ideas";
+import { OVERVIEW_PROMPT, OVERVIEW_TASK } from "../drafting/overview";
+import { SPACE_PROMPT, SPACE_TASK } from "../drafting/space";
+import { GRADE_PROMPT, GRADE_TASK } from "../grading/grade";
+import type { Tier } from "../port";
+import { BANK_PROMPT, BANK_TASK, REFILL_PROMPT, REFILL_TASK, WHOLE_PROMPT, WHOLE_TASK } from "../teaching/bank";
+import { CHECK_PROMPT, CHECK_TASK } from "../teaching/check";
+import { LESSON_PROMPT, LESSON_TASK } from "../teaching/lesson";
+import { ASK_PROMPT, ASK_TASK, COMPARE_PROMPT, COMPARE_TASK, EXPLAIN_PROMPT, EXPLAIN_TASK } from "../tutor/prompt";
 
 /** A task's system prompt: the part a learner may change, then the part the app relies on. */
 export interface SystemPrompt {

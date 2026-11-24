@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
+import { fakePort } from "../testing/fake-port";
 import { createNotesDevice, DEFAULT_NOTES, PANEL_WIDTH, parseNotes } from "./notes-device";
 
 describe("what the notes keep on this device", () => {

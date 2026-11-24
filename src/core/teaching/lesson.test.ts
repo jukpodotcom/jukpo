@@ -1,8 +1,8 @@
-import { assemble } from "../tasks";
+import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
-import { createModels } from "../models";
-import { tid } from "../testkit";
+import { fakePort } from "../testing/fake-port";
+import { createModels } from "../models/models";
+import { tid } from "../testing/testkit";
 import { createTeaching, LESSON_TASK } from ".";
 import { lessonRedo, lessonRequest, readLesson, type LessonInput } from "./lesson";
 import { cardText, lessonReply, sentenceOf } from "./fixtures";

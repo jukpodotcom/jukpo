@@ -24,18 +24,18 @@
  * returns the same object until a listener was told of a change (React's
  * external store); nothing here throws, a listener that does included.
  */
-import type { IdeaId, SpaceId } from "./ids";
-import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "./port";
-import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK } from "./drafting/splits";
-import { BRIDGES_TASK } from "./drafting/bridges";
-import { IDEAS_TASK, REDRAFT_TASK } from "./drafting/ideas";
-import { OVERVIEW_TASK } from "./drafting/overview";
-import { SPACE_TASK } from "./drafting/space";
-import { GRADE_TASK } from "./grading/grade";
-import { BANK_TASK, REFILL_TASK, WHOLE_TASK } from "./teaching/bank";
-import { CHECK_TASK } from "./teaching/check";
-import { LESSON_TASK } from "./teaching/lesson";
-import { ASK_TASK, COMPARE_TASK, EXPLAIN_TASK } from "./tutor/prompt";
+import type { IdeaId, SpaceId } from "../ids";
+import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
+import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK } from "../drafting/splits";
+import { BRIDGES_TASK } from "../drafting/bridges";
+import { IDEAS_TASK, REDRAFT_TASK } from "../drafting/ideas";
+import { OVERVIEW_TASK } from "../drafting/overview";
+import { SPACE_TASK } from "../drafting/space";
+import { GRADE_TASK } from "../grading/grade";
+import { BANK_TASK, REFILL_TASK, WHOLE_TASK } from "../teaching/bank";
+import { CHECK_TASK } from "../teaching/check";
+import { LESSON_TASK } from "../teaching/lesson";
+import { ASK_TASK, COMPARE_TASK, EXPLAIN_TASK } from "../tutor/prompt";
 import type { TaskId } from "./tasks";
 
 /** What a call is for, as the caller knows it: never prompt text. */

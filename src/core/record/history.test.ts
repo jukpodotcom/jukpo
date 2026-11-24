@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dayOf } from "./calendar";
-import { fakePort } from "./fake-port";
+import { fakePort } from "../testing/fake-port";
 import { activityGrid, activityOf, groupByDay, historyOf } from "./history";
 import { openRecord } from "./record";
-import { ev, tid } from "./testkit";
+import { ev, tid } from "../testing/testkit";
 
 const DAY = 86_400_000;
 

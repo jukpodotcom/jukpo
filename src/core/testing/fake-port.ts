@@ -9,9 +9,9 @@
  * folders. Time and randomness are the test's: `time.now` is set by hand, and
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
-import { hashText } from "./sha256";
-import { eraseSpaceWith, markerPath, writeGuard } from "./erase";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "./port";
+import { hashText } from "../record/sha256";
+import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "../port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 

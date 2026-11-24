@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { AreaId, IdeaId, SpaceId } from "./ids";
-import type { SpaceState } from "./replay";
+import type { AreaId, IdeaId, SpaceId } from "../ids";
+import type { SpaceState } from "../record/replay";
 import { flatten, highlights, label, runs, search, searchItems, shorten, words, type SearchItem } from "./search";
-import { addFolder, moveTo, noFolders } from "./sidebar/folders";
+import { addFolder, moveTo, noFolders } from "../sidebar/folders";
 
 const s = (n: number) => `s_${String(n).padStart(12, "0")}` as SpaceId;
 const a = (n: number) => `a_${String(n).padStart(12, "0")}` as AreaId;

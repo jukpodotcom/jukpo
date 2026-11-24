@@ -8,13 +8,13 @@ import { describe, expect, it } from "vitest";
 import { RecordError } from "./context";
 import { Fold } from "./fold";
 import { parseLine, type Parsed } from "./events";
-import type { AreaId, IdeaId, KeyPointId, SpaceId } from "./ids";
+import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { LearningRecord } from "./record";
 import { replay, type SpaceState } from "./replay";
-import { Simulation, type SimDevice } from "./simulator";
-import { tid } from "./testkit";
+import { Simulation, type SimDevice } from "../testing/simulator";
+import { tid } from "../testing/testkit";
 
-/** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record.property.test.ts */
+/** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
 /** JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed. */
 const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.env["JUKPO_PROP_SEED"]), path: process.env["JUKPO_PROP_PATH"] } : {});
