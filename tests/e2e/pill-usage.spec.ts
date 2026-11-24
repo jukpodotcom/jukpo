@@ -163,6 +163,8 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     const waiting = list.getByTestId("activity-waiting").getByRole("button");
     await expect(waiting).toHaveText(/\d+ more waiting for a turn/, { timeout: 20_000 });
     await expect(waiting).toHaveAttribute("aria-expanded", "false");
+    // The heading says what runs and what waits apart.
+    await expect(list.getByTestId("activity-heading")).toHaveText(/^\d+ running · \d+ waiting$/);
     await waiting.focus();
     await win.keyboard.press("Enter");
     await expect(waiting).toHaveAttribute("aria-expanded", "true");
