@@ -457,15 +457,31 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
   const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
 
-  /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
+  /** Reads begun, and the latest of them whose Space list is shown. */
+  let readsBegun = 0;
+  let readShown = 0;
+
+  /**
+   * Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and
+   * it is right again if the Space comes back by sync. The list, its change token and where the route goes are published together,
+   * after the last read: a read overtaken by a later one that is already shown publishes nothing (what it read is older), so it
+   * can neither send the learner Home from a Space the later one found nor forget what this device keeps for that Space.
+   */
   async function read(force = true): Promise<void> {
     if (!record) return;
+    const mine = ++readsBegun;
     // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here), for the Spaces the record says may be forgotten.
     await forgetErased(await record.sweep());
     const erasedNow = await record.erased();
+    // The token before the list: a change between the two makes the next read count as new, never one that changed look old.
+    const token = await record.changeToken();
+    const listed = await record.spaces();
+    if (mine < readShown) return;
+    readShown = mine;
+    // From here to `set`, nothing waits.
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
-    all = await record.spaces();
+    all = listed;
     if (stranded.check(all, erasedNow.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
     // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
@@ -478,7 +494,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
     const minute = state.route.page === "settings" ? "" : `@${Math.floor(port.clock.now() / 60_000)}`;
-    const token = await record.changeToken();
     const seen = `${token}${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
@@ -489,7 +504,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       void study.recordChanged();
     }
     lastToken = token;
-    // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
+    // Asked of the route as it is now: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const to = recovered(state.route, (s) => !live.has(s) || s === state.pendingArchive?.id);
     if (to && sittings.state()) void sittings.leave();
     if (to && study.state()) void study.leave();

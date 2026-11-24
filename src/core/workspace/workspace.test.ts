@@ -296,6 +296,41 @@ describe("going somewhere", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
+  it("a refresh overtaken by a later one does not send the learner Home from a Space the later one found", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    await named(w, "Chem");
+    const synced = await (await openRecord(port)).createSpace({ title: "Physics" });
+    // Physics has not synced here yet; the second listing of the Space folder after `gated` is held until `open`.
+    let hidden = true;
+    let gated = false;
+    let calls = 0;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => {
+      // What is listed is the folder as it was when asked: a held listing comes back late, not fresh.
+      const out = (await list(path)).filter((d) => !(path === "spaces" && hidden && d.name === synced));
+      if (path === "spaces" && gated && ++calls === 2) {
+        reached();
+        await gate;
+      }
+      return out;
+    };
+    gated = true;
+    const first = w.refresh();
+    await held;
+    hidden = false;
+    await w.refresh();
+    expect(titles(w)).toContain("Physics");
+    w.go({ page: "space", space: synced });
+    open();
+    await first;
+    expect(w.snapshot().route).toEqual({ page: "space", space: synced });
+    expect(titles(w)).toContain("Physics");
+  });
   it("tells subscribers of each change, and stops when they leave", async () => {
     const { w } = await started();
     let n = 0;
