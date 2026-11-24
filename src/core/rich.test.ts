@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramProblem, diagramsIn, oversizedDiagram, repairMarkdown } from "./rich";
+import { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramKind, diagramProblem, diagramsIn, oversizedDiagram, repairMarkdown } from "./rich";
 import { OVERVIEW_SYSTEM } from "./drafting/overview";
 import { GRADE_SYSTEM } from "./grading/grade";
 import { lessonRequest, readLesson } from "./teaching/lesson";
@@ -37,13 +37,23 @@ describe("diagrams", () => {
   });
   it("draws the kinds it says it draws, and no others", () => {
     for (const kind of DIAGRAM_KINDS) expect(diagramProblem(`${kind} TD\n  A --> B`), kind).toBeNull();
-    expect(diagramProblem("gantt\n  title x")).toMatch(/not drawn/);
-    expect(diagramProblem("pie\n \"a\": 1")).toMatch(/not drawn/);
+    for (const kind of ["xychart-beta", "pie", "timeline", "mindmap", "quadrantChart"]) expect(DIAGRAM_KINDS, kind).toContain(kind);
+    for (const kind of ["gantt", "journey", "gitGraph", "sankey-beta", "block-beta", "packet-beta", "kanban", "xychart", "C4Context"]) expect(diagramProblem(`${kind}\n  title x`), kind).toMatch(/not drawn/);
+    expect(diagramProblem('pie title Air\n  "N" : 78\n  "O" : 21')).toBeNull();
+    expect(diagramProblem("mindmap\n  root((Cell))\n    Nucleus")).toBeNull();
     expect(diagramProblem("   ")).toMatch(/empty/);
   });
   it("removes what could act: click handlers, callbacks, links, init directives, comments", () => {
     const clean = cleanDiagram(`%%{init: {"securityLevel":"loose"}}%%\n${flow}\n  click A callback "tip"\n  click B href "https://e.com"\n  %% a comment\n  link A "https://e.com"`);
     expect(clean).toBe(flow);
+  });
+  it("keeps the new kinds when cleaning, and takes out what could act in them", () => {
+    const pie = 'pie title Air\n  "N" : 78\n  "O" : 21';
+    expect(cleanDiagram(`${pie}\n  %% note\n  click N href "https://e.com"`)).toBe(pie);
+    expect(cleanDiagram("mindmap\n  root((Cell))\n    Nucleus ::icon(fa fa-book)\n    click Nucleus callback \"x\"")).toBe("mindmap\n  root((Cell))\n    Nucleus");
+    expect(diagramKind("xychart-beta\n  bar [1]")).toBe("xychart-beta");
+    expect(diagramKind("%% c\nquadrantChart\n  title x")).toBe("quadrantChart");
+    for (const src of ['pie\n  "a" : 1\n%%{init: {"securityLevel":"loose"}}%%', "---\nconfig:\n  theme: forest\n---\ntimeline\n  2020 : x"]) expect(diagramProblem(src), src).toMatch(/configuration/);
   });
   it("removes an init directive wherever it sits, closed or not, and refuses configuration", () => {
     const payload = 'flowchart LR\nA["<img src=x onerror=alert(1)>"]-->B %%{init: {"htmlLabels": true, "flowchart": {"htmlLabels": true}, "look": "handDrawn", "themeCSS": "rect{fill:red}"}';
@@ -62,7 +72,7 @@ describe("diagrams", () => {
 
 describe("what every prompt is told the app can show", () => {
   it("says which diagrams, maths, code and tables, and what is not shown", () => {
-    for (const word of ["flowchart", "sequenceDiagram", "stateDiagram-v2", "classDiagram", "$$", "```python", "table", "raw HTML", "images", "short"]) expect(CAPABILITIES, word).toContain(word);
+    for (const word of ["flowchart", "sequenceDiagram", "stateDiagram-v2", "classDiagram", "xychart-beta", "pie", "timeline", "mindmap", "quadrantChart", "\\ce", "\\pu", "$$", "```python", "table", "raw HTML", "images", "short"]) expect(CAPABILITIES, word).toContain(word);
   });
   it("is in the lesson, big picture, tutor and grading prompts", () => {
     const input = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: [{ id: "k1" as never, text: "t" }] };
