@@ -1139,10 +1139,16 @@ for (const [scheme, theme] of THEMES) {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
-      await win.getByRole("button", { name: /^Archived/ }).click();
+      await win.locator("aside").getByRole("button", { name: "Archived (2)" }).click();
       await expect(win.locator("[data-archived]")).toHaveCount(2);
       await rest(win);
       await snap(win, "130-archive", theme);
+      // Folded to its rail, the foot's buttons stack at its bottom.
+      await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+      await expect(win.getByRole("navigation", { name: "Quick actions" }).getByRole("button", { name: "Archived (2)" })).toBeVisible();
+      await rest(win);
+      await snap(win, "133-archive-rail", theme);
+      await win.getByRole("button", { name: "Show the sidebar" }).click();
       await win.locator(`[data-archived="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
       await expect(win.getByRole("dialog", { name: "Delete this Space forever?" })).toBeVisible();
       await rest(win);

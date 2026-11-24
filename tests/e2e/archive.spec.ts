@@ -9,7 +9,9 @@ import { newSpace, space, spaceRows, windowUp } from "./ui";
 const DAY = 86_400_000;
 const spacesOnDisk = async (home: string) => (await readdir(join(home, "record", "spaces")).catch(() => [] as string[])).sort();
 const erasedOnDisk = async (home: string) => (await readdir(join(home, "record", "erased")).catch(() => [] as string[])).sort();
-const archivedEntry = (win: Page) => win.getByRole("button", { name: /^Archived/ });
+/** The foot's Archive button, named with its count: "Archived (2)". */
+const archivedEntry = (win: Page) => win.locator("aside").getByRole("button", { name: /^Archived \(\d+\)$/ });
+const archivedCount = (win: Page, n: number) => expect(archivedEntry(win)).toHaveAccessibleName(`Archived (${n})`);
 const openArchive = async (win: Page) => {
   await archivedEntry(win).click();
   await expect(win.getByTestId("archive-page")).toBeVisible();
@@ -21,13 +23,13 @@ const archiveFromSidebar = async (win: Page, name: string) => {
 /** The window regaining the focus: what makes the app read the record again for another device's changes. */
 const focusAgain = (win: Page) => win.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-test("archive then Undo (the button, then Ctrl+Z) gives the Space back as it was, with nothing written; no Archived entry while nothing is archived", async () => {
+test("archive then Undo (the button, then Ctrl+Z) gives the Space back as it was, with nothing written; the foot counts nothing archived", async () => {
   const { app, close, home } = await launch();
   try {
     const win = await app.firstWindow();
     await windowUp(win);
     await newSpace(win, "Chemistry");
-    await expect(archivedEntry(win)).toHaveCount(0);
+    await archivedCount(win, 0);
     await archiveFromSidebar(win, "Chemistry");
     const toast = win.getByTestId("undo-toast");
     await expect(toast).toContainText("“Chemistry” archived");
@@ -43,14 +45,14 @@ test("archive then Undo (the button, then Ctrl+Z) gives the Space back as it was
     await win.keyboard.press("ControlOrMeta+z");
     await expect(toast).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
-    await expect(archivedEntry(win)).toHaveCount(0);
+    await archivedCount(win, 0);
     expect(await erasedOnDisk(home)).toEqual([]);
   } finally {
     await close();
   }
 });
 
-test("archive, the toast's time runs out, the sidebar counts it, the Archive lists it, Unarchive brings it back", async () => {
+test("archive, the toast's time runs out, the foot counts it, the Archive lists it, Unarchive brings it back", async () => {
   const { app, close } = await launch({ before: (home) => writeFile(join(home, "rules.json"), '{"undoSeconds": 1}\n') });
   try {
     const win = await app.firstWindow();
@@ -60,7 +62,8 @@ test("archive, the toast's time runs out, the sidebar counts it, the Archive lis
     await archiveFromSidebar(win, "Chemistry");
     await expect(win.getByTestId("undo-toast")).toBeVisible();
     await expect(win.getByTestId("undo-toast")).toHaveCount(0, { timeout: 5_000 });
-    await expect(archivedEntry(win)).toContainText("1");
+    await archivedCount(win, 1);
+    await expect(win.locator("aside").getByTestId("archived-count")).toHaveText("1");
     // Out of Home too.
     await win.getByRole("button", { name: "Home", exact: true }).click();
     await expect(win.getByRole("main").getByText("Chemistry")).toHaveCount(0);
@@ -70,7 +73,7 @@ test("archive, the toast's time runs out, the sidebar counts it, the Archive lis
     await row.getByRole("button", { name: "Unarchive" }).click();
     await expect(row).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
-    await expect(archivedEntry(win)).toHaveCount(0);
+    await archivedCount(win, 0);
     await expect(win.getByText("Nothing is archived")).toBeVisible();
   } finally {
     await close();
@@ -99,7 +102,7 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     await dialog.getByRole("button", { name: "Delete forever" }).click();
     await expect(win.locator('[data-archived="Chemistry"]')).toHaveCount(0);
     await expect(win.getByText("Nothing is archived")).toBeVisible();
-    await expect(archivedEntry(win)).toHaveCount(0);
+    await archivedCount(win, 0);
 
     const after = await spacesOnDisk(home);
     expect(after).toHaveLength(1);
@@ -168,7 +171,38 @@ test("two devices on one record: another device deletes a Space forever; this on
     await writeFile(join(late, "2026-11.jsonl"), '{"not":"read"}\n');
     await focusAgain(win);
     await expect.poll(() => spacesOnDisk(home)).not.toContain(erased);
-    await expect(archivedEntry(win)).toHaveCount(0);
+    await archivedCount(win, 0);
+  } finally {
+    await close();
+  }
+});
+
+test("the foot: Archive and Settings as icon buttons under a hairline, current while their page is open, and stacked on the folded rail", async () => {
+  const { app, close } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    const foot = win.locator("aside").getByTestId("sidebar-foot");
+    await expect(foot.getByRole("button")).toHaveText(["", ""]);
+    await expect(foot.getByRole("button", { name: "Archived (0)" })).toBeVisible();
+    await expect(foot.getByTestId("archived-count")).toHaveCount(0);
+    // An empty Archive still opens, and says so.
+    await foot.getByRole("button", { name: "Archived (0)" }).click();
+    await expect(win.getByText("Nothing is archived")).toBeVisible();
+    await expect(foot.getByRole("button", { name: "Archived (0)" })).toHaveAttribute("aria-current", "page");
+    await foot.getByRole("button", { name: "Settings" }).click();
+    await expect(foot.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    await expect(foot.getByRole("button", { name: "Archived (0)" })).not.toHaveAttribute("aria-current", "page");
+    // The keyboard reaches both.
+    await foot.getByRole("button", { name: "Archived (0)" }).focus();
+    await win.keyboard.press("Tab");
+    await expect(foot.getByRole("button", { name: "Settings" })).toBeFocused();
+    // Folded: the rail keeps them, one above the other.
+    await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+    const rail = win.getByRole("navigation", { name: "Quick actions" });
+    await rail.getByRole("button", { name: "Archived (0)" }).click();
+    await expect(win.getByTestId("archive-page")).toBeVisible();
+    await expect(rail.getByRole("button", { name: "Settings" })).toBeVisible();
   } finally {
     await close();
   }
