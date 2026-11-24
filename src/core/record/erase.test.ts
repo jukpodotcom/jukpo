@@ -92,18 +92,13 @@ describe("the record's Archive", () => {
     expect(port.record.paths()).toEqual(before);
   });
 
-  it("Delete forever writes the marker, then removes the Space's whole folder and this device's leftovers for it, and nothing else", async () => {
+  it("Delete forever writes the marker, then removes the Space's whole folder and the lines this device kept aside for it, and nothing else", async () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { id, space, idea } = await oneSpace(record);
     const other = await oneSpace(record, "Other");
     await space.startNote({ idea });
     await space.setOverview("# The big picture", { provider: "openai", model: "m" });
-    // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
-    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
-    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
-    await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
     await port.device.writeText(`drafts/${other.idea}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other.id }));
     expect(folderOf(port.record, id).some((p) => p.includes("/notes/"))).toBe(true);
@@ -114,7 +109,7 @@ describe("the record's Archive", () => {
     expect(folderOf(port.record, id)).toEqual([]);
     expect(port.record.text(markerPath(id))).toBe(`{"format":1,"space":"${id}"}\n`);
     expect(port.record.paths().filter((p) => p !== markerPath(id))).toEqual(recordBefore);
-    expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+    expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
     expect(port.device.text(`drafts/${other.idea}.json`)).toContain("mine");
     expect((await record.spaces()).map((e) => e.id)).toEqual([other.id]);
     expect(await record.erased()).toEqual(new Set([id]));
@@ -423,15 +418,15 @@ describe("when in doubt, nothing is erased", () => {
     expect(await record.sweep()).toEqual([id]);
   });
 
-  it("unsent answers of a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
+  it("lines kept aside for a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
     const port = fakePort();
     const record = await openRecord(port);
-    const { id, idea } = await oneSpace(record);
-    await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    const { id } = await oneSpace(record);
+    await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
     await record.archiveSpace(id);
     await port.record.eraseSpace(id);
     // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
     expect(await record.sweep()).toEqual([]);
-    expect(port.device.text(`drafts/${idea}.json`)).toBeNull();
+    expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
   });
 });

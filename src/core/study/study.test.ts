@@ -51,7 +51,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
   };
   const deps = {
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async (_s: string, offer: unknown) => void asked.propose.push(offer), busy: () => asked.busy },
-    grading: { answered: async () => undefined, leftIdea: async () => undefined, subscribe: () => () => undefined },
+    grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
     reads, noteStarted: () => undefined, changed: async () => undefined,
   };
   const study = createStudy(deps as never);

@@ -7,7 +7,11 @@
  * dismissed copy is still a file in the record (the record's port cannot remove
  * one), only no longer shown here.
  *
- * Hides: the file's shape and that reading never fails (a file that is missing,
+ * It also keeps a Space's unsaved note text: for the next start
+ * (`drafts/notes-<space>.json`), and, for a Space that went, where the learner
+ * can find it (`orphans/notes-<space>.json`).
+ *
+ * Hides: the files' names and shape, and that reading never fails (a file that is missing,
  * torn or from a newer Jukpo is the defaults, field by field; a width out of
  * bounds is the nearest bound), writing in order
  * one at a time, and that a failed write is reported once and the change still
@@ -94,6 +98,7 @@ export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ fo
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
 
 const stashPath = (space: string) => `drafts/notes-${space}.json`;
+const orphanPath = (space: string) => `orphans/notes-${space}.json`;
 
 export function parseStash(text: string | null): Stash {
   let raw: unknown = null;
@@ -122,18 +127,39 @@ export interface NotesDevice {
   update(change: (current: DeviceNotes) => DeviceNotes): void;
   /** Resolves when everything changed so far is written. */
   flush(): Promise<void>;
-  /** Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies. Writes only if there was any. */
-  forgetSpaces(gone: ReadonlySet<string>): void;
+  /**
+   * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
+   * (written only if there was any), and their unsaved text, kept and orphaned (removed once per Space while this lives: an orphan
+   * kept after that, for a Space whose notebook still had text, stays until the next start). Resolves when those files are gone;
+   * they go before anything asked for after it is written.
+   */
+  forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
 
 /** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
 export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
+  /** Erased Spaces whose files were removed in this session. */
+  const filesForgotten = new Set<string>();
   const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
     state = change(state);
     const text = serializeNotes(state);
     writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
+  };
+  /** How their pages were left, their notebooks' reads and their dismissed copies, for Spaces erased: written only if there was any. */
+  const forgetKept = (gone: ReadonlySet<string>): void => {
+    if (gone.size === 0) return;
+    // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed copy's key starts with its Space.
+    const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
+    const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
+    if (!Object.keys(state.spaces).some((s) => gone.has(s)) && !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) && !Object.keys(state.dismissed).some(ofGone)) return;
+    update((n) => ({
+      ...n,
+      spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
+      reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k)))),
+      dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
+    }));
   };
   return {
     async load() {
@@ -143,21 +169,20 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      if (gone.size === 0) return;
-      // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed copy's key starts with its Space.
-      const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
-      const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
-      if (!Object.keys(state.spaces).some((s) => gone.has(s)) && !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) && !Object.keys(state.dismissed).some(ofGone)) return;
-      update((n) => ({
-        ...n,
-        spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
-        reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k)))),
-        dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
-      }));
+      const fresh = [...gone].filter((s) => !filesForgotten.has(s));
+      for (const space of fresh) {
+        filesForgotten.add(space);
+        writes = writes.then(async () => {
+          await device.remove(stashPath(space));
+          await device.remove(orphanPath(space));
+        }).catch(onError);
+      }
+      forgetKept(gone);
+      return fresh.length > 0 ? writes : Promise.resolve();
     },
     writeOrphan(space, drafts) {
       const text = `${JSON.stringify({ format: 1, drafts })}\n`;
-      writes = writes.then(() => device.writeText(`orphans/notes-${space}.json`, text)).catch(onError);
+      writes = writes.then(() => device.writeText(orphanPath(space), text)).catch(onError);
     },
     async readStash(space) {
       return parseStash(await device.readText(stashPath(space)).catch(() => null));

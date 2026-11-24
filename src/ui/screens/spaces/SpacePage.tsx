@@ -9,7 +9,7 @@
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Camera, IdeaId, SpaceId } from "../../../core";
+import { ideaIn, type Camera, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -90,7 +90,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     if (!view || restored.current) return;
     restored.current = true;
     const idea = left.idea;
-    if (!explicit && left.graph && idea && view.state.areas.some((a) => a.ideas.some((i) => i.id === idea))) ws.go({ page: "space", space: id, idea: idea as IdeaId });
+    if (!explicit && left.graph && idea && ideaIn(view.state, idea) !== undefined) ws.go({ page: "space", space: id, idea: idea as IdeaId });
   }, [view, ws, id, left, explicit]);
 
   // The page scrolls back to where it was, unless the route names an idea or area (that scrolls to itself).
@@ -360,7 +360,7 @@ function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof use
 
 /** Ideas whose lesson was left halfway: "In progress · 2 cards left", one press from where they were. */
 function Continue({ view, onOpen }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onOpen(idea: IdeaId): void }) {
-  const ideas = view.learning.inProgress.map((id) => ({ id, idea: view.state.areas.flatMap((a) => a.ideas).find((i) => i.id === id), lesson: view.learning.ideas.get(id)?.lesson })).filter((x) => x.idea && x.lesson);
+  const ideas = view.learning.inProgress.map((id) => ({ id, idea: ideaIn(view.state, id), lesson: view.learning.ideas.get(id)?.lesson })).filter((x) => x.idea && x.lesson);
   if (ideas.length === 0) return null;
   return (
     <section aria-label="Continue" data-testid="continue" className="flex flex-col gap-2.5">

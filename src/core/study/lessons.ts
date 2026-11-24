@@ -66,7 +66,7 @@ import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "../le
 import { ideasFrom, type Place } from "../learning";
 import type { Rules } from "../learning/rules";
 import type { ModelErrorCode, ModelStatus } from "../port";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
 import type { SpaceHandle, TeachingQuestion } from "../record/space";
 import type { ModelRef, Question } from "../types";
@@ -297,7 +297,6 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   const handleOf = (space: SpaceId): SpaceHandle | null => deps.record()?.space(space) ?? null;
-  const find = (state: SpaceState, idea: IdeaId): IdeaView | undefined => ideasOf(state).find((i) => i.id === idea);
 
   /** The lesson as the filters read it: the opener, then each card. */
   const textOf = async (handle: SpaceHandle, idea: IdeaId) => {
@@ -361,7 +360,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (job.stopped) throw new Stopped();
     };
     const state = await handle.state();
-    const idea = find(state, ideaId);
+    const idea = ideaIn(state, ideaId);
     if (!idea || idea.keyPoints.length === 0) throw new RecordError("not-found", "no idea");
     const expect = idea.lesson?.file ?? null;
     if (!again && expect !== null) return "elsewhere";
@@ -445,7 +444,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   async function checkOnce(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
     const state = await handle.state();
-    const idea = find(state, ideaId);
+    const idea = ideaIn(state, ideaId);
     if (!idea?.lesson || idea.lesson.checked || (idea.kind !== "fact" && idea.kind !== "procedure")) return false;
     const earlier = checkFailed.get(ideaId);
     if (earlier && deps.now() < earlier.retryAt) return false;
@@ -532,14 +531,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
         setState(job, { phase: "ready", step: null, preview: null, status: null });
         // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's rewrites allow).
         if (outcome === "written") {
-          const after = find(await handle.state(), idea);
+          const after = ideaIn(await handle.state(), idea);
           if (after && after.complaints.length > 0 && canRewrite(idea) && (await deps.models.workSettings()).background) detach(start(space, idea, true, false));
         }
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
         detach(
           (async () => {
             if (!(await check(space, handle, idea, job))) return;
-            const now = find(await handle.state(), idea);
+            const now = ideaIn(await handle.state(), idea);
             if (now && !again && mayRegenerate(now)) await start(space, idea, true, false);
           })(),
         );
@@ -584,7 +583,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
     const handle = handleOf(space);
-    return handle ? find(await handle.state(), idea) : undefined;
+    return handle ? ideaIn(await handle.state(), idea) : undefined;
   };
 
   /** Spent transfer cases retired, short key points topped up, a whole-idea question added, and the check asked for if it was never made. One at a time per idea. */
@@ -598,7 +597,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const handle = handleOf(space);
       if (!handle) return;
       try {
-        const first = find(await handle.state(), ideaId);
+        const first = ideaIn(await handle.state(), ideaId);
         if (!first?.lesson || first.frozen) return;
         const read = await textOf(handle, ideaId);
         // The lesson the idea shows has not arrived yet (its file is still syncing): what is written now would be tied to an older lesson.
@@ -606,7 +605,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         if (!read || read.lesson.syncing || read.lesson.stale || read.lesson.file !== first.lesson.file) return;
         for (const p of first.keyPoints) for (const q of spentTransfers(p)) await handle.retireQuestion(q, "spent");
         const state = await handle.state();
-        const idea = find(state, ideaId)!;
+        const idea = ideaIn(state, ideaId)!;
         const rules = deps.rules();
         const now = deps.now();
         const cards = read.lesson.cards.map((c) => c.card);
@@ -647,7 +646,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         }
         if (topUp) {
           // Still short after asking: the same shortfall waits a pause that doubles (a model that fails, or writes what does not count).
-          const now = find(await handle.state(), ideaId);
+          const now = ideaIn(await handle.state(), ideaId);
           if (now && short(now)) {
             const tries = (upkeepPaused.get(ideaId)?.tries ?? 0) + 1;
             upkeepPaused.set(ideaId, { tries, retryAt: deps.now() + pause(tries), reason: reasonOf(now) });
@@ -655,7 +654,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         }
         release();
         if (await check(space, handle, ideaId, null)) {
-          const after = find(await handle.state(), ideaId);
+          const after = ideaIn(await handle.state(), ideaId);
           if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
         }
         await deps.changed();
@@ -698,7 +697,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
         const room = deps.rules().prepareAhead - lead;
         if (room <= 0) return;
-        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => find(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
+        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
         selected = pick.map((i) => start(space, i, false, false));
       } finally {
         release();

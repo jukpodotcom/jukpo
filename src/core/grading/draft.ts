@@ -6,7 +6,7 @@
  * Hides: the file's name and shape, and that a draft belongs to one question.
  * Each draft names its Space, so the drafts of a Space erased on any device
  * can be found after its folder (and with it, which ideas were its) is gone:
- * `draftsOf`.
+ * `createDraftSweep`.
  *
  * What a caller may rely on: `readDraft` never throws and answers "" for no
  * file, a file that is not ours, or a draft written for another question (the
@@ -72,7 +72,7 @@ export async function writeGuess(device: Files, idea: IdeaId, lesson: string, te
 }
 
 /** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
-export async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
+async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
   const out: string[] = [];
   for (const f of await device.list("drafts").catch(() => [])) {
     if (f.kind !== "file" || !/^i_[0-9a-z]{12}(\.guess)?\.json$/.test(f.name)) continue;
@@ -85,4 +85,20 @@ export async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, s
     }
   }
   return out;
+}
+
+/**
+ * Forgets the drafts and guesses of Spaces erased from the record, whether this device erased them or sync did. Each Space's are
+ * looked for once while the sweep lives, so a read of the record that finds nothing newly erased reads no draft.
+ */
+export function createDraftSweep(device: Pick<DeviceFiles, "list" | "readText" | "remove">): { forgetSpaces(gone: ReadonlySet<string>): Promise<void> } {
+  const swept = new Set<string>();
+  return {
+    async forgetSpaces(gone) {
+      const fresh = new Set([...gone].filter((s) => !swept.has(s)));
+      if (fresh.size === 0) return;
+      for (const s of fresh) swept.add(s);
+      for (const path of await draftsOf(device, fresh)) await device.remove(path);
+    },
+  };
 }

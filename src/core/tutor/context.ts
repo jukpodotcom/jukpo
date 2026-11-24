@@ -10,12 +10,13 @@
  */
 import type { IdeaId } from "../ids";
 import { bodyOf } from "../notes/note-text";
+import { ideaIn } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { TutorContext } from "./prompt";
 
 export async function readContext(space: Pick<SpaceHandle, "state" | "lesson" | "readNote">, idea: IdeaId): Promise<TutorContext | null> {
   const state = await space.state();
-  const view = state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
+  const view = ideaIn(state, idea);
   if (!view) return null;
   const [lesson, note] = await Promise.all([space.lesson(idea).catch(() => null), space.readNote({ idea }).catch(() => null)]);
   const body = note ? bodyOf(note.text) : "";

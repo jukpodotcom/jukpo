@@ -12,6 +12,7 @@
  */
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { ideaIn } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { EmptyState } from "../../components/Marks";
@@ -119,7 +120,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       {(() => {
         const going = home.spaces.flatMap(({ entry, state, learning }) =>
           learning.inProgress.flatMap((id) => {
-            const idea = state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
+            const idea = ideaIn(state, id);
             const lesson = learning.ideas.get(id)?.lesson;
             return idea && lesson ? [{ space: entry.id, spaceTitle: entry.title, idea, lesson }] : [];
           }),

@@ -32,7 +32,7 @@
  *   await space.moveKeyPoint(kp, idea, { after: other })
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
- *   await record.bridges() / addBridge / setBridge / deleteBridge
+ *   await record.bridges() / bridgesOf(space) / addBridge / setBridge / deleteBridge
  *   await record.activity()                            // { day, count }[]: the days any live Space had events
  *
  * What it hides (each is one decision in one place):
@@ -54,8 +54,10 @@
  *   folder, a clone writing as this device);
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
  *   Spaces split or merged into it that nothing left reads), the record-wide
- *   markers that make every device do the same, and what of this device's
- *   folder goes with them (erase.ts holds the rule the port applies).
+ *   markers that make every device do the same, and the lines this device kept
+ *   aside for them (erase.ts holds the rule the port applies). What else this
+ *   device keeps for an erased Space (unsent answers, unsaved notes) is its
+ *   owners' to forget when they are told what `erased()` lists.
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
@@ -104,7 +106,6 @@ import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { draftsOf } from "../grading/draft";
 import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
@@ -159,6 +160,18 @@ export interface BridgeView {
   readonly by: By | null;
 }
 
+/** A bridge as one Space sees it: from one of its ideas to an idea in another live Space, that end found (its title and Space). */
+export interface SpaceBridge {
+  readonly id: BridgeId;
+  readonly sentence: string;
+  readonly state: BridgeView["state"];
+  readonly by: BridgeView["by"];
+  /** The end in this Space. */
+  readonly mine: IdeaId;
+  /** The end in the other Space. */
+  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
+}
+
 export interface LearningRecord {
   readonly id: RecordId;
   /** This device's id; it changes if this device's folder is found to have been copied. */
@@ -185,8 +198,8 @@ export interface LearningRecord {
    * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
-   * whatever it wrote there meanwhile. This device's own leftovers for them (unsent answers, kept-aside lines, unsaved notes)
-   * go too. Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
+   * whatever it wrote there meanwhile. The lines this device kept aside for them go too (its other leftovers, unsent answers
+   * and unsaved notes, are forgotten by their owners from `erased()`). Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
    * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
@@ -210,6 +223,8 @@ export interface LearningRecord {
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
+  /** The bridges with one end among `space`'s ideas, each with its other end found (dismissed ones included): what the Space's page lists. */
+  bridgesOf(space: SpaceId): Promise<SpaceBridge[]>;
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   deleteBridge(bridge: BridgeId): Promise<void>;
@@ -347,7 +362,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
   const damagedMarkers = new Set<string>();
-  /** Erased Spaces whose leftovers on this device were cleared in this session. */
+  /** Erased Spaces whose kept-aside lines on this device were cleared in this session. */
   const cleared = new Set<SpaceId>();
 
   /**
@@ -393,9 +408,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /**
-   * Erases the folders of `ids` (markers first: the port's rule), then this device's own leftovers for them. The ideas are
-   * found before the folders go, so their unsent answers can go too. Every scope is read afresh afterwards: a fold never
-   * forgets an event, so the folds that read the erased folders are dropped instead.
+   * Erases the folders of `ids` (markers first: the port's rule). Every scope is read afresh afterwards: a fold never forgets an
+   * event, so the folds that read the erased folders are dropped instead.
    */
   async function eraseFolders(ids: readonly SpaceId[]): Promise<void> {
     try {
@@ -410,21 +424,44 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /**
-   * This device's leftovers for erased Spaces, whether this device erased the folder or sync took it away first: kept-aside
-   * lines, unsaved notes, and unsent answers and guesses (each names its Space). Once per Space per session.
-   */
+  /** The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away first. Once per Space per session. */
   async function clearLeftovers(gone: ReadonlySet<SpaceId>): Promise<void> {
-    const fresh = [...gone].filter((sid) => !cleared.has(sid));
-    if (fresh.length === 0) return;
-    for (const sid of fresh) {
+    for (const sid of gone) {
+      if (cleared.has(sid)) continue;
       cleared.add(sid);
       await port.device.remove(`orphans/${sid}`);
-      await port.device.remove(`orphans/notes-${sid}.json`);
-      await port.device.remove(`drafts/notes-${sid}.json`);
     }
-    for (const path of await draftsOf(port.device, new Set(fresh))) await port.device.remove(path);
   }
+
+  /** Every idea of a live Space, with where it is, in the order of `spaces()`: what a bridge's ends are looked for in. */
+  async function liveIdeas(): Promise<SpaceBridge["other"][]> {
+    const out: SpaceBridge["other"][] = [];
+    for (const e of (await spaces()).filter((x) => x.status === "live")) {
+      for (const area of (await space(e.id).state()).areas) for (const i of area.ideas) out.push({ idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
+    }
+    return out;
+  }
+
+  /** The bridges whose two ends are both among `live`, one per pair of ideas. */
+  const bridgesAmong = (live: ReadonlySet<string>): Promise<BridgeView[]> =>
+    ctx.serial(async () => {
+      await ctx.bridgeScope.refresh();
+      const fold = ctx.bridgeScope.fold;
+      const seen = new Set<string>();
+      const out: BridgeView[] = [];
+      const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
+      // Two bridges on one pair: the earlier in the order is the bridge.
+      all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
+      for (const [bid, e] of all) {
+        const ends = e.get<[IdeaId, IdeaId]>("ends");
+        if (!ends || !live.has(ends[0]) || !live.has(ends[1])) continue;
+        const pair = `${ends[0]}|${ends[1]}`;
+        if (seen.has(pair)) continue;
+        seen.add(pair);
+        out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
+      }
+      return out;
+    });
 
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
   const toggleArchive = (sid: SpaceId, from: "live" | "archived", kind: "space.archive" | "space.unarchive"): Promise<void> =>
@@ -595,28 +632,20 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     },
 
-    async bridges() {
-      const live = (await spaces()).filter((e) => e.status === "live");
-      const liveIdeas = new Set<string>();
-      for (const e of live) for (const area of (await space(e.id).state()).areas) for (const idea of area.ideas) liveIdeas.add(idea.id);
-      return ctx.serial(async () => {
-        await ctx.bridgeScope.refresh();
-        const fold = ctx.bridgeScope.fold;
-        const seen = new Set<string>();
-        const out: BridgeView[] = [];
-        const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
-        // Two bridges on one pair: the earlier in the order is the bridge.
-        all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
-        for (const [bid, e] of all) {
-          const ends = e.get<[IdeaId, IdeaId]>("ends");
-          if (!ends || !liveIdeas.has(ends[0]) || !liveIdeas.has(ends[1])) continue;
-          const pair = `${ends[0]}|${ends[1]}`;
-          if (seen.has(pair)) continue;
-          seen.add(pair);
-          out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
-        }
-        return out;
-      });
+    bridges: async () => bridgesAmong(new Set((await liveIdeas()).map((i) => i.idea))),
+    async bridgesOf(sid) {
+      const mine = new Set((await space(sid).state()).areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
+      const ideas = await liveIdeas();
+      const crossing = (await bridgesAmong(new Set(ideas.map((i) => i.idea)))).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+      // The other end, in another live Space (one shown by two is the later's in the list).
+      const elsewhere = new Map(ideas.filter((i) => i.space !== sid).map((i) => [i.idea as string, i] as const));
+      const out: SpaceBridge[] = [];
+      for (const b of crossing) {
+        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
+        const other = elsewhere.get(otherEnd);
+        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
+      }
+      return out;
     },
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");

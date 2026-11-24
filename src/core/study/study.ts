@@ -63,9 +63,10 @@ import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import type { Hash } from "../record/sha256";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
+import type { Grader } from "./grader";
 
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -292,7 +293,8 @@ export interface StudyDeps {
   lessons: Pick<Lessons, "ensure" | "answerReport" | "maintain" | "prepare" | "focus" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
-  grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
+  /** The model's reading of typed answers: an answer is sent as it is marked, and what waits is flushed when the learner leaves the idea outside a sitting. */
+  grading: Pick<Grader, "answered" | "flush" | "subscribe">;
   /** The 30-minute rule's one record (reads.ts): the idea's lesson cards on screen are a source beside its note and the Space's notebook. */
   reads: StudyReads;
   /** An idea's note was started from an Explain it, in this Space: its notes panel reads the notes again. */
@@ -328,7 +330,6 @@ const NOTICE = {
 } as const;
 
 const MESSAGE = (e: unknown): string => (e instanceof Error ? e.message.replace(/^[A-Z_-]+: /, "") : String(e));
-const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === id);
 const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
 const isFill = (q: Question): q is FillQuestion => q.form === "fill";
@@ -378,7 +379,7 @@ export function createStudy(deps: StudyDeps): Study {
     const handle = spaceOf();
     if (!handle || !session) return null;
     const state = await handle.state();
-    const view = ideaOf(state, session.idea);
+    const view = ideaIn(state, session.idea);
     return view ? { state, learning: learningOf(state, deps.rules(), deps.now()), view } : null;
   };
 
@@ -400,7 +401,7 @@ export function createStudy(deps: StudyDeps): Study {
   };
 
   const nextTitle = (state: SpaceState, learning: SpaceLearning, idea: IdeaId): IdeaSession["next"] => {
-    const next = learning.nextNew && learning.nextNew !== idea ? ideaOf(state, learning.nextNew) : undefined;
+    const next = learning.nextNew && learning.nextNew !== idea ? ideaIn(state, learning.nextNew) : undefined;
     return next ? { idea: next.id, title: next.title } : null;
   };
 
@@ -738,7 +739,7 @@ export function createStudy(deps: StudyDeps): Study {
       deps.lessons.focus(null);
       deps.reads.hide(s.idea);
       // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
-      if (sitting === null) await deps.grading.leftIdea(s.space);
+      if (sitting === null) await deps.grading.flush(s.space);
     },
 
     async continueLesson() {
@@ -1049,7 +1050,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
         // The same words, with nothing beside them, are already highlighted.
-        const had = (await spaceOf()!.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === c.s.idea)?.highlights ?? [];
+        const had = ideaIn(await spaceOf()!.state(), c.s.idea)?.highlights ?? [];
         if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
         await spaceOf()!.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
         await deps.changed();
@@ -1129,7 +1130,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says why.
         const state = await spaceOf()!.state();
-        const idea = ideaOf(state, c.s.idea);
+        const idea = ideaIn(state, c.s.idea);
         if (!idea) return;
         const answer = asked(state, idea, size);
         if ("cannot" in answer) publish({ notice: answer.cannot });
@@ -1201,7 +1202,7 @@ export function createStudy(deps: StudyDeps): Study {
     // The run is over: its typed answers are read, and then it has passed or it has not.
     setStep({ kind: "know", index: step.index, of: step.of, ask: null, result: "reading", missed: null });
     // The run closes like a sitting: whatever waits is read now.
-    await deps.grading.leftIdea(c.s.space);
+    await deps.grading.flush(c.s.space);
     await finishRun(c.g);
   }
 

@@ -32,11 +32,12 @@ export function createCore(port: Port): Core {
 }
 
 export { RecordError } from "./record/record";
-export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceHandle } from "./record/record";
+export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceBridge, SpaceHandle } from "./record/record";
 export type { HistoryEntry, HistoryDay, HistoryKind } from "./record/history";
 export { groupByDay, activityGrid } from "./record/history";
 export { dayOf } from "./record/calendar";
 export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef, CheckView, CardRead } from "./record/replay";
+export { ideaIn } from "./record/replay";
 export type { NoteRef, Note, NoteVersion } from "./notes/notes";
 export type * from "./types";
 
@@ -54,7 +55,7 @@ export { ModelError, providersInUse, toModelError } from "./models/models";
 export type { Models, AskOptions } from "./models/models";
 
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, Editing, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace/workspace";
+export type { Workspace, Snapshot, Editing, SpaceView, HomeView, ArchivedSpace } from "./workspace/workspace";
 export type { Route, SettingsSection } from "./workspace/route";
 export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces/spaces";
 export type { IdeaDraft } from "./drafting";

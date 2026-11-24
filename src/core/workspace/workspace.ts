@@ -25,7 +25,7 @@
  * - the Space list's freshness: `refresh()` reads the record again (for another
  *   device's changes arriving by sync), and each read tells the owners of what
  *   follows from it, one verb each: what this device keeps for an erased Space
- *   (sidebar/folders, notes/notes-device), a Space stranded by an erasure
+ *   (sidebar/folders, notes/notes-device, grading/draft), a Space stranded by an erasure
  *   (record/stranded), the drafts, page state and notebook of a Space gone
  *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
  *   a changed record may owe (study/lesson-work) and where the route goes (route);
@@ -53,6 +53,7 @@ import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, 
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { GRADE_TASK } from "../grading/grade";
+import { createDraftSweep } from "../grading/draft";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
@@ -68,12 +69,11 @@ import { createStudy, type Study } from "../study/study";
 import { createSittings, type BeginOptions, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import type { BridgeChange, SpaceChange } from "../types";
-import type { BridgeView } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
-import type { LearningRecord, SpaceEntry } from "../record/record";
+import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
@@ -96,18 +96,6 @@ export interface ArchivedSpace {
 
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
-
-/** A bridge as a Space's page sees it: from one of its ideas to an idea in another live Space. */
-export interface SpaceBridge {
-  readonly id: BridgeId;
-  readonly sentence: string;
-  readonly state: BridgeView["state"];
-  readonly by: BridgeView["by"];
-  /** The end in this Space. */
-  readonly mine: IdeaId;
-  /** The end in the other Space. */
-  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
-}
 
 /** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
 export interface SpaceView {
@@ -181,19 +169,10 @@ export interface Workspace {
   /** Lessons and question banks being written, ahead and on demand: see lessons.ts. */
   readonly lessons: Lessons;
   /**
-   * When the model's reading of typed answers is fetched (the grader's triggers, as plain functions for the screens that own the
-   * moments): none waits on the model or throws, and each resolves when the grading it started is over. App start flushes by itself.
+   * The model's reading of typed answers (study/grader.ts): study and sittings send an answer and flush what waits at the moments
+   * they own, and app start flushes by itself. None waits on the model or throws; each resolves when the grading it started is over.
    */
-  readonly grading: {
-    /** A typed answer was just written in `space`: a batch is graded once enough wait. */
-    answered(space: SpaceId, attempt: EventId): Promise<void>;
-    /** The learner left an idea. */
-    leftIdea(space: SpaceId): Promise<void>;
-    /** A sitting closed. */
-    sittingClosed(space: SpaceId): Promise<void>;
-    state: Grader["state"];
-    subscribe: Grader["subscribe"];
-  };
+  readonly grading: Pick<Grader, "answered" | "flush" | "state" | "subscribe">;
   /** Offers of splits and merges, their proposals and what happens on yes: see splits.ts. Nothing is written without `accept`. */
   readonly splits: SplitsApi;
   /** The idea being studied, if an idea's page is open: see study.ts. */
@@ -288,6 +267,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
   const lessonWork = createLessonWork(lessons);
+  const draftSweep = createDraftSweep(port.device);
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
@@ -316,7 +296,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
-    grading: { answered: (space, attempt) => grader.answered(space, attempt), leftIdea: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    grading: grader,
     reads: {
       // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
       show(idea, ready) {
@@ -334,7 +314,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const sittings = createSittings({
     record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), utcOffset: (at) => port.clock.utcOffset(at), random: port.random, device: port.device, study,
     ensureOverview: (space) => spaceWork.ensureOverview(space),
-    grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
+    grading: grader,
   });
   const stranded = createStrandedWatch();
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
@@ -473,15 +453,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const folders = () => state.sidebar.folders;
   const makeFolderId = (): FolderId => newId("f", port.random);
 
+  /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
+  const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(force = true): Promise<void> {
     if (!record) return;
-    // What another device erased goes here too, before anything is listed; then what this device keeps for it.
+    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here).
     await record.sweep();
     const erasedNow = await record.erased();
     const kept = forgetSpaces(folders(), erasedNow);
     if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
-    notesDevice.forgetSpaces(erasedNow);
+    await Promise.all([notesDevice.forgetSpaces(erasedNow), draftSweep.forgetSpaces(erasedNow)]);
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
@@ -628,13 +611,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   return {
-    grading: {
-      answered: (space, attempt) => grader.answered(space, attempt),
-      leftIdea: (space) => grader.flush(space),
-      sittingClosed: (space) => grader.flush(space),
-      state: () => grader.state(),
-      subscribe: (listener) => grader.subscribe(listener),
-    },
+    grading: grader,
     snapshot: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -672,14 +649,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async searchIndex() {
       if (!record) return [];
       const r = record;
-      // In the sidebar's order, closed folders included: a Space in a closed folder is just as findable.
-      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
-      return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
+      return searchItems(await Promise.all(searchOrder().map((s) => r.space(s.id).state())), folders());
     },
     async searchNotes() {
       if (!record) return [];
       const r = record;
-      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+      const inOrder = searchOrder();
       const states = await Promise.all(inOrder.map((s) => r.space(s.id).state()));
       const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await r.space(s.id).notes().catch(() => [])] as const)));
       return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
@@ -703,22 +678,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
       const state = await record.space(id).state();
-      const mine = new Set(state.areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
-      const bridges = (await record.bridges()).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
-      // The other end: found in the other live Spaces (a bridge whose other idea is gone is not listed by the record).
-      const elsewhere = new Map<string, SpaceBridge["other"]>();
-      if (bridges.length > 0) {
-        for (const e of all.filter((s) => s.status === "live" && s.id !== id)) {
-          for (const area of (await record.space(e.id).state()).areas) for (const i of area.ideas) elsewhere.set(i.id, { idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
-        }
-      }
-      const out: SpaceBridge[] = [];
-      for (const b of bridges) {
-        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
-        const other = elsewhere.get(otherEnd);
-        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
-      }
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out, offers: splits.offers(state) };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(id), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
@@ -807,7 +767,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async eraseSpace(id) {
       await act(async (r) => {
-        await r.eraseSpace(id);
+        // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
+        const gone = new Set<string>(await r.eraseSpace(id));
+        await Promise.all([notesDevice.forgetSpaces(gone), draftSweep.forgetSpaces(gone)]);
       });
     },
 

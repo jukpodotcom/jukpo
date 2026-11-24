@@ -226,6 +226,12 @@ export interface SpaceState {
   readonly criteria: Readonly<Record<string, CriterionView>>;
 }
 
+/** The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none. */
+export const ideaIn = (state: SpaceState, id: string): IdeaView | undefined => {
+  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === id) return idea;
+  return undefined;
+};
+
 // ---- the function ----------------------------------------------------------------------
 
 export function replay(parsed: Iterable<Parsed>, space: SpaceId, rules: Rules = DEFAULT_RULES): SpaceState {

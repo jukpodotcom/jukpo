@@ -39,7 +39,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const overviews: string[] = [];
   const study = createStudy({
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
-    grading: { answered: async () => undefined, leftIdea: async () => { closed.push("left"); }, subscribe: () => () => undefined },
+    grading: { answered: async () => undefined, flush: async () => { closed.push("left"); }, subscribe: () => () => undefined },
     reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, noteStarted: () => undefined, changed: async () => undefined,
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
@@ -47,7 +47,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const sittings = createSittings({
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
-    grading: { sittingClosed: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
+    grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
   const right = async () => {
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;

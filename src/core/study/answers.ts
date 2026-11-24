@@ -24,7 +24,7 @@
  * code has settled the pick.
  */
 import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
 import type { SpaceHandle } from "../record/space";
 import { judge, type ColdWhy } from "../learning/cold";
@@ -53,7 +53,6 @@ export interface Answered {
 /** How the record classes an answer: a grader reads a typed answer; a code checks every other (a fill too), so it counts as a tap does. */
 export const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
 
-const findIdea = (state: SpaceState, idea: IdeaView["id"]): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
 
 /** What a question would count for if answered now, and when it would count again: the tag before an answer, and the claim in it. */
 export interface Claim extends Answered {
@@ -71,7 +70,7 @@ export function claim(
   question: Question,
   options: Pick<AnswerBase, "guessing" | "practice">,
 ): Omit<Claim, "attempt"> {
-  const view = findIdea(state, idea);
+  const view = ideaIn(state, idea);
   const points = new Set<KeyPointId>(question.keyPoints);
   let counts: "cold" | "practice" = "practice";
   let why: ColdWhy | null = null;
