@@ -16,7 +16,7 @@ const READY: LessonState = { phase: "ready", step: null, preview: null, status: 
 const FAILED: LessonState = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "x" } };
 
 const kept = (cards = TEXTS, file = "f1"): LessonRead => ({
-  idea: IDEA, file: file as Hash, markdown: "", opener: { kind: "hook", text: "Open." }, stale: false, syncing: false,
+  file: file as Hash, markdown: "", opener: { kind: "hook", text: "Open." }, stale: false, syncing: false,
   cards: cards.map((text, i) => ({ card: `c${i}` as CardId, text, keyPoints: [`k${i}` as KeyPointId] })),
 });
 
