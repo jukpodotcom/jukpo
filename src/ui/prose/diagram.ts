@@ -21,15 +21,46 @@ let stuck = false;
 /** The current value of one of the app's colour tokens (a theme sets them on the root). */
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
+/**
+ * A CSS colour (an `oklch(…)` of the hue ring included) as `#rrggbb`: Mermaid's theme works on hex and rgb colours and fails on others.
+ * Drawn on a one-pixel canvas, so the browser does the conversion.
+ */
+function hex(css: string): string {
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!ctx) return css;
+  ctx.fillStyle = "#000";
+  ctx.fillStyle = css;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The colours of a chart's series, slices and sections: the app's accents, then hues of the Space ring at the theme's lightness and chroma, so they read on Graphite and Paper alike. */
+function series(): string[] {
+  const accents = ["sage", "peach", "amber"].map((n) => hex(token(n)));
+  const ring = [215, 275, 335, 175, 25, 120, 245, 305].map((deg) => hex(`oklch(${token("hue-l")} ${token("hue-c")} ${deg})`));
+  return [...accents, ...ring];
+}
+
 /** Mermaid's theme variables from the tokens of the theme that is on now. */
-function themeVariables(): Record<string, string> {
+function themeVariables(): Record<string, unknown> {
   const ink = token("ink");
   const soft = token("soft");
   const card = token("card");
   const recessed = token("recessed");
   const edge = token("edge");
   const line = token("line");
+  const colours = series();
+  const onColour = token("primary-ink");
+  const nth = (n: number) => colours[n % colours.length]!;
+  const scale: Record<string, string> = {};
+  for (let i = 0; i < 12; i++) {
+    scale[`cScale${i}`] = nth(i);
+    scale[`cScaleLabel${i}`] = onColour;
+    scale[`pie${i + 1}`] = nth(i);
+  }
   return {
+    ...scale,
     darkMode: String(document.documentElement.dataset["theme"] === "dark"),
     background: card,
     fontFamily: token("font-sans") || "sans-serif",
@@ -78,6 +109,46 @@ function themeVariables(): Record<string, string> {
     altBackground: card,
     specialStateColor: soft,
     classText: ink,
+    // Pie: slice labels sit on the slice colour.
+    pieTitleTextColor: ink,
+    pieSectionTextColor: onColour,
+    pieLegendTextColor: ink,
+    pieStrokeColor: card,
+    pieOuterStrokeColor: edge,
+    pieOpacity: "1",
+    pieTitleTextSize: "14px",
+    pieSectionTextSize: "12px",
+    pieLegendTextSize: "13px",
+    // Quadrant chart: four quiet fills, the points in the first accent.
+    quadrant1Fill: recessed,
+    quadrant2Fill: card,
+    quadrant3Fill: recessed,
+    quadrant4Fill: card,
+    quadrant1TextFill: ink,
+    quadrant2TextFill: ink,
+    quadrant3TextFill: ink,
+    quadrant4TextFill: ink,
+    quadrantPointFill: nth(0),
+    quadrantPointTextFill: ink,
+    quadrantXAxisTextFill: soft,
+    quadrantYAxisTextFill: soft,
+    quadrantTitleFill: ink,
+    quadrantInternalBorderStrokeFill: line,
+    quadrantExternalBorderStrokeFill: edge,
+    // XY chart: a series colour each, ink for text and the axes.
+    xyChart: {
+      backgroundColor: recessed,
+      titleColor: ink,
+      xAxisLabelColor: soft,
+      xAxisTitleColor: ink,
+      xAxisTickColor: edge,
+      xAxisLineColor: edge,
+      yAxisLabelColor: soft,
+      yAxisTitleColor: ink,
+      yAxisTickColor: edge,
+      yAxisLineColor: edge,
+      plotColorPalette: colours.join(","),
+    },
   };
 }
 
@@ -96,16 +167,23 @@ async function draw(source: string): Promise<string> {
     securityLevel: "strict",
     theme: "base",
     themeVariables: themeVariables(),
+    // The timeline draws its axis and arrowheads in black and its title in a large size, as attributes: these rules, scoped to the diagram by Mermaid, take their place.
+    themeCSS: `line[stroke="black"] { stroke: ${token("soft")}; } marker path { fill: ${token("soft")}; stroke: ${token("soft")}; } text[font-size="4ex"] { font-size: 14px; }`,
     suppressErrorRendering: true,
     htmlLabels: false,
     flowchart: { htmlLabels: false, useMaxWidth: true, minNodeWidth: 0, nodeSpacing: 30, rankSpacing: 30 },
     sequence: { useMaxWidth: true },
     state: { useMaxWidth: true },
     class: { htmlLabels: false, useMaxWidth: true },
+    pie: { useMaxWidth: true },
+    timeline: { useMaxWidth: true, leftMargin: 10, padding: 10 },
+    mindmap: { useMaxWidth: true },
+    quadrantChart: { useMaxWidth: true, chartWidth: 460, chartHeight: 340, titleFontSize: 14, quadrantLabelFontSize: 12, pointLabelFontSize: 12, xAxisLabelFontSize: 12, yAxisLabelFontSize: 12 },
+    xyChart: { useMaxWidth: true, width: 560, height: 300, titleFontSize: 14, xAxis: { labelFontSize: 12, titleFontSize: 12 }, yAxis: { labelFontSize: 12, titleFontSize: 12 } },
     maxTextSize: 5000,
     maxEdges: 100,
     // What a diagram's own directives may not change.
-    secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "flowchart", "class", "sequence", "state", "themeCSS", "themeVariables", "fontFamily", "look", "layout", "theme", "dompurifyConfig"],
+    secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "flowchart", "class", "sequence", "state", "pie", "timeline", "mindmap", "quadrantChart", "xyChart", "themeCSS", "themeVariables", "fontFamily", "look", "layout", "theme", "dompurifyConfig"],
   });
   const clean = cleanDiagram(source);
   await m.parse(clean);

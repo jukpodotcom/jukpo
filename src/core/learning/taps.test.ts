@@ -205,7 +205,7 @@ describe("label the diagram", () => {
     expect(validateTapQuestion({ ...label, diagram: 'flowchart LR\n  A["@1"] --> B["x"]' })).toMatch(/every blank/);
     expect(validateTapQuestion({ ...label, diagram: 'flowchart LR\n  A["@1"] --> B["@2"] --> C["@3"]' })).toMatch(/every blank/);
     expect(validateTapQuestion({ ...label, diagram: undefined } as unknown as TapQuestion)).toMatch(/empty/);
-    expect(validateTapQuestion({ ...label, diagram: "pie\n \"a\": 1" })).toMatch(/not drawn/);
+    expect(validateTapQuestion({ ...label, diagram: "gantt\n  title x" })).toMatch(/not drawn/);
     expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.id !== o(5)).map((x) => (x.id === o(4) ? x : x)), key: [o(3), o(4)] })).toBeNull();
     expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.id !== o(4)), key: [o(3), o(5)] })).toBeNull();
     expect(validateTapQuestion({ ...label, options: label.options.filter((x) => x.side === "left" || x.id === o(3)), key: [o(3), o(3)] })).toMatch(/word for each|distinct/);

@@ -16,7 +16,7 @@
  */
 
 /** The diagram kinds that are drawn, each by the word a diagram starts with. Each is checked to render in the app's tests. */
-export const DIAGRAM_KINDS = ["flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram", "classDiagram"] as const;
+export const DIAGRAM_KINDS = ["flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram", "classDiagram", "xychart-beta", "pie", "timeline", "mindmap", "quadrantChart"] as const;
 /** A diagram larger than this is not drawn (a card is short; a diagram is a sketch). */
 export const MAX_DIAGRAM_CHARS = 1500;
 export const MAX_DIAGRAM_LINES = 40;
@@ -24,9 +24,9 @@ export const MAX_DIAGRAM_LINES = 40;
 /** What every prompt that writes text for the learner is told the app can show. */
 export const CAPABILITIES = `What the app can show in any text you write (it is read as Markdown, never as HTML):
 - Paragraphs, **bold**, *italic*, \`inline code\`, "- " and "1. " lists, "> " quotes, and tables (a header row, a "| --- |" row, then rows).
-- Maths in LaTeX: $x^2 + y^2$ inline, and $$ ... $$ on lines of its own for a displayed formula. Use it for real formulas, not for prices or plain numbers.
+- Maths in LaTeX: $x^2 + y^2$ inline, and $$ ... $$ on lines of its own for a displayed formula. Use it for real formulas, not for prices or plain numbers. Write chemistry with \\ce inside it: $\\ce{2H2 + O2 -> 2H2O}$, $\\ce{SO4^2-}$, and \\pu for a quantity with its unit: $\\pu{1.5 mol/L}$.
 - Code in a fence with its language: \`\`\`python ... \`\`\`.
-- Diagrams in a \`\`\`mermaid fence: flowchart (start with "flowchart LR"), sequenceDiagram, stateDiagram-v2 and classDiagram. No other kind is drawn. Lay it out left to right ("flowchart LR", or "direction LR" in a state diagram) so it stays short, and keep it to about ten nodes with short labels, plain text only (no HTML, no click, no links, no styling directives). A diagram helps when the idea is a process, an architecture, a state machine or a sequence of messages between parts; it does not help for a definition, a list or a comparison, which are better as words or a table. Use at most one diagram in a card, and only when it teaches more than a sentence would.
+- Diagrams in a \`\`\`mermaid fence: flowchart (start with "flowchart LR"), sequenceDiagram, stateDiagram-v2, classDiagram, and these four, each only when it fits: xychart-beta for numbers across categories (bar or line), pie for the parts of one whole (sparingly), timeline (start with "timeline TD") for events over time, mindmap for an overview of one topic, quadrantChart for a 2x2 of trade-offs. No other kind is drawn. Lay flowcharts out left to right ("flowchart LR", or "direction LR" in a state diagram) so they stay short, and keep a diagram to about ten nodes or items with short labels, plain text only (no HTML, no click, no links, no styling directives, no icons). A diagram helps when the idea is a process, an architecture, a state machine, a sequence of messages, or data; it does not help for a definition, a list or a comparison, which are better as words or a table. Use at most one diagram in a card, and only when it teaches more than a sentence would.
 - Not shown: raw HTML, images, links that open anything (do not write links), footnotes.
 Keep it short: a card is read in a minute. Use these only where they teach better than plain sentences.`;
 
@@ -112,14 +112,14 @@ export function diagramsIn(text: string): string[] {
 const ACTIVE_LINE = /^\s*(click|callback|link|links|href|call)\b/i;
 
 /**
- * A diagram's source with whatever could act removed: init directives and comments (from `%%` to the end of its line, wherever it
+ * A diagram's source with whatever could act removed: mind map icons, init directives and comments (from `%%` to the end of its line, wherever it
  * sits, closed or not), click handlers, callbacks and links.
  */
 export function cleanDiagram(source: string): string {
   return source
     .replace(/%%\{[\s\S]*?\}%%/g, "")
     .split("\n")
-    .map((l) => l.replace(/%%.*$/, ""))
+    .map((l) => l.replace(/%%.*$/, "").replace(/::icon\([^)]*\)/gi, ""))
     .filter((l) => !ACTIVE_LINE.test(l))
     .join("\n")
     .trim();
