@@ -54,7 +54,10 @@ test("a round that has asked everything ends on a card; Keep practising opens wh
         await option.click();
         await win.getByRole("button", { name: "Submit answer" }).click();
       }
-      await win.getByRole("button", { name: "Next question" }).click();
+      const next = win.getByRole("button", { name: "Next question" });
+      await next.click();
+      // The answered question goes before the next is looked for.
+      await expect(next).toBeHidden();
     }
     await expect(end).toContainText("Round done");
     await expect(end).toContainText(new RegExp(`${asked} questions? · \\d+ right`));

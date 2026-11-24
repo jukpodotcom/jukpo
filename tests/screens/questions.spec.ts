@@ -261,7 +261,10 @@ for (const [scheme, theme] of THEMES) {
           await option.click();
           await win.getByRole("button", { name: "Submit answer" }).click();
         }
-        await win.getByRole("button", { name: "Next question" }).click();
+        const next = win.getByRole("button", { name: "Next question" });
+        await next.click();
+        // The answered question goes before the next is looked for.
+        await expect(next).toBeHidden();
       }
       await expect(end).toContainText("Round done");
       await snap(win, "26-practice-round-done", theme);
