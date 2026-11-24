@@ -99,9 +99,13 @@ if (args[0] === "auth" && args[1] === "status") {
 /** Writes the fake into `folder` (made if missing) and returns how to change it and read its log. */
 export async function installFakeClaude(folder: string, config: FakeClaudeConfig) {
   await mkdir(folder, { recursive: true });
-  const script = join(folder, "claude");
+  // Off Windows the script is the executable. On Windows the executable is npm's kind of shim, `claude.cmd`, which runs the script
+  // with node: the way a real npm-installed CLI is run there, and the one way the launcher starts anything that is not a .exe.
+  const windows = process.platform === "win32";
+  const script = join(folder, windows ? "claude.js" : "claude");
   await writeFile(script, SCRIPT);
   await chmod(script, 0o755);
+  if (windows) await writeFile(join(folder, "claude.cmd"), '@ECHO off\r\nnode "%dp0%\\claude.js" %*\r\n');
   const configFile = join(folder, "claude.json");
   await writeFile(configFile, JSON.stringify(config));
   return {
