@@ -1,7 +1,7 @@
 /** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "./fakes";
@@ -260,9 +260,8 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await spy(app);
     await openSettings(win, "Storage");
     // Linux keeps the record under XDG_DATA_HOME (the launcher points it into the temp root); macOS and Windows keep it inside userData, which --user-data-dir put in the temp root.
-    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(userData, "record");
-    // (the app shows the real place: on macOS a temp folder is reached through a link)
-    await expect(win.getByTestId("record-folder")).toHaveText(await realpath(dirname(record)).then((real) => join(real, basename(record)), () => record));
+    const record = process.platform === "linux" ? join(dirname(home), "data", "Jukpo", "record") : join(await realpath(userData), "record"); // (the app shows the real place: on macOS a temp folder is reached through a link)
+    await expect(win.getByTestId("record-folder")).toHaveText(record);
     await expect(win.getByRole("button", { name: "Change…" })).toBeEnabled();
     await expect(win.getByTestId("record-next")).toHaveCount(0);
 
@@ -308,8 +307,7 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await win.getByRole("button", { name: "Change…" }).click();
     await expect(win.getByTestId("record-next")).toContainText(`${join(other, "Jukpo")}. It holds other files, so your record will be copied into a Jukpo folder inside it.`);
     // The record in use is still the old one: nothing moves until the next start.
-    // (the app shows the real place: on macOS a temp folder is reached through a link)
-    await expect(win.getByTestId("record-folder")).toHaveText(await realpath(dirname(record)).then((real) => join(real, basename(record)), () => record));
+    await expect(win.getByTestId("record-folder")).toHaveText(record);
     expect(await next()).toBe(other);
   } finally {
     await close();

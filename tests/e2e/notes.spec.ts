@@ -357,7 +357,8 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     await expect(editor(win, "space")).toContainText("alpha beta gamma");
     // Bold from the keyboard: the marks go when the cursor leaves the line.
     await win.keyboard.press("Home");
-    await win.keyboard.press("ControlOrMeta+Shift+ArrowRight");
+    // the next word: Ctrl+Shift+Right, and Option+Shift+Right on a Mac (where Cmd goes to the line end)
+    await win.keyboard.press(`${process.platform === "darwin" ? "Alt" : "Control"}+Shift+ArrowRight`);
     await win.keyboard.press("ControlOrMeta+b");
     await win.keyboard.press("ControlOrMeta+Home");
     await expect(editor(win, "space").locator(".cm-lp-strong")).toHaveText("alpha");
