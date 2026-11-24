@@ -2,8 +2,8 @@
  * Drafting a new Space: one line of what the learner wants to learn becomes a
  * clean title and the areas of the subject, core first.
  *
- * Hides: the prompt, the shape of the reply (`{"title", "icon", "areas":
- * [{"title", "afterThis"}], "contexts"}`; the icon is optional and is kept only if it is one of the names
+ * Hides: the prompt, the shape of the reply (`{"title", "icon", "hue", "areas":
+ * [{"title", "afterThis"}], "contexts"}`; the icon and the hue are optional and is kept only if it is one of the names
  * the core offered, found from the learner's words and the title), how a reply still being written is previewed, and what makes
  * a finished one acceptable. The UI sees only `SpaceDraft`.
  *
@@ -15,7 +15,7 @@
  * learner's words reach the model as data in the user message, never as
  * instructions.
  */
-import { chosenIcon, iconShortlist } from "../style";
+import { chosenHue, chosenIcon, iconShortlist } from "../style";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
 
@@ -28,6 +28,8 @@ export interface SpaceDraft {
   readonly title: string;
   /** A Lucide icon name the model chose from the shortlist, or null (none fitted). */
   readonly icon: string | null;
+  /** A hue in degrees (0 to 350, by 10) the model chose to suit the subject, or null (none given: the core picks one). */
+  readonly hue: number | null;
   readonly areas: readonly AreaDraft[];
   /** The settings questions about the subject can be set in (6 to 10, distinct), for the bank to vary its cases by. */
   readonly contexts: readonly string[];
@@ -55,8 +57,10 @@ Contexts: 6 to 10 different settings in which a question about this subject coul
 
 Icon: if the user message lists icon names, "icon" is the one name from that list that best stands for the subject, copied exactly. If none fits, leave "icon" out. Never invent a name.
 
+Hue: "hue" is the colour of the Space, a whole number of degrees round the colour ring, 0 to 350 in steps of 10, one that suits the subject: 0 red, 30 orange, 60 gold, 90 lime, 120 green, 150 mint, 180 teal, 210 sky, 240 blue, 270 violet, 300 magenta, 330 rose. Choose any step, not only those; do not always choose green.
+
 Reply with one JSON object and nothing else, no code fence, with "areas" before "contexts" (the areas are shown as they are written):
-{"title": "Photosynthesis", "icon": "leaf", "areas": [{"title": "Light reactions", "afterThis": "Explain how light energy becomes chemical energy."}], "contexts": ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"]}`;
+{"title": "Photosynthesis", "icon": "leaf", "hue": 130, "areas": [{"title": "Light reactions", "afterThis": "Explain how light energy becomes chemical energy."}], "contexts": ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"]}`;
 
 /** The messages that ask for a draft of what `goal` says. */
 export function spaceRequest(goal: string): { system: string; messages: { role: "user"; content: string }[] } {
@@ -103,5 +107,5 @@ export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
   if (contexts.length < MIN_CONTEXTS) return `The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`;
   // The icon must be one the core would have offered: for the learner's words or for the title it drafted.
   const icon = chosenIcon(value["icon"], [...iconShortlist(goal), ...iconShortlist(title)]);
-  return { title, icon, areas, contexts };
+  return { title, icon, hue: chosenHue(value["hue"]), areas, contexts };
 }

@@ -28,7 +28,7 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const record = await openRecord(port);
   const seen: SpaceWork[] = [];
   let changes = 0;
-  const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => void changes++ });
+  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++ });
   work.subscribe(() => {
     seen.push(work.state());
     onChange?.(work);
@@ -67,6 +67,35 @@ describe("making a Space from a line", () => {
     expect((await w.record.space(made!.id).state()).icon).toBeNull();
   });
 
+  it("writes the model's hue as the Space's colour, and ignores one that is not a step of the ring", async () => {
+    const ctx = ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"];
+    const made = async (hue: unknown) => {
+      const w = await world(() => [JSON.stringify({ title: "Chess", hue, contexts: ctx, areas: [{ title: "Openings" }] })]);
+      w.work.openNewSpace();
+      w.work.setGoal("chess");
+      const r = await w.work.startNewSpace();
+      return (await w.record.space(r!.id).state()).colour;
+    };
+    expect(await made(210)).toBe("hue:210");
+    expect(await made("40")).toBe("hue:40");
+    // Not a hue: the core picks one, still a hue on the ring.
+    expect(await made(213)).toMatch(/^hue:\d+0$/);
+    expect(await made("teal")).toMatch(/^hue:\d+0$/);
+  });
+
+  it("gives each Space the model did not colour a hue the learner's other live Spaces use least", async () => {
+    const w = await world(() => [JSON.stringify({ title: "Chess", contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"], areas: [{ title: "Openings" }] })]);
+    const colours: string[] = [];
+    for (let i = 0; i < 36; i++) {
+      w.work.openNewSpace();
+      w.work.setGoal(`chess ${i}`);
+      const r = await w.work.startNewSpace();
+      colours.push((await w.record.space(r!.id).state()).colour!);
+    }
+    // 36 Spaces, 36 hues: none repeats until every hue is used.
+    expect(new Set(colours).size).toBe(36);
+  });
+
   it("streams the title and areas as they arrive", async () => {
     const w = await world(() => [SPACE.slice(0, 30), SPACE.slice(30, 90), SPACE.slice(90)]);
     w.work.openNewSpace();
@@ -81,7 +110,7 @@ describe("making a Space from a line", () => {
     const port = fakePort();
     const models = createModels(port.models);
     const record = await openRecord(port);
-    const work = createSpaceWork({ models, drafting: createDrafting(models), record: () => record, changed: async () => {} });
+    const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
     work.openNewSpace();
     await new Promise((r) => setTimeout(r, 0));
     expect(work.state().newSpace.hasModel).toBe(false);
@@ -714,7 +743,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
 
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
-    const second = createSpaceWork({ models: createModels(w.port.models), drafting: createDrafting(createModels(w.port.models)), record: () => w.record, changed: async () => {} });
+    const second = createSpaceWork({ models: createModels(w.port.models), drafting: createDrafting(createModels(w.port.models)), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
     await Promise.all([w.work.ensureOverview(id), second.ensureOverview(id)]);
     const log = (await w.record.space(id).state()).overview;

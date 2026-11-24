@@ -13,12 +13,13 @@ test("a hue is chosen on the ring with the keyboard and seen in the sidebar dot,
     await win.getByRole("button", { name: "Icon and colour" }).first().click();
     const ring = win.getByRole("radiogroup", { name: "Hue" });
     await expect(ring.getByRole("radio")).toHaveCount(36);
-    // The ring is one tab stop (the chosen hue, the default one to begin with); the arrows move round it and Space chooses.
+    // The ring is one tab stop (the chosen hue; a Space nobody coloured has one fixed by its id); the arrows move round it and Space chooses.
     const stops = await ring.getByRole("radio").evaluateAll((els) => els.filter((e) => e.getAttribute("tabindex") === "0").map((e) => e.getAttribute("aria-label")));
-    expect(stops).toEqual(["Hue 130°"]);
-    await ring.getByRole("radio", { name: "Hue 130°" }).focus();
-    await win.keyboard.press("ArrowRight");
-    await win.keyboard.press("ArrowRight");
+    expect(stops).toHaveLength(1);
+    await ring.getByRole("radio", { name: stops[0]! }).focus();
+    await win.keyboard.press("Home");
+    await expect(ring.getByRole("radio", { name: "Hue 0°" })).toBeFocused();
+    for (let i = 0; i < 15; i++) await win.keyboard.press("ArrowRight");
     await expect(ring.getByRole("radio", { name: "Hue 150°" })).toBeFocused();
     await win.keyboard.press("Space");
     await expect(ring.getByRole("radio", { name: "Hue 150°" })).toHaveAttribute("aria-checked", "true");

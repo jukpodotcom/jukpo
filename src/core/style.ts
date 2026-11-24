@@ -14,6 +14,9 @@
  * choice of candidates from words.
  */
 
+import type { RandomPort } from "./port";
+import { below } from "./learning/taps";
+
 export interface IconEntry {
   readonly id: string;
   readonly label: string;
@@ -94,6 +97,32 @@ export function hueOf(colour: string | null | undefined): number {
 
 /** A hue as the string a record stores. */
 export const colourOfHue = (degrees: number): string => `hue:${(((Math.round(degrees / 10) * 10) % 360) + 360) % 360}`;
+
+/** The hue of a Space nobody coloured (an old one): a fixed pick from its id, so old Spaces differ from each other and none changes between reads. */
+export function fallbackColour(id: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  return colourOfHue(HUES[h % HUES.length]!);
+}
+
+/**
+ * The colour a new Space begins with when the model gave none: a hue among the least used by the
+ * learner's live Spaces (`used`: their stored colours, `null` for none), ties broken at random.
+ * An unset colour counts for nothing: it is not a hue anyone chose.
+ */
+export function newSpaceColour(used: readonly (string | null)[], random: RandomPort): string {
+  const count = new Map<number, number>(HUES.map((h) => [h, 0]));
+  for (const c of used) if (c !== null) count.set(hueOf(c), (count.get(hueOf(c)) ?? 0) + 1);
+  const least = Math.min(...count.values());
+  const tied = HUES.filter((h) => count.get(h) === least);
+  return colourOfHue(tied[below(tied.length, random)]!);
+}
+
+/** A model's choice of hue: a whole number of degrees on a step of the ring (0 to 350, by 10), as a number or a numeral; anything else is no choice (null). */
+export function chosenHue(proposed: unknown): number | null {
+  const n = typeof proposed === "string" && /^\d{1,3}$/.test(proposed.trim()) ? Number(proposed) : proposed;
+  return typeof n === "number" && Number.isInteger(n) && HUES.includes(n) ? n : null;
+}
 
 export interface Style {
   /** A catalogue name, or null: the Space has no icon (its tile shows its first letter). */

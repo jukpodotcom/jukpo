@@ -41,7 +41,7 @@ describe("drafting a Space", () => {
     const { drafting } = await setup(() => pieces);
     const seen: string[] = [];
     const draft = await drafting.space("x", (p) => seen.push(`${p.title}|${p.areas.map((a) => a.title).join(",")}`)).result;
-    expect(draft).toEqual({ title: "Photosynthesis", icon: null, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions", afterThis: "Explain how light is captured." }, { title: "Calvin cycle", afterThis: "Trace carbon fixation." }] });
+    expect(draft).toEqual({ title: "Photosynthesis", icon: null, hue: null, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions", afterThis: "Explain how light is captured." }, { title: "Calvin cycle", afterThis: "Trace carbon fixation." }] });
     expect(seen[0]).toBe("Photosynth|");
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen.at(-1)).toBe("Photosynthesis|Light reactions,Calvin cycle");
@@ -56,7 +56,7 @@ describe("drafting a Space", () => {
 
   it("repairs what cannot mislead: fences, blank and repeated areas, a missing sentence, the title as an area", () => {
     const draft = readSpaceDraft('```json\n{"title":" Plant  Biology ",' + CONTEXTS + ',"areas":[{"title":"Roots"},{"title":"roots"},{"title":""},{"title":"Plant biology"},{"afterThis":"x"},{"title":"Leaves","afterThis":"Name the tissues."}]}\n```');
-    expect(draft).toEqual({ title: "Plant Biology", icon: null, contexts: CONTEXT_LIST, areas: [{ title: "Roots", afterThis: "" }, { title: "Leaves", afterThis: "Name the tissues." }] });
+    expect(draft).toEqual({ title: "Plant Biology", icon: null, hue: null, contexts: CONTEXT_LIST, areas: [{ title: "Roots", afterThis: "" }, { title: "Leaves", afterThis: "Name the tissues." }] });
   });
 
   it("asks for 6 to 10 settings to draw questions from, and refuses fewer than 6 distinct ones", () => {
@@ -415,5 +415,19 @@ describe("drafting a Space's big picture", () => {
     expect(readOverview("  ")).toBe("The model gave no big picture.");
     expect(readOverview(words(150))).toMatchObject({ markdown: words(150) });
     expect(readOverview("```markdown\n" + words(200) + "\n```")).toMatchObject({ markdown: words(200) });
+  });
+});
+
+describe("the hue a draft proposes", () => {
+  const reply = (hue: unknown) => JSON.stringify({ title: "Photosynthesis", hue, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions" }] });
+  const hueOf = (hue: unknown) => (readSpaceDraft(reply(hue)) as { hue: number | null }).hue;
+  it("is asked for in the prompt, with the ring's steps", () => {
+    expect(spaceRequest("the leaf").system).toMatch(/"hue"[^]*0 to 350/);
+  });
+  it("is kept when it is a step of the ring, and dropped, with the draft whole, when it is not", () => {
+    expect(hueOf(130)).toBe(130);
+    expect(hueOf("210")).toBe(210);
+    for (const bad of [135, 360, -10, "green", null, 12.5]) expect(hueOf(bad)).toBeNull();
+    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`) as { hue: number | null }).hue).toBeNull();
   });
 });

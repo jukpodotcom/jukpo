@@ -132,7 +132,7 @@ export function tapGrade(question: TapQuestion, result: TapResult): Grade {
 export type TapLayout = { readonly shape: "match"; readonly left: readonly Option[]; readonly right: readonly Option[] } | { readonly shape: "choose" | "order" | "spot"; readonly options: readonly Option[] };
 
 /** A whole number in [0, n), uniform, from the port's bytes (rejection sampling on 16 bits). */
-function below(n: number, random: RandomPort): number {
+export function below(n: number, random: RandomPort): number {
   const limit = 65536 - (65536 % n);
   for (;;) {
     const [hi = 0, lo = 0] = random.bytes(2);
