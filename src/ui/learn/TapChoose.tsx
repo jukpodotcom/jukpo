@@ -9,7 +9,7 @@
 import type { DraftAnswer, OptionId, TapLayout, TapQuestion, TapResult } from "../../core";
 import { ANSWERED } from "../app/words";
 import { OptionContent, optionClass, Radio, type OptionState } from "./Option";
-import { Line } from "../prose/Prose";
+import { Line } from "../content/prose/Prose";
 
 export interface TapProps {
   question: TapQuestion;

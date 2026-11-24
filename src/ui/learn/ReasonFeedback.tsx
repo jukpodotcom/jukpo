@@ -9,7 +9,7 @@
 import { Loader2 } from "lucide-react";
 import type { PointResult } from "../../core";
 import { Eyebrow } from "../components/StepCard";
-import { Line } from "../prose/Prose";
+import { Line } from "../content/prose/Prose";
 import { ANSWERED } from "../app/words";
 
 export function ReasonFeedback({ reason, points, summary, pending, reading }: { reason: string; points: readonly PointResult[]; summary: string | null; pending: boolean; reading: boolean }) {

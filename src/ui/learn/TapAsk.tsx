@@ -27,8 +27,8 @@ import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
 import { TapSort } from "./TapSort";
 import { TapSpot } from "./TapSpot";
-import { Prose } from "../prose/Prose";
-import { fenced } from "../prose/fence";
+import { Prose } from "../content/prose/Prose";
+import { fenced } from "../content/prose/fence";
 
 /** The longest line of why a learner may give with a pick. */
 const REASON_MAX = 200;

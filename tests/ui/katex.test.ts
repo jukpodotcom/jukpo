@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
-import { MAX_TEX, OPTIONS, loadKatex } from "../../src/ui/katex";
+import { MAX_TEX, OPTIONS, loadKatex } from "../../src/ui/content/katex";
 
 const draw = async (tex: string) => (await loadKatex()).renderToString(tex, { ...OPTIONS, displayMode: false });
 

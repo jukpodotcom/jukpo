@@ -18,7 +18,7 @@ import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Verdict, ToneIcon } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
-import { Line, Prose } from "../prose/Prose";
+import { Line, Prose } from "../content/prose/Prose";
 import { ANSWERED } from "../app/words";
 import { QuietActions, type StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";

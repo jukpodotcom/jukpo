@@ -27,7 +27,7 @@ import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, ROUND_END, WA
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../../app/workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
-import { Prose } from "../../prose/Prose";
+import { Prose } from "../../content/prose/Prose";
 import { Tutor } from "./Tutor";
 
 /** Which activity an opener is: the problem is the warm-up; the others are ways into a fact, a procedure or a viewpoint. */

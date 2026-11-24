@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markSpans } from "../../src/ui/screens/idea/spans";
+import { markSpans } from "../../src/ui/content/prose/spans";
 
 describe("where highlights sit in a run of text", () => {
   const text = "A new node takes keys from its neighbour only.";

@@ -12,7 +12,7 @@ import type { IdeaId, SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { useTutor, useWorkspace } from "../../app/workspace";
-import { Prose } from "../../prose/Prose";
+import { Prose } from "../../content/prose/Prose";
 
 export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const { tutor } = useWorkspace();

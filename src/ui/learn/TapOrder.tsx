@@ -16,7 +16,7 @@ import { cx } from "../components/cx";
 import { ANSWERED } from "../app/words";
 import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
-import { Line } from "../prose/Prose";
+import { Line } from "../content/prose/Prose";
 
 function moved(ids: readonly OptionId[], id: OptionId, to: number): OptionId[] {
   const from = ids.indexOf(id);

@@ -11,7 +11,7 @@
  * or yields nothing) and the caller shows the source instead. It puts nothing in the page (Mermaid
  * measures in a temporary element of its own in the body, which it removes).
  */
-import { cleanDiagram, diagramProblem } from "../../core";
+import { cleanDiagram, diagramProblem } from "../../../core";
 import { DIAGRAM_ID, sanitizeSvg } from "./svg";
 
 const TIME_LIMIT_MS = 8000;

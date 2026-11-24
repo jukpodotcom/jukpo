@@ -15,7 +15,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
-import { loadKatex, renderMath } from "../../katex";
+import { loadKatex, renderMath } from "../../content/katex";
 import { plan, type Piece } from "./plan";
 
 
@@ -72,7 +72,7 @@ class DiagramWidget extends WidgetType {
     let asked = 0;
     const draw = () => {
       const mine = ++asked;
-      void import("../../prose/diagram")
+      void import("../../content/prose/diagram")
         .then((d) => d.drawDiagram(this.source))
         .then(
           (svg) => {

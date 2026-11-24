@@ -17,7 +17,7 @@ import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { AskView } from "../idea/AskView";
 import { StepBody } from "../idea/IdeaPage";
-import { Prose } from "../../prose/Prose";
+import { Prose } from "../../content/prose/Prose";
 import { Foot, Part, StepCard } from "../../components/StepCard";
 import { SITTING, WAITING } from "../../app/words";
 import { Notes } from "../../notes/Notes";

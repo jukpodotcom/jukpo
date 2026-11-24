@@ -14,7 +14,7 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import type { MarkdownConfig } from "@lezer/markdown";
-import { inlineMathEnd } from "../../math";
+import { inlineMathEnd } from "../../content/math";
 
 const DOLLAR = 36;
 

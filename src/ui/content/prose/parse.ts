@@ -25,7 +25,7 @@
  */
 import MarkdownIt from "markdown-it";
 import type { Token } from "markdown-it";
-import { listed } from "../../core";
+import { listed } from "../../../core";
 import { inlineMathEnd } from "../math";
 
 /** Text longer than this is cut before it is read: no card is, and the parser should not be handed a megabyte. */
