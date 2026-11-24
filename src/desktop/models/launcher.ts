@@ -122,10 +122,11 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
             stderr: child.stderr,
             exited,
             kill() {
-              if (done) return;
+              // Asks once; the insisting is already on its way after that.
+              if (done || insist !== undefined) return;
               if (windows && child.pid !== undefined) killTree(child.pid);
               else child.kill("SIGTERM");
-              insist ??= setTimeout(() => child.kill("SIGKILL"), INSIST_AFTER_MS);
+              insist = setTimeout(() => child.kill("SIGKILL"), INSIST_AFTER_MS);
               insist.unref();
             },
             hardKill() {
@@ -135,9 +136,11 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
             },
           };
           running.add(proc);
-          // Started after killAll began: it is ended with the rest, and its caller never gets it.
-          if (closed) reject(closing());
-          else resolve(proc);
+          if (closed) {
+            // Started after killAll began (even after it stopped waiting): ended now, and its caller never gets it.
+            proc.kill();
+            reject(closing());
+          } else resolve(proc);
         });
       });
       starting.add(started);
@@ -148,12 +151,16 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
     async killAll(capMs = 1500) {
       closed = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)));
-      await Promise.race([Promise.allSettled([...starting]), late]);
+      const capped = <T>(work: Promise<T>) => {
+        clearTimeout(timer);
+        return Promise.race([work, new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)))]);
+      };
+      // Waiting for spawns under way and then for the processes to end each get the cap, so the polite kill has its grace.
+      await capped(Promise.allSettled([...starting]));
       const all = [...running];
       for (const proc of all) proc.kill();
       const gone = Promise.all(all.map((p) => p.exited));
-      if ((await Promise.race([gone, late])) === "late") {
+      if ((await capped(gone)) === "late") {
         for (const proc of all) proc.hardKill();
         await Promise.race([gone, new Promise((r) => setTimeout(r, 500))]);
       }
