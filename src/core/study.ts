@@ -8,7 +8,9 @@
  * next question for the points that are ready; or a run of questions that
  * could make the idea Holding); how a question is chosen (the ready points
  * from `learningOf`, the forced typed answer, the transfer case at the long
- * revisit, then `nextQuestion` from the bank); the tag before an answer
+ * revisit, then `nextQuestion` from the bank; "I already know this" with no
+ * unseen case yet asks nothing and says so, while the rest of the bank is
+ * written); the tag before an answer
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
  * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record; given, it is shown back at once, and again beside the lesson after the last card); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
@@ -60,6 +62,9 @@ import type { SpaceHandle } from "./space";
 import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "./types";
 
 // ---- what the page draws ------------------------------------------------------------------
+
+/** What "I already know this" says when the idea has no unseen case to ask yet. */
+export const KNOW_IT_WAITS = "The new situation this asks about is still being written. Try again in a minute.";
 
 /** What an answer to a question would count for, said before it is given ("Practice · …"). */
 export interface Tag {
@@ -280,7 +285,7 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
@@ -930,8 +935,14 @@ export function createStudy(deps: StudyDeps): Study {
           if (q) questions.push(q);
         }
         const transfer = r.view.keyPoints.map((k: KeyPointView) => nextQuestion(r.view, [k.id], now, rules, { transfer: true })).find((q) => q !== null) ?? null;
-        if (transfer) questions.push(transfer);
-        if (questions.length === 0) return;
+        // A run with no unseen case could never be passed: right after the lesson is written, the rest of the bank (the unseen
+        // cases with it) is still being written in the background. Say so, and ask for it, rather than ask for nothing.
+        if (!transfer) {
+          publish({ notice: KNOW_IT_WAITS });
+          void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea)).catch(() => undefined);
+          return;
+        }
+        questions.push(transfer);
         c.w.run = { id: newId("t", deps.random), questions, attempts: [] };
         const ask = await asking(r.state, c.s.idea, questions[0]!, false);
         if (!live(c.g)) return;
