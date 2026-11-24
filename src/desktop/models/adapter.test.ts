@@ -291,38 +291,33 @@ describe("a reply", () => {
 
     it("activity restarts the idle wait, so thinking longer than the idle time is not silence", async () => {
       const models = adapter(all(thinker(40, 8, ["Hi"])), { limits: { idle: 70 } });
-      await models.setTier("standard", { provider: "claude", model: "m" });
-      expect(await models.complete(request, () => undefined).result).toBe("Hi");
+      expect(await models.complete(request("claude", "m"), () => undefined).result).toBe("Hi");
     });
 
     it("thinking that stops is still silence", async () => {
       const models = adapter(all(thinker(40, 2)), { limits: { idle: 70 } });
-      await models.setTier("standard", { provider: "claude", model: "m" });
-      await expect(models.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 70 ms.");
+      await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 70 ms.");
     });
 
     it("thinking with no text, for ever, is still ended by the total limit", async () => {
       const models = adapter(all(thinker(20, 100)), { limits: { idle: 70, reply: 150 } });
-      await models.setTier("standard", { provider: "claude", model: "m" });
-      await expect(models.complete(request, () => undefined).result).rejects.toThrow(/took longer than/);
+      await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/took longer than/);
     });
 
     it("never turns a thought into the reply: only text reaches onText and the result", async () => {
       const models = adapter(all(thinker(10, 3, ["a", "b"])));
-      await models.setTier("standard", { provider: "claude", model: "m" });
       const pieces: string[] = [];
-      expect(await models.complete(request, (t) => pieces.push(t)).result).toBe("ab");
+      expect(await models.complete(request("claude", "m"), (t) => pieces.push(t)).result).toBe("ab");
       expect(pieces).toEqual(["a", "b"]);
     });
 
     it("says thinking, with the seconds so far, then writing once text comes (and no more)", async () => {
       let now = 0;
       const models = adapter(all(thinker(1100, 2, ["a"])), { now: () => now, limits: { idle: 60_000 } });
-      await models.setTier("standard", { provider: "claude", model: "m" });
       const seen: string[] = [];
       const clockTimer = setInterval(() => (now += 1000), 1000);
       try {
-        await models.complete(request, () => undefined, (s) => seen.push(`${s.phase} ${s.seconds}`)).result;
+        await models.complete(request("claude", "m"), () => undefined, (s) => seen.push(`${s.phase} ${s.seconds}`)).result;
       } finally {
         clearInterval(clockTimer);
       }
@@ -334,24 +329,21 @@ describe("a reply", () => {
     it("logs one timing line per call, with sizes and times and never the prompt or the reply", async () => {
       const lines: string[] = [];
       const models = adapter(all(thinker(10, 2, ["secret reply"])), { log: (l) => lines.push(l) });
-      await models.setTier("standard", { provider: "claude", model: "m1" });
-      await models.complete({ ...request, system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result;
+      await models.complete({ ...request("claude", "m1"), system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result;
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^model call task=t provider=claude model=m1 tier=standard prompt=26 first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
+      expect(lines[0]).toMatch(/^model call task=t provider=claude model=m1 prompt=26 first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
       expect(lines[0]).not.toMatch(/secret/i);
     });
 
     it("logs the outcome of a call that timed out, was stopped or failed", async () => {
       const lines: string[] = [];
       const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(l), limits: { reply: 60 } });
-      await models.setTier("standard", { provider: "claude", model: "m" });
-      await models.complete(request, () => undefined).result.catch(() => undefined);
-      const stopping = models.complete(request, () => undefined);
+      await models.complete(request("claude", "m"), () => undefined).result.catch(() => undefined);
+      const stopping = models.complete(request("claude", "m"), () => undefined);
       await new Promise((r) => setTimeout(r, 30));
       stopping.stop();
       await stopping.result.catch(() => undefined);
-      await models.setTier("standard", { provider: "codex", model: "m" });
-      await models.complete(request, () => undefined).result.catch(() => undefined);
+      await models.complete(request("codex", "m"), () => undefined).result.catch(() => undefined);
       expect(lines.map((l) => /outcome=(\w+)/.exec(l)?.[1])).toEqual(["timeout", "stopped", "error"]);
       expect(lines[0]).toMatch(/first-text-ms=-/);
       expect(lines[2]).not.toMatch(/boom|home/);

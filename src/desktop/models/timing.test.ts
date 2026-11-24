@@ -29,8 +29,7 @@ describe("a call's timing line", () => {
   });
 });
 
-it("a name with a space or a line break cannot forge a second line", async () => {
-  const { startTiming } = await import("./timing");
+it("a name with a space or a line break cannot forge a second line", () => {
   const line = startTiming({ task: "idea.lesson", provider: "claude", model: "m\nmodel call task=x", promptChars: 1 }, () => 0).stop("ok");
   expect(line.split("\n")).toHaveLength(1);
   expect(line).toContain("model=m?model?call?task=x ");
