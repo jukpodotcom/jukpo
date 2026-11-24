@@ -460,6 +460,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const folders = () => state.sidebar.folders;
   const makeFolderId = (): FolderId => newId("f", port.random);
 
+  /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
+  const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(force = true): Promise<void> {
     if (!record) return;
@@ -659,14 +662,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async searchIndex() {
       if (!record) return [];
       const r = record;
-      // In the sidebar's order, closed folders included: a Space in a closed folder is just as findable.
-      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
-      return searchItems(await Promise.all(inOrder.map((s) => r.space(s.id).state())), folders());
+      return searchItems(await Promise.all(searchOrder().map((s) => r.space(s.id).state())), folders());
     },
     async searchNotes() {
       if (!record) return [];
       const r = record;
-      const inOrder = arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+      const inOrder = searchOrder();
       const states = await Promise.all(inOrder.map((s) => r.space(s.id).state()));
       const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await r.space(s.id).notes().catch(() => [])] as const)));
       return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
