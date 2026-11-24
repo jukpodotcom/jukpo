@@ -97,11 +97,11 @@ for (const [scheme, theme] of THEMES) {
       await top(win, "tap-sort");
       await snap(win, "05-sort-wrong", theme);
       const label = win.getByTestId("tap-label");
-      await label.getByRole("button", { name: /^\u2460/ }).click();
+      await label.getByRole("button", { name: /^Blank 1/ }).click();
       await label.getByRole("button", { name: /^Hash the key/ }).click();
       await top(win, "tap-label");
       await snap(win, "06-label-asking", theme);
-      await label.getByRole("button", { name: /^\u2461/ }).click();
+      await label.getByRole("button", { name: /^Blank 2/ }).click();
       await label.getByRole("button", { name: /^Take it mod N/ }).click();
       await label.getByRole("button", { name: "Submit answer" }).click();
       await expect(label.getByText("Goes with: Walk clockwise")).toBeVisible();

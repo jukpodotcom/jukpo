@@ -214,8 +214,8 @@ describe("label the diagram", () => {
 
   it("draws a blank as its number, in plain text we write", () => {
     expect(blanksOf(DIAGRAM)).toEqual([1, 2]);
-    expect(blankMark(1)).toBe("\u2460");
-    expect(numberedDiagram(DIAGRAM)).toBe('flowchart LR\n  A["\u2460"] --> B["\u2461"]');
+    expect(blankMark(1)).toBe("Blank 1");
+    expect(numberedDiagram(DIAGRAM)).toBe('flowchart LR\n  A["Blank 1"] --> B["Blank 2"]');
     expect(numberedDiagram("no blanks @10")).toContain("@10");
   });
 });
