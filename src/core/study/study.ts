@@ -375,6 +375,10 @@ export function createStudy(deps: StudyDeps): Study {
   const turns = createTurns();
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
   const lessonReading = createReading();
+  /**
+   * Three lifetimes, each for one kind of work: a ticket of `turns` for a change to the question on screen; `live(g)` (and
+   * `publish(g, …)`) for steps and the session's other work; `once` and `reporting` on the session's `Work` for a press.
+   */
   let gen = 0;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
