@@ -95,7 +95,7 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await expectRows(win, ["[New folder]", "[Science]"]);
     await win.getByRole("button", { name: "Open Science" }).click();
     await expectRows(win, ["[New folder]", "[Science]", "  Biology"]);
-    expect((await sidebarJson(home)).folders.find((f: { title: string }) => f.title === "Science").open).toBe(true);
+    await expect.poll(async () => (await sidebarJson(home)).folders.find((f: { title: string }) => f.title === "Science").open).toBe(true);
 
     // Deleting a folder leaves its Spaces.
     await folder(win, "Science").click({ button: "right" });

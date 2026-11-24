@@ -110,6 +110,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     const status = (id: string) => win.getByTestId(`status-${id}`);
 
     // One row per provider, in alphabetical order, with its state.
+    await expect(win.locator("[data-provider]")).toHaveCount(4);
     expect(await win.locator("[data-provider]").evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["antigravity", "claude", "codex", "openai"]);
     await expect(status("antigravity")).toHaveText("Not installed");
     await expect(status("claude")).toHaveText("Not signed in");
