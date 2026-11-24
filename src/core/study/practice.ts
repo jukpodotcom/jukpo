@@ -2,7 +2,7 @@
  * Practice: what to ask next on an idea and when a round ends, for free study,
  * a sitting's question and "I already know this". Pure and synchronous, the
  * counterpart of reading.ts: study.ts says what the record and the round say
- * (`PracticeAt`, a `Tally`), this says what comes next (`Asked`, `Carry`,
+ * (`PracticeAt`, a `Tally`), this says what comes next (`Asked`, `Tally`,
  * `KnowRun`, `KnowNext`, `RunResult`), and study.ts draws it and writes what
  * an answer counts for.
  *
@@ -54,15 +54,13 @@ export type Asked =
   /** The round has asked all it has; `fresh` is how many not yet asked the bank holds now (0: more are being written). */
   | { readonly to: "end"; readonly fresh: number };
 
-/** A round's answers so far: how many, how many right, and the misses in a row. */
+/** A round's answers so far: how many, how many right, the misses in a row, and whether they end free study (Next stops kindly). */
 export interface Tally {
   readonly answered: number;
   readonly right: number;
   readonly misses: number;
+  readonly stop: boolean;
 }
-
-/** After an answer in practice, Next asks again or stops free study kindly. */
-export type Carry = "ask" | "stop";
 
 /** "I already know this": the run's questions, or a wait while its unseen case is written. */
 export type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
@@ -74,10 +72,10 @@ export type KnowNext = { readonly to: "question"; readonly index: number; readon
 export type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
 
 /** A round not yet begun. */
-export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0 };
+export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0, stop: false };
 
 /** The points to ask about now, and what the most at risk of them asks of the question. */
-export function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
+function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
   const standing = at.learning.ideas.get(at.view.id);
   const ready = at.learning.ready.filter((x) => x.idea === at.view.id).map((x) => x.point);
   // A sitting names the points; free study asks the ready ones, else all.
@@ -118,14 +116,10 @@ export function ask(at: PracticeAt): Asked {
   return at.asked.size === 0 ? { to: "nothing" } : { to: "end", fresh: fresh(at) };
 }
 
-/** The tally after an answer, right or not. */
-export function tally(t: Tally, right: boolean): Tally {
-  return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses: right ? 0 : t.misses + 1 };
-}
-
-/** Next after an answer in practice: on, or the misses in a row end free study. */
-export function carry(t: Tally, rules: Rules): Carry {
-  return t.misses >= rules.stopAfterMisses ? "stop" : "ask";
+/** The tally after an answer, right or not: the rules' misses in a row stop free study. */
+export function tally(t: Tally, right: boolean, rules: Rules): Tally {
+  const misses = right ? 0 : t.misses + 1;
+  return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses, stop: misses >= rules.stopAfterMisses };
 }
 
 /** "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one unseen transfer case. */

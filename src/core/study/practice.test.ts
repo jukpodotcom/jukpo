@@ -6,7 +6,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import { tid } from "../testing/testkit";
 import type { Mark, Question } from "../types";
-import { ask, carry, fresh, knowNext, knowRun, NEW_TALLY, pointsToAsk, runResult, tally, type PracticeAt } from "./practice";
+import { ask, fresh, knowNext, knowRun, NEW_TALLY, runResult, tally, type PracticeAt } from "./practice";
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -37,18 +37,28 @@ const at = (points: KeyPointView[], over: { ready?: KeyPointId[]; standing?: Ide
 });
 
 describe("which points are asked", () => {
+  const asks = (a: PracticeAt) => {
+    const next = ask(a);
+    return next.to === "question" ? next.question.id : null;
+  };
+
   it("a sitting's own points; else the idea's ready ones, most at risk first; else every point", () => {
-    const points = [point(K1, []), point(K2, [])];
-    expect(pointsToAsk(at(points, { ready: [K2], sit: { points: [K1] } })).points).toEqual([K1]);
-    expect(pointsToAsk(at(points, { ready: [K2, K1] })).points).toEqual([K2, K1]);
-    expect(pointsToAsk(at(points)).points).toEqual([K1, K2]);
+    const [a, b] = [q(K1), q(K2)];
+    const points = [point(K1, [a]), point(K2, [b])];
+    expect(asks(at(points, { ready: [K2], sit: { points: [K1] } }))).toBe(a.id);
+    expect(asks(at(points, { ready: [K2] }))).toBe(b.id);
+    expect(asks(at(points))).toBe(a.id);
   });
 
   it("the most at risk point, when ready, asks for a typed answer or its transfer case; a point not ready asks for neither", () => {
-    const points = [point(K1, []), point(K2, [])];
-    const owed = standing("learned", [{ id: K1, needsTyped: true, needsTransfer: true }]);
-    expect(pointsToAsk(at(points, { ready: [K1], standing: owed })).choice).toEqual({ typed: true, transfer: true });
-    expect(pointsToAsk(at(points, { standing: owed })).choice).toEqual({});
+    const [tap, typed] = [q(K1, { form: "tap" } as Partial<Question>), q(K1)];
+    const typing = standing("learned", [{ id: K1, needsTyped: true }]);
+    expect(asks(at([point(K1, [tap, typed])], { ready: [K1], standing: typing }))).toBe(typed.id);
+    expect(asks(at([point(K1, [tap, typed])], { standing: typing }))).toBe(tap.id);
+    const [plain, transfer] = [q(K1), q(K1, { type: "transfer" })];
+    const owed = standing("learned", [{ id: K1, needsTransfer: true }]);
+    expect(asks(at([point(K1, [plain, transfer])], { ready: [K1], standing: owed }))).toBe(transfer.id);
+    expect(asks(at([point(K1, [plain, transfer])], { standing: owed }))).toBe(plain.id);
   });
 });
 
@@ -85,12 +95,12 @@ describe("what is asked next, and when a round ends", () => {
 
   it("free study stops after the rules' misses in a row; a right answer starts the count again", () => {
     let t = NEW_TALLY;
-    for (let i = 0; i < DEFAULT_RULES.stopAfterMisses - 1; i++) t = tally(t, false);
-    expect(carry(t, DEFAULT_RULES)).toBe("ask");
-    expect(carry(tally(tally(t, true), false), DEFAULT_RULES)).toBe("ask");
-    t = tally(t, false);
-    expect(carry(t, DEFAULT_RULES)).toBe("stop");
-    expect(t).toEqual({ answered: DEFAULT_RULES.stopAfterMisses, right: 0, misses: DEFAULT_RULES.stopAfterMisses });
+    const R = DEFAULT_RULES;
+    for (let i = 0; i < R.stopAfterMisses - 1; i++) t = tally(t, false, R);
+    expect(t.stop).toBe(false);
+    expect(tally(tally(t, true, R), false, R).stop).toBe(false);
+    t = tally(t, false, R);
+    expect(t).toEqual({ answered: R.stopAfterMisses, right: 0, misses: R.stopAfterMisses, stop: true });
   });
 });
 

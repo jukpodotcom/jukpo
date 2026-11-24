@@ -21,7 +21,7 @@
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
  * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record; given, it is shown back at once, and again beside the lesson after the last card); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
- * misses in a row that end free study kindly (counted here, judged by practice.ts); that an Explain it's words start
+ * misses in a row that end free study kindly (kept here, counted and judged by practice.ts); that an Explain it's words start
  * the idea's note when it has none; and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
  * learning/ module decides: levels, readiness, cold, marks and grading are
@@ -48,7 +48,7 @@ import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGue
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
 import { createReading, type At, type CardMove, type DraftMove, type Walk } from "./reading";
-import { ask as askOn, carry, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
+import { ask as askOn, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
 import type { Waiting } from "./draft";
 import { learningOf, type SpaceLearning } from "../learning";
 import type { ColdWhy } from "../learning/cold";
@@ -340,7 +340,7 @@ export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
   /** What the session holds that the page does not draw. */
   let work: {
-    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
   } | null = null;
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
   const lessonReading = createReading();
@@ -688,7 +688,7 @@ export function createStudy(deps: StudyDeps): Study {
   const settleAnswer = async (g: number, ask: Ask, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
     const r = await read();
     if (!live(g) || !r) return;
-    work!.round = tally(work!.round, !missed);
+    work!.round = tally(work!.round, !missed, deps.rules());
     const standing = r.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep() && !work!.sitting;
     setAsk({ ...ask, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday });
@@ -820,11 +820,10 @@ export function createStudy(deps: StudyDeps): Study {
           void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
           return;
         }
-        const questions = [...run.questions];
-        c.w.run = { id: newId("t", deps.random), questions, attempts: [] };
-        const ask = await asking(r.state, c.s.idea, questions[0]!, false);
+        c.w.run = { id: newId("t", deps.random), questions: run.questions, attempts: [] };
+        const ask = await asking(r.state, c.s.idea, run.questions[0]!, false);
         if (!live(c.g)) return;
-        setStep({ kind: "know", index: 0, of: questions.length, ask, result: null, missed: null });
+        setStep({ kind: "know", index: 0, of: run.questions.length, ask, result: null, missed: null });
       } catch (e) {
         fail(c.g, e);
       }
@@ -999,7 +998,7 @@ export function createStudy(deps: StudyDeps): Study {
           return toHeadNow(c.g);
         }
         if (step.kind === "practice") {
-          if (carry(c.w.round, deps.rules()) === "stop") {
+          if (c.w.round.stop) {
             const r = await read();
             if (!live(c.g) || !r) return;
             setStep({ kind: "stopped", next: nextTitle(r.state, r.learning, c.s.idea) });
