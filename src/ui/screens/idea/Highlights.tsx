@@ -1,8 +1,8 @@
 /**
  * Highlights and margin notes on a lesson's cards: select words in a card, then
  * highlight them or write beside them. A card shows its highlights in place and
- * lists them under it with their margin notes; the notes panel gathers every
- * highlight of an idea under its note (`Gathered`).
+ * lists them under it with their margin notes (`HighlightList`, which the notes
+ * panel also shows under each idea's note).
  *
  * The selection is the browser's; what is kept is its text (`study.highlight`
  * decides the rest). The buttons keep the selection when they are pressed. The
@@ -11,19 +11,12 @@
  * mode, F7, so a keyboard-only learner can highlight there and nowhere else; the
  * lesson's own text stays readable by keyboard either way.)
  */
-import { Highlighter, StickyNote, X } from "lucide-react";
+import { Highlighter, StickyNote } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { CardId, EventId, IdeaId, SpaceId, Study } from "../../../core";
+import type { CardId, Study } from "../../../core";
 import { Button } from "../../components/Button";
-import { useSpaceView } from "../../app/useRead";
-import { useWorkspace } from "../../app/workspace";
+import { HighlightList, type Marked } from "../../components/HighlightList";
 import { Prose } from "../../content/prose/Prose";
-
-export interface Marked {
-  readonly id: EventId;
-  readonly quote: string;
-  readonly note: string | null;
-}
 
 /** The text of the selection if it lies inside `root`, else null. */
 function selectedIn(root: HTMLElement | null): string | null {
@@ -109,36 +102,6 @@ export function Highlightable({ study, card, text, highlights }: { study: Study;
         </div>
       )}
       {highlights.length > 0 && <HighlightList highlights={highlights} onRemove={(id) => void study.unhighlight(id)} />}
-    </div>
-  );
-}
-
-function HighlightList({ highlights, onRemove }: { highlights: readonly Marked[]; onRemove?: (id: EventId) => void }) {
-  return (
-    <ul aria-label="Your highlights" data-testid="highlights" className="flex flex-col gap-1.5">
-      {highlights.map((h) => (
-        <li key={h.id} className="flex items-start gap-2 border-l-2 border-amber pl-2.5 text-small">
-          <span className="min-w-0 flex-1">
-            <span className="text-ink">{h.quote}</span>
-            {h.note && <span data-testid="margin-note" className="mt-0.5 block text-soft">{h.note}</span>}
-          </span>
-          {onRemove && <Button icon variant="quiet" aria-label={`Remove highlight: ${h.quote}`} onClick={() => onRemove(h.id)}><X className="size-3" aria-hidden /></Button>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Every highlight of an idea, for the notes panel to show under its note. */
-export function Gathered({ space, idea }: { space: SpaceId; idea: IdeaId }) {
-  const ws = useWorkspace();
-  const view = useSpaceView(space);
-  const found = view?.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
-  if (!found || found.highlights.length === 0) return null;
-  return (
-    <div className="mt-3 flex flex-col gap-1.5">
-      <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Highlights</p>
-      <HighlightList highlights={found.highlights} onRemove={(id) => void ws.removeHighlight(space, id)} />
     </div>
   );
 }
