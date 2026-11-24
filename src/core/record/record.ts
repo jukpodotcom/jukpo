@@ -94,9 +94,10 @@
 import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "../device/device";
 import { compareEvents } from "./events";
+import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf } from "./history";
-import { linesAfter, readEvents, spaceHome } from "./log";
+import { linesAfter, readEvents, readLines, spaceHome } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
@@ -184,7 +185,8 @@ export interface LearningRecord {
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
    * whatever it wrote there meanwhile. This device's own leftovers for them (unsent answers, kept-aside lines, unsaved notes)
-   * go too. Returns the Spaces erased. Refuses ("read-only") a Space that is not archived.
+   * go too. Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
+   * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /** Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back); returns them. The app calls it at start and when it reads the record again. */
@@ -368,6 +370,28 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /**
+   * The Spaces of `lineage` that stay, yet whose state would change were the logs of `ids` erased. A Space reads every log of
+   * its lineage, not only those of the Spaces it came from: an edit made on a device that had not yet seen a split can put
+   * an area in one part while an idea in it was written to the other part's log. Such a Space is a reader as a successor is,
+   * whatever links it: the test is the one that matters, its state with and without those logs. The logs that stay are
+   * folded first in both, so the two folds meet every shared thing in the same order and equal states serialise alike.
+   */
+  async function keptReaders(ids: readonly SpaceId[], lineage: readonly SpaceId[]): Promise<SpaceId[]> {
+    const staying = lineage.filter((m) => !ids.includes(m));
+    if (staying.length === 0) return [];
+    const all = new Fold();
+    const kept = new Fold();
+    for (const m of staying) {
+      for (const line of await readLines(port, m)) {
+        all.add(line);
+        kept.add(line);
+      }
+    }
+    for (const m of ids) for (const line of await readLines(port, m)) all.add(line);
+    return staying.filter((m) => JSON.stringify(view(all, m, rules)) !== JSON.stringify(view(kept, m, rules)));
+  }
+
+  /**
    * Erases the folders of `ids` (markers first: the port's rule), then this device's own leftovers for them. The ideas are
    * found before the folders go, so their unsent answers can go too. Every scope is read afresh afterwards: a fold never
    * forgets an event, so the folds that read the erased folders are dropped instead.
@@ -522,6 +546,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
             }
           }
         }
+        const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
+        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`);
         await eraseFolders(ids);
         await clearLeftovers(new Set(ids));
         return ids;

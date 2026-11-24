@@ -22,7 +22,7 @@
  *   drag this device's forward (it is ordered by its `h`, but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Stamp } from "./events";
+import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -41,8 +41,8 @@ class LogFolder {
     return this.home.startsWith("spaces/") ? (this.home.slice(7) as SpaceId) : undefined;
   }
 
-  /** Reads what changed and hands every parsed line to `sink`. */
-  async refresh(sink: (line: ReturnType<typeof parseLine>, log: SpaceId | undefined) => void): Promise<void> {
+  /** Reads what changed and hands every parsed line to `sink`, an event marked with this folder's Space as the log it was read from. */
+  async refresh(sink: (line: Parsed) => void): Promise<void> {
     const files = this.port.record;
     for (const dev of await files.list(logDir(this.home))) {
       if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
@@ -54,7 +54,12 @@ class LogFolder {
         if (text === null) continue;
         // The size is from before the read: a file that grew in between is read again next time.
         this.sizes.set(path, file.size);
-        for (const line of text.split("\n")) if (line.trim() !== "") sink(parseLine(line), this.space);
+        const space = this.space;
+        for (const line of text.split("\n")) {
+          if (line.trim() === "") continue;
+          const parsed = parseLine(line);
+          sink(parsed.kind === "event" && space ? { ...parsed, log: space } : parsed);
+        }
       }
     }
   }
@@ -126,8 +131,8 @@ export class Scope {
    */
   async refresh(discover = true): Promise<boolean> {
     let changed = false;
-    const sink = (line: ReturnType<typeof parseLine>, log: SpaceId | undefined) => {
-      if (this.fold.add(line.kind === "event" && log ? { ...line, log } : line)) {
+    const sink = (line: Parsed) => {
+      if (this.fold.add(line)) {
         changed = true;
         if (line.kind === "event") this.track(line.event);
       }
@@ -213,6 +218,13 @@ export class Scope {
     if (after) this.folders.get(this.options.home)?.setSize(path, after.size);
     for (const event of events) if (this.fold.add({ kind: "event", event, ...(this.options.space ? { log: this.options.space } : {}) })) this.track(event);
   }
+}
+
+/** Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown lines kept: what this log adds to any replay set it is in. */
+export async function readLines(port: Port, space: SpaceId): Promise<Parsed[]> {
+  const out: Parsed[] = [];
+  await new LogFolder(port, spaceHome(space)).refresh((line) => out.push(line));
+  return out;
 }
 
 /** Every event in these folders' logs, once each (a repeated id is one event), in the order of events. Unreadable and unknown lines are skipped, as everywhere. */

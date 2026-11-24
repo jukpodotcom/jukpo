@@ -16,7 +16,7 @@ import { tid } from "../testing/testkit";
 
 /** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
-/** JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed. */
+/** JUKPO_PROP_SEED=1414392918 JUKPO_PROP_PATH=459 replays one failure fast-check printed: name its property with `-t`, as every property honours it. */
 const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.env["JUKPO_PROP_SEED"]), path: process.env["JUKPO_PROP_PATH"] } : {});
 /**
  * Failures the property found, kept by seed and path: a duplicate of a late
@@ -25,6 +25,8 @@ const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.
  * successor merged into another Space losing the logs of its own lineage.
  */
 const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }, { seed: -604541792, path: "244" }];
+/** The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made before the split was seen put the idea's area there). */
+const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
 const model = { provider: "openai", model: "m" } as const;
 const DAY = 86_400_000;
 
@@ -327,46 +329,50 @@ describe("properties of the record under random edits and delivery", () => {
           for (const state of (await world(d)).states.values()) invariants(state);
         }
       }),
-      { numRuns: Math.ceil(RUNS * 0.75), endOnFailure: true },
+      { numRuns: Math.ceil(RUNS * 0.75), endOnFailure: true, ...replayOf() },
     );
   }, 120_000);
 
+  const erasing = () =>
+    fc.asyncProperty(fc.array(opArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
+      const sim = new Simulation(2, seed);
+      const first = await sim.devices[0]!.open();
+      const sid = await first.createSpace({ title: "S" });
+      await first.space(sid).addArea({ title: "A" });
+      sim.syncAll();
+      for (const [step, op] of ops.entries()) {
+        sim.advance(1000);
+        await run(sim, op, step);
+      }
+      sim.syncAll();
+      const d = sim.devices[which % 2]!;
+      const record = await d.restart();
+      const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
+      const target = candidates[which % Math.max(1, candidates.length)];
+      if (!target) return;
+      if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
+      const before = await world(d);
+      const files = snapshot(d);
+      const erased = await record.eraseSpace(target.id).catch((e: unknown) => {
+        if (e instanceof RecordError) return [] as SpaceId[];
+        throw e;
+      });
+      const after = await world(d);
+      // Nothing outside the erased folders and their markers changed.
+      const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
+      for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
+      for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
+      // Every Space not erased reads the same as before.
+      for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
+      for (const id of erased) expect(after.states.has(id)).toBe(false);
+    });
+
   it("erasing after random edits on several devices changes nothing but the erased Spaces' folders and markers, and no other Space's state", async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.array(opArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
-        const sim = new Simulation(2, seed);
-        const first = await sim.devices[0]!.open();
-        const sid = await first.createSpace({ title: "S" });
-        await first.space(sid).addArea({ title: "A" });
-        sim.syncAll();
-        for (const [step, op] of ops.entries()) {
-          sim.advance(1000);
-          await run(sim, op, step);
-        }
-        sim.syncAll();
-        const d = sim.devices[which % 2]!;
-        const record = await d.restart();
-        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
-        const target = candidates[which % Math.max(1, candidates.length)];
-        if (!target) return;
-        if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
-        const before = await world(d);
-        const files = snapshot(d);
-        const erased = await record.eraseSpace(target.id).catch((e: unknown) => {
-          if (e instanceof RecordError) return [] as SpaceId[];
-          throw e;
-        });
-        const after = await world(d);
-        // Nothing outside the erased folders and their markers changed.
-        const inside = (p: string) => erased.some((id) => p.startsWith(`spaces/${id}/`) || p === `erased/${id}.json`);
-        for (const [path, text] of files) if (!inside(path)) expect(d.record.text(path), path).toBe(text);
-        for (const path of d.record.paths()) if (!files.has(path)) expect(inside(path), path).toBe(true);
-        // Every Space not erased reads the same as before.
-        for (const [id, state] of before.states) if (!erased.includes(id)) expect(after.states.get(id), id).toEqual(state);
-        for (const id of erased) expect(after.states.has(id)).toBe(false);
-      }),
-      { numRuns: Math.ceil(RUNS / 3), endOnFailure: true },
-    );
+    await fc.assert(erasing(), { numRuns: Math.ceil(RUNS / 3), endOnFailure: true, ...replayOf() });
   }, 120_000);
+
+  it.each(ERASE_REGRESSIONS)("the erasing failures it found stay fixed: %o", async (replay) => {
+    await fc.assert(erasing(), { endOnFailure: true, ...replay });
+  });
 });
 
