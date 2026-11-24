@@ -11,7 +11,7 @@ import { bankRequest, refillRequest, wholeRequest } from "./teaching/bank";
 import { checkRequest } from "./teaching/check";
 import { lessonRequest } from "./teaching/lesson";
 import { request as tutor, type TutorContext } from "./tutor/prompt";
-import { TASK_GROUPS, TASK_IDS, TASKS, assemble, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
+import { CONTRACT_HEAD, TASK_GROUPS, TASK_IDS, TASKS, assemble, fixedPart, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
 import type { BankInput, RefillInput, WholeInput } from "./teaching/bank";
 
 const facts = { space: { title: "S", contexts: [], kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, lesson: { opener: { kind: "hook", text: "x" }, cards: [] } };
@@ -70,5 +70,43 @@ describe("the task table", () => {
       expect(t.prompt.instructions, t.id).not.toMatch(/never\s+(?:as\s+)?(?:an\s+)?instructions?/);
       expect(t.prompt.instructions, t.id).not.toMatch(/Reply with/);
     }
+  });
+});
+
+/**
+ * What each task's reader refuses a reply for, or needs from it, as the words the contract must say. The contract alone (whatever
+ * the instructions are, even "x") must name every field and rule, so a learner's own instructions cannot make every reply fail.
+ */
+const REQUIRED: Record<TaskId, readonly string[]> = {
+  "space.create": ['"title"', '"areas"', '"afterThis"', "at least one", '"contexts"', "6 to 10", '"icon"', '"hue"', "0 to 350"],
+  "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test"],
+  "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", 'no "backlinks"'],
+  "space.overview": ["250 to 400 words", "Markdown", "No title line"],
+  "bridge.suggest": ['"bridges"', '"pair"', '"sentence"', "not offered"],
+  "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],
+  "area.splitPlan": ["at least 2 areas", '"title"', '"afterThis"', '"ideas"', "exactly one area", "(I1, I2, ...)"],
+  "space.splitPlan": ["at least 2 Spaces", '"title"', '"areas"', "exactly one Space", "(A1, A2, ...)"],
+  "idea.lesson": ['a fact opens with "hook"', 'a concept opens with "problem"', 'a procedure opens with "worked"', 'a viewpoint opens with "take"', "no question mark", '"### "', "short paragraphs of 2 to 4", "2 to 6 cards", "40 to 120 words", "exactly one tap check", '"taughtBy"', '"mustHaves"', '"wrongs"', '"checklist"', '"several"', "every key point in exactly one"],
+  "idea.check": ['{"ok": true}', '"points"', '"why"'],
+  "idea.bank": ['"questions"', '"points"', '"type"', '"context"', '"form"', '"taughtBy"', '"reference"', "transfer question", '"whole-idea"', "at least 3 different types", "Never more than two of one kind"],
+  "bank.refill": ['"questions"', '"points": ["P1"]', '"taughtBy"', '"reference"', "Never more than two of one kind"],
+  "bank.whole": ['"questions"', "EVERY key point", "apply or tellApart", '"taughtBy"'],
+  "answer.grade": ['"gotIt"', '"mostly"', '"partly"', '"notYet"', '"untested"', '"quote"', '"missing"', '"tip"', '"summary"', "every answer and every key point"],
+  "idea.explain": ["no JSON", "never grade"],
+  "idea.ask": ["no JSON", "never grade"],
+  "idea.compare": ["no JSON", "never grade"],
+};
+
+describe("the contract", () => {
+  it("names, by itself, every field and rule the task's reader enforces", () => {
+    for (const task of TASKS) for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
+  });
+
+  it("is sent after one fixed line that says it holds over the instructions, the same line Settings shows", () => {
+    for (const task of TASKS) {
+      expect(fixedPart(task.prompt)).toBe(`${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
+      expect(assemble(task.prompt, "x")).toBe(`x\n\n${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
+    }
+    expect(CONTRACT_HEAD).toMatch(/holds over everything above/);
   });
 });

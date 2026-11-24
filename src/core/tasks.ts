@@ -39,8 +39,14 @@ export interface SystemPrompt {
   readonly contract: string;
 }
 
-/** The system prompt as sent: `instructions` (the learner's own if they changed them), a blank line, the contract, always last. */
-export const assemble = (prompt: SystemPrompt, instructions: string | null = null): string => `${instructions ?? prompt.instructions}\n\n${prompt.contract}`;
+/** The line between the two parts, the same for every task: whatever the instructions say, the contract holds. */
+export const CONTRACT_HEAD = "What follows is fixed by the app and holds over everything above it: where anything above disagrees with it, follow what follows.";
+
+/** The fixed part as sent and as Settings shows it: the line that says it holds, then the contract. */
+export const fixedPart = (prompt: SystemPrompt): string => `${CONTRACT_HEAD}\n\n${prompt.contract}`;
+
+/** The system prompt as sent: `instructions` (the learner's own if they changed them), a blank line, then the fixed part, always last. */
+export const assemble = (prompt: SystemPrompt, instructions: string | null = null): string => `${instructions ?? prompt.instructions}\n\n${fixedPart(prompt)}`;
 
 export const TASK_GROUPS = [
   { id: "planning", label: "Planning a Space" },
@@ -62,6 +68,8 @@ export interface TaskInfo {
   readonly tier: Tier;
   /** The default prompt, as shown in Settings. A lesson written afresh adds one sentence to the contract (what the learner reported is data too). */
   readonly prompt: SystemPrompt;
+  /** A task that has no instructions of its own but follows another's (a redraft follows the draft it repairs). */
+  readonly follows?: TaskId;
 }
 
 export const TASK_IDS = [SPACE_TASK, IDEAS_TASK, REDRAFT_TASK, OVERVIEW_TASK, BRIDGES_TASK, IDEA_SPLIT_TASK, AREA_SPLIT_TASK, SPACE_SPLIT_TASK, LESSON_TASK, CHECK_TASK, BANK_TASK, REFILL_TASK, WHOLE_TASK, GRADE_TASK, EXPLAIN_TASK, ASK_TASK, COMPARE_TASK] as const;
@@ -73,7 +81,7 @@ export const isTaskId = (x: unknown): x is TaskId => (TASK_IDS as readonly unkno
 export const TASKS: readonly TaskInfo[] = [
   { id: SPACE_TASK, group: "planning", tier: "standard", prompt: SPACE_PROMPT, name: "Start a Space", line: "Turns what you typed into a Space's title and its areas." },
   { id: IDEAS_TASK, group: "planning", tier: "standard", prompt: IDEAS_PROMPT, name: "Draft an area's ideas", line: "Writes the ideas of an area, with their key points, when you open it." },
-  { id: REDRAFT_TASK, group: "planning", tier: "standard", prompt: REDRAFT_PROMPT, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small." },
+  { id: REDRAFT_TASK, group: "planning", tier: "standard", prompt: REDRAFT_PROMPT, follows: IDEAS_TASK, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small." },
   { id: OVERVIEW_TASK, group: "planning", tier: "standard", prompt: OVERVIEW_PROMPT, name: "Write the big picture", line: "Writes the map of a Space you read before its first idea." },
   { id: BRIDGES_TASK, group: "planning", tier: "fast", prompt: BRIDGES_PROMPT, name: "Suggest bridges", line: "Picks real connections between ideas in different Spaces." },
   { id: IDEA_SPLIT_TASK, group: "planning", tier: "standard", prompt: IDEA_SPLIT_PROMPT, name: "Split an idea", line: "Divides an idea that is too big into smaller ideas." },
@@ -94,3 +102,6 @@ const BY_ID = new Map<string, TaskInfo>(TASKS.map((t) => [t.id, t]));
 
 /** The task's row of the table. */
 export const taskInfo = (id: TaskId): TaskInfo => BY_ID.get(id)!;
+
+/** The task whose instructions `task` is sent with: its own, or those of the task it follows. */
+export const instructionsTask = (task: TaskId): TaskId => taskInfo(task).follows ?? task;

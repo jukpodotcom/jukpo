@@ -23,11 +23,11 @@
  */
 import type { ModelRef } from "./types";
 import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "./port";
-import { PROVIDER_IDS, TIERS } from "./port";
+import { PROVIDER_IDS, TIERS, isModelId } from "./port";
 import { DEVICE_FILES } from "./device-files";
 import { ModelError, toModelError } from "./model-error";
-import { assemble, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
-import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSettings } from "./task-settings";
+import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
+import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 
 export { ModelError, toModelError };
 
@@ -57,11 +57,12 @@ export interface Models {
    */
   askElsewhere(task: TaskId, notProvider: ModelRef["provider"], system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): ElsewhereReply;
   /**
-   * The error for a reply the task's checks refused (`why` is safe to show). If the learner changed the task's instructions it says
-   * they may be why, and from the second refusal since they were changed, `onCustomFailing`'s listeners hear of it.
+   * What the task's checks made of a reply: `outcome` is the value read from it, or why it was refused (a sentence safe to show).
+   * A value is returned (and the task's run of refusals ends); a refusal is thrown as INVALID. If the learner changed the task, the
+   * error says that may be why, and from the second refusal in a row `onCustomFailing`'s listeners hear of it.
    */
-  refused(task: TaskId, why: string): ModelError;
-  /** Called with a task whose replies keep being refused since its instructions were changed. Returns the unsubscribe. */
+  checked<T>(task: TaskId, outcome: T | string): T;
+  /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
   onCustomFailing(listener: (task: TaskId) => void): () => void;
   /** One reply from `tier`'s model with `system` as it is: for the diagnostics page, which is no task. */
   askTier(tier: Tier, system: string, messages: readonly ChatMessage[], options?: AskOptions): Completion;
@@ -69,7 +70,7 @@ export interface Models {
   taskSettings(): Promise<TaskSettings>;
   /** Moves a task to another tier or a model of its own; null puts it back on its own tier. Rejects with INVALID for a task, tier or provider that does not exist. */
   setTaskModel(task: TaskId, model: TaskModel | null): Promise<void>;
-  /** Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default back. */
+  /** Replaces a task's instructions (kept as `cleanInstructions` says); null, blank or the default text puts the default back. A task that follows another's instructions has none of its own: INVALID. */
   setTaskInstructions(task: TaskId, instructions: string | null): Promise<void>;
   /** Every task back to its tier and its default instructions. */
   resetTasks(): Promise<void>;
@@ -105,7 +106,23 @@ export const checkCandidates = (tiers: Tiers, settings: TaskSettings, task: Task
   [resolveTask(tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
 
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
-const MAY_BE_WHY = "This task's instructions were changed in Settings › Model › Customize by task, which may be why.";
+const WHERE = "Settings › Model › Customize by task";
+/** Why a changed task's reply may have been refused: what was changed. */
+const mayBeWhy = (setting: TaskSetting): string =>
+  setting.instructions !== undefined && setting.model !== undefined
+    ? `This task's instructions and model were changed in ${WHERE}, which may be why.`
+    : setting.instructions !== undefined
+      ? `This task's instructions were changed in ${WHERE}, which may be why.`
+      : `This task was moved to another model in ${WHERE}, which may be why.`;
+/** Failures that mean the model itself cannot be reached, which a task's own model choice may explain. */
+const UNREACHABLE: readonly string[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
+
+/** What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing was. */
+function changed(s: TaskSettings, task: TaskId): TaskSetting | null {
+  const model = s[task]?.model;
+  const instructions = s[instructionsTask(task)]?.instructions;
+  return model === undefined && instructions === undefined ? null : { ...(model !== undefined ? { model } : {}), ...(instructions !== undefined ? { instructions } : {}) };
+}
 
 /** A reply that waits for `start` and can be stopped before it has begun. */
 function deferred<T>(start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
@@ -150,11 +167,21 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
     return task;
   };
 
-  const send = (choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void): Promise<string> => {
+  /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
+  const send = async (choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
     const inner = port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => options.onStatus?.(status));
     began(inner);
-    return inner.result;
+    try {
+      return await inner.result;
+    } catch (e) {
+      const error = toModelError(e);
+      if (!own || !UNREACHABLE.includes(error.code)) throw error;
+      throw new ModelError(error.code, `${error.message} This task is set to run on its own model in ${WHERE}.`);
+    }
   };
+  /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
+  const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[instructionsTask(task)]?.instructions ?? null);
+  const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) =>
     deferred(async (stopped, began) => {
@@ -162,7 +189,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
       const choice = resolveTask(tiers, s, task);
       if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      return send(choice, task, assemble(system, s[task]?.instructions ?? null), messages, options, began);
+      return send(choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
     });
 
   return {
@@ -175,16 +202,22 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
         const use = elsewhere ?? own;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        const text = await send(use, task, assemble(system, s[task]?.instructions ?? null), messages, options, began);
+        const mine = s[task]?.model;
+        const text = await send(use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
         return { text, independent: elsewhere !== undefined, by: refOf(use) };
       });
     },
-    refused(task, why) {
-      if (held[task]?.instructions === undefined) return new ModelError("INVALID", why);
+    checked<T>(task: TaskId, outcome: T | string): T {
+      if (typeof outcome !== "string") {
+        refusals.delete(task);
+        return outcome;
+      }
+      const setting = changed(held, task);
+      if (!setting) throw new ModelError("INVALID", outcome);
       const count = (refusals.get(task) ?? 0) + 1;
       refusals.set(task, count);
       if (count >= 2) for (const listener of [...listeners]) listener(task);
-      return new ModelError("INVALID", `${why} ${MAY_BE_WHY}`);
+      throw new ModelError("INVALID", `${outcome} ${mayBeWhy(setting)}`);
     },
     onCustomFailing(listener) {
       listeners.add(listener);
@@ -207,19 +240,20 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null)
     setTaskModel: (task, model) =>
       guard(async () => {
         const id = known(task);
-        const valid =
-          model === null ||
-          (typeof model === "string" ? TIERS.includes(model) : PROVIDER_IDS.includes(model.provider) && typeof model.model === "string" && model.model.trim() !== "");
+        const valid = model === null || (typeof model === "string" ? TIERS.includes(model) : PROVIDER_IDS.includes(model.provider) && isModelId(model.model.trim()));
         if (!valid) throw new ModelError("INVALID", "A task runs on a tier, or on a provider's model.");
         const kept = model === null || typeof model === "string" ? model : { provider: model.provider, model: model.model.trim() };
+        refusals.clear();
         await change((s) => withTask(s, id, { model: kept }));
       }),
     setTaskInstructions: (task, instructions) =>
       guard(async () => {
         const id = known(task);
+        const follows = taskInfo(id).follows;
+        if (follows) throw new ModelError("INVALID", `This task follows the instructions of “${taskInfo(follows).name}”.`);
         const clean = instructions === null ? null : cleanInstructions(instructions);
         const kept = clean === null || clean === taskInfo(id).prompt.instructions ? null : clean;
-        refusals.delete(id);
+        refusals.clear();
         await change((s) => withTask(s, id, { instructions: kept }));
       }),
     resetTasks: () =>

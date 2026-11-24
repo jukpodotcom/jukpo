@@ -12,7 +12,7 @@
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
 import { collisionKey, isReserved, utf8Length } from "../core/export-names";
-import { PROVIDER_IDS, TIERS, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort } from "../core/port";
 
 /**
  * "string"; "expect": "absent" or a file version (a kind, a size, a modified
@@ -142,14 +142,13 @@ const isExportFiles = (x: unknown): boolean => {
 };
 
 const MAX_KEY = 4096;
-const MAX_MODEL = 200;
 const MAX_SYSTEM = 1024 * 1024;
 const MAX_CONVERSATION = 8 * 1024 * 1024;
 const MAX_MESSAGES = 500;
 
 const isPatch = (x: unknown): boolean =>
   isObject(x) && onlyKeys(x, ["enabled", "baseUrl", "apiKey"]) && (x["enabled"] === undefined || typeof x["enabled"] === "boolean") && (x["baseUrl"] === undefined || isText(x["baseUrl"], 0, 2048)) && (x["apiKey"] === undefined || isText(x["apiKey"], 0, MAX_KEY));
-const isChoice = (x: unknown): boolean => x === null || (isObject(x) && onlyKeys(x, ["provider", "model"]) && isProvider(x["provider"]) && isText(x["model"], 1, MAX_MODEL));
+const isChoice = (x: unknown): boolean => x === null || (isObject(x) && onlyKeys(x, ["provider", "model"]) && isProvider(x["provider"]) && isModelId(x["model"]));
 const isCompletion = (x: unknown): boolean => {
   if (!isObject(x) || !onlyKeys(x, ["model", "system", "messages", "json", "task"])) return false;
   if (x["model"] === null || !isChoice(x["model"]) || !isText(x["system"], 0, MAX_SYSTEM) || !isText(x["task"], 1, 100)) return false;
@@ -200,7 +199,7 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         if (!isPatch(v)) throw bad("an enabled flag, an address and a key, and nothing else");
         break;
       case "choice":
-        if (!isChoice(v)) throw bad("null or a provider and a model");
+        if (!isChoice(v)) throw bad("null or a provider and a model's id");
         break;
       case "requestId":
         if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw bad("a request id");

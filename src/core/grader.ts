@@ -62,7 +62,7 @@ export interface Grader {
 
 export interface GraderDeps {
   record(): LearningRecord | null;
-  models: Pick<Models, "ask" | "refused">;
+  models: Pick<Models, "ask" | "checked">;
   /** The model that answers the Standard tier, as the record names it (null if none is chosen). */
   modelOf(): Promise<ModelRef | null>;
   rules(): Rules;

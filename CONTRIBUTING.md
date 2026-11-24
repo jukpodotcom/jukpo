@@ -42,16 +42,21 @@ error there until it has a signature.
 passes a command, a path or a URL; an API's address is checked in the main
 process (http or https, no credentials), kept, and used only there. A reply's
 text comes back as events tied to a request id; `stop()` is a fixed operation.
-A reply's request names the provider and model the core chose; the main process
-checks the provider exists and is on.
+A reply's request names the provider and model the core chose; the bridge and the
+main process check the provider exists and is on, and that the model's id is one
+(`isModelId` in `port.ts`: no space, line break or leading "-").
 
 Every task the app sends a model is a row of `src/core/tasks.ts`, and its system
 prompt has two parts: **instructions** (the role, style, tone, what to emphasise)
 and a **contract** (the data-not-instructions rule, the reply's shape, the limits
 the checks rely on, the capabilities block). Settings › Model › Customize by task
 lets a learner move one task to another tier or a model of its own, and replace
-its instructions; the contract is shown read-only and always sent last, so a
-custom prompt cannot break parsing or let data be read as instructions. Both are
+its instructions; the contract is shown read-only and always sent last, after one
+fixed line saying it holds over anything above it (`CONTRACT_HEAD`), so a custom
+prompt cannot break parsing or let data be read as instructions. Every rule a
+reply's reader refuses on must be in the contract, never only in the
+instructions (`tasks.test.ts` checks each task's). A task may follow another's
+instructions (the redraft follows the area draft's). Both are
 per device, in the device folder's `tasks.json` (`task-settings.ts`, checked
 entry by entry on read): the models a task can move to are this computer's, and
 a learner's own prompt is private working text that goes nowhere but the provider

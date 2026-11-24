@@ -18,7 +18,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
 import { Fault } from "./fault";
 
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -42,7 +42,7 @@ function choiceOf(x: unknown): ModelChoice | null {
   if (!isObject(x)) return null;
   const { provider, model } = x;
   const id = PROVIDER_IDS.find((p) => p === provider);
-  return id && typeof model === "string" && model.trim() !== "" ? { provider: id, model: model.trim() } : null;
+  return id && typeof model === "string" && isModelId(model.trim()) ? { provider: id, model: model.trim() } : null;
 }
 
 /** The `models` value as stored, repaired field by field. */

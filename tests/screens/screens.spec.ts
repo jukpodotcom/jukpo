@@ -479,6 +479,9 @@ for (const [scheme, theme] of THEMES) {
       await editor.getByRole("button", { name: "Show the default" }).click();
       await snap(win, "100d-settings-model-task-editor-default-shown", theme);
       await editor.getByRole("button", { name: "Cancel" }).click();
+      await expect(editor.getByText("Discard them?")).toBeVisible();
+      await snap(win, "100e-settings-model-task-editor-discard", theme);
+      await editor.getByRole("button", { name: "Discard" }).click();
       await customize.getByRole("button", { name: "Reset all" }).click();
       await expect(win.getByRole("dialog", { name: "Reset every task?" })).toBeVisible();
       await snap(win, "100b-settings-model-reset-all-confirm", theme);

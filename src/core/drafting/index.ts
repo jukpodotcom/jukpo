@@ -94,9 +94,7 @@ export function createDrafting(models: Models): Drafting {
       },
     });
     const result = reply.result.then((whole) => {
-      const done = read(whole);
-      if (typeof done === "string") throw models.refused(task, done);
-      return done;
+      return models.checked(task, read(whole));
     });
     void result.then(() => (settled = true), () => (settled = true));
     return { result, stop: () => reply.stop() };

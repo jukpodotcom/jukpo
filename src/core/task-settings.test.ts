@@ -57,3 +57,18 @@ describe("a change", () => {
     expect(cleanInstructions(" \n\t ")).toBeNull();
   });
 });
+
+describe("what is read is only what changes something", () => {
+  it("drops a model id that is not one (an option, a space, a line break), instructions that are the default, and a redraft's own", async () => {
+    const { taskInfo } = await import("./tasks");
+    const text = JSON.stringify({
+      tasks: {
+        "idea.lesson": { model: { provider: "claude", model: "--dangerously-skip-permissions" }, instructions: taskInfo("idea.lesson").prompt.instructions },
+        "idea.ask": { model: { provider: "claude", model: "a b" } },
+        "idea.explain": { model: { provider: "openai", model: "meta-llama/Llama-3-8B:q4@x" } },
+        "area.redraft": { instructions: "Mine." },
+      },
+    });
+    expect(parseTaskSettings(text)).toEqual({ "idea.explain": { model: { provider: "openai", model: "meta-llama/Llama-3-8B:q4@x" } } });
+  });
+});

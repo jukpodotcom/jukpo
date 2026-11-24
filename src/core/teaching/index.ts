@@ -87,8 +87,7 @@ export function createTeaching(models: Models): Teaching {
     const result = (async () => {
       const whole = await reply.result;
       const author = await by;
-      const done = read(whole);
-      if (typeof done === "string") throw models.refused(task, done);
+      const done = models.checked(task, read(whole));
       if (!author) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
       return { value: done, by: author };
     })();
@@ -187,8 +186,7 @@ export function createTeaching(models: Models): Teaching {
       const request = checkRequest(input);
       const reply = models.askElsewhere(CHECK_TASK, writtenBy.provider, request.system, request.messages, { json: true });
       const result = reply.result.then(({ text, independent, by }) => {
-        const verdict = readCheck(text, input);
-        if (typeof verdict === "string") throw models.refused(CHECK_TASK, verdict);
+        const verdict = models.checked(CHECK_TASK, readCheck(text, input));
         return { value: { verdict, independent }, by };
       });
       result.catch(() => undefined);

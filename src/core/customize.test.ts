@@ -47,3 +47,27 @@ describe("the check moved onto the writer's provider", () => {
     expect(checkWarning(tiers, { "idea.check": { model: "fast" } })).toMatch(/not independently checked/);
   });
 });
+
+describe("more of what a row says", () => {
+  it("the check warning shows when the lesson writer was moved onto the check's provider too", () => {
+    const split: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: { provider: "codex", model: "g" } };
+    expect(checkWarning(split, {})).toBeNull();
+    expect(checkWarning(split, { "idea.lesson": { model: { provider: "codex", model: "g2" } } })).toMatch(/Codex, which also writes the lessons/);
+  });
+
+  it("a task's own model that cannot answer now says why; a tier's model is the tiers' business", () => {
+    const off = statuses.map((s) => (s.id === "codex" ? { ...s, enabled: false } : s));
+    const rowIn = (st: typeof statuses, settings: Parameters<typeof taskRows>[2], id: string) => taskRows(st, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
+    expect(rowIn(off, { "idea.ask": { model: { provider: "codex", model: "g@high" } } }, "idea.ask").warning).toMatch(/turned off/);
+    expect(rowIn(statuses, { "idea.ask": { model: { provider: "codex", model: "gone" } } }, "idea.ask").warning).toMatch(/no longer offers/);
+    expect(rowIn(statuses, { "idea.ask": { model: { provider: "codex", model: "g@high" } } }, "idea.ask").warning).toBeNull();
+    expect(rowIn(off, { "idea.ask": { model: "fast" } }, "idea.ask").warning).toBeNull();
+  });
+
+  it("the redraft follows the area draft's instructions", () => {
+    const redraft = row({ "area.open": { instructions: "Small." } }, "area.redraft");
+    expect(redraft.follows?.id).toBe("area.open");
+    expect(redraft.instructionsChanged).toBe(true);
+    expect(redraft.modelChanged).toBe(false);
+  });
+});

@@ -70,7 +70,7 @@ describe("the models port's arguments", () => {
     expect(() => checkArgs("models:setTier", ["deep", { provider: "codex", model: "gpt@max" }])).not.toThrow();
     expect(() => checkArgs("models:setTier", ["deep", null])).not.toThrow();
     expect(() => checkArgs("models:setTier", ["loud", null])).toThrow(/tier/);
-    for (const bad of [{ provider: "codex" }, { provider: "codex", model: "" }, { provider: "codex", model: "m", args: ["x"] }, { provider: "bing", model: "m" }, "codex"]) expect(() => checkArgs("models:setTier", ["fast", bad])).toThrow(/null or a provider/);
+    for (const bad of [{ provider: "codex" }, { provider: "codex", model: "" }, { provider: "codex", model: "m", args: ["x"] }, { provider: "bing", model: "m" }, { provider: "codex", model: "-m" }, { provider: "codex", model: "gpt x" }, "codex"]) expect(() => checkArgs("models:setTier", ["fast", bad])).toThrow(/null or a provider/);
   });
 
   it("a reply is a request id and a request of a provider's model, a system prompt, messages and a task", () => {
@@ -80,7 +80,7 @@ describe("the models port's arguments", () => {
     expect(() => checkArgs("models:stop", ["../../x"])).toThrow(/request id/);
     expect(() => checkArgs("models:complete", ["short", completion])).toThrow(/request id/);
     const bads = [
-      { ...completion, model: null }, { ...completion, model: { provider: "shell", model: "x" } }, { ...completion, model: { provider: "claude", model: "" } }, { ...completion, model: { provider: "claude", model: "m", path: "/x" } }, { ...completion, tier: "fast" }, { ...completion, command: "x" }, { ...completion, task: "" }, { ...completion, system: 5 }, { ...completion, json: "yes" },
+      { ...completion, model: null }, { ...completion, model: { provider: "shell", model: "x" } }, { ...completion, model: { provider: "claude", model: "" } }, { ...completion, model: { provider: "claude", model: "--help" } }, { ...completion, model: { provider: "claude", model: "a b" } }, { ...completion, model: { provider: "claude", model: "m\nx" } }, { ...completion, model: { provider: "claude", model: "m", path: "/x" } }, { ...completion, tier: "fast" }, { ...completion, command: "x" }, { ...completion, task: "" }, { ...completion, system: 5 }, { ...completion, json: "yes" },
       { ...completion, messages: [] }, { ...completion, messages: [{ role: "system", content: "x" }] }, { ...completion, messages: [{ role: "user", content: 1 }] }, { ...completion, messages: [{ role: "user", content: "x", extra: 1 }] },
       { ...completion, messages: [{ role: "user", content: "x".repeat(5 * 1024 * 1024) }, { role: "user", content: "y".repeat(5 * 1024 * 1024) }] }, null, "x",
     ];

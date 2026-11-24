@@ -137,6 +137,13 @@ export interface ProviderPatch {
   readonly apiKey?: string;
 }
 
+/**
+ * A model's id as a provider names it ("sonnet", "gpt-5.5@high", "meta-llama/Llama-3-8B", "llama3:8b"): a letter or digit, then
+ * letters, digits and . _ : @ / [ ] -, at most 200 in all. No space, line break or leading "-", so an id cannot be read as a
+ * command-line option or forge a line of a log. The bridge, the models adapter and the task settings all check it.
+ */
+export const isModelId = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/.test(x);
+
 export interface ModelChoice {
   readonly provider: ProviderId;
   readonly model: string;

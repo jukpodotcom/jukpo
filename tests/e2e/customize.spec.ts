@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { assemble, taskInfo } from "../../src/core/tasks";
+import { assemble, fixedPart, taskInfo } from "../../src/core/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { launch } from "./launch";
 import { shot } from "./ui";
@@ -86,7 +86,7 @@ test("a task moved to its own model with the learner's instructions sends exactl
     const editor = win.getByRole("dialog", { name: "Start a Space" });
     await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(space.prompt.instructions);
     await expect(editor.getByText("Fixed: the app relies on this")).toBeVisible();
-    await expect(editor.getByTestId("fixed-contract")).toHaveText(space.prompt.contract);
+    await expect(editor.getByTestId("fixed-contract")).toHaveText(fixedPart(space.prompt));
     await expect(editor.getByTestId("instructions-count")).toHaveText(`${space.prompt.instructions.length.toLocaleString("en-GB")} / 8,000`);
     await editor.getByRole("textbox", { name: "Instructions" }).fill(MINE);
     await expect(editor.getByTestId("instructions-count")).toHaveText(`${MINE.length} / 8,000`);
@@ -102,7 +102,7 @@ test("a task moved to its own model with the learner's instructions sends exactl
     const custom = await startSpace(win, claude, "tying knots");
     expect(custom.model).toBe("opus");
     // (The provider adds its own line after it, asking for JSON alone.)
-    expect(custom.system.startsWith(`${MINE}\n\n${space.prompt.contract}`)).toBe(true);
+    expect(custom.system.startsWith(`${MINE}\n\n${fixedPart(space.prompt)}`)).toBe(true);
 
     // Reset, the model and the instructions each on its own.
     await openCustomize(win);
@@ -111,17 +111,40 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Standard · Sonnet · Claude · your instructions");
     expect(await tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
     await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
+    // Reset to default puts the default text back; nothing is lost until Save.
     await editor.getByRole("button", { name: "Reset to default" }).click();
     await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(space.prompt.instructions);
-    await editor.getByRole("button", { name: "Cancel" }).click();
+    expect(await tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toHaveCount(0);
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toHaveCount(0);
     expect(await tasksFile(home)).toEqual({});
     const reset = await startSpace(win, claude, "more knots");
     expect(reset.model).toBe("sonnet");
     expect(reset.system.startsWith(assemble(space.prompt))).toBe(true);
 
-    // Reset all, after asking.
+    // Closing with unsaved text asks first.
     await openCustomize(win);
+    await row(win, "idea.ask").getByRole("button", { name: "Answer your question: instructions" }).click();
+    const ask = win.getByRole("dialog", { name: "Answer your question" });
+    await ask.getByRole("textbox", { name: "Instructions" }).fill("Answer in one sentence.");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask.getByText("Discard them?")).toBeVisible();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(ask.getByRole("textbox", { name: "Instructions" })).toHaveValue("Answer in one sentence.");
+    await ask.getByRole("button", { name: "Save" }).click();
+    // A changed row's own Reset puts back its model and its instructions together.
+    await row(win, "idea.ask").getByRole("button", { name: "Answer your question: model" }).click();
+    await win.getByRole("menuitemradio", { name: "Fast" }).click();
+    expect(await tasksFile(home)).toEqual({ "idea.ask": { instructions: "Answer in one sentence.", model: "fast" } });
+    await row(win, "idea.ask").getByRole("button", { name: "Answer your question: reset" }).click();
+    await expect(row(win, "idea.ask").getByText("Changed", { exact: true })).toHaveCount(0);
+    expect(await tasksFile(home)).toEqual({});
+    // The redraft follows the area draft's instructions: it has no editor of its own.
+    await expect(row(win, "area.redraft").getByText("Follows the instructions of “Draft an area's ideas”.")).toBeVisible();
+    await expect(row(win, "area.redraft").getByRole("button", { name: /instructions/ })).toHaveCount(0);
+
+    // Reset all, after asking.
     await row(win, "idea.lesson").getByRole("button", { name: "Write a lesson: model" }).click();
     await win.getByRole("menuitemradio", { name: "Deep" }).click();
     await row(win, "answer.grade").getByRole("button", { name: "Grade typed answers: model" }).click();

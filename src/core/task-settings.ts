@@ -14,12 +14,11 @@
  * with no name, instructions that are blank, too long or not plain text.
  * Reading never fails.
  */
-import { PROVIDER_IDS, TIERS, type ModelChoice, type Tier } from "./port";
-import { isTaskId, type TaskId } from "./tasks";
+import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "./port";
+import { isTaskId, taskInfo, type TaskId } from "./tasks";
 
 /** The most a task's instructions may hold, in characters. */
 export const MAX_INSTRUCTIONS = 8000;
-const MAX_MODEL = 200;
 
 /** Where a task runs instead of its own tier: another tier, or one provider's model. */
 export type TaskModel = Tier | ModelChoice;
@@ -47,7 +46,7 @@ function modelOf(x: unknown): TaskModel | null {
   if (!isObject(x)) return null;
   const provider = PROVIDER_IDS.find((p) => p === x["provider"]);
   const model = typeof x["model"] === "string" ? x["model"].trim() : "";
-  return provider && model !== "" && model.length <= MAX_MODEL ? { provider, model } : null;
+  return provider && isModelId(model) ? { provider, model } : null;
 }
 
 /** Kept only if it is already what `cleanInstructions` would keep: a file is not repaired into something the learner did not write. */
@@ -67,7 +66,9 @@ export function parseTaskSettings(text: string | null): TaskSettings {
   for (const [id, value] of Object.entries(tasks)) {
     if (!isTaskId(id) || !isObject(value)) continue;
     const model = modelOf(value["model"]);
-    const instructions = instructionsOf(value["instructions"]);
+    // Instructions that are the default, or for a task that follows another's, change nothing.
+    const own = instructionsOf(value["instructions"]);
+    const instructions = own !== null && own !== taskInfo(id).prompt.instructions && taskInfo(id).follows === undefined ? own : null;
     const setting: TaskSetting = { ...(model !== null ? { model } : {}), ...(instructions !== null ? { instructions } : {}) };
     if (setting.model !== undefined || setting.instructions !== undefined) out[id] = setting;
   }
