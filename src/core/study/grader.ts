@@ -133,8 +133,6 @@ export function createGrader(deps: GraderDeps): Grader {
   let current: { stop(): void } | null = null;
   let currentAutomatic = false;
   let generation = 0;
-  /** Answers the model could not grade even alone: left waiting, and not asked again until the next run. */
-  const skipped = new Set<EventId>();
   /** A failure of the model itself (no model, signed out) was met: `answered` sends nothing until a `flush`, and its answer waits. */
   let held = false;
   const last: { failure: Failure | null } = { failure: null };
@@ -188,17 +186,14 @@ export function createGrader(deps: GraderDeps): Grader {
       if (outcome === "down") held = true;
       if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
       if (outcome === "bad") {
-        // One answer the model cannot grade must not hold the others: try each alone, and set aside the ones that fail alone.
+        // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
         for (const w of batch.length > 1 ? batch : []) {
           const alone = await gradeBatch(record, id, [w], automatic);
-          if (alone === "bad") skipped.add(w.attempt);
-          else if (alone !== "graded") {
+          if (alone !== "graded" && alone !== "bad") {
             if (alone === "down") held = true;
             return false;
           }
         }
-        // An answer graded at once that fails is not set aside: the next flush tries it again.
-        if (batch.length === 1 && size > 1) skipped.add(batch[0]!.attempt);
       }
       waiting = waiting.slice(batch.length);
     }
@@ -221,7 +216,7 @@ export function createGrader(deps: GraderDeps): Grader {
       for (const id of spaces) {
         let waiting: Waiting[];
         try {
-          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => (only ? w.attempt === only : !skipped.has(w.attempt)));
+          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
         } catch {
           continue;
         }
