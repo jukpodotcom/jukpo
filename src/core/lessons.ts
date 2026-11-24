@@ -43,6 +43,7 @@
  * (or has failed), never waiting for its check, a regeneration that follows it,
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
+import { kindOf } from "./learning/kinds";
 import type { IdeaId, KeyPointId, SpaceId } from "./ids";
 import { ModelError, toModelError, type Models } from "./models";
 import { RecordError } from "./context";
@@ -250,7 +251,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         point,
         others: points.filter((p) => p.id !== point.id).map((p) => p.text),
         need,
-        have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), contexts: used() },
+        have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), kinds: mine.flatMap((q) => kindOf(q) ?? []), contexts: used() },
       };
       try {
         const got = await turn(job, () => {
@@ -476,7 +477,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
             point: points.find((x) => x.id === p.id)!,
             others: idea.keyPoints.filter((k) => k.id !== p.id).map((k) => k.text),
             need,
-            have: { types: [...new Set(p.bank.map((q) => q.type))], prompts: p.bank.map((q) => q.prompt), contexts },
+            have: { types: [...new Set(p.bank.map((q) => q.type))], prompts: p.bank.map((q) => q.prompt), kinds: p.bank.flatMap((q) => kindOf(q) ?? []), contexts },
             ...(mine[0] ? { replaces: { prompt: mine[0].prompt, note: mine[0].note } } : {}),
           };
           try {

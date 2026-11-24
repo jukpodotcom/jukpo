@@ -846,6 +846,8 @@ export function createStudy(deps: StudyDeps): Study {
         const r = await read();
         if (!live(c.g) || !r) return;
         const result = checkFill(ask.question, entries);
+        // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
+        if (result.unreadable) return;
         const done = await write(r, ask, fillAnswer(entries), [tapGrade(ask.question, result)], guessing);
         await settleAnswer(c.g, ask, done, { fill: result }, !result.right);
       } catch (e) {

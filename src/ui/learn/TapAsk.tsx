@@ -28,6 +28,7 @@ import { TapOrder } from "./TapOrder";
 import { TapSort } from "./TapSort";
 import { TapSpot } from "./TapSpot";
 import { Prose } from "../prose/Prose";
+import { fenced } from "../prose/fence";
 
 /** The longest line of why a learner may give with a pick. */
 const REASON_MAX = 200;
@@ -91,7 +92,13 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
         <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
         {head.context}
         <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
-        {question.diagram && <div data-testid="label-diagram"><Prose text={`\`\`\`mermaid\n${numberedDiagram(question.diagram)}\n\`\`\``} /></div>}
+        {question.diagram && (
+          <div data-testid="label-diagram">
+            <Prose text={fenced(numberedDiagram(question.diagram), "mermaid")} />
+            {/* The picture has no text of its own to a screen reader: its source, with the blanks numbered, says where each blank sits. */}
+            <p className="sr-only">{ANSWERED.diagramSource(numberedDiagram(question.diagram))}</p>
+          </div>
+        )}
         <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
         {asksReason && !result && (
           <label className="flex flex-col gap-1.5">

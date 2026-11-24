@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FillGap } from "../types";
-import { checkFill, fillAnswer, normalise, parseNumber, promptParts, validateFillQuestion } from "./fill";
+import { checkFill, fillAnswer, normalise, parseNumber, promptParts, unreadableGaps, validateFillQuestion } from "./fill";
 import { tapGrade } from "./taps";
 import { tid } from "../testkit";
 
@@ -17,13 +17,49 @@ describe("normalising a text answer", () => {
     expect(normalise("a")).toBe("a");
     expect(normalise("...")).toBe("");
   });
+
+  it("keeps the symbols that are part of the answer: C++, C#, .NET, 50%, -5, n!, O(n)", () => {
+    expect(normalise("C++")).toBe("c++");
+    expect(normalise("C#")).toBe("c#");
+    expect(normalise("C")).toBe("c");
+    expect(normalise(".NET")).toBe(".net");
+    expect(normalise("50%")).toBe("50%");
+    expect(normalise("-5")).toBe("-5");
+    expect(normalise("\u22125")).toBe("-5");
+    expect(normalise("n!")).toBe("n!");
+    expect(normalise("O(n)")).toBe("o(n)");
+    expect(normalise("O(n log n).")).toBe("o(n log n)");
+    expect(normalise("\u201c(the ring\u201d")).toBe("ring");
+    expect(normalise("yes!")).toBe("yes");
+  });
+
+  it("tells C++ from C and -5 from 5 in a check, and accepts both in one question", () => {
+    expect(checkFill(q("[[1]]", text("C++")), ["C"]).right).toBe(false);
+    expect(checkFill(q("[[1]]", text("c++")), ["C++."]).right).toBe(true);
+    expect(checkFill(q("[[1]]", text("-5")), ["5"]).right).toBe(false);
+    expect(validateFillQuestion(q("[[1]]", text("C++", "C")))).toBeNull();
+  });
 });
 
 describe("reading a number", () => {
+  it("accepts, after the number, only a blank, %, or the gap's unit (and its plural)", () => {
+    expect(parseNumber("2.5 km", "km")).toBe(2.5);
+    expect(parseNumber("2.5 m", "km")).toBeNull();
+    expect(parseNumber("3 keys", "key")).toBe(3);
+    expect(parseNumber("3 key", "keys")).toBe(3);
+    expect(parseNumber("5m", "m")).toBe(5);
+    expect(parseNumber("5M", "keys")).toBeNull();
+    expect(parseNumber("50%", "%")).toBe(50);
+    expect(parseNumber("50 percent")).toBeNull();
+  });
+
   it("reads plain, grouped, decimal, fraction, signed and unit-carrying answers", () => {
     const cases: [string, number | null][] = [
       ["42", 42], ["-3", -3], ["−3", -3], ["0.5", 0.5], [".5", 0.5], ["1,000", 1000], ["1 000", 1000], ["1_000_000", 1e6], ["1,5", 1.5], ["0,25", 0.25], ["1,000.5", 1000.5],
-      ["1/4", 0.25], ["2.5 km", 2.5], ["50%", 50], ["1e3", 1000], ["  7  ", 7], ["about nine", null], ["", null], ["1/0", null], ["abc 4", null],
+      ["1/4", 0.25], ["50%", 50], ["1e3", 1000], ["  7  ", 7], ["about nine", null], ["", null], ["1/0", null], ["abc 4", null],
+      ["~40", 40], ["\u224840", 40], ["about 40", 40], ["around 40", 40], ["$40", 40], ["\u00bd", 0.5], ["2 1/2", 2.5], ["-1/2", -0.5],
+      ["3 x 10^8", 3e8], ["3\u00d710^8", 3e8], ["10^6", 1e6], ["1.5k", 1500], ["2M", null], ["3 million", 3e6], ["40-50", null], ["40 to 50", null], ["40\u201350", null],
+      ["2.5 m", null], ["3 apples", null],
     ];
     for (const [given, want] of cases) expect(parseNumber(given), given).toBe(want);
   });
@@ -42,7 +78,13 @@ describe("checking a fill question", () => {
 
   it("a number gap is right within its tolerance, edges included, and shows its range", () => {
     const k = q("How many?", number(4, 1, "keys"));
-    for (const [given, right] of [["4", true], ["3", true], ["5", true], ["5.0001", false], ["2.9", false], ["4 keys", true], ["four", false]] as const) expect(checkFill(k, [given]).right, given).toBe(right);
+    for (const [given, right] of [["4", true], ["3", true], ["5", true], ["5.0001", false], ["2.9", false], ["4 keys", true], ["four", false], ["4 miles", false]] as const) expect(checkFill(k, [given]).right, given).toBe(right);
+    // Words and another unit are not answers: they are flagged, so the screen can ask again without counting a miss.
+    expect(checkFill(k, ["four"])).toMatchObject({ right: false, unreadable: true });
+    expect(checkFill(k, ["4 miles"]).unreadable).toBe(true);
+    expect(checkFill(k, ["9"]).unreadable).toBe(false);
+    expect(unreadableGaps(k, ["4 miles"])).toEqual([0]);
+    expect(unreadableGaps(k, [""])).toEqual([]);
     expect(checkFill(k, ["9"]).answer).toEqual(["between 3 and 5 keys"]);
     expect(checkFill(q("n", number(0.3)), ["0.30000000000000004"]).right).toBe(true);
     expect(checkFill(q("n", number(12, 0, "%")), ["12"]).answer).toEqual(["12 %"]);
@@ -91,5 +133,6 @@ describe("a fill question that can be asked", () => {
     expect(validateFillQuestion(q("[[1]] only", text("a"), text("b")))).toMatch(/every gap or none/);
     expect(validateFillQuestion(q("[[2]]", text("a")))).toMatch(/does not have/);
     expect(validateFillQuestion(q("Where? Say it.", text("a"), text("b")))).toBeNull();
+    expect(validateFillQuestion(q("The **[[1]]** node", text("a")))).toMatch(/Formatting/);
   });
 });

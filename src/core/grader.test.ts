@@ -403,13 +403,13 @@ describe("a reason given with a pick", () => {
   }
   const outcomeOf = async (w: World, attempt: EventId) => (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
 
-  it("is read by the model with the option picked and the reference reason, and the pick still counts at once", async () => {
+  it("is read by the model with the option picked and the reference reason; until it is read the pick is pending, timing the point but confirming nothing", async () => {
     const w = await gradingWorld();
     const attempt = await reasoned(w, "because only keys next to it change owner");
     const [waiting] = waitingIn(await w.handle.state(), w.record.device);
     expect(waiting!.ask).toMatchObject({ picked: "Only nearby keys", reference: "Only the keys next to the new node move.", answer: "because only keys next to it change owner" });
     expect(JSON.parse(gradeMessage([waiting!.ask])).answers[0].chose).toBe("Only nearby keys");
-    expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", confirmed: true, pending: false });
+    expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", timing: "gotIt", confirmed: false, pending: true });
   });
 
   it("can only be lowered by the reason: a right pick with a poor reason is Partly, a good one stays Got it", async () => {
@@ -421,7 +421,7 @@ describe("a reason given with a pick", () => {
       return JSON.stringify({ answers: answers.map((x) => ({ answer: x.answer, points: { P1: x.learner.startsWith("only") ? { mark: "gotIt", quote: "only keys next to the new node" } : { mark: "notYet", missing: "No reason given.", tip: "Say why." } } })) });
     });
     await grader(w).flush(w.space);
-    expect((await outcomeOf(w, poor))?.mark).toBe("notYet");
+    expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
     expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
   });
 });

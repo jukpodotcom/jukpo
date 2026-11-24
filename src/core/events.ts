@@ -23,7 +23,13 @@
  *
  * Evidence added after the first release is additive: the `checked` kind has
  * no `map`, so an older reader ignores it, and a tap option's optional `side`
- * is an unknown key to one that predates it. A run of "I already know this"
+ * is an unknown key to one that predates it. The question kinds that came later
+ * are additive for a new optional field (`frame`, `diagram`, `reason`, `language`)
+ * but not for a new value: a reader that predates the shapes `sort` and `label`,
+ * the form `fill` or the answer `{ gaps }` finds the line fails its check and skips
+ * it (as it does any line of a shape it does not know), so on that device those
+ * questions do not exist and their attempts are evidence of a question it lacks. A
+ * run of "I already know this"
  * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
  *
  * What a caller may rely on: an `Event` is whole (its fields are what its

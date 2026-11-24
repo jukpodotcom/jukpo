@@ -56,7 +56,7 @@ const FRAMES = ["predict", "teach", "cue"] as const;
 /** Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
 function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
   if (question.form === "fill") return frame === "predict";
-  if (question.form === "tap") return frame === "predict" && question.shape === "choose";
+  if (question.form === "tap") return frame === "predict" && question.shape === "choose" && question.reason === undefined;
   return question.language === undefined;
 }
 
@@ -108,7 +108,7 @@ export interface RefillInput extends IdeaFacts {
   /** How many more practice questions, and whether a transfer case. */
   readonly need: { readonly practice: number; readonly transfer: boolean };
   /** What the key point's bank already has: types and contexts used, and prompts (so none is repeated), and the contexts of the idea's other questions. */
-  readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; readonly contexts: readonly string[] };
+  readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; /** The kinds (a sort, a cloze…) the key point's questions already have, so the cap on one kind counts them too. */ readonly kinds?: readonly string[]; readonly contexts: readonly string[] };
   /** A question the learner reported as wrong and that was withdrawn, with what they said: this one replaces it. */
   readonly replaces?: { readonly prompt: string; readonly note: string | null };
 }
@@ -267,6 +267,8 @@ interface ReadContext {
   readonly used: readonly string[];
   /** Prompts the point already has. */
   readonly prompts: readonly string[];
+  /** Kinds the point already has (a refill): they count toward the cap. */
+  readonly kinds?: readonly string[];
 }
 
 const empty = (): Record<DropReason, number> => ({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
@@ -350,6 +352,8 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   const transferred = new Set<KeyPointId>();
   const contextsUsed = [...ctx.used, ...candidates.filter((c) => !c.transfer).flatMap((c) => (c.question.context ? [c.question.context] : []))];
   const ways = new Map<string, number>();
+  // A refill is for one key point, and what it already has counts toward the cap.
+  for (const k of ctx.kinds ?? []) ways.set(`${ctx.points[0]!.id}:${k}`, (ways.get(`${ctx.points[0]!.id}:${k}`) ?? 0) + 1);
   for (const c of candidates) {
     if (!c.transfer) {
       // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
@@ -405,7 +409,7 @@ export function readBank(text: string, input: BankInput): BankResult | string {
 export function readRefill(text: string, input: RefillInput): RefillResult | string {
   try {
     const points = labelled([{ id: input.point.id, text: input.point.text, wrongs: input.point.wrongs }]);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: false, used: input.have.contexts, prompts: input.have.prompts });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: false, used: input.have.contexts, prompts: input.have.prompts, ...(input.have.kinds ? { kinds: input.have.kinds } : {}) });
     // No more than were asked for: practice questions, and a transfer case only if one was wanted.
     const practice = questions.filter((q) => q.type !== "transfer").slice(0, input.need.practice);
     const transfer = input.need.transfer ? questions.filter((q) => q.type === "transfer").slice(0, 1) : [];

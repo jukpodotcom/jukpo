@@ -72,7 +72,7 @@ export const ACTIVITIES = {
   reading: { title: "The lesson", why: "The whole lesson to read through again, with no questions. It works best as a refresh before you try to recall it." },
   practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
   cloze: { title: "Fill the gap", why: "Pulling the missing word from memory, with the rest of the sentence as a cue, is recall, not recognition: it tells you whether you know the idea or only recognise it. Type the word or a short phrase; case and small words like \u201cthe\u201d don\u2019t matter. The app checks it, and it strengthens the idea like any question." },
-  number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. The app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
+  number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. Where the answer is an estimate the app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
   reason: { title: "Choose, then say why", why: "Picking the right answer can be luck; saying why shows whether you understand it. Choose an option and write one line: the choice is checked at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
   code: { title: "Write code", why: "Writing the code yourself shows whether you can actually do it, not just read it. A grader reads it against what a good solution does and never runs it, so any correct approach counts. Afterwards your code is shown beside a reference." },
   predict: { title: "Predict what happens", why: "Guessing the result before you see it makes you run the idea in your head, and a wrong guess is what you learn from. Work out what happens, then check. It strengthens the idea like any question." },
@@ -128,6 +128,8 @@ export const ANSWERED = {
   /** Match: the learner's pair, and the right partner of a wrongly paired item. */
   yourPair: "Your pair",
   goesWith: (partner: string) => `Goes with: ${partner}`,
+  /** Label: what a screen reader is told of the diagram. */
+  diagramSource: (source: string) => `Diagram, as its source, with the blanks numbered: ${source.replace(/\s+/g, " ")}`,
   /** Sort: the group the learner chose, and the group a wrongly placed item belongs in. */
   yourGroup: "Your group",
   belongsIn: (group: string) => `Belongs in: ${group}`,
@@ -140,9 +142,11 @@ export const ANSWERED = {
   whyPrompt: "Why? Say it in one line.",
   whyLabel: "Your reason",
   readingReason: "Reading your reason\u2026",
-  laterReason: "The grader will read your reason later.",
+  laterReason: "The grader will read your reason later. Until then your choice stands, but it doesn\u2019t move your level.",
   /** Fill: beside a box that was right, and what was accepted beside one that was not. */
   fillRight: "Right",
+  /** A number's box holds something that is not a number (or has another unit): it is not sent. */
+  fillUnreadable: (unit?: string) => `Couldn\u2019t read that as a number${unit ? ` in ${unit}` : ""}. Write just the number.`,
   fillExpected: (answer: string) => `Right answer: ${answer}`,
   /** The re-teach under a typed answer's points, and its list of what to include. */
   reteach: "Once more, short",

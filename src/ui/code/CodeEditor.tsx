@@ -13,7 +13,7 @@
  *
  * `value` changing from outside replaces the document without calling
  * `onChange`. The code is never run, and is never shown as anything but text.
- * More than `maxLength` characters is not taken.
+ * More than `maxLength` characters is not taken: a paste is cut at it. Its name, description and `disabled` follow the props.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertTab } from "@codemirror/commands";
@@ -53,10 +53,17 @@ export interface CodeEditorProps {
   disabled?: boolean;
 }
 
+/** The box's accessible name and description, and whether it takes input: one compartment, so they can change. */
+const propsOf = (label: string, describedBy: string | undefined, disabled: boolean | undefined) => [
+  EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true", ...(describedBy ? { "aria-describedby": describedBy } : {}), spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
+  EditorView.editable.of(!disabled),
+];
+
 export default function CodeEditor({ value, language, label, onChange, onSubmit, maxLength, describedBy, disabled }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const lang = useRef(new Compartment());
+  const props = useRef(new Compartment());
   const handlers = useRef({ onChange, onSubmit });
   useEffect(() => {
     handlers.current = { onChange, onSubmit };
@@ -89,9 +96,9 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
           syntaxHighlighting(classHighlighter),
           theme,
           placeholder("Write your code here…"),
-          EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true", ...(describedBy ? { "aria-describedby": describedBy } : {}), spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
-          EditorState.transactionFilter.of((tr) => (tr.docChanged && tr.newDoc.length > maxLength ? [] : tr)),
-          EditorView.editable.of(!disabled),
+          props.current.of(propsOf(label, describedBy, disabled)),
+          // A paste that would pass the limit is cut at it (the count under the box shows the limit was met), never dropped whole.
+          EditorState.transactionFilter.of((tr) => (tr.docChanged && tr.newDoc.length > maxLength ? [tr, { changes: { from: maxLength, to: tr.newDoc.length }, sequential: true }] : tr)),
           keymap.of([
             { key: "Escape", run: () => ((escaped = true), true) },
             { key: "Tab", run: leaving(tab), shift: leaving(indentLess) },
@@ -122,6 +129,11 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
     // The editor is made once; `value` is its start, and later values arrive by the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The name, the description and whether it takes input can change while the box is up.
+  useEffect(() => {
+    view.current?.dispatch({ effects: props.current.reconfigure(propsOf(label, describedBy, disabled)) });
+  }, [label, describedBy, disabled]);
 
   // The language is loaded as its own chunk; until it is, the code is plain, and a language that is not known stays plain.
   useEffect(() => {

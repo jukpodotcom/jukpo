@@ -24,6 +24,8 @@ export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmi
   const [guessing, setGuessing] = useState(false);
   const form = useId();
   const help = `${useId()}-help`;
+  // Code keeps its indentation: only blank lines before it and space after it go.
+  const answer = language !== undefined ? value.replace(/^(?:[ \t]*\n)+/, "").trimEnd() : value.trim();
   const ready = value.trim() !== "" && !disabled;
   return (
     <div data-testid="typed-question" className="divide-y divide-line">
@@ -32,7 +34,7 @@ export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmi
         className="flex flex-col gap-3 px-5 py-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) onSubmit({ text: value.trim(), guessing });
+          if (ready) onSubmit({ text: answer, guessing });
         }}
       >
         {head && <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} />}
@@ -42,7 +44,7 @@ export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmi
           <div className="flex flex-col gap-1.5">
             <span className="text-small text-faint">{hint ?? "Write your code."}</span>
             <Suspense fallback={<p className="text-small text-faint">Opening the editor{"\u2026"}</p>}>
-              <CodeEditor value={value} language={language} label="Your code" onChange={onChange} onSubmit={() => ready && onSubmit({ text: value.trim(), guessing })} maxLength={maxLength} describedBy={help} {...(disabled ? { disabled } : {})} />
+              <CodeEditor value={value} language={language} label="Your code" onChange={onChange} onSubmit={() => ready && onSubmit({ text: answer, guessing })} maxLength={maxLength} describedBy={help} {...(disabled ? { disabled } : {})} />
             </Suspense>
           </div>
         ) : (
@@ -56,14 +58,15 @@ export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmi
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) onSubmit({ text: value.trim(), guessing });
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) onSubmit({ text: answer, guessing });
             }}
           />
         </label>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <TapGuessing checked={guessing} disabled={disabled} onChange={setGuessing} />
-          <span data-testid="answer-count" className="ml-auto text-small text-faint tabular-nums">{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
+          <span data-testid="answer-count" className={`ml-auto text-small tabular-nums ${value.length >= maxLength ? "text-danger" : "text-faint"}`}>{value.length.toLocaleString("en-US")} / {maxLength.toLocaleString("en-US")}</span>
+          <span role="status" className="sr-only">{value.length >= maxLength ? "That is the most the box takes." : ""}</span>
         </div>
         <p id={help} className="text-small text-faint">{language !== undefined ? CODE_HELP : TYPED_HELP}</p>
       </form>

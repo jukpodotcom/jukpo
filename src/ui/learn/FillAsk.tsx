@@ -12,7 +12,7 @@
  * Enter in a box submits.
  */
 import { useId, type ReactNode } from "react";
-import { promptParts, type FillQuestion, type FillResult } from "../../core";
+import { promptParts, unreadableGaps, type FillQuestion, type FillResult } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
@@ -41,21 +41,26 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
   onReport?(): void;
 }) {
   const form = useId();
-  const ready = question.gaps.every((_, i) => (value[i] ?? "").trim() !== "");
+  const unreadable = unreadableGaps(question, value);
+  const ready = question.gaps.every((_, i) => (value[i] ?? "").trim() !== "") && unreadable.length === 0;
+  const ids = useId();
   const parts = promptParts(question.prompt, question.gaps.length);
   const inline = parts.some((p) => typeof p !== "string");
   const set = (i: number, text: string) => onChange(question.gaps.map((_, j) => (j === i ? text : (value[j] ?? ""))));
   const box = (i: number) => {
     const gap = question.gaps[i]!;
     const mark = result?.gaps[i];
-    const name = question.gaps.length === 1 ? "Your answer" : `Gap ${i + 1}`;
+    const name = question.gaps.length === 1 ? "Your answer" : `Gap ${i + 1} of ${question.gaps.length}`;
+    const noteId = `${ids}-note-${i}`;
+    const unread = !mark && unreadable.includes(i);
     return (
       <span key={`gap-${i}`} className="mx-1 inline-flex flex-wrap items-center gap-x-2 align-middle">
         <input
           type="text"
           inputMode={gap.kind === "number" ? "decimal" : "text"}
           aria-label={name}
-          aria-invalid={mark ? !mark.right : undefined}
+          aria-invalid={mark ? !mark.right : unread || undefined}
+          aria-describedby={mark || unread ? noteId : undefined}
           autoComplete="off"
           spellCheck={false}
           value={value[i] ?? ""}
@@ -71,8 +76,9 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
           )}
         />
         {gap.kind === "number" && gap.unit && <span data-testid="fill-unit" className="text-body text-soft">{gap.unit}</span>}
+        {unread && gap.kind === "number" && <span id={noteId} data-testid="fill-unreadable" className="text-small text-soft">{ANSWERED.fillUnreadable(gap.unit)}</span>}
         {mark && (
-          <span data-testid="fill-mark" className="inline-flex items-center gap-1 text-small" style={{ color: mark.right ? "var(--sage-ink)" : "var(--danger)" }}>
+          <span id={noteId} data-testid="fill-mark" className="inline-flex items-center gap-1 text-small" style={{ color: mark.right ? "var(--sage-ink)" : "var(--danger)" }}>
             <ToneIcon tone={mark.right ? "right" : "wrong"} className="size-3.5" />
             {mark.right ? ANSWERED.fillRight : ANSWERED.fillExpected(mark.expected)}
             <span className="sr-only">{mark.right ? ANSWERED.saidRight : ANSWERED.saidWrong}</span>

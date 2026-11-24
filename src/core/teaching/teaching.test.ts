@@ -363,6 +363,17 @@ describe("a bank reply", () => {
     expect(r.questions.filter((q) => q.type === "spotError")).toHaveLength(3);
   });
 
+  it("counts the kinds a key point already has toward the cap when it is refilled", () => {
+    const sort = (n: number) => ({ ...question(1, 0), shape: "sort", options: undefined, prompt: `Refill sort ${n}.`, groups: ["A", "B"], items: [{ text: "a", group: "A" }, { text: "b", group: "B" }, { text: "c", group: "A" }] });
+    const input = { space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "" }, lesson: bankInput().lesson, point: bankInput().points[0]!, others: [], need: { practice: 3, transfer: false }, have: { types: [], prompts: [], kinds: ["sort", "sort"], contexts: [] } };
+    const none = readRefill(JSON.stringify({ questions: [sort(1), question(1, 3, { prompt: "Plain one." })] }), input);
+    if (typeof none === "string") throw new Error(none);
+    expect(none.questions.map((q) => q.prompt)).toEqual(["Plain one."]);
+    const some = readRefill(JSON.stringify({ questions: [sort(1), sort(2)] }), { ...input, have: { ...input.have, kinds: ["sort"] } });
+    if (typeof some === "string") throw new Error(some);
+    expect(some.questions).toHaveLength(1);
+  });
+
   it("is refused if it is not JSON, a label names nothing, or nothing in it is usable", () => {
     refused(readBank("Sure, here you go", bankInput()));
     refused(readBank(JSON.stringify({ questions: [question(9, 0)] }), bankInput()));

@@ -33,7 +33,7 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
   const text = (id: OptionId | null | undefined) => question.options.find((o) => o.id === id)?.text ?? "";
   const items = question.options.filter((o) => o.side === "left");
   return (
-    <ul aria-label={question.prompt} className="flex flex-col gap-2">
+    <ul aria-label="Your sort, item by item" className="flex flex-col gap-2">
       {items.map((item, i) => {
         const m = result.marks.get(item.id);
         const state = m?.verdict === "right" ? "right" : "wrong";
@@ -52,7 +52,9 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
 function Asking({ question, layout, value, onChange }: TapProps) {
   const [held, setHeld] = useState<OptionId | null>(null);
   const [announce, setAnnounce] = useState("");
-  const hint = `${useId()}-hint`;
+  const id = useId();
+  const hint = `${id}-hint`;
+  const promptId = `${id}-prompt`;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   if (layout.shape !== "sort") return null;
   const { left: items, right: groups } = layout;
@@ -73,7 +75,14 @@ function Asking({ question, layout, value, onChange }: TapProps) {
   const heldText = held ? text(held) : null;
   return (
     <DndContext sensors={sensors} onDragEnd={dropped} accessibility={{ screenReaderInstructions: { draggable: "" } }}>
-      <div role="group" aria-label={question.prompt} aria-describedby={hint} data-testid="sort" className="flex flex-col gap-3" onKeyDown={(e) => e.key === "Escape" && setHeld(null)}>
+      <div role="group" aria-label="Sort into groups" aria-describedby={`${hint} ${promptId}`} data-testid="sort" className="flex flex-col gap-3" onKeyDown={(e) => {
+          if (e.key === "Escape" && held) {
+            // Escape drops the choice and nothing else (it would otherwise close what the question is in).
+            e.stopPropagation();
+            setHeld(null);
+          }
+        }}>
+        <p id={promptId} className="sr-only">{question.prompt}</p>
         <Zone id={POOL} title={ANSWERED.notSorted} heldText={heldText} onChoose={() => held && place(held, null)} disabled={held === null || groupOf(held) === null} muted count={unsorted.length}>
           {unsorted.map((x) => <Chip key={x.id} id={x.id} text={x.text} where={null} held={held === x.id} onChoose={() => chosen(x.id)} />)}
         </Zone>

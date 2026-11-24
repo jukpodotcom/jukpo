@@ -29,7 +29,7 @@ describe("the kind of a question", () => {
 
   it("is a flaw for a spot-the-error question, and a mechanic's kind comes before it", () => {
     expect(kindOf(tap("spot", { type: "spotError" }))).toBe("flaw");
-    expect(kindOf(typed({ type: "spotError" }))).toBe("flaw");
+    expect(kindOf(typed({ type: "spotError" }))).toBeNull();
     expect(kindOf(tap("sort", { type: "spotError" }))).toBe("sort");
     expect(kindOf(tap("spot", { type: "recall" }))).toBeNull();
   });

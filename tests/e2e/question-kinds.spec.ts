@@ -98,7 +98,12 @@ test("fill: a cloze and a number are typed into their boxes and checked by code,
     const number = win.getByTestId("fill-number");
     await expect(number.getByRole("heading", { name: /^Give a number/ })).toBeVisible();
     await expect(number.getByTestId("fill-unit")).toHaveText("keys");
-    await number.getByRole("textbox", { name: "Your answer" }).fill("250");
+    // Something that is not a number (or has another unit) is not an answer: it is not sent, and the box says what to write.
+    await number.getByRole("textbox", { name: "Your answer" }).fill("about a hundred");
+    await expect(number.getByTestId("fill-unreadable")).toContainText("Couldn\u2019t read that as a number");
+    await expect(number.getByRole("button", { name: "Submit answer" })).toBeDisabled();
+    await number.getByRole("textbox", { name: "Your answer" }).fill("250 keys");
+    await expect(number.getByTestId("fill-unreadable")).toHaveCount(0);
     await number.getByRole("textbox", { name: "Your answer" }).press("Enter");
     await expect(number.getByTestId("grade")).toContainText("notYet");
     await expect(number.getByText("Not quite")).toBeVisible();

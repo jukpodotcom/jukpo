@@ -201,7 +201,9 @@ grader). Every other kind is a mechanic or a framing of one of these, and the un
 - **Mechanics** change how the answer is given or checked: `sort` (a pairing shape of the tap: items into 2 to 4
   groups) and `label` (a pairing shape: the numbered blanks of a Mermaid diagram, `@1`, `@2`, filled from a word
   bank) in `learning/taps.ts`; a cloze or a number in `learning/fill.ts`; a choice with a `reason` (the pick by
-  code, the reason by the grader, which may only lower the mark: `readAnswer`); a typed question with a
+  code, the reason by the grader, which may only lower the mark: `readAnswer`. Until the grader has read the
+  reason the outcome is pending: the pick times the key point but is not confirmed, so it moves no level; with no
+  grader ever, the pick stands for timing and is never confirmed); a typed question with a
   `language` (the code editor, `src/ui/code/`; the grader reads the code and never runs it).
 - **Framings** change only how it is put: `frame` is `predict`, `teach` or `cue`, and a `spotError` type is a flaw.
   They cost a label and a line in the bank prompt, nothing else.
