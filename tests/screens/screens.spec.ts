@@ -340,10 +340,10 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "27-sidebar-rename-space-in-place", theme);
       await win.keyboard.press("Escape");
       await space(win, C).click({ button: "right" });
-      await win.getByRole("menuitem", { name: "Delete" }).click();
+      await win.getByRole("menuitem", { name: "Archive" }).click();
       await expect(win.getByTestId("undo-toast")).toBeVisible();
       await rest(win);
-      await snap(win, "29-sidebar-delete-undo-toast", theme);
+      await snap(win, "29-sidebar-archive-undo-toast", theme);
       await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
       await expect(space(win, C)).toBeVisible();
       await space(win, C).click({ button: "right" });
@@ -1118,9 +1118,9 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// Recently deleted: two Spaces in the trash (one deleted yesterday, one 25 days ago), Delete forever's warning, and the empty page.
+// The Archive: two archived Spaces (one yesterday, one 25 days ago) and the sidebar's Archived entry, Delete forever's warning, and the empty page.
 for (const [scheme, theme] of THEMES) {
-  test(`recently deleted in ${theme}`, async () => {
+  test(`the archive in ${theme}`, async () => {
     const { app, close } = await launch({
       before: (home) =>
         seed(home, async (s) => {
@@ -1128,33 +1128,30 @@ for (const [scheme, theme] of THEMES) {
           await s.space(B, { Basics: ["p-values"] });
           const gone = await s.space(E, { Basics: ["Kneading"] });
           s.clock.now = Date.now() - 25 * DAY;
-          await s.record.trashSpace(gone as never);
+          await s.record.archiveSpace(gone as never);
           const recent = await s.space(C, { Basics: ["Cadences"] });
           await s.record.space(recent as never).set(recent as never, { icon: "guitar", colour: "hue:340" });
           s.clock.now = Date.now() - DAY;
-          await s.record.trashSpace(recent as never);
-          // This device saw them go when they went (its own count of the days).
-          await writeFile(join(home, "trash.json"), JSON.stringify({ format: 1, seen: { [gone]: Date.now() - 25 * DAY, [recent]: Date.now() - DAY }, lastRead: Date.now() - 3_600_000 }));
+          await s.record.archiveSpace(recent as never);
         }),
     });
     try {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
-      await win.getByRole("button", { name: "Settings", exact: true }).click();
-      await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Recently deleted" }).click();
-      await expect(win.locator("[data-trashed]")).toHaveCount(2);
+      await win.getByRole("button", { name: /^Archived/ }).click();
+      await expect(win.locator("[data-archived]")).toHaveCount(2);
       await rest(win);
-      await snap(win, "130-settings-recently-deleted", theme);
-      await win.locator(`[data-trashed="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
+      await snap(win, "130-archive", theme);
+      await win.locator(`[data-archived="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
       await expect(win.getByRole("dialog", { name: "Delete this Space forever?" })).toBeVisible();
       await rest(win);
-      await snap(win, "131-settings-delete-forever-confirm", theme);
+      await snap(win, "131-archive-delete-forever-confirm", theme);
       await win.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
-      await win.locator(`[data-trashed="${C}"]`).getByRole("button", { name: "Restore" }).click();
-      await expect(win.getByText("Nothing here")).toBeVisible();
+      await win.locator(`[data-archived="${C}"]`).getByRole("button", { name: "Unarchive" }).click();
+      await expect(win.getByText("Nothing is archived")).toBeVisible();
       await rest(win);
-      await snap(win, "132-settings-recently-deleted-empty", theme);
+      await snap(win, "132-archive-empty", theme);
     } finally {
       await close();
     }

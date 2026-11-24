@@ -275,22 +275,19 @@ the property tests run on (`JUKPO_PROP_RUNS=5000 npx vitest run
 src/core/record.property.test.ts` for a long soak; a failure prints a seed and
 path that `JUKPO_PROP_SEED` and `JUKPO_PROP_PATH` replay).
 
-**The one exception is erasure.** Deleting a Space puts it in the trash
-(`space.trash`, undone by `space.untrash`): Recently deleted, for 30 days. Delete
-forever, or the 30 days passing (checked when the app opens), **erases** it: the
-port's one removal, `eraseSpace(id)`, takes a Space's id, never a path, writes
-the record-wide marker `erased/<id>.json` (only for a Space its own logs show in
-the trash, deleted or retired, with nothing from a newer Jukpo, and only once
-every Space it was split or merged into is marked), then removes `spaces/<id>/`
-whole. The 30 days are each device's own count, from when it first saw the Space
-in the trash (`trash.json` in the device folder), and a device erases by itself
-only in a session whose view of the record it has kept current, never on its
-first read (`src/core/trash-clock.ts`). When in doubt, nothing is erased. Every device
-that sees a marker erases its own copy and never writes into that folder again
-(the adapter refuses), so what a device wrote there before it knew is dropped,
-not kept aside. The rule is `src/core/erase.ts`, shared by the desktop adapter
-and the test fake. Copies a sync service or a backup already holds are outside
-Jukpo's reach, and the app says so.
+**The one exception is erasure.** A Space is archived (`space.archive`, undone
+by `space.unarchive`): kept whole, out of the sidebar, Home and sittings, listed
+in the Archive. Nothing is ever erased but by **Delete forever** there, which the
+learner asks for and confirms: the port's one removal, `eraseSpace(id)`, takes a
+Space's id, never a path, writes the record-wide marker `erased/<id>.json` (only
+for a Space its own logs show archived, deleted or retired, with nothing from a
+newer Jukpo, and only once every Space it was split or merged into is marked),
+then removes `spaces/<id>/` whole. When in doubt, nothing is erased. Every device
+that sees a marker carries out that choice: it erases its own copy and never
+writes into that folder again (the adapter refuses), so what a device wrote there
+before it knew is dropped, not kept aside. The rule is `src/core/erase.ts`,
+shared by the desktop adapter and the test fake. Copies a sync service or a
+backup already holds are outside Jukpo's reach, and the app says so.
 
 `.tmp/` inside the record is where the adapter stages a write before it is put
 in place; **it must not be synced**. On a new record Jukpo writes a

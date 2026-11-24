@@ -41,7 +41,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
       return out;
     });
     for (const e of erase) expect(e).toContain("a Space's id");
-    expect(await win.evaluate(() => window.jukpo.record.eraseSpace("s_000000000001").then(() => "allowed", (e: Error) => e.message))).toContain("NOT_TRASHED");
+    expect(await win.evaluate(() => window.jukpo.record.eraseSpace("s_000000000001").then(() => "allowed", (e: Error) => e.message))).toContain("NOT_ARCHIVED");
     expect(await win.evaluate(() => window.jukpo.record.writeText("erased/s_000000000001.json", "{}", "absent").then(() => "allowed", (e: Error) => e.message))).toContain("DENIED");
 
     // The device folder shows only what the renderer may use: not Chromium's own files, not secrets.

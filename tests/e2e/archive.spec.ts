@@ -1,4 +1,4 @@
-/** Deleting a Space: the Undo toast, Recently deleted and Restore, Delete forever erasing it on disk, the 30 days, and another device's erasure. */
+/** Archiving a Space: the Undo toast, the sidebar's Archived entry and the Archive page, Unarchive, Delete forever erasing it on disk, and another device's Delete forever. */
 import { readdir, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -9,63 +9,69 @@ import { newSpace, space, spaceRows, windowUp } from "./ui";
 const DAY = 86_400_000;
 const spacesOnDisk = async (home: string) => (await readdir(join(home, "record", "spaces")).catch(() => [] as string[])).sort();
 const erasedOnDisk = async (home: string) => (await readdir(join(home, "record", "erased")).catch(() => [] as string[])).sort();
-const recentlyDeleted = async (win: Page) => {
-  await win.getByRole("button", { name: "Settings", exact: true }).click();
-  await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Recently deleted" }).click();
-  await expect(win.getByRole("heading", { name: "Recently deleted" })).toBeVisible();
+const archivedEntry = (win: Page) => win.getByRole("button", { name: /^Archived/ });
+const openArchive = async (win: Page) => {
+  await archivedEntry(win).click();
+  await expect(win.getByTestId("archive-page")).toBeVisible();
 };
-const deleteFromSidebar = async (win: Page, name: string) => {
+const archiveFromSidebar = async (win: Page, name: string) => {
   await space(win, name).click({ button: "right" });
-  await win.getByRole("menuitem", { name: "Delete" }).click();
+  await win.getByRole("menuitem", { name: "Archive" }).click();
 };
 /** The window regaining the focus: what makes the app read the record again for another device's changes. */
 const focusAgain = (win: Page) => win.evaluate(() => window.dispatchEvent(new Event("focus")));
 
-test("delete then Undo (the button, then Ctrl+Z) gives the Space back as it was, with nothing written", async () => {
+test("archive then Undo (the button, then Ctrl+Z) gives the Space back as it was, with nothing written; no Archived entry while nothing is archived", async () => {
   const { app, close, home } = await launch();
   try {
     const win = await app.firstWindow();
     await windowUp(win);
     await newSpace(win, "Chemistry");
-    await deleteFromSidebar(win, "Chemistry");
+    await expect(archivedEntry(win)).toHaveCount(0);
+    await archiveFromSidebar(win, "Chemistry");
     const toast = win.getByTestId("undo-toast");
-    await expect(toast).toContainText("“Chemistry” deleted");
-    await expect(toast).toContainText("Recently deleted for 30 days");
+    await expect(toast).toContainText("“Chemistry” archived");
+    await expect(toast).toContainText("under Archived at the foot of the sidebar");
     await expect(space(win, "Chemistry")).toHaveCount(0);
     await expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
     await toast.getByRole("button", { name: /Undo/ }).click();
     await expect(toast).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
 
-    await deleteFromSidebar(win, "Chemistry");
+    await archiveFromSidebar(win, "Chemistry");
     await expect(toast).toBeVisible();
     await win.keyboard.press("ControlOrMeta+z");
     await expect(toast).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
-    // Nothing was written: Recently deleted is empty.
-    await recentlyDeleted(win);
-    await expect(win.getByText("Nothing here")).toBeVisible();
+    await expect(archivedEntry(win)).toHaveCount(0);
     expect(await erasedOnDisk(home)).toEqual([]);
   } finally {
     await close();
   }
 });
 
-test("delete, the toast's time runs out, Recently deleted lists it, Restore brings it back", async () => {
+test("archive, the toast's time runs out, the sidebar counts it, the Archive lists it, Unarchive brings it back", async () => {
   const { app, close } = await launch({ before: (home) => writeFile(join(home, "rules.json"), '{"undoSeconds": 1}\n') });
   try {
     const win = await app.firstWindow();
     await windowUp(win);
     await newSpace(win, "Chemistry");
-    await deleteFromSidebar(win, "Chemistry");
+    await newSpace(win, "Biology");
+    await archiveFromSidebar(win, "Chemistry");
     await expect(win.getByTestId("undo-toast")).toBeVisible();
     await expect(win.getByTestId("undo-toast")).toHaveCount(0, { timeout: 5_000 });
-    await recentlyDeleted(win);
-    const row = win.locator('[data-trashed="Chemistry"]');
-    await expect(row).toContainText("Deleted today · erased in 30 days");
-    await row.getByRole("button", { name: "Restore" }).click();
+    await expect(archivedEntry(win)).toContainText("1");
+    // Out of Home too.
+    await win.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(win.getByRole("main").getByText("Chemistry")).toHaveCount(0);
+    await openArchive(win);
+    const row = win.locator('[data-archived="Chemistry"]');
+    await expect(row).toContainText("Archived today");
+    await row.getByRole("button", { name: "Unarchive" }).click();
     await expect(row).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
+    await expect(archivedEntry(win)).toHaveCount(0);
+    await expect(win.getByText("Nothing is archived")).toBeVisible();
   } finally {
     await close();
   }
@@ -80,20 +86,20 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     await newSpace(win, "Biology");
     const before = await spacesOnDisk(home);
     expect(before).toHaveLength(2);
-    await deleteFromSidebar(win, "Chemistry");
+    await archiveFromSidebar(win, "Chemistry");
     await win.getByTestId("undo-toast").getByRole("button", { name: "Close" }).click();
-    await recentlyDeleted(win);
+    await openArchive(win);
     await expect(win.getByText(/outside Jukpo's reach/).first()).toBeVisible();
-    await expect(win.getByText(/also removes its activity from your history/).first()).toBeVisible();
-    await win.locator('[data-trashed="Chemistry"]').getByRole("button", { name: "Delete forever" }).click();
+    await win.locator('[data-archived="Chemistry"]').getByRole("button", { name: "Delete forever" }).click();
     const dialog = win.getByRole("dialog", { name: "Delete this Space forever?" });
     await expect(dialog).toContainText("Chemistry");
     await expect(dialog).toContainText("erased from this device now, and from your other devices when they next sync");
     await expect(dialog).toContainText("This also removes its activity from your history.");
     await expect(dialog).toContainText("outside Jukpo's reach");
     await dialog.getByRole("button", { name: "Delete forever" }).click();
-    await expect(win.locator('[data-trashed="Chemistry"]')).toHaveCount(0);
-    await expect(win.getByText("Nothing here")).toBeVisible();
+    await expect(win.locator('[data-archived="Chemistry"]')).toHaveCount(0);
+    await expect(win.getByText("Nothing is archived")).toBeVisible();
+    await expect(archivedEntry(win)).toHaveCount(0);
 
     const after = await spacesOnDisk(home);
     expect(after).toHaveLength(1);
@@ -101,7 +107,7 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     expect(await erasedOnDisk(home)).toEqual([`${gone}.json`]);
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
 
-    // It reopens where it was left (Recently deleted); the sidebar is what shows the Spaces.
+    // It reopens where it was left (the Archive); the sidebar is what shows the Spaces.
     win = await (await reopen()).firstWindow();
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
     expect(await spacesOnDisk(home)).toEqual(after);
@@ -110,65 +116,31 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
   }
 });
 
-test("a Space this device has counted 30 days in Recently deleted is erased; a newer one stays, counted from when this device first saw it", async () => {
-  let old = "";
-  let fresh = "";
-  const { app, close, home } = await launch({
-    before: async (home) => {
-      await seed(home, async (s) => {
-        s.clock.now = Date.now() - 40 * DAY;
-        old = await s.space("Old", { Basics: ["One"] });
-        await s.record.trashSpace(old as never);
-        s.clock.now = Date.now() - 3 * DAY;
-        fresh = await s.space("Fresh", { Basics: ["One"] });
-        await s.record.trashSpace(fresh as never);
-      });
-      // This device saw Old in the trash 31 days ago and Fresh 2 days ago, and last read the record an hour ago (a current
-      // view). The quiet minutes before erasing by itself are set to none, so the test need not wait for them.
-      const now = Date.now();
-      await writeFile(join(home, "trash.json"), JSON.stringify({ format: 1, seen: { [old]: now - 31 * DAY, [fresh]: now - 2 * DAY }, lastRead: now - 3_600_000 }));
-      await writeFile(join(home, "rules.json"), '{"trashQuietMinutes": 0}\n');
-    },
-  });
-  try {
-    const win = await app.firstWindow();
-    await windowUp(win);
-    await expect.poll(() => spacesOnDisk(home)).not.toContain(old);
-    await recentlyDeleted(win);
-    await expect(win.locator('[data-trashed="Fresh"]')).toContainText("Deleted 2 days ago · erased in 28 days");
-    await expect(win.locator('[data-trashed="Old"]')).toHaveCount(0);
-    expect(await erasedOnDisk(home)).toEqual([`${old}.json`]);
-    expect(await spacesOnDisk(home)).toContain(fresh);
-  } finally {
-    await close();
-  }
-});
-
-test("with no history of reading the record on this device, nothing is erased by itself, however old its trash", async () => {
+test("a Space archived long ago stays in the Archive, whole: nothing is erased but by Delete forever", async () => {
   let old = "";
   const { app, close, home } = await launch({
-    before: async (home) => {
-      await seed(home, async (s) => {
+    before: (home) =>
+      seed(home, async (s) => {
         s.clock.now = Date.now() - 400 * DAY;
         old = await s.space("Old", { Basics: ["One"] });
-        await s.record.trashSpace(old as never);
-      });
-      await writeFile(join(home, "rules.json"), '{"trashQuietMinutes": 0}\n');
-    },
+        s.clock.now = Date.now() - 365 * DAY;
+        await s.record.archiveSpace(old as never);
+      }),
   });
   try {
     const win = await app.firstWindow();
     await windowUp(win);
-    await recentlyDeleted(win);
-    await expect(win.locator('[data-trashed="Old"]')).toContainText("Deleted today · erased in 30 days");
+    await openArchive(win);
+    await expect(win.locator('[data-archived="Old"]')).toContainText("Archived 365 days ago");
     await focusAgain(win);
     expect(await spacesOnDisk(home)).toContain(old);
+    expect(await erasedOnDisk(home)).toEqual([]);
   } finally {
     await close();
   }
 });
 
-test("two devices on one record: another device erases a Space; this one drops it, and what sync brings back after is dropped too", async () => {
+test("two devices on one record: another device deletes a Space forever; this one drops it, and what sync brings back after is dropped too", async () => {
   const { app, close, home } = await launch();
   try {
     const win = await app.firstWindow();
@@ -176,13 +148,13 @@ test("two devices on one record: another device erases a Space; this one drops i
     await newSpace(win, "Chemistry");
     await newSpace(win, "Biology");
     const ids = await spacesOnDisk(home);
-    // The other device knows the Spaces by the record they share, and deletes Chemistry forever.
+    // The other device knows the Spaces by the record they share; it archives Chemistry and deletes it forever.
     let erased = "";
     await seed(home, async (s) => {
       s.clock.now = Date.now();
       const entry = (await s.record.spaces()).find((e) => e.title === "Chemistry")!;
       erased = entry.id;
-      await s.record.trashSpace(entry.id);
+      await s.record.archiveSpace(entry.id);
       await s.record.eraseSpace(entry.id);
     });
     expect(ids).toContain(erased);
@@ -196,8 +168,7 @@ test("two devices on one record: another device erases a Space; this one drops i
     await writeFile(join(late, "2026-11.jsonl"), '{"not":"read"}\n');
     await focusAgain(win);
     await expect.poll(() => spacesOnDisk(home)).not.toContain(erased);
-    await recentlyDeleted(win);
-    await expect(win.getByText("Nothing here")).toBeVisible();
+    await expect(archivedEntry(win)).toHaveCount(0);
   } finally {
     await close();
   }
