@@ -15,6 +15,7 @@ import { useSystemReducesMotion } from "./systemMotion";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
+import { CustomFailingNotice } from "./settings/Tasks";
 import { FillHarness } from "./learn/FillHarness";
 import { TapHarness } from "./learn/TapHarness";
 import { CodeHarness, TypedHarness } from "./learn/TypedHarness";
@@ -129,6 +130,7 @@ function Window() {
             </button>
           </div>
         )}
+        <CustomFailingNotice />
         {showDiagnostics && <Diagnostics models={core.models} />}
         {showDiagnostics && <TapHarness />}
         {showDiagnostics && <FillHarness />}

@@ -60,6 +60,12 @@ export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connect
 export type { Step, Tone } from "./providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from "./tiers";
 export type { TierMenu, ModelEntry } from "./tiers";
+export { TASKS, TASK_GROUPS, taskInfo, assemble } from "./tasks";
+export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./tasks";
+export { MAX_INSTRUCTIONS } from "./task-settings";
+export type { TaskModel, TaskSetting, TaskSettings } from "./task-settings";
+export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning } from "./customize";
+export type { TaskRow, TaskChoice } from "./customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
 export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, fallbackColour, styleOf, searchIcons } from "./style";

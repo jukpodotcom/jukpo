@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { checkWarning, chosenKey, countLine, taskModelMenu, taskRows } from "./customize";
+import type { ProviderStatus, Tiers } from "./port";
+
+const claude = (model: string) => ({ provider: "claude", model }) as const;
+const tiers: Tiers = { fast: claude("haiku"), standard: claude("sonnet"), deep: null };
+const status = (id: ProviderStatus["id"], models: { id: string; name: string }[]): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models, detail: null, account: null, baseUrl: null, hasKey: null });
+const statuses = [status("claude", [{ id: "sonnet", name: "Sonnet 5.5" }, { id: "opus", name: "Opus 5.5" }]), status("codex", [{ id: "g@low", name: "GPT-5.5 (Low)" }, { id: "g@high", name: "GPT-5.5 (High)" }])];
+const row = (settings: Parameters<typeof taskRows>[2], id: string) => taskRows(statuses, tiers, settings).flatMap((g) => g.rows).find((r) => r.task.id === id)!;
+
+describe("the task list", () => {
+  it("lists the groups in order, and each task where it runs: its tier and the model that answers (Standard's for a tier with none)", () => {
+    expect(taskRows(statuses, tiers, {}).map((g) => g.label)).toEqual(["Planning a Space", "Teaching", "Questions", "Grading", "Tutor"]);
+    expect(row({}, "bridge.suggest")).toMatchObject({ runsOn: "Fast · Haiku · Claude", choice: "Default (Fast)", modelChanged: false, instructionsChanged: false });
+    expect(row({}, "idea.check").runsOn).toBe("Deep · Sonnet 5.5 · Claude");
+    expect(taskRows(null, { fast: null, standard: null, deep: null }, {})[0]!.rows[0]!.runsOn).toBe("Standard · no model yet");
+  });
+
+  it("says what was changed: moved to a tier, a model of its own, instructions", () => {
+    expect(row({ "idea.lesson": { model: "deep" } }, "idea.lesson")).toMatchObject({ runsOn: "Moved to Deep · Sonnet 5.5 · Claude", choice: "Deep", modelChanged: true });
+    expect(row({ "idea.lesson": { model: { provider: "codex", model: "g@high" } } }, "idea.lesson")).toMatchObject({ runsOn: "Its own model · GPT-5.5 (High) · Codex", choice: "GPT-5.5 (High) · Codex" });
+    expect(row({ "idea.ask": { instructions: "Short." } }, "idea.ask")).toMatchObject({ modelChanged: false, instructionsChanged: true });
+  });
+});
+
+describe("a task's model menu", () => {
+  it("offers its own tier as the default, the other tiers, then each provider's models at each level", () => {
+    const menu = taskModelMenu(statuses, tiers, "bridge.suggest");
+    expect(menu.tiers.map((t) => [t.label, t.value])).toEqual([["Default (Fast)", null], ["Standard", "standard"], ["Deep", "deep"]]);
+    expect(menu.providers.map((p) => p.choices.map((c) => c.label))).toEqual([["Sonnet 5.5", "Opus 5.5"], ["GPT-5.5 (Low)", "GPT-5.5 (High)"]]);
+    expect(chosenKey({}, "bridge.suggest")).toBe("default");
+    expect(chosenKey({ "bridge.suggest": { model: "deep" } }, "bridge.suggest")).toBe("tier:deep");
+    expect(chosenKey({ "bridge.suggest": { model: claude("opus") } }, "bridge.suggest")).toBe(menu.providers[0]!.choices[1]!.key);
+  });
+
+  it("counts the instructions against the cap", () => expect(countLine("x".repeat(1204))).toBe("1,204 / 8,000"));
+});
+
+describe("the check moved onto the writer's provider", () => {
+  it("says nothing unless the check was moved, or when it is on another provider", () => {
+    expect(checkWarning(tiers, {})).toBeNull();
+    expect(checkWarning(tiers, { "idea.check": { model: { provider: "codex", model: "g" } } })).toBeNull();
+  });
+  it("says another tier's model checks when one is elsewhere, and that the check is not independent when none is", () => {
+    const elsewhere: Tiers = { ...tiers, deep: { provider: "codex", model: "g" } };
+    expect(checkWarning(elsewhere, { "idea.check": { model: "fast" } })).toMatch(/also writes the lessons.*another provider will check instead/);
+    expect(checkWarning(tiers, { "idea.check": { model: "fast" } })).toMatch(/not independently checked/);
+  });
+});

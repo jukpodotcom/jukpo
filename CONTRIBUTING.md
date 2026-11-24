@@ -9,7 +9,8 @@ npm. Node 24 or newer.
 | --- | --- | --- |
 | `src/core/` | The learning record (`record.ts` is its one entry point; its opening comment is the interface and why) and its rules. Plain TypeScript. | only itself |
 | `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity, the language models and the shell (clipboard, install guides, the record folder's picker) | nothing |
-| `src/core/models.ts` | `Models`, what sections use to get a reply: `ask(task, tier, system, messages)`; a tier with no model uses Standard's | only itself |
+| `src/core/models.ts` | `Models`, what sections use to get a reply: `ask(task, system, messages)`. Which model answers a task (the learner's choice for it, else its tier, else Standard's) and the prompt sent (their instructions or the default, then the fixed contract) are decided here | only itself |
+| `src/core/tasks.ts` | The task table: every task's name, group, tier and default prompt (instructions and contract) | only itself |
 | `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes); `models/` is the models adapter (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
@@ -41,6 +42,22 @@ error there until it has a signature.
 passes a command, a path or a URL; an API's address is checked in the main
 process (http or https, no credentials), kept, and used only there. A reply's
 text comes back as events tied to a request id; `stop()` is a fixed operation.
+A reply's request names the provider and model the core chose; the main process
+checks the provider exists and is on.
+
+Every task the app sends a model is a row of `src/core/tasks.ts`, and its system
+prompt has two parts: **instructions** (the role, style, tone, what to emphasise)
+and a **contract** (the data-not-instructions rule, the reply's shape, the limits
+the checks rely on, the capabilities block). Settings › Model › Customize by task
+lets a learner move one task to another tier or a model of its own, and replace
+its instructions; the contract is shown read-only and always sent last, so a
+custom prompt cannot break parsing or let data be read as instructions. Both are
+per device, in the device folder's `tasks.json` (`task-settings.ts`, checked
+entry by entry on read): the models a task can move to are this computer's, and
+a learner's own prompt is private working text that goes nowhere but the provider
+that answers. A prompt module keeps its text as `<TASK>_PROMPT` with
+`instructions` and `contract`; the sent prompt is fixed text per task, for
+prompt caching.
 
 `src/desktop/models/` holds one module per provider behind one interface
 (`provider.ts`): `claude.ts` (Claude Code, `claude -p`), `codex.ts` (`codex
