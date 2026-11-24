@@ -12,8 +12,9 @@
  * applies are decided in `cold`, `evidence`, `levels` and `schedule`, and
  * nothing here re-decides them.
  *
- * Hides: which idea is next, the ranking of the points that are ready,
- * and the memo. `learningOf` is memoised on (state, rules, the minute), so a
+ * Hides: which idea is next, and the order the learner meets the ideas
+ * after it (`nextNewIdeas`, `ideasFrom`: what is prepared ahead), the ranking
+ * of the points that are ready, and the memo. `learningOf` is memoised on (state, rules, the minute), so a
  * screen may ask on every render; a window that gains focus, or a minute that
  * passes while a Space is shown, asks again with a later `now`.
  *
@@ -22,7 +23,7 @@
  * never shown as a count, it is for the sitting's planner; a Space that
  * is not live has no ideas, so no standings.
  */
-import type { IdeaId, KeyPointId } from "../ids";
+import type { AreaId, IdeaId, KeyPointId } from "../ids";
 import type { SpaceState } from "../record/replay";
 import { levelsOf, type IdeaStanding, type Level } from "./levels";
 import { rankOf } from "./schedule";
@@ -53,6 +54,36 @@ export function nextNewIdea(state: SpaceState, levelOf: (idea: IdeaId) => Level,
     }
   }
   return first;
+}
+
+/** The Space's next `count` New ideas: the levels' `nextNew`, then the one after it by the same rule, and so on. */
+export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now: number): IdeaId[] {
+  const standing = learningOf(state, rules, now).ideas;
+  const taken = new Set<IdeaId>();
+  const out: IdeaId[] = [];
+  while (out.length < count) {
+    const next = nextNewIdea(state, (id) => (taken.has(id) ? "learning" : (standing.get(id)?.level ?? "learning")));
+    if (next === null) break;
+    taken.add(next);
+    out.push(next);
+  }
+  return out;
+}
+
+/** Where the learner is, for what they meet next: an area whose ideas were just written, an idea they opened, or (none) the Space opened. */
+export type Place = { readonly area: AreaId } | { readonly idea: IdeaId };
+
+/**
+ * The one order the learner meets ideas in, from a place: areas in order, ideas in order. From an area, its ideas and on; from
+ * an idea, those after it and on; from the Space (null), its next New idea (what Start would pick: `nextNewIdeas`) and on.
+ * Only ideas not yet opened and with key points, whether or not they have a lesson yet.
+ */
+export function ideasFrom(state: SpaceState, from: Place | null, rules: Rules, now: number): IdeaId[] {
+  const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
+  const next = from === null ? nextNewIdeas(state, 1, rules, now)[0] : undefined;
+  const at = from === null ? all.findIndex((x) => x.idea.id === next) : "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
+  if (at < 0 || (from !== null && "idea" in from && at === 0)) return [];
+  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).map((x) => x.idea.id);
 }
 
 const memo = new WeakMap<SpaceState, { rules: Rules; minute: number; result: SpaceLearning }>();

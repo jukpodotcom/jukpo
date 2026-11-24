@@ -14,8 +14,9 @@
  * is written, in the background, never in Practice's way; that a lesson that passed is kept in memory when its bank fails,
  * so Retry asks for the bank alone; that an idea without a lesson is written
  * when opened (streamed, ahead of everything else) and the next New ideas are
- * prepared ahead, in one order (`ideasFrom`), from where the learner is (an
- * area whose ideas were just written, an idea opened, a Space opened), and
+ * prepared ahead, in the order learning/ says they are met (`ideasFrom`)
+ * from where the learner is (an area whose ideas were just written, an idea
+ * opened, a Space opened), and
  * never more than the rules' `prepareAhead` not yet opened in a Space; that a
  * prepared lesson is only written, never opened or read, so it counts for
  * nothing until the learner reads it; that model calls share the admission
@@ -58,11 +59,11 @@
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import { kindOf } from "../learning/kinds";
-import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
+import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ModelError, toModelError, type Models } from "../models/models";
 import { RecordError } from "../record/context";
 import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "../learning/bank";
-import { learningOf, nextNewIdea } from "../learning";
+import { ideasFrom, type Place } from "../learning";
 import type { Rules } from "../learning/rules";
 import type { ModelErrorCode, ModelStatus } from "../port";
 import type { IdeaView, SpaceState } from "../record/replay";
@@ -109,7 +110,7 @@ export interface Lessons {
    * `prepareAhead` is a cap for the whole Space: every idea not yet opened that has a lesson, or is being written ahead, counts,
    * except the idea the learner is at. In the Space on screen (`show`) this goes before every other Space's work.
    */
-  prepare(space: SpaceId, from?: PrepareFrom): Promise<void>;
+  prepare(space: SpaceId, from?: Place): Promise<void>;
   /** The idea on screen (null for none): its work goes before other background work, and work the learner asked for stops counting as theirs once they leave it. */
   focus(idea: IdeaId | null): void;
   /** The Space on screen (null for none): its background work goes before every other Space's, and another Space's call yields to its lessons written ahead. */
@@ -180,21 +181,6 @@ export interface LessonsDeps {
 /** The rank of another Space's work (not the one on screen): last, and it yields its call to the Space on screen's. */
 const OTHER_SPACE = 4;
 
-/** Where the learner is, for what to prepare next: an area whose ideas were just written, an idea they opened, or (none) the Space opened. */
-export type PrepareFrom = { readonly area: AreaId } | { readonly idea: IdeaId };
-
-/**
- * The one order ideas are prepared in, from a place: the order the learner meets them (areas in order, ideas in order). From an
- * area, its ideas and on; from an idea, those after it and on; from the Space (null), its next New idea (what Start would pick:
- * `nextNewIdeas`) and on. Only ideas not yet opened and with key points, whether or not they have a lesson yet.
- */
-export function ideasFrom(state: SpaceState, from: PrepareFrom | null, rules: Rules, now: number): IdeaId[] {
-  const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
-  const next = from === null ? nextNewIdeas(state, 1, rules, now)[0] : undefined;
-  const at = from === null ? all.findIndex((x) => x.idea.id === next) : "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
-  if (at < 0 || (from !== null && "idea" in from && at === 0)) return [];
-  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).map((x) => x.idea.id);
-}
 /** The pause before background work that failed is tried again: this long after the first failure, doubling, never more than the cap. */
 export const RETRY_FIRST_MS = 30_000;
 export const RETRY_CAP_MS = 3_600_000;
@@ -207,20 +193,6 @@ const errorOf = (e: unknown): LessonError => {
 };
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
-
-/** The Space's next `count` New ideas to prepare: the levels' `nextNew`, then the one after it by the same rule, and so on. */
-export function nextNewIdeas(state: SpaceState, count: number, rules: Rules, now: number): IdeaId[] {
-  const standing = learningOf(state, rules, now).ideas;
-  const taken = new Set<IdeaId>();
-  const out: IdeaId[] = [];
-  while (out.length < count) {
-    const next = nextNewIdea(state, (id) => (taken.has(id) ? "learning" : (standing.get(id)?.level ?? "learning")));
-    if (next === null) break;
-    taken.add(next);
-    out.push(next);
-  }
-  return out;
-}
 
 class Stopped extends Error {}
 
