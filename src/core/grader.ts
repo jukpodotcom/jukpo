@@ -62,7 +62,7 @@ export interface Grader {
 
 export interface GraderDeps {
   record(): LearningRecord | null;
-  models: Pick<Models, "ask" | "checked">;
+  models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
   /** The model that answers the Standard tier, as the record names it (null if none is chosen). */
   modelOf(): Promise<ModelRef | null>;
   rules(): Rules;
@@ -131,6 +131,7 @@ export function createGrader(deps: GraderDeps): Grader {
   };
   let chain: Promise<void> = Promise.resolve();
   let current: { stop(): void } | null = null;
+  let currentAutomatic = false;
   let generation = 0;
   /** Answers the model could not grade even alone: left waiting, and not asked again until the next run. */
   const skipped = new Set<EventId>();
@@ -139,7 +140,7 @@ export function createGrader(deps: GraderDeps): Grader {
   const last: { failure: Failure | null } = { failure: null };
 
   /** Grades one batch of `space`'s waiting answers and says how it went. */
-  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[]): Promise<Outcome> {
+  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[], automatic: boolean): Promise<Outcome> {
     const handle = record.space(space);
     const mine = generation;
     set({ ...state, grading: true });
@@ -150,10 +151,12 @@ export function createGrader(deps: GraderDeps): Grader {
       if (!ref) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
       by = ref;
       if (mine !== generation) return "stopped";
-      const call = gradeAnswers(deps.models, batch.map((w) => w.ask));
+      if (automatic && !(await deps.models.workSettings()).background) return "stopped";
+      const call = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
+      currentAutomatic = automatic;
       current = call;
       graded = await call.result;
-      if (mine !== generation) return "stopped";
+      if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
     } catch (e) {
       const m = toModelError(e);
       if (m.code === "STOPPED") return "stopped";
@@ -161,6 +164,7 @@ export function createGrader(deps: GraderDeps): Grader {
       return DOWN.includes(m.code) ? "down" : "bad";
     } finally {
       current = null;
+      currentAutomatic = false;
       set({ ...state, grading: false });
     }
     // Writing is not grading: a grade that was written stays, and the ones that were not wait.
@@ -177,16 +181,16 @@ export function createGrader(deps: GraderDeps): Grader {
   }
 
   /** Grades `waiting` of one Space in batches of `size`; false if nothing more should be tried in this flush. */
-  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number): Promise<boolean> {
+  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number, automatic: boolean): Promise<boolean> {
     while (waiting.length > 0) {
       const batch = waiting.slice(0, size);
-      const outcome = await gradeBatch(record, id, batch);
+      const outcome = await gradeBatch(record, id, batch, automatic);
       if (outcome === "down") held = true;
       if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
       if (outcome === "bad") {
         // One answer the model cannot grade must not hold the others: try each alone, and set aside the ones that fail alone.
         for (const w of batch.length > 1 ? batch : []) {
-          const alone = await gradeBatch(record, id, [w]);
+          const alone = await gradeBatch(record, id, [w], automatic);
           if (alone === "bad") skipped.add(w.attempt);
           else if (alone !== "graded") {
             if (alone === "down") held = true;
@@ -206,6 +210,10 @@ export function createGrader(deps: GraderDeps): Grader {
     const job = async () => {
       const record = deps.record();
       if (!record || record.readOnly) return;
+      if (!only && !(await deps.models.workSettings()).background) {
+        backgroundStopped = true;
+        return;
+      }
       if (only && held) return;
       if (!only) held = false;
       last.failure = null;
@@ -217,7 +225,7 @@ export function createGrader(deps: GraderDeps): Grader {
         } catch {
           continue;
         }
-        if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch))) break;
+        if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only))) break;
       }
       const now: Failure | null = (last as { failure: Failure | null }).failure;
       if (state.failed?.code !== now?.code || state.failed?.message !== now?.message) set({ ...state, failed: now });
@@ -226,6 +234,16 @@ export function createGrader(deps: GraderDeps): Grader {
     chain = run.catch(() => undefined);
     return chain;
   }
+  let backgroundStopped = false;
+  deps.models.onWorkSettings((settings) => {
+    if (!settings.background) {
+      backgroundStopped = true;
+      if (currentAutomatic) current?.stop();
+    } else if (backgroundStopped) {
+      backgroundStopped = false;
+      void flushOf(undefined);
+    }
+  });
 
   return {
     state: () => state,

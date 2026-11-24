@@ -7,6 +7,10 @@ Electron and React, with a TypeScript core behind a small platform port
 Early days: the skeleton runs (`npm install`, `npm run dev`; see
 [CONTRIBUTING.md](CONTRIBUTING.md)).
 
+Settings › Model controls how many model calls can run at once on this device
+(2–6, default 4). One slot is reserved for learner-requested work. Background
+model work can also be switched off; learner-requested calls still run.
+
 ## Licence
 
 The code is MIT-licensed: take it, change it, make it your own. The Jukpo

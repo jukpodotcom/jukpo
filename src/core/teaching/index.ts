@@ -35,7 +35,7 @@ import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
-import { ModelError, type Models } from "../models";
+import { ModelError, type AskOptions, type Models } from "../models";
 import type { About } from "../activity";
 import type { SystemPrompt, TaskId } from "../tasks";
 import { BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
@@ -63,15 +63,15 @@ export interface CheckedLesson {
 
 export interface Teaching {
   /** An idea's lesson, or the answer that it is several ideas (Standard tier, streamed). */
-  lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void): Taught<LessonResult>;
+  lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<LessonResult>;
   /** The whole grid of questions (Standard tier). Falls back to one refill call per key point if the whole reply cannot be had. */
-  bank(input: BankInput, onStatus?: (status: ModelStatus) => void): Taught<BankResult>;
+  bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<BankResult>;
   /** More questions for one key point (Standard tier). */
-  refill(input: RefillInput): Taught<RefillResult>;
+  refill(input: RefillInput, work?: AskOptions["work"]): Taught<RefillResult>;
   /** One whole-idea question, on every key point of the idea (Standard tier). */
-  whole(input: WholeInput): Taught<RefillResult>;
+  whole(input: WholeInput, work?: AskOptions["work"]): Taught<RefillResult>;
   /** Whether a lesson is right, asked of a model on a provider other than `writtenBy`'s if any is on. */
-  check(input: CheckInput, writtenBy: ModelRef): Taught<CheckedLesson>;
+  check(input: CheckInput, writtenBy: ModelRef, work?: AskOptions["work"]): Taught<CheckedLesson>;
 }
 
 /** What a call is for, for the model work feed: the idea's title, and its ids when the caller gave them. */
@@ -79,7 +79,7 @@ const aboutOf = (input: { readonly idea: { readonly title: string }; readonly ab
 
 export function createTeaching(models: Models): Teaching {
   /** A started reply and how to read it: `read` turns the whole text into a value or a reason. */
-  function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void): Taught<T> {
+  function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<T> {
     let text = "";
     let settled = false;
     // Who writes is who answers when it is asked: a tier changed while the reply is coming does not change the author.
@@ -87,6 +87,8 @@ export function createTeaching(models: Models): Teaching {
     const reply = models.ask(task, request.system, request.messages, {
       json: true,
       about,
+      work,
+      onRestart: () => { text = ""; },
       onText: (piece) => {
         text += piece;
         if (!settled) onText?.(text);
@@ -105,7 +107,7 @@ export function createTeaching(models: Models): Teaching {
   }
 
   return {
-    lesson(input, onPartial, onStatus) {
+    lesson(input, onPartial, onStatus, work) {
       let last = "";
       // Set inside `show`, which the compiler does not follow: hence the cast.
       let shown = null as LessonPreview | null;
@@ -119,7 +121,7 @@ export function createTeaching(models: Models): Teaching {
       };
       let stopped = false;
       let reply = "";
-      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), aboutOf(input), (t) => ((reply = t), readLesson(t, input)), show, onStatus);
+      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), aboutOf(input), (t) => ((reply = t), readLesson(t, input)), show, onStatus, work);
       const result = (async () => {
         try {
           return await current.result;
@@ -129,7 +131,7 @@ export function createTeaching(models: Models): Teaching {
           // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but only
           // a first reply that ended whole (its JSON complete), so a card it was cut off in is never shown as whole.
           if (shown && findJson(reply) !== undefined) onPartial({ ...shown, done: true });
-          current = run(LESSON_TASK, redo, aboutOf(input), (t) => readLesson(t, input), undefined, onStatus);
+          current = run(LESSON_TASK, redo, aboutOf(input), (t) => readLesson(t, input), undefined, onStatus, work);
           return await current.result;
         }
       })();
@@ -141,11 +143,11 @@ export function createTeaching(models: Models): Teaching {
         },
       };
     },
-    bank(input, onStatus) {
+    bank(input, onStatus, work) {
       let stopped = false;
       let current: { stop(): void } | null = null;
       const result = (async () => {
-        const first = run(BANK_TASK, bankRequest(input), aboutOf(input), (t) => readBank(t, input), undefined, onStatus);
+        const first = run(BANK_TASK, bankRequest(input), aboutOf(input), (t) => readBank(t, input), undefined, onStatus, work);
         current = first;
         try {
           return await first.result;
@@ -172,7 +174,7 @@ export function createTeaching(models: Models): Teaching {
             need: { practice: input.practice, transfer: false },
             have: { types: [], prompts: questions.map((q) => q.prompt), contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))] },
           };
-          const one = run(REFILL_TASK, refillRequest(ask), aboutOf(ask), (t) => readRefill(t, ask), undefined, onStatus);
+          const one = run(REFILL_TASK, refillRequest(ask), aboutOf(ask), (t) => readRefill(t, ask), undefined, onStatus, work);
           current = one;
           try {
             const got = await one.result;
@@ -197,11 +199,11 @@ export function createTeaching(models: Models): Teaching {
         },
       };
     },
-    refill: (input) => run(REFILL_TASK, refillRequest(input), aboutOf(input), (t) => readRefill(t, input)),
-    whole: (input) => run(WHOLE_TASK, wholeRequest(input), aboutOf(input), (t) => readWhole(t, input)),
-    check(input, writtenBy) {
+    refill: (input, work) => run(REFILL_TASK, refillRequest(input), aboutOf(input), (t) => readRefill(t, input), undefined, undefined, work),
+    whole: (input, work) => run(WHOLE_TASK, wholeRequest(input), aboutOf(input), (t) => readWhole(t, input), undefined, undefined, work),
+    check(input, writtenBy, work) {
       const request = checkRequest(input);
-      const reply = models.askElsewhere(CHECK_TASK, writtenBy.provider, request.system, request.messages, { json: true, about: aboutOf(input) });
+      const reply = models.askElsewhere(CHECK_TASK, writtenBy.provider, request.system, request.messages, { json: true, about: aboutOf(input), work });
       const result = reply.result.then(({ text, independent, by }) => {
         const verdict = models.checked(CHECK_TASK, readCheck(text, input));
         return { value: { verdict, independent }, by };

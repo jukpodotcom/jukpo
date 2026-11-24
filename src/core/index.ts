@@ -94,7 +94,7 @@ export type { Rules } from "./learning/rules";
 export { resetsIn, tone, usedText, windowName, windowUse } from "./usage";
 export { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./activity";
 export type { About, Activity, ActivityView, CallOutcome, CallTrack, ModelCall } from "./activity";
-export { createLessons, lessonIsReady, nextNewIdeas, MAX_AT_ONCE } from "./lessons";
+export { createLessons, lessonIsReady, nextNewIdeas } from "./lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";
 export type { Teaching, LessonPreview } from "./teaching";

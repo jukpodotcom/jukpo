@@ -84,13 +84,14 @@ export interface Drafting {
 
 export function createDrafting(models: Models): Drafting {
   /** One streamed, validated reply: `read` turns the whole text into a draft or a reason. */
-  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void): Drafted<T> {
+  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void, automatic = false): Drafted<T> {
     let text = "";
     let settled = false;
     let last = "";
     const reply = models.ask(task, request.system, request.messages, {
       json,
       about,
+      ...(automatic ? { work: { rank: () => 1 }, onRestart: () => { text = ""; last = ""; } } : {}),
       ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
         text += piece;
@@ -137,13 +138,13 @@ export function createDrafting(models: Models): Drafting {
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
-    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false),
+    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false, undefined, true),
     splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
     splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readAreaSplit(t, input)),
     splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), { name: input.title }, null, () => {}, (t) => readSpaceSplit(t, input)),
     bridges(pairs) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
-      return run(BRIDGES_TASK, bridgesRequest(pairs), {}, null, () => {}, (t) => readBridgeDrafts(t, pairs));
+      return run(BRIDGES_TASK, bridgesRequest(pairs), {}, null, () => {}, (t) => readBridgeDrafts(t, pairs), true, undefined, true);
     },
   };
 }

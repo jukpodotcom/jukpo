@@ -472,6 +472,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     if (!record || writingOverview.has(spaceId)) return;
     writingOverview.add(spaceId);
     try {
+      if (!(await deps.models.workSettings()).background) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
@@ -492,7 +493,9 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   async function proposeBridges(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
     try {
       const current = await record.space(spaceId).state();
+      if (!(await deps.models.workSettings()).background) return;
       const others = await Promise.all((await record.spaces()).filter((e) => e.status === "live" && e.id !== spaceId).map((e) => record.space(e.id).state()));
+      if (!(await deps.models.workSettings()).background) return;
       const pairs = shortlist(current, areaId, others, await record.bridges());
       const drafts = await deps.drafting.bridges(pairs).result;
       for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");

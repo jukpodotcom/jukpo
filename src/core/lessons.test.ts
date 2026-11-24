@@ -76,6 +76,7 @@ async function world(options: Options = {}) {
   };
   const record = await openRecord(port);
   const models = createModels(port.models);
+  await models.setWorkSettings({ callsAtOnce: 2, background: true });
   let changes = 0;
   const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
   const lessons = make();
@@ -482,6 +483,47 @@ describe("what a restart does not lift", () => {
   });
 });
 
+describe("background preparation switch", () => {
+  it("promotes a lesson already being prepared without restarting it when background work is disabled", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("Alpha");
+    w.lessons.show(w.sid);
+    const preparing = w.lessons.prepare(w.sid);
+    await w.tick();
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(1);
+    w.lessons.focus(id);
+    const opening = w.lessons.ensure(w.sid, id);
+    await w.tick();
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await w.tick();
+    expect(w.stops).toEqual([]);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(1);
+    await w.release();
+    await Promise.all([preparing, opening]);
+    expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("re-enabling prepares only the next two ideas in the Space on screen", async () => {
+    const w = await world();
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: false });
+    const ids = [await w.idea("Alpha"), await w.idea("Beta"), await w.idea("Gamma")];
+    const away = await w.other("Elsewhere");
+    await away.add("Away");
+    w.lessons.show(away.id);
+    await w.lessons.prepare(away.id);
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    await w.lessons.prepare(w.sid);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(0);
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await w.lessons.idle();
+    const written = await Promise.all(ids.map((id) => w.view(id)));
+    expect(written.map((idea) => idea.lesson !== null)).toEqual([true, true, false]);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK).map((call) => /Idea: "(\w+)"/.exec(call.text)?.[1])).toEqual(["Alpha", "Beta"]);
+    expect((await away.handle.state()).areas[0]!.ideas[0]!.lesson).toBeNull();
+  });
+});
+
 describe("the idea on screen goes first among background work", () => {
   it("its upkeep goes before lessons written ahead", async () => {
     const w = await world({ gate: true });
@@ -555,6 +597,28 @@ describe("the Space on screen goes first", () => {
     await until(() => w.calls.some((c) => c.task === "bank.refill"));
     return away;
   }
+
+  it("does not restart another Space's refills in spare slots while on-screen lessons are being written", async () => {
+    const hold = ["bank.refill"];
+    const w = await world({ reply: small, hold });
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await busyElsewhere(w);
+    await w.idea("Alpha");
+    await w.idea("Beta");
+    const refills = () => w.calls.filter((call) => call.task === "bank.refill").length;
+    const before = refills();
+    hold.push("idea.bank");
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    const preparing = w.lessons.prepare(w.sid);
+    await until(() => w.calls.some((call) => call.task === "idea.bank" && call.text.includes("Alpha key point 1")));
+    await w.tick();
+    expect(refills()).toBe(before);
+    await w.release();
+    await preparing;
+    await w.release();
+    await w.lessons.idle();
+  });
 
   it("another Space's upkeep waits for the Space on screen's lessons written ahead, and its call in flight yields to them", async () => {
     const w = await world({ reply: small, hold: ["bank.refill"] });

@@ -18,16 +18,11 @@
  * area whose ideas were just written, an idea opened, a Space opened), and
  * never more than the rules' `prepareAhead` not yet opened in a Space; that a
  * prepared lesson is only written, never opened or read, so it counts for
- * nothing until the learner reads it; that at most two model calls are in
- * flight anywhere (a lesson, a bank, a refill or a check each take a turn, the
- * learner's first (work they asked for, on the idea on screen), then the idea
- * on screen's own background work, then lessons written ahead in the Space on
- * screen, in the order asked for, each finished before the next, then the rest
- * of that Space's work, then other Spaces'; background work never holds both,
- * a call of another Space yields its slot to the idea on screen's work or a
- * lesson written ahead in the Space on screen and is asked again later, and
- * work the learner left counts as background from then
- * on); that an idea is written once however often it is asked for
+ * nothing until the learner reads it; that model calls share the admission
+ * queue in models.ts, with learner-requested work first, then the idea on
+ * screen's upkeep, lessons ahead in the Space on screen, its remaining work,
+ * and other Spaces; work the learner left counts as background from then on;
+ * that an idea is written once however often it is asked for
  * (two windows asking write one lesson: the write itself is refused if the idea
  * has a lesson by then); that an idea which cannot be taught as one is split in
  * the record, but only when its first lesson is written, never in a
@@ -165,12 +160,8 @@ export interface LessonsDeps {
   changed(): Promise<void>;
 }
 
-/** Most model calls in flight at once, anywhere. Background work takes at most all but one, so a call the learner waits for never waits behind background work alone. */
-export const MAX_AT_ONCE = 2;
 /** The rank of another Space's work (not the one on screen): last, and it yields its call to the Space on screen's. */
 const OTHER_SPACE = 4;
-/** The rank of a lesson written ahead in the Space on screen: work this relevant or more takes the slot from another Space's call. */
-const PREPARING = 2;
 
 /** Where the learner is, for what to prepare next: an area whose ideas were just written, an idea they opened, or (none) the Space opened. */
 export type PrepareFrom = { readonly area: AreaId } | { readonly idea: IdeaId };
@@ -226,10 +217,9 @@ interface Kept {
 }
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
 
-/** Work that asks for model calls: its rank now (see `turn`), when it began, and (a lesson's job) whether it was stopped. */
+/** Work that asks for model calls: its current rank and whether it was stopped. */
 interface Work {
   readonly rank: () => number;
-  readonly order: number;
   readonly stopped: () => boolean;
 }
 
@@ -288,7 +278,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     quiet.add(p);
   };
 
-  // ---- the two at once: model calls, most relevant first, background work never in both slots --------------------
+  // ---- relevance of lesson work at the model scheduler ------------------------------------------------------------
   /**
    * The idea and the Space on screen; undefined until told (then every asked job is the learner's, and every Space is on screen).
    * A call's rank is read while it waits and while it runs (lower goes first):
@@ -297,102 +287,19 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * 2, a first lesson in the Space on screen (written ahead, or one the learner left);
    * 3, the Space on screen's other work (other ideas' upkeep, a lesson written again);
    * 4, another Space's work.
-   * Within a rank, work goes in the order it began (a job's or an upkeep run's `order`), so an idea prepared ahead is finished
-   * (its lesson, then its bank) before the next one is started, and ideas are prepared in the order `prepare` asked for them.
-   * A call of another Space that holds the background slot while the idea on screen's work or a lesson written ahead in the Space
-   * on screen waits for it yields: it is stopped and asked again later, from the start, so preparing what the learner is about to
-   * need never waits on another Space's call. (The rest of the Space on screen's work only goes first; it stops nothing.)
+   * Calls of the same rank are admitted in their request order.
    */
   let focused: IdeaId | null | undefined;
   let shown: SpaceId | null | undefined;
-  let begun = 0;
   const onScreen = (idea: IdeaId) => focused === undefined || focused === idea;
   const spaceShown = (space: SpaceId) => shown === undefined || shown === space;
   const jobRank = (job: Job) => (job.asked && onScreen(job.idea) ? 0 : focused === job.idea ? 1 : !spaceShown(job.space) ? OTHER_SPACE : job.again ? 3 : 2);
   const upkeepRank = (space: SpaceId, idea: IdeaId) => (onScreen(idea) && spaceShown(space) ? 1 : spaceShown(space) ? 3 : OTHER_SPACE);
-  interface Held {
-    readonly work: Work;
-    /** Stops the call so the slot is free for work more relevant; it is asked for again. */
-    yield(): void;
-    yielding: boolean;
-  }
-  const held = new Set<Held>();
-  const waiting: { work: Work; go: () => void }[] = [];
-  /** Who hears that the number waiting may have changed (the model work feed). */
-  const queueListeners = new Set<() => void>();
-  const queueMoved = () => queueListeners.forEach((l) => l());
-  /** Lesson jobs between two of their calls: each keeps its place, so a slot it may take is not given to work less relevant meanwhile. */
-  const between = new Set<Work>();
-  const byRelevance = (a: Work, b: Work) => a.rank() - b.rank() || a.order - b.order;
-  const may = (rank: number) => held.size < MAX_AT_ONCE && (rank === 0 || [...held].filter((h) => h.work.rank() !== 0).length < MAX_AT_ONCE - 1);
-  /** Starts every waiting call that may start now, the most relevant first; another Space's call yields to the Space on screen's. */
-  const pump = () => {
-    const queue = [...waiting.map((w) => ({ work: w.work, go: w.go as (() => void) | null })), ...[...between].map((work) => ({ work, go: null }))];
-    queue.sort((a, b) => byRelevance(a.work, b.work));
-    for (const next of queue) {
-      if (!may(next.work.rank())) continue;
-      // A job about to ask again, and more relevant than what waits: the slot is its.
-      if (!next.go) break;
-      waiting.splice(waiting.findIndex((w) => w.go === next.go), 1);
-      next.go();
-    }
-    waiting.sort((a, b) => byRelevance(a.work, b.work));
-    queueMoved();
-    const first = waiting[0];
-    if (!first || first.work.rank() > PREPARING) return;
-    const other = [...held].find((h) => !h.yielding && h.work.rank() >= OTHER_SPACE);
-    if (other) {
-      other.yielding = true;
-      other.yield();
-    }
-  };
-  const acquire = (work: Work, onYield: () => void): Promise<() => void> =>
-    new Promise((resolve) => {
-      const go = () => {
-        const mine: Held = { work, yield: onYield, yielding: false };
-        held.add(mine);
-        resolve(() => {
-          held.delete(mine);
-          pump();
-        });
-      };
-      waiting.push({ work, go });
-      pump();
-    });
-  /** Runs a lesson job's calls as one piece of work: between them it keeps its place, so an idea is finished before the next begins. */
-  async function leased<T>(work: Work, body: () => Promise<T>): Promise<T> {
-    between.add(work);
-    try {
-      return await body();
-    } finally {
-      between.delete(work);
-      pump();
-    }
-  }
-  /** Work begun now: a job's calls, or one upkeep run's. */
-  const workOf = (rank: () => number, stopped: () => boolean = () => false, order = ++begun): Work => ({ rank, order, stopped });
-  /** One model call, in its turn. A call that yielded is asked again, in its turn, as if it had not been made. */
+  const pump = () => deps.models.refreshWork();
+  const workOf = (rank: () => number, stopped: () => boolean = () => false): Work => ({ rank, stopped });
   async function turn<T>(work: Work, call: () => { result: Promise<T>; stop(): void }): Promise<T> {
-    for (;;) {
-      let running: { result: Promise<T>; stop(): void } | null = null;
-      let yielded = false;
-      const leasing = between.delete(work);
-      const release = await acquire(work, () => {
-        yielded = true;
-        running?.stop();
-      });
-      try {
-        if (work.stopped()) throw new Stopped();
-        if (yielded) continue;
-        running = call();
-        return await running.result;
-      } catch (e) {
-        if (!yielded || work.stopped()) throw e;
-      } finally {
-        if (leasing) between.add(work);
-        release();
-      }
-    }
+    if (work.stopped()) throw new Stopped();
+    return call().result;
   }
 
   const setState = (job: Job, change: Partial<LessonState>) => {
@@ -436,7 +343,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       };
       try {
         const got = await turn(job.work, () => {
-          const more = deps.teaching.refill(ask);
+          const more = deps.teaching.refill(ask, job.work);
           job.stop = () => more.stop();
           return more;
         });
@@ -448,7 +355,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (points.length > 1 && !questions.some((q) => q.keyPoints.length > 1)) {
       try {
         const got = await turn(job.work, () => {
-          const made = deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } });
+          const made = deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work);
           job.stop = () => made.stop();
           return made;
         });
@@ -487,7 +394,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           if (!job.stopped) setState(job, { preview });
         }, (status) => {
           if (!job.stopped) setState(job, { status });
-        });
+        }, job.work);
         job.stop = () => made.stop();
         return made;
       });
@@ -512,7 +419,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       // Only what a first practice needs: the learner waits for this one. The rest of the bank is upkeep's, after it is written.
       const making = deps.teaching.bank({ ...facts, points, practice: rules.firstBank, used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
         if (!job.stopped) setState(job, { status });
-      });
+      }, job.work);
       job.stop = () => making.stop();
       return making;
     });
@@ -537,6 +444,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   /** The independent check of the idea's current lesson, if it is a fact or a procedure and has none. Returns whether it failed. */
   async function check(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
+    if (!(await deps.models.workSettings()).background) return false;
     if (checking.has(ideaId)) return false;
     checking.add(ideaId);
     try {
@@ -556,8 +464,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!read || read.lesson.file !== idea.lesson.file) return false;
     if (job) setState(job, { checking: true });
     try {
-      const { value, by } = await turn(job?.work ?? workOf(() => upkeepRank(space, ideaId)), () => {
-        const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by);
+      const checkWork = workOf(() => upkeepRank(space, ideaId));
+      const { value, by } = await turn(checkWork, () => {
+        const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by, checkWork);
         if (job) job.stop = () => asked.stop();
         return asked;
       });
@@ -602,14 +511,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
     }
     const failed = had?.state.phase === "failed" ? had : null;
     const job: Job = { idea, state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, asked, again, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null, failures: failed?.failures ?? 0, retryAt: 0,
-      // A job that failed and is tried again keeps its place among work of its rank.
-      work: workOf(() => jobRank(job), () => job.stopped, failed?.work.order),
+      work: workOf(() => jobRank(job), () => job.stopped),
     };
     jobs.set(idea, job);
+    const release = deps.models.reserveWork(job.work);
     notify();
     job.done = (async () => {
       try {
-        const outcome = await leased(job.work, () => write(job, handle, idea, again));
+        const outcome = await write(job, handle, idea, again);
         if (job.stopped) throw new Stopped();
         job.failures = 0;
         if (outcome === "split") {
@@ -624,7 +533,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's rewrites allow).
         if (outcome === "written") {
           const after = find(await handle.state(), idea);
-          if (after && after.complaints.length > 0 && canRewrite(idea)) detach(start(space, idea, true, false));
+          if (after && after.complaints.length > 0 && canRewrite(idea) && (await deps.models.workSettings()).background) detach(start(space, idea, true, false));
         }
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
         detach(
@@ -645,6 +554,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
         job.failures++;
         job.retryAt = deps.now() + pause(job.failures);
         setState(job, { phase: "failed", step: null, preview: null, status: null, error: errorOf(e) });
+      } finally {
+        release();
       }
     })();
     return job.done;
@@ -681,7 +592,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const running = upkeep.get(ideaId);
     if (running) return running;
     const calls = workOf(() => (urgent ? 0 : upkeepRank(space, ideaId)));
+    const release = deps.models.reserveWork(calls);
     const work = (async () => {
+      if (!urgent && !(await deps.models.workSettings()).background) return;
       const handle = handleOf(space);
       if (!handle) return;
       try {
@@ -718,7 +631,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
             ...(mine[0] ? { replaces: { prompt: mine[0].prompt, note: mine[0].note } } : {}),
           };
           try {
-            const got = await turn(calls, () => deps.teaching.refill(ask));
+            const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
           } catch {
             // A refill that cannot be made now is asked for again at the next upkeep.
@@ -726,7 +639,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         }
         if (topUp && needsWhole(idea)) {
           try {
-            const got = await turn(calls, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }));
+            const got = await turn(calls, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
           } catch {
             // Asked for again at the next upkeep.
@@ -740,6 +653,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
             upkeepPaused.set(ideaId, { tries, retryAt: deps.now() + pause(tries), reason: reasonOf(now) });
           } else upkeepPaused.delete(ideaId);
         }
+        release();
         if (await check(space, handle, ideaId, null)) {
           const after = find(await handle.state(), ideaId);
           if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
@@ -750,10 +664,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
       }
     })();
     upkeep.set(ideaId, work);
-    return work.finally(() => upkeep.delete(ideaId));
+    return work.finally(() => { release(); upkeep.delete(ideaId); });
   }
 
-  return {
+  const lessons: Lessons = {
     lessonState: (idea) => jobs.get(idea)?.state ?? null,
     async ensure(space, idea) {
       const view = await lessonOf(space, idea);
@@ -768,19 +682,28 @@ export function createLessons(deps: LessonsDeps): Lessons {
       await start(space, idea, false, true);
     },
     async prepare(space, from) {
-      const handle = handleOf(space);
-      if (!handle) return;
-      const state = await handle.state();
-      const ideas = ideasOf(state);
-      const writingAhead = (id: IdeaId) => jobs.get(id)?.state.phase === "writing" && !jobs.get(id)!.asked;
-      // The Space's lead: ideas not opened that have a lesson or are being written ahead. The cap is for the whole Space. The idea
-      // the learner is at is not ahead of them, though it is not opened until they start its lesson: it never takes a prepared one's place.
-      const here = new Set([from && "idea" in from ? from.idea : null, focused ?? null]);
-      const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
-      const room = deps.rules().prepareAhead - lead;
-      if (room <= 0) return;
-      const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => find(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
-      await Promise.all(pick.map((i) => start(space, i, false, false)));
+      // Selection itself can read the record asynchronously. Keep its place until
+      // the selected jobs have registered, so away work cannot restart in that gap.
+      const release = deps.models.reserveWork(workOf(() => spaceShown(space) ? 2 : OTHER_SPACE));
+      let selected: Promise<void>[];
+      try {
+        if (!(await deps.models.workSettings()).background) return;
+        const handle = handleOf(space);
+        if (!handle) return;
+        const state = await handle.state();
+        const ideas = ideasOf(state);
+        const writingAhead = (id: IdeaId) => jobs.get(id)?.state.phase === "writing" && !jobs.get(id)!.asked;
+        // The Space's lead includes lessons already prepared or being written, except the idea on screen.
+        const here = new Set([from && "idea" in from ? from.idea : null, focused ?? null]);
+        const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
+        const room = deps.rules().prepareAhead - lead;
+        if (room <= 0) return;
+        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => find(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
+        selected = pick.map((i) => start(space, i, false, false));
+      } finally {
+        release();
+      }
+      await Promise.all(selected);
     },
     focus(idea) {
       focused = idea;
@@ -788,7 +711,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     show(space) {
       shown = space;
-      pump();
+      void Promise.resolve().then(pump);
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
@@ -803,6 +726,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
     },
     async settle(space) {
+      if (!(await deps.models.workSettings()).background) return;
       await loaded;
       const handle = handleOf(space);
       if (!handle) return;
@@ -833,14 +757,17 @@ export function createLessons(deps: LessonsDeps): Lessons {
     async idle() {
       while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...upkeep.values()]);
     },
-    queued: () => waiting.length,
-    onQueue(listener) {
-      queueListeners.add(listener);
-      return () => void queueListeners.delete(listener);
-    },
+    queued: deps.models.queuedWork,
+    onQueue: deps.models.onWorkQueue,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
   };
+  deps.models.onWorkSettings((settings) => {
+    if (!settings.background || !shown) return;
+    detach(lessons.prepare(shown, focused ? { idea: focused } : undefined));
+    detach(lessons.settle(shown));
+  });
+  return lessons;
 }

@@ -33,6 +33,7 @@ import { ModelError, toModelError } from "./model-error";
 import { createActivity, type About, type Activity, type CallTrack } from "./activity";
 import { assemble, instructionsTask, isTaskId, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
+import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
 
 export { ModelError, toModelError };
 
@@ -45,6 +46,10 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
+  /** Dynamic priority: zero is learner-requested, higher values are automatic. */
+  readonly work?: { readonly rank: () => number };
+  /** Called before restarting a suspended streaming call. */
+  readonly onRestart?: () => void;
 }
 
 /**
@@ -69,6 +74,15 @@ export interface ElsewhereReply {
 export interface Models {
   /** Every call made through this object, as it happens (activity.ts). */
   readonly activity: Activity;
+  workSettings(): Promise<WorkSettings>;
+  setWorkSettings(settings: WorkSettings): Promise<void>;
+  onWorkSettings(listener: (settings: WorkSettings) => void): () => void;
+  /** Re-evaluate dynamic work priorities after the learner changes focus. */
+  refreshWork(): void;
+  /** Keep a multi-call job's priority between calls, without taking a model slot. */
+  reserveWork(work: NonNullable<AskOptions["work"]>): () => void;
+  queuedWork(): number;
+  onWorkQueue(listener: () => void): () => void;
   /** One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them). */
   ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Completion;
   /** The model that answers `task`, as the record names a model; null if none is chosen. */
@@ -169,7 +183,10 @@ function changed(s: TaskSettings, task: TaskId): TaskSetting | null {
 function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
   let stopped = false;
   let inner: { stop(): void } | null = null;
-  const result = guard(() => start(() => stopped, (i) => (inner = i)));
+  const result = guard(() => start(() => stopped, (i) => {
+    inner = i;
+    if (stopped) i.stop();
+  }));
   result.then(
     () => track.end({ kind: "done" }),
     (e: unknown) => {
@@ -197,6 +214,137 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
   let writing: Promise<unknown> = Promise.resolve();
   const refusals = new Map<TaskId, number>();
   const listeners = new Set<(task: TaskId) => void>();
+  let workSettings: WorkSettings = DEFAULT_WORK_SETTINGS;
+  let workWriting: Promise<unknown> = Promise.resolve();
+  const workListeners = new Set<(settings: WorkSettings) => void>();
+  const workLoaded = (async () => {
+    if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
+  })();
+  const queueListeners = new Set<() => void>();
+  const queueChanged = () => { for (const listener of [...queueListeners]) listener(); };
+  const queuedWork = () => pending.filter((call) => workSettings.background || rank(call) === 0).length;
+  const onWorkQueue = (listener: () => void) => {
+    queueListeners.add(listener);
+    return () => void queueListeners.delete(listener);
+  };
+  const tracking = (task: TaskId | "diagnostics", about?: About): CallTrack & { pause(): void } => {
+    let current: CallTrack | null = null;
+    return {
+      chose(choice, tier) {
+        current ??= activity.begin(task, about);
+        current.chose(choice, tier);
+      },
+      status(status) { current?.status(status); },
+      end(outcome) {
+        if (!current && outcome.kind === "failed") current = activity.begin(task, about);
+        current?.end(outcome);
+        current = null;
+      },
+      pause() { current?.end({ kind: "stopped" }); current = null; },
+    };
+  };
+  type Scheduled = {
+    choice: ModelChoice;
+    options: AskOptions;
+    start(): Completion;
+    pause(): void;
+    resolve(value: string): void;
+    reject(error: unknown): void;
+    inner: Completion | null;
+    stopped: boolean;
+    suspended: boolean;
+    started: boolean;
+    order: number;
+  };
+  const pending: Scheduled[] = [];
+  const active = new Set<Scheduled>();
+  let workOrder = 0;
+  const reservations = new Map<NonNullable<AskOptions["work"]>, number>();
+  const rank = (call: Scheduled) => call.options.work?.rank() ?? 0;
+  const pumpWork = () => {
+    for (const call of active) {
+      if (!workSettings.background && rank(call) > 0 && !call.suspended) {
+        call.suspended = true;
+        call.pause();
+        call.inner?.stop();
+      }
+    }
+    pending.sort((a, b) => rank(a) - rank(b) || a.order - b.order);
+    for (const call of [...pending]) {
+      if (active.size >= workSettings.callsAtOnce) break;
+      // Do not start another Space's work while the Space on screen has relevant work,
+      // even if there is spare capacity: that work can have another call immediately after this one.
+      if (rank(call) >= 4 && (
+        [...reservations.keys()].some((work) => work.rank() <= 3) ||
+        [...active, ...pending].some((other) => other !== call && other.options.work && rank(other) <= 3)
+      )) continue;
+      const ahead = [...reservations].filter(([work, order]) => {
+        if (work === call.options.work || [...active].some((running) => running.options.work === work) || pending.some((waiting) => waiting.options.work === work)) return false;
+        const priority = work.rank();
+        return priority < rank(call) || (priority === rank(call) && order < call.order);
+      });
+      if (active.size + ahead.length >= workSettings.callsAtOnce) continue;
+      if (rank(call) > 0 && [...active].filter((running) => rank(running) > 0).length + ahead.filter(([work]) => work.rank() > 0).length >= workSettings.callsAtOnce - 1) continue;
+      if (rank(call) > 0 && (!workSettings.background || [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1)) continue;
+      if ([...active].filter((c) => c.choice.provider === call.choice.provider).length >= 3) continue;
+      pending.splice(pending.indexOf(call), 1);
+      active.add(call);
+      call.suspended = false;
+      try {
+        if (call.started) call.options.onRestart?.();
+        call.started = true;
+        call.inner = call.start();
+        call.inner.result.then(
+          (value) => finish(call, null, value),
+          (error: unknown) => finish(call, error),
+        );
+      } catch (error) {
+        finish(call, error);
+      }
+    }
+    const first = pending.find((call) => rank(call) <= 2);
+    if (first && workSettings.background) {
+      const other = [...active].find((call) => !call.suspended && ((rank(first) === 0 && rank(call) > 0 && call.choice.provider === first.choice.provider && [...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3) || (rank(call) >= 4 && (active.size >= workSettings.callsAtOnce || (rank(first) > 0 && [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1) || ([...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3 && call.choice.provider === first.choice.provider)))));
+      if (other) {
+        other.suspended = true;
+        other.pause();
+        other.inner?.stop();
+      }
+    }
+    queueChanged();
+  };
+  const finish = (call: Scheduled, error: unknown, value?: string) => {
+    active.delete(call);
+    call.inner = null;
+    if (call.stopped) call.reject(new ModelError("STOPPED", "Stopped."));
+    else if (call.suspended) pending.push(call);
+    else if (error !== null) call.reject(error);
+    else call.resolve(value!);
+    pumpWork();
+  };
+  const schedule = (choice: ModelChoice, options: AskOptions, start: () => Completion, pause: () => void): Completion => {
+    let call: Scheduled;
+    const result = new Promise<string>((resolve, reject) => {
+      call = { choice, options, start, pause, resolve, reject, inner: null, stopped: false, suspended: false, started: false, order: (options.work && reservations.get(options.work)) ?? ++workOrder };
+      pending.push(call);
+      pumpWork();
+    });
+    return {
+      result,
+      stop() {
+        if (call.stopped) return;
+        call.stopped = true;
+        if (call.inner) call.inner.stop();
+        else {
+          const at = pending.indexOf(call);
+          if (at >= 0) pending.splice(at, 1);
+          call.reject(new ModelError("STOPPED", "Stopped."));
+          pumpWork();
+        }
+      },
+    };
+  };
+  activity.watchQueue(queuedWork, onWorkQueue);
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
@@ -219,12 +367,15 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
   };
 
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (track: CallTrack, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
-    track.chose(choice, tier);
-    const inner = port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
-      track.status(status);
-      options.onStatus?.(status);
-    });
+  const send = async (track: CallTrack & { pause(): void }, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
+    await workLoaded;
+    const inner = schedule(choice, options, () => {
+      track.chose(choice, tier);
+      return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
+        track.status(status);
+        options.onStatus?.(status);
+      });
+    }, () => track.pause());
     began(inner);
     try {
       return await inner.result;
@@ -239,7 +390,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
   const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
-    const track = activity.begin(task, options.about);
+    const track = tracking(task, options.about);
     return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
       const choice = resolveTask(tiers, s, task);
@@ -251,9 +402,48 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
 
   return {
     activity,
+    queuedWork,
+    onWorkQueue,
+    reserveWork(work) {
+      reservations.set(work, ++workOrder);
+      pumpWork();
+      return () => {
+        reservations.delete(work);
+        pumpWork();
+      };
+    },
+    workSettings: () => guard(async () => {
+      await workLoaded;
+      await workWriting;
+      return { ...workSettings };
+    }),
+    setWorkSettings: (value) => guard(async () => {
+      if (!isWorkSettings(value)) throw new ModelError("INVALID", "Model work settings are invalid.");
+      const next = { ...value };
+      const run = workWriting.then(async () => {
+        await workLoaded;
+        if (files) {
+          const text = await files.readText(DEVICE_FILES.rules);
+          let existing: unknown;
+          try { existing = JSON.parse(text ?? "{}"); } catch { existing = {}; }
+          const object = typeof existing === "object" && existing !== null && !Array.isArray(existing) ? existing : {};
+          await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...next }, null, 2)}\n`);
+        }
+        workSettings = next;
+        pumpWork();
+        for (const listener of [...workListeners]) listener({ ...next });
+      });
+      workWriting = run.catch(() => undefined);
+      await run;
+    }),
+    onWorkSettings(listener) {
+      workListeners.add(listener);
+      return () => void workListeners.delete(listener);
+    },
+    refreshWork: pumpWork,
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
-      const track = activity.begin(task, options.about);
+      const track = tracking(task, options.about);
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tiers, s, task);
@@ -283,7 +473,7 @@ export function createModels(port: ModelsPort, files: DeviceFiles | null = null,
       return () => void listeners.delete(listener);
     },
     askTier(tier, system, messages, options = {}) {
-      const track = activity.begin("diagnostics", options.about);
+      const track = tracking("diagnostics", options.about);
       return deferred(track, async (stopped, began) => {
         const tiers = await port.tiers();
         const choice = tierChoice(tiers, tier);

@@ -294,8 +294,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   // The app opens on Home: no Space is on screen until the learner goes to one.
   lessons.show(null);
-  // The calls waiting for a turn are the lessons' queue: the model work feed reads it, and only reads it.
-  models.activity.watchQueue(() => lessons.queued(), (changed) => lessons.onQueue(changed));
   // What lesson work a Space owes (a report no lesson answered, a frozen idea, a bank to keep up) is looked at in the background.
   const settling = createSettling((space) => lessons.settle(space));
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
