@@ -9,7 +9,7 @@ import { SANE_AREAS, readSpaceDraft, readSpaceReply, spaceRequest } from "./spac
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
 import { tid } from "../testing/testkit";
-import { whenIconsLoaded } from "../spaces/style";
+import { whenIconsLoaded } from "../look/style";
 
 beforeAll(() => whenIconsLoaded());
 

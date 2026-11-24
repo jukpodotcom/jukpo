@@ -5,7 +5,7 @@ import { bankReply, lessonReply, refillReply, whole } from "../../../src/core/te
 const OPENERS = { fact: { kind: "hook", text: "A fact to wonder at." }, concept: { kind: "problem", text: "Suppose this happens. What would you do?" }, procedure: { kind: "worked", text: "Step one, step two." }, viewpoint: { kind: "take", text: "What is your take?" } } as const;
 
 /** Replies told apart by the markers in the prompts (and the kind in the lesson's message). `passes: false` makes the check fail. */
-export const L3_REPLIES = (options: { passes?: boolean } = {}) => [
+export const LESSON_REPLIES = (options: { passes?: boolean } = {}) => [
   ...(Object.keys(OPENERS) as (keyof typeof OPENERS)[]).map((kind) => ({ when: `Kind: ${kind}`, reply: [lessonReply({ opener: OPENERS[kind], extra: kind === "procedure" ? { checklist: ["Do it once on your own", "Explain it to someone"] } : undefined })] })),
   { when: BANK_MARKER, reply: [bankReply()] },
   { when: REFILL_MARKER, reply: [refillReply(1, 6, true)] },

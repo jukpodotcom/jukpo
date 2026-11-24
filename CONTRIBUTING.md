@@ -32,7 +32,8 @@ every folder shares stay at its root.
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words |
 | `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the work feed, usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
-| `spaces/` | Making and drafting Spaces, splits and merges, style and icons, search, how each Space's page was left |
+| `spaces/` | Making and drafting Spaces, splits and merges, search, how each Space's page was left |
+| `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
 | `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering, export |
 | `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), answers, the lesson cache, when lesson work is asked for, grading, sittings |
@@ -65,7 +66,7 @@ rule of its own.
 | --- | --- |
 | `main.ts`, `bridge.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the build's flags |
 | `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
-| `window/` | What the window does once made: its remembered size and place, the buttons of a frameless window, saving before it closes, its right-click menu |
+| `window/` | The window, made by `window.ts` from what `main.ts` gives it, and what it does once made: its remembered size and place, the buttons of a frameless window, saving before it closes, its right-click menu |
 | `models/` | The models port: one module per provider behind `provider.ts`, put behind the port by `adapter.ts`; `replies.ts` is the bridge's side of a reply (which window asked for which) |
 | `shell.ts`, `updates.ts`, `machine.ts` | The shell port (clipboard, browser, file manager, folder pickers, notes export), the updates port, and this computer's identity for the clone check |
 
@@ -204,7 +205,7 @@ free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the
 shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
 stopped or failed draft writes nothing. `record/history.ts` turns a Space's events into
-the lines of its History and the days of Home's activity grid; `spaces/style.ts` is the
+the lines of its History and the days of Home's activity grid; `look/style.ts` is the
 icon catalogue and `record/colour.ts` what a Space's colour is: a hue, drawn by `hueCss`
 (`src/ui/style/SpaceTile.tsx`, the one place) with the theme's `--hue-l` and `--hue-c`, every
 hue checked for contrast in both themes by `tests/ui/palette.test.ts`.

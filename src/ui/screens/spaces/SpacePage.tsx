@@ -20,7 +20,7 @@ import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { layoutGraph } from "./graph/layout";
-import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "./graph/Mark";
+import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
 import { InlineRename } from "../../components/InlineRename";

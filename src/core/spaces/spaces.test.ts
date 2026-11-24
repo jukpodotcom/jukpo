@@ -5,7 +5,7 @@ import { createModels } from "../models/models";
 import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
 import type { AreaId } from "../ids";
-import { whenIconsLoaded } from "./style";
+import { whenIconsLoaded } from "../look/style";
 
 beforeAll(() => whenIconsLoaded());
 

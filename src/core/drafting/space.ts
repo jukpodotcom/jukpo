@@ -17,7 +17,7 @@
  * learner's words reach the model as data in the user message, never as
  * instructions.
  */
-import { chosenHue, chosenIcon, iconShortlist } from "../spaces/style";
+import { chosenHue, chosenIcon, iconShortlist } from "../look/style";
 import type { SystemPrompt } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";

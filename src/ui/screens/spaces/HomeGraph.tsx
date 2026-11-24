@@ -14,7 +14,7 @@ import { Frame } from "../../components/Page";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./graph/GraphCanvas";
 import { Inspector } from "./graph/Inspector";
 import { layoutGraph, type LayoutLink } from "./graph/layout";
-import { standingFor, type Standing } from "./graph/Mark";
+import { standingFor, type Standing } from "../../components/Standing";
 import { colourVar } from "../../style/SpaceTile";
 import { useWorkspace } from "../../app/workspace";
 import { useHome, useSpaceView } from "../../app/useRead";

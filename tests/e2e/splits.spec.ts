@@ -2,7 +2,7 @@
  * Splits: an idea of five key points is offered a split and, on yes, becomes two ideas whose levels show at once. An area
  * and a Space are never offered a split for their size; the learner splits one from its menu, and on yes an area becomes two
  * areas and a Space becomes two Spaces in a folder named for it. Nothing happens without the yes.
- * A fake `claude` answers the plans (canned/l8.ts).
+ * A fake `claude` answers the plans (canned/splits.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";

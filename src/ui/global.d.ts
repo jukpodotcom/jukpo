@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { Port } from "../core/port";
+import type { Port } from "../core";
 
 declare global {
   interface Window {

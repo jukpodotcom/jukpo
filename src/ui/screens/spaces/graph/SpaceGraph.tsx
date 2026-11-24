@@ -2,8 +2,8 @@
  * The graph/ folder is the picture of Spaces and ideas: the Space graph (this
  * module), what the layout takes (graphModel), the layout run to rest with a
  * seed so a Space always draws the same (layout.ts), the SVG canvas and its
- * camera (GraphCanvas), the inspector, the banner, an idea's mark and the
- * activity grid.
+ * camera (GraphCanvas), the inspector, the banner and the activity grid. An
+ * idea's mark is the shared kit's (components/Standing).
  *
  * The Space graph: the Space's ideas as nodes in clusters (one per area),
  * builds-on and bridges as links, a search, a filter by area, and the
@@ -20,7 +20,7 @@ import { Button } from "../../../components/Button";
 import { TextInput } from "../../../components/Controls";
 import { cx } from "../../../components/cx";
 import { colourVar } from "../../../style/SpaceTile";
-import { standingFor } from "./Mark";
+import { standingFor } from "../../../components/Standing";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
 import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./graphModel";

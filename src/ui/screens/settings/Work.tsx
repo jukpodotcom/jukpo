@@ -4,7 +4,7 @@
  * this is disabled until the device's settings are read, and a failed change keeps the old one and says why.
  */
 import { useEffect, useState } from "react";
-import { DEFAULT_WORK_SETTINGS, type WorkSettings } from "../../../core/models/model-work-settings";
+import { DEFAULT_WORK_SETTINGS, type WorkSettings } from "../../../core";
 import { Card, SettingRow } from "../../components/Card";
 import { Switch } from "../../components/Controls";
 import { core } from "../../app/core";

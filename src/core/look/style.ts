@@ -1,6 +1,8 @@
 /**
- * How a Space looks: its icon and its colour, as the strings the record stores
- * (`space.set` icon and colour are plain strings), and the search of the icons.
+ * The look/ folder owns how a Space looks, for the Spaces' work and for the
+ * drafting that proposes a look; this module is its face: a Space's icon and
+ * colour, as the strings the record stores (`space.set` icon and colour are
+ * plain strings), and the search of the icons.
  *
  * Hides: the catalogue (every Lucide icon, by name and tags: `icon-catalog.ts`,
  * generated), what a stored icon means (a Lucide name; `"none"` is the learner's

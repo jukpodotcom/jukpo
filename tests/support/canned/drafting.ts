@@ -16,7 +16,7 @@ export const REFUSED_REDRAFT = JSON.stringify({ ideas: [idea("Temperature")] });
 export const OVERVIEW = Array.from({ length: 15 }, (_, i) => `Plants turn light into food, and part ${i + 1} of the map shows how the stages hand over to each other.`).join(" ");
 
 /** `pieces` cuts a reply into a stream. The redraft is listed before the areas: its prompt also names the area. */
-export const L2_REPLIES = (pieces: (text: string, n?: number) => string[], delay: number) => [
+export const DRAFTING_REPLIES = (pieces: (text: string, n?: number) => string[], delay: number) => [
   { when: REDRAFT_MARKER, reply: [REFUSED_REDRAFT] },
   { when: 'Area to open: "Chloroplast structure"', reply: pieces(BIG_AREA, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Limiting factors"', reply: [REFUSED_FIRST] },

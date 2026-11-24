@@ -10,7 +10,7 @@ import { Chip } from "../../components/Marks";
 import { DropdownMenu } from "../../components/Menu";
 import { ObjectionForm } from "../../learn/Objections";
 import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../../app/words";
-import { Mark, standingFor, STANDING_COLOUR } from "../spaces/graph/Mark";
+import { Mark, standingFor, STANDING_COLOUR } from "../../components/Standing";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 

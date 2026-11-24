@@ -66,13 +66,15 @@ export { TASKS, TASK_GROUPS, taskInfo, assemble, fixedPart, instructionsTask, CO
 export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./models/tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";
 export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
+export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
+export type { WorkSettings } from "./models/model-work-settings";
 export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning, unreachable } from "./models/customize";
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
-export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, styleOf, searchIcons } from "./spaces/style";
+export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, styleOf, searchIcons } from "./look/style";
 export { HUES, DEFAULT_HUE, hueOf, colourOfHue, fallbackColour } from "./record/colour";
-export type { IconEntry, Style } from "./spaces/style";
+export type { IconEntry, Style } from "./look/style";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion, blankMark, blanksOf, numberedDiagram, isPairing } from "./learning/taps";
 export { checkFill, fillAnswer, promptParts, unreadableGaps, validateFillQuestion } from "./learning/fill";
 export type { FillResult, GapResult } from "./learning/fill";

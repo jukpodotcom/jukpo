@@ -38,4 +38,15 @@ export default tseslint.config(
   { files: ["src/desktop/**", "src/preload/**", "tests/**", "scripts/**", "*.ts", "*.mts"], languageOptions: { globals: globals.node } },
   { files: ["src/ui/**/*.{ts,tsx}"], plugins: { "react-hooks": reactHooks }, languageOptions: { globals: globals.browser }, rules: reactHooks.configs.recommended.rules },
   { files: ["src/core/**/*.ts"], ignores: ["src/core/**/*.test.ts"], rules: corePurityRules },
+  // The renderer sees the core only through its public face (src/core/index.ts), types included, so what a core
+  // folder hides stays hidden. Tests may reach further in, to build a record by hand.
+  {
+    files: ["src/ui/**/*.{ts,tsx}"],
+    ignores: ["src/ui/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{ regex: "^(\\.\\./)+core/", message: "The UI imports the core only from its index (src/core/index.ts): export what it needs there." }],
+      }],
+    },
+  },
 );

@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { L9_ASK, L9_EXPLAIN } from "../support/canned/l9";
+import { TUTOR_ASK, TUTOR_EXPLAIN } from "../support/canned/tutor";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, ring } from "../support/ring";
@@ -179,14 +179,14 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
     await open(win);
     await win.getByRole("button", { name: "Ask about this idea" }).click();
     await win.getByRole("button", { name: "Explain it simpler" }).click();
-    await expect(win.getByTestId("tutor-reply")).toContainText(L9_EXPLAIN);
+    await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_EXPLAIN);
     // The reply on screen is the idea's material read: a question asked beside it is practice.
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toContainText("You read this");
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("textbox", { name: "Ask anything" }).fill("Why only neighbours?");
     await win.getByRole("button", { name: "Ask", exact: true }).click();
-    await expect(win.getByTestId("tutor-reply")).toContainText(L9_ASK);
+    await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
     await expect(win.getByTestId("tutor-reply")).toContainText("You asked: Why only neighbours?");
   } finally {
     await close();

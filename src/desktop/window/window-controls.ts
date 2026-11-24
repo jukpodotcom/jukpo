@@ -2,7 +2,7 @@
  * The buttons of a window with no system frame (Linux, when the learner chose
  * "Jukpo's own"): which frame the window is made with, and the four operations
  * the app's own top bar may ask of it. Responsible for those and nothing else;
- * main.ts decides who may call them (the app's own top frame) and bridge.ts what
+ * window.ts decides who may call them (the app's own top frame) and bridge.ts what
  * they take (nothing).
  *
  * Hides: that the frame is chosen once, from the device's appearance file, before

@@ -19,7 +19,7 @@ import { Eyebrow, Page } from "../../components/Page";
 import { ActivityGrid } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { nextOf } from "./graph/Mark";
+import { nextOf } from "../../components/Standing";
 import { SpaceTile, colourVar } from "../../style/SpaceTile";
 import { cardsLeft, WORDS } from "../../app/words";
 import { useSnapshot, useWorkspace } from "../../app/workspace";

@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { GUIDES, resetsIn, tone, usedText, windowName, type ProviderId, type ProviderUsage, type UsageWindow } from "../../../core";
 import { Button } from "../../components/Button";
 import { cx } from "../../components/cx";
-import { ICONS } from "../../screens/settings/ProvidersCard";
+import { PROVIDER_ICONS } from "../../components/provider-icons";
 import { useWorkspace } from "../../app/workspace";
 import { clockTime, useInUse, useNow, useUsage } from "./useModelWork";
 
@@ -79,7 +79,7 @@ function UsagePanel() {
 
 function ProviderCard({ id, usage, read, refreshing, onRefresh, now }: { id: ProviderId; usage: ProviderUsage | undefined; read: boolean; refreshing: boolean; onRefresh(): void; now: number }) {
   const name = GUIDES[id].name;
-  const Icon = ICONS[id];
+  const Icon = PROVIDER_ICONS[id];
   const facts = usage?.facts ?? [];
   return (
     <section data-testid={`usage-card-${id}`} aria-label={name} className="rounded-panel border border-line bg-card">
