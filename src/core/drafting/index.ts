@@ -4,8 +4,8 @@
  *
  * This directory is the one place that knows what the model is asked and how
  * it must answer: every prompt, every reply's schema, the preview of a reply
- * still streaming, and the checks a finished reply passes. The learning
- * design's phase L (drafting by idea kind) replaces it without touching the
+ * still streaming, and the checks a finished reply passes. Drafting by
+ * idea kind can replace it without touching the
  * UI or the workspace, which see only `Drafting`, the drafts, and `ModelError`.
  *
  * Hides: tiers (Standard drafts a Space and an area; Fast judges bridges), the
@@ -25,7 +25,7 @@
  * preview callback, because the three drafts differ in input and output and
  * share only streaming and failure. Rejected: one generic `draft(kind, input)`
  * with a registry of kinds. It would be one entry point to learn, but its
- * types would be a union the caller must narrow, and phase L's change (new
+ * types would be a union the caller must narrow, and drafting by idea kind (new
  * kinds of idea) would still edit every registered kind.
  */
 import type { ChatMessage } from "../port";

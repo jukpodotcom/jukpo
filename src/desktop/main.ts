@@ -157,7 +157,8 @@ function lockDown(): void {
   app.on("web-contents-created", (_e, contents) => {
     contents.on("will-navigate", (event) => event.preventDefault());
     contents.on("will-attach-webview", (event) => event.preventDefault());
-    // Links open in the system browser through a links port (E3), never from the renderer's own say-so.
+    // No new window, ever: the only addresses opened are the shell port's fixed ones (an install guide by
+    // provider id, in the system browser), never one the renderer chose.
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
   });
 }

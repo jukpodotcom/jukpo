@@ -194,9 +194,8 @@ folder per suite, and every suite's helpers in `tests/support/`.
 `src/core/drafting/` is the one place that knows what a model is asked and how
 it must answer: every prompt, every reply's schema, the preview of a reply still
 streaming (`json.ts` reads a JSON prefix) and the checks a finished reply passes.
-The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so the
-learning design's phase L (drafting by idea kind) replaces that directory and
-nothing else. Standard drafts a Space's title and areas and an area's ideas;
+The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so drafting by
+idea kind can replace that directory and nothing else. Standard drafts a Space's title and areas and an area's ideas;
 Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
 free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the window
 shows (the New space form, the areas being opened): **a reply never reaches the
@@ -269,7 +268,7 @@ highlighting (the notes editor's languages and `tok-*` classes, `highlight.ts`) 
 shows until they arrive and stays if drawing fails. Mermaid runs in `securityLevel: "strict"` with
 no HTML labels, its colours from the theme tokens, one render at a time; its SVG goes through
 `svg.ts`, a DOMPurify allow-list, before it is put in the page, and a diagram that does not parse
-shows its source with "This diagram couldn't be drawn." Highlights (L9) are marked in running text
+shows its source with "This diagram couldn't be drawn." Highlights are marked in running text
 (paragraphs, list items, quotes, headings, table cells), not in code, maths or diagrams.
 
 What the app can show is said once, in `src/core/content/rich.ts`: the "what you can use" block every prompt
