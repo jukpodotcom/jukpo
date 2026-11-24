@@ -146,12 +146,15 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "suggested");
     await shot(win, "spaces-bridges");
 
-    // The camera is kept when the Space is read again: zoom in, keep the bridge (which reads it again), and the zoom is the same.
+    // The camera is kept when the Space is read again: zoom out, keep the bridge (which reads it again), and the zoom is the same.
     const zoom = () => win.locator("svg[data-graph]").getAttribute("data-zoom");
     const fitted = await zoom();
-    await win.getByRole("button", { name: "Zoom in" }).click();
-    const zoomed = await zoom();
-    expect(Number(zoomed)).toBeGreaterThan(Number(fitted));
+    // Zoom out, not in: on a big window the fitted camera is already at the largest zoom, which Zoom in cannot pass.
+    await win.getByRole("button", { name: "Zoom out" }).click();
+    // The camera takes a frame or more to move: wait for it to be past the fitted one, then for it to rest.
+    await expect.poll(async () => Number(await zoom())).toBeLessThan(Number(fitted));
+    let zoomed = await zoom();
+    await expect.poll(async () => { const now = await zoom(); const rested = now === zoomed; zoomed = now; return rested; }).toBe(true);
     await win.locator("[data-bridge]").getByRole("button", { name: "Keep" }).click();
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "kept");
     expect(await zoom()).toBe(zoomed);
