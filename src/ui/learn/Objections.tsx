@@ -21,7 +21,8 @@ export interface Objection {
   onSend(note: string): void;
 }
 
-function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: string): void; onCancel(): void }) {
+/** The one-line form of a report, on its own: for a host that offers the report elsewhere (a menu). */
+export function ObjectionForm({ what, onSend, onCancel }: { what: What; onSend(note: string): void; onCancel(): void }) {
   const [note, setNote] = useState("");
   // One Send per form: a second press while the report is being written would be a second report.
   const [sent, setSent] = useState(false);

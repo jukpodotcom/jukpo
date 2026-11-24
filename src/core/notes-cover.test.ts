@@ -8,7 +8,7 @@ const session = (step: unknown) => ({ step }) as unknown as IdeaSession;
 const sitting = (kind: string) => ({ step: { kind } }) as unknown as SittingState;
 const steps: Record<string, StudyStep> = {
   head: { kind: "head" },
-  writing: { kind: "writing" },
+  writing: { kind: "writing", waiting: { for: "opener" }, read: [] },
   card: { kind: "card", ask: ask("t1") } as unknown as StudyStep,
   reading: { kind: "reading" } as unknown as StudyStep,
   stopped: { kind: "stopped", next: null },

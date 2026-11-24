@@ -1,0 +1,91 @@
+/**
+ * A lesson read as it is written, both themes, into test-results/ux-seamless/after-<nn>-<name>-<graphite|paper>.png:
+ * the opener as it streams, card 1 while card 2 is written, the end of what is written, the lesson complete with its
+ * questions getting ready (on a card, and past the last card), the questions come, and the line a lesson set out
+ * again since it was read gets. The fake model is slow on purpose; each step waits for what its picture shows.
+ */
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { launch } from "../e2e/launch";
+import { bare, open } from "../e2e/ring";
+import { seed } from "../e2e/seed";
+import { slowModel } from "../e2e/slow";
+
+const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
+
+async function scaled(app: ElectronApplication, win: Page) {
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
+}
+
+async function snap(win: Page, name: string, theme: string) {
+  await win.mouse.move(1400, 880);
+  await win.evaluate(async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await document.fonts.ready;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await win.screenshot({ path: `test-results/ux-seamless/after-${name}-${theme}.png` });
+}
+
+const card = (win: Page) => win.getByTestId("lesson-card");
+
+// The model is slow on purpose, so the steps can be seen: a whole lesson and its questions take a minute or two.
+test.describe.configure({ timeout: 240_000 });
+const status = (win: Page) => win.getByTestId("writing-status");
+
+for (const [scheme, theme] of THEMES) {
+  test(`reading a lesson as it is written, in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-seamless-"));
+    const fake = await slowModel(scratch, { pieceMs: 450, bankMs: 12_000 });
+    const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 60_000 });
+      await snap(win, "01-opener-streaming", theme);
+      await win.getByRole("button", { name: "Skip", exact: true }).click();
+      await expect(card(win)).toContainText("Card 1 begins.", { timeout: 60_000 });
+      await expect(status(win)).toContainText("Writing the lesson");
+      await snap(win, "02-card-1-while-card-2-is-written", theme);
+      await win.getByRole("button", { name: "Next card" }).click();
+      await expect(win.getByTestId("lesson-next")).toBeVisible();
+      await snap(win, "03-end-of-what-is-written", theme);
+      await expect(card(win)).toContainText("Card 2 begins.", { timeout: 60_000 });
+      await expect(status(win)).toContainText("Lesson complete", { timeout: 60_000 });
+      await snap(win, "04-lesson-complete-questions-getting-ready", theme);
+      await win.getByRole("button", { name: "Next card" }).click();
+      await win.getByRole("button", { name: "Done reading" }).click();
+      await expect(win.getByTestId("questions-waiting")).toBeVisible();
+      await snap(win, "05-past-the-last-card-questions-getting-ready", theme);
+      await expect(card(win)).toHaveAttribute("data-state", "owed", { timeout: 120_000 });
+      await snap(win, "06-questions-ready", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`a lesson set out again since it was read, in ${theme}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-seamless-"));
+    const fake = await slowModel(scratch, { pieceMs: 150, bankMs: 6000, redo: true });
+    const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await win.getByRole("button", { name: "Skip", exact: true }).click({ timeout: 60_000 });
+      await expect(card(win)).toContainText("Card 1 begins.", { timeout: 60_000 });
+      await expect(win.getByTestId("idea-notice")).toContainText("set out again", { timeout: 60_000 });
+      await snap(win, "07-set-out-again-notice", theme);
+    } finally {
+      await close();
+    }
+  });
+}

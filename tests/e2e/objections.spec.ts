@@ -16,7 +16,8 @@ const answerFirst = async (win: Page) => {
 
 test("Too big opens the split proposal at once, and Cancel writes nothing", async () => {
   await withModel((s) => ring3(s, { five: true }), async (win) => {
-    await win.getByRole("button", { name: "Too big" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too big…" }).click();
     const proposal = win.getByTestId("proposal");
     await expect(win.getByRole("dialog")).toContainText("Split this idea?");
     await expect(proposal.getByTestId("proposal-part")).toHaveCount(2);
@@ -30,13 +31,15 @@ test("Too big opens the split proposal at once, and Cancel writes nothing", asyn
 
 test("Too small joins it to its neighbour, with the preview; alone in its area it says why not, in place", async () => {
   await withModel((s) => ring3(s), async (win) => {
-    await win.getByRole("button", { name: "Too small" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too small…" }).click();
     await expect(win.getByTestId("idea-notice")).toContainText("only idea in its area");
     await expect(win.getByTestId("proposal")).toHaveCount(0);
     await shot(win, "objections-no-neighbour");
   });
   await withModel((s) => ring3(s, { neighbour: true }), async (win) => {
-    await win.getByRole("button", { name: "Too small" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too small…" }).click();
     const proposal = win.getByTestId("proposal");
     await expect(win.getByRole("dialog")).toContainText("Join this idea to its neighbour?");
     await expect(proposal.getByTestId("proposal-part")).toHaveCount(1);

@@ -247,11 +247,11 @@ describe("the 30-minute rule, in one module", () => {
     await w.study.startCards();
     const card = w.study.state()!.step;
     if (card.kind !== "card") throw new Error("not a card");
-    await w.study.highlight(card.id, "  c1  ");
-    await w.study.highlight(card.id, "c1");
-    await w.study.highlight(card.id, "   ");
+    await w.study.highlight(card.id!, "  c1  ");
+    await w.study.highlight(card.id!, "c1");
+    await w.study.highlight(card.id!, "   ");
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.note])).toEqual([["c1", null]]);
-    await w.study.highlight(card.id, "c1", "why");
+    await w.study.highlight(card.id!, "c1", "why");
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
     for (let i = 0; i < 3; i++) {
       await w.right();

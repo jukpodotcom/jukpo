@@ -170,18 +170,32 @@ export const WAITING = {
   writing: {
     title: "Writing your lesson",
     steps: ["Writing the lesson", "Getting your questions ready"],
-    /** What the model is doing before its text arrives; null once it is writing (the card count says it then). */
-    modelDoing: (status: { phase: "thinking" | "working" | "writing"; seconds: number } | null): string | null =>
-      status === null || status.phase === "writing" ? null : `The model is ${status.phase === "thinking" ? "thinking" : "working"}… (${status.seconds} s)`,
+    /**
+     * What the model is doing while no text comes, in words only ("thinking…"); null once it is writing. Never its
+     * seconds: a wait shows one clock, counted from when the learner began waiting, beside these words.
+     */
+    modelDoing: (status: { phase: "thinking" | "working" | "writing" } | null): string | null =>
+      status === null || status.phase === "writing" ? null : status.phase === "thinking" ? "thinking…" : "working…",
     cardsSoFar: (n: number, about: number) => (n === 0 ? "the first card is on its way" : `card ${n} of about ${Math.max(n, about)}`),
-    lesson: "Cards appear below as they’re written; you can read them now.",
+    lesson: "The opening appears here as soon as it’s written; then read on, card by card, as each one comes.",
     questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",
-    meanwhile: "You can go back to the Space: it keeps going in the background, and the lesson will be ready here when you come back.",
-    ready: "Your lesson is ready.",
-    readyHint: "Start with the opening question, then the cards, one at a time.",
-    start: "Start the lesson",
-    background: "This idea’s lesson is being written in the background, usually within a minute. Start now to watch it arrive, or open another idea meanwhile.",
+    meanwhile: "You can go back to the Space: it keeps going in the background, and the lesson will be here, where you left it, when you come back.",
+    background: "This idea’s lesson is being written in the background, usually within a minute. Start now to read it as it arrives, or open another idea meanwhile.",
+    /** The quiet line above a lesson still being written. */
+    status: (cards: number, of: number, done: boolean) => (done ? "Lesson complete · getting your questions ready" : `Writing the lesson · ${cards === 0 ? "the first card is on its way" : `${cards} of about ${of} cards written`}`),
+    /** The wait for a card still being written, with what the model is doing if it is not writing yet. */
+    nextCard: (n: number, doing: string | null = null) => (doing ? `Card ${n} is being written · ${doing}` : `Card ${n} is being written…`),
+    nextCardHint: "Usually a few seconds. It appears here on its own as soon as it’s whole; meanwhile you can look back at what you’ve read.",
+    questionsWait: "Getting your questions ready",
+    questionsHint: "Each card’s quick check and your practice questions are written from this lesson. Usually about a minute the first time; they appear here on their own. Look back at the lesson meanwhile, or go back to the Space: it carries on.",
+    readSoFar: "What you’ve read so far",
+    doneReading: "Done reading",
+    openerStill: "Still being written… the rest of it appears here in a moment.",
+    /** Next, when it goes to a quick check owed by a card read while the lesson was written: from another owed check, or from a card. */
+    toChecks: (fromCheck: boolean) => (fromCheck ? "Next check" : "On to the quick checks"),
+    owedCard: (n: number) => `Card ${n}, as you read it`,
   },
+
   compare: "Comparing your guess with the lesson… a few seconds. You can go on without waiting; the comment is not graded.",
   grading: "Usually a few seconds. Your own marks stand for now; you can go on.",
   gradingLater: "When a model is connected. Your own marks stand until then.",

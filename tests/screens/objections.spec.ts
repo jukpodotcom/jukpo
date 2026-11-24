@@ -43,7 +43,8 @@ test("the report form and the not-taught form, on an answered question", async (
 
 test("Too big: the split preview", async () => {
   await withModel((s) => ring3(s, { five: true }), async (win) => {
-    await win.getByRole("button", { name: "Too big" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too big…" }).click();
     await expect(win.getByTestId("proposal-part")).toHaveCount(2);
     await both(win, "03-too-big", (w) => w.getByRole("dialog"));
   });
@@ -51,12 +52,14 @@ test("Too big: the split preview", async () => {
 
 test("Too small: the join preview, and the reason when there is no neighbour", async () => {
   await withModel((s) => ring3(s, { neighbour: true }), async (win) => {
-    await win.getByRole("button", { name: "Too small" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too small…" }).click();
     await expect(win.getByTestId("proposal-part")).toHaveCount(1);
     await both(win, "04-too-small", (w) => w.getByRole("dialog"));
   });
   await withModel((s) => ring3(s), async (win) => {
-    await win.getByRole("button", { name: "Too small" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "Too small…" }).click();
     await expect(win.getByTestId("idea-notice")).toBeVisible();
     await both(win, "05-no-neighbour");
   });

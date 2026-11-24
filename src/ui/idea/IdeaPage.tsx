@@ -6,20 +6,21 @@
  * the kind stop, or the error. It draws what `useStudy()` and the Space's
  * learning say and calls the session's intents; it decides nothing.
  */
-import { Clock, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HINT_TEXT, lessonIsReady, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
+import { Clock, Loader2, MoreHorizontal } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
 import * as Marks from "../components/Marks";
-import { Chip, Verdict } from "../components/Marks";
+import { Chip, Elapsed, Verdict } from "../components/Marks";
 import { Eyebrow, Foot, Part, StepCard } from "../components/StepCard";
 import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
 import { Notes } from "../notes/Notes";
 import { Offers } from "../splits/Offers";
-import { Objections } from "../learn/Objections";
+import { ObjectionForm, Objections } from "../learn/Objections";
+import { DropdownMenu } from "../components/Menu";
 import { useSpaceView } from "../spaces/useRead";
 import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
@@ -153,11 +154,82 @@ function Head({ view, idea, session }: { view: SpaceView; idea: IdeaView; sessio
   );
 }
 
+/**
+ * A step that changes by itself (a card the learner waited for arrives, the questions come) must not take the focus
+ * from wherever the learner put it: if it was outside the step (the notes, the tutor), it is given back once the new
+ * step's own autofocus has run. A step the learner moved on themselves had the focus inside it, so it keeps its own.
+ */
+function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
+  const before = useRef<Element | null>(null);
+  // The cleanup runs as the next step is committed, before its buttons mount and take the focus: what was focused then.
+  useLayoutEffect(() => () => {
+    before.current = document.activeElement;
+  }, [key]);
+  useEffect(() => {
+    const el = before.current;
+    before.current = null;
+    if (el instanceof HTMLElement && el !== document.body && el.isConnected && !box.current?.contains(el)) el.focus();
+  }, [key, box]);
+}
+
+const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
+
+/**
+ * The head's way on: one primary (the lesson, or practice once it is read), at most one secondary beside it (the
+ * lesson again when practice is the primary, practice when the lesson was left halfway), and everything else in one
+ * "More" menu at the right: I already know this, Too big, Too small, Report an error in this lesson. Back to Space is
+ * the breadcrumb's; the next idea is offered where a round ends, not here.
+ */
+function HeadActions({ head, study, hasLesson }: { head: NonNullable<IdeaSession["head"]>; study: Study; hasLesson: boolean }) {
+  const [reporting, setReporting] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  if (reporting)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Sent, the form goes and the row comes back, its primary focused; the page says what the report does. */}
+        <ObjectionForm what="error" onSend={(note) => { setReporting(false); void study.report("error", "lesson", note); }} onCancel={() => { setReporting(false); setTimeout(() => more.current?.focus(), 0); }} />
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {head.action === "practice" ? (
+        <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
+      ) : (
+        <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
+      )}
+      {head.action === "practice" && head.readLesson ? (
+        <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>
+      ) : head.alsoPractice ? (
+        <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>
+      ) : null}
+      <span className="flex-1" />
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <Button ref={more} variant="quiet" icon aria-label="More for this idea">
+            <MoreHorizontal className="size-4" aria-hidden />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          {head.knowIt && <DropdownMenu.Item onSelect={() => void study.knowIt()}>I already know this</DropdownMenu.Item>}
+          <DropdownMenu.Item onSelect={() => void study.size("tooBig")}>Too big…</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => void study.size("tooSmall")}>Too small…</DropdownMenu.Item>
+          {hasLesson && (
+            <>
+              <DropdownMenu.Separator />
+              <DropdownMenu.Item onSelect={() => setReporting(true)}>Report an error in this lesson…</DropdownMenu.Item>
+            </>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </div>
+  );
+}
+
 function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
   const step = session.step;
-  const ws = useWorkspace();
+  const box = useRef<HTMLDivElement>(null);
+  useFocusStays(box, stepKey(step));
   const head = session.head;
-  const nextIdea = session.next;
   const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice}</p>;
   const lessonBusy = session.lesson?.phase === "writing";
 
@@ -174,25 +246,10 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
             <p className="text-body text-danger">{failed.message}</p>
           </section>
         )}
-        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
         {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.background} />}
-        {head && (
-          <div className="flex flex-wrap items-center gap-2">
-            {head.action === "practice" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
-            ) : (
-              <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
-            )}
-            {head.alsoPractice && <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>}
-            {head.readLesson && head.action === "practice" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
-            {head.knowIt && <Button variant="quiet" onClick={() => void study.knowIt()}>I already know this</Button>}
-            {nextIdea && <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: nextIdea.idea })}>Next: {nextIdea.title}</Button>}
-            <Button variant="quiet" onClick={onBack}>Back to Space</Button>
-            <span className="flex-1" />
-            <Button variant="quiet" onClick={() => void study.size("tooBig")}>Too big</Button>
-            <Button variant="quiet" onClick={() => void study.size("tooSmall")}>Too small</Button>
-          </div>
-        )}
+        {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
+        {/* Under the way on, so it never competes with it. */}
+        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
       </>
     );
   }
@@ -202,9 +259,14 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   return (
     <>
       <Head view={view} idea={idea} session={session} />
+      {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
+      {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
-      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} points={idea.keyPoints.length} />
-      {(step.kind === "card" || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
+      <div ref={box} className="contents">
+      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+      </div>
+      {/* The tutor works from the kept lesson: none while it is still being written. */}
+      {((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
@@ -227,11 +289,11 @@ function GuessText({ guess, problem, label, testId }: { guess: string; problem: 
   );
 }
 
-/** A wait, said in full: a spinner and what is happening, then (muted) how long and what to do meanwhile. */
-function Waiting({ what, hint }: { what: string; hint?: string }) {
+/** A wait, said in full: a spinner and what is happening (with its one clock, if `clock`), then (muted) how long and what to do meanwhile. */
+function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
     <div role="status" className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {what}</p>
+      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> <span data-testid="wait-what">{what}{clock && <Elapsed />}</span></p>
       {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );
@@ -270,14 +332,43 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
   );
 }
 
-/** The lesson being written: the two stages with how long each has taken, what each is, what to do meanwhile, and the cards as they come. When it is ready, Start the lesson is there, focused. */
-function Writing({ session, study, onBack, points }: { session: IdeaSession; study: Study; onBack(): void; points: number }) {
+/**
+ * The quiet line above a lesson still being read as it is written: how far it has got ("Writing the lesson · 2 of
+ * about 4 cards written", then "Lesson complete · getting your questions ready"), and what the model is doing when
+ * it is not writing (thinking, with the seconds). It goes when the lesson is kept: the screen under it never swaps.
+ */
+function WritingLine({ session }: { session: IdeaSession }) {
+  const w = session.writing;
+  if (!w) return null;
+  const doing = WAITING.writing.modelDoing(session.lesson?.status ?? null);
+  return (
+    <p role="status" data-testid="writing-status" className="flex items-center gap-2 text-small text-faint">
+      <Loader2 className="size-3 animate-spin" aria-hidden />
+      {[WAITING.writing.status(w.cards, w.of, w.done), doing].filter(Boolean).join(" · ")}
+    </p>
+  );
+}
+
+/** What the learner has read of a lesson still being written, tucked away, to look back at while they wait. */
+function ReadSoFar({ read }: { read: readonly string[] }) {
+  if (read.length === 0) return null;
+  return (
+    <Part>
+      <details data-testid="read-so-far" className="text-small">
+        <summary className="cursor-pointer select-none text-soft">{WAITING.writing.readSoFar}</summary>
+        <div className="mt-3 flex flex-col gap-4 text-body">{read.map((t, i) => <Prose key={i} text={t} />)}</div>
+      </details>
+    </Part>
+  );
+}
+
+/**
+ * The end of what is written, while the learner reads the lesson as it comes: before the opening (the two stages,
+ * what the model is doing), the next card (in the card's own place, said calmly; it appears on its own), or, past the
+ * last card, the questions. Or the lesson could not be written: why, Try again, and what was read kept on screen.
+ */
+function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSession["step"], { kind: "writing" }>; session: IdeaSession; study: Study; onBack(): void; leave: ReactNode }) {
   const l = session.lesson;
-  const start = useRef<HTMLButtonElement>(null);
-  const ready = lessonIsReady(l);
-  useEffect(() => {
-    if (ready) start.current?.focus();
-  }, [ready]);
   if (l?.phase === "failed")
     return (
       <StepCard label="The lesson could not be written" testId="lesson-error" role="alert">
@@ -285,54 +376,73 @@ function Writing({ session, study, onBack, points }: { session: IdeaSession; stu
           <Eyebrow>Something went wrong</Eyebrow>
           <p className="text-body text-danger">{l.error?.message}</p>
         </Part>
+        <ReadSoFar read={step.read} />
         <Foot><Button onClick={() => void study.continueLesson()}>Try again</Button><Button variant="quiet" onClick={onBack}>Back to Space</Button></Foot>
       </StepCard>
     );
+  const w = step.waiting;
+  if (w.for === "card") {
+    const of = session.writing?.of;
+    return (
+      <StepCard label={WAITING.writing.nextCard(w.index + 1)} testId="lesson-next" state="draft">
+        <Part>
+          <ActivityHeader kind="lessonCard" detail={of ? `card ${w.index + 1} of about ${of}` : `card ${w.index + 1}`} />
+          {/* The thinking status joins the wait here, where the learner is looking. */}
+          <Waiting key={w.index} what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))} hint={WAITING.writing.nextCardHint} clock />
+        </Part>
+        <ReadSoFar read={step.read} />
+        <Foot>
+          <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+          {leave}
+        </Foot>
+      </StepCard>
+    );
+  }
+  if (w.for === "questions")
+    return (
+      <StepCard label={WAITING.writing.questionsWait} testId="questions-waiting">
+        <Part>
+          <ActivityHeader kind="quickCheck" />
+          <Waiting what={[WAITING.writing.questionsWait, WAITING.writing.modelDoing(l?.status ?? null)].filter(Boolean).join(" · ")} hint={WAITING.writing.questionsHint} clock />
+        </Part>
+        <ReadSoFar read={step.read} />
+        <Foot>
+          <Button variant="secondary" onClick={onBack}>Back to Space</Button>
+          {leave}
+        </Foot>
+      </StepCard>
+    );
+  // Before the opening: what the model is doing, then how many cards have come.
   const stage = !l || l.step === "lesson" ? 0 : 1;
-  const cards = l?.preview?.cards ?? [];
-  const about = Math.min(6, Math.max(2, points));
-  // Before any text, say what the model is doing; once cards come, count them.
   const doing = WAITING.writing.modelDoing(l?.status ?? null);
-  const noteText = stage === 0 ? (cards.length === 0 ? doing : null) ?? WAITING.writing.cardsSoFar(cards.length, about) : doing;
-  const note = noteText === null ? undefined : { at: stage, text: noteText };
+  const noteText = stage === 0 ? doing ?? WAITING.writing.cardsSoFar(0, 0) : doing;
   return (
     <StepCard label={WAITING.writing.title} testId="lesson-writing">
       <Part>
-        <h2 className="text-heading font-semibold text-ink">{ready ? WAITING.writing.ready : WAITING.writing.title}</h2>
-        {ready ? (
-          <p className="text-small text-soft">{WAITING.writing.readyHint}</p>
-        ) : (
-          <>
-            <Marks.Steps labels={WAITING.writing.steps} step={stage} note={note} className="text-body" />
-            <div role="status" className="flex flex-col gap-1 text-small text-soft">
-              <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
-              <p className="text-faint">{WAITING.writing.meanwhile}</p>
-            </div>
-          </>
-        )}
+        <h2 className="text-heading font-semibold text-ink">{WAITING.writing.title}</h2>
+        <Marks.Steps labels={WAITING.writing.steps} step={stage} note={noteText === null ? undefined : { at: stage, text: noteText }} className="text-body" />
+        <div role="status" className="flex flex-col gap-1 text-small text-soft">
+          <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
+          <p className="text-faint">{WAITING.writing.meanwhile}</p>
+        </div>
       </Part>
-      {!ready && (l?.preview?.opener || cards.length > 0) && (
-        <Part>
-          {l?.preview?.opener && <Prose text={l.preview.opener} />}
-          {cards.map((c, i) => <Prose key={i} text={c} />)}
-        </Part>
-      )}
       <Foot>
-        {ready && <Button ref={start} variant="primary" autoFocus onClick={() => void study.continueLesson()}>{WAITING.writing.start}</Button>}
-        <Button variant={ready ? "quiet" : "secondary"} onClick={onBack}>Back to Space</Button>
+        <Button variant="secondary" onClick={onBack}>Back to Space</Button>
       </Foot>
     </StepCard>
   );
 }
 
-export function StepBody({ step, session, study, highlights = [], leave, onBack, points = 3 }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void; /** How many key points the idea has: how many cards its lesson will have, roughly. */ points?: number }) {
+export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
+  // The next idea is offered where a round ends (the lesson's Explain it, a practice round with nothing left), as the quiet way on.
+  const upNext = session.next ? <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
   switch (step.kind) {
     case "head":
       return null;
     case "writing":
-      return <Writing session={session} study={study} onBack={onBack} points={points} />;
+      return <Writing step={step} session={session} study={study} onBack={onBack} leave={leave} />;
     case "opener":
       return (
         <StepCard label="Opener" testId="opener">
@@ -340,6 +450,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
             <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
             {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
             <Prose text={step.opener.text} />
+            {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3 animate-spin" aria-hidden /> {WAITING.writing.openerStill}</p>}
             <Hint mode={session.hint} />
             {step.opener.kind === "take" ? (
               <label className="flex flex-col gap-1.5">
@@ -357,7 +468,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
                   value={session.guess}
                   onChange={(e) => study.guess(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim()) {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && session.guess.trim() && step.whole) {
                       e.preventDefault();
                       void study.submitGuess();
                     }
@@ -368,14 +479,14 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
           </Part>
           <Foot>
             {step.opener.kind === "take" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+              <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
             ) : step.opener.kind === "problem" ? (
               <>
-                <Button variant="primary" disabled={!session.guess.trim()} onClick={() => void study.submitGuess()}>See how it works</Button>
-                <Button variant="quiet" onClick={() => void study.skipProblem()}>Skip</Button>
+                <Button variant="primary" disabled={!session.guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>See how it works</Button>
+                <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>Skip</Button>
               </>
             ) : (
-              <Button variant="primary" autoFocus onClick={() => void study.startCards()}>Read the lesson</Button>
+              <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>
             )}
             {leave}
           </Foot>
@@ -396,8 +507,13 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
     case "compare":
       return <Compare step={step} session={session} study={study} leave={leave} />;
     case "card": {
-      const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next card" : "Explain it"}</Button>;
-      const reportCard = <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
+      // A card of a lesson still being written: its text, plainly (no highlights, no reports: it has no id yet), and Next.
+      // Where Next goes is the core's (`then`): the next card, a check owed by a card read as the lesson was written, or the end.
+      const nextWords = step.then === "card" ? "Next card" : step.then === "check" ? WAITING.writing.toChecks(step.owed !== null) : step.draft ? WAITING.writing.doneReading : "Explain it";
+      const nextCard = <Button variant="primary" autoFocus onClick={() => void study.next()}>{nextWords}</Button>;
+      const reportCard = step.draft ? undefined : <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
+      const of = step.about ? `about ${step.of}` : `${step.of}`;
+      const text = step.id && step.file ? <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} /> : <Prose text={step.text} />;
       return (
         <>
         {session.guess.trim() && (
@@ -406,11 +522,28 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
             <div className="mt-1.5 overflow-hidden rounded-control border border-line"><GuessText guess={session.guess} problem={session.problem} label={GUESS.label} testId="guess-strip-text" /></div>
           </details>
         )}
-        <StepCard label={`Card ${step.index + 1} of ${step.of}`} testId="lesson-card">
+        <StepCard label={step.owed ? `Card ${step.index + 1} of ${of} · quick check` : `Card ${step.index + 1} of ${of}`} testId="lesson-card" state={step.draft ? "draft" : step.owed ? "owed" : undefined}>
           <Part>
-            <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
-            <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} />
-            <Hint mode={session.hint} />
+            {step.owed ? (
+              <>
+                {/* Read while it was written, with no check then: the check now, the card tucked away if it reads as it did. */}
+                <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${step.of}`} />
+                {step.owed === "folded" ? (
+                  <details data-testid="owed-card" className="text-small">
+                    <summary className="cursor-pointer select-none text-soft">{WAITING.writing.owedCard(step.index + 1)}</summary>
+                    <div className="mt-3 text-body">{text}</div>
+                  </details>
+                ) : (
+                  text
+                )}
+              </>
+            ) : (
+              <>
+                <ActivityHeader kind="lessonCard" detail={`card ${step.index + 1} of ${of}`} />
+                {text}
+                <Hint mode={session.hint} />
+              </>
+            )}
           </Part>
           {step.ask ? (
             <AskView ask={step.ask} study={study} rules={session.rules} showTag={false} activity="quickCheck" next={nextCard} leave={leave} quiet={reportCard} />
@@ -436,7 +569,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
                 <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
               </div>
             ) : undefined}
-            next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>}
+            next={<><Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>{upNext}</>}
             leave={leave}
           />
         </StepCard>
@@ -481,6 +614,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
               </Part>
               <Foot>
                 <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>Read the lesson</Button>
+                {upNext}
                 {leave}
               </Foot>
             </>

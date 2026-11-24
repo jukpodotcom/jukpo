@@ -815,11 +815,10 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "idea-71-not-started", theme);
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await expect(win.getByTestId("lesson-writing")).toBeVisible();
-      await expect(win.getByTestId("lesson-writing").locator("p, h3").nth(1)).toBeVisible({ timeout: 10_000 });
       await rest(win);
       await snap(win, "idea-74-writing-the-lesson", theme);
-      await win.getByTestId("lesson-writing").getByRole("button", { name: "Start the lesson" }).click({ timeout: 30_000 });
-      await expect(win.getByTestId("opener")).toBeVisible();
+      // Read as it is written: the opening problem comes in its own look as soon as it streams.
+      await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
       await rest(win);
       await snap(win, "idea-75-problem-first", theme);
       await win.getByTestId("opener").getByRole("button", { name: "Why this?" }).click();
@@ -992,7 +991,8 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Write beside it" }).click();
       await win.getByRole("textbox", { name: "Beside it" }).fill("Why only the neighbour?");
       await win.getByRole("button", { name: "Keep" }).click();
-      await win.getByRole("button", { name: "Explain it simpler" }).click();
+      await win.getByRole("button", { name: "Ask about this idea" }).click();
+    await win.getByRole("button", { name: "Explain it simpler" }).click();
       await expect(win.getByTestId("tutor-reply")).toContainText("lockers");
       await rest(win);
       await snap(win, "76-idea-read-lesson-note-tutor", theme);
