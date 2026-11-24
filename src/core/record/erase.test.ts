@@ -368,6 +368,33 @@ describe("erasure and a Space's lineage", () => {
     expect({ areas, criteria, lastActivity }).toEqual({ areas: before.areas, criteria: before.criteria, lastActivity: before.lastActivity });
   });
 
+  it("a part of a split is not erased while a Space of its lineage is waiting for its create; it is once that arrives", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Big" });
+    const one = await ra.space(id).addArea({ title: "One" });
+    const two = await ra.space(id).addArea({ title: "Two" });
+    const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    await ra.space(q).addIdea(two, { title: "Q's own", kind: "fact" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.spaces();
+    sim.advance(1000);
+    const m = await rb.createSpace({ title: "M" });
+    await rb.mergeSpaces([p], m);
+    // a gets P's log, which says P went into M, but not M's own log, which made it: M is waiting here.
+    const pLog = b.record.paths().filter((x) => x.startsWith(`spaces/${p}/`));
+    for (const path of pLog) sim.deliver(b, a, path);
+    await ra.archiveSpace(q);
+    const files = a.record.paths();
+    await expect(ra.eraseSpace(q)).rejects.toThrow(new RegExp(`still read by .*${m}`));
+    expect(a.record.paths()).toEqual(files);
+
+    sim.syncAll();
+    expect(await ra.eraseSpace(q)).toEqual([q]);
+  });
+
   it("a part of a split whose log only mentions what the other part shows, changing nothing there, is erased", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

@@ -405,7 +405,12 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       }
     }
     for (const m of ids) for (const line of await readLines(port, m)) all.add(line);
-    return staying.filter((m) => JSON.stringify(whole(all, m, rules)) !== JSON.stringify(whole(kept, m, rules)));
+    // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
+    // now, so it is a reader until it can (when in doubt, nothing is erased).
+    return staying.filter((m) => {
+      const now = whole(all, m, rules);
+      return now.status === "waiting" || JSON.stringify(now) !== JSON.stringify(whole(kept, m, rules));
+    });
   }
 
   /**
