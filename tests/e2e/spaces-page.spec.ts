@@ -277,7 +277,7 @@ test("Icon and colour: searched, chosen, and applied to the sidebar row, the pag
     await win.getByRole("button", { name: "Done" }).click();
 
     // It is in the record, and Home's tile has it.
-    expect((await events(home)).filter((e) => e.kind === "space.set")).toMatchObject([{ set: { contexts: expect.any(Array) } }, { set: { icon: "leaf" } }, { set: { colour: "hue:180" } }]);
+    expect((await events(home)).filter((e) => e.kind === "space.set")).toMatchObject([{ set: { colour: "hue:150", contexts: expect.any(Array) } }, { set: { icon: "leaf" } }, { set: { colour: "hue:180" } }]);
     await win.getByRole("button", { name: "Home", exact: true }).click();
     await expect(win.locator('[data-recent="Photosynthesis"] [data-tile]')).toHaveAttribute("data-icon", "leaf");
     await expect(win.locator('[data-recent="Photosynthesis"] [data-tile]')).toHaveAttribute("data-colour", "hue:180");
@@ -555,10 +555,10 @@ test("the model's icon for the topic is saved with the Space in the same append,
     await expect(win.locator("header [data-tile]")).toHaveAttribute("data-icon", "leaf");
     await expect(win.locator('aside [data-space="Photosynthesis"] [data-tile]')).toHaveAttribute("data-icon", "leaf");
     const written = await events(home);
-    // One append: the Space, its icon, its areas (no second write for the icon, and no colour unless the learner chooses one).
+    // One append: the Space, its icon, its areas (no second write for the icon), and the colour the model chose.
     expect(written.map((e) => e.kind)).toEqual(["space.create", "space.set", "area.create", "area.create", "area.create", "area.create"]);
     expect(written[1]).toMatchObject({ set: { icon: "leaf" } });
-    expect(written[1]!["set"]).not.toHaveProperty("colour");
+    expect(written[1]!["set"]).toMatchObject({ colour: "hue:150" }); // the colour the model chose, written with the Space
 
     // Words that did not offer it: the model's choice is dropped and the Space has no icon.
     await win.getByRole("button", { name: "Home", exact: true }).click();

@@ -32,7 +32,8 @@ test("a Space made in the app is a log of events in the record on disk, under th
     const lines = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
     // The Space was sketched on the New space page: its create event, its contexts and its area, appended together.
     expect(lines).toHaveLength(3);
-    expect(lines[1]).toMatchObject({ kind: "space.set", set: { contexts: expect.arrayContaining(["a lab"]) } });
+    // The model gave no hue: the app picked one and wrote it with the Space, so it is stored.
+    expect(lines[1]).toMatchObject({ kind: "space.set", set: { contexts: expect.arrayContaining(["a lab"]), colour: expect.stringMatching(/^hue:\d+$/) } });
     expect(lines[2]).toMatchObject({ kind: "area.create", title: "First area" });
     expect(lines[0]).toMatchObject({ kind: "space.create", v: 1, map: true, dev: device.id, space: spaces[0], title: "Stoicism" });
     expect(lines[0].id).toMatch(/^e_[0-9a-hjkmnp-tv-z]{12}$/);
@@ -42,6 +43,15 @@ test("a Space made in the app is a log of events in the record on disk, under th
     expect(await spaceRows(win)).toEqual(["Chess", "Stoicism"]);
     const first = (await readFile(join(logs, device.id, file!), "utf8")).trim().split("\n");
     expect(first).toHaveLength(3);
+    // Two Spaces made without a hue from the model do not share one.
+    const colourOf = async (dir: string) => {
+      const [f] = await readdir(join(record, "spaces", dir, "log", device.id));
+      const events = (await readFile(join(record, "spaces", dir, "log", device.id, f!), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
+      return events.find((e) => e.kind === "space.set" && e.set.colour)?.set.colour as string;
+    };
+    const [a, b] = await Promise.all((await readdir(join(record, "spaces"))).map(colourOf));
+    expect(a).toMatch(/^hue:/);
+    expect(a).not.toBe(b);
   } finally {
     await close();
   }

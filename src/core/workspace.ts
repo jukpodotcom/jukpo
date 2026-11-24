@@ -256,7 +256,7 @@ export function createWorkspace(port: Port): Workspace {
       setSidebar({ ...state.sidebar, folders: next });
     },
   });
-  const spaceWork = createSpaceWork({ models, drafting, record: () => record, changed: () => read() });
+  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read() });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     if (!grader.state().grading) void read().catch(() => undefined);

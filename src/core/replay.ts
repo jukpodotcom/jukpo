@@ -39,6 +39,7 @@ import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, Quest
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
 import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "./types";
 import { cleanNote } from "./note";
+import { fallbackColour } from "./style";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
 import { DEFAULT_RULES, type Rules } from "./learning/rules";
@@ -311,7 +312,8 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     title: text(root, "title"),
     kind: (rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge"),
     icon: rootEntity?.get<string>("icon") ?? null,
-    colour: rootEntity?.get<string>("colour") ?? null,
+    // A Space nobody coloured (made before new ones were given one) shows a hue fixed by its id, not the one shared default.
+    colour: rootEntity?.get<string>("colour") ?? fallbackColour(root),
     contexts: rootEntity?.get<string[]>("contexts") ?? [],
     overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
     created: rootEntity?.created?.h[0] ?? null,

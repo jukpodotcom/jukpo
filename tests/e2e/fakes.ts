@@ -76,6 +76,8 @@ export const CANNED = {
     title: "Photosynthesis",
     // An icon the model picks: kept only when the learner's words (or the title) made it a candidate.
     icon: "leaf",
+    // A hue the model picks for the subject (written as the Space's colour).
+    hue: 150,
     areas: [
       { title: "Light reactions", afterThis: "Explain how light becomes chemical energy." },
       { title: "Calvin cycle", afterThis: "Trace how carbon dioxide becomes sugar." },

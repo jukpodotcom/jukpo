@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { chosenIcon, colourOfHue, DEFAULT_HUE, hueOf, HUES, iconOf, icons, iconShortlist, whenIconsLoaded, NO_ICON, searchIcons, styleOf } from "./style";
+import { fakePort } from "./fake-port";
+import { chosenHue, chosenIcon, fallbackColour, newSpaceColour, colourOfHue, DEFAULT_HUE, hueOf, HUES, iconOf, icons, iconShortlist, whenIconsLoaded, NO_ICON, searchIcons, styleOf } from "./style";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -113,5 +114,41 @@ describe("a model's choice of icon", () => {
     expect(chosenIcon("not-an-icon", ["not-an-icon"])).toBeNull();
     expect(chosenIcon(42, ["leaf"])).toBeNull();
     expect(chosenIcon(null, ["leaf"])).toBeNull();
+  });
+});
+
+describe("a model's choice of hue", () => {
+  it("is kept only as a step of the ring, as a number or a numeral", () => {
+    expect(chosenHue(150)).toBe(150);
+    expect(chosenHue("210")).toBe(210);
+    expect(chosenHue(0)).toBe(0);
+    for (const bad of [155, 360, -10, 1.5, "blue", "hue:20", null, undefined, {}, NaN]) expect(chosenHue(bad)).toBeNull();
+  });
+});
+
+describe("the colour of a new Space the model did not colour", () => {
+  const random = () => fakePort().random;
+  it("is a hue no live Space uses while one is free, and the least used after", () => {
+    const all = HUES.map(colourOfHue);
+    const left = all.filter((c) => c !== "hue:90");
+    expect(newSpaceColour(left, random())).toBe("hue:90");
+    // Every hue used once but one used twice: never the twice-used one.
+    for (let i = 0; i < 30; i++) expect(newSpaceColour([...all, "hue:90"], fakePort({}, { seed: i }).random)).not.toBe("hue:90");
+  });
+  it("breaks ties with the random source: the same bytes, the same pick; other bytes reach other hues", () => {
+    expect(newSpaceColour([], fakePort({}, { seed: 3 }).random)).toBe(newSpaceColour([], fakePort({}, { seed: 3 }).random));
+    const seen = new Set(Array.from({ length: 40 }, (_, i) => newSpaceColour([], fakePort({}, { seed: i }).random)));
+    expect(seen.size).toBeGreaterThan(5);
+  });
+  it("counts a colour by its hue, ignores spaces with none, and never fails", () => {
+    expect(newSpaceColour(["sage", null, "hue:133"], random())).not.toBe("hue:130");
+    expect(HUES.map(colourOfHue)).toContain(newSpaceColour(["junk"], random()));
+  });
+});
+
+describe("the colour of a Space that was never coloured", () => {
+  it("is fixed by its id, and differs between ids", () => {
+    expect(fallbackColour("s_aaaaaaaaaaaa")).toBe(fallbackColour("s_aaaaaaaaaaaa"));
+    expect(new Set(Array.from({ length: 30 }, (_, i) => fallbackColour(`s_${String(i).padStart(12, "0")}`))).size).toBeGreaterThan(10);
   });
 });

@@ -24,10 +24,10 @@
 import type { Drafting, IdeaDraft } from "./drafting";
 import { SANE_IDEAS, shortlist } from "./drafting";
 import type { AreaId, SpaceId } from "./ids";
-import type { ModelErrorCode } from "./port";
+import type { ModelErrorCode, RandomPort } from "./port";
 import type { LearningRecord } from "./record";
 import { RecordError } from "./context";
-import { whenIconsLoaded } from "./style";
+import { colourOfHue, newSpaceColour, whenIconsLoaded } from "./style";
 import { ModelError, toModelError, type Models } from "./models";
 import type { By } from "./types";
 
@@ -126,6 +126,8 @@ export interface WorkDeps {
   models: Models;
   drafting: Drafting;
   record(): LearningRecord | null;
+  /** For the colour of a Space the model gave none. */
+  random: RandomPort;
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
 }
@@ -228,7 +230,9 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         drafting = null;
         form({ phase: "saving", title: done.title, icon: done.icon, areas: areasOf(done.areas), hasModel: true });
         // One change writes the Space, its icon and its areas.
-        const id = await record.createSpace({ title: done.title, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
+        // The model's hue, or else one of the least used by the learner's live Spaces: the colour is written with the Space.
+        const colour = done.hue !== null ? colourOfHue(done.hue) : newSpaceColour((await record.spaces()).filter((e) => e.status === "live").map((e) => e.colour), deps.random);
+        const id = await record.createSpace({ title: done.title, colour, ...(done.icon ? { icon: done.icon } : {}), contexts: done.contexts, areas: done.areas.map((a) => ({ title: a.title, afterThis: a.afterThis, by: "model" as const })) });
         if (mine !== epoch) return { id, here: false };
         const here = state.newSpace.open;
         epoch++;

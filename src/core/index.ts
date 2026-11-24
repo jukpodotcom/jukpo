@@ -62,7 +62,7 @@ export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf } from 
 export type { TierMenu, ModelEntry } from "./tiers";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
-export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, styleOf, searchIcons } from "./style";
+export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, fallbackColour, styleOf, searchIcons } from "./style";
 export type { IconEntry, Style } from "./style";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion } from "./learning/taps";
 export type { TapResult, TapLayout, DraftAnswer, OptionMark } from "./learning/taps";
