@@ -596,6 +596,7 @@ describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
     const appends = port.record.calls.length;
     await w.deleteSpace(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], trash: [], route: { page: "home" }, pendingDelete: { id, title: "Chemistry", seconds: 10 }, trashDays: 30 });
+    expect((await w.readHome()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
     w.undoDelete();
     expect(titles(w)).toEqual(["Chemistry"]);

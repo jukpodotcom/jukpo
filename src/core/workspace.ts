@@ -830,7 +830,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const now = port.clock.now();
       const today = dayOf(now, port.clock.utcOffset(now));
       if (!record) return { spaces: [], bridges: [], activity: [], historySpaces: [], today };
-      const live = all.filter((s) => s.status === "live");
+      const live = all.filter((s) => s.status === "live" && s.id !== state.pendingDelete?.id);
       const states = await Promise.all(
         live.map(async (entry) => {
           const state = await record!.space(entry.id).state();
@@ -862,10 +862,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const route = state.route;
       const here = (route.page === "space" || route.page === "idea" || route.page === "sitting") && route.space === id;
       if (here) go({ page: "home" });
-      set({ pendingDelete: { id, title: entry.title, seconds: rules.undoSeconds }, notice: null });
+      // Home and the pages read again (`revision`): the Space leaves every list at once, not only the sidebar.
+      set({ pendingDelete: { id, title: entry.title, seconds: rules.undoSeconds }, notice: null, revision: state.revision + 1 });
     },
     undoDelete() {
-      if (state.pendingDelete) set({ pendingDelete: null });
+      if (state.pendingDelete) set({ pendingDelete: null, revision: state.revision + 1 });
     },
     commitDelete,
     async restoreSpace(id) {

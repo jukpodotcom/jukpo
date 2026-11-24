@@ -86,7 +86,8 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     await expect(win.getByText(/outside Jukpo's reach/).first()).toBeVisible();
     await expect(win.getByText(/also removes its activity from your history/).first()).toBeVisible();
     await win.locator('[data-trashed="Chemistry"]').getByRole("button", { name: "Delete forever" }).click();
-    const dialog = win.getByRole("dialog", { name: "Delete “Chemistry” forever?" });
+    const dialog = win.getByRole("dialog", { name: "Delete this Space forever?" });
+    await expect(dialog).toContainText("Chemistry");
     await expect(dialog).toContainText("erased from this device now, and from your other devices when they next sync");
     await expect(dialog).toContainText("This also removes its activity from your history.");
     await expect(dialog).toContainText("outside Jukpo's reach");

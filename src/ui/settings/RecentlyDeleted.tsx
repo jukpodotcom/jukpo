@@ -51,7 +51,7 @@ export function RecentlyDeleted() {
           </Button>
         </div>
       ))}
-      <Dialog open={erasing !== null} onOpenChange={(open) => !open && setErasing(null)} title={`Delete “${erasing?.entry.title ?? ""}” forever?`} done={null} className="w-[460px] max-w-[calc(100vw-2rem)]">
+      <Dialog open={erasing !== null} onOpenChange={(open) => !open && setErasing(null)} title="Delete this Space forever?" subtitle={erasing?.entry.title ?? ""} done={null} className="w-[460px] max-w-[calc(100vw-2rem)]">
         <p className="text-body text-soft">Its ideas, lessons, notes, highlights and answers are erased from this device now, and from your other devices when they next sync. This cannot be undone. {ERASES_ACTIVITY}</p>
         <p className="mt-2 text-body text-soft">{ERASE_REACH}</p>
         <div className="mt-4 flex justify-end gap-2">

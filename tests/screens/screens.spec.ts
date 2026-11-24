@@ -1143,16 +1143,16 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Recently deleted" }).click();
       await expect(win.locator("[data-trashed]")).toHaveCount(2);
       await rest(win);
-      await snap(win, "101-settings-recently-deleted", theme);
+      await snap(win, "130-settings-recently-deleted", theme);
       await win.locator(`[data-trashed="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
-      await expect(win.getByRole("dialog", { name: `Delete “${E}” forever?` })).toBeVisible();
+      await expect(win.getByRole("dialog", { name: "Delete this Space forever?" })).toBeVisible();
       await rest(win);
-      await snap(win, "102-settings-delete-forever-confirm", theme);
+      await snap(win, "131-settings-delete-forever-confirm", theme);
       await win.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
       await win.locator(`[data-trashed="${C}"]`).getByRole("button", { name: "Restore" }).click();
       await expect(win.getByText("Nothing here")).toBeVisible();
       await rest(win);
-      await snap(win, "103-settings-recently-deleted-empty", theme);
+      await snap(win, "132-settings-recently-deleted-empty", theme);
     } finally {
       await close();
     }
