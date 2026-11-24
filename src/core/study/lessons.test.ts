@@ -621,11 +621,10 @@ describe("the Space on screen goes first", () => {
     await w.idea("Gamma");
     // The learner goes to this Space's page: its next ideas are written ahead, at once.
     const before = w.calls.length;
-    // The model work feed hears the queue as it moves.
-    w.models.activity.watchQueue(() => w.lessons.queued(), (l) => w.lessons.onQueue(l));
+    // The model work feed hears the queue as it moves (models.ts points it at the scheduler).
     let waitedAgain = false;
     w.models.activity.subscribe(() => {
-      if (w.models.activity.view().recent.some((c) => c.task === "bank.refill" && c.outcome?.kind === "stopped") && w.models.activity.view().queued > 0) waitedAgain = true;
+      if (w.models.activity.view().recent.some((c) => c.task === "bank.refill" && c.outcome?.kind === "stopped") && w.models.activity.view().queued.length > 0) waitedAgain = true;
     });
     w.lessons.show(w.sid);
     w.lessons.focus(null);

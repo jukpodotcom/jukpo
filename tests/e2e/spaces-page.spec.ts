@@ -27,7 +27,7 @@ async function events(home: string): Promise<{ kind: string; [k: string]: unknow
   for (const space of await readdir(spaces).catch(() => [])) {
     const logs = join(spaces, space, "log");
     const mine: { kind: string; title?: string }[] = [];
-    // The big picture is written in the background a moment after the Space; a test that counts what one append wrote would race it, so it is left out here (its own test reads it).
+    // The big picture is written a moment after the Space; a test that counts what one append wrote would race it, so it is left out here (its own test reads it).
     for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) if (!line.includes('"kind":"overview.set"')) mine.push(JSON.parse(line));
     if (!mine.some((e) => e.kind === "space.create" && e.title === "Cell energy")) out.push(...mine);
   }
@@ -129,7 +129,7 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     // Lessons written ahead for the area's first ideas are model calls too, in the background: these are the drafting module's.
     const teaching = [LESSON_MARKER, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, CHECK_MARKER];
     const models = () => claude.calls().then((calls) => calls.filter((c) => c.input && !teaching.some((m) => (c.system ?? "").includes(m))).map((c) => c.args[c.args.indexOf("--model") + 1]));
-    // The Space, its big picture (written in the background once it was made), the area, then the bridges.
+    // The Space, its big picture (started as soon as it was made), the area, then the bridges.
     expect(await models()).toEqual(["sonnet", "sonnet", "sonnet", "haiku"]);
 
     // Open the second area, from the page (back by the breadcrumb); its bridge is proposed too.
@@ -677,7 +677,7 @@ test("an area of ten ideas opens as one area with all ten, while an ordinary are
   });
 });
 
-test("the big picture is written once, in the background, after a Space is made; the learner is not told", async () => {
+test("the big picture is written once, as part of making a Space, and read again from the Space's page by keyboard", async () => {
   await withModel(async ({ win, home }) => {
     await draftPhotosynthesis(win);
     const overview = async () => {
@@ -693,6 +693,19 @@ test("the big picture is written once, in the background, after a Space is made;
     const [written] = await overview();
     expect(written.by).toEqual({ provider: "claude-code", model: "sonnet" });
     expect(await win.getByRole("alert").count()).toBe(0);
+
+    // Once written, the page offers it beside its subtitle; it opens in a dialog drawn like the sitting's card, and Escape closes it.
+    const link = win.getByTestId("big-picture-link");
+    await expect(link).toBeVisible({ timeout: 10_000 });
+    await link.focus();
+    await win.keyboard.press("Enter");
+    const read = win.getByRole("dialog", { name: "The big picture" });
+    await expect(read).toBeVisible();
+    await expect(read.getByTestId("big-picture")).toContainText("Plants turn light into food, and part 1 of the map");
+    await shot(win, "space-big-picture");
+    await win.keyboard.press("Escape");
+    await expect(read).toBeHidden();
+    await expect(link).toBeFocused();
   });
 });
 

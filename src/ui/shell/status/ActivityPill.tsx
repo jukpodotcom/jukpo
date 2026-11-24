@@ -8,8 +8,12 @@
  * the line ("Writing the lesson for Vnodes"), the phase in words and one
  * clock, the model, and "+N" for the other calls running or waiting. Click or
  * Enter opens the list upwards: what runs for the learner and in the
- * background, what waits, what just finished (✓) and what failed (its reason,
- * and Try again where the core can start the work again). When work the
+ * background, what waits (a line that unfolds into each waiting call, in the
+ * feed's words, with its Space when it is not the one on screen and why it
+ * waits when the Space on screen goes first), what just finished (✓) and what
+ * failed (its reason, and Try again where the core can start the work again),
+ * and at its foot the Background work switch (the same setting as Settings ›
+ * Model › Model work, `useWorkSettings`). When work the
  * learner asked for ends well, the pill says so briefly ("✓ Lesson ready ·
  * Vnodes") and fades. Never any prompt, reply or thought.
  *
@@ -29,9 +33,12 @@
  * fixed name ("Model activity"), so its changing text is not its name.
  */
 import * as Popover from "@radix-ui/react-popover";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus } from "../../../core";
+import { askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
+import { Switch } from "../../components/Controls";
+import { useWorkSettings } from "../../app/useWorkSettings";
 import { cx } from "../../components/cx";
 import { core } from "../../app/core";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
@@ -90,7 +97,7 @@ export function ActivityPill() {
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content side="top" align="center" sideOffset={8} collisionPadding={8} data-testid="activity-list" aria-label="Model activity" className="z-50 flex max-h-[70vh] w-[460px] flex-col overflow-y-auto rounded-panel border border-line bg-card p-1.5 text-small shadow-float">
-                <ActivityList view={view} onScreen={onScreen} />
+                <ActivityList view={view} onScreen={onScreen} spaceOnScreen={"space" in route ? route.space : undefined} />
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
@@ -107,7 +114,7 @@ function Working({ view, onScreen, open }: { view: ActivityView; onScreen: IdeaI
   const { statuses } = useInUse();
   const call = leading(view, onScreen) ?? view.recent[0];
   if (!call) return <span className="text-faint">Nothing running now</span>;
-  const more = view.running.length - 1 + view.queued;
+  const more = view.running.length - 1 + view.queued.length;
   // The page shows its own clock for the wait on the idea it is about.
   const pageClock = onScreen !== undefined && call.about.idea === onScreen;
   return (
@@ -177,12 +184,12 @@ function useEndNote(onScreen: IdeaId | undefined): Note | null {
   return note;
 }
 
-function ActivityList({ view, onScreen }: { view: ActivityView; onScreen: IdeaId | undefined }) {
+function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; onScreen: IdeaId | undefined; spaceOnScreen: SpaceId | undefined }) {
   const ws = useWorkspace();
   const now = useNow(true);
   const { statuses } = useInUse();
   const lead = leading(view, onScreen);
-  const count = view.running.length + view.queued;
+  const count = view.running.length + view.queued.length;
   const recent = view.recent.filter((c) => c.outcome?.kind !== "stopped");
   return (
     <>
@@ -191,17 +198,12 @@ function ActivityList({ view, onScreen }: { view: ActivityView; onScreen: IdeaId
         <span className="flex-1 font-semibold text-ink">{count === 0 ? "Nothing running now" : count === 1 ? "Working on 1 thing" : `Working on ${count} things`}</span>
         {lead?.model && <span className="text-tiny text-faint">{shortModel(statuses, lead.model)}</span>}
       </div>
-      {view.running.length + view.queued + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, background work too.</p>}
+      {count + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, background work too.</p>}
       <ul>
         {view.running.map((call) => (
           <Row key={call.id} call={call} mark={<span aria-hidden className="size-3 rounded-full border-2 border-sage border-t-transparent motion-safe:animate-spin" />} highlight={call === lead} detail={`${askedFor(call, onScreen) ? "for you" : "in the background"} · ${PHASE[call.phase]}`} right={duration(now - call.startedAt)} statuses={statuses} />
         ))}
-        {view.queued > 0 && (
-          <li data-testid="activity-waiting" className="flex items-center gap-2.5 px-2.5 py-1.5 text-faint">
-            <span aria-hidden className="size-3 rounded-full border-2 border-dashed border-edge" />
-            {view.queued === 1 ? "1 more waiting for a turn" : `${view.queued} more waiting for a turn`}
-          </li>
-        )}
+        {view.queued.length > 0 && <Waiting queued={view.queued} spaceOnScreen={spaceOnScreen} />}
       </ul>
       {recent.length > 0 && (
         <>
@@ -223,7 +225,57 @@ function ActivityList({ view, onScreen }: { view: ActivityView; onScreen: IdeaId
           </ul>
         </>
       )}
+      <BackgroundSwitch />
     </>
+  );
+}
+
+/** "N more waiting for a turn", which unfolds into each waiting call: its line, its Space if not the one on screen, and why it waits if the Space on screen goes first. */
+function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spaceOnScreen: SpaceId | undefined }) {
+  const [open, setOpen] = useState(false);
+  const spaces = useSnapshot().spaces;
+  const titleOf = (id: SpaceId) => spaces.find((s) => s.id === id)?.title;
+  const detail = (call: QueuedCall): string | undefined => {
+    const elsewhere = call.about.space !== undefined && call.about.space !== spaceOnScreen ? titleOf(call.about.space) : undefined;
+    const parts = [elsewhere !== undefined ? `in ${elsewhere}` : null, call.behindSpaceOnScreen ? "the Space on screen goes first" : null].filter((p) => p !== null);
+    return parts.length > 0 ? parts.join(" · ") : undefined;
+  };
+  return (
+    <li data-testid="activity-waiting">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-faint hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus">
+        <span aria-hidden className="flex w-3 shrink-0 justify-center"><span className="size-3 rounded-full border-2 border-dashed border-edge" /></span>
+        <span className="flex-1">{queued.length === 1 ? "1 more waiting for a turn" : `${queued.length} more waiting for a turn`}</span>
+        <ChevronDown aria-hidden className={cx("size-3.5 shrink-0", open && "rotate-180")} />
+      </button>
+      {open && (
+        <ul data-testid="activity-queue">
+          {queued.map((call, i) => (
+            <li key={i} data-testid="activity-queued" data-task={call.task} className="flex items-center gap-2.5 rounded-control py-1 pl-8 pr-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-soft">{call.line}</span>
+                {detail(call) && <span className="block truncate text-tiny text-faint">{detail(call)}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** The Background work switch: the one setting, kept by the core, that Settings › Model › Model work shows too. */
+function BackgroundSwitch() {
+  const work = useWorkSettings();
+  return (
+    <div data-testid="activity-background" className="mt-1 border-t border-line px-2.5 pb-1 pt-2">
+      <div className="flex items-center gap-2.5">
+        <span className="flex-1 text-ink">Background work</span>
+        <fieldset disabled={work.busy || work.settings === null} className="flex">
+          <Switch label="Background work" checked={work.settings?.background ?? false} onCheckedChange={(background) => work.settings && work.change({ ...work.settings, background })} />
+        </fieldset>
+      </div>
+      {work.error && <p role="alert" className="pt-1 text-tiny text-danger">{work.error}</p>}
+    </div>
   );
 }
 

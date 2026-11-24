@@ -59,7 +59,7 @@ export const OVERVIEW_PROMPT: SystemPrompt = { instructions: OVERVIEW_INSTRUCTIO
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const OVERVIEW_ROWS: readonly TaskInfo[] = [
-  { id: OVERVIEW_TASK, group: "planning", tier: "standard", prompt: OVERVIEW_PROMPT, name: "Write the big picture", line: "Writes the map of a Space you read before its first idea.", activity: { doing: (about) => `Writing the big picture of ${nameOr(about, "a Space")}`, done: "Big picture ready" } },
+  { id: OVERVIEW_TASK, group: "planning", tier: "standard", prompt: OVERVIEW_PROMPT, name: "Write the big picture", line: "Writes the map of a Space you read before its first idea.", activity: { doing: (about) => `Writing the big picture of ${nameOr(about, "a Space")}`, done: "Big picture ready", asked: true } },
 ];
 
 export function overviewRequest(input: OverviewInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {

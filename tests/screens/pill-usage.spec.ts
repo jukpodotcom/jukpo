@@ -1,7 +1,8 @@
 /**
  * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the
  * pill while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards,
- * "✓ Lesson ready", a failure with its reason and Try again, and the Usage popover from the sidebar's foot. Three
+ * "✓ Lesson ready", a failure with its reason and Try again, the list with the calls waiting unfolded and its
+ * Background work switch, and the Usage popover from the sidebar's foot. Three
  * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
  * its credits) and Antigravity, which reports nothing.
  */
@@ -31,8 +32,8 @@ const rest = async (win: Page) => {
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 };
 
-/** The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`), in `scheme`. */
-async function withModel(scheme: "dark" | "light", options: { think: number; fail?: string }, use: (win: Page) => Promise<void>) {
+/** The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`), in `scheme`; `seeded` in place of the one bare Space, and `rules` in the device folder, if given. */
+async function withModel(scheme: "dark" | "light", options: { think: number; fail?: string; seeded?: Parameters<typeof seed>[1]; rules?: object }, use: (win: Page) => Promise<void>) {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-status-"));
   const model = await fakeSpacesModel(scratch, 10, options.think);
   const config = await model.claude.config();
@@ -45,7 +46,8 @@ async function withModel(scheme: "dark" | "light", options: { think: number; fai
     settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
     await writeFile(file, JSON.stringify(settings));
     await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
-    await seed(h, bare);
+    if (options.rules) await writeFile(join(h, "rules.json"), JSON.stringify(options.rules));
+    await seed(h, options.seeded ?? bare);
   };
   const { app, close } = await launch({ env: model.env, before });
   try {
@@ -85,6 +87,26 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("activity-list")).toBeVisible();
       await win.mouse.move(1400, 300);
       await snap(win, "133-pill-list-open", theme);
+    });
+  });
+
+  test(`the pill's list with the calls waiting unfolded (another Space's, and why it waits) and the Background work switch, in ${theme}`, async () => {
+    const days = Date.now() - 10 * 86_400_000;
+    const seeded: Parameters<typeof seed>[1] = async (s) => {
+      await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);
+      await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses"] }, days);
+    };
+    await withModel(scheme, { think: 60_000, seeded, rules: { callsAtOnce: 2, background: true } }, async (win) => {
+      const pill = win.getByTestId("activity-pill");
+      await win.locator('aside [data-space="Hashing"]').click();
+      await expect(pill).toBeVisible({ timeout: 20_000 });
+      await win.locator('aside [data-space="Optics"]').click();
+      await pill.click();
+      const list = win.getByTestId("activity-list");
+      await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
+      await expect(list.getByTestId("activity-queued").filter({ hasText: "in Hashing" }).first()).toBeVisible({ timeout: 20_000 });
+      await win.mouse.move(1400, 300);
+      await snap(win, "136-pill-list-waiting-unfolded", theme);
     });
   });
 

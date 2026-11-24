@@ -184,6 +184,8 @@ export interface Workspace {
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
+  /** The Space's big picture, as the model wrote it (Markdown for the prose renderer), or null while it has none or it cannot be read. */
+  readOverview(id: SpaceId): Promise<string | null>;
   readHome(): Promise<HomeView>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flushNotes(): Promise<void>;
@@ -624,7 +626,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
-    // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
+    // A Space made before it had a big picture (or whose model was away, or whose first try failed) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
     const opened = spaceIn(route);
     lessonWork.opened(opened, spaceIn(state.route));
@@ -748,6 +750,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
       return record ? record.space(id).history() : [];
+    },
+    async readOverview(id) {
+      return record ? record.space(id).overview().catch(() => null) : null;
     },
     async readHome() {
       const now = port.clock.now();

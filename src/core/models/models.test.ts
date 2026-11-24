@@ -3,6 +3,7 @@ import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
 import { ModelError, createModels, providersInUse, toModelError } from "./models";
 import { TASKS } from "../tasks";
+import type { IdeaId, SpaceId } from "../ids";
 import { CONTRACT_HEAD, assemble, type SystemPrompt } from "./tasks";
 
 const user = [{ role: "user", content: "hi" }] as const;
@@ -302,6 +303,29 @@ describe("the providers in use", () => {
 });
 
 describe("model call admission", () => {
+  it("tells the feed each call that waits, in its task's words and with what it is for, until it starts", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    const ends: ((text: string) => void)[] = [];
+    port.models.complete = () => ({ result: new Promise<string>((yes) => ends.push(yes)), stop: () => undefined });
+    const models = createModels(port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 2, background: true });
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const lesson = models.ask("idea.lesson", prompt, user, { about: { name: "Vnodes" }, work: { rank: () => 2 } });
+    const refill = models.ask("bank.refill", prompt, user, { about: { name: "Slow pushing a wave", space: "s2" as SpaceId, idea: "i2" as IdeaId }, work: { rank: () => 4 } });
+    await tick();
+    // One slot is the learner's: the lesson runs, the other Space's top-up waits, and yields to the Space on screen's work.
+    expect(models.activity.view().running.map((c) => c.line)).toEqual(["Writing the lesson for Vnodes"]);
+    expect(models.activity.view().queued).toEqual([{ task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s2", idea: "i2" }, behindSpaceOnScreen: true }]);
+    expect(models.queuedWork()).toBe(1);
+    ends[0]!("done");
+    await lesson.result.catch(() => undefined);
+    await tick();
+    expect(models.activity.view().queued).toEqual([]);
+    expect(models.activity.view().running.map((c) => c.line)).toEqual(["Topping up questions for Slow pushing a wave"]);
+    refill.stop();
+  });
+
   it("pauses automatic calls without failing and promotes a prepared call without stopping it", async () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
@@ -327,7 +351,7 @@ describe("model call admission", () => {
     expect(calls[0]!.stopped).toBe(false);
     expect(calls[1]!.stopped).toBe(true);
     expect(models.activity.view().running).toHaveLength(1);
-    expect(models.activity.view().queued).toBe(0);
+    expect(models.activity.view().queued).toEqual([]);
     calls[0]!.resolve("foreground");
     expect((await promoted.result).text).toBe("foreground");
     await models.setWorkSettings({ callsAtOnce: 4, background: true });

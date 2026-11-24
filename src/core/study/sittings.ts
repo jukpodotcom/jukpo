@@ -377,7 +377,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         run = r;
         session = { space: found.id, title: found.title, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, error: null };
         for (const l of listeners) l();
-        // A Space's first Start shows its big picture if the record has it. If not, it is asked for in the background and shown at the next Start: a sitting never waits on a model.
+        // A Space's first Start shows its big picture if the record has it. If not, it is asked for again (the learner's work, as when the Space was made) and shown at the next Start: a sitting never waits on a model.
         if (!(await overviews()).has(found.id)) {
           if (found.state.overview) r.overviewToShow = true;
           else void deps.ensureOverview(found.id).catch(() => undefined);

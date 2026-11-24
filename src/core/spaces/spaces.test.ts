@@ -763,6 +763,25 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
   });
 
+  it("starts the big picture the moment the Space is written, as the learner's work: it runs with background work off, and the Space does not wait for it", async () => {
+    const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
+    const models = createModels(w.port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 2, background: false });
+    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    work.openNewSpace();
+    await w.settle();
+    work.setGoal("photosynthesis");
+    const made = await work.startNewSpace();
+    // The Space is there and the page may open; the big picture is being written, not yet in the record.
+    expect(made).not.toBeNull();
+    expect(await w.record.space(made!.id).overview()).toBeNull();
+    for (let i = 0; i < 20 && !(await w.record.space(made!.id).state()).overview; i++) await w.settle();
+    expect(w.port.models.requests.map((r) => r.task)).toEqual(["space.create", "space.overview"]);
+    expect(await w.record.space(made!.id).overview()).toBe(WORDS);
+    // The feed counts it as the learner's: what they started by making the Space.
+    expect(models.activity.view().recent.find((c) => c.task === "space.overview")).toMatchObject({ asked: true, outcome: { kind: "done" } });
+  });
+
   it("two windows starting an existing Space at once write one big picture", async () => {
     const w = await world(() => [WORDS]);
     const second = createSpaceWork({ models: createModels(w.port.models, TASKS), drafting: createDrafting(createModels(w.port.models, TASKS)), random: w.port.random, record: () => w.record, changed: async () => {} });
