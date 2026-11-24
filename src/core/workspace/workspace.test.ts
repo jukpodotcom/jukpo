@@ -296,6 +296,71 @@ describe("going somewhere", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
+  it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    let gated = false;
+    let calls = 0;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => {
+      const out = await list(path);
+      if (path === "spaces" && gated && ++calls === 2) {
+        reached();
+        await gate;
+      }
+      return out;
+    };
+    const revision = w.snapshot().revision;
+    gated = true;
+    // A change that writes nothing the record's token covers (it is live already), then the read it asks for.
+    const changed = w.unarchiveSpace(id);
+    await held;
+    await w.refresh();
+    expect(w.snapshot().revision).toBe(revision);
+    open();
+    await changed;
+    expect(w.snapshot().revision).toBe(revision + 1);
+  });
+  it("a refresh overtaken by a later one does not send the learner Home from a Space the later one found", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    await named(w, "Chem");
+    const synced = await (await openRecord(port)).createSpace({ title: "Physics" });
+    // Physics has not synced here yet; the second listing of the Space folder after `gated` is held until `open`.
+    let hidden = true;
+    let gated = false;
+    let calls = 0;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => {
+      // What is listed is the folder as it was when asked: a held listing comes back late, not fresh.
+      const out = (await list(path)).filter((d) => !(path === "spaces" && hidden && d.name === synced));
+      if (path === "spaces" && gated && ++calls === 2) {
+        reached();
+        await gate;
+      }
+      return out;
+    };
+    gated = true;
+    const first = w.refresh();
+    await held;
+    hidden = false;
+    await w.refresh();
+    expect(titles(w)).toContain("Physics");
+    w.go({ page: "space", space: synced });
+    open();
+    await first;
+    expect(w.snapshot().route).toEqual({ page: "space", space: synced });
+    expect(titles(w)).toContain("Physics");
+  });
   it("tells subscribers of each change, and stops when they leave", async () => {
     const { w } = await started();
     let n = 0;
@@ -724,5 +789,61 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await port.record.eraseSpace(id);
     await w.refresh();
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
+  });
+
+  it("a removal of what this device keeps for an erased Space that always fails is said once, and the Space list is still read", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    await port.device.writeText(`drafts/i_000000000001.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await (await openRecord(port)).archiveSpace(id);
+    await port.record.eraseSpace(id);
+    port.device.remove = async () => {
+      throw new Error("EPERM: the device folder refused");
+    };
+    await w.refresh();
+    expect(w.snapshot().notice).toContain("EPERM");
+    w.dismissNotice();
+    await (await openRecord(port)).createSpace({ title: "Physics" });
+    await w.refresh();
+    await w.refresh();
+    expect(titles(w)).toEqual(["Physics"]);
+    expect(w.snapshot().notice).toBeNull();
+    expect(port.device.text(`drafts/notes-${id}.json`)).toBe("{}");
+  });
+
+  it("a removal of what this device keeps for an erased Space that never ends does not stop the Space list being read", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    await port.device.writeText(`drafts/i_000000000001.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await (await openRecord(port)).archiveSpace(id);
+    await port.record.eraseSpace(id);
+    port.device.remove = () => new Promise<void>(() => undefined);
+    void w.refresh();
+    await (await openRecord(port)).createSpace({ title: "Physics" });
+    await w.refresh();
+    expect(titles(w)).toEqual(["Physics"]);
+  });
+
+  it("a record made by a newer Jukpo is left as it is, and so is what this device keeps for a Space erased in it", async () => {
+    const port = fakePort();
+    const made = await openRecord(port);
+    const id = await made.createSpace({ title: "Chem" });
+    await made.archiveSpace(id);
+    // Erased on another device: a valid marker, the folder gone.
+    await port.record.eraseSpace(id);
+    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    const idea = "i_000000000001";
+    const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `drafts/notes-${id}.json`, `orphans/notes-${id}.json`, `orphans/${id}/x.jsonl`];
+    await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
+    for (const f of files.slice(2)) await port.device.writeText(f, "{}");
+    const { w } = await started(port);
+    await w.refresh();
+    expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });
+    for (const f of files) expect(port.device.text(f)).not.toBeNull();
   });
 });

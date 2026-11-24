@@ -24,8 +24,11 @@
  *   sidebar and Settings still work, so the learner can choose another folder;
  * - the Space list's freshness: `refresh()` reads the record again (for another
  *   device's changes arriving by sync), and each read tells the owners of what
- *   follows from it, one verb each: what this device keeps for an erased Space
- *   (sidebar/folders, notes/notes-device, grading/draft), a Space stranded by an erasure
+ *   follows from it, one verb each: what this device keeps for an erased Space,
+ *   for those the record says may be forgotten (sidebar/folders, and the files
+ *   of notes/notes-device, grading/draft and the record's kept-aside lines,
+ *   forgotten once each by device/forget-once and never waited for before the
+ *   list is shown), a Space stranded by an erasure
  *   (record/stranded), the drafts, page state and notebook of a Space gone
  *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
  *   a changed record may owe (study/lesson-work) and where the route goes (route);
@@ -53,7 +56,8 @@ import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, 
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { GRADE_TASK } from "../grading/grade";
-import { createDraftSweep } from "../grading/draft";
+import { forgetSpaceDrafts } from "../grading/draft";
+import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
@@ -267,7 +271,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
   const lessonWork = createLessonWork(lessons);
-  const draftSweep = createDraftSweep(port.device);
+  // What this device keeps for an erased Space, each owner's files, forgotten once each per session; a failure is said once.
+  const forgetLeftovers = forgetOnce(
+    (gone) => (record ? removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone), record.forgetKeptAside(gone)]) : Promise.resolve()),
+    (e) => fail(e),
+  );
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
@@ -456,19 +464,37 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
   const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
 
-  /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
+  /** Reads begun, and the latest of them whose Space list is shown. */
+  let readsBegun = 0;
+  let readShown = 0;
+
+  /**
+   * Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and
+   * it is right again if the Space comes back by sync. The list, its change token and where the route goes are published together,
+   * after the last read: a read overtaken by a later one that is already shown publishes nothing (what it read is older), so it
+   * can neither send the learner Home from a Space the later one found nor forget what this device keeps for that Space.
+   */
   async function read(force = true): Promise<void> {
     if (!record) return;
-    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here).
-    await record.sweep();
-    const erasedNow = await record.erased();
-    const kept = forgetSpaces(folders(), erasedNow);
-    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
-    await Promise.all([notesDevice.forgetSpaces(erasedNow), draftSweep.forgetSpaces(erasedNow)]);
+    const mine = ++readsBegun;
+    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased
+    // here), for the Spaces the record says may be forgotten. Not waited for: a removal that fails or hangs never holds up the list.
+    const swept = await record.sweep();
+    void forgetErased(swept.forgettable);
+    // The token before the list: a change between the two makes the next read count as new, never one that changed look old.
+    const token = await record.changeToken();
+    const listed = await record.spaces();
+    if (mine < readShown) {
+      // A read asked for by a change outside the token (a dismissed offer) still has the pages read again.
+      if (force) set({ revision: state.revision + 1 });
+      return;
+    }
+    readShown = mine;
+    // From here to `set`, nothing waits.
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
-    all = await record.spaces();
-    if (stranded.check(all, erasedNow.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
+    all = listed;
+    if (stranded.check(all, swept.erased.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
     // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
@@ -480,7 +506,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
     const minute = state.route.page === "settings" ? "" : `@${Math.floor(port.clock.now() / 60_000)}`;
-    const token = await record.changeToken();
     const seen = `${token}${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
@@ -491,11 +516,21 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       void study.recordChanged();
     }
     lastToken = token;
-    // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
+    // Asked of the route as it is now: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const to = recovered(state.route, (s) => !live.has(s) || s === state.pendingArchive?.id);
     if (to && sittings.state()) void sittings.leave();
     if (to && study.state()) void study.leave();
     set({ ...(to ? { route: to } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
+  }
+
+  /**
+   * What this device keeps for Spaces erased from the record (their folder entries, kept-aside lines, unsaved notes, unsent
+   * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
+   */
+  function forgetErased(gone: ReadonlySet<string>): Promise<void> {
+    const kept = forgetSpaces(folders(), gone);
+    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
+    return forgetLeftovers(gone);
   }
 
   /** A Space that is going, or gone: the drafts under way in it end, so nothing they were doing is written to it. */
@@ -678,7 +713,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
       const state = await record.space(id).state();
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(id), offers: splits.offers(state) };
+      // One reading of the Space: its bridges are those of the ideas this state shows.
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(state), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
@@ -768,8 +804,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async eraseSpace(id) {
       await act(async (r) => {
         // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
-        const gone = new Set<string>(await r.eraseSpace(id));
-        await Promise.all([notesDevice.forgetSpaces(gone), draftSweep.forgetSpaces(gone)]);
+        await forgetErased(new Set(await r.eraseSpace(id)));
       });
     },
 

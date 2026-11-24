@@ -20,6 +20,7 @@
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "../device/device-files";
+import { removeAll } from "../device/forget-once";
 
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
@@ -129,9 +130,9 @@ export interface NotesDevice {
   flush(): Promise<void>;
   /**
    * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
-   * (written only if there was any), and their unsaved text, kept and orphaned (removed once per Space while this lives: an orphan
-   * kept after that, for a Space whose notebook still had text, stays until the next start). Resolves when those files are gone;
-   * they go before anything asked for after it is written.
+   * (written only if there was any), and their unsaved text, kept and orphaned, in the write queue (they go before anything asked for
+   * after it is written). Resolves when those files are gone; tries both whichever fails, and rejects if one did, saying nothing
+   * itself: when to ask again and what to say is the caller's (device/forget-once.ts).
    */
   forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
@@ -140,8 +141,6 @@ export interface NotesDevice {
 export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
-  /** Erased Spaces whose files were removed in this session. */
-  const filesForgotten = new Set<string>();
   const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
     state = change(state);
     const text = serializeNotes(state);
@@ -169,16 +168,11 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const fresh = [...gone].filter((s) => !filesForgotten.has(s));
-      for (const space of fresh) {
-        filesForgotten.add(space);
-        writes = writes.then(async () => {
-          await device.remove(stashPath(space));
-          await device.remove(orphanPath(space));
-        }).catch(onError);
-      }
+      const files = writes.then(() => removeAll([...gone].flatMap((s) => [device.remove(stashPath(s)), device.remove(orphanPath(s))])));
+      // The queue goes on whatever happened; the caller hears of a failure.
+      writes = files.catch(() => undefined);
       forgetKept(gone);
-      return fresh.length > 0 ? writes : Promise.resolve();
+      return files;
     },
     writeOrphan(space, drafts) {
       const text = `${JSON.stringify({ format: 1, drafts })}\n`;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ModelError } from "../models/models";
 import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
-import { clearDraft, createDraftSweep, readDraft, writeDraft, writeGuess } from "./draft";
+import { clearDraft, forgetSpaceDrafts, readDraft, writeDraft, writeGuess } from "./draft";
 import { NOTE_MAX, cleanNote } from "../record/note";
 import { dispute, report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
@@ -126,7 +126,7 @@ describe("the unsent draft", () => {
     await clearDraft(device, w.idea);
     expect(await readDraft(device, w.idea, w.question)).toBe("");
   });
-  it("of an erased Space is forgotten with its guesses, found by the Space it names; each Space's are looked for once while the sweep lives", async () => {
+  it("of an erased Space is forgotten with its guesses, found by the Space it names", async () => {
     const w = await gradingWorld();
     const device = w.port.device;
     const other = tid("i", 9);
@@ -134,17 +134,25 @@ describe("the unsent draft", () => {
     await writeGuess(device, w.idea, "lesson", "guess", w.space);
     await writeDraft(device, other, w.question, "mine", tid("s", 9));
     await device.writeText(`drafts/${tid("i", 8)}.json`, JSON.stringify({ question: w.question, text: "names no Space" }));
-    const sweep = createDraftSweep(device);
-    await sweep.forgetSpaces(new Set([w.space]));
+    await forgetSpaceDrafts(device, new Set([w.space]));
     expect(device.paths().filter((p) => p.startsWith("drafts/")).sort()).toEqual([`drafts/${tid("i", 8)}.json`, `drafts/${other}.json`]);
-    await writeDraft(device, w.idea, w.question, "again", w.space);
-    let lists = 0;
-    const list = device.list.bind(device);
-    device.list = async (path) => (lists++, list(path));
-    await sweep.forgetSpaces(new Set([w.space]));
-    expect(lists).toBe(0);
-    await createDraftSweep(device).forgetSpaces(new Set([w.space]));
-    expect(await readDraft(device, w.idea, w.question)).toBe("");
+  });
+  it("of an erased Space: every one is tried whichever fails, and a failure, or a folder that cannot be listed, rejects", async () => {
+    const w = await gradingWorld();
+    const device = w.port.device;
+    await writeDraft(device, w.idea, w.question, "half", w.space);
+    await writeGuess(device, w.idea, "lesson", "guess", w.space);
+    const remove = device.remove.bind(device);
+    device.remove = async (path) => {
+      if (path.endsWith(".guess.json")) throw new Error("busy");
+      return remove(path);
+    };
+    await expect(forgetSpaceDrafts(device, new Set([w.space]))).rejects.toThrow("busy");
+    expect(device.paths().filter((p) => p.startsWith("drafts/"))).toEqual([`drafts/${w.idea}.guess.json`]);
+    device.list = async () => {
+      throw new Error("EIO");
+    };
+    await expect(forgetSpaceDrafts(device, new Set([w.space]))).rejects.toThrow("EIO");
   });
 });
 

@@ -23,7 +23,8 @@
  *   await record.mergeSpaces(from, into)
  *   await record.archiveSpace(id) / unarchiveSpace(id) // the Archive
  *   await record.eraseSpace(id)                        // Delete forever: -> the SpaceIds whose folders went
- *   await record.sweep() / erased()                    // what other devices erased
+ *   await record.sweep()                               // what other devices erased: -> { erased, forgettable }
+ *   await record.forgetKeptAside(spaces)               // the lines this device kept aside for erased Spaces
  *   const space = record.space(id)                     // a handle; nothing read yet
  *   await space.state()                                // SpaceState: areas > ideas > key points, evidence, lessons
  *   await space.addIdea(area, { title, kind })         // -> IdeaId
@@ -32,7 +33,7 @@
  *   await space.moveKeyPoint(kp, idea, { after: other })
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
- *   await record.bridges() / bridgesOf(space) / addBridge / setBridge / deleteBridge
+ *   await record.bridges() / bridgesOf(state) / addBridge / setBridge / deleteBridge
  *   await record.activity()                            // { day, count }[]: the days any live Space had events
  *
  * What it hides (each is one decision in one place):
@@ -54,10 +55,13 @@
  *   folder, a clone writing as this device);
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
  *   Spaces split or merged into it that nothing left reads), the record-wide
- *   markers that make every device do the same, and the lines this device kept
- *   aside for them (erase.ts holds the rule the port applies). What else this
- *   device keeps for an erased Space (unsent answers, unsaved notes) is its
- *   owners' to forget when they are told what `erased()` lists.
+ *   markers that make every device do the same, and where the lines this device
+ *   kept aside for them are (erase.ts holds the rule the port applies). Which
+ *   erased Spaces this device may forget its leftovers for is said here, by
+ *   `sweep()` and `eraseSpace()`: none on a record made by a newer Jukpo. The
+ *   forgetting is the caller's to run, one owner's files each (these lines are
+ *   `forgetKeptAside`; unsent answers and unsaved notes are their owners'), so
+ *   a removal that fails or hangs never holds up a read of the record.
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
@@ -105,8 +109,9 @@ import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
+import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { view, whole, type SpaceState } from "./replay";
+import { view, whole, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -198,15 +203,22 @@ export interface LearningRecord {
    * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
-   * whatever it wrote there meanwhile. The lines this device kept aside for them go too (its other leftovers, unsent answers
-   * and unsaved notes, are forgotten by their owners from `erased()`). Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
+   * whatever it wrote there meanwhile. Returns the Spaces erased: what this device kept for them (`forgetKeptAside`, unsent
+   * answers, unsaved notes) may be forgotten. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
    * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
-  /** Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back); returns them. The app calls it at start and when it reads the record again. */
-  sweep(): Promise<SpaceId[]>;
-  /** Every Space erased from the record, on any device: never listed, never written to again. */
-  erased(): Promise<ReadonlySet<SpaceId>>;
+  /**
+   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back). Says
+   * `erased`, every Space erased from the record on any device (never listed, never written to again), and `forgettable`, those
+   * whose leftovers on this device (kept-aside lines, unsent answers, unsaved notes, its sidebar entry) may be forgotten: all of
+   * them, or none on a record made by a newer Jukpo, which is left exactly as it is (its `erased` still says what is gone, so a
+   * Space stranded by an erasure is told of there too). Both are every such Space on every call, not only new ones: forgetting
+   * each once is the caller's (device/forget-once.ts). The app calls it at start and when it reads the record again.
+   */
+  sweep(): Promise<{ readonly erased: ReadonlySet<SpaceId>; readonly forgettable: ReadonlySet<SpaceId> }>;
+  /** Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and rejects if any failed. */
+  forgetKeptAside(spaces: ReadonlySet<string>): Promise<void>;
 
   /**
    * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
@@ -223,8 +235,12 @@ export interface LearningRecord {
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
-  /** The bridges with one end among `space`'s ideas, each with its other end found (dismissed ones included): what the Space's page lists. */
-  bridgesOf(space: SpaceId): Promise<SpaceBridge[]>;
+  /**
+   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found (dismissed
+   * ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page drawn from `state` and
+   * these bridges is one reading of its Space, whatever arrived meanwhile.
+   */
+  bridgesOf(state: SpaceState): Promise<SpaceBridge[]>;
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   deleteBridge(bridge: BridgeId): Promise<void>;
@@ -362,8 +378,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
   const damagedMarkers = new Set<string>();
-  /** Erased Spaces whose kept-aside lines on this device were cleared in this session. */
-  const cleared = new Set<SpaceId>();
 
   /**
    * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace` makes one.
@@ -430,23 +444,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /** The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away first. Once per Space per session. */
-  async function clearLeftovers(gone: ReadonlySet<SpaceId>): Promise<void> {
-    for (const sid of gone) {
-      if (cleared.has(sid)) continue;
-      cleared.add(sid);
-      await port.device.remove(`orphans/${sid}`);
-    }
-  }
-
-  /** Every idea of a live Space, with where it is, in the order of `spaces()`: what a bridge's ends are looked for in. */
-  async function liveIdeas(): Promise<SpaceBridge["other"][]> {
-    const out: SpaceBridge["other"][] = [];
-    for (const e of (await spaces()).filter((x) => x.status === "live")) {
-      for (const area of (await space(e.id).state()).areas) for (const i of area.ideas) out.push({ idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
-    }
+  /** Every live Space but `except`, with its state, in the order of `spaces()`: what a bridge's ends are looked for in. */
+  async function liveStates(except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> {
+    const out: { entry: SpaceEntry; state: SpaceState }[] = [];
+    for (const entry of (await spaces()).filter((x) => x.status === "live" && x.id !== except)) out.push({ entry, state: await space(entry.id).state() });
     return out;
   }
+  const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
   /** The bridges whose two ends are both among `live`, one per pair of ideas. */
   const bridgesAmong = (live: ReadonlySet<string>): Promise<BridgeView[]> =>
@@ -593,24 +597,24 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
         if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`);
         await eraseFolders(ids);
-        await clearLeftovers(new Set(ids));
         return ids;
       });
     },
 
     async sweep() {
-      if (frozen) return [];
+      if (frozen) return { erased: await erased(), forgettable: new Set<SpaceId>() };
       return ctx.serial(async () => {
         const gone = await erased();
-        if (gone.size === 0) return [];
-        const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
-        if (here.length > 0) await eraseFolders(here);
-        await clearLeftovers(gone);
-        return here;
+        if (gone.size > 0) {
+          const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
+          if (here.length > 0) await eraseFolders(here);
+        }
+        return { erased: gone, forgettable: gone };
       });
     },
 
-    erased,
+    // Not in the record's queue: a removal that hangs holds up nothing else.
+    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(`orphans/${sid}`))),
 
     async changeToken() {
       const ids = (await spaces()).map((e) => e.id);
@@ -638,13 +642,15 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     },
 
-    bridges: async () => bridgesAmong(new Set((await liveIdeas()).map((i) => i.idea))),
-    async bridgesOf(sid) {
-      const mine = new Set((await space(sid).state()).areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
-      const ideas = await liveIdeas();
-      const crossing = (await bridgesAmong(new Set(ideas.map((i) => i.idea)))).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+    bridges: async () => bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string)))),
+    async bridgesOf(state) {
+      const mine = new Set(ideasOf(state).map((i) => i.id as string));
+      const others = await liveStates(state.id);
       // The other end, in another live Space (one shown by two is the later's in the list).
-      const elsewhere = new Map(ideas.filter((i) => i.space !== sid).map((i) => [i.idea as string, i] as const));
+      const elsewhere = new Map(others.flatMap(({ entry, state: theirs }) => ideasOf(theirs).map((i) => [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const)));
+      // Both ends live: this Space's only if it is.
+      const live = new Set([...(state.status === "live" ? mine : []), ...elsewhere.keys()]);
+      const crossing = (await bridgesAmong(live)).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
       const out: SpaceBridge[] = [];
       for (const b of crossing) {
         const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
