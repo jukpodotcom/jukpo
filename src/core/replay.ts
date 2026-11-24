@@ -202,7 +202,7 @@ export interface SpaceState {
    * "trashed": in Recently deleted (read-only, restorable until it is erased). "deleted": deleted before Recently deleted existed (final).
    */
   readonly status: "live" | "trashed" | "deleted" | "retired" | "waiting" | "hidden";
-  /** When a "trashed" Space went to the trash, or a "deleted" one was deleted (the writer's clock, ms): what its 30 days count from. Null otherwise. */
+  /** When a "trashed" Space went to the trash, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms, never behind what its writer had seen). Null otherwise. */
   readonly trashedAt: number | null;
   /** Where a retired Space went. */
   readonly successor: SpaceId | null;
@@ -308,10 +308,11 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
 
   const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
 
-  const trashed = rootEntity?.get<number | null>("trashed") ?? null;
+  const trashedReg = rootEntity?.fields.get("trashed");
+  const trashed = trashedReg?.v === true ? trashedReg.s.h[0] : null;
   // A retirement wins over the trash: what was merged or split away lives on in its successors.
   const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : trashed !== null ? "trashed" : "live";
-  const deletedAt = (rootEntity?.deleted as { at?: number } | null | undefined)?.at ?? null;
+  const deletedAt = rootEntity?.deleted?.h[0] ?? null;
   const base = {
     id: root,
     status,
