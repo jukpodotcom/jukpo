@@ -15,10 +15,10 @@ import { TextArea } from "../components/Controls";
 import { Foot } from "../components/StepCard";
 import type { StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
-import { CODE_HELP, TYPED_HELP } from "../words";
-import { Prose } from "../prose/Prose";
+import { CODE_HELP, TYPED_HELP } from "../app/words";
+import { Prose } from "../content/prose/Prose";
 
-const CodeEditor = lazy(() => import("../code/CodeEditor"));
+const CodeEditor = lazy(() => import("../content/code/CodeEditor"));
 
 export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmit, disabled, maxLength, head, leave }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; /** Set when the answer is code in this language: a code editor instead of the box for sentences. */ language?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode }) {
   const [guessing, setGuessing] = useState(false);

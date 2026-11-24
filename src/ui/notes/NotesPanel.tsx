@@ -18,9 +18,9 @@ import { HINT_TEXT, type CardView, type IdeaId, type SpaceId } from "../../core"
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
-import { Gathered } from "../idea/Highlights";
-import { useSpaceView } from "../spaces/useRead";
-import { useWorkspace } from "../workspace";
+import { Gathered } from "../screens/idea/Highlights";
+import { useSpaceView } from "../app/useRead";
+import { useWorkspace } from "../app/workspace";
 import { NotePicker } from "./NotePicker";
 import { NoteView } from "./NoteView";
 import { useNotebook } from "./useNotebook";

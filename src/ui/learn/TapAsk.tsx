@@ -19,7 +19,7 @@ import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
 import { Verdict } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
-import { ANSWERED, type ActivityKind } from "../words";
+import { ANSWERED, type ActivityKind } from "../app/words";
 import { Objections } from "./Objections";
 import { TapChoose } from "./TapChoose";
 import { TapGuessing } from "./TapGuessing";
@@ -27,8 +27,8 @@ import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
 import { TapSort } from "./TapSort";
 import { TapSpot } from "./TapSpot";
-import { Prose } from "../prose/Prose";
-import { fenced } from "../prose/fence";
+import { Prose } from "../content/prose/Prose";
+import { fenced } from "../content/prose/fence";
 
 /** The longest line of why a learner may give with a pick. */
 const REASON_MAX = 200;

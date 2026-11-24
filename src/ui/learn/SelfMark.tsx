@@ -20,9 +20,9 @@ import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Controls";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
-import { Prose } from "../prose/Prose";
-import { fenced } from "../prose/fence";
-import { ACTIVITIES, markResult, SELF_MARK } from "../words";
+import { Prose } from "../content/prose/Prose";
+import { fenced } from "../content/prose/fence";
+import { ACTIVITIES, markResult, SELF_MARK } from "../app/words";
 
 export interface SelfMarkPoint {
   id: KeyPointId;

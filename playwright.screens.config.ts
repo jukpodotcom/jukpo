@@ -6,4 +6,5 @@ export default defineConfig({
   outputDir: "test-results/artifacts-screens",
   timeout: 120_000,
   reporter: "list",
+  workers: 4,
 });

@@ -5,7 +5,7 @@
  * Mermaid diagram may be (a few kinds, bounded in size, no click handlers).
  *
  * Hides: the list of diagram kinds, the size limits, the shape of a fence, and
- * how a diagram's source is cleaned. The renderer (`src/ui/prose`) and every
+ * how a diagram's source is cleaned. The renderer (`src/ui/content/prose`) and every
  * validator ask here, so what the prompt promises, what a reply is held to and
  * what is drawn cannot drift apart.
  *

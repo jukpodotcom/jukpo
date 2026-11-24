@@ -10,7 +10,7 @@
  */
 import { Brain } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 import { cx } from "./cx";
 
 /** How far from the bottom still counts as "at the bottom", in px. */

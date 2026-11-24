@@ -1,0 +1,44 @@
+/**
+ * Reading from the workspace for a screen: the value of an async read, read
+ * again whenever the record has been read again (`revision`) or what is asked
+ * for changes. An answer that comes after a newer question was asked is
+ * dropped, so a slow read never shows an old Space.
+ */
+import { useEffect, useState } from "react";
+import type { HistoryEntry, HomeView, SpaceId, SpaceView } from "../../core";
+import { useSnapshot, useWorkspace } from "./workspace";
+
+function useRead<T>(key: string, read: () => Promise<T>): T | null {
+  const { revision } = useSnapshot();
+  const [value, setValue] = useState<{ key: string; value: T } | null>(null);
+  useEffect(() => {
+    let current = true;
+    read().then(
+      (v) => current && setValue({ key, value: v }),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+    // `read` is rebuilt every render; `key` and `revision` say when it would answer differently.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, revision]);
+  // What was read for another Space is not this Space's.
+  return value && value.key === key ? value.value : null;
+}
+
+/** `null` for no Space: nothing is read, and the answer is null. */
+export function useSpaceView(id: SpaceId | null): SpaceView | null {
+  const ws = useWorkspace();
+  return useRead(`space:${id}`, () => (id ? ws.readSpace(id) : Promise.resolve(null))) as SpaceView | null;
+}
+
+export function useHistory(id: SpaceId): HistoryEntry[] | null {
+  const ws = useWorkspace();
+  return useRead(`history:${id}`, () => ws.readHistory(id));
+}
+
+export function useHome(): HomeView | null {
+  const ws = useWorkspace();
+  return useRead("home", () => ws.readHome());
+}

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { coverOf, PANEL_WIDTH, type SpaceId } from "../../core";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
-import { useSitting, useSnapshot, useStudy, useWorkspace } from "../workspace";
+import { useSitting, useSnapshot, useStudy, useWorkspace } from "../app/workspace";
 import { NotesPanel } from "./NotesPanel";
 import { useNotebook } from "./useNotebook";
 

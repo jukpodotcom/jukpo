@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVITIES, WHY_THIS } from "../../src/ui/words";
+import { ACTIVITIES, WHY_THIS } from "../../src/ui/app/words";
 
 describe("every learning activity's header", () => {
   const all = Object.entries(ACTIVITIES);

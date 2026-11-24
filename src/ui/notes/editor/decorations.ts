@@ -8,14 +8,14 @@
  * Hides: CodeMirror's decoration API, the widgets' DOM, and that KaTeX and Mermaid
  * are loaded on first use (a formula shows its source until the library arrives,
  * then is drawn), so the editor itself does not carry them. A diagram is drawn by
- * the same function as a lesson's (`prose/diagram.ts`: one Mermaid setup, the same
+ * the same function as a lesson's (`content/prose/diagram.ts`: one Mermaid setup, the same
  * refusal, strict configuration and SVG sanitising); it is drawn again when the
  * theme or text size changes, and keeps the old picture until the new one is ready.
  */
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
-import { loadKatex, renderMath } from "../../katex";
+import { loadKatex, renderMath } from "../../content/katex";
 import { plan, type Piece } from "./plan";
 
 
@@ -72,7 +72,7 @@ class DiagramWidget extends WidgetType {
     let asked = 0;
     const draw = () => {
       const mine = ++asked;
-      void import("../../prose/diagram")
+      void import("../../content/prose/diagram")
         .then((d) => d.drawDiagram(this.source))
         .then(
           (svg) => {

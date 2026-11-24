@@ -15,7 +15,7 @@ import { colourOfHue, HUES, iconsLoaded, NO_ICON, searchIcons, whenIconsLoaded, 
 import { TextInput } from "../components/Controls";
 import { Dialog } from "../components/Dialog";
 import { cx } from "../components/cx";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 import { Lucide } from "./Lucide";
 import { hueCss, SpaceTile } from "./SpaceTile";
 

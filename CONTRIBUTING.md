@@ -39,6 +39,22 @@ every folder shares stay at its root.
 | `workspace/` | The one store the window draws, and where it reopens |
 | `testing/` | The fake port, hand-built events and the several-device simulator; never used by the app |
 
+`src/ui/` is the screens and what they share. A folder used by one screen sits
+inside it; one used by several sits at the top. Its own folders open, as the
+core's do, with their main module's comment.
+
+| UI folder | Holds |
+| --- | --- |
+| `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
+| `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
+| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill and usage) and `search/` |
+| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, the New space page; `graph/` is the picture both draw), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
+| `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
+| `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
+| `splits/`, `style/` | The split and merge offer and its dialog; a Space's tile, icon and colour |
+| `content/` | Drawing what a model or the learner wrote: `prose/` (Markdown, highlights, diagrams), `code/` (the code box), `katex.ts` and `math.ts` |
+| `components/` | The shared kit: buttons, cards, dialogs, menus, controls, the page frame, the step card, marks |
+
 There are two folders, and the core sees neither path: the **record** (the
 learner's data, which they may sync) and the **device folder** (this device's
 id, drafts and cache; never synced). `$JUKPO_HOME`, when set, is the device
@@ -109,7 +125,7 @@ this machine (`ask` spends a few tokens of each signed-in plan).
 
 On Linux, Settings › Appearance has **Window buttons**: *System* (the default; the
 desktop's frame, which some Wayland compositors do not draw) or *Jukpo's own* (a
-frameless window whose top bar, `src/ui/WindowBar.tsx`, is the drag region and draws
+frameless window whose top bar, `src/ui/shell/WindowBar.tsx`, is the drag region and draws
 − □ ×). The choice is `windowButtons` in `appearance.json`; main reads it once, before
 the window exists (`src/desktop/window-controls.ts`), so a change applies at the next
 start. The buttons call four fixed, argument-less operations on `window.jukpo.window`
@@ -119,7 +135,7 @@ ordinary close, so the save-before-close path runs. macOS and Windows ignore the
 
 `src/core/workspace/workspace.ts` is what the window shows and every change a learner can
 make to it, as one store: the Spaces, the sidebar (sort, width, folders), the
-route and the appearance. The UI subscribes to it (`src/ui/workspace.tsx`,
+route and the appearance. The UI subscribes to it (`src/ui/app/workspace.tsx`,
 `useSyncExternalStore`) and calls its methods; its opening comment says how state
 flows. There is no Redux and no second copy; a component's own `useState` holds
 only what no one else needs (a menu being open, what has been typed).
@@ -165,8 +181,8 @@ icon catalogue and the colour names (a colour's value is `--space-<id>` in
 `theme.css`, the one place, checked for contrast in both themes by
 `tests/ui/palette.test.ts`).
 
-In the UI, `src/ui/spaces/` is Home, a Space's page and the New space dialog;
-`src/ui/graph/` is the layout (`layout.ts`, d3-force run to rest with a seed, so
+In the UI, `src/ui/screens/spaces/` is Home, a Space's page and the New space dialog;
+its `graph/` is the layout (`layout.ts`, d3-force run to rest with a seed, so
 a Space always draws the same), the SVG canvas with its camera, and the
 inspector; `src/ui/style/` is the tile and the Icon and colour dialog. The
 graph's selection is the route's (`route.idea`), so search opens an idea selected.
@@ -217,10 +233,10 @@ changed by the preview: what is hidden is still there for copy, find and undo.
 ## Model-written text
 
 One renderer draws every piece of text a model wrote (lesson cards and openers, questions and
-options, feedback, the tutor, the big picture): `src/ui/prose/`. `parse.ts` reads it (markdown-it
-with raw HTML off, plus the notes' maths rules, `src/ui/math.ts`) into a small tree that has no
+options, feedback, the tutor, the big picture): `src/ui/content/prose/`. `parse.ts` reads it (markdown-it
+with raw HTML off, plus the notes' maths rules, `src/ui/content/math.ts`) into a small tree that has no
 field for a URL or markup; `Prose.tsx` draws the tree with React, never as HTML. A link keeps its
-words, an image its description, a heading becomes a small one. Maths (`src/ui/katex.ts`), code
+words, an image its description, a heading becomes a small one. Maths (`src/ui/content/katex.ts`), code
 highlighting (the notes editor's languages and `tok-*` classes, `highlight.ts`) and Mermaid
 (`diagram.ts`) are chunks fetched on first use, so the main chunk carries none of them; the source
 shows until they arrive and stays if drawing fails. Mermaid runs in `securityLevel: "strict"` with
@@ -256,12 +272,12 @@ grader). Every other kind is a mechanic or a framing of one of these, and the un
   code, the reason by the grader, which may only lower the mark: `readAnswer`. Until the grader has read the
   reason the outcome is pending: the pick times the key point but is not confirmed, so it moves no level; with no
   grader ever, the pick stands for timing and is never confirmed); a typed question with a
-  `language` (the code editor, `src/ui/code/`; the grader reads the code and never runs it).
+  `language` (the code editor, `src/ui/content/code/`; the grader reads the code and never runs it).
 - **Framings** change only how it is put: `frame` is `predict`, `teach` or `cue`, and a `spotError` type is a flaw.
   They cost a label and a line in the bank prompt, nothing else.
 
 `learning/kinds.ts` is the one place that says which kind a question is (`kindOf`), for the label on its card and
-the words that explain it (`ACTIVITIES` in `src/ui/words.ts`); a screen never reads a shape to find out. What a
+the words that explain it (`ACTIVITIES` in `src/ui/app/words.ts`); a screen never reads a shape to find out. What a
 model may write, and when each kind fits an idea, is said once in `teaching/bank.ts` (`KINDS`), read by
 `teaching/shared.ts` (the lesson's one-tap check takes none of the new ones) and filtered there (at most two of
 one kind for a key point). A code-checked answer is recorded as a tap (`evidenceForm`), so the seen-recently rule

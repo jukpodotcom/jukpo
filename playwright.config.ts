@@ -5,6 +5,8 @@ export default defineConfig({
   // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/e2e/ui.ts, whose waits this leaves room for.
   timeout: process.env["CI"] ? 90_000 : 30_000,
   reporter: "list",
+  // At most 4 workers on any machine: each is a whole Electron app.
+  workers: 4,
   projects: [
     { name: "main", testDir: "tests/e2e" },
     // The mouse-drag test runs on its own, one worker (`npm run test:e2e` gives the flag): see its file.

@@ -17,10 +17,10 @@ import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSe
 import { useId, useState, type ReactNode } from "react";
 import type { OptionId, TapQuestion, TapResult } from "../../core";
 import { cx } from "../components/cx";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
-import { Line } from "../prose/Prose";
+import { Line } from "../content/prose/Prose";
 
 const POOL = "pool" as OptionId;
 

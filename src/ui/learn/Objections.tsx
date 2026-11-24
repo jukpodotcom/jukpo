@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REPORT_NOTE_MAX } from "../../core";
 import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 
 type What = "notTaught" | "error";
 
