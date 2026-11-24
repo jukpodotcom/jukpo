@@ -623,6 +623,57 @@ describe("lesson work a Space owes is settled in the background", () => {
   });
 });
 
+describe("starting a sitting", () => {
+  /** A Space with one idea ready to be learned, and every first lesson held until `release`; `writing` resolves when one is asked for. */
+  async function heldLesson() {
+    const { w, port } = await started();
+    const r = await openRecord(port);
+    const id = await r.createSpace({ title: "Sitting", areas: [{ title: "Alpha" }] });
+    const h = r.space(id);
+    const area = (await h.state()).areas[0]!.id as AreaId;
+    const idea = await h.addIdea(area, { title: "One", kind: "concept" });
+    for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `Point ${n}`);
+    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"]);
+    const underlying = port.models.complete.bind(port.models);
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let asked!: () => void;
+    const writing = new Promise<void>((done) => (asked = done));
+    port.models.complete = (...args) => {
+      const reply = underlying(...args);
+      if (args[0].task !== "idea.lesson") return reply;
+      asked();
+      return { stop: reply.stop, result: held.then(() => reply.result) };
+    };
+    return { w, id, writing, release };
+  }
+
+  it("opens the sitting's page before its first lesson is written: the sitting shows the lesson being written", async () => {
+    const { w, id, writing, release } = await heldLesson();
+    const start = w.startSitting({ space: id });
+    await writing;
+    try {
+      expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+      expect(w.sittings.state()?.step.kind).toBe("lesson");
+    } finally {
+      release();
+      await start;
+    }
+    expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+  });
+
+  it("a Start the learner left while it was being planned does not take them back to it", async () => {
+    const { w, id, writing, release } = await heldLesson();
+    const start = w.startSitting({ space: id });
+    await writing;
+    w.go({ page: "home" });
+    release();
+    await start;
+    expect(w.snapshot().route).toEqual({ page: "home" });
+    expect(w.sittings.state()).toBeNull();
+  });
+});
+
 describe("reopening where the learner left", () => {
   it("lands on the saved page before the first draw, and never takes a learner away from where they went while it was reading", async () => {
     const port = fakePort();
