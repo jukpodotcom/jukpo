@@ -64,7 +64,7 @@ import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Ques
 // ---- what the page draws ------------------------------------------------------------------
 
 /** What "I already know this" says when the idea has no unseen case to ask yet. */
-export const KNOW_IT_WAITS = "The new situation this asks about is still being written. Try again in a minute.";
+export const KNOW_IT_WAITS = "The new situation this asks about has not been written yet. It is asked for now; try again in a little while.";
 
 /** What an answer to a question would count for, said before it is given ("Practice · …"). */
 export interface Tag {
@@ -285,7 +285,7 @@ export interface StudyDeps {
   now(): number;
   random: RandomPort;
   device: DeviceFiles;
-  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "prepareFrom" | "lessonState" | "subscribe">;
+  lessons: Pick<Lessons, "ensure" | "regenerate" | "canRewrite" | "replaceQuestion" | "maintain" | "prepare" | "focus" | "lessonState" | "subscribe">;
   /** The proposal the learner reads before a split or a join is written (splits.ts). */
   splits: { propose(space: SpaceId, offer: Offer): Promise<void>; /** Whether a proposal is being worked out or written, which a second one must wait for. */ busy(): boolean };
   grading: { answered(space: SpaceId, attempt: EventId): Promise<void>; leftIdea(space: SpaceId): Promise<void>; subscribe(listener: () => void): () => void };
@@ -866,6 +866,7 @@ export function createStudy(deps: StudyDeps): Study {
       session = null;
       work = null;
       for (const l of listeners) l();
+      deps.lessons.focus(null);
       deps.reads.hide(s.idea);
       // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
       if (sitting === null) await deps.grading.leftIdea(s.space);
@@ -939,7 +940,7 @@ export function createStudy(deps: StudyDeps): Study {
         // cases with it) is still being written in the background. Say so, and ask for it, rather than ask for nothing.
         if (!transfer) {
           publish({ notice: KNOW_IT_WAITS });
-          void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea)).catch(() => undefined);
+          void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
           return;
         }
         questions.push(transfer);
@@ -1310,8 +1311,10 @@ export function createStudy(deps: StudyDeps): Study {
     work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
-    // The ideas after the one opened are written ahead, quietly, so the next one is ready when the learner gets there.
-    void Promise.resolve().then(() => deps.lessons.prepareFrom(space, { idea })).catch(() => undefined);
+    // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is
+    // ready when the learner gets there.
+    deps.lessons.focus(idea);
+    void Promise.resolve().then(() => deps.lessons.prepare(space, { idea })).catch(() => undefined);
     if (sitting !== null) return g;
     try {
       await toHeadNow(g);

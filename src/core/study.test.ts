@@ -36,7 +36,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     port.time.now = 1_000 * DAY;
   }
   const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], regenerate: [] as string[], replace: [] as { keyPoint: string; prompt: string; note: string | null }[], propose: [] as unknown[] };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepareFrom: async (_s: string, from: unknown) => void asked.prepared.push(from), canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async (_s: string, i: string) => void asked.regenerate.push(i), maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, canRewrite: () => !asked.capped, replaceQuestion: async (_s: string, _i: string, keyPoint: string, w: { prompt: string; note: string | null }) => void asked.replace.push({ keyPoint, ...w }), subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {

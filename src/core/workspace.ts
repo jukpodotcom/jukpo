@@ -244,7 +244,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** The record's change token at the last read, without the minute: null before the first. */
   let lastToken: string | null = null;
   let rules: Rules = DEFAULT_RULES;
-  const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
+  const lessons = createLessons({
+    models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
+    memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
+  });
   // What lesson work a Space owes (a report no lesson answered, a frozen idea, a bank to keep up) is looked at in the background.
   const settling = createSettling((space) => lessons.settle(space));
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
@@ -269,7 +272,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
   });
   // An area's ideas written: the lessons the learner meets first are written ahead, quietly.
-  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => void lessons.prepareFrom(space, { area }).catch(() => undefined) });
+  const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => void lessons.prepare(space, { area }).catch(() => undefined) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
     if (!grader.state().grading) void read().catch(() => undefined);
@@ -487,7 +490,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const opened = spaceIn(route);
     if (opened && opened !== spaceIn(state.route)) {
       settling.ask(opened);
-      void lessons.prepareAhead(opened).catch(() => undefined);
+      void lessons.prepare(opened).catch(() => undefined);
     }
     const revealed = route.page === "space" || route.page === "idea" || route.page === "sitting" ? reveal(folders(), route.space) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).

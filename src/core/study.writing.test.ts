@@ -30,6 +30,9 @@ async function world() {
     regenerate: async () => undefined,
     canRewrite: () => true,
     replaceQuestion: async () => undefined,
+    maintain: async () => undefined,
+    prepare: async () => undefined,
+    focus: () => undefined,
     subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
   };
   /** The model has written this much (cards begun), or ended its reply. */

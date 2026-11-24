@@ -14,13 +14,15 @@
  * is written, in the background, never in Practice's way; that a lesson that passed is kept in memory when its bank fails,
  * so Retry asks for the bank alone; that an idea without a lesson is written
  * when opened (streamed, ahead of everything else) and the next New ideas are
- * prepared ahead, in the order the learner meets them (an area's first ideas
- * once its ideas are written; after an idea opened, the ones that follow); that a
+ * prepared ahead, in one order (`ideasFrom`), from where the learner is (an
+ * area whose ideas were just written, an idea opened, a Space opened), and
+ * never more than the rules' `prepareAhead` not yet opened in a Space; that a
  * prepared lesson is only written, never opened or read, so it counts for
  * nothing until the learner reads it; that at most two model calls are in
  * flight anywhere (a lesson, a bank, a refill or a check each take a turn, the
- * learner's before background work, and background work never holds both, so
- * a call the learner waits for never waits behind background work alone); that an idea is written once however often it is asked for
+ * learner's first (work they asked for, on the idea on screen), then the idea
+ * on screen's own background work, then everything else; background work never
+ * holds both, and work the learner left counts as background from then on); that an idea is written once however often it is asked for
  * (two windows asking write one lesson: the write itself is refused if the idea
  * has a lesson by then); that an idea which cannot be taught as one is split in
  * the record, but only when its first lesson is written, never in a
@@ -41,8 +43,10 @@
  * question the learner met before the lesson taught it comes back, worded
  * fairly, in the new bank; and that a withdrawn question's replacement is
  * remembered only in memory (a restart loses the learner's words for it, and
- * upkeep still fills a short bank); and that background work that failed is not tried again at once but
- * after a pause that doubles up to a cap.
+ * upkeep still fills a short bank); that background work that failed is not tried again at once but
+ * after a pause that doubles up to a cap, and upkeep that left a bank short for the same reason waits
+ * the same way (a new reason, such as an answer, does not wait); and that the day's rewrites and the
+ * failed checks are kept in the device folder, so a restart lifts neither cap.
  *
  * What a caller may rely on: no method throws; a failure is in the idea's state
  * (`error`, with the model's code so a screen can link to Settings › Model when
@@ -97,15 +101,15 @@ export interface Lessons {
   lessonState(idea: IdeaId): LessonState | null;
   /** Writes the idea's lesson and bank if it has none (the learner opened it: ahead of background work). Retry after a failure. An idea that has one only gets its upkeep, quietly. */
   ensure(space: SpaceId, idea: IdeaId): Promise<void>;
-  /** Writes the lesson of the next New ideas of the Space (as many as the rules prepare ahead) that have none. */
-  prepareAhead(space: SpaceId): Promise<void>;
   /**
-   * Writes, in the background, the lessons the learner is about to need, in the order they meet them: from an area whose ideas
-   * were just written, its first ideas; from an idea they opened, the ones after it (area by area; the idea itself is written when
-   * the learner starts it, in their turn). As many as the rules prepare ahead, counting those that have a lesson; never an idea
-   * already opened.
+   * Writes, in the background, the lessons the learner is about to need, in the order they meet them (`ideasFrom`): from an area
+   * whose ideas were just written, its first ideas; from an idea they opened, the ones after it (the idea itself is written when
+   * the learner starts it, in their turn); with no place (the Space opened), from the Space's next New idea. The rules'
+   * `prepareAhead` is a cap for the whole Space: every idea not yet opened that has a lesson, or is being written ahead, counts.
    */
-  prepareFrom(space: SpaceId, from: PrepareFrom): Promise<void>;
+  prepare(space: SpaceId, from?: PrepareFrom): Promise<void>;
+  /** The idea on screen (null for none): its work goes before other background work, and work the learner asked for stops counting as theirs once they leave it. */
+  focus(idea: IdeaId | null): void;
   /** Whether a learner's report may have the idea's lesson written again now: not, if that has been done `rewritesPerDay` times in the last day. */
   canRewrite(idea: IdeaId): boolean;
   /** Writes the idea's lesson afresh (it was reported, or failed its check), told what was reported. The old one stays until the new one is written. */
@@ -115,8 +119,12 @@ export interface Lessons {
    * (told the prompt and what the learner said), so the bank keeps its size. Resolves when that upkeep is over; never throws.
    */
   replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void>;
-  /** Upkeep of the idea's bank and its check: retires spent transfer cases, tops up short key points, adds a whole-idea question, asks for the check if none was made. */
-  maintain(space: SpaceId, idea: IdeaId): Promise<void>;
+  /**
+   * Upkeep of the idea's bank and its check: retires spent transfer cases, tops up short key points, adds a whole-idea question, asks
+   * for the check if none was made. `urgent`: the learner waits for it (its calls take the learner's turn). Upkeep that left the bank
+   * short (the model failed, or wrote what did not count) waits a pause that doubles before it tries the same again.
+   */
+  maintain(space: SpaceId, idea: IdeaId, urgent?: boolean): Promise<void>;
   /**
    * The Space's owed lesson work, in the background: regenerates frozen ideas (a failed check once), rewrites a lesson for reports
    * no lesson has answered (the rewrite was lost to a restart, or failed), and keeps up the banks of opened ideas (and of ideas
@@ -139,6 +147,8 @@ export interface LessonsDeps {
   rules(): Rules;
   /** The clock's now (ms): what "unseen in 21 days" and the pause after a failure are counted from. */
   now(): number;
+  /** Where the day's rewrites and the failed checks are kept across a restart (a device file); none: only in memory. */
+  memory?: { read(): Promise<string | null>; write(text: string): Promise<void> };
   /** The record changed: read it again (and tell the UI). */
   changed(): Promise<void>;
 }
@@ -146,19 +156,20 @@ export interface LessonsDeps {
 /** Most model calls in flight at once, anywhere. Background work takes at most all but one, so a call the learner waits for never waits behind background work alone. */
 export const MAX_AT_ONCE = 2;
 
-/** Where the learner is, for what to prepare next: an area whose ideas were just written, or an idea they opened. */
+/** Where the learner is, for what to prepare next: an area whose ideas were just written, an idea they opened, or (none) the Space opened. */
 export type PrepareFrom = { readonly area: AreaId } | { readonly idea: IdeaId };
 
 /**
- * The ideas to prepare from a place, in the order the learner meets them (areas in order, ideas in order): from an area, its
- * first ideas; from an idea, those after it, then the next areas'. Only ideas not yet opened and with key points, at most
- * `count` of them, whether or not they have a lesson yet (one that has counts toward the lead).
+ * The one order ideas are prepared in, from a place: the order the learner meets them (areas in order, ideas in order). From an
+ * area, its ideas and on; from an idea, those after it and on; from the Space (null), its next New idea (what Start would pick:
+ * `nextNewIdeas`) and on. Only ideas not yet opened and with key points, whether or not they have a lesson yet.
  */
-export function ideasFrom(state: SpaceState, from: PrepareFrom, count: number): IdeaId[] {
+export function ideasFrom(state: SpaceState, from: PrepareFrom | null, rules: Rules, now: number): IdeaId[] {
   const all = state.areas.flatMap((a) => a.ideas.map((i) => ({ area: a.id, idea: i })));
-  const at = "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
-  if (at < 0 || ("idea" in from && at === 0)) return [];
-  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).slice(0, count).map((x) => x.idea.id);
+  const next = from === null ? nextNewIdeas(state, 1, rules, now)[0] : undefined;
+  const at = from === null ? all.findIndex((x) => x.idea.id === next) : "area" in from ? all.findIndex((x) => x.area === from.area) : all.findIndex((x) => x.idea.id === from.idea) + 1;
+  if (at < 0 || (from !== null && "idea" in from && at === 0)) return [];
+  return all.slice(at).filter((x) => !x.idea.opened && x.idea.keyPoints.length > 0).map((x) => x.idea.id);
 }
 /** The pause before background work that failed is tried again: this long after the first failure, doubling, never more than the cap. */
 export const RETRY_FIRST_MS = 30_000;
@@ -200,9 +211,10 @@ interface Kept {
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
 
 interface Job {
+  idea: IdeaId;
   state: LessonState;
-  /** 0: the learner is waiting for it. 1: background. */
-  priority: 0 | 1;
+  /** The learner asked for it (opened its lesson, or Retry): it is theirs while the idea is on screen, background otherwise. */
+  asked: boolean;
   stopped: boolean;
   stop: () => void;
   space: SpaceId;
@@ -222,6 +234,23 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const rewrites = new Map<IdeaId, number[]>();
   const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < 86_400_000);
   const checkFailed = new Map<IdeaId, { failures: number; retryAt: number }>();
+  /** Upkeep that left an idea's bank short, and why: the same reason waits for `retryAt`; a new one (an answer, a report) does not. */
+  const upkeepPaused = new Map<IdeaId, { tries: number; retryAt: number; reason: string }>();
+  // The day's rewrites and the failed checks outlive a restart, so neither cap is lifted by one (read once, written on each change).
+  const loaded: Promise<void> = (async () => {
+    try {
+      const kept = JSON.parse((await deps.memory?.read()) ?? "{}") as { rewrites?: Record<string, number[]>; checks?: Record<string, { failures: number; retryAt: number }> };
+      for (const [idea, at] of Object.entries(kept.rewrites ?? {})) if (Array.isArray(at) && at.every((n) => typeof n === "number")) rewrites.set(idea as IdeaId, at);
+      for (const [idea, c] of Object.entries(kept.checks ?? {})) if (typeof c?.failures === "number" && typeof c.retryAt === "number") checkFailed.set(idea as IdeaId, { failures: c.failures, retryAt: c.retryAt });
+    } catch {
+      // Nothing kept, or not readable: memory starts empty.
+    }
+  })();
+  const remember = (): void => {
+    if (!deps.memory) return;
+    const rewritesNow = Object.fromEntries([...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0));
+    void deps.memory.write(JSON.stringify({ rewrites: rewritesNow, checks: Object.fromEntries(checkFailed) })).catch(() => undefined);
+  };
   const quiet = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
@@ -233,10 +262,19 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   // ---- the two at once: model calls, the learner's first, background work never in both slots --------------------
-  let running = 0;
-  let background = 0;
+  /**
+   * The idea on screen; undefined until told (then every asked job is the learner's). A call's priority is read when it is
+   * waiting and while it runs: 0, the learner waits for it (work they asked for, on the idea on screen); 1, the idea on screen's
+   * own background work (its upkeep, its check); 2, everything else (lessons written ahead, other ideas' upkeep).
+   */
+  let focused: IdeaId | null | undefined;
+  const onScreen = (idea: IdeaId) => focused === undefined || focused === idea;
+  const jobPriority = (job: Job) => (job.asked && onScreen(job.idea) ? 0 : focused === job.idea ? 1 : 2);
+  const upkeepPriority = (idea: IdeaId) => (onScreen(idea) ? 1 : 2);
+  /** The calls under way, each by its priority now: one the learner has left counts as background from that moment. */
+  const held = new Set<() => number>();
   const waiting: { priority: () => number; go: () => void }[] = [];
-  const may = (priority: number) => running < MAX_AT_ONCE && (priority === 0 || background < MAX_AT_ONCE - 1);
+  const may = (priority: number) => held.size < MAX_AT_ONCE && (priority === 0 || [...held].filter((h) => h() !== 0).length < MAX_AT_ONCE - 1);
   /** Starts every waiting call that may start now, the learner's first. */
   const pump = () => {
     waiting.sort((a, b) => a.priority() - b.priority());
@@ -251,21 +289,19 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const acquire = (priority: () => number): Promise<() => void> =>
     new Promise((resolve) => {
       const go = () => {
-        const behind = priority() !== 0;
-        running++;
-        if (behind) background++;
+        const mine = () => priority();
+        held.add(mine);
         resolve(() => {
-          running--;
-          if (behind) background--;
+          held.delete(mine);
           pump();
         });
       };
       waiting.push({ priority, go });
       pump();
     });
-  /** One model call, in its turn. `job` is the work it belongs to (null for upkeep, which is background). */
-  async function turn<T>(job: Job | null, call: () => Promise<T>): Promise<T> {
-    const release = await acquire(() => job?.priority ?? 1);
+  /** One model call, in its turn. `job` is the work it belongs to; upkeep has none and says its priority. */
+  async function turn<T>(job: Job | null, call: () => Promise<T>, priority: () => number = () => 2): Promise<T> {
+    const release = await acquire(job ? () => jobPriority(job) : priority);
     try {
       if (job?.stopped) throw new Stopped();
       return await call();
@@ -399,9 +435,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const questions: TeachingQuestion[] = [...lesson.checks, ...bank.value.questions];
     await topUp(job, facts, points, questions, used);
     live();
-    // Topped up as far as could be, once; upkeep brings it to the bank's size from there. Too thin to study from is not written.
+    // Topped up as far as could be, once; upkeep brings it to the bank's size from there. Too thin to study from is not written
+    // (thinner than the refill threshold, or than the first bank itself if the rules ask for a smaller one).
     for (const p of points) {
-      if (haveOf(p.id, questions, () => true, () => true).practice < rules.refillBelow) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
+      if (haveOf(p.id, questions, () => true, () => true).practice < Math.min(rules.refillBelow, rules.firstBank)) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
     }
 
     setState(job, { step: "saving", status: null });
@@ -438,16 +475,17 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by);
         if (job) job.stop = () => asked.stop();
         return asked.result;
-      });
+      }, () => upkeepPriority(ideaId));
       if (job?.stopped) return false;
       await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.file, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
-      checkFailed.delete(ideaId);
+      if (checkFailed.delete(ideaId)) remember();
       await deps.changed();
       return !value.verdict.ok;
     } catch {
       // A check that could not be made is not written; it is asked for again after a pause.
       const failures = (earlier?.failures ?? 0) + 1;
       checkFailed.set(ideaId, { failures, retryAt: deps.now() + pause(failures) });
+      remember();
       return false;
     } finally {
       if (job) setState(job, { checking: false });
@@ -460,19 +498,25 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const canRewrite = (idea: IdeaId): boolean => recent(idea).length < deps.rules().rewritesPerDay;
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
-  function start(space: SpaceId, idea: IdeaId, again: boolean, priority: 0 | 1): Promise<void> {
+  function start(space: SpaceId, idea: IdeaId, again: boolean, asked: boolean): Promise<void> {
     const had = jobs.get(idea);
     if (had && had.state.phase === "writing") {
-      if (priority < had.priority) had.priority = priority;
+      if (asked) {
+        had.asked = true;
+        pump();
+      }
       return had.done;
     }
     // Background work that failed waits out its pause; the learner asking (Retry) never does.
-    if (had && had.state.phase === "failed" && priority === 1 && deps.now() < had.retryAt) return Promise.resolve();
+    if (had && had.state.phase === "failed" && !asked && deps.now() < had.retryAt) return Promise.resolve();
     const handle = handleOf(space);
     if (!handle) return Promise.resolve();
-    if (again) rewrites.set(idea, [...recent(idea), deps.now()]);
+    if (again) {
+      rewrites.set(idea, [...recent(idea), deps.now()]);
+      remember();
+    }
     const failed = had?.state.phase === "failed" ? had : null;
-    const job: Job = { state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, priority, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null, failures: failed?.failures ?? 0, retryAt: 0 };
+    const job: Job = { idea, state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, asked, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null, failures: failed?.failures ?? 0, retryAt: 0 };
     jobs.set(idea, job);
     notify();
     job.done = (async () => {
@@ -492,14 +536,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's rewrites allow).
         if (outcome === "written") {
           const after = find(await handle.state(), idea);
-          if (after && after.complaints.length > 0 && canRewrite(idea)) detach(start(space, idea, true, 1));
+          if (after && after.complaints.length > 0 && canRewrite(idea)) detach(start(space, idea, true, false));
         }
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
         detach(
           (async () => {
             if (!(await check(handle, idea, job))) return;
             const now = find(await handle.state(), idea);
-            if (now && !again && mayRegenerate(now)) await start(space, idea, true, 1);
+            if (now && !again && mayRegenerate(now)) await start(space, idea, true, false);
           })(),
         );
         // Beside it, the rest of the bank: what was written is a first practice's worth, and upkeep brings it to the bank's size.
@@ -518,6 +562,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return job.done;
   }
 
+  /** Why an idea's bank is short, as upkeep would ask for it: the same reason after a run means the run did not help. */
+  const reasonOf = (idea: IdeaView): string => JSON.stringify([needsWhole(idea), idea.keyPoints.map((k) => refillNeed(k, deps.now(), deps.rules()))]);
+  /** Whether upkeep may ask a model to top the idea's bank up now: not while the same shortfall waits out its pause. */
+  const mayTopUp = (idea: IdeaView): boolean => {
+    const paused = upkeepPaused.get(idea.id);
+    return !paused || paused.reason !== reasonOf(idea) || deps.now() >= paused.retryAt;
+  };
+
   /** Whether an idea's bank is short of its size (a lesson prepared ahead and not yet opened, whose upkeep was cut off). */
   const short = (idea: IdeaView): boolean => needsWhole(idea) || idea.keyPoints.some((k) => refillNeed(k, deps.now(), deps.rules()) !== null);
 
@@ -526,7 +578,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * case, a withdrawn question to replace, or a check never made that may be asked for now. Settling a Space with none is cheap.
    */
   const owed = (idea: IdeaView): boolean =>
-    short(idea) ||
+    (short(idea) && mayTopUp(idea)) ||
     idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
     (replacing.get(idea.id)?.length ?? 0) > 0 ||
     (!!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && deps.now() >= (checkFailed.get(idea.id)?.retryAt ?? 0));
@@ -537,7 +589,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   /** Spent transfer cases retired, short key points topped up, a whole-idea question added, and the check asked for if it was never made. One at a time per idea. */
-  function maintainIdea(space: SpaceId, ideaId: IdeaId): Promise<void> {
+  function maintainIdea(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
+    const priority = () => (urgent ? 0 : upkeepPriority(ideaId));
     const running = upkeep.get(ideaId);
     if (running) return running;
     const work = (async () => {
@@ -548,7 +601,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
         if (!first?.lesson || first.frozen) return;
         const read = await textOf(handle, ideaId);
         // The lesson the idea shows has not arrived yet (its file is still syncing): what is written now would be tied to an older lesson.
-        if (!read || read.lesson.syncing || read.lesson.file !== first.lesson.file) return;
+        // An idea made by a split shows the lesson it was split from until it has its own: nothing is tied to that one.
+        if (!read || read.lesson.syncing || read.lesson.stale || read.lesson.file !== first.lesson.file) return;
         for (const p of first.keyPoints) for (const q of spentTransfers(p)) await handle.retireQuestion(q, "spent");
         const state = await handle.state();
         const idea = find(state, ideaId)!;
@@ -559,9 +613,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const contexts = contextsOf(idea);
         const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
         const withdrawn = replacing.get(ideaId)?.splice(0) ?? [];
+        // A shortfall that the last run left as it was waits out its pause; a withdrawn question is replaced all the same.
+        const topUp = mayTopUp(idea);
         for (const p of idea.keyPoints) {
           const mine = withdrawn.filter((w) => w.keyPoint === p.id);
-          const short = refillNeed(p, now, rules);
+          const short = topUp ? refillNeed(p, now, rules) : null;
           // A withdrawn question is replaced by one, whatever the bank still holds: the bank keeps its size for the key point.
           const need = mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
           if (!need) continue;
@@ -574,23 +630,31 @@ export function createLessons(deps: LessonsDeps): Lessons {
             ...(mine[0] ? { replaces: { prompt: mine[0].prompt, note: mine[0].note } } : {}),
           };
           try {
-            const got = await turn(null, () => deps.teaching.refill(ask).result);
+            const got = await turn(null, () => deps.teaching.refill(ask).result, priority);
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
           } catch {
             // A refill that cannot be made now is asked for again at the next upkeep.
           }
         }
-        if (needsWhole(idea)) {
+        if (topUp && needsWhole(idea)) {
           try {
-            const got = await turn(null, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }).result);
-            await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
+            const got = await turn(null, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }).result, priority);
+            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
           } catch {
             // Asked for again at the next upkeep.
           }
         }
+        if (topUp) {
+          // Still short after asking: the same shortfall waits a pause that doubles (a model that fails, or writes what does not count).
+          const now = find(await handle.state(), ideaId);
+          if (now && short(now)) {
+            const tries = (upkeepPaused.get(ideaId)?.tries ?? 0) + 1;
+            upkeepPaused.set(ideaId, { tries, retryAt: deps.now() + pause(tries), reason: reasonOf(now) });
+          } else upkeepPaused.delete(ideaId);
+        }
         if (await check(handle, ideaId, null)) {
           const after = find(await handle.state(), ideaId);
-          if (after && mayRegenerate(after)) await start(space, ideaId, true, 1);
+          if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
         }
         await deps.changed();
       } catch {
@@ -613,28 +677,31 @@ export function createLessons(deps: LessonsDeps): Lessons {
         detach(maintainIdea(space, idea));
         return;
       }
-      await start(space, idea, false, 0);
+      await start(space, idea, false, true);
     },
-    async prepareAhead(space) {
+    async prepare(space, from) {
       const handle = handleOf(space);
       if (!handle) return;
       const state = await handle.state();
-      const pick = nextNewIdeas(state, deps.rules().prepareAhead, deps.rules(), deps.now());
-      await Promise.all(pick.filter((i) => find(state, i)?.lesson === null && (find(state, i)?.keyPoints.length ?? 0) > 0).map((i) => start(space, i, false, 1)));
+      const ideas = ideasOf(state);
+      const writingAhead = (id: IdeaId) => jobs.get(id)?.state.phase === "writing" && !jobs.get(id)!.asked;
+      // The Space's lead: ideas not opened that have a lesson or are being written ahead. The cap is for the whole Space.
+      const lead = ideas.filter((i) => !i.opened && (i.lesson !== null || writingAhead(i.id))).length;
+      const room = deps.rules().prepareAhead - lead;
+      if (room <= 0) return;
+      const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => find(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
+      await Promise.all(pick.map((i) => start(space, i, false, false)));
     },
-    async prepareFrom(space, from) {
-      const handle = handleOf(space);
-      if (!handle) return;
-      const state = await handle.state();
-      const pick = ideasFrom(state, from, deps.rules().prepareAhead);
-      await Promise.all(pick.filter((i) => find(state, i)?.lesson === null).map((i) => start(space, i, false, 1)));
+    focus(idea) {
+      focused = idea;
+      pump();
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
-      if (view && view.keyPoints.length > 0) await start(space, idea, true, 0);
+      if (view && view.keyPoints.length > 0) await start(space, idea, true, true);
     },
     canRewrite,
-    maintain: (space, idea) => maintainIdea(space, idea),
+    maintain: (space, idea, urgent) => maintainIdea(space, idea, urgent ?? false),
     async replaceQuestion(space, idea, keyPoint, withdrawn) {
       replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
       // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
@@ -642,6 +709,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
     },
     async settle(space) {
+      await loaded;
       const handle = handleOf(space);
       if (!handle) return;
       const state = await handle.state();
@@ -649,10 +717,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
       for (const idea of ideasOf(state)) {
         if (!idea.lesson || jobs.get(idea.id)?.state.phase === "writing") continue;
         if (idea.frozen) {
-          if (mayRegenerate(idea) && (canRewrite(idea.id) || idea.lesson.checked?.ok === false)) work.push(start(space, idea.id, true, 1));
+          if (mayRegenerate(idea) && (canRewrite(idea.id) || idea.lesson.checked?.ok === false)) work.push(start(space, idea.id, true, false));
         } else if (idea.complaints.length > 0 && canRewrite(idea.id)) {
           // Something the learner said was missing, and no lesson has answered it (the rewrite was lost or failed).
-          work.push(start(space, idea.id, true, 1));
+          work.push(start(space, idea.id, true, false));
         } else if ((idea.opened || short(idea)) && owed(idea)) work.push(maintainIdea(space, idea.id));
       }
       await Promise.all(work);

@@ -50,7 +50,7 @@ test("Practice comes with the small first bank, and the rest of the bank arrives
     await expect(win.getByRole("button", { name: "Practice" })).toBeVisible();
     // "I already know this" needs an unseen case, which the rest of the bank brings: not yet, and it says so.
     await knowIt(win);
-    await expect(win.getByTestId("idea-notice")).toContainText("still being written");
+    await expect(win.getByTestId("idea-notice")).toContainText("has not been written yet");
     await expect(win.getByTestId("know")).toHaveCount(0);
     // Later, in the background, the rest of the bank arrives, and the run can be taken.
     await expect(async () => {
