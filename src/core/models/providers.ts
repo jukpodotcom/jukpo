@@ -21,6 +21,8 @@ export interface ProviderGuide {
   /** Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may be anyone's server. */
   readonly maker?: string;
   readonly about: string;
+  /** One quiet line under `about` for a provider whose behaviour the learner should know before turning it on. */
+  readonly caution?: string;
   /** For a provider reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn when that fails, and the sign-in button's words. */
   readonly cli?: {
     readonly name: string;
@@ -37,6 +39,7 @@ export const GUIDES: Readonly<Record<ProviderId, ProviderGuide>> = {
     name: "Antigravity",
     maker: "Google Gemini",
     about: "Your Google AI plan, through the Antigravity CLI (agy).",
+    caution: "Antigravity is a coding agent: Jukpo cannot stop it using its own tools.",
     cli: { name: "The Antigravity CLI", install: { unix: "curl -fsSL https://antigravity.google/cli/install.sh | bash", windows: "irm https://antigravity.google/cli/install.ps1 | iex" }, guide: "https://antigravity.google/docs/cli", signIn: "Sign in with Google" },
   },
   claude: {

@@ -60,6 +60,11 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
       {open && (
         <div className="space-y-3 border-t border-line bg-recessed py-3 pl-[3.25rem] pr-4 text-body">
           <p className="text-soft">{GUIDES[status.id].about}</p>
+          {GUIDES[status.id].caution && (
+            <p className="text-tiny text-faint" data-testid={`caution-${status.id}`}>
+              {GUIDES[status.id].caution}
+            </p>
+          )}
           {isPlan(status.id) ? <PlanSteps status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
           {error && (
             <p role="alert" className="text-danger">
