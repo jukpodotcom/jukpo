@@ -15,6 +15,10 @@
  * only when nothing is left (or the cap has passed), so the insisting is never
  * left to a timer that quitting would cut short.
  *
+ * `killAll()` also closes the launcher, for good: a spawn still under way is
+ * waited for and its process ended with the rest, and a `start` asked after it
+ * spawns nothing; both reject (STOPPED). So no child outlives quit.
+ *
  * A caller may rely on: `start` rejects (FAILED, with the errno but no path)
  * rather than returning a process that never started; `kill()` is safe at any
  * time; `exited` resolves once, with the exit code.
@@ -40,7 +44,7 @@ export interface Proc {
 
 export interface Launcher {
   start(program: string, args: readonly string[], cwd: string): Promise<Proc>;
-  /** Ends every process still running, insisting after `capMs`; resolves when they have gone. */
+  /** Refuses every later start, and ends every process running or still starting, insisting after `capMs`; resolves when they have gone. */
   killAll(capMs?: number): Promise<void>;
 }
 
@@ -77,9 +81,14 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
   const base = options.env ?? process.env;
   const pathKey = Object.keys(base).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
   const running = new Set<Proc>();
+  /** Starts asked for whose process has not yet started or failed to. */
+  const starting = new Set<Promise<Proc>>();
+  let closed = false;
+  const closing = () => new Fault("STOPPED", "Jukpo is closing.");
   return {
     start(program, args, cwd) {
-      return new Promise<Proc>((resolve, reject) => {
+      if (closed) return Promise.reject(closing());
+      const started = new Promise<Proc>((resolve, reject) => {
         let run = { program, args };
         if (windows && /\.cmd$/i.test(program)) {
           let shim: ReturnType<typeof resolveShim> = null;
@@ -126,16 +135,24 @@ export function createLauncher(spawn: SpawnFn = nodeSpawn as SpawnFn, options: {
             },
           };
           running.add(proc);
-          resolve(proc);
+          // Started after killAll began: it is ended with the rest, and its caller never gets it.
+          if (closed) reject(closing());
+          else resolve(proc);
         });
       });
+      starting.add(started);
+      const settled = () => void starting.delete(started);
+      started.then(settled, settled);
+      return started;
     },
     async killAll(capMs = 1500) {
+      closed = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)));
+      await Promise.race([Promise.allSettled([...starting]), late]);
       const all = [...running];
       for (const proc of all) proc.kill();
       const gone = Promise.all(all.map((p) => p.exited));
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), capMs)));
       if ((await Promise.race([gone, late])) === "late") {
         for (const proc of all) proc.hardKill();
         await Promise.race([gone, new Promise((r) => setTimeout(r, 500))]);

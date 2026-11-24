@@ -23,6 +23,13 @@
  * module); every rejection is a `Fault` ("CODE: message") with no absolute
  * path; the API key is never returned; `shutdown()` ends every process.
  *
+ * Shutting down: every piece of provider work (a reply, a check, a sign-in, a
+ * usage reading) is admitted through `admit`, which keeps its controller so
+ * `shutdown()` aborts it. Once shutdown has begun the controller is made
+ * already aborted, so the work is refused (STOPPED: "Jukpo is closing.")
+ * before any provider is asked; the launcher, closed by its `killAll`, starts
+ * nothing either.
+ *
  * Also hides how a reply's liveness is judged: text and any activity a
  * provider reports (thinking, tool calls) restart the idle wait, while the
  * total limit counts from the start whatever happens, and a thought is never
@@ -173,7 +180,26 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   /** What each provider last said about how it stands; absent means not asked yet. */
   const found = new Map<ProviderId, Standing | "checking">();
   let checking: Promise<void> | null = null;
+  /** The controllers of the provider work under way, all aborted by `shutdown`, after which no work is admitted. */
   const active = new Set<AbortController>();
+  let closing = false;
+
+  /**
+   * A deadline of `ms` for one piece of provider work, kept in `active` until `done`. Once shutdown has begun it is
+   * aborted from the start, so a caller that checks its signal before asking a provider is refused, having asked nothing.
+   */
+  function admit(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
+    const { controller, done } = deadline(ms, timeout);
+    if (closing) controller.abort(new Fault("STOPPED", "Jukpo is closing."));
+    active.add(controller);
+    return {
+      controller,
+      done: () => {
+        done();
+        active.delete(controller);
+      },
+    };
+  }
   /** Sign-ins under way: a second call for the same provider gets the one running, not a second browser flow. */
   const signingIn = new Map<ProviderId, Promise<void>>();
   const epoch = options.epoch ?? (() => Date.now());
@@ -189,10 +215,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   function readUsage(id: ProviderId, read: (signal: AbortSignal) => Promise<PlanReading | null>): Promise<void> {
     const running = readingUsage.get(id);
     if (running) return running;
-    const { controller, done } = deadline(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not say its usage in time.`));
-    active.add(controller);
+    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not say its usage in time.`));
     lastTried.set(id, epoch());
-    const run = read(controller.signal)
+    const run = (async () => {
+      controller.signal.throwIfAborted();
+      return read(controller.signal);
+    })()
       .then(
         (reading) => {
           readings.set(id, { reading, at: epoch() });
@@ -203,7 +231,6 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       )
       .finally(() => {
         done();
-        active.delete(controller);
         readingUsage.delete(id);
       });
     readingUsage.set(id, run);
@@ -211,8 +238,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   }
 
   async function askOne(id: ProviderId): Promise<void> {
+    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not answer within ${seconds(limits.check)}.`));
+    if (controller.signal.aborted) {
+      done();
+      throw controller.signal.reason;
+    }
     found.set(id, "checking");
-    const { controller, done } = deadline(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not answer within ${seconds(limits.check)}.`));
     try {
       found.set(id, await providers[id].status(controller.signal));
     } catch (e) {
@@ -283,10 +314,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       if (id !== "claude" && id !== "codex" && id !== "antigravity") return Promise.reject(invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead."));
       const running = signingIn.get(id);
       if (running) return running;
-      const { controller, done } = deadline(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));
-      active.add(controller);
+      const { controller, done } = admit(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));
       const run = (async () => {
         try {
+          controller.signal.throwIfAborted();
           await providers[id].signIn(controller.signal);
           found.delete(id);
         } catch (e) {
@@ -294,7 +325,6 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${NAMES[id]} did not finish.`);
         } finally {
           done();
-          active.delete(controller);
           signingIn.delete(id);
         }
       })();
@@ -353,8 +383,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
     complete(request: CompleteRequest, onText, onStatus): Completion {
       const stopped = new Fault("STOPPED", "Stopped.");
-      const { controller, done } = deadline(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
-      active.add(controller);
+      const { controller, done } = admit(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
       // The total above is the most a reply may take; this is the most it may be silent.
       let silence: ReturnType<typeof setTimeout>;
       const wait = () => {
@@ -443,13 +472,13 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         thoughts.clear();
         done();
         clearTimeout(silence);
-        active.delete(controller);
       });
       result.catch(() => undefined);
       return { result, stop: () => controller.abort(stopped) };
     },
 
     async shutdown() {
+      closing = true;
       for (const controller of [...active]) controller.abort(new Fault("STOPPED", "Jukpo is closing."));
       await launcher.killAll();
     },

@@ -6,6 +6,7 @@ import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
 import { Fault } from "./fault";
+import { fakeLauncher } from "./fakes";
 import type { Job, Provider, Standing } from "./provider";
 
 let root: string;
@@ -437,6 +438,49 @@ describe("a reply", () => {
     const models = adapter({ ...all(scripted()), claude: big }, { limits: { maxReply: 1000 } });
     await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/^FAILED: The reply was longer than/);
     expect(signal?.aborted).toBe(true);
+  });
+
+  it("shutdown ends a status check under way, and the check says why", async () => {
+    let reached!: () => void;
+    const asked = new Promise<void>((resolve) => (reached = resolve));
+    const signals: AbortSignal[] = [];
+    let answer!: () => void;
+    const waits = scripted({
+      status: (signal) =>
+        new Promise<Standing>((resolve) => {
+          signals.push(signal);
+          signal.addEventListener("abort", () => resolve({ state: "error", models: [], account: null, detail: (signal.reason as Fault).detail }));
+          answer = () => resolve(available(["m"]));
+          reached();
+        }),
+    });
+    const models = adapter({ ...all(scripted()), claude: waits });
+    const checking = models.providers(true);
+    await asked;
+    await models.shutdown();
+    const aborted = signals[0]?.aborted;
+    answer(); // lets the check end even where shutdown did not
+    expect(aborted).toBe(true);
+    expect((await checking).find((p) => p.id === "claude")).toMatchObject({ state: "error", detail: "Jukpo is closing." });
+  });
+
+  it("after shutdown has begun, a reply, a check, a sign-in and a usage reading are refused, and no provider is asked or process started", async () => {
+    const { launcher, spawned } = fakeLauncher();
+    const asked: string[] = [];
+    const spawning = scripted({
+      status: async () => { asked.push("status"); await launcher.start("cli", ["status"], "/w"); return available(["m"]); },
+      signIn: async () => { asked.push("signIn"); await launcher.start("cli", ["login"], "/w"); },
+      stream: async (_j, onText) => { asked.push("stream"); await launcher.start("cli", ["-p"], "/w"); onText("x"); },
+      usage: async () => { asked.push("usage"); await launcher.start("cli", ["usage"], "/w"); return null; },
+    });
+    const models = adapter(all(spawning), { launcher });
+    await models.shutdown();
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+    await expect(models.providers(true)).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+    await expect(models.signIn("claude")).rejects.toThrow(/^STOPPED: Jukpo is closing\.$/);
+    await models.usage(["claude"], "claude").catch(() => undefined);
+    expect(asked).toEqual([]);
+    expect(spawned).toEqual([]);
   });
 
   it("shutdown stops every reply under way and kills every process", async () => {
