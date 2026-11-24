@@ -107,6 +107,10 @@ const STRUCTURAL = {
   "space.create": obj({ space: id("s"), title: str }, { spaceKind }),
   "space.set": obj({ space: id("s"), set: partial({ title: str, kind: spaceKind, icon: str, colour: str, contexts: arr(str) }) }),
   "space.delete": obj({ space: id("s") }),
+  // Recently deleted: a Space put in the trash, and taken out again. One register (the later wins); structural, so an
+  // older Jukpo, which would show a trashed Space as live, opens it read-only instead.
+  "space.trash": obj({ space: id("s") }),
+  "space.untrash": obj({ space: id("s") }),
   // One event makes every successor (its id and first fields) as it retires the source, so a crash cannot leave a retired source with no successor.
   "space.split": obj({ from: id("s"), into: arr(obj({ space: id("s"), title: str, areas: arr(id("a")) }, { spaceKind })) }),
   "space.merge": obj({ from: arr(id("s")), into: id("s") }),

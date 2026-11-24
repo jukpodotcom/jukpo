@@ -3,7 +3,7 @@
  * reads, a day on the left and its events on a rule beside it, the newest day
  * first. What each line says is the core's (history.ts); this only sets them out.
  */
-import { BookOpen, Check, FolderPlus, GitMerge, GitFork, Palette, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Check, FolderPlus, GitMerge, GitFork, Palette, Pencil, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
 import type { HistoryEntry, HistoryKind } from "../../core";
 import { groupByDay } from "../../core";
 import { Eyebrow } from "../components/Page";
@@ -11,7 +11,7 @@ import { ActivityGrid } from "../graph/Activity";
 import { useHistory } from "./useRead";
 import type { SpaceId } from "../../core";
 
-const ICONS: Record<HistoryKind, typeof Plus> = { created: Sparkles, renamed: Pencil, style: Palette, area: FolderPlus, opened: BookOpen, idea: Plus, removed: Trash2, merged: GitMerge, split: GitFork, deleted: Trash2, answer: Check };
+const ICONS: Record<HistoryKind, typeof Plus> = { created: Sparkles, renamed: Pencil, style: Palette, area: FolderPlus, opened: BookOpen, idea: Plus, removed: Trash2, merged: GitMerge, split: GitFork, deleted: Trash2, trashed: Trash2, restored: Undo2, answer: Check };
 
 /** "Sunday 22 November 2026": the day is already the writer's own, so the calendar is read in UTC. */
 const dayName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

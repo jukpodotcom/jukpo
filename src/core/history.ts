@@ -21,7 +21,7 @@ import type { EventId } from "./ids";
 import type { By } from "./types";
 import { MARK_WORDS } from "./learning/marks";
 
-export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "answer";
+export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "trashed" | "restored" | "answer";
 
 export interface HistoryEntry {
   readonly id: EventId;
@@ -148,6 +148,12 @@ export function historyOf(events: readonly Event[]): HistoryEntry[] {
       }
       case "space.delete":
         push(e, "deleted", "Space deleted");
+        break;
+      case "space.trash":
+        push(e, "trashed", "Moved to Recently deleted");
+        break;
+      case "space.untrash":
+        push(e, "restored", "Restored from Recently deleted");
         break;
       default:
         break;

@@ -230,6 +230,11 @@ export class Fold {
         return this.changes(e.space, e.set, e);
       case "space.delete":
         return this.del(e.space, e);
+      // The register holds when the Space went to the trash (the writer's clock: what "30 days" counts from), or null once restored.
+      case "space.trash":
+        return this.set(e.space, "trashed", e.at, e);
+      case "space.untrash":
+        return this.set(e.space, "trashed", null, e);
       case "space.split": {
         const sibs = e.into.map((into) => {
           const pos = spread(into.areas.length);
