@@ -63,13 +63,15 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
   }
   // A test may put things in the record before the app starts (a record that another device wrote, say).
   await opts.before?.(home);
-  // Chromium's sandbox needs unprivileged user namespaces; some CI images forbid them (see CONTRIBUTING).
-  const sandboxArgs = process.env["CI"] ? ["--no-sandbox"] : [];
+  // The packaged app runs with Chromium's sandbox on, as shipped (on a Linux runner that forbids unprivileged user namespaces, the
+  // release workflow relaxes that: see CONTRIBUTING, "Linux sandbox"). Playwright adds --no-sandbox to every Electron launch on Linux
+  // unless `chromiumSandbox` is true, so the packaged app asks for it; the app run from the source folder is not the shipped one
+  // (its Electron binary has no setuid chrome-sandbox) and keeps Playwright's default.
   const userDataPath = join(root, "user-data");
   const userData = `--user-data-dir=${userDataPath}`;
   const start = () =>
     electron.launch({
-      ...(opts.executablePath ? { executablePath: opts.executablePath, args: [userData, ...sandboxArgs] } : { args: [".", userData, ...sandboxArgs] }),
+      ...(opts.executablePath ? { executablePath: opts.executablePath, args: [userData], chromiumSandbox: true } : { args: [".", userData] }),
       env: { ...process.env, ...models, JUKPO_HOME: opts.ownPlace ? "" : home, ...(opts.ownPlace ? { XDG_DATA_HOME: join(root, "data") } : {}) },
     });
   let app = await start();

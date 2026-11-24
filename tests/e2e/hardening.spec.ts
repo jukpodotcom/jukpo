@@ -80,11 +80,16 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const bytes = await win.evaluate(() => window.jukpo.random.bytes(8).length);
     expect(bytes).toBe(8);
 
-    // window.open is denied and navigation is blocked.
+    // window.open is denied and navigation is blocked. Each is decided inside the page's own call, so there is nothing to wait out:
+    // a denied window.open returns null, and the app's own will-navigate handler has run, and prevented it, before a listener added after it is told.
     const before = app.windows().length;
-    await win.evaluate(() => { window.open("https://example.com"); });
+    await app.evaluate(({ BrowserWindow }) => {
+      const prevented = new Promise<boolean>((resolve) => BrowserWindow.getAllWindows()[0]!.webContents.once("will-navigate", (event) => resolve(event.defaultPrevented)));
+      (globalThis as { refusedNavigation?: Promise<boolean> }).refusedNavigation = prevented;
+    });
+    expect(await win.evaluate(() => window.open("https://example.com"))).toBeNull();
     await win.evaluate(() => { location.href = "https://example.com/"; });
-    await win.waitForTimeout(500);
+    expect(await app.evaluate(() => (globalThis as { refusedNavigation?: Promise<boolean> }).refusedNavigation)).toBe(true);
     expect(app.windows().length).toBe(before);
     expect(win.url()).toMatch(/^file:\/\/.*index\.html/);
   } finally {

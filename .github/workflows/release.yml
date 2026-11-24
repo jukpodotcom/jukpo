@@ -118,7 +118,7 @@ jobs:
           fi
 
       # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox uses.
-      # Relax that on the runner so the tests run with the sandbox ON (never --no-sandbox).
+      # Relax that on the runner so the packaged app is tested with the sandbox ON (the e2e on the source folder runs without it).
       - name: allow user namespaces (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -177,7 +177,7 @@ jobs:
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
           WINDOWS_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
 
-      # Start the packaged app (dist/*-unpacked) and check it shows the round trip.
+      # Start the packaged app (dist/*-unpacked) and check it shows the round trip, and that its renderer is sandboxed.
       - name: test the packaged app (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npx playwright test --project=packaged
