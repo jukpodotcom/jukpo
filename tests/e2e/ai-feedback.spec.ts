@@ -1,13 +1,12 @@
 /** "How you did" is the model's reading of a typed answer, graded as soon as the learner has marked it; with no model the learner's own marks stand. */
 import { expect, test } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { GRADE_MARKER } from "../../src/core";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 const ANSWER = "Only the keys next to the new node move, and nothing else.";
 const sent = (win: import("@playwright/test").Page, mark?: "Mostly") =>
@@ -29,7 +28,7 @@ const pieces = (text: string) => [text.slice(0, 40), text.slice(40)];
 
 for (const [name, marked, modelMark, differs] of [["the model's feedback", undefined, "partly", false], ["a line where the two marks differ", "Mostly", "partly", true]] as const) {
   test(`a typed answer is graded at once: How you did shows ${name}, after "Reading your answer…"`, async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-feedback-"));
+    const scratch = await scratchDir("jukpo-e2e-feedback-");
     const model = await fakeSpacesModel(scratch, 10);
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
     try {

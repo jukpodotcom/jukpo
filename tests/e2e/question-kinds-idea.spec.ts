@@ -1,21 +1,20 @@
 /** The new kinds of question on the idea page, in practice, with the fake model: the way the learner meets them. */
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { GRADE_MARKER } from "../../src/core";
 import type { KeyPointId, TeachingQuestion } from "../../src/core";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
+import { scratchDir } from "../support/scratch";
 
 const base = (kp: KeyPointId) => ({ keyPoints: [kp], type: "apply" as const, taughtBy: { sentence: "Taught." } });
 const READ = { readCardsAt: Date.now() - 10 * DAY };
 
 /** The idea page with one question in its bank, and the fake model grading with `reply` when it is asked. */
 async function ask(question: (kp: KeyPointId) => TeachingQuestion, reply?: string) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-kinds-"));
+  const scratch = await scratchDir("jukpo-e2e-kinds-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { ...READ, questions: (kp) => [question(kp)] }))) });
   if (reply) await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: [reply] }, ...model.replies(10)] });

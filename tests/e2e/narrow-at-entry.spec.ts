@@ -3,16 +3,15 @@
  * question; a pick, Keep, words of their own and the keys 1 to 4 and Esc each lead on without asking again, and a
  * focused line is mapped with no question.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { openPlus, patiently, spaceRows, windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 async function withModel(run: (win: Page) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-narrow-"));
+  const scratch = await scratchDir("jukpo-e2e-narrow-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: (h) => model.choose(h) });
   try {

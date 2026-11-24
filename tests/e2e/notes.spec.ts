@@ -1,11 +1,11 @@
 /** The notes beside a Space's pages: the rail, the panel and its width, the note picker, writing, saving, reopening, maths, the keyboard. */
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
 import { shot, space } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 /** A Space with two ideas, the first already having a note (made by another device, say). */
 async function seeded(home: string) {
@@ -329,7 +329,7 @@ test("Add a note from an idea in the areas list makes it, shows it, ready to typ
 
 test("export writes the Space as a folder of Markdown files into the folder the learner picks", async () => {
   const launched = await launch({ before: async (home) => void (await seeded(home)) });
-  const target = await mkdtemp(join(tmpdir(), "jukpo-e2e-export-"));
+  const target = await scratchDir("jukpo-e2e-export-");
   try {
     const win = await launched.app.firstWindow();
     await openStoicism(win);

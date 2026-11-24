@@ -6,8 +6,7 @@
  * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
  * its credits) and Antigravity, which reports nothing.
  */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { LESSON_MARKER } from "../../src/core";
@@ -16,6 +15,7 @@ import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
 import { seed } from "../support/seed";
 import { THEMES, scaled } from "../support/screens";
+import { scratchDir } from "../support/scratch";
 
 const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 const USAGE = { five_hour: { utilization: 100, resets_at: iso(2.55) }, seven_day: { utilization: 63, resets_at: iso(100) }, seven_day_opus: { utilization: 31, resets_at: iso(100) }, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null } };
@@ -34,7 +34,7 @@ const rest = async (win: Page) => {
 
 /** The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`), in `scheme`; `seeded` in place of the one bare Space, and `rules` in the device folder, if given. */
 async function withModel(scheme: "dark" | "light", options: { think: number; fail?: string; seeded?: Parameters<typeof seed>[1]; rules?: object }, use: (win: Page) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-status-"));
+  const scratch = await scratchDir("jukpo-screens-status-");
   const model = await fakeSpacesModel(scratch, 10, options.think);
   const config = await model.claude.config();
   await model.claude.configure({ ...config, usage: USAGE, ...(options.fail ? { replies: [{ when: LESSON_MARKER, reply: [], error: options.fail }, ...(config.replies ?? [])] } : {}) });

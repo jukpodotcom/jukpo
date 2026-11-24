@@ -3,19 +3,18 @@
  * way on, and "Keep practising", which waits (disabled, with the reason) until the background top-up lands and then
  * continues with only the new questions.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";
 import { slowModel, startWritten } from "../support/slow";
+import { scratchDir } from "../support/scratch";
 
 test.describe.configure({ timeout: 240_000 });
 
 test("a round that has asked everything ends on a card; Keep practising opens when the top-up lands and asks only new questions", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-round-end-"));
+  const scratch = await scratchDir("jukpo-e2e-round-end-");
   const fake = await slowModel(scratch, { pieceMs: 20, bankMs: 200, refillMs: 20_000 });
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {

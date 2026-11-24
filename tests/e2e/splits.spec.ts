@@ -5,16 +5,15 @@
  * A fake `claude` answers the plans (canned/splits.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
 import { expectRows, shot, windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 async function withModel(before: (home: string) => Promise<void>, run: (win: Page) => Promise<void>) {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-splits-"));
+  const scratch = await scratchDir("jukpo-e2e-splits-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await before(h)) });
   try {

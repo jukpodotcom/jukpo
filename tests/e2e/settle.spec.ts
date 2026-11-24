@@ -2,8 +2,7 @@
  * Lesson work a Space owes is done when the app starts again: a "This wasn't taught" report whose rewrite failed (the model
  * was busy) is not lost, and the lesson is written again, told about it, after a restart, with no one opening the idea.
  */
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { fakeSpacesModel } from "../support/fakes";
@@ -11,6 +10,7 @@ import { launch } from "../support/launch";
 import { ring3 } from "../support/objections";
 import { seed } from "../support/seed";
 import { windowUp } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 test.setTimeout(90_000);
 
@@ -28,7 +28,7 @@ async function lessonFiles(home: string): Promise<number[]> {
 }
 
 test("a not-taught report whose rewrite failed is written for after a restart, without the idea being opened", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-settle-"));
+  const scratch = await scratchDir("jukpo-e2e-settle-");
   const model = await fakeSpacesModel(scratch, 10);
   const config = await model.claude.config();
   // The first run: the model is busy whenever the lesson is to be written again.

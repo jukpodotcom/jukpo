@@ -4,13 +4,12 @@
  * folder of its own and a clock the test sets, so a Space can have been made and
  * answered on dates the test chooses.
  */
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeModels, FakeShell, FakeUpdates, FakeWindow } from "../../src/core/testing/fake-port";
 import type { Port } from "../../src/core/port";
 import { openRecord, type LearningRecord } from "../../src/core/record/record";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files/files";
+import { scratchDir } from "./scratch";
 
 const noQuestion = { question: "q_000000000001", prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] } as const;
 
@@ -26,7 +25,7 @@ export interface Seeder {
 export async function seed(home: string, build: (s: Seeder) => Promise<void>): Promise<void> {
   let counter = 12345;
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
-  const device = await mkdtemp(join(tmpdir(), "jukpo-seed-"));
+  const device = await scratchDir("jukpo-seed-");
   const port: Port = {
     record: createRecordFiles(join(home, "record")),
     device: createDeviceFiles(device),

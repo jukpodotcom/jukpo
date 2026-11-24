@@ -1,12 +1,12 @@
 /** Every path through Settings: appearance, the providers and tiers (against fake CLIs), and where the record is kept. */
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "../support/fakes";
 import { launch } from "../support/launch";
 import { shot } from "../support/ui";
+import { scratchDir } from "../support/scratch";
 
 declare global {
   interface Window {
@@ -99,7 +99,7 @@ async function spy(app: ElectronApplication) {
 const calls = (app: ElectronApplication, key: string) => app.evaluate((_e, k) => ((globalThis as unknown as { __calls: Record<string, unknown[]> }).__calls[k] ?? []), key);
 
 test("providers: a row each in order with its state; install steps with a copyable command and the guide; sign in; on and off; the API address and key together", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
+  const scratch = await scratchDir("jukpo-e2e-fake-");
   const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings") });
   try {
     const win = await app.firstWindow();
@@ -173,7 +173,7 @@ test("providers: a row each in order with its state; install steps with a copyab
 });
 
 test("tiers: Fast, Standard and Deep each choose provider, then model; a model with levels gets a level select; Same as Standard", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-fake-"));
+  const scratch = await scratchDir("jukpo-e2e-fake-");
   const { app, close } = await launch({ env: await fakeEnvironment(scratch, "settings") });
   try {
     const win = await app.firstWindow();
@@ -279,7 +279,7 @@ test("storage: under JUKPO_HOME the record's place is fixed, and Change… says 
 });
 
 test("storage: Open folder, and Change… with what the next start will do by the record folder's rules; a pending change can be cancelled", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pick-"));
+  const scratch = await scratchDir("jukpo-e2e-pick-");
   const { app, home, userData, close } = await launch({ ownPlace: true });
   try {
     const win = await app.firstWindow();
@@ -368,7 +368,7 @@ test("reduce motion follows the computer's own setting until it is chosen; Setti
 });
 
 test("a move that failed at the start is told once on Home, with a way to Storage", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-move-"));
+  const scratch = await scratchDir("jukpo-e2e-move-");
   const target = join(scratch, "target");
   await mkdir(target);
   // A folder was chosen last time, but there is no record yet to copy into it: the move cannot happen, and the record stays.
