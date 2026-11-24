@@ -184,6 +184,8 @@ export interface Workspace {
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
   readHistory(id: SpaceId): Promise<HistoryEntry[]>;
+  /** The Space's big picture, as the model wrote it (Markdown for the prose renderer), or null while it has none or it cannot be read. */
+  readOverview(id: SpaceId): Promise<string | null>;
   readHome(): Promise<HomeView>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flushNotes(): Promise<void>;
@@ -748,6 +750,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
       return record ? record.space(id).history() : [];
+    },
+    async readOverview(id) {
+      return record ? record.space(id).overview().catch(() => null) : null;
     },
     async readHome() {
       const now = port.clock.now();

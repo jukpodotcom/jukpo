@@ -1,6 +1,6 @@
 /**
  * A Space's page: its title bar (the name and the "…" menu, which renames it), its head (tile, name,
- * the next idea), a graph banner whose expand button opens the graph at full size, the card
+ * the next idea, and "The big picture" once it is written), a graph banner whose expand button opens the graph at full size, the card
  * of areas, and this Space's activity with "View history ›" (a dialog). A page sent to an
  * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
  * no areas offers "Draft its areas". The full graph is a whole-window view with a breadcrumb;
@@ -30,6 +30,7 @@ import { useSnapshot, useWork, useWorkspace } from "../../app/workspace";
 import { Offers } from "../../splits/Offers";
 import { AreasList } from "./AreasList";
 import { HistoryDialog } from "./HistoryDialog";
+import { BigPictureLink } from "./BigPicture";
 import { ConnectModel, useHasModel } from "./ConnectModel";
 import { Start } from "../sitting/Start";
 import { ModelLink } from "../../components/ModelLink";
@@ -194,16 +195,25 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           ) : (
             <p title={title} className="truncate text-display font-semibold">{title}</p>
           )}
-          {view && next && (
-            <p className="mt-0.5 flex items-center gap-1.5 truncate text-small text-faint">
-              <Mark standing={{ level: "new", worth: false, next: true }} size={16} />
-              <span>Next ·</span>
-              <span className="text-ink">{next.idea.title}</span>
-              <span>in {next.area.title}</span>
-            </p>
-          )}
-          {view && !next && view.state.areas.length > 0 && <p className="mt-0.5 text-small text-faint">Choose an area to start in</p>}
-          {view && view.state.areas.length === 0 && <p className="mt-0.5 text-small text-faint">This Space has no areas yet{!drafting && <> · Jukpo can sketch them from what you wrote. Nothing is tested.</>}</p>}
+          {/* The subtitle, and beside it the big picture once the Space has one (it may be cut short; the link never is). */}
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
+            {view && next && (
+              <p className="flex min-w-0 items-center gap-1.5 truncate">
+                <Mark standing={{ level: "new", worth: false, next: true }} size={16} />
+                <span>Next ·</span>
+                <span className="text-ink">{next.idea.title}</span>
+                <span>in {next.area.title}</span>
+              </p>
+            )}
+            {view && !next && view.state.areas.length > 0 && <p className="min-w-0 truncate">Choose an area to start in</p>}
+            {view && view.state.areas.length === 0 && <p>This Space has no areas yet{!drafting && <> · Jukpo can sketch them from what you wrote. Nothing is tested.</>}</p>}
+            {view?.state.overview && (
+              <>
+                {view.state.areas.length > 0 && <span aria-hidden>·</span>}
+                <BigPictureLink space={id} title={title} />
+              </>
+            )}
+          </div>
         </div>
         {view && view.state.areas.length === 0 && !drafting && (
           <Button variant="primary" onClick={() => void ws.work.draftAreas(id)}>

@@ -38,6 +38,12 @@ export function useHistory(id: SpaceId): HistoryEntry[] | null {
   return useRead(`history:${id}`, () => ws.readHistory(id));
 }
 
+/** The Space's big picture; null while it is read, or if it has none. */
+export function useOverview(id: SpaceId): string | null {
+  const ws = useWorkspace();
+  return useRead(`overview:${id}`, () => ws.readOverview(id));
+}
+
 export function useHome(): HomeView | null {
   const ws = useWorkspace();
   return useRead("home", () => ws.readHome());
