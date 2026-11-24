@@ -43,6 +43,8 @@ export interface Readable {
   readonly cards: readonly string[];
   /** All of the lesson's text is in: no card is still to come. */
   readonly done: boolean;
+  /** The opener is whole: the cards after it have begun, or the reply has ended. */
+  readonly openerWhole: boolean;
   /** How many cards to say there are: the count once done, otherwise a guess no smaller than what is coming. */
   readonly of: number;
 }
@@ -71,6 +73,7 @@ export function readable(state: LessonState | null, kind: Opener, points: number
     opener: text === "" ? null : { kind: preview?.openerKind ?? kind, text },
     cards,
     done,
+    openerWhole: done || streamed.length > 0,
     of: done ? cards.length : Math.max(cards.length + 1, aboutCards(points)),
   };
 }
@@ -120,7 +123,11 @@ export interface Settled {
   readonly passed: readonly number[];
   /** Something the learner read reads differently in the lesson kept: it was set out again since. */
   readonly changed: boolean;
-  /** Where the learner is in the lesson kept: a card past its last is the end. */
+  /**
+   * Where the learner is in the lesson kept. Past the end of what they read (the end, or a card the kept lesson does
+   * not have), it is the first kept card they have not had on screen, so a lesson set out with more cards than the
+   * draft never skips one; the end only when they have had every card.
+   */
   readonly place: Place;
 }
 
@@ -141,6 +148,8 @@ export function settle(draft: Draft, kept: { readonly opener: string; readonly c
     else changed = true;
   });
   const p = draft.place;
-  const place: Place = p.at === "card" && p.index >= kept.cards.length ? { at: "end" } : p;
+  const past = p.at === "end" || (p.at === "card" && p.index >= kept.cards.length);
+  const unread = kept.cards.findIndex((_, i) => !passed.includes(i));
+  const place: Place = !past ? p : unread === -1 ? { at: "end" } : { at: "card", index: unread };
   return { read, passed, changed, place };
 }

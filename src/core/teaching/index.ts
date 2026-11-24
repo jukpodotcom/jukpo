@@ -31,6 +31,7 @@
  * input)` that returns a union; the caller would narrow it every time and the
  * prompts still would not share anything but streaming.
  */
+import { findJson } from "../drafting/json";
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
 import { ModelError, type Models } from "../models";
@@ -119,8 +120,9 @@ export function createTeaching(models: Models): Teaching {
         } catch (e) {
           const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
           if (!redo) throw e;
-          // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes.
-          if (shown) onPartial({ ...shown, done: true });
+          // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but only
+          // a first reply that ended whole (its JSON complete), so a card it was cut off in is never shown as whole.
+          if (shown && findJson(reply) !== undefined) onPartial({ ...shown, done: true });
           current = run(LESSON_TASK, redo, (t) => readLesson(t, input), undefined, onStatus);
           return await current.result;
         }
