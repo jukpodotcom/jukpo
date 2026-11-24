@@ -1,5 +1,6 @@
 /**
- * Answers: recording one answer with the device's claim of whether it counts.
+ * Answers: recording one answer with the device's claim of whether it counts,
+ * and reading back what a typed answer (or a pick's reason) came to.
  *
  * Hides how the claim is made: the same rule replay applies (learning/cold.ts)
  * run on each key point's place on the gap table as the record stands, plus
@@ -11,14 +12,25 @@
  * What a caller may rely on: `answer` writes exactly one attempt event, and
  * returns its id with the claim and, for practice, the reason when the rule
  * has one. `counts` is "cold" when at least one of the question's key points
- * would take it as cold evidence.
+ * would take it as cold evidence. `feedback` is the answer as the record has
+ * it now, so drawing it again after the model's late grade shows that grade;
+ * `unmarked` is the newest typed answer of this device that the learner has not
+ * yet ticked.
+ *
+ * Also hidden: how an answer's grades come to its feedback (the learner's mark
+ * beside the model's, the model's quote checked against the learner's words,
+ * the mark replay settled on, the must-haves not ticked, the cards that teach
+ * each point) and that a pick given with a reason waits for the model, though
+ * code has settled the pick.
  */
-import type { EventId, KeyPointId, SittingId } from "../ids";
+import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import type { IdeaView, SpaceState } from "../record/replay";
-import type { AttemptAnswer, Grade, Question } from "../types";
+import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
 import type { SpaceHandle } from "../record/space";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
+import { quoted } from "../learning/evidence";
+import { overallWord, type OverallWord } from "../learning/marks";
 
 interface AnswerBase {
   readonly guessing?: boolean;
@@ -110,4 +122,83 @@ export async function answer(
     via: options.via, ...(options.sitting ? { sitting: options.sitting } : {}), grades: options.grades,
   });
   return { attempt, counts, why };
+}
+
+/** One key point of a typed answer, as its feedback shows it. */
+export interface PointResult {
+  readonly id: KeyPointId;
+  readonly text: string;
+  readonly learner: Mark | null;
+  /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing` reads an older `error` too). */
+  readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
+  readonly quoteOk: boolean;
+  readonly confirmed: boolean;
+  readonly mark: Mark | null;
+  readonly missed: string[];
+  readonly reteach: string[];
+}
+
+/** A key point as self-marking draws it. */
+export interface MarkPoint {
+  readonly id: KeyPointId;
+  readonly text: string;
+  readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
+}
+
+/** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word. */
+export interface Feedback {
+  readonly typed: PointResult[];
+  readonly pending: boolean;
+  readonly summary: string | null;
+  readonly word: OverallWord | null;
+}
+
+const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
+  const mark = g.find((x) => x.by.kind === "learner")?.points[k]?.mark;
+  return mark && mark !== "untested" ? mark : null;
+};
+
+/** The key points of a typed question, as self-marking draws them. */
+export const markPointsOf = (view: IdeaView, question: Question): MarkPoint[] => view.keyPoints.filter((k) => question.keyPoints.includes(k.id)).map((k) => ({ id: k.id, text: k.text, mustHaves: k.mustHaves }));
+
+/** The answer `attempt` to `question`, as the record has it now. `sent`: the learner's words; `cards`: the lesson's, for what to read again. */
+export function feedback(view: IdeaView, question: Question, attempt: EventId, sent: string | null, cards: LessonRead["cards"]): Feedback {
+  const typed: PointResult[] = [];
+  let pending = false;
+  let summary: string | null = null;
+  for (const k of view.keyPoints) {
+    if (!question.keyPoints.includes(k.id)) continue;
+    const e = k.evidence.find((a) => a.id === attempt);
+    if (!e) continue;
+    const learner = learnerMark(e.grades, k.id);
+    const modelGrade = e.grades.find((x) => x.by.kind === "model");
+    const m = modelGrade?.points[k.id];
+    summary ??= modelGrade?.summary ?? null;
+    const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
+    // A reason given with a pick is read by the grader though code has settled the pick.
+    if (e.outcome?.pending || ("reason" in e.answer && !!e.answer.reason && !modelGrade)) pending = true;
+    const given = sent ?? "";
+    const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
+    typed.push({
+      id: k.id, text: k.text, learner, model,
+      quoteOk: !!model?.quote && quoted(given, model.quote),
+      confirmed: e.outcome?.confirmed ?? false,
+      mark: e.outcome?.mark ?? learner,
+      missed: k.mustHaves.filter((h) => !ticked.has(h.id)).map((h) => h.text),
+      reteach: cards.filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
+    });
+  }
+  return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
+}
+
+/** The newest typed answer this device sent and the learner has not marked (they left before ticking), with what it was claimed to count for; null if none. */
+export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: "cold" | "practice"; readonly why: ColdWhy | null } | null {
+  for (const k of view.keyPoints)
+    for (const e of [...k.evidence].reverse()) {
+      if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.grades.some((g) => g.by.kind === "learner")) continue;
+      const q = k.bank.find((b) => b.id === e.question);
+      if (!q || q.form !== "typed") continue;
+      return { question: q, attempt: e.id, sent: e.answer.text, counts: e.counts, why: e.why };
+    }
+  return null;
 }

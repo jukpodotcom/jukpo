@@ -44,10 +44,10 @@
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import { answer, claim } from "./answers";
+import { answer, claim, feedback, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
-import { quoted, succeeded } from "../learning/evidence";
-import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
+import { succeeded } from "../learning/evidence";
+import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { startNoteFrom } from "../notes/idea-note";
 import { createReading, type At, type CardMove, type DraftMove, type Move } from "./reading";
 import type { Waiting } from "./draft";
@@ -56,7 +56,7 @@ import { nextQuestion, type Choice } from "../learning/bank";
 import type { ColdWhy } from "../learning/cold";
 import { cleanNote } from "../record/note";
 import { asked, type Offer } from "../learning/size";
-import { overallWord, type OverallWord } from "../learning/marks";
+import type { OverallWord } from "../learning/marks";
 import type { Rules } from "../learning/rules";
 import { checkFill, fillAnswer, type FillResult } from "../learning/fill";
 import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "../learning/taps";
@@ -67,7 +67,7 @@ import type { LearningRecord } from "../record/record";
 import type { Hash } from "../record/sha256";
 import type { IdeaView, KeyPointView, SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
-import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Mark, Opener, Question, TapQuestion, TypedQuestion } from "../types";
+import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -84,27 +84,6 @@ export interface Tag {
   readonly minutes: number | null;
   /** For `notesOpen`: in how many minutes it would count again. */
   readonly inMinutes: number | null;
-}
-
-/** One key point of a typed answer, as its feedback shows it. */
-export interface PointResult {
-  readonly id: KeyPointId;
-  readonly text: string;
-  readonly learner: Mark | null;
-  /** The model's reading: its mark, the learner's words that earned it, what was missing and what to look at (`missing` reads an older `error` too). */
-  readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
-  readonly quoteOk: boolean;
-  readonly confirmed: boolean;
-  readonly mark: Mark | null;
-  readonly missed: string[];
-  readonly reteach: string[];
-}
-
-/** A key point as self-marking draws it. */
-export interface MarkPoint {
-  readonly id: KeyPointId;
-  readonly text: string;
-  readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
 }
 
 /** One question being asked, and, once it is answered, what came of it. */
@@ -355,10 +334,6 @@ const ideaOf = (state: SpaceState, id: IdeaId): IdeaView | undefined => state.ar
 const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
 const isFill = (q: Question): q is FillQuestion => q.form === "fill";
-const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
-  const mark = g.find((x) => x.by.kind === "learner")?.points[k]?.mark;
-  return mark && mark !== "untested" ? mark : null;
-};
 
 /** The questions of an idea's bank, once each. */
 const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
@@ -722,51 +697,16 @@ export function createStudy(deps: StudyDeps): Study {
     return answer(spaceOf()!, r.state, deps.rules(), deps.now(), s.idea, ask.question, given, options);
   };
 
-  /** The key points of a typed question, as self-marking draws them. */
-  const markPointsOf = (view: IdeaView, question: Question): MarkPoint[] => view.keyPoints.filter((k) => question.keyPoints.includes(k.id)).map((k) => ({ id: k.id, text: k.text, mustHaves: k.mustHaves }));
-
   /** A typed answer this device sent and has not yet marked (the learner left before ticking): marking goes on where it stopped. */
-  const unmarked = (view: IdeaView, device: string): Ask | null => {
-    for (const k of view.keyPoints)
-      for (const e of [...k.evidence].reverse()) {
-        if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.grades.some((g) => g.by.kind === "learner")) continue;
-        const q = k.bank.find((b) => b.id === e.question);
-        if (!q || !isTyped(q)) continue;
-        return { ...blank(q, { counts: e.counts === "cold", why: e.why, again: null, minutes: null, inMinutes: null }, null, ""), stage: "marking", sent: e.answer.text, markPoints: markPointsOf(view, q), attempt: e.id, counted: { counts: e.counts === "cold", why: e.why } };
-      }
-    return null;
+  const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
+    const u = unmarked(view, device);
+    if (!u) return null;
+    const counted = { counts: u.counts === "cold", why: u.why };
+    return { ...blank(u.question, { ...counted, again: null, minutes: null, inMinutes: null }, null, ""), stage: "marking", sent: u.sent, markPoints: markPointsOf(view, u.question), attempt: u.attempt, counted };
   };
 
-  /** The typed answer's feedback, as the record has it now (the model's grade may have come since). */
-  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId): { typed: PointResult[]; pending: boolean; summary: string | null; word: OverallWord | null } => {
-    const lesson = work?.lesson ?? null;
-    const typed: PointResult[] = [];
-    let pending = false;
-    let summary: string | null = null;
-    for (const k of view.keyPoints) {
-      if (!ask.question.keyPoints.includes(k.id)) continue;
-      const e = k.evidence.find((a) => a.id === attempt);
-      if (!e) continue;
-      const learner = learnerMark(e.grades, k.id);
-      const modelGrade = e.grades.find((x) => x.by.kind === "model");
-      const m = modelGrade?.points[k.id];
-      summary ??= modelGrade?.summary ?? null;
-      const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
-      // A reason given with a pick is read by the grader though code has settled the pick.
-      if (e.outcome?.pending || ("reason" in e.answer && !!e.answer.reason && !modelGrade)) pending = true;
-      const given = ask.sent ?? "";
-      const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
-      typed.push({
-        id: k.id, text: k.text, learner, model,
-        quoteOk: !!model?.quote && quoted(given, model.quote),
-        confirmed: e.outcome?.confirmed ?? false,
-        mark: e.outcome?.mark ?? learner,
-        missed: k.mustHaves.filter((h) => !ticked.has(h.id)).map((h) => h.text),
-        reteach: (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
-      });
-    }
-    return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
-  };
+  /** The answer on screen's feedback, as the record has it now (the model's grade may have come since). */
+  const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, work?.lesson?.cards ?? []);
 
   /** After an answer: what it counted for, whether it used up today, and the next miss count. */
   const settleAnswer = async (g: number, ask: Ask, done: Awaited<ReturnType<typeof write>>, extra: Partial<Ask>, missed: boolean): Promise<void> => {
@@ -865,7 +805,7 @@ export function createStudy(deps: StudyDeps): Study {
         // An answer sent and left unmarked is marked first.
         const r = await read();
         const device = deps.record()?.device;
-        const left = r && device ? unmarked(r.view, device) : null;
+        const left = r && device ? unmarkedAsk(r.view, device) : null;
         if (left && live(c.g)) {
           c.w.asked.add(left.question.id);
           setStep({ kind: "practice", ask: left });
