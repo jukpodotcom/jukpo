@@ -3,6 +3,8 @@
  * pure function of the set of events (`replay(events, space, rules)`): not of
  * their order of arrival, not of which device replays them, not of the clock
  * on the wall. Two devices holding the same events show the same Space.
+ * `view` is that Space; `whole` is what it holds whether shown or not (an
+ * archived Space's content, which comes back when it is unarchived).
  *
  * The raw fold (fold.ts) says what the events said; this file repairs it into
  * something that is always valid, as derived state that is never written:
@@ -310,25 +312,45 @@ export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
   return home(id) === space;
 }
 
-export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
-  fold.settle();
-  const { get, resolve, placeOf } = lookups(fold);
-  const rootEntity = get(root);
+/** Nothing in it shown: a Space that is not live, or one that is hidden. */
+type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria">;
+const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {} });
 
-  const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
+/** The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is unarchived). */
+export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
+  const base = head(fold, root);
+  return base.status === "live" ? body(fold, root, rules, base) : empty(base);
+}
+
+/**
+ * Everything the Space holds that the learner can see again: a live Space's view, and an archived one's areas, ideas, key points,
+ * evidence and criteria as unarchiving would bring them back (its status stays "archived"). Other Spaces are as `view` shows them:
+ * a retired one lives on in its successors, and one deleted before the Archive existed never comes back. What erasing must leave
+ * unchanged in every Space that stays.
+ */
+export function whole(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
+  const base = head(fold, root);
+  return base.status === "live" || base.status === "archived" ? body(fold, root, rules, base) : empty(base);
+}
+
+/** What every Space says of itself, shown or not. */
+function head(fold: Fold, root: SpaceId): Shell {
+  fold.settle();
+  const rootEntity = fold.entities.get(root);
+  const text = (field: string) => rootEntity?.get<string>(field) ?? "";
 
   const archivedReg = rootEntity?.fields.get("archived");
   const archived = archivedReg?.v === true ? archivedReg.s.h[0] : null;
   // A retirement wins over archiving: what was merged or split away lives on in its successors.
   const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : archived !== null ? "archived" : "live";
   const deletedAt = rootEntity?.deleted?.h[0] ?? null;
-  const base = {
+  return {
     id: root,
     status,
     archivedAt: status === "archived" ? archived : status === "deleted" ? deletedAt : null,
     successor: status === "retired" ? ((rootEntity?.retired?.into[0] as SpaceId | undefined) ?? null) : null,
     readOnly: fold.unknownStructural,
-    title: text(root, "title"),
+    title: text("title"),
     kind: (rootEntity?.get<"knowledge" | "skill">("kind") ?? "knowledge"),
     icon: rootEntity?.get<string>("icon") ?? null,
     // A Space nobody coloured (made before new ones were given one) shows a hue fixed by its id, not the one shared default.
@@ -337,7 +359,13 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     overview: rootEntity?.get<{ file: Hash; by: ModelRef }>("overview") ?? null,
     created: rootEntity?.created?.h[0] ?? null,
   };
-  if (status !== "live") return { ...base, lastActivity: null, areas: [], criteria: {} };
+}
+
+/** What a Space holds: its areas and all under them, with the rules applied. */
+function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState {
+  const { get, resolve, placeOf } = lookups(fold);
+  const rootEntity = get(root);
+  const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
 
   const cancelled = new Set<EventId>();
   for (const r of fold.reports) if (r.attempt) cancelled.add(r.attempt);
@@ -715,7 +743,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
-  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [], criteria: {} };
+  if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return empty({ ...base, status: "hidden" });
   // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's activity.
   let lastActivity: number | null = null;
   for (const area of areas) for (const idea of area.ideas) for (const kp of idea.keyPoints) for (const a of kp.evidence) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
