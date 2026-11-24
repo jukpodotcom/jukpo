@@ -7,7 +7,7 @@
  */
 import { FolderOpen } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { StorageInfo } from "../../../core";
+import { learnerMessage, type StorageInfo } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card, SettingRow } from "../../components/Card";
 import { shell } from "../../app/core";
@@ -22,7 +22,7 @@ export function Storage() {
   const [info, setInfo] = useState<StorageInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void shell.storage().then(setInfo, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    void shell.storage().then(setInfo, (e: unknown) => setError(learnerMessage(e)));
   }, []);
   const change = async () => {
     setError(null);
@@ -30,7 +30,7 @@ export function Storage() {
       const chosen = await shell.chooseRecordFolder();
       if (chosen) setInfo(chosen);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(learnerMessage(e));
     }
   };
   const cancel = async () => {
@@ -38,13 +38,13 @@ export function Storage() {
     try {
       setInfo(await shell.cancelRecordFolder());
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(learnerMessage(e));
     }
   };
   return (
     <Card title="Storage" help="Your learning record is kept in one folder. Choose another: it is used the next time Jukpo starts. The old folder is left as it was.">
       <SettingRow title="Folder in use" help={<span data-testid="record-folder">{info?.inUse ?? "…"}</span>}>
-        <Button onClick={() => void shell.openRecordFolder().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))}>
+        <Button onClick={() => void shell.openRecordFolder().catch((e: unknown) => setError(learnerMessage(e)))}>
           <FolderOpen className="size-3.5" />
           Open folder
         </Button>

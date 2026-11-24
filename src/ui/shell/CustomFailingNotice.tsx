@@ -5,7 +5,7 @@
  * it is next shown (or at once, if it is), and the asking is used up.
  */
 import { useEffect, useState } from "react";
-import { TASKS, type TaskId } from "../../core";
+import { learnerMessage, TASKS, type TaskId } from "../../core";
 import { Button } from "../components/Button";
 import { core, workspace } from "../app/core";
 
@@ -33,7 +33,6 @@ export function onAsked(listener: () => void): () => void {
   return () => void askedListeners.delete(listener);
 }
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Said once a changed task's replies keep failing the app's checks: what may be why, and the way back (reset the task, or open
@@ -72,7 +71,7 @@ export function CustomFailingNotice() {
             void (async () => {
               await core.models.setTaskModel(task, null);
               if (!TASKS.info(task).follows) await core.models.setTaskInstructions(task, null);
-            })().then(done, (e: unknown) => setProblem(messageOf(e)))
+            })().then(done, (e: unknown) => setProblem(learnerMessage(e)))
           }
         >
           Reset this task

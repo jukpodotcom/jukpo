@@ -8,8 +8,9 @@
  * one), only no longer shown here.
  *
  * It also keeps a Space's unsaved note text: for the next start
- * (`drafts/notes-<space>.json`), and, for a Space that went, where the learner
- * can find it (`orphans/notes-<space>.json`).
+ * (`drafts/notes-<space>.json`). (Older versions also kept a Space that went in
+ * `orphans/notes-<space>.json`: erasing a Space still removes that file; the
+ * text of a Space that went is now saved as a file in the record, rescued.ts.)
  *
  * Hides: the files' names and shape, and that reading never fails (a file that is missing,
  * torn or from a newer Jukpo is the defaults, field by field; a width out of
@@ -123,8 +124,6 @@ export interface NotesDevice {
   readStash(space: string): Promise<Stash>;
   /** Replaces it (an empty one removes the file), after the writes before it. */
   writeStash(space: string, stash: Stash): void;
-  /** Keeps unsaved text of a Space that is gone (a sync deleted it) where the learner can find it: the device folder's `orphans`. */
-  writeOrphan(space: string, drafts: Stash): void;
   /** Reads the file; call once before anything else. */
   load(): Promise<void>;
   get(): DeviceNotes;
@@ -177,10 +176,6 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
       writes = files.catch(() => undefined);
       forgetKept(gone);
       return files;
-    },
-    writeOrphan(space, drafts) {
-      const text = `${JSON.stringify({ format: 1, drafts })}\n`;
-      writes = writes.then(() => device.writeText(orphanPath(space), text)).catch(onError);
     },
     async readStash(space) {
       return parseStash(await device.readText(stashPath(space)).catch(() => null));

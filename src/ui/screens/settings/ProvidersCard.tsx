@@ -9,7 +9,7 @@
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
+import { learnerMessage, connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Switch, TextInput } from "../../components/Controls";
@@ -60,6 +60,11 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
       {open && (
         <div className="space-y-3 border-t border-line bg-recessed py-3 pl-[3.25rem] pr-4 text-body">
           <p className="text-soft">{GUIDES[status.id].about}</p>
+          {GUIDES[status.id].caution && (
+            <p className="text-tiny text-faint" data-testid={`caution-${status.id}`}>
+              {GUIDES[status.id].caution}
+            </p>
+          )}
           {isPlan(status.id) ? <PlanSteps status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
           {error && (
             <p role="alert" className="text-danger">
@@ -90,7 +95,7 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
       await run();
       then?.();
     } catch (e) {
-      setTrouble(e instanceof Error ? e.message : String(e));
+      setTrouble(learnerMessage(e));
     }
   };
   return (

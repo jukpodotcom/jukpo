@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   chosenKey,
+  learnerMessage,
   taskModelMenu,
   taskRows,
   type ProviderStatus,
@@ -35,7 +36,6 @@ import { core } from "../../app/core";
 import { Changed, TaskEditor } from "./TaskEditor";
 
 const NONE: Tiers = { fast: null, standard: null, deep: null };
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves.
@@ -68,7 +68,7 @@ function useTasks(version: number) {
       try {
         await change();
       } catch (e) {
-        failure = messageOf(e);
+        failure = learnerMessage(e);
         setError(failure);
       }
       await reload().catch(() => undefined);

@@ -121,6 +121,7 @@ test("providers: a row each in order with its state; install steps with a copyab
     // Not installed: numbered steps for this computer, the vendor's command as text with a Copy button, then the guide.
     await win.getByRole("button", { name: "Antigravity details" }).click();
     await expect(row("antigravity")).toContainText("The Antigravity CLI is not on this computer yet. To add it:");
+    await expect(win.getByTestId("caution-antigravity")).toHaveText("Antigravity is a coding agent: Jukpo cannot stop it using its own tools.");
     const steps = row("antigravity").getByRole("listitem");
     await expect(steps).toHaveCount(4);
     await expect(steps.nth(0)).toContainText(/Open (a terminal|Terminal)/);

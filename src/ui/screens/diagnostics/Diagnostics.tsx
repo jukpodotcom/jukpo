@@ -10,7 +10,7 @@
  * ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PROVIDER_IDS, TIERS, toModelError, type Completion, type Models, type ProviderId, type ProviderStatus, type Tier } from "../../../core";
+import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type Models, type ProviderId, type ProviderStatus, type Tier } from "../../../core";
 
 const label = (p: ProviderStatus) => [p.state, p.account].filter(Boolean).join(" · ");
 
@@ -29,7 +29,7 @@ export function Diagnostics({ models }: { models: Models }) {
     try {
       setProviders(await models.providers(true));
     } catch (e) {
-      setProblem(toModelError(e).message);
+      setProblem(learnerMessage(e));
     } finally {
       setChecking(false);
     }
@@ -39,7 +39,7 @@ export function Diagnostics({ models }: { models: Models }) {
     let current = true;
     void models.providers(true).then(
       (found) => current && (setProviders(found), setChecking(false)),
-      (e: unknown) => current && (setProblem(toModelError(e).message), setChecking(false)),
+      (e: unknown) => current && (setProblem(learnerMessage(e)), setChecking(false)),
     );
     return () => {
       current = false;
@@ -51,7 +51,7 @@ export function Diagnostics({ models }: { models: Models }) {
     const [provider, ...rest] = value.split("|");
     const model = rest.join("|");
     const known = PROVIDER_IDS.find((id) => id === provider);
-    await models.setTier(tier, known && model ? { provider: known as ProviderId, model } : null).catch((e: unknown) => setProblem(toModelError(e).message));
+    await models.setTier(tier, known && model ? { provider: known as ProviderId, model } : null).catch((e: unknown) => setProblem(learnerMessage(e)));
   };
 
   const ask = async () => {
@@ -62,8 +62,7 @@ export function Diagnostics({ models }: { models: Models }) {
     try {
       setReply(await call.result);
     } catch (e) {
-      const error = toModelError(e);
-      setProblem(`${error.code}: ${error.message}`);
+      setProblem(learnerMessage(e));
     } finally {
       running.current = null;
     }

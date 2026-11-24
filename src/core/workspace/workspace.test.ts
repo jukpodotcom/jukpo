@@ -53,7 +53,7 @@ describe("starting", () => {
   it("a record that will not open is a failure with a reason, and Settings still works", async () => {
     const port = fakePort({ "jukpo-record.json": "{ torn" });
     const { w } = await started(port);
-    expect(w.snapshot()).toMatchObject({ status: "failed", problem: expect.stringContaining("damaged") });
+    expect(w.snapshot()).toMatchObject({ status: "failed", problem: "jukpo-record.json does not parse; it was left alone" });
     w.go({ page: "settings" });
     w.setAppearance({ theme: "dark" });
     expect(w.snapshot().route.page).toBe("settings");
@@ -464,7 +464,7 @@ describe("notes", () => {
     expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
   });
 
-  it("a Space that sync deletes while a note has unsaved text keeps the text in orphans and says so once", async () => {
+  it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
     const { w, port, id } = await withNotes();
     const nb = w.notebook(id);
     await nb.refresh();
@@ -473,10 +473,16 @@ describe("notes", () => {
     await w.refresh();
     await settle();
     await settle();
-    const kept = port.device.paths().filter((p) => p.startsWith("orphans/notes-"));
+    expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
+    const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
     expect(kept).toHaveLength(1);
-    expect(port.device.text(kept[0]!)).toContain("words I had not saved");
-    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was kept in this device's orphans folder.");
+    expect(kept[0]).toMatch(/^Rescued notes\/Stoicism – \d{4}-\d{2}-\d{2}\.md$/);
+    expect(port.record.text(kept[0]!)).toContain("words I had not saved");
+    expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was saved to Rescued notes.");
+    // Erasing the Space (here, or by the next start's sweep) leaves the learner's file alone.
+    await (await openRecord(port)).eraseSpace(id);
+    await w.refresh();
+    expect(port.record.paths().filter((p) => p.startsWith("Rescued notes/"))).toEqual(kept);
     w.dismissNotice();
     await w.refresh();
     expect(w.snapshot().notice).toBeNull();
@@ -803,7 +809,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
       throw new Error("EPERM: the device folder refused");
     };
     await w.refresh();
-    expect(w.snapshot().notice).toContain("EPERM");
+    expect(w.snapshot().notice).toContain("the device folder refused");
     w.dismissNotice();
     await (await openRecord(port)).createSpace({ title: "Physics" });
     await w.refresh();

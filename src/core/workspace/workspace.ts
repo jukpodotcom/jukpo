@@ -76,8 +76,11 @@ import type { SpaceState } from "../record/replay";
 import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
+import { learnerMessage } from "../learner-message";
 import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
+import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
+import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
@@ -253,7 +256,6 @@ const DAY = 86_400_000;
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 const WHERE = DEVICE_FILES.where;
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
@@ -326,7 +328,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
-  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: messageOf(e) }), () => rules.notesMinutes * 60_000);
+  const notesDevice = createNotesDevice(port.device, () => port.clock.now(), (e) => set({ notice: learnerMessage(e) }), () => rules.notesMinutes * 60_000);
   // A note opened or closed changes what an answer counts for: the question on the idea page says so at once.
   const notebooks = createNotebooks({ record: () => record, device: notesDevice, now: () => port.clock.now(), readsChanged: () => void study.retag() });
   const spaceViews = createSpaceViews(notesDevice);
@@ -369,7 +371,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     for (const l of listeners) l();
   }
 
-  const fail = (e: unknown) => set({ notice: messageOf(e) });
+  const fail = (e: unknown) => set({ notice: learnerMessage(e) });
 
   /** Writes a device file after the writes before it; a failure is a notice. */
   function persist(path: string, text: string): void {
@@ -501,7 +503,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What was typed in a Space that sync took away is not lost with it, and the learner is told once.
     notebooks.keepSpaces(
       live,
-      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was kept in this device's orphans folder.` }),
+      async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayOf(port.clock.now()))),
+      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
       (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
     );
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
@@ -583,7 +586,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await read();
       lessonWork.started(all.filter((s) => s.status === "live").map((s) => s.id));
     } catch (e) {
-      set({ status: "failed", problem: messageOf(e) });
+      set({ status: "failed", problem: learnerMessage(e) });
     }
   }
 
@@ -733,7 +736,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         await record.space(space).unhighlight(highlight);
         await read();
       } catch (e) {
-        set({ notice: messageOf(e) });
+        set({ notice: learnerMessage(e) });
       }
     },
     async exportNotes(space) {
@@ -809,7 +812,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async eraseSpace(id) {
       await act(async (r) => {
         // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
-        await forgetErased(new Set(await r.eraseSpace(id)));
+        const going = await r.eraseSpace(id).catch((e: unknown) => {
+          throw stillReadWords(e, id, (sid) => all.find((s) => s.id === sid)?.title);
+        });
+        await forgetErased(new Set(going));
       });
     },
 

@@ -12,6 +12,7 @@ import {
   tierMenu,
   tierSummary,
   TIER_INFO,
+  learnerMessage,
   type ModelChoice,
   type ProviderId,
   type ProviderStatus,
@@ -46,7 +47,7 @@ export function TiersCard({
       setTiers(await core.models.tiers());
       onChanged?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(learnerMessage(e));
     }
   }, [onChanged]);
   return (

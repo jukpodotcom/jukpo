@@ -52,6 +52,7 @@ export { listed } from "./content/steps";
 export { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramProblem, repairMarkdown } from "./content/rich";
 export type { UpdateLine } from "./device/updates";
 export { ModelError, providersInUse, toModelError } from "./models/models";
+export { learnerMessage } from "./learner-message";
 export type { Models, AskOptions } from "./models/models";
 
 export { createWorkspace } from "./workspace/workspace";
