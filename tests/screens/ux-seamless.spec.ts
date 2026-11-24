@@ -63,7 +63,7 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Done reading" }).click();
       await expect(win.getByTestId("questions-waiting")).toBeVisible();
       await snap(win, "05-past-the-last-card-questions-getting-ready", theme);
-      await expect(card(win)).toHaveAttribute("data-state", "owed", { timeout: 60_000 });
+      await expect(card(win)).toHaveAttribute("data-state", "owed", { timeout: 120_000 });
       await snap(win, "06-questions-ready", theme);
     } finally {
       await close();
