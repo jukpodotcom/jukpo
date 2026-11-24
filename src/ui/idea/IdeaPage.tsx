@@ -8,7 +8,7 @@
  */
 import { Clock, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
+import { HINT_TEXT, lessonIsReady, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
@@ -274,7 +274,7 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
 function Writing({ session, study, onBack, points }: { session: IdeaSession; study: Study; onBack(): void; points: number }) {
   const l = session.lesson;
   const start = useRef<HTMLButtonElement>(null);
-  const ready = !l || l.phase === "ready";
+  const ready = lessonIsReady(l);
   useEffect(() => {
     if (ready) start.current?.focus();
   }, [ready]);
@@ -288,7 +288,7 @@ function Writing({ session, study, onBack, points }: { session: IdeaSession; stu
         <Foot><Button onClick={() => void study.continueLesson()}>Try again</Button><Button variant="quiet" onClick={onBack}>Back to Space</Button></Foot>
       </StepCard>
     );
-  const stage = l?.step === "lesson" ? 0 : 1;
+  const stage = !l || l.step === "lesson" ? 0 : 1;
   const cards = l?.preview?.cards ?? [];
   const about = Math.min(6, Math.max(2, points));
   return (

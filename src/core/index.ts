@@ -84,7 +84,7 @@ export { learningOf, nextNewIdea } from "./learning";
 export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learning";
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
-export { createLessons, nextNewIdeas, MAX_AT_ONCE } from "./lessons";
+export { createLessons, lessonIsReady, nextNewIdeas, MAX_AT_ONCE } from "./lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";
 export type { Teaching, LessonPreview } from "./teaching";

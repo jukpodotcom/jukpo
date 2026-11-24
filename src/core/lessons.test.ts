@@ -4,7 +4,7 @@ import type { CompleteRequest, Completion } from "./port";
 import type { IdeaKind } from "./types";
 import { createModels } from "./models";
 import { openRecord } from "./record";
-import { createLessons, nextNewIdeas, type Lessons } from "./lessons";
+import { createLessons, lessonIsReady, nextNewIdeas, type Lessons } from "./lessons";
 import { DEFAULT_RULES } from "./learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "./teaching";
 import { CONTEXTS, bankReply, lessonReply, question, refillReply, transfer, whole } from "./teaching/fixtures";
@@ -717,5 +717,15 @@ describe("trying again", () => {
     expect(checks()).toBe(2);
     expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true });
     void DAY;
+  });
+});
+
+describe("lessonIsReady", () => {
+  const state = (phase: "writing" | "ready" | "failed") => ({ phase, step: null, preview: null, checking: false, error: null });
+  it("is true only for a finished job: no job yet is the moment after Start, still waiting", () => {
+    expect(lessonIsReady(null)).toBe(false);
+    expect(lessonIsReady(state("writing"))).toBe(false);
+    expect(lessonIsReady(state("failed"))).toBe(false);
+    expect(lessonIsReady(state("ready"))).toBe(true);
   });
 });

@@ -75,6 +75,12 @@ export interface LessonState {
   readonly error: LessonError | null;
 }
 
+/**
+ * Whether the lesson may be started from its waiting screen. Only a job that has finished says so: no job yet
+ * (null) is the moment between the learner's Start and the job being made, and that is still waiting, never ready.
+ */
+export const lessonIsReady = (state: LessonState | null): boolean => state?.phase === "ready";
+
 export interface Lessons {
   /** An idea's lesson work, or null if none has been started or it was stopped. */
   lessonState(idea: IdeaId): LessonState | null;
