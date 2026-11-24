@@ -291,6 +291,41 @@ describe("erasure and a Space's lineage", () => {
     expect(a.record.paths()).toEqual(files);
     expect(await ra.space(p).state()).toEqual(before);
   });
+
+  it("a part of a split whose log only mentions what the other part shows, changing nothing there, is erased", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Big" });
+    const one = await ra.space(id).addArea({ title: "One" });
+    const two = await ra.space(id).addArea({ title: "Two" });
+    const idea = await ra.space(id).addIdea(two, { title: "kept", kind: "fact" });
+    const kp = await ra.space(id).addKeyPoint(idea, "point");
+    await ra.space(id).addMustHave(kp, "first");
+    const second = await ra.space(id).addMustHave(kp, "second");
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(id).state();
+
+    sim.advance(1000);
+    const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // b moves "Two" in the old Space before it sees the split: it ends in P.
+    sim.advance(1000);
+    await rb.space(id).moveArea(two, "first");
+    // a, not having seen the move, edits the second must-have in Q: Q's log mentions it, and nothing before it.
+    sim.advance(1000);
+    await ra.space(q).set(second, { text: "edited in Q" });
+    sim.syncAll();
+    // A later edit in P makes Q's line count for nothing.
+    sim.advance(1000);
+    await ra.space(p).set(second, { text: "edited in P" });
+    const before = await ra.space(p).state();
+    expect(Object.keys(before.criteria).length).toBe(2);
+
+    await ra.archiveSpace(q);
+    expect(await ra.eraseSpace(q)).toEqual([q]);
+    expect(await ra.space(p).state()).toEqual(before);
+  });
 });
 
 describe("the erase port is a boundary", () => {

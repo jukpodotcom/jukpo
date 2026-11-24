@@ -93,7 +93,8 @@
  */
 import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "../device/device";
-import { compareEvents, type Parsed } from "./events";
+import { compareEvents } from "./events";
+import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf } from "./history";
 import { linesAfter, readEvents, readLines, spaceHome } from "./log";
@@ -103,7 +104,7 @@ import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { draftsOf } from "../grading/draft";
-import { replay, view, type SpaceState } from "./replay";
+import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -372,20 +373,22 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    * The Spaces of `lineage` that stay, yet whose state would change were the logs of `ids` erased. A Space reads every log of
    * its lineage, not only those of the Spaces it came from: an edit made on a device that had not yet seen a split can put
    * an area in one part while an idea in it was written to the other part's log. Such a Space is a reader as a successor is,
-   * whatever links it: the test is the one that matters, its state with and without those logs.
+   * whatever links it: the test is the one that matters, its state with and without those logs. The logs that stay are
+   * folded first in both, so the two folds meet every shared thing in the same order and equal states serialise alike.
    */
   async function keptReaders(ids: readonly SpaceId[], lineage: readonly SpaceId[]): Promise<SpaceId[]> {
     const staying = lineage.filter((m) => !ids.includes(m));
     if (staying.length === 0) return [];
-    const going = new Set(ids);
-    const all: Parsed[] = [];
-    const kept: Parsed[] = [];
-    for (const m of new Set([...ids, ...lineage])) {
-      const lines = await readLines(port, m);
-      all.push(...lines);
-      if (!going.has(m)) kept.push(...lines);
+    const all = new Fold();
+    const kept = new Fold();
+    for (const m of staying) {
+      for (const line of await readLines(port, m)) {
+        all.add(line);
+        kept.add(line);
+      }
     }
-    return staying.filter((m) => JSON.stringify(replay(all, m, rules)) !== JSON.stringify(replay(kept, m, rules)));
+    for (const m of ids) for (const line of await readLines(port, m)) all.add(line);
+    return staying.filter((m) => JSON.stringify(view(all, m, rules)) !== JSON.stringify(view(kept, m, rules)));
   }
 
   /**
