@@ -443,8 +443,13 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack,
           <Part>
             <ActivityHeader kind="reading" />
             <Hint mode={session.hint} />
-            <Prose text={step.opener} />
-            {step.cards.map((c) => <Highlightable key={c.id} study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />)}
+            {/* The opener is the way in, set apart as a quiet lead; each card is a section of its own, ruled off from the one before. */}
+            <div data-testid="lesson-opener" className="max-w-[68ch] border-l-2 border-line pl-4"><Prose text={step.opener} lead /></div>
+            {step.cards.map((c, i) => (
+              <section key={c.id} aria-label={`Card ${i + 1} of ${step.cards.length}`} data-testid="lesson-section" className="mt-2 border-t border-line pt-5">
+                <Highlightable study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />
+              </section>
+            ))}
           </Part>
           {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
           <Foot quiet={<Objections objections={[{ what: "error", label: "Report an error in this lesson", onSend: (note) => void study.report("error", "lesson", note) }]} />}>

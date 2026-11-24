@@ -13,7 +13,9 @@
  * any), the json flag, streaming, that a refused reply is `INVALID` with a
  * sentence for the learner, which model wrote (`by`), and the fallback when a
  * whole bank cannot be had (it timed out, or came back cut): the bank is then
- * written one key point at a time with the refill prompt.
+ * written one key point at a time with the refill prompt. A lesson refused only
+ * for how it is set out (no card heading, sentences each their own paragraph)
+ * is asked for once more with what to fix (`lessonRedo`); a second refusal is final.
  *
  * What a caller may rely on: `result` resolves with a validated value or rejects
  * with a `ModelError`; `stop()` is safe at any moment and ends the work with
@@ -32,7 +34,7 @@ import type { ModelRef } from "../types";
 import { ModelError, type Models } from "../models";
 import { BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
-import { LESSON_TASK, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
+import { LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
 export type { BankInput, BankPoint, BankResult, Dropped, DropReason, LessonText, RefillInput, RefillResult, WholeInput } from "./bank";
 export type { CheckInput, Verdict } from "./check";
@@ -95,13 +97,33 @@ export function createTeaching(models: Models): Teaching {
   return {
     lesson(input, onPartial) {
       let last = "";
-      return run(LESSON_TASK, lessonRequest(input), (t) => readLesson(t, input), (text) => {
+      const show = (text: string) => {
         const preview = previewLesson(text);
         const key = JSON.stringify(preview);
         if (key === last) return;
         last = key;
         onPartial(preview);
-      });
+      };
+      let stopped = false;
+      let reply = "";
+      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), (t) => ((reply = t), readLesson(t, input)), show);
+      const result = (async () => {
+        try {
+          return await current.result;
+        } catch (e) {
+          const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
+          if (!redo) throw e;
+          current = run(LESSON_TASK, redo, (t) => readLesson(t, input), show);
+          return await current.result;
+        }
+      })();
+      return {
+        result,
+        stop: () => {
+          stopped = true;
+          current.stop();
+        },
+      };
     },
     bank(input) {
       let stopped = false;

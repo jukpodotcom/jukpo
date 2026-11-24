@@ -9,6 +9,10 @@
  *   (nothing navigates and nothing remote is fetched, so there is no href or src to carry);
  * - a heading becomes one of two small levels (a card is not a page);
  * - `listed` first sets run-together steps on their own lines.
+ * Two conventions the lesson prompt asks for are read as their own blocks: a
+ * paragraph wholly in italics right after a diagram is that diagram's caption,
+ * and a quote that begins "**Key idea:**" is a key idea (the label is the
+ * renderer's to draw, so it is taken off the text).
  *
  * Chosen over micromark/mdast (several packages for the same tree, and plugins for tables
  * and maths that are separate again) and over CodeMirror's Lezer Markdown (the notes' own
@@ -41,7 +45,8 @@ export type Block =
   | { readonly t: "quote"; readonly c: readonly Block[] }
   | { readonly t: "table"; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
   | { readonly t: "code"; readonly lang: string; readonly v: string }
-  | { readonly t: "diagram"; readonly v: string }
+  | { readonly t: "diagram"; readonly v: string; readonly caption?: readonly Inline[] }
+  | { readonly t: "key"; readonly c: readonly Block[] }
   | { readonly t: "mathblock"; readonly tex: string }
   | { readonly t: "hr" };
 
@@ -253,10 +258,46 @@ function blocks(tokens: readonly Token[]): Block[] {
   return out;
 }
 
+/** The words of inline nodes, without their marks. */
+const plain = (nodes: readonly Inline[]): string => nodes.map((n) => (n.t === "text" || n.t === "code" ? n.v : n.t === "math" ? n.tex : n.t === "br" ? " " : plain(n.c))).join("");
+
+const KEY_LABEL = /^key idea\s*:?\s*$/i;
+
+/** The inlines of a paragraph that is wholly in italics (blank text around it aside), or null. */
+function italicOnly(b: Block): readonly Inline[] | null {
+  if (b.t !== "p") return null;
+  const marked = b.c.filter((n) => !(n.t === "text" && n.v.trim() === ""));
+  return marked.length === 1 && marked[0]!.t === "em" ? marked[0]!.c : null;
+}
+
+/** A quote that begins with a bold "Key idea:" as a key idea, the label taken off; anything else as it was. */
+function keyIdea(b: Block): Block {
+  if (b.t !== "quote") return b;
+  const [first, ...rest] = b.c;
+  if (first?.t !== "p") return b;
+  const [label, ...after] = first.c.filter((n) => !(n.t === "text" && n.v === ""));
+  if (label?.t !== "strong" || !KEY_LABEL.test(plain(label.c))) return b;
+  const head = after[0]?.t === "text" ? [{ t: "text" as const, v: after[0].v.replace(/^\s*:?\s*/, "") }, ...after.slice(1)] : after;
+  const body = head.filter((n) => !(n.t === "text" && n.v === ""));
+  return { t: "key", c: body.length > 0 ? [{ t: "p", c: body }, ...rest] : rest };
+}
+
+/** Lesson conventions read off the plain blocks: captions joined to their diagrams, key ideas. */
+function conventions(list: readonly Block[]): Block[] {
+  const out: Block[] = [];
+  for (const b of list) {
+    const before = out[out.length - 1];
+    const caption = before?.t === "diagram" && !before.caption ? italicOnly(b) : null;
+    if (before?.t === "diagram" && caption) out[out.length - 1] = { ...before, caption };
+    else out.push(keyIdea(b));
+  }
+  return out;
+}
+
 /** The text as blocks to draw. */
 export function parse(text: string): Block[] {
   try {
-    return blocks(md.parse(listed(text.slice(0, MAX_TEXT)), {}));
+    return conventions(blocks(md.parse(listed(text.slice(0, MAX_TEXT)), {})));
   } catch {
     return [{ t: "p", c: [{ t: "text", v: text }] }];
   }

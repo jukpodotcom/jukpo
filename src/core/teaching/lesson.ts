@@ -15,6 +15,10 @@
  * - 2 to 6 cards, each on named key points, every key point on at least one
  *   card, each card with exactly one tap check whose `taughtBy` sentence is in
  *   that card's text;
+ * - each card set out for reading: it opens with a heading, and its prose is
+ *   not mostly paragraphs of one sentence. These two are the only refusals a
+ *   second try can mend without writing anything new, so they are checked last
+ *   and `lessonRedo` turns them into a request to fix just that;
  * - for every key point 1 to 4 must-haves and 1 to 3 wrong answers, each wrong
  *   answer with why it is wrong;
  * - for a procedure in a skill Space, a checklist of 1 to 5 items (and none
@@ -27,11 +31,12 @@
  * What a caller may rely on: `readLesson` never throws and returns the lesson
  * with the key points as ids (cards, wrong answers and checks named by place,
  * as `Space.setTeaching` takes them) or a sentence saying why not.
+ * `lessonRedo` is null unless that sentence is one of the two form refusals.
  */
 import { cleanNote } from "../note";
 import { isMarkerLine } from "../content";
 import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
-import { listed } from "../steps";
+import { listed, paragraphs } from "../steps";
 import type { KeyPointId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../space";
@@ -50,6 +55,30 @@ export const MAX_WRONGS = 3;
 export const MAX_CHECKLIST = 5;
 export const MIN_PARTS = 2;
 export const MAX_PARTS = 3;
+/** A card with at least this many plain paragraphs, of which at least this share are one sentence long, is written as a list of sentences, not read as prose. */
+export const CHOPPED_PARAGRAPHS = 4;
+export const CHOPPED_SHARE = 0.75;
+
+/** The refusals a second try can mend, each with what the model is told to fix. */
+const FORM = {
+  heading: {
+    why: "The model wrote a lesson card without a heading.",
+    fix: 'Every card must begin with a "### " heading of 3 to 6 words naming what that card teaches.',
+  },
+  chopped: {
+    why: "The model wrote a lesson card as separate sentences; group sentences into paragraphs.",
+    fix: "Group sentences into paragraphs: each paragraph holds 2 to 4 related sentences, with no blank line between sentences of one thought. Never give each sentence its own paragraph.",
+  },
+} as const;
+
+/** Why a card is not set out for reading (a `FORM` key), or null. */
+function formOf(text: string): keyof typeof FORM | null {
+  if (!/^#{1,6}\s+\S/.test(text.trimStart())) return "heading";
+  const prose = paragraphs(text).filter((p) => p.prose);
+  const one = prose.filter((p) => p.sentences <= 1).length;
+  if (prose.length >= CHOPPED_PARAGRAPHS && one / prose.length >= CHOPPED_SHARE) return "chopped";
+  return null;
+}
 
 /** A line that would read as a card or opener marker in the lesson's file: the model's text is never allowed to say where a card begins. */
 const cleaned = (value: unknown, max: number): string =>
@@ -135,9 +164,24 @@ How the lesson opens depends on the kind of idea:
 - procedure: a fully worked example, in steps. A later card gives a partly worked example for the learner to finish.
 - viewpoint: "your take": ask what they think about the question in one or two sentences, with no right answer. The cards then state the position, the strongest objection to it, and what follows from it. Never grade agreement.
 
-Write the opener and every card as Markdown. Put each step or point on its own line: numbered steps as "1. ...", "2. ..." each on a new line, bullets as "- ..." each on a new line, with a short lead-in line before them. Never run steps together in one paragraph.
+Write the opener and every card as Markdown, set out to be scanned and then read:
+- The opener is a short scene or question in one short paragraph (or the worked steps), with no heading.
+- Every card begins with a "### " heading of 3 to 6 words saying what the card teaches.
+- Prose goes in short paragraphs of 2 to 4 related sentences. Never give each sentence its own paragraph, and never put a blank line between sentences of one thought.
+- **Bold** the 1 to 3 key terms of the card where each is first defined, and nothing else.
+- Use a list only for real steps or a real set, after a lead-in line ending in a colon: numbered steps as "1. ...", "2. ..." each on a new line, bullets as "- ..." each on a new line. Never run steps together in one paragraph.
+- At most one diagram per card, placed right after the sentence it illustrates, followed by a one-line caption in italics saying what to notice: *Notice that ...*
+- A card may end with one line carrying its point: "> **Key idea:** ...". Use it only when the card has one point worth carrying away.
 
-After the opener come 2 to 6 cards, each 40 to 120 words of Markdown on one or two key points. Every key point is taught on at least one card. Each card ends with exactly one tap check, a question the card has just taught, with "taughtBy": one sentence copied exactly from the card's text that the answer depends on.
+A card written well looks like this (on another subject):
+### Why bread dough rises
+Yeast feeds on the sugars in flour and gives off **carbon dioxide**. The gas is caught in a stretchy web of **gluten**, so the dough swells instead of letting it escape. Warmth speeds the yeast up, which is why dough is left somewhere warm.
+
+Kneading builds that web. Dough kneaded too little tears, and the gas leaks out.
+
+> **Key idea:** Dough rises because gluten traps the gas that yeast makes.
+
+After the opener come 2 to 6 cards, each 40 to 120 words on one or two key points (counting the words a reader reads: not the heading, Markdown marks or a diagram's source). Every key point is taught on at least one card. Each card ends with exactly one tap check, a question the card has just taught, with "taughtBy": one sentence copied exactly from the card's text that the answer depends on.
 
 ${CAPABILITIES}
 
@@ -173,6 +217,19 @@ export function lessonRequest(input: LessonInput): { system: string; messages: {
     );
   }
   return { system: SYSTEM(input.again !== undefined), messages: [{ role: "user", content: lines.join("\n") }] };
+}
+
+/**
+ * The request for a second try at a lesson refused only for how it is set out
+ * (`why` is `readLesson`'s sentence): the first request, the reply, and what to
+ * fix. Null for any other refusal, which a second try would not mend.
+ */
+export function lessonRedo(input: LessonInput, reply: string, why: string): { system: string; messages: { role: "user" | "assistant"; content: string }[] } | null {
+  const problem = Object.values(FORM).find((f) => f.why === why);
+  if (!problem) return null;
+  const first = lessonRequest(input);
+  const fix = `That lesson is right but not set out for reading. ${problem.fix} Reply with the whole lesson again as one JSON object, with only that changed: the same cards, points, checks and "taughtBy" sentences.`;
+  return { system: first.system, messages: [...first.messages, { role: "assistant", content: reply }, { role: "user", content: fix }] };
 }
 
 const checklistWanted = (input: Pick<LessonInput, "space" | "idea">): boolean => input.space.kind === "skill" && input.idea.kind === "procedure";
@@ -251,10 +308,13 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   const cards: { text: string; keyPoints: KeyPointId[] }[] = [];
   const checks: TeachingQuestion[] = [];
   const covered = new Set<KeyPointId>();
+  // Set inside the callback below, which the compiler does not follow: hence the cast.
+  let form = null as keyof typeof FORM | null;
   cardList.forEach((card, n) => {
     const text = cleaned(card["text"], 4000);
     if (text === "") throw new ReplyError("The model wrote an empty card.");
     tooBig(text);
+    form ??= formOf(text);
     const on = labels(card["points"], info);
     on.forEach((p) => covered.add(p.id));
     const check = asObject(card["check"]);
@@ -283,5 +343,7 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
     checklist = strings(value["checklist"], 200, MAX_CHECKLIST);
     if (checklist.length === 0) throw new ReplyError("The model wrote no checklist for a procedure that is practiced outside the app.");
   }
+  // Last, so a second try is asked for only when nothing else is wrong.
+  if (form !== null) throw new ReplyError(FORM[form].why);
   return { kind: "lesson", opener: { kind: expected, text: openerText }, cards, criteria, checklist, checks };
 }

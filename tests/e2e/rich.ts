@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
+import { cardText, lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { bare, open } from "./ring";
@@ -11,7 +11,7 @@ import { seed } from "./seed";
 
 export const card = (diagram: string) =>
   [
-    `Card 1 begins. ${sentenceOf(1)} It ends.`,
+    `### Light and colour\nCard 1 begins. ${sentenceOf(1)} It ends.`,
     "| Light | Absorbed |\n| --- | --- |\n| Red | **yes** |\n| Green | `no` |",
     "The energy of a photon is $E = h\\nu$, and across a membrane:\n\n$$\\Delta G = -nF\\Delta\\psi$$",
     "```mermaid\n" + diagram + "\n```",
@@ -27,7 +27,7 @@ const OPENERS = { fact: { kind: "hook", text: "A fact to wonder at." }, concept:
 async function lesson(scratch: string, diagram: string) {
   const model = await fakeSpacesModel(scratch, 10);
   const config = await model.claude.config();
-  const cards = [1, 2, 3].map((n) => ({ text: n === 1 ? card(diagram) : `Card ${n} begins. ${sentenceOf(n)} It ends.`, points: [`P${n}`], check: { shape: "choose", type: "recall", prompt: `Which is true of key point ${n}?`, options: [{ text: `Right answer ${n}`, right: true }, { text: `Wrong one ${n}a`, wrong: `P${n}.W1` }, { text: `Wrong one ${n}b`, wrong: `P${n}.W2` }], taughtBy: sentenceOf(n) } }));
+  const cards = [1, 2, 3].map((n) => ({ text: n === 1 ? card(diagram) : cardText(n), points: [`P${n}`], check: { shape: "choose", type: "recall", prompt: `Which is true of key point ${n}?`, options: [{ text: `Right answer ${n}`, right: true }, { text: `Wrong one ${n}a`, wrong: `P${n}.W1` }, { text: `Wrong one ${n}b`, wrong: `P${n}.W2` }], taughtBy: sentenceOf(n) } }));
   const replies = (Object.keys(OPENERS) as (keyof typeof OPENERS)[]).map((kind) => ({ when: `Kind: ${kind}`, reply: [lessonReply({ opener: OPENERS[kind], cards, extra: kind === "procedure" ? { checklist: ["Do it once"] } : undefined })] }));
   await model.claude.configure({ ...config, replies: [...replies, ...(config.replies ?? [])] });
   return model;

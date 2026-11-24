@@ -25,9 +25,12 @@ const choose = (n: number, prompt = `Which is true of key point ${n}?`) => ({
   taughtBy: sentenceOf(n),
 });
 
+/** A card's text as a model writes it: a heading, then the paragraph that teaches `sentenceOf(n)`. */
+export const cardText = (n: number): string => `### Key point ${n}\n\nCard ${n} begins. ${sentenceOf(n)} It ends.`;
+
 /** A lesson reply for an idea of kind `concept` with 3 key points, one card each. */
 export function lessonReply(over: { opener?: unknown; cards?: unknown; points?: unknown; extra?: Record<string, unknown> } = {}): string {
-  const cards = [1, 2, 3].map((n) => ({ text: `Card ${n} begins. ${sentenceOf(n)} It ends.`, points: [`P${n}`], check: { ...choose(n), type: "recall" } }));
+  const cards = [1, 2, 3].map((n) => ({ text: cardText(n), points: [`P${n}`], check: { ...choose(n), type: "recall" } }));
   const points = Object.fromEntries([1, 2, 3].map((n) => [`P${n}`, { mustHaves: [`must ${n}a`, `must ${n}b`], wrongs: [{ text: `wrong ${n}a`, why: `because ${n}a` }, { text: `wrong ${n}b`, why: `because ${n}b` }] }]));
   return JSON.stringify({ opener: { kind: "problem", text: "Suppose this happens. What would you do?" }, cards, points, ...over.extra, ...(over.opener !== undefined ? { opener: over.opener } : {}), ...(over.cards !== undefined ? { cards: over.cards } : {}), ...(over.points !== undefined ? { points: over.points } : {}) });
 }

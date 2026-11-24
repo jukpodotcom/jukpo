@@ -88,8 +88,18 @@ function Code({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-/** A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. */
-function Diagram({ source }: { source: string }) {
+/** A diagram: drawn when Mermaid arrives and the source is good; otherwise its source, with a quiet word. Its caption (what to notice) sits under it, small and muted, whichever is shown. */
+function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
+  const under = caption ? <figcaption data-testid="diagram-caption" className="text-small text-faint">{caption}</figcaption> : null;
+  return (
+    <figure className="flex flex-col gap-1.5">
+      <Drawn source={source} />
+      {under}
+    </figure>
+  );
+}
+
+function Drawn({ source }: { source: string }) {
   const [state, setState] = useState<{ svg: string } | "failed" | null>(null);
   const theme = useTheme();
   useEffect(() => {
@@ -99,15 +109,15 @@ function Diagram({ source }: { source: string }) {
   }, [source, theme]);
   if (state === "failed") {
     return (
-      <figure data-testid="diagram-failed" className="flex flex-col gap-1.5">
+      <div data-testid="diagram-failed" className="flex flex-col gap-1.5">
         <Code lang="mermaid" code={source} />
-        <figcaption className="text-small text-faint">This diagram couldn't be drawn.</figcaption>
-      </figure>
+        <p className="text-small text-faint">This diagram couldn't be drawn.</p>
+      </div>
     );
   }
   if (state === null) return <div data-testid="diagram-loading" aria-busy className="h-16 rounded-row border border-line bg-recessed" />;
   return (
-    <figure data-testid="diagram" role="img" aria-label={`Diagram. ${source}`} className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: state.svg }} />
+    <div data-testid="diagram" role="img" aria-label={`Diagram. ${source}`} className="max-h-[28rem] max-w-full overflow-auto rounded-row border border-line bg-recessed p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: state.svg }} />
   );
 }
 
@@ -129,7 +139,7 @@ function blocks(list: readonly Block[], marks: readonly string[], key: string, t
     const k = `${key}.${i}`;
     switch (b.t) {
       case "p": return tight ? <span key={k}>{inline(b.c, marks, k)}</span> : <p key={k}>{inline(b.c, marks, k)}</p>;
-      case "h": return <h3 key={k} className={b.level === 3 ? "mt-1 text-body font-semibold" : "mt-1 text-body font-medium text-soft"}>{inline(b.c, marks, k)}</h3>;
+      case "h": return <h3 key={k} className={b.level === 3 ? "text-heading font-semibold text-ink [&:not(:first-child)]:mt-2" : "mt-1 text-body font-semibold text-soft"}>{inline(b.c, marks, k)}</h3>;
       case "ul": return <ul key={k} className="flex list-disc flex-col gap-1 pl-5">{b.items.map((it, n) => <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>)}</ul>;
       case "ol": return <ol key={k} start={b.start} className="flex list-decimal flex-col gap-1 pl-5">{b.items.map((it, n) => <li key={n}>{blocks(it, marks, `${k}.${n}`, it.length === 1)}</li>)}</ol>;
       case "quote": return <blockquote key={k} className="flex flex-col gap-2 border-l-2 border-line pl-3 text-soft">{blocks(b.c, marks, k)}</blockquote>;
@@ -143,16 +153,26 @@ function blocks(list: readonly Block[], marks: readonly string[], key: string, t
           </div>
         );
       case "code": return <Code key={k} lang={b.lang} code={b.v} />;
-      case "diagram": return <Diagram key={k} source={b.v} />;
+      case "diagram": return <Diagram key={k} source={b.v} caption={b.caption ? inline(b.caption, marks, `${k}.c`) : undefined} />;
+      case "key":
+        return (
+          <aside key={k} data-testid="key-idea" aria-label="Key idea" className="flex flex-col gap-1 rounded-row border border-line bg-recessed px-3.5 py-2.5">
+            <span className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
+            <div className="flex flex-col gap-2 text-ink">{blocks(b.c, marks, k)}</div>
+          </aside>
+        );
       case "mathblock": return <Maths key={k} tex={b.tex} display />;
       case "hr": return <hr key={k} className="border-line" />;
     }
   });
 }
 
-/** `marks` are passages the learner highlighted: shown marked where they sit in plain text. */
-export function Prose({ text, marks = [] }: { text: string; marks?: readonly string[] }) {
-  return <div className="flex min-w-0 flex-col gap-3 text-body leading-[1.6]">{blocks(parse(text), marks, "p")}</div>;
+/**
+ * `marks` are passages the learner highlighted: shown marked where they sit in plain text.
+ * `lead` sets the text as an introduction: a size up and quieter (a lesson's opener read through).
+ */
+export function Prose({ text, marks = [], lead = false }: { text: string; marks?: readonly string[]; lead?: boolean }) {
+  return <div className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(parse(text), marks, "p")}</div>;
 }
 
 /**
