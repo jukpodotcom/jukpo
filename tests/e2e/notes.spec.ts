@@ -115,7 +115,7 @@ test("an idea with no note says what a note is for and starts one; the idea's pa
   }
 });
 
-test("the panel is resized by its edge, with the mouse or the keyboard; the width is remembered, and a double click resets it", async () => {
+test("the panel is resized by its edge, with the mouse or the keyboard; the width is remembered, a double click resets it, and closing it mid-drag keeps the width it had", async () => {
   const launched = await launch({ before: async (home) => void (await seeded(home)) });
   try {
     let win = await launched.app.firstWindow();
@@ -158,6 +158,22 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await expect.poll(width).toBe(344);
     await handle().dblclick();
     await expect.poll(width).toBe(360);
+    // Closing the panel mid-drag (Ctrl+Shift+N) ends the drag where it began: the cursor is the page's again at once, and the later release changes no width.
+    const at = (await handle().boundingBox())!;
+    await win.mouse.move(at.x + at.width / 2, at.y + 200);
+    await win.mouse.down();
+    await win.mouse.move(at.x + at.width / 2 - 80, at.y + 200, { steps: 4 });
+    await expect.poll(width).toBe(440);
+    await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("col-resize");
+    await win.keyboard.press("ControlOrMeta+Shift+N");
+    await expect(panel(win)).toHaveCount(0);
+    await expect.poll(() => win.evaluate(() => document.body.style.cursor)).toBe("");
+    await win.mouse.move(at.x + at.width / 2 - 120, at.y + 200, { steps: 4 });
+    await win.mouse.up();
+    await win.keyboard.press("ControlOrMeta+Shift+N");
+    await expect(panel(win)).toBeVisible();
+    await expect.poll(width).toBe(360);
+    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8")).panelWidth).toBe(360);
   } finally {
     await launched.close();
   }

@@ -6,6 +6,8 @@ import { defineConfig } from "@playwright/test";
  * - drag: the mouse-drag tests, on their own with one worker (`npm run test:e2e` gives the flag): see their file.
  * - screens: the main screens, both themes, into test-results/screens/ (`npm run screens`, not part of verify).
  * - packaged: the packaged app's round trip (`npm run verify:package`, and the release workflow).
+ * The last two are opt-in (`default: false`): a bare `playwright test` runs only the first two, and `--project=screens` or
+ * `--project=packaged` still selects them.
  */
 export default defineConfig({
   outputDir: "test-results/artifacts",
@@ -17,7 +19,7 @@ export default defineConfig({
   projects: [
     { name: "main", testDir: "tests/e2e" },
     { name: "drag", testDir: "tests/drag" },
-    { name: "screens", testDir: "tests/screens", outputDir: "test-results/artifacts-screens", timeout: 120_000 },
-    { name: "packaged", testDir: "tests/packaged", outputDir: "test-results/artifacts-packaged", timeout: 60_000 },
+    { name: "screens", default: false, testDir: "tests/screens", outputDir: "test-results/artifacts-screens", timeout: 120_000 },
+    { name: "packaged", default: false, testDir: "tests/packaged", outputDir: "test-results/artifacts-packaged", timeout: 60_000 },
   ],
 });
