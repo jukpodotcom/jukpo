@@ -30,7 +30,7 @@ import { Verdict, type Tone } from "../components/Marks";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
 import { Line, Prose } from "../prose/Prose";
 import { fenced } from "../prose/fence";
-import { ANSWERED, WAITING } from "../words";
+import { ANSWERED, WAITING } from "../app/words";
 import { QuietActions } from "./TapAsk";
 
 export interface PointFeedback {

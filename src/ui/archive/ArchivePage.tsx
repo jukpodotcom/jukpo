@@ -16,8 +16,8 @@ import { Panel } from "../components/Card";
 import { Dialog } from "../components/Dialog";
 import { Page } from "../components/Page";
 import { SpaceTile } from "../style/SpaceTile";
-import { WORDS } from "../words";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { WORDS } from "../app/words";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 /** The reach of erasing, the same words on the page and in the dialog. */
 export const ERASES_ACTIVITY = "This also removes its activity from your history.";

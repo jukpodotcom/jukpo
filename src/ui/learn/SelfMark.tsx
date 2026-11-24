@@ -22,7 +22,7 @@ import { Segmented } from "../components/Controls";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
 import { Prose } from "../prose/Prose";
 import { fenced } from "../prose/fence";
-import { ACTIVITIES, markResult, SELF_MARK } from "../words";
+import { ACTIVITIES, markResult, SELF_MARK } from "../app/words";
 
 export interface SelfMarkPoint {
   id: KeyPointId;

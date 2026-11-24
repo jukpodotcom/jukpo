@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Platform, ProviderId, ProviderPatch, ProviderStatus } from "../../core";
-import { core, shell } from "../core";
+import { core, shell } from "../app/core";
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

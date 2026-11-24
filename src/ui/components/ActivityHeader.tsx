@@ -13,7 +13,7 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
-import { ACTIVITIES, WHY_THIS, type ActivityKind } from "../words";
+import { ACTIVITIES, WHY_THIS, type ActivityKind } from "../app/words";
 import { Button } from "./Button";
 
 export function ActivityHeader({ kind, detail, status, note }: { kind: ActivityKind; /** After the title: "Lesson · card 1 of 3". */ detail?: string; /** The verdict, once there is one: announced as it appears. */ status?: ReactNode; /** A muted line at the right. */ note?: ReactNode }) {

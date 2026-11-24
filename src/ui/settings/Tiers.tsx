@@ -27,7 +27,7 @@ import {
 import { Card, SettingRow } from "../components/Card";
 import { SelectButton } from "../components/Controls";
 import { DropdownMenu } from "../components/Menu";
-import { core } from "../core";
+import { core } from "../app/core";
 
 const ICONS: Record<ProviderId, typeof Plug> = {
   antigravity: Orbit,

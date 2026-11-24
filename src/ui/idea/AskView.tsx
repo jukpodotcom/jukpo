@@ -18,7 +18,7 @@ import { TapAsk } from "../learn/TapAsk";
 import { TypedFeedback } from "../learn/TypedFeedback";
 import { TypedQuestion } from "../learn/TypedQuestion";
 import { practiceNote } from "./tag";
-import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../words";
+import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../app/words";
 
 export interface AskProps {
   ask: Ask;

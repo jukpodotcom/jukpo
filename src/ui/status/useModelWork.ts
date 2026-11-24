@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { providersInUse, type ActivityView, type ProviderId, type ProviderStatus, type ProviderUsage } from "../../core";
-import { core } from "../core";
+import { core } from "../app/core";
 
 const activity = core.models.activity;
 

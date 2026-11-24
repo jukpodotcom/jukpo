@@ -5,7 +5,7 @@
  * dismissed: it strengthens the idea, and the level moves at the next recall.
  */
 import type { Tag } from "../../core";
-import { PRACTICE } from "../words";
+import { PRACTICE } from "../app/words";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const time = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });

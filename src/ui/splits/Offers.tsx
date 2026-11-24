@@ -14,7 +14,7 @@
 import { Scissors } from "lucide-react";
 import type { IdeaId, Offer, SpaceId, SpaceView } from "../../core";
 import { Button } from "../components/Button";
-import { useWorkspace } from "../workspace";
+import { useWorkspace } from "../app/workspace";
 import { ProposalDialog } from "./ProposalDialog";
 import { useSplits } from "./useSplits";
 

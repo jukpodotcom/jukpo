@@ -22,7 +22,7 @@ import { WorkCard } from "./Work";
 import { useProviders } from "./useProviders";
 
 import type { SettingsSection } from "../../core";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance" },

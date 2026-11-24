@@ -15,8 +15,8 @@ import { Highlighter, StickyNote, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CardId, EventId, IdeaId, SpaceId, Study } from "../../core";
 import { Button } from "../components/Button";
-import { useSpaceView } from "../spaces/useRead";
-import { useWorkspace } from "../workspace";
+import { useSpaceView } from "../app/useRead";
+import { useWorkspace } from "../app/workspace";
 import { Prose } from "../prose/Prose";
 
 export interface Marked {

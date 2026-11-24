@@ -21,11 +21,11 @@ import { Inspector } from "../graph/Inspector";
 import { layoutGraph, type LayoutLink } from "../graph/layout";
 import { nextOf, standingFor, type Standing } from "../graph/Mark";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
-import { cardsLeft, WORDS } from "../words";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { cardsLeft, WORDS } from "../app/words";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 import { Start } from "../sitting/Start";
 import { HomeHistory } from "./HomeHistory";
-import { useHome, useSpaceView } from "./useRead";
+import { useHome, useSpaceView } from "../app/useRead";
 
 const SHOWN = 6;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;

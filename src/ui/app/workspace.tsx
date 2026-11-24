@@ -14,7 +14,7 @@
  * is the workspace's.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
-import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../core";
+import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";
 
 const Context = createContext<Workspace | null>(null);
 

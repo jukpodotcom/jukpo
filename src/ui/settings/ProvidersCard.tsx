@@ -14,7 +14,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Switch, TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
-import { shell } from "../core";
+import { shell } from "../app/core";
 import type { Providers } from "./useProviders";
 
 export const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };

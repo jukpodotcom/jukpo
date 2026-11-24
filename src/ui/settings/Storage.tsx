@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import type { StorageInfo } from "../../core";
 import { Button } from "../components/Button";
 import { Card, SettingRow } from "../components/Card";
-import { shell } from "../core";
+import { shell } from "../app/core";
 
 const HOW = {
   "uses-existing": "It already holds a record, which will be used as it is. The record in use now is not copied there.",

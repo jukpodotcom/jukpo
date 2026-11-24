@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import type { SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { Switch } from "../components/Controls";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 export function Start({ space }: { space?: SpaceId }) {
   const ws = useWorkspace();

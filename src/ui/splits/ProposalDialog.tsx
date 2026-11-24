@@ -8,9 +8,9 @@
 import { useState } from "react";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
-import { LEVEL_WORDS } from "../words";
+import { LEVEL_WORDS } from "../app/words";
 import { ModelLink } from "../spaces/NewSpacePage";
-import { useWorkspace } from "../workspace";
+import { useWorkspace } from "../app/workspace";
 import { useSplits } from "./useSplits";
 import type { SpaceId } from "../../core";
 

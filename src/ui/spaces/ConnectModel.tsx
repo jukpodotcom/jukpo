@@ -1,8 +1,8 @@
 /** The card that says a model must be connected first, with the way to Settings: on the New space page, and on a Space's page while no model is chosen. */
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
-import { core } from "../core";
-import { useWorkspace } from "../workspace";
+import { core } from "../app/core";
+import { useWorkspace } from "../app/workspace";
 
 /** Whether a Standard model is chosen (null until asked). Asked when the page is shown, and again when Settings may have changed it. */
 export function useHasModel(): boolean | null {

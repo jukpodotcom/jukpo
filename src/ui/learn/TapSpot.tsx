@@ -6,7 +6,7 @@
  * step. It only presents: the ticked option ids go out through `onChange`.
  */
 import type { OptionId } from "../../core";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 import { OptionContent, optionClass, TickBox, type OptionState } from "./Option";
 import { pickState, type TapProps } from "./TapChoose";
 import { Line } from "../prose/Prose";

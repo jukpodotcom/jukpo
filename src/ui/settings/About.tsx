@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { updateLine, type UpdateStatus } from "../../core";
 import { Button } from "../components/Button";
 import { Card, SettingRow } from "../components/Card";
-import { shell, updates } from "../core";
+import { shell, updates } from "../app/core";
 
 /** The updates status, looked at again every couple of seconds while a look or a download is under way. */
 function useUpdates() {

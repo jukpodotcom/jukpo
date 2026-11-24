@@ -15,7 +15,7 @@ import { TextArea } from "../components/Controls";
 import { Foot } from "../components/StepCard";
 import type { StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
-import { CODE_HELP, TYPED_HELP } from "../words";
+import { CODE_HELP, TYPED_HELP } from "../app/words";
 import { Prose } from "../prose/Prose";
 
 const CodeEditor = lazy(() => import("../code/CodeEditor"));

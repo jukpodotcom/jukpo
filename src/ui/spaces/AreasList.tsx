@@ -18,10 +18,10 @@ import { cx } from "../components/cx";
 import { ThinkingNotes } from "../components/ThinkingNotes";
 import { useNoted } from "../notes/useNotebook";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../app/words";
 import type { SpaceLearning } from "../../core";
 import { ModelLink } from "./NewSpacePage";
-import { useWork, useWorkspace } from "../workspace";
+import { useWork, useWorkspace } from "../app/workspace";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 

@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import type { HistoryEntry, HomeView, SpaceId, SpaceView } from "../../core";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "./workspace";
 
 function useRead<T>(key: string, read: () => Promise<T>): T | null {
   const { revision } = useSnapshot();

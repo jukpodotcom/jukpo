@@ -23,7 +23,7 @@ import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { NODE_RADIUS, type Layout } from "./layout";
 import { MarkAt, standingWord, type Standing } from "./Mark";
-import { LEVEL_WORDS, WORTH_REVISITING } from "../words";
+import { LEVEL_WORDS, WORTH_REVISITING } from "../app/words";
 
 const NEW: Standing = { level: "new", worth: false, next: false };
 

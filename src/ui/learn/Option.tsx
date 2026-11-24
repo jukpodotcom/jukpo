@@ -17,7 +17,7 @@
 import type { ReactNode } from "react";
 import { ToneIcon, TONE_COLOUR, type Tone } from "../components/Marks";
 import { cx } from "../components/cx";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 
 /** How a row is drawn: "idle" or "picked" while asking; once answered, a tone ("right", "wrong"), "missed" (the right answer, not picked) or "none" (neither). */
 export type OptionState = "idle" | "picked" | "right" | "wrong" | "missed" | "none";

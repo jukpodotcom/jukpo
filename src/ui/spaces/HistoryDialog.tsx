@@ -4,7 +4,7 @@ import { Dialog } from "../components/Dialog";
 import { localToday } from "../graph/Activity";
 import { colourVar } from "../style/SpaceTile";
 import { HistoryView } from "./HistoryView";
-import { useHistory } from "./useRead";
+import { useHistory } from "../app/useRead";
 
 export function HistoryDialog({ space, title, colour, open, onClose }: { space: SpaceId; title: string; colour: string | null; open: boolean; onClose(): void }) {
   return (

@@ -11,8 +11,8 @@
 import { Undo2, X } from "lucide-react";
 import { useEffect } from "react";
 import { Button, Keycap } from "../components/Button";
-import { usePlatform } from "../core";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { usePlatform } from "../app/core";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 

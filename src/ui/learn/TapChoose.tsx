@@ -7,7 +7,7 @@
  * through `onChange`, and the verdicts come from the core (`result.marks`).
  */
 import type { DraftAnswer, OptionId, TapLayout, TapQuestion, TapResult } from "../../core";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 import { OptionContent, optionClass, Radio, type OptionState } from "./Option";
 import { Line } from "../prose/Prose";
 

@@ -3,7 +3,7 @@
  * knows the core, never the platform (`window.jukpo` is only read here).
  */
 import { useEffect, useState } from "react";
-import { createCore, createWorkspace, type Platform } from "../core";
+import { createCore, createWorkspace, type Platform } from "../../core";
 
 export const core = createCore(window.jukpo);
 export const workspace = createWorkspace(window.jukpo, core.models);

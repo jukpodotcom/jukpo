@@ -9,7 +9,7 @@ import type { HistoryEntry, SpaceId } from "../../core";
 import { Dialog } from "../components/Dialog";
 import { Eyebrow } from "../components/Page";
 import { ActivityGrid } from "../graph/Activity";
-import { useWorkspace } from "../workspace";
+import { useWorkspace } from "../app/workspace";
 import { Timeline } from "./HistoryView";
 
 export function HomeHistory({ open, onClose, spaces, today }: { open: boolean; onClose(): void; spaces: readonly { id: SpaceId; title: string }[]; today: string }) {

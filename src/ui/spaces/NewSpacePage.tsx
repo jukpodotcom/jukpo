@@ -20,12 +20,12 @@ import { Button, Keycap } from "../components/Button";
 import { cx } from "../components/cx";
 import { TextArea, TextInput } from "../components/Controls";
 import { Steps } from "../components/Marks";
-import { WAITING } from "../words";
+import { WAITING } from "../app/words";
 import { Page } from "../components/Page";
 import { ThinkingNotes } from "../components/ThinkingNotes";
 import { SpaceTile } from "../style/SpaceTile";
 import { ConnectModel } from "./ConnectModel";
-import { useWork, useWorkspace } from "../workspace";
+import { useWork, useWorkspace } from "../app/workspace";
 
 /** The errors that Settings › Model can fix. */
 const FIXABLE = new Set(["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"]);

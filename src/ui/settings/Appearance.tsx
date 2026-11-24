@@ -1,10 +1,10 @@
 /** Appearance: theme, text size, content width and reduce motion. Each change is applied at once (the app sets the attributes the theme reads) and remembered by the workspace. */
 import { resolveMotion, TEXT_SIZES, THEMES, WIDTHS, WINDOW_BUTTONS } from "../../core";
-import { usePlatform } from "../core";
-import { useSystemReducesMotion } from "../systemMotion";
+import { usePlatform } from "../app/core";
+import { useSystemReducesMotion } from "../app/systemMotion";
 import { Card, SettingRow } from "../components/Card";
 import { Segmented, Switch } from "../components/Controls";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 export function Appearance() {
   const { appearance } = useSnapshot();

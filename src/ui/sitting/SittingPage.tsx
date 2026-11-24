@@ -19,9 +19,9 @@ import { AskView } from "../idea/AskView";
 import { StepBody } from "../idea/IdeaPage";
 import { Prose } from "../prose/Prose";
 import { Foot, Part, StepCard } from "../components/StepCard";
-import { SITTING, WAITING } from "../words";
+import { SITTING, WAITING } from "../app/words";
 import { Notes } from "../notes/Notes";
-import { useSitting, useStudy, useWorkspace } from "../workspace";
+import { useSitting, useStudy, useWorkspace } from "../app/workspace";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 

@@ -29,8 +29,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
-import { core } from "../core";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { core } from "../app/core";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 import { ago, duration, useActivity, useInUse, useNow } from "./useModelWork";
 
 const activity = core.models.activity;

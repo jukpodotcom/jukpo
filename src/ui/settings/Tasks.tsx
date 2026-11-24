@@ -36,7 +36,7 @@ import { SelectButton, TextArea } from "../components/Controls";
 import { Dialog } from "../components/Dialog";
 import { DropdownMenu } from "../components/Menu";
 import { cx } from "../components/cx";
-import { core, workspace } from "../core";
+import { core, workspace } from "../app/core";
 
 /** A task the failure notice asked to show: the card opens on it and its editor, when it is next shown or at once if it is. */
 let asked: TaskId | null = null;

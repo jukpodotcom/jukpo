@@ -21,19 +21,19 @@ import { Banner } from "../graph/Banner";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import { layoutGraph } from "../graph/layout";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
-import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../words";
+import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../app/words";
 import { SpaceGraph } from "../graph/SpaceGraph";
 import { InlineRename } from "../sidebar/InlineRename";
 import { StyleDialog } from "../style/StyleDialog";
 import { SpaceTile, colourVar } from "../style/SpaceTile";
-import { useSnapshot, useWork, useWorkspace } from "../workspace";
+import { useSnapshot, useWork, useWorkspace } from "../app/workspace";
 import { Offers } from "../splits/Offers";
 import { AreasList } from "./AreasList";
 import { HistoryDialog } from "./HistoryDialog";
 import { ConnectModel, useHasModel } from "./ConnectModel";
 import { Start } from "../sitting/Start";
 import { ModelLink } from "./NewSpacePage";
-import { useHistory, useSpaceView } from "./useRead";
+import { useHistory, useSpaceView } from "../app/useRead";
 
 export function SpacePage() {
   const snap = useSnapshot();

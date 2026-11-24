@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULES, MARK_WORDS, selfMarks, type KeyPointId, type MustHaveId } from "../../src/core";
-import { markResult, SELF_MARK } from "../../src/ui/words";
+import { markResult, SELF_MARK } from "../../src/ui/app/words";
 
 const k = (n: string) => `k_${n.padStart(12, "0")}` as KeyPointId;
 const m = (n: string) => `m_${n.padStart(12, "0")}` as MustHaveId;

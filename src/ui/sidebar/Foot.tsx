@@ -14,9 +14,9 @@ import { forwardRef, type ReactNode } from "react";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
-import { WORDS } from "../words";
+import { WORDS } from "../app/words";
 import { UsagePopover } from "../status/UsagePanel";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 /** One foot button. Props and a ref given to it go to its button, so it can be a popover's trigger (Usage). */
 const FootButton = forwardRef<HTMLButtonElement, { label: string; current?: boolean; onClick?(): void; children: ReactNode; "data-testid"?: string }>(function FootButton({ label, current = false, children, ...rest }, ref) {

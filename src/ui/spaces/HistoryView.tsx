@@ -8,7 +8,7 @@ import type { HistoryEntry, HistoryKind } from "../../core";
 import { groupByDay } from "../../core";
 import { Eyebrow } from "../components/Page";
 import { ActivityGrid } from "../graph/Activity";
-import { useHistory } from "./useRead";
+import { useHistory } from "../app/useRead";
 import type { SpaceId } from "../../core";
 
 const ICONS: Record<HistoryKind, typeof Plus> = { created: Sparkles, renamed: Pencil, style: Palette, area: FolderPlus, opened: BookOpen, idea: Plus, removed: Trash2, merged: GitMerge, split: GitFork, deleted: Trash2, archived: Archive, unarchived: ArchiveRestore, answer: Check };

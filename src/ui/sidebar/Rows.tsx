@@ -17,10 +17,10 @@ import { Button } from "../components/Button";
 import { ContextMenu, DropdownMenu } from "../components/Menu";
 import { cx } from "../components/cx";
 import { colourVar, SpaceTile } from "../style/SpaceTile";
-import { useWorkspace } from "../workspace";
+import { useWorkspace } from "../app/workspace";
 import { Marker } from "./Marker";
 import { InlineRename } from "./InlineRename";
-import { WORDS } from "../words";
+import { WORDS } from "../app/words";
 
 const ROW = "group relative flex h-7.5 items-center gap-2 rounded-control px-2 text-body";
 const MORE = "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100";

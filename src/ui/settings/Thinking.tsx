@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Card, SettingRow } from "../components/Card";
 import { Switch } from "../components/Controls";
-import { core } from "../core";
+import { core } from "../app/core";
 
 export function ThinkingCard() {
   const [on, setOn] = useState(true);

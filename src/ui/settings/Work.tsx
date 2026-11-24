@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { DEFAULT_WORK_SETTINGS, type WorkSettings } from "../../core/models/model-work-settings";
 import { Card, SettingRow } from "../components/Card";
 import { Switch } from "../components/Controls";
-import { core } from "../core";
+import { core } from "../app/core";
 
 const choices = [2, 3, 4, 5, 6];
 

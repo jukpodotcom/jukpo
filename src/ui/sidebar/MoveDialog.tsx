@@ -10,7 +10,7 @@ import { choosable, pickerRows, stepRow, type PickerRow, type SpaceId } from "..
 import { Dialog } from "../components/Dialog";
 import { TextInput } from "../components/Controls";
 import { cx } from "../components/cx";
-import { useSnapshot, useWorkspace } from "../workspace";
+import { useSnapshot, useWorkspace } from "../app/workspace";
 
 /** `returnTo` is the Space that was being moved, kept by the sidebar after the dialog closes: the focus goes back to its row (found by id, so a rename or a move does not lose it). */
 export function MoveDialog({ space, returnTo, onClose }: { space: SpaceId | null; returnTo: SpaceId | null; onClose(): void }) {

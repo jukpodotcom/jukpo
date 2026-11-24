@@ -19,7 +19,7 @@ import { Button } from "../components/Button";
 import { TextInput } from "../components/Controls";
 import { Verdict } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
-import { ANSWERED, type ActivityKind } from "../words";
+import { ANSWERED, type ActivityKind } from "../app/words";
 import { Objections } from "./Objections";
 import { TapChoose } from "./TapChoose";
 import { TapGuessing } from "./TapGuessing";

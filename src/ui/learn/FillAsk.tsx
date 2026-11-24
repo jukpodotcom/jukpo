@@ -19,7 +19,7 @@ import { cx } from "../components/cx";
 import { Verdict, ToneIcon } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
 import { Line, Prose } from "../prose/Prose";
-import { ANSWERED } from "../words";
+import { ANSWERED } from "../app/words";
 import { QuietActions, type StepHead } from "./TapAsk";
 import { TapGuessing } from "./TapGuessing";
 

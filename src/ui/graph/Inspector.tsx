@@ -8,7 +8,7 @@ import { Check, X } from "lucide-react";
 import type { IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../core";
 import { Button } from "../components/Button";
 import { useNoted } from "../notes/useNotebook";
-import { useWorkspace } from "../workspace";
+import { useWorkspace } from "../app/workspace";
 
 const KIND = { fact: "Fact", concept: "Concept", procedure: "Procedure", viewpoint: "Viewpoint" } as const;
 
