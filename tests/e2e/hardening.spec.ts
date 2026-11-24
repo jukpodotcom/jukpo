@@ -18,7 +18,7 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     await windowUp(win);
 
     expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "models", "random", "record", "shell", "updates", "window"]);
-    expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "list", "readText", "stat", "writeText"]);
+    expect(await win.evaluate(() => Object.keys(window.jukpo.record).sort())).toEqual(["appendText", "eraseSpace", "list", "readText", "stat", "writeText"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.device).sort())).toEqual(["appendText", "list", "readText", "remove", "stat", "writeText"]);
     expect(await win.evaluate(() => Object.keys(window.jukpo.updates).sort())).toEqual(["check", "restart", "status"]);
 
@@ -33,6 +33,16 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     const escape = await win.evaluate(() => window.jukpo.record.readText("../../etc/passwd").catch((e: Error) => e.message));
     expect(escape).toContain("ESCAPE");
     expect(escape).not.toContain(home);
+
+    // Erasing takes a Space's id, never a path; a live Space is refused; a marker cannot be written by hand.
+    const erase = await win.evaluate(async () => {
+      const out: string[] = [];
+      for (const arg of ["../..", "spaces/s_000000000001", "s_000000000001/.."]) out.push(await window.jukpo.record.eraseSpace(arg).then(() => "allowed", (e: Error) => e.message));
+      return out;
+    });
+    for (const e of erase) expect(e).toContain("a Space's id");
+    expect(await win.evaluate(() => window.jukpo.record.eraseSpace("s_000000000001").then(() => "allowed", (e: Error) => e.message))).toContain("NOT_TRASHED");
+    expect(await win.evaluate(() => window.jukpo.record.writeText("erased/s_000000000001.json", "{}", "absent").then(() => "allowed", (e: Error) => e.message))).toContain("DENIED");
 
     // The device folder shows only what the renderer may use: not Chromium's own files, not secrets.
     const denied = await win.evaluate(() => window.jukpo.device.readText("secrets.json").catch((e: Error) => e.message));
