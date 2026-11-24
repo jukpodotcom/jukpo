@@ -40,17 +40,23 @@ async function world() {
   const tap = (n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, card: n, prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] });
   const typed = { keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" };
   /** The lesson is kept (with these card texts) and the job says so. */
-  const keep = async (cards = CARDS, opener = "A leaf uses some light.") => {
+  /** `quiet`: return as soon as the job says so, before the study has settled the reading. */
+  const keep = async (cards = CARDS, opener = "A leaf uses some light.", checks: number[] = cards.map((_, i) => i), quiet = false) => {
     state = { ...state!, step: "questions" };
     tell();
     await space.setTeaching(idea, {
       lesson: { opener: { kind: "hook", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-      questions: [...cards.map((_, i) => tap(i)), tap(7), tap(8), tap(9), typed], questionsBy: MODEL,
+      questions: [...checks.map((i) => tap(i)), tap(7), tap(8), tap(9), typed], questionsBy: MODEL,
     });
     state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
     tell();
-    await settled();
+    if (!quiet) await settled();
+  };
+  /** The job ends with nothing kept (the idea was split, or the work stopped). */
+  const gone = () => {
+    state = null;
+    tell();
   };
   const fail = () => {
     state = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "The model wrote an empty card." } };
@@ -69,7 +75,7 @@ async function world() {
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
   const lesson = async () => (await space.lesson(idea))!;
-  return { study, step, stream, keep, fail, settled, cardReads, lesson, spaceId, idea, space };
+  return { study, step, stream, keep, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
 }
 
 describe("reading the lesson as it is written", () => {
@@ -131,13 +137,15 @@ describe("reading the lesson as it is written", () => {
     const redone = [CARDS[0]!, "### Two\nThe second card,\n\nset out again.", CARDS[2]!];
     await w.keep(redone);
     const lesson = await w.lesson();
-    expect(w.study.state()!.notice).toMatch(/set out more clearly/);
+    expect(w.study.state()!.notice).toMatch(/set out again/);
     expect(w.step()).toMatchObject({ kind: "card", index: 1, text: redone[1] });
     // Card one was read in these words; card two is the kept one, now on screen, so it counts from now.
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);
+    // Its kept words are on screen now: its check comes back folded, as card one's does.
     await w.study.next();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
     await w.study.next();
-    expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "open" });
+    expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "folded" });
   });
 
   it("after the last card waits for the questions, then goes on to the checks owed without a press", async () => {
@@ -214,5 +222,106 @@ describe("reading the lesson as it is written", () => {
     w.fail();
     expect(w.step()).toMatchObject({ kind: "writing", read: ["A leaf uses some light.", CARDS[0]] });
     expect(w.study.state()!.lesson?.phase).toBe("failed");
+  });
+
+  it("a lesson kept with more cards than were read never skips one: the learner goes on at the first card not read", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    for (let i = 0; i < 3; i++) await w.study.next();
+    expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "questions" } });
+    const four = [CARDS[0]!, CARDS[1]!, CARDS[2]!, "### Four\nThe fourth card."];
+    await w.keep(four);
+    expect(w.step()).toMatchObject({ kind: "card", index: 3, owed: null, of: 4, then: "check" });
+    // Then the checks of the three read as it was written, then the end.
+    for (const i of [0, 1, 2]) {
+      await w.study.next();
+      expect(w.step()).toMatchObject({ kind: "card", index: i, owed: "folded" });
+    }
+    expect(w.step()).toMatchObject({ then: "end" });
+    await w.study.next();
+    expect(w.step().kind).toBe("explain");
+  });
+
+  it("a card read in other words comes back open even when it has no check, so the kept words are read", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.study.next();
+    await w.study.next();
+    const changed = [CARDS[0]!, "### Two\nThe second card, said again.", CARDS[2]!];
+    await w.keep(changed, "A leaf uses some light.", [0, 2]);
+    const lesson = await w.lesson();
+    expect(w.step()).toMatchObject({ kind: "card", index: 2, then: "check" });
+    await w.study.next();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
+    await w.study.next();
+    expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "open", ask: null, text: changed[1] });
+    // Shown in its kept words, it counts as read now.
+    expect(await w.cardReads()).toContain(lesson.cards[1]!.card);
+  });
+
+  it("checks still owed are asked after leaving and coming back", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.study.next();
+    await w.keep();
+    await w.study.leave();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    expect(w.step()).toMatchObject({ kind: "card", index: 1, then: "check" });
+    await w.study.next();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
+  });
+
+  it("an opening still being written cannot be answered or passed", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("Suppose a le", []);
+    expect(w.step()).toMatchObject({ kind: "opener", whole: false });
+    w.study.guess("Some of it.");
+    await w.study.submitGuess();
+    await w.study.startCards();
+    expect(w.step()).toMatchObject({ kind: "opener", whole: false });
+    w.stream("Suppose a leaf.", ["### O"]);
+    expect(w.step()).toMatchObject({ kind: "opener", whole: true });
+    await w.study.submitGuess();
+    expect(w.step()).toMatchObject({ kind: "guessed", opener: "Suppose a leaf." });
+  });
+
+  it("Next pressed once the lesson is kept, before the reading is settled, does not walk into a wait for a card that is not coming", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.keep(CARDS, "A leaf uses some light.", [0, 1, 2], true);
+    await w.study.next();
+    expect(w.step().kind).not.toBe("writing");
+    await w.settled();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
+  });
+
+  it("an idea split while its lesson was being read: its reading is dropped, and nothing is drawn for it", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", [CARDS[0]!, "###"]);
+    await w.study.startCards();
+    const kp = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id;
+    const kp2 = await w.space.addKeyPoint(w.idea, "Another point");
+    await w.space.splitIdea(w.idea, [{ title: "A", kind: "fact", afterThis: "a", keyPoints: [kp] }, { title: "B", kind: "fact", afterThis: "b", keyPoints: [kp2] }]);
+    w.gone();
+    await w.settled();
+    expect(w.step()).toMatchObject({ kind: "card", draft: true });
+    expect(w.study.state()!.error).toBeNull();
   });
 });
