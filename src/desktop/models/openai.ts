@@ -9,8 +9,13 @@
  * explains itself (its own message, else the status). The key and address are
  * read per call, so a change in settings applies to the next reply.
  *
- * A caller may rely on: a failure never contains the key; a 401 or 403 is
+ * A caller may rely on: a failure never contains the key, nor any part of it
+ * (a server or a network error that echoes it says "<key>"); a 401 or 403 is
  * NEEDS_SETUP (the key is wrong or missing), not an unexplained failure.
+ *
+ * What must stay true: every failure leaves through `leaving`, and a `Fault`
+ * made here holds the outside's words whole, so the key is hidden in one place
+ * before they are cut to an excerpt (a cut first could leave the key's start).
  */
 import { excerpt, Fault } from "./fault";
 import { systemPrompt, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
@@ -21,6 +26,8 @@ export interface ApiConfig {
 }
 
 const headers = (key: string | null, extra: Record<string, string> = {}): Record<string, string> => ({ ...(key ? { authorization: `Bearer ${key}` } : {}), ...extra });
+/** `text` with every copy of `key` put as "<key>". */
+const hide = (text: string, key: string | null): string => (key ? text.split(key).join("<key>") : text);
 const endpoint = (base: string, path: string) => `${base.replace(/\/+$/, "")}/${path}`;
 const hostOf = (base: string): string => {
   try {
@@ -61,7 +68,7 @@ async function readCapped(res: Response, max: number): Promise<{ text: string; t
   }
 }
 
-/** What a failing response said: the server's own message, else its status. */
+/** What a failing response said: the server's own message, else its status; whole, for `leaving` to hide the key in and cut. */
 async function explain(res: Response, host: string): Promise<Fault> {
   const body = (await readCapped(res, MAX_ERROR).catch(() => ({ text: "" }))).text;
   let said: string | null = null;
@@ -72,7 +79,7 @@ async function explain(res: Response, host: string): Promise<Fault> {
   } catch {
     // not JSON
   }
-  const why = excerpt(said ?? (body.trim() || "no explanation given"));
+  const why = said ?? (body.trim() || "no explanation given");
   if (res.status === 401 || res.status === 403) return new Fault("NEEDS_SETUP", `${host} did not accept the key (HTTP ${res.status}): ${why}`);
   return new Fault("FAILED", `${host} answered HTTP ${res.status}: ${why}`);
 }
@@ -97,14 +104,20 @@ export function thoughtOf(delta: Json): string | null {
 }
 
 export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>): Provider {
-  const unreachable = (host: string, signal: AbortSignal, e: unknown): Fault => {
-    signal.throwIfAborted();
-    if (e instanceof Fault) return e;
+  /** A request that failed before any answer, as a fixed sentence naming at most the cause's code. */
+  const unreachable = (host: string, e: unknown): Fault => {
     const why = obj(obj(e)["cause"]);
     if (typeof why["message"] === "string" && /redirect/i.test(why["message"])) return new Fault("FAILED", `${host} redirected the request, which Jukpo does not follow (the key would go with it). Use the address it redirects to.`);
     const first = Array.isArray(why["errors"]) ? obj(why["errors"][0]) : {};
     const cause = why["code"] ?? first["code"];
     return new Fault("FAILED", `Cannot reach ${host}${typeof cause === "string" ? ` (${cause})` : ""}.`);
+  };
+
+  /** The one way a failure leaves this provider: the signal's reason if it was stopped, else a `Fault` with the key hidden, then cut to an excerpt. */
+  const leaving = (host: string, key: string | null, signal: AbortSignal, e: unknown): Fault => {
+    signal.throwIfAborted();
+    const fault = e instanceof Fault ? e : unreachable(host, e);
+    return new Fault(fault.code, excerpt(hide(fault.detail, key)));
   };
 
   return {
@@ -128,7 +141,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
         const models = listed.map((m) => obj(m)["id"]).filter((id): id is string => typeof id === "string").map((id) => ({ id, name: id }));
         return { state: "available", models, account: null, detail: null };
       } catch (e) {
-        const fault = unreachable(host, signal, e);
+        const fault = leaving(host, key, signal, e);
         return { state: fault.code === "NEEDS_SETUP" ? "needs-setup" : "error", models: [], account: null, detail: fault.detail };
       }
     },
@@ -162,7 +175,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
             throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: a piece of its stream is not JSON.`);
           }
           const error = [obj(event["error"])["message"], event["error"]].find((c): c is string => typeof c === "string");
-          if (error !== undefined) throw new Fault("FAILED", `${host} stopped the reply: ${excerpt(error)}`);
+          if (error !== undefined) throw new Fault("FAILED", `${host} stopped the reply: ${error}`);
           const choice = obj(Array.isArray(event["choices"]) ? event["choices"][0] : null);
           const delta = obj(choice["delta"]);
           const piece = delta["content"];
@@ -189,7 +202,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
         };
         await whileLive(signal, read());
       } catch (e) {
-        throw unreachable(host, signal, e);
+        throw leaving(host, key, signal, e);
       }
     },
   };

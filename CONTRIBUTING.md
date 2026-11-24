@@ -66,7 +66,7 @@ rule of its own.
 | Desktop | Owns |
 | --- | --- |
 | `main.ts`, `bridge.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the build's flags |
-| `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
+| `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), `settings.json`'s one writer, which lands one change after another (`settings.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
 | `window/` | The window, made by `window.ts` from what `main.ts` gives it, and what it does once made: its remembered size and place, the buttons of a frameless window, saving before it closes, its right-click menu |
 | `models/` | The models port: one module per provider behind `provider.ts`, put behind the port by `adapter.ts`; `replies.ts` is the bridge's side of a reply (which window asked for which) |
 | `shell.ts`, `updates.ts`, `machine.ts` | The shell port (clipboard, browser, file manager, folder pickers, notes export), the updates port, and this computer's identity for the clone check |

@@ -3,22 +3,25 @@
  *
  * - `settings.json` under its `models` key: which providers are on, the
  *   OpenAI-compatible address, and each tier's model. The file also holds the
- *   record's place (places.ts), so a change here rewrites the whole file with
- *   every other key kept, and a file that does not parse is left alone (a
- *   change then fails; reading gives the defaults).
+ *   record's place (places.ts), so a change here goes through the file's one
+ *   writer (files/settings.ts), which keeps every other key and lands one
+ *   change after another; a file that does not parse is left alone (a change
+ *   then fails; reading gives the defaults).
  * - `secrets.json`: the API key and the origin it was saved for, in a file only its owner can read (0600 where
  *   the system has modes), written whole or not at all. The key is read only
  *   by the adapter's own code; `hasKey` is all that leaves it.
  *
- * Hides: both file formats and their repair (what is read is checked field by
- * field, so a hand-edited or older file yields defaults for what is wrong and
- * keeps what is right), serialisation of changes (one at a time), and that the
- * `OPENAI_API_KEY` variable, when set, is the key.
+ * Hides: the `models` value's format and secrets.json's, and their repair
+ * (what is read is checked field by field, so a hand-edited or older file
+ * yields defaults for what is wrong and keeps what is right), serialisation of
+ * the key's changes (one at a time), and that the `OPENAI_API_KEY` variable,
+ * when set, is the key.
  */
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
+import { changeSettings, readSettings } from "../files/settings";
 import { Fault } from "./fault";
 
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -133,7 +136,6 @@ export interface Store {
 }
 
 export function createStore(device: string, env: Readonly<Record<string, string | undefined>> = {}): Store {
-  const settingsFile = join(device, "settings.json");
   const secretsFile = join(device, "secrets.json");
   let queue: Promise<unknown> = Promise.resolve();
   const serially = <T>(run: () => Promise<T>): Promise<T> => {
@@ -171,21 +173,20 @@ export function createStore(device: string, env: Readonly<Record<string, string 
     }
   }
 
-  const readSettings = async (): Promise<ModelSettings> => {
-    const whole = await readWhole(settingsFile);
-    return readModelSettings(whole === null || whole === "damaged" ? null : whole["models"]);
-  };
-
   return {
-    settings: readSettings,
-    change: (change) =>
-      serially(async () => {
-        const whole = await readWhole(settingsFile);
-        if (whole === "damaged") throw new Fault("FAILED", "settings.json does not parse, so it was left alone.");
-        const next = change(readModelSettings(whole?.["models"]));
-        await writeWhole(settingsFile, { format: 1, ...whole, models: writeModelSettings(next) }, 0o644);
-        return next;
-      }),
+    async settings() {
+      const whole = await readSettings(device);
+      return readModelSettings(whole === "damaged" ? null : whole["models"]);
+    },
+    async change(change) {
+      let next = defaults();
+      const changed = await changeSettings(device, (whole) => {
+        next = change(readModelSettings(whole["models"]));
+        return { ...whole, models: writeModelSettings(next) };
+      });
+      if (!changed) throw new Fault("FAILED", "settings.json does not parse, so it was left alone.");
+      return next;
+    },
     async key(origin) {
       if (origin === "") return null;
       const whole = await readWhole(secretsFile);

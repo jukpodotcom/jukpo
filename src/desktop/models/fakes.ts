@@ -20,11 +20,12 @@ export class FakeChild extends EventEmitter {
   stubborn = false;
   /** What was written to its input, line by line. */
   readonly written: string[] = [];
-  constructor() {
+  /** `started`, when given, holds the process back from having started until it resolves (a spawn still under way). */
+  constructor(started: Promise<void> = Promise.resolve()) {
     super();
     const lines = createInterface({ input: this.stdin });
     lines.on("line", (line) => this.written.push(line));
-    queueMicrotask(() => this.emit("spawn"));
+    void started.then(() => this.emit("spawn"));
   }
   kill(signal: string = "SIGTERM"): boolean {
     this.signals.push(signal);

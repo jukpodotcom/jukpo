@@ -34,6 +34,38 @@ it("killAll insists with SIGKILL on a process that ignores SIGTERM, and waits fo
   expect(Date.now() - started).toBeLessThan(1000);
 });
 
+it("killAll waits for a spawn still under way and ends that process too; a start asked after it is refused and spawns nothing", async () => {
+  let started!: () => void;
+  const gate = new Promise<void>((resolve) => (started = resolve));
+  const children: FakeChild[] = [];
+  const launcher = createLauncher(() => {
+    const child = new FakeChild(children.length === 0 ? gate : undefined);
+    children.push(child);
+    return child as never;
+  });
+  const starting = launcher.start("slow", [], "/w").catch((e: unknown) => e);
+  const killing = launcher.killAll();
+  started();
+  await killing;
+  expect(children[0]?.signals).toEqual(["SIGTERM"]);
+  expect(children[0]?.closed).toBe(true);
+  expect(String(await starting)).toMatch(/^Fault: STOPPED/);
+  await expect(launcher.start("late", [], "/w")).rejects.toThrow(/^STOPPED: /);
+  expect(children).toHaveLength(1);
+});
+
+it("a process whose start is still under way when killAll gives up waiting is ended as soon as it starts", async () => {
+  let started!: () => void;
+  const gate = new Promise<void>((resolve) => (started = resolve));
+  const child = new FakeChild(gate);
+  const launcher = createLauncher(() => child as never);
+  const starting = launcher.start("slow", [], "/w").catch((e: unknown) => e);
+  await launcher.killAll(10);
+  started();
+  expect(String(await starting)).toMatch(/^Fault: STOPPED/);
+  expect(child.signals).toEqual(["SIGTERM"]);
+});
+
 it("on Windows a kill ends the whole tree with taskkill, and the child itself is not signalled", async () => {
   const killed: number[] = [];
   const { launcher, spawned } = fakeLauncher(({ child }) => { child.pid = 4242; }, { platform: "win32", killTree: (pid) => killed.push(pid) });

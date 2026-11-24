@@ -1,18 +1,28 @@
 /**
  * The desktop adapter's files: the port's `RecordFiles` and `DeviceFiles` over
  * node:fs, each rooted at one folder. This folder owns the two folders on disk:
- * where they are and how the record is moved (places.ts), and their files (this
- * module).
+ * where they are and how the record is moved (places.ts), the device folder's
+ * settings.json and its one writer (settings.ts), and their files (this module).
  *
  * Hides: absolute paths, symlinks, atomic replacement, the check behind a
  * conditional write, and the mapping of "not there" to the port's quiet answers.
  *
  * What a caller may rely on:
- * - Nothing outside the root is ever touched: lexical escapes (`..`, absolute
- *   paths) and symlinks that lead out are both refused (the deepest existing
- *   ancestor is resolved with realpath and must lie inside the real root).
- *   A concurrent change between that check and the operation is not defended
- *   against; the home folder is the user's own.
+ * - A path names the file it spells, so every rule on the spelling (the
+ *   visible names, `.tmp`, the erasure rule) is a rule on the file: lexical
+ *   escapes (`..`, absolute paths) are refused, and so is any path that goes
+ *   through a symlink below the root, wherever the link leads, in every
+ *   operation (ESCAPE). The root itself and the folders above it may be links.
+ *   Nothing outside the root is touched.
+ * - Links below the root are not part of either folder, even one that leads
+ *   elsewhere inside it: `list` does not show them, and naming one is
+ *   refused. (Hidden rather than failing a listing, so one stray link from a
+ *   sync cannot make the whole record unreadable.)
+ * - A file system that ignores case reads one name in any case, so `.tmp` is
+ *   reserved in every case; the erasure rule compares its names likewise.
+ * - Not defended against: a change between the check and the operation, and a
+ *   hard link (it is a file of the folder like any other); the home folder is
+ *   the user's own.
  * - Failures carry a code and the caller's relative path, never an absolute
  *   path (those would cross the bridge into the renderer): "EACCES: readText a/b".
  * - `appendText` is the one write that is not atomic: it adds to the end
@@ -32,7 +42,7 @@
  *   folder once its marker is there (ERASED), so a Space erased elsewhere is
  *   never made again here.
  */
-import { link, mkdir, open, readdir, readFile, realpath, lstat, rename, rm, stat } from "node:fs/promises";
+import { link, mkdir, open, readdir, readFile, lstat, rename, rm, stat } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
@@ -68,36 +78,35 @@ const hashOf = (text: string) => createHash("sha256").update(text, "utf8").diges
 function createRoot(root: string, visible: ReadonlySet<string> | null) {
   const base = resolve(root);
 
-  /** The absolute path for `path`, after proving it stays inside the real root. */
+  /** The absolute path for `path`, after proving it names what it spells: inside the root, and through no link. */
   async function resolveInside(op: string, path: string): Promise<string> {
     const full = resolve(base, path);
     const rel = relative(base, full);
     const escapes = isAbsolute(path) || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
     if (escapes) throw new FilesError("ESCAPE", op, path);
     const top = rel.split(sep)[0] ?? "";
-    if (top === TEMP) throw new FilesError("RESERVED", op, path);
+    if (top.toLowerCase() === TEMP) throw new FilesError("RESERVED", op, path);
     if (visible && top !== "" && !visible.has(top)) throw new FilesError("DENIED", op, path);
+    await refuseLinks(op, path, rel);
+    return full;
+  }
 
-    let realBase: string;
-    try {
-      realBase = await realpath(base);
-    } catch (e) {
-      if (isMissing(e)) return full; // no home folder yet, so no symlinks either
-      throw e;
-    }
-    for (let probe = full; ; probe = dirname(probe)) {
-      try {
-        const real = await realpath(probe);
-        if (real !== realBase && !real.startsWith(realBase + sep)) throw new FilesError("ESCAPE", op, path);
-        return full;
-      } catch (e) {
-        if (e instanceof FilesError) throw e;
-        if (!isMissing(e)) throw e;
-        // Missing: either nothing is there (look one level up) or a dangling symlink is (refuse it).
-        const entry = await lstat(probe).catch(() => null);
-        if (entry) throw new FilesError("ESCAPE", op, path);
-        if (dirname(probe) === probe) return full;
-      }
+  /**
+   * Refuses `path` if any segment of `rel` below the root is a symlink (a junction on
+   * Windows), checked from the root down; the first missing segment ends the check,
+   * since what is made below it is made here, as real folders.
+   */
+  async function refuseLinks(op: string, path: string, rel: string): Promise<void> {
+    let probe = base;
+    for (const part of rel.split(sep)) {
+      if (part === "") continue;
+      probe = join(probe, part);
+      const entry = await lstat(probe).catch((e: unknown) => {
+        if (isMissing(e)) return null;
+        throw e;
+      });
+      if (!entry) return;
+      if (entry.isSymbolicLink()) throw new FilesError("ESCAPE", op, path);
     }
   }
 
@@ -109,10 +118,11 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
     }
   }
 
-  /** Writes `text` to a temporary file in `.tmp/`, flushed, and hands its path to `place`; the temporary file is gone afterwards. */
-  async function viaTemp<T>(target: string, text: string, place: (temp: string) => Promise<T>): Promise<T> {
+  /** Writes `text` to a temporary file in `.tmp/` (never a link), flushed, and hands its path to `place`; the temporary file is gone afterwards. */
+  async function viaTemp<T>(op: string, path: string, target: string, text: string, place: (temp: string) => Promise<T>): Promise<T> {
     await mkdir(dirname(target), { recursive: true });
     const tempDir = join(base, TEMP);
+    await refuseLinks(op, path, TEMP);
     await mkdir(tempDir, { recursive: true });
     const temp = join(tempDir, `${randomBytes(8).toString("hex")}.tmp`);
     try {
@@ -189,17 +199,13 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
       guard("list", path, async () => {
         try {
           const dir = await resolveInside("list", path);
-          const entries = await readdir(dir, { withFileTypes: true });
-          const shown = entries.filter((e) => !(dir === base && (e.name === TEMP || (visible && !visible.has(e.name)))));
-          const withStat = await Promise.all(
-            shown.map(async (e): Promise<DirEntry> => {
-              // lstat: a link is reported as itself, so listing never reveals what lies outside the root.
-              const s = await lstat(join(dir, e.name)).catch(() => null);
-              const st: Stat = s ? statOf(s) : { kind: "file", size: 0, modified: 0 };
-              return { name: e.name, kind: e.isDirectory() ? "dir" : "file", size: e.isDirectory() ? 0 : st.size, modified: st.modified };
-            }),
-          );
-          return withStat.sort(byName);
+          const names = (await readdir(dir)).filter((name) => !(dir === base && (name === TEMP || (visible && !visible.has(name)))));
+          // What a link is, by lstat, the test the other operations refuse by (readdir's type would also call a
+          // Windows placeholder, such as OneDrive's, a link). A link is not shown, nor an entry gone since readdir.
+          const entries = await Promise.all(names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })));
+          return entries
+            .flatMap(({ name, s }): DirEntry[] => (s && !s.isSymbolicLink() ? [{ name, ...statOf(s) }] : []))
+            .sort(byName);
         } catch (e) {
           if (isMissing(e)) return [];
           throw e;
@@ -236,7 +242,7 @@ export function createRecordFiles(root: string): RecordFiles {
               list: files.list,
               writeAbsent: async (path, text) => {
                 const target = await resolveInside("eraseSpace", path);
-                return viaTemp(target, text, (temp) => placeIfAbsent(temp, target));
+                return viaTemp("eraseSpace", path, target, text, (temp) => placeIfAbsent(temp, target));
               },
               removeFolder: async (path) => {
                 await rm(await resolveInside("eraseSpace", path), { recursive: true, force: true });
@@ -252,7 +258,7 @@ export function createRecordFiles(root: string): RecordFiles {
       guard("writeText", path, async () => {
         await allowWrite("writeText", path);
         const target = await resolveInside("writeText", path);
-        return viaTemp(target, text, async (temp) => {
+        return viaTemp("writeText", path, target, text, async (temp) => {
           if (expect === "absent") return placeIfAbsent(temp, target);
           const now = await stat(target).then(statOf, () => null);
           if (!now || !sameStat(now, expect)) return false;
@@ -278,7 +284,7 @@ export function createDeviceFiles(root: string, options: { visible?: readonly st
     writeText: (path, text) =>
       guard("writeText", path, async () => {
         const target = await resolveInside("writeText", path);
-        await viaTemp(target, text, (temp) => rename(temp, target));
+        await viaTemp("writeText", path, target, text, (temp) => rename(temp, target));
       }),
     remove: (path) =>
       guard("remove", path, async () => {

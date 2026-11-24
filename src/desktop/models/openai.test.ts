@@ -160,6 +160,46 @@ describe("an OpenAI-compatible reply", () => {
   });
 });
 
+describe("a server or a network error that echoes the key", () => {
+  const KEY = "sk-test-DUMMY0123456789abcdefDUMMY0123456789";
+  const echoing = (fetch: typeof globalThis.fetch) => createOpenAI(testEnvironment("/unused", { path: "", home: "", platform: "linux" }, { fetch }), async () => ({ baseUrl: base, key: KEY }));
+  /** Every failure the provider can give, as the text that would cross to the renderer and reach a log. */
+  const failures = async (p: ReturnType<typeof createOpenAI>): Promise<string[]> => [
+    String((await p.status(live())).detail),
+    String(await p.stream(job(), () => undefined, live()).then(() => "no failure", (e: unknown) => (e instanceof Error ? e.message : String(e)))),
+  ];
+  const noKey = (said: string[]) => {
+    for (const text of said) {
+      expect(text).not.toContain(KEY);
+      // Not even the start of it, as a cut-off excerpt would leave.
+      expect(text).not.toContain(KEY.slice(0, 12));
+    }
+  };
+
+  it("an error body that names the key, as a JSON message or plain text, and cut off anywhere, says <key> instead", async () => {
+    for (const body of [JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}` } }), `bad key ${KEY}`, `${"x".repeat(280)} ${KEY}`]) {
+      for (const status of [401, 500]) {
+        handler = (_q, res) => { res.writeHead(status); res.end(body); };
+        const said = await failures(provider(KEY));
+        noKey(said);
+        if (!body.startsWith("x")) for (const text of said) expect(text).toContain("<key>");
+      }
+    }
+  });
+
+  it("an error in the stream that names the key says <key> instead", async () => {
+    handler = (_q, res) => { sse(res, delta("x"), { error: { message: `key ${KEY} is over its quota` } }); res.end(); };
+    const failed = (await provider(KEY).stream(job(), () => undefined, live()).catch((e: unknown) => e)) as Fault;
+    expect(failed.message).toMatch(/stopped the reply: key <key> is over its quota$/);
+    noKey([failed.message, failed.detail]);
+  });
+
+  it("a fetch that throws with the key in its message or its cause tells neither", async () => {
+    const thrown = Object.assign(new TypeError(`fetch failed for Bearer ${KEY}`), { cause: Object.assign(new Error(`connection refused, Authorization: Bearer ${KEY}`), { code: KEY }) });
+    noKey(await failures(echoing(() => Promise.reject(thrown))));
+  });
+});
+
 describe("an OpenAI-compatible reply that reasons first", () => {
   it("reports streamed reasoning (under any of its usual names) and tool calls as activity, never as text", async () => {
     handler = (_q, res) => {
