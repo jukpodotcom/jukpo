@@ -16,6 +16,7 @@ import * as Marks from "../components/Marks";
 import { Chip, Elapsed, Verdict } from "../components/Marks";
 import { Eyebrow, Foot, Part, StepCard } from "../components/StepCard";
 import { Frame } from "../components/Page";
+import { ThinkingNotes } from "../components/ThinkingNotes";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
 import { Notes } from "../notes/Notes";
 import { Offers } from "../splits/Offers";
@@ -322,6 +323,7 @@ function Compare({ step, session, study, leave }: { step: Extract<IdeaSession["s
         <Part>
           {mine && mine.text !== "" && <div data-testid="compare-comment" aria-live="polite"><Prose text={mine.text} /></div>}
           {streaming && <Waiting what={GUESS.comparing} hint={WAITING.compare} />}
+          {streaming && <ThinkingNotes thoughts={mine?.thoughts} />}
         </Part>
       )}
       <Foot>
@@ -342,10 +344,13 @@ function WritingLine({ session }: { session: IdeaSession }) {
   if (!w) return null;
   const doing = WAITING.writing.modelDoing(session.lesson?.status ?? null);
   return (
-    <p role="status" data-testid="writing-status" className="flex items-center gap-2 text-small text-faint">
-      <Loader2 className="size-3 animate-spin" aria-hidden />
-      {[WAITING.writing.status(w.cards, w.of, w.done), doing].filter(Boolean).join(" · ")}
-    </p>
+    <div className="flex flex-col items-start gap-1.5">
+      <p role="status" data-testid="writing-status" className="flex items-center gap-2 text-small text-faint">
+        <Loader2 className="size-3 animate-spin" aria-hidden />
+        {[WAITING.writing.status(w.cards, w.of, w.done), doing].filter(Boolean).join(" · ")}
+      </p>
+      <ThinkingNotes thoughts={session.lesson?.status?.thoughts} />
+    </div>
   );
 }
 
@@ -389,6 +394,7 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
           <ActivityHeader kind="lessonCard" detail={of ? `card ${w.index + 1} of about ${of}` : `card ${w.index + 1}`} />
           {/* The thinking status joins the wait here, where the learner is looking. */}
           <Waiting key={w.index} what={WAITING.writing.nextCard(w.index + 1, WAITING.writing.modelDoing(l?.status ?? null))} hint={WAITING.writing.nextCardHint} clock />
+          <ThinkingNotes thoughts={l?.status?.thoughts} />
         </Part>
         <ReadSoFar read={step.read} />
         <Foot>
@@ -425,6 +431,7 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
           <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
           <p className="text-faint">{WAITING.writing.meanwhile}</p>
         </div>
+        <ThinkingNotes thoughts={l?.status?.thoughts} />
       </Part>
       <Foot>
         <Button variant="secondary" onClick={onBack}>Back to Space</Button>

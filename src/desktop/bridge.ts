@@ -16,14 +16,14 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type
 
 /**
  * "string"; "expect": "absent" or a file version (a kind, a size, a modified
- * time and a content hash); the models port's: "boolean?" (may be left out),
+ * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
  * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
  * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task); the shell's: "guided" (a provider that has an
  * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */
-type ArgType = "string" | "folder" | "files" | "expect" | "boolean?" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
+type ArgType = "string" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -55,6 +55,8 @@ const MODELS_METHODS = {
   signIn: ["provider"],
   tiers: [],
   setTier: ["tier", "choice"],
+  showThinking: [],
+  setShowThinking: ["boolean"],
   complete: ["requestId", "completion"],
 } as const satisfies Record<keyof ModelsPort, readonly ArgType[]>;
 const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
@@ -196,6 +198,9 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "files":
         if (!isExportFiles(v)) throw bad("a list of Markdown files: flat names ending in .md, and their text");
+        break;
+      case "boolean":
+        if (typeof v !== "boolean") throw bad("a boolean");
         break;
       case "boolean?":
         if (v !== undefined && typeof v !== "boolean") throw bad("a boolean");

@@ -27,7 +27,7 @@
  * lost when its step went.
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { toModelError, type Models } from "../models";
+import { onThoughts, toModelError, type Models } from "../models";
 import { ASK_TASK, COMPARE_TASK, EXPLAIN_TASK, readReply, request, type TutorContext } from "./prompt";
 
 export { ASK_MARKER, ASK_TASK, COMPARE_MARKER, COMPARE_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_GUESS_CHARS, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_QUESTION_CHARS } from "./prompt";
@@ -43,6 +43,8 @@ export interface TutorState {
   readonly status: "streaming" | "done" | "failed";
   readonly text: string;
   readonly error: string | null;
+  /** What the model has thought so far, while it has not begun to write, if the learner allows it. Never kept past the reply. */
+  readonly thoughts?: string;
 }
 
 export interface Tutor {
@@ -88,6 +90,9 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       const asked = kind === "explain" ? request.explain(known) : kind === "compare" ? request.compare(known, question ?? "") : request.ask(known, question ?? "");
       let text = "";
       const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : kind === "compare" ? COMPARE_TASK : ASK_TASK, asked.system, asked.messages, {
+        onStatus: onThoughts((thoughts) => {
+          if (alive() && !stopped && text === "") publish({ ...base, status: "streaming", text, error: null, thoughts });
+        }),
         onText: (piece) => {
           if (!alive() || stopped) return;
           text += piece;

@@ -178,7 +178,15 @@ export type ModelErrorCode = "NO_MODEL" | "OFF" | "NOT_INSTALLED" | "SIGNED_OUT"
 export interface ModelStatus {
   readonly phase: "thinking" | "working" | "writing";
   readonly seconds: number;
+  /**
+   * What the model has thought so far, as plain text, only its last `THOUGHTS_CAP` characters: present only when the learner
+   * allows it (`ModelsPort.showThinking`) and the task is one whose thoughts may be shown. Shown, never kept: not stored, logged or exported.
+   */
+  readonly thoughts?: string;
 }
+
+/** The most of a reply's thoughts that cross to the window: the last this many characters. */
+export const THOUGHTS_CAP = 4000;
 
 /** One reply under way. */
 export interface Completion {
@@ -209,6 +217,9 @@ export interface ModelsPort {
   tiers(): Promise<Tiers>;
   /** Chooses a tier's model; null clears it. */
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
+  /** Whether a reply's thoughts may be shown (per device; on unless turned off). Off, no thought text leaves the main process. */
+  showThinking(): Promise<boolean>;
+  setShowThinking(on: boolean): Promise<void>;
   /** One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a second until text comes). */
   complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion;
 }

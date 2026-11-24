@@ -15,6 +15,7 @@ import { Appearance } from "./Appearance";
 import { ProvidersCard } from "./ProvidersCard";
 import { Storage } from "./Storage";
 import { TasksCard } from "./Tasks";
+import { ThinkingCard } from "./Thinking";
 import { TiersCard } from "./Tiers";
 import { useProviders } from "./useProviders";
 
@@ -93,6 +94,7 @@ function ModelSection() {
     <Group title="Model" help="Where replies come from, and which model answers what.">
       <ProvidersCard providers={providers} />
       <TiersCard statuses={providers.statuses} onChanged={() => setTiersChanged((n) => n + 1)} />
+      <ThinkingCard />
       <TasksCard statuses={providers.statuses} version={tiersChanged} />
     </Group>
   );

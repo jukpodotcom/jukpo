@@ -106,7 +106,7 @@ export const CANNED = {
 };
 
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
-const SPACES_REPLIES = (delay: number, think = 0) => [
+const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
@@ -114,15 +114,15 @@ const SPACES_REPLIES = (delay: number, think = 0) => [
   ...L8_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
   // A lesson streams in pieces too, so the waiting screen can be seen while it is written.
-  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think })),
+  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think, ...(thought !== undefined ? { thought } : {}) })),
   ...L6_REPLIES(),
   ...L9_REPLIES(),
 ];
 
 /** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */
-export async function fakeSpacesModel(root: string, delay = 70, think = 0) {
+export async function fakeSpacesModel(root: string, delay = 70, think = 0, thought?: string) {
   const bin = join(root, "fakebin");
-  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay, think) });
+  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay, think, thought) });
   const codex = join(bin, "codex");
   await writeFile(codex, CODEX("null", "[]"));
   await chmod(codex, 0o755);
@@ -132,11 +132,11 @@ export async function fakeSpacesModel(root: string, delay = 70, think = 0) {
     env: { PATH: `${bin}:${dirname(process.execPath)}`, HOME: home },
     claude,
     /** Put in `launch({ before })`: the tiers' models, as Settings would keep them. */
-    async choose(device: string) {
+    async choose(device: string, models: { showThinking?: boolean } = {}) {
       const file = join(device, "settings.json");
       const old = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
       await mkdir(device, { recursive: true });
-      await writeFile(file, json({ ...old, models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } }));
+      await writeFile(file, json({ ...old, models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } }, ...models } }));
     },
     replies: SPACES_REPLIES,
   };

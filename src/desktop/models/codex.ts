@@ -64,6 +64,11 @@ export function activityOf(method: string, params: unknown): Activity | null {
   return method.startsWith("item/") || method === "turn/plan/updated" || method === "thread/tokenUsage/updated" ? "working" : null;
 }
 
+/** The reasoning text a server notification carries (a reasoning text or summary delta), or null. */
+export function thoughtOf(method: string, params: unknown): string | null {
+  return method === "item/reasoning/textDelta" || method === "item/reasoning/summaryTextDelta" ? text(obj(params)["delta"]) : null;
+}
+
 /** The entries a `model/list` page offers: each visible model at each effort that has a level. */
 export function modelsOf(page: unknown): ModelInfo[] {
   const listed = obj(page)["data"];
@@ -212,7 +217,7 @@ export function createCodex(env: Environment): Provider {
           const p = obj(params);
           if (p["threadId"] !== thread) return;
           const activity = activityOf(method, p);
-          if (activity) onActivity?.(activity);
+          if (activity) onActivity?.(activity, thoughtOf(method, p) ?? undefined);
           if (method === "item/started") {
             const item = obj(p["item"]);
             if (item["type"] !== "agentMessage" || item["phase"] === "commentary") notAnswer.add(item["id"]);

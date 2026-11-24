@@ -40,7 +40,7 @@ export function replyArguments(model: string, systemPromptFile: string): string[
   return ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", "", "--model", model, "--system-prompt-file", systemPromptFile];
 }
 
-type Line = { text: string } | { activity: Activity } | { end: true } | { error: string } | null;
+type Line = { text: string } | { activity: Activity; thought?: string } | { end: true } | { error: string } | null;
 
 /**
  * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the start of
@@ -53,10 +53,11 @@ export function parseLine(line: string): Line {
   } catch {
     return null;
   }
-  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown };
+  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; thinking?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown };
   if (e.type === "stream_event" && e.event?.type === "content_block_delta") {
     const delta = e.event.delta;
-    if (delta?.type === "thinking_delta" || delta?.type === "signature_delta") return { activity: "thinking" };
+    if (delta?.type === "thinking_delta") return typeof delta.thinking === "string" && delta.thinking !== "" ? { activity: "thinking", thought: delta.thinking } : { activity: "thinking" };
+    if (delta?.type === "signature_delta") return { activity: "thinking" };
     if (delta?.type === "input_json_delta") return { activity: "working" };
     const text = delta?.text;
     return typeof text === "string" && text !== "" ? { text } : null;
@@ -139,7 +140,7 @@ export function createClaude(env: Environment): Provider {
             const parsed = parseLine(line);
             if (parsed === null) continue;
             if ("text" in parsed) onText(parsed.text);
-            else if ("activity" in parsed) onActivity?.(parsed.activity);
+            else if ("activity" in parsed) onActivity?.(parsed.activity, parsed.thought);
             else if ("end" in parsed) ended = true;
             else throw new Fault("FAILED", `Claude Code could not answer: ${excerpt(parsed.error)}`);
           }

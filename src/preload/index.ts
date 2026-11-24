@@ -25,7 +25,7 @@ function complete(request: CompleteRequest, onText: (text: string) => void, onSt
   };
   const statusListener = (_event: unknown, got: unknown, status: unknown) => {
     const s = status as Partial<ModelStatus> | null;
-    if (got === id && s && (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") && typeof s.seconds === "number") onStatus?.({ phase: s.phase, seconds: s.seconds });
+    if (got === id && s && (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") && typeof s.seconds === "number") onStatus?.({ phase: s.phase, seconds: s.seconds, ...(typeof s.thoughts === "string" ? { thoughts: s.thoughts } : {}) });
   };
   ipcRenderer.on("models:text", listener);
   ipcRenderer.on("models:status", statusListener);

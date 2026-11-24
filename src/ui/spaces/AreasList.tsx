@@ -15,6 +15,7 @@ import { Panel } from "../components/Card";
 import { DropdownMenu } from "../components/Menu";
 import { Steps } from "../components/Marks";
 import { cx } from "../components/cx";
+import { ThinkingNotes } from "../components/ThinkingNotes";
 import { useNoted } from "../notes/useNotebook";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../graph/Mark";
 import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../words";
@@ -176,6 +177,7 @@ function AreaRow({ space, area, learning: how, unfolded, focused, selected, onId
             <Steps className="text-small" labels={steps} step={step} note={job ? { at: 1, text: `${job.ideas.length} so far` } : undefined} />
           )}
           <p className="text-small text-faint">{WAITING.openArea}</p>
+          <ThinkingNotes thoughts={phase === "drafting" ? job?.thoughts : undefined} />
           {job && job.ideas.length > 0 && (
             <ul aria-label="Ideas arriving" className="flex list-disc flex-col gap-1.5 rounded-row border border-line bg-recessed py-2.5 pl-8 pr-3 text-body shadow-well marker:text-faint">
               {job.ideas.map((i, n) => (

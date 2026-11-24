@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activityOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
+import { activityOf, thoughtOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
 import { fakeLauncher, peer, testEnvironment, type FakeChild, type Spawned } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -291,6 +291,9 @@ describe("a Codex reply that reasons first", () => {
     expect(activityOf("item/reasoning/textDelta", {})).toBe("thinking");
     expect(activityOf("item/completed", { item: { type: "reasoning" } })).toBe("thinking");
     expect(activityOf("item/agentMessage/delta", {})).toBeNull();
+    expect(thoughtOf("item/reasoning/summaryTextDelta", { delta: "weighing it" })).toBe("weighing it");
+    expect(thoughtOf("item/reasoning/textDelta", { delta: "" })).toBeNull();
+    expect(thoughtOf("item/agentMessage/delta", { delta: "the answer" })).toBeNull();
     expect(activityOf("item/started", { item: { type: "agentMessage" } })).toBeNull();
     expect(activityOf("turn/plan/updated", {})).toBe("working");
     expect(activityOf("thread/started", {})).toBeNull();

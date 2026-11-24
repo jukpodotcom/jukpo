@@ -29,7 +29,7 @@
  * kinds of idea) would still edit every registered kind.
  */
 import type { ChatMessage } from "../port";
-import { ModelError, type Models } from "../models";
+import { ModelError, onThoughts, type Models } from "../models";
 import type { SystemPrompt, TaskId } from "../tasks";
 import { BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
@@ -59,12 +59,13 @@ export interface Drafted<T> {
 
 export interface Drafting {
   /** A title and areas for what the learner wants to learn (Standard tier). */
-  space(goal: string, onPartial: (draft: SpacePreview) => void): Drafted<SpaceDraft>;
+  space(goal: string, onPartial: (draft: SpacePreview) => void, onThinking?: (thoughts: string) => void): Drafted<SpaceDraft>;
   /**
    * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the size test are
    * redrafted once, in a second call; what is still refused is dropped.
    */
-  ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void): Drafted<IdeasDraft>;
+  ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void, onThinking?: (thoughts: string) => void): Drafted<IdeasDraft>;
+  /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
   /** The Space's big picture, about two minutes of reading (Standard tier). */
   overview(input: OverviewInput): Drafted<OverviewDraft>;
   /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
@@ -77,12 +78,13 @@ export interface Drafting {
 
 export function createDrafting(models: Models): Drafting {
   /** One streamed, validated reply: `read` turns the whole text into a draft or a reason. */
-  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true): Drafted<T> {
+  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void): Drafted<T> {
     let text = "";
     let settled = false;
     let last = "";
     const reply = models.ask(task, request.system, request.messages, {
       json,
+      ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
         text += piece;
         if (!preview || settled) return;
@@ -101,12 +103,12 @@ export function createDrafting(models: Models): Drafting {
   }
 
   return {
-    space: (goal, onPartial) => run(SPACE_TASK, spaceRequest(goal), previewSpace, onPartial, (t) => readSpaceDraft(t, goal)),
-    ideas(input, onPartial) {
+    space: (goal, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal), previewSpace, onPartial, (t) => readSpaceDraft(t, goal), true, onThinking),
+    ideas(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
       const result = (async () => {
-        const first = run(IDEAS_TASK, ideasRequest(input), previewIdeas, onPartial, screenIdeas);
+        const first = run(IDEAS_TASK, ideasRequest(input), previewIdeas, onPartial, screenIdeas, true, onThinking);
         current = first;
         const screened = await first.result;
         // One redraft for the ideas the size test refused. If it fails the refused ideas are simply dropped, but a stop is the learner's and ends it all.
@@ -114,7 +116,7 @@ export function createDrafting(models: Models): Drafting {
         let replacements: Replacements = [];
         if (refused.length > 0) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
-          const second = run(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), null, () => {}, screenReplacements);
+          const second = run(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), null, () => {}, screenReplacements, true, onThinking);
           current = second;
           replacements = await second.result.catch((e: unknown) => {
             if (e instanceof ModelError && e.code === "STOPPED") throw e;

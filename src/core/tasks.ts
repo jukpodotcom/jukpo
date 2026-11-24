@@ -75,6 +75,17 @@ export interface TaskInfo {
 export const TASK_IDS = [SPACE_TASK, IDEAS_TASK, REDRAFT_TASK, OVERVIEW_TASK, BRIDGES_TASK, IDEA_SPLIT_TASK, AREA_SPLIT_TASK, SPACE_SPLIT_TASK, LESSON_TASK, CHECK_TASK, BANK_TASK, REFILL_TASK, WHOLE_TASK, GRADE_TASK, EXPLAIN_TASK, ASK_TASK, COMPARE_TASK] as const;
 export type TaskId = (typeof TASK_IDS)[number];
 
+/**
+ * The tasks whose thoughts may be shown to the learner, and the only ones: the main process sends thought text for these and for
+ * nothing else. A thought about a question holds the question and its answer, so the question tasks (the bank, a refill, a
+ * whole-idea question) are never here, nor is anything not in the task table. A task is added here only after reading what its
+ * thoughts would hold.
+ */
+export const THINKING_TASKS: readonly TaskId[] = [LESSON_TASK, EXPLAIN_TASK, ASK_TASK, COMPARE_TASK, SPACE_TASK, IDEAS_TASK, REDRAFT_TASK, OVERVIEW_TASK, IDEA_SPLIT_TASK, AREA_SPLIT_TASK, SPACE_SPLIT_TASK, GRADE_TASK, CHECK_TASK];
+
+/** Whether the thoughts of a reply for `task` (as the request names it) may be shown. */
+export const mayShowThoughts = (task: string): boolean => (THINKING_TASKS as readonly string[]).includes(task);
+
 export const isTaskId = (x: unknown): x is TaskId => (TASK_IDS as readonly unknown[]).includes(x);
 
 /** In the order Settings lists them: by group, then as a learner meets them. */

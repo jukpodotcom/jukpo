@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ProviderId } from "../../core/port";
+import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
 import { Fault } from "./fault";
@@ -325,6 +325,72 @@ describe("a reply", () => {
       expect(seen.at(-1)).toMatch(/^writing \d+$/);
       expect(seen.filter((s) => s.startsWith("writing"))).toHaveLength(1);
     }, 15_000);
+
+    describe("what it thought", () => {
+      /** A provider that thinks the given pieces aloud, then writes "ok". */
+      const aloud = (...pieces: string[]) => scripted({
+        stream: async (_job, onText, _signal, onActivity) => {
+          for (const piece of pieces) onActivity?.("thinking", piece);
+          await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent
+          onText("ok");
+        },
+      });
+      const asking = (task: string) => ({ ...request("claude", "m"), task });
+      const thoughtsOf = async (models: ReturnType<typeof adapter>, task: string) => {
+        const seen: (string | undefined)[] = [];
+        await models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result;
+        return seen;
+      };
+
+      it("is passed on with the status, in one piece for a burst, when the setting is on (the default) and the task allows it", async () => {
+        const seen = await thoughtsOf(adapter(all(aloud("Let me ", "think."))), "idea.lesson");
+        const said = seen.filter((t) => t !== undefined);
+        expect(said.length).toBeGreaterThan(0);
+        expect(new Set(said)).toEqual(new Set(["Let me think."]));
+      });
+
+      it("is never passed on for the question tasks, a refill, a whole-idea question, or a task it does not know", async () => {
+        for (const task of ["idea.bank", "bank.refill", "bank.whole", "bridge.suggest", "t"]) {
+          const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), task);
+          expect(seen.filter((t) => t !== undefined), task).toEqual([]);
+        }
+      });
+
+      it("is never passed on once the learner turned it off, and the setting is kept", async () => {
+        const models = adapter(all(aloud("hidden")));
+        expect(await models.showThinking()).toBe(true);
+        await models.setShowThinking(false);
+        expect(await models.showThinking()).toBe(false);
+        expect((await thoughtsOf(models, "idea.lesson")).filter((t) => t !== undefined)).toEqual([]);
+        await models.setShowThinking(true);
+        expect((await thoughtsOf(models, "idea.lesson")).some((t) => t === "hidden")).toBe(true);
+      });
+
+      it("is only the last 4000 characters, however long the model thinks", async () => {
+        const seen = (await thoughtsOf(adapter(all(aloud(...Array.from({ length: 30 }, () => "y".repeat(500)), "THE END"))), "idea.explain")).filter((t): t is string => t !== undefined);
+        expect(seen.length).toBeGreaterThan(0);
+        expect(Math.max(...seen.map((t) => t.length))).toBe(THOUGHTS_CAP);
+        expect(seen.at(-1)!.endsWith("THE END")).toBe(true);
+      });
+
+      it("is not logged, and a thought is not the reply", async () => {
+        const lines: string[] = [];
+        const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(l) });
+        const pieces: string[] = [];
+        expect(await models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result).toBe("ok");
+        expect(pieces).toEqual(["ok"]);
+        expect(lines.join("\n")).not.toMatch(/PRIVATE/);
+      });
+
+      it("is not sent after the call ends", async () => {
+        const seen: string[] = [];
+        const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); } });
+        await adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result;
+        const before = seen.length;
+        await new Promise((r) => setTimeout(r, 300));
+        expect(seen.length).toBe(before);
+      });
+    });
 
     it("logs one timing line per call, with sizes and times and never the prompt or the reply", async () => {
       const lines: string[] = [];

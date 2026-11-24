@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activityOf, createAntigravity, modelsOf, newSession } from "./antigravity";
+import { activityOf, thoughtOf, createAntigravity, modelsOf, newSession } from "./antigravity";
 import { fakeLauncher, peer, testEnvironment, type FakeChild } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -203,5 +203,7 @@ describe("an Antigravity reply that thinks first", () => {
 
   it("names which update kinds prove progress", () => {
     expect([activityOf("agent_thought_chunk"), activityOf("tool_call_update"), activityOf("current_mode_update"), activityOf(undefined)]).toEqual(["thinking", "working", null, null]);
+    expect(thoughtOf({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } })).toBe("hm");
+    expect([thoughtOf({ sessionUpdate: "agent_message_chunk", content: { text: "reply" } }), thoughtOf({ sessionUpdate: "agent_thought_chunk", content: {} })]).toEqual([null, null]);
   });
 });
