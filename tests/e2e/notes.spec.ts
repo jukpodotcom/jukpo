@@ -119,7 +119,10 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
   const launched = await launch({ before: async (home) => void (await seeded(home)) });
   try {
     let win = await launched.app.firstWindow();
+    // The panel may be at most the room of the page's row less what the page keeps (360). In the first window (960 wide) the sidebar leaves a row of 720, so the panel could not pass 360 and a drag to 460 would stop there; with the sidebar collapsed the row has room for every width this test asks for.
     await openStoicism(win);
+    await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+    await expect.poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(900);
     const width = async () => Math.round((await panel(win).boundingBox())!.width);
     await expect.poll(width).toBe(360);
     const handle = () => panel(win).getByRole("separator", { name: "Resize the notes" });

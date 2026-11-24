@@ -321,7 +321,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         dropped.add(area);
         job(area, null);
       } else if (state.opening[area]?.phase === "failed") job(area, null); // a failure is put away
-      else stops.get(area)?.();
+      else if (stops.has(area)) stops.get(area)!();
+      else if (state.opening[area]?.phase === "drafting") {
+        // Shown as drafting (so Stop is on screen) but the model has not been asked yet: the turn is still reading the Space. It is dropped, and `openNow` asks nothing and writes nothing.
+        dropped.add(area);
+        job(area, null);
+      }
     },
     forgetSpace(space) {
       areaStops.get(space)?.();
@@ -351,6 +356,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const before = await space.state();
       const area = before.areas.find((a) => a.id === areaId);
       if (!area || area.ideas.length > 0) return job(areaId, null); // gone, or opened meanwhile: the page already shows what is true
+      if (dropped.has(areaId)) return; // stopped while the Space was being read: the job is already gone
       const everyIdea = before.areas.flatMap((a) => a.ideas);
       const known = everyIdea.map((i) => i.title);
       const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));

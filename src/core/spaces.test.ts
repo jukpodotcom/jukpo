@@ -572,6 +572,17 @@ describe("opening several areas, and a Space that goes", () => {
     expect((await w.record.space(w.id).state()).areas[1]!.ideas).toEqual([]);
   });
 
+  it("Stop pressed the moment an area shows as drafting, before the Space has been read, asks nothing and writes nothing", async () => {
+    const w = await two();
+    const turn = w.work.openArea(w.id, w.light);
+    expect(w.work.state().opening[w.light]?.phase).toBe("drafting");
+    w.work.stopOpening(w.light);
+    await turn;
+    expect(w.work.state().opening).toEqual({});
+    expect(w.port.models.requests.filter((r) => r.task === "area.open")).toHaveLength(0);
+    expect((await w.record.space(w.id).state()).areas[0]!.ideas).toEqual([]);
+  });
+
   it("a Space deleted while its area drafts: the draft is ended, its job dropped, nothing written, no failure shown", async () => {
     const pieces = Array.from({ length: 40 }, (_, i) => LIGHT_ONLY.slice(i * 8, i * 8 + 8));
     let id = "";
