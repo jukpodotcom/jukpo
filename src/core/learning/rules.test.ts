@@ -11,6 +11,7 @@ describe("the rules", () => {
       revisitFactor: 2,
       combineDays: 3,
       bankMin: 6,
+      firstBank: 2,
       refillBelow: 2,
       maxRefreshers: 3,
       firstBackDays: 7,
@@ -51,6 +52,13 @@ describe("the rules", () => {
     const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankMin": 2.5, "gapsDays": [1, 2]}');
     expect(rules).toEqual({ ...DEFAULT_RULES, seenDays: 30 });
     expect(parseRules('{"seenDays": "30", "notesMinutes": 10}')).toEqual({ ...DEFAULT_RULES, notesMinutes: 10 });
+  });
+
+  it("a first bank larger than the bank is refused, and follows a smaller bank", () => {
+    expect(parseRules('{"firstBank": 3}').firstBank).toBe(3);
+    expect(parseRules('{"firstBank": 7}').firstBank).toBe(DEFAULT_RULES.firstBank);
+    expect(parseRules('{"firstBank": 0}').firstBank).toBe(DEFAULT_RULES.firstBank);
+    expect(parseRules('{"bankMin": 1}').firstBank).toBe(1);
   });
 
   it("nested keys are checked one by one", () => {

@@ -9,7 +9,8 @@
  * ordinary pick, that whole-idea questions are for when two or more of an
  * idea's key points are asked together, and when a key point is short: fewer
  * unseen practice questions than the rules' `refillBelow`, or no unseen
- * transfer case. It reads the replayed state and the rules and `now`; it
+ * transfer case; and, before a lesson is ready, what its first practice
+ * needs (`firstNeed`). It reads the replayed state and the rules and `now`; it
  * writes nothing and asks no model.
  *
  * What a caller may rely on: every function is pure and returns the same for
@@ -69,6 +70,17 @@ export function needOf(have: BankHave, rules: Rules): { practice: number; transf
   const practice = Math.max(rules.bankMin - have.practice, have.fresh < rules.refillBelow ? rules.bankMin - have.fresh : 0, have.types < MIN_TYPES ? MIN_TYPES - have.types : 0, 0);
   const transfer = have.transfers < rules.transferUnseen;
   return practice > 0 || transfer ? { practice, transfer } : null;
+}
+
+/**
+ * How many more a key point needs before its lesson is ready: practice questions not yet asked (a lesson's card check is asked
+ * while it is read, so it is not one of them) up to the rules' `firstBank`. Never a transfer case: that, and the rest up to
+ * `bankMin`, is `needOf`'s, in the background. Null if it is not short.
+ */
+export function firstNeed<Q extends Counted & { readonly card?: number }>(id: KeyPointId, questions: readonly Q[], rules: Rules): { practice: number; transfer: false } | null {
+  const unasked = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined).length;
+  const practice = Math.max(0, rules.firstBank - unasked);
+  return practice > 0 ? { practice, transfer: false } : null;
 }
 
 /** What `questions` give key point `id`; `fresh` and `unused` say which are unseen in the window and which transfer cases were never asked. */
