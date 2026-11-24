@@ -89,14 +89,11 @@ async function toCard(win: Page) {
   await open(win, "Vnodes");
   const start = win.getByRole("button", { name: "Start the lesson" });
   await start.click();
-  const ready = win.getByText("Your lesson is ready.");
+  // Read as it is written: the opening comes as soon as it streams, and the card on screen becomes the kept one in place.
   const skip = win.getByRole("button", { name: "Skip", exact: true });
-  await expect(async () => {
-    if (await ready.isVisible()) await start.click();
-    await expect(skip).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 20_000 });
+  await expect(skip).toBeVisible({ timeout: 20_000 });
   await skip.click();
-  await expect(win.getByTestId("lesson-card")).toBeVisible();
+  await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: 20_000 });
 }
 
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;

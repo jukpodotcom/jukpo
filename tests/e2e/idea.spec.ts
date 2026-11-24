@@ -223,7 +223,7 @@ test("I already know this: a right answer for every key point and the transfer c
   }
 });
 
-test("a lesson that is not yet written is written when the learner starts it, and opens when they start it", async () => {
+test("a lesson that is not yet written is written when the learner starts it, and is read as it comes", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
@@ -231,17 +231,11 @@ test("a lesson that is not yet written is written when the learner starts it, an
     const win = await app.firstWindow();
     await open(win, "Vnodes");
     await win.getByRole("button", { name: "Start the lesson" }).click();
-    await expect(win.getByTestId("opener").or(win.getByTestId("lesson-writing"))).toBeVisible();
-    // The waiting screen never jumps ahead: once the lesson is ready, Start the lesson is there, focused.
-    const ready = win.getByTestId("lesson-writing").getByRole("button", { name: "Start the lesson" });
-    await expect(win.getByTestId("opener").or(ready)).toBeVisible({ timeout: 20_000 });
-    if (await ready.isVisible()) {
-      await expect(ready).toBeFocused();
-      await ready.click();
-    }
-    await expect(win.getByTestId("opener")).toBeVisible();
+    // The opening comes in its own look as soon as it is written; there is no "ready" screen to start again from.
+    await expect(win.getByTestId("opener")).toBeVisible({ timeout: 20_000 });
     await win.getByRole("button", { name: "Skip", exact: true }).click();
-    await expect(win.getByTestId("lesson-card")).toBeVisible();
+    await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: 20_000 });
+    await expect(win.getByText("Your lesson is ready.")).toHaveCount(0);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
@@ -261,9 +255,8 @@ test("a lesson whose model thinks first says so, with the seconds, then shows th
     // The seconds count on while it thinks, and the thought itself is never shown.
     await expect.poll(async () => Number(/\((\d+) s\)/.exec((await writing.textContent()) ?? "")?.[1] ?? 0)).toBeGreaterThanOrEqual(2);
     await expect(writing).not.toContainText("private thought");
-    const ready = writing.getByRole("button", { name: "Start the lesson" });
-    await expect(win.getByTestId("opener").or(ready)).toBeVisible({ timeout: 30_000 });
-    await expect(writing).not.toContainText("The model is thinking");
+    await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByText(/The model is thinking/)).toHaveCount(0);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
