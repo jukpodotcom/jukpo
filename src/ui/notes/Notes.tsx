@@ -148,7 +148,9 @@ function Sized({ children }: { children: React.ReactNode }) {
       last = fit(startW + (startX - ev.clientX));
       setLive(last);
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      // Moves are delivered once a frame, so under load the last one may only be told by the release: take its place too. A cancel's place is not the pointer's.
+      if (ev.type === "pointerup") move(ev);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
