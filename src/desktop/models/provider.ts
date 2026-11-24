@@ -8,7 +8,32 @@
  * Also here, because two or more providers share them: how a conversation
  * becomes the one prompt a CLI takes, and the rules added to a system prompt.
  */
-import type { ChatMessage, ModelInfo } from "../../core/port";
+import type { ChatMessage, ModelInfo, UsageFact, UsageWindow } from "../../core/port";
+
+/** A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max` characters; null if nothing is left. */
+export function cleanWord(x: unknown, max = 40): string | null {
+  if (typeof x !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const kept = x.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max).trim();
+  return kept === "" ? null : kept;
+}
+
+/** The longest a reset may lie ahead and be believed (a month); a later one is not shown. */
+const RESET_HORIZON = 31 * 86_400_000;
+
+/** A window as a provider gave it, made safe: whole minutes, a percent within 0–100, a reset within a month of `now`, a short scope. */
+export function cleanWindow(w: { minutes: unknown; scope: unknown; usedPercent: number; resetsAt: number | null }, now = Date.now()): UsageWindow {
+  const minutes = typeof w.minutes === "number" && Number.isFinite(w.minutes) && w.minutes >= 1 ? Math.round(w.minutes) : null;
+  const resetsAt = w.resetsAt !== null && Number.isFinite(w.resetsAt) && w.resetsAt - now <= RESET_HORIZON && w.resetsAt > now - RESET_HORIZON ? w.resetsAt : null;
+  return { minutes, scope: cleanWord(w.scope), usedPercent: Math.min(100, Math.max(0, w.usedPercent)), resetsAt };
+}
+
+/** What a provider says about its plan: its name, its limits (null if none), and other facts. */
+export interface PlanReading {
+  readonly plan: string | null;
+  readonly windows: readonly UsageWindow[] | null;
+  readonly facts: readonly UsageFact[];
+}
 import type { Launcher } from "./launcher";
 import type { OpenUrl } from "./openurl";
 
@@ -44,7 +69,15 @@ export interface Provider {
    * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is not
    * reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for minutes before it writes is not taken for dead.
    */
-  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity, thought?: string) => void): Promise<void>;
+  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity, thought?: string) => void, onPlan?: (windows: readonly UsageWindow[]) => void): Promise<void>;
+  /**
+   * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none (signed
+   * out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way to say.
+   * Rejects when it could not be read (no answer, a process that died, the signal): that is not "none".
+   *
+   * (`stream`'s `onPlan` hears the limits a provider reports during a reply, where it does: a reading for free.)
+   */
+  usage?(signal: AbortSignal): Promise<PlanReading | null>;
 }
 
 /** What the provider modules are given. */

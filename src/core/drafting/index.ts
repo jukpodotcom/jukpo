@@ -30,6 +30,7 @@
  */
 import type { ChatMessage } from "../port";
 import { ModelError, onThoughts, type Models } from "../models";
+import type { About } from "../activity";
 import type { SystemPrompt, TaskId } from "../tasks";
 import { BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
@@ -83,12 +84,14 @@ export interface Drafting {
 
 export function createDrafting(models: Models): Drafting {
   /** One streamed, validated reply: `read` turns the whole text into a draft or a reason. */
-  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void): Drafted<T> {
+  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void, automatic = false): Drafted<T> {
     let text = "";
     let settled = false;
     let last = "";
     const reply = models.ask(task, request.system, request.messages, {
       json,
+      about,
+      ...(automatic ? { work: { rank: () => 1 }, onRestart: () => { text = ""; last = ""; } } : {}),
       ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
         text += piece;
@@ -108,13 +111,13 @@ export function createDrafting(models: Models): Drafting {
   }
 
   return {
-    space: (goal, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal), previewSpace, onPartial, (t) => readSpaceDraft(t, goal), true, onThinking),
-    spaceOrAsk: (goal, asking, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal, asking), previewSpace, onPartial, (t) => readSpaceReply(t, goal, asking.mayAsk === true), true, onThinking),
+    space: (goal, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal), {}, previewSpace, onPartial, (t) => readSpaceDraft(t, goal), true, onThinking),
+    spaceOrAsk: (goal, asking, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal, asking), {}, previewSpace, onPartial, (t) => readSpaceReply(t, goal, asking.mayAsk === true), true, onThinking),
     ideas(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
       const result = (async () => {
-        const first = run(IDEAS_TASK, ideasRequest(input), previewIdeas, onPartial, screenIdeas, true, onThinking);
+        const first = run(IDEAS_TASK, ideasRequest(input), { name: input.area.title }, previewIdeas, onPartial, screenIdeas, true, onThinking);
         current = first;
         const screened = await first.result;
         // One redraft for the ideas the size test refused. If it fails the refused ideas are simply dropped, but a stop is the learner's and ends it all.
@@ -122,7 +125,7 @@ export function createDrafting(models: Models): Drafting {
         let replacements: Replacements = [];
         if (refused.length > 0) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
-          const second = run(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), null, () => {}, screenReplacements, true, onThinking);
+          const second = run(REDRAFT_TASK, redraftRequest(input, keptOf(screened), refused), { name: input.area.title }, null, () => {}, screenReplacements, true, onThinking);
           current = second;
           replacements = await second.result.catch((e: unknown) => {
             if (e instanceof ModelError && e.code === "STOPPED") throw e;
@@ -135,13 +138,13 @@ export function createDrafting(models: Models): Drafting {
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
-    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), null, () => {}, readOverview, false),
-    splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), null, () => {}, (t) => readIdeaSplit(t, input)),
-    splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), null, () => {}, (t) => readAreaSplit(t, input)),
-    splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), null, () => {}, (t) => readSpaceSplit(t, input)),
+    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false, undefined, true),
+    splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
+    splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readAreaSplit(t, input)),
+    splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), { name: input.title }, null, () => {}, (t) => readSpaceSplit(t, input)),
     bridges(pairs) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
-      return run(BRIDGES_TASK, bridgesRequest(pairs), null, () => {}, (t) => readBridgeDrafts(t, pairs));
+      return run(BRIDGES_TASK, bridgesRequest(pairs), {}, null, () => {}, (t) => readBridgeDrafts(t, pairs), true, undefined, true);
     },
   };
 }

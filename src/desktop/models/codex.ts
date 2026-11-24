@@ -22,16 +22,17 @@
  * an approval anyway, it is cancelled; any other request from it is answered
  * "method not found". The server still writes its own state to Codex's home.
  *
- * Hides: the app-server's calls and their order, how the sign-in, the plan
- * and the models are read, and that Codex has a thinking effort apart from
+ * Hides: the app-server's calls and their order, how the sign-in, the plan,
+ * the plan's limits (`account/rateLimits/read`: each limit's used percent,
+ * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking effort apart from
  * the model: a model offered at several efforts is several entries here,
  * `<model>@<effort>` named "<Name> (<Level>)"; `stream` splits the id again.
  */
-import type { ModelInfo } from "../../core/port";
+import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { cleanWindow, cleanWord, systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
 
 const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed. Install it from https://developers.openai.com/codex/cli, then check again.");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
@@ -89,6 +90,51 @@ export function modelsOf(page: unknown): ModelInfo[] {
 export function splitModel(id: string): { model: string; effort: string | null } {
   const at = id.lastIndexOf("@");
   return at === -1 ? { model: id, effort: null } : { model: id.slice(0, at), effort: id.slice(at + 1) };
+}
+
+/**
+ * The limits an `account/rateLimits/read` answer reports: each bucket's primary and secondary window (the used percent, the
+ * window's length in minutes, the reset time in Unix seconds). The buckets by limit id are read when the server gives them,
+ * else the single one; a bucket other than Codex's own is named by its `limitName`. Null when it reports no window.
+ */
+export function usageOf(answer: unknown): UsageWindow[] | null {
+  const byId = obj(answer)["rateLimitsByLimitId"];
+  const buckets: [string | null, Json][] =
+    typeof byId === "object" && byId !== null && !Array.isArray(byId) && Object.keys(byId).length > 0
+      ? Object.entries(byId as Json).map(([id, snapshot]) => [id, obj(snapshot)])
+      : [[null, obj(obj(answer)["rateLimits"])]];
+  const out: UsageWindow[] = [];
+  for (const [id, snapshot] of buckets) {
+    const scope = id === null || id === "codex" ? null : (cleanWord(snapshot["limitName"]) ?? cleanWord(id));
+    for (const key of ["primary", "secondary"]) {
+      const window = obj(snapshot[key]);
+      const used = window["usedPercent"];
+      if (typeof used !== "number" || !Number.isFinite(used)) continue;
+      const minutes = window["windowDurationMins"];
+      const resets = window["resetsAt"];
+      out.push(cleanWindow({ minutes, scope, usedPercent: used, resetsAt: typeof resets === "number" && resets > 0 ? resets * 1000 : null }));
+    }
+  }
+  return out.length > 0 ? out : null;
+}
+
+/**
+ * The whole of an `account/rateLimits/read` answer as a reading: its plan type, its windows (`usageOf`), and the facts it
+ * reports beside them: the credits (unlimited, a balance, or none) and how many limit resets are available.
+ */
+export function readingOf(answer: unknown): PlanReading {
+  const a = obj(answer);
+  const snapshot = obj(a["rateLimits"]);
+  const facts: UsageFact[] = [];
+  const credits = snapshot["credits"];
+  if (typeof credits === "object" && credits !== null) {
+    const c = obj(credits);
+    facts.push({ label: "Credits", value: c["unlimited"] === true ? "Unlimited" : (cleanWord(c["balance"], 24) ?? (c["hasCredits"] === true ? "Some left" : "None")) });
+  }
+  const resets = obj(a["rateLimitResetCredits"])["availableCount"];
+  if (typeof resets === "number" && resets > 0) facts.push({ label: "Limit resets available", value: String(resets) });
+  if (snapshot["spendControlReached"] === true) facts.push({ label: "Spend limit", value: "Reached" });
+  return { plan: cleanWord(snapshot["planType"], 24), windows: usageOf(answer), facts };
 }
 
 /** Whether a turn's error says nobody is signed in (or the sign-in has gone stale), by the server's own classification. */
@@ -174,6 +220,16 @@ export function createCodex(env: Environment): Provider {
       }
     },
 
+    async usage(signal) {
+      if (!env.find("codex")) return null;
+      return withServer(signal, async (rpc) => {
+        const read = obj(await rpc.request("account/read", {}, signal));
+        if (read["account"] === null || read["account"] === undefined) return null;
+        // A background read: the reset credits' details are not wanted, only how many there are.
+        return readingOf(await rpc.request("account/rateLimits/read", { excludeResetCreditDetails: true }, signal));
+      });
+    },
+
     signIn(signal) {
       return withServer(signal, async (rpc) => {
         let finish: (outcome: Fault | null) => void = () => undefined;
@@ -194,7 +250,7 @@ export function createCodex(env: Environment): Provider {
       });
     },
 
-    stream(job: Job, onText, signal, onActivity) {
+    stream(job: Job, onText, signal, onActivity, onPlan) {
       return withServer(signal, async (rpc, folder) => {
         const { model, effort } = splitModel(job.model);
         const started = obj(await rpc.request("thread/start", {
@@ -215,6 +271,12 @@ export function createCodex(env: Environment): Provider {
         const notAnswer = new Set<unknown>();
         rpc.onNotification = (method, params) => {
           const p = obj(params);
+          // The account's limits as this turn spends them: a sparse snapshot, so only the windows it names are said.
+          if (method === "account/rateLimits/updated") {
+            const windows = usageOf({ rateLimits: p["rateLimits"] });
+            if (windows) onPlan?.(windows);
+            return;
+          }
           if (p["threadId"] !== thread) return;
           const activity = activityOf(method, p);
           if (activity) onActivity?.(activity, thoughtOf(method, p) ?? undefined);

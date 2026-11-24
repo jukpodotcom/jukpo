@@ -1,30 +1,33 @@
 /**
  * The sidebar's foot: one row of quiet icon buttons under a hairline, the
- * Archive at the left (with a small count while anything is archived) and
- * Settings at the right; the room between is for buttons to come. On the
+ * Archive at the left (with a small count while anything is archived), and
+ * Usage (the plan usage popover, read only while it is open) then Settings at
+ * the right; the room between is for buttons to come. On the
  * collapsed rail the same buttons stack at its bottom, so the Archive and
  * Settings are always one click away. Each is named for a screen reader
  * ("Archived (2)", "Settings"), reachable with Tab, and pressed-looking while
  * its page is open. Hides: the count and which page is current, read from the
  * workspace.
  */
-import { Archive, Settings as SettingsIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { Archive, Gauge, Settings as SettingsIcon } from "lucide-react";
+import { forwardRef, type ReactNode } from "react";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
 import { WORDS } from "../words";
+import { UsagePopover } from "../status/UsagePanel";
 import { useSnapshot, useWorkspace } from "../workspace";
 
-function FootButton({ label, current, onClick, children }: { label: string; current: boolean; onClick(): void; children: ReactNode }) {
+/** One foot button. Props and a ref given to it go to its button, so it can be a popover's trigger (Usage). */
+const FootButton = forwardRef<HTMLButtonElement, { label: string; current?: boolean; onClick?(): void; children: ReactNode; "data-testid"?: string }>(function FootButton({ label, current = false, children, ...rest }, ref) {
   return (
     <Tooltip label={label}>
-      <Button variant="quiet" icon aria-label={label} aria-current={current ? "page" : undefined} onClick={onClick} className={cx("relative", current && "bg-selected text-ink")}>
+      <Button ref={ref} variant="quiet" icon aria-label={label} aria-current={current ? "page" : undefined} {...rest} className={cx("relative", current && "bg-selected text-ink")}>
         {children}
       </Button>
     </Tooltip>
   );
-}
+});
 
 export function Foot({ stacked = false }: { /** The collapsed rail's: one above the other. */ stacked?: boolean }) {
   const { archive, route } = useSnapshot();
@@ -42,6 +45,11 @@ export function Foot({ stacked = false }: { /** The collapsed rail's: one above 
         )}
       </FootButton>
       {!stacked && <div className="flex-1" />}
+      <UsagePopover side={stacked ? "right" : "top"} align={stacked ? "end" : "start"}>
+        <FootButton label="Usage" data-testid="usage-button">
+          <Gauge className="size-3.5" />
+        </FootButton>
+      </UsagePopover>
       <FootButton label={WORDS.settings} current={route.page === "settings"} onClick={() => ws.go({ page: "settings" })}>
         <SettingsIcon className="size-3.5" />
       </FootButton>

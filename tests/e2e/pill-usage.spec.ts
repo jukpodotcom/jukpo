@@ -1,0 +1,130 @@
+/** The activity pill: shown only while the model works, with one clock; its list; "✓ Lesson ready"; the setting that turns it off. The Usage popover from the sidebar, with the fake plans. */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { fakePlans, fakeSpacesModel } from "./fakes";
+import { launch } from "./launch";
+import { bare, open } from "./ring";
+import { seed } from "./seed";
+
+/** What the fake `claude` reports for its plan: a session 42% used, a week 70% used. */
+const USAGE = { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3.5 * 3_600_000).toISOString() }, seven_day: { utilization: 70, resets_at: new Date(Date.now() + 4.2 * 86_400_000).toISOString() } };
+
+async function start(scratch: string) {
+  // A model that thinks for a few seconds before it writes, so the clock is seen to count.
+  const model = await fakeSpacesModel(scratch, 10, 4000);
+  await model.claude.configure({ ...(await model.claude.config()), usage: USAGE });
+  await fakePlans(join(scratch, "fakebin"));
+  return launch({
+    env: model.env,
+    before: async (h) => {
+      await model.choose(h);
+      // Deep on Codex and one task on Antigravity: three providers in use.
+      const file = join(h, "settings.json");
+      const settings = JSON.parse(await readFile(file, "utf8"));
+      settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
+      await writeFile(file, JSON.stringify(settings));
+      await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
+      await seed(h, bare);
+    },
+  });
+}
+
+const pillSpace = (win: import("@playwright/test").Page) => win.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--pill-space").trim());
+
+test("the pill shows only while the model works, with one clock, opens into the list, says the lesson is ready, and can be turned off", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-"));
+  const launched = await start(scratch);
+  try {
+    const win = await launched.app.firstWindow();
+    const pill = win.getByTestId("activity-pill");
+    await expect(win.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+    // Nothing runs: no pill.
+    await expect(pill).toHaveCount(0);
+    expect(await pillSpace(win)).toBe("");
+
+    await open(win, "Vnodes");
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    await expect(pill.getByTestId("pill-line")).toHaveText("Writing the lesson for Vnodes", { timeout: 15_000 });
+    // On the idea's own page the wait has its clock there: the pill says the phase, not the seconds again.
+    await expect(pill.getByTestId("pill-phase")).toHaveText("thinking");
+    await expect(pill.getByTestId("pill-model")).toHaveText("Claude Sonnet");
+    // The notices rise above the pill while it shows; the band it floats over is always there.
+    expect(await pillSpace(win)).toBe("52px");
+    await expect(win.locator(".pane-foot")).toHaveCount(1);
+    // A screen reader hears what the learner asked for start, never the seconds.
+    await expect(win.getByTestId("activity-announce")).toContainText("Started: Writing the lesson for Vnodes.");
+    await expect(win.getByTestId("activity-announce")).not.toHaveText(/\d+ s\b/);
+
+    // Opened from the keyboard: what runs for the learner, and what runs behind.
+    await pill.focus();
+    await win.keyboard.press("Enter");
+    const list = win.getByTestId("activity-list");
+    await expect(list).toBeVisible();
+    await expect(list.locator('[data-testid="activity-call"][data-outcome="running"]', { hasText: "Vnodes" })).toContainText("for you · thinking");
+    await win.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(pill).toBeFocused();
+
+    // Away from the idea, the pill carries the one clock.
+    await win.getByRole("button", { name: "Back to Space" }).click();
+    await expect(pill.getByTestId("pill-phase")).toHaveText(/^\w+ · \d+ s$/, { timeout: 15_000 });
+
+    // Once nothing runs, the pill goes (the band stays: nothing moves).
+    await expect(pill).toHaveCount(0, { timeout: 60_000 });
+    expect(await pillSpace(win)).toBe("");
+
+    // Settings › Appearance turns it off.
+    await win.getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
+    await win.getByRole("switch", { name: "Show the model’s activity" }).click();
+    await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill).toBe(false);
+  } finally {
+    await launched.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("work the learner waits for ends with a brief “Lesson ready”", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-pill-done-"));
+  const launched = await start(scratch);
+  try {
+    const win = await launched.app.firstWindow();
+    const pill = win.getByTestId("activity-pill");
+    await open(win, "Vnodes");
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    await expect(pill.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toContainText("Vnodes", { timeout: 60_000 });
+  } finally {
+    await launched.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("the Usage button opens a card per provider in use, each limit with its use and reset, and one that reports nothing; Settings › Model opens it too", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-usage-"));
+  const launched = await start(scratch);
+  try {
+    const win = await launched.app.firstWindow();
+    await win.getByTestId("usage-button").click();
+    const usage = win.getByTestId("usage-popover");
+    await expect(usage.getByRole("heading", { name: "Usage" })).toBeVisible();
+    const claude = usage.getByTestId("usage-card-claude");
+    await expect(claude.getByTestId("usage-plan-claude")).toHaveText("max");
+    await expect(claude.getByTestId("usage-limit")).toHaveCount(2);
+    await expect(claude.getByTestId("usage-limit").first()).toContainText(/Session42% used.*resets in 3h \d+m · \d/);
+    await expect(usage.getByTestId("usage-card-codex")).toContainText("Credits");
+    await expect(usage.getByTestId("usage-none-antigravity")).toHaveText("Usage not reported by Antigravity");
+    await claude.getByRole("button", { name: "Refresh Claude" }).click();
+    await usage.getByRole("button", { name: "Close" }).click();
+    await expect(usage).toHaveCount(0);
+
+    await win.getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" }).click();
+    await win.getByRole("button", { name: "Show usage" }).click();
+    await expect(win.getByTestId("usage-card-claude")).toBeVisible();
+  } finally {
+    await launched.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});

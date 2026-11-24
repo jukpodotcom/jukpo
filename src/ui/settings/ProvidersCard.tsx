@@ -17,7 +17,7 @@ import { cx } from "../components/cx";
 import { shell } from "../core";
 import type { Providers } from "./useProviders";
 
-const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };
+export const ICONS: Record<ProviderId, typeof Plug> = { antigravity: Orbit, claude: Sparkles, codex: SquareTerminal, openai: Plug };
 const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-edge" };
 
 export function ProvidersCard({ providers }: { providers: Providers }) {

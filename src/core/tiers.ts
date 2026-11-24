@@ -60,6 +60,9 @@ export const keptName = (statuses: readonly ProviderStatus[] | null, saved: Mode
   return known ?? saved.model.replace(/^./, (c) => c.toUpperCase());
 };
 
+/** A model as the activity pill names it: "Claude Sonnet", the provider then the model. */
+export const shortModel = (statuses: readonly ProviderStatus[] | null, model: ModelChoice): string => `${providerName(model.provider)} ${keptName(statuses, model)}`;
+
 /** The menu for `tier`: `statuses` is what `providers()` answered (null before it has). */
 export function tierMenu(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): TierMenu {
   const providers = (statuses ?? [])

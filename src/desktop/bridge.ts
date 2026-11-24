@@ -18,13 +18,13 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type
 /**
  * "string"; "spaceId": a Space's id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
- * "provider", "tier", "patch" (what `setProvider` may change), "choice" (null
+ * "provider", "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
  * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task); the shell's: "guided" (a provider that has an
  * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */
-type ArgType = "string" | "spaceId" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
+type ArgType = "string" | "spaceId" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "provider?" | "providers" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
 
 const RECORD_METHODS = {
   readText: ["string"],
@@ -60,6 +60,7 @@ const MODELS_METHODS = {
   setTier: ["tier", "choice"],
   showThinking: [],
   setShowThinking: ["boolean"],
+  usage: ["providers", "provider?"],
   complete: ["requestId", "completion"],
 } as const satisfies Record<keyof ModelsPort, readonly ArgType[]>;
 const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
@@ -213,6 +214,12 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
       case "provider":
         if (!isProvider(v)) throw bad("a provider");
+        break;
+      case "providers":
+        if (!Array.isArray(v) || v.length > PROVIDER_IDS.length || !v.every(isProvider) || new Set(v).size !== v.length) throw bad("a list of distinct providers");
+        break;
+      case "provider?":
+        if (v !== undefined && !isProvider(v)) throw bad("a provider");
         break;
       case "tier":
         if (!isTier(v)) throw bad("a tier");

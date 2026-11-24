@@ -12,7 +12,7 @@
  * points and no reason; a failure has a reason, and the key points it names
  * (possibly none: the lesson as a whole).
  */
-import type { KeyPointId } from "../ids";
+import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { SystemPrompt } from "../tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
@@ -27,6 +27,8 @@ export interface CheckInput {
   readonly points: readonly { readonly id: KeyPointId; readonly text: string }[];
   /** The lesson's text: the opener, then each card. */
   readonly lesson: string;
+  /** The idea's lesson work this belongs to, for the model work feed (never sent to the model). */
+  readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
 }
 export interface Verdict {
   readonly ok: boolean;

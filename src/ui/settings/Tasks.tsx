@@ -343,7 +343,7 @@ export function CustomFailingNotice() {
     setProblem(null);
   };
   return (
-    <div role="alert" data-testid="custom-failing" className="fixed bottom-4 right-4 z-30 flex max-w-md flex-col gap-2 rounded-panel border border-line bg-card p-3 text-body shadow-float">
+    <div role="alert" data-testid="custom-failing" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-md flex-col gap-2 rounded-panel border border-line bg-card p-3 text-body shadow-float">
       <p>
         <span className="font-medium">“{name}” keeps failing.</span> <span className="text-soft">Its replies keep failing the app’s checks since it was changed in Customize by task; your changes may be why.</span>
         {tasks.length > 1 && <span className="text-soft"> {tasks.length - 1 === 1 ? "One more task is" : `${tasks.length - 1} more tasks are`} failing too.</span>}

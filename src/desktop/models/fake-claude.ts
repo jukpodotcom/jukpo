@@ -33,6 +33,12 @@ export interface FakeClaudeConfig {
   pieceDelayMs?: number;
   /** What `auth login` does: succeeds (and signs in), fails, or never ends. */
   login?: "ok" | "fail" | "hang";
+  /** The `rate_limits` a `get_usage` control request is answered with; absent, the answer says plan limits do not apply. */
+  usage?: Record<string, unknown>;
+  /** Never answers a control request (stays alive until killed). */
+  usageHang?: boolean;
+  /** Answers a control request with an error, as a CLI that does not know it. */
+  usageError?: boolean;
 }
 
 const SCRIPT = `#!/usr/bin/env node
@@ -58,6 +64,29 @@ if (args[0] === "auth" && args[1] === "status") {
     process.stderr.write("Open https://claude.ai/oauth/authorize?code=1&x=2 to sign in\\n");
     process.exit(1);
   }
+} else if (args.includes("--input-format")) {
+  // Control requests on its input, one per line, each answered as it comes (its input stays open, as an SDK host's does).
+  // \`usageHang\` never answers; \`usageError\` answers as an older CLI that does not know the request.
+  let input = "";
+  let logged = "";
+  process.stdin.on("data", (c) => {
+    input += c;
+    const lines = input.split("\\n");
+    input = lines.pop();
+    for (const line of lines.filter(Boolean)) {
+      logged += line;
+      log({ control: logged });
+      const m = JSON.parse(line);
+      if (m.type !== "control_request" || m.request.subtype !== "get_usage") continue;
+      const cfg = read();
+      if (cfg.usageHang) continue;
+      if (cfg.usageError) { out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "Unknown subtype: get_usage" } }); continue; }
+      const limits = cfg.usage;
+      out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { session: { total_cost_usd: 0 }, subscription_type: limits ? "max" : null, rate_limits_available: !!limits, rate_limits: limits || null, behaviors: null } } });
+    }
+  });
+  process.stdin.on("end", () => process.exit(0));
+  setInterval(() => {}, 1000);
 } else {
   let input = "";
   process.stdin.on("data", (c) => (input += c));
@@ -113,6 +142,6 @@ export async function installFakeClaude(folder: string, config: FakeClaudeConfig
     configure: (next: FakeClaudeConfig) => writeFile(configFile, JSON.stringify(next)),
     config: async () => JSON.parse(await readFile(configFile, "utf8")) as FakeClaudeConfig,
     /** Every call it has had, oldest first. */
-    calls: async () => (await readFile(join(folder, "claude.log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cwd: string; args: string[]; input?: string; system?: string }),
+    calls: async () => (await readFile(join(folder, "claude.log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cwd: string; args: string[]; input?: string; control?: string; system?: string }),
   };
 }

@@ -1,5 +1,6 @@
 /**
- * Appearance: theme, text size, content width and reduced motion. Pure.
+ * Appearance: theme, text size, content width, reduced motion, and whether
+ * the activity pill shows. Pure.
  *
  * Responsible for the choices, their words (the settings page's labels), and
  * what is stored: the device folder's `appearance.json`, per device because a
@@ -31,9 +32,11 @@ export interface Appearance {
   readonly windowButtons: WindowButtons;
   /** Whether the panel that streams a model's thinking is left open when there is thinking to show (it is closed until the learner opens it). */
   readonly thinkingOpen: boolean;
+  /** Whether the activity pill (what the model is doing, shown only while it works) appears; on unless turned off. */
+  readonly activityPill: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system", thinkingOpen: false, activityPill: true };
 
 const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
 
@@ -52,6 +55,7 @@ export function parseAppearance(text: string | null): Appearance {
     reduceMotion: typeof o["reduceMotion"] === "boolean" ? o["reduceMotion"] : null,
     windowButtons: pick(WINDOW_BUTTONS, o["windowButtons"], DEFAULT_APPEARANCE.windowButtons),
     thinkingOpen: typeof o["thinkingOpen"] === "boolean" ? o["thinkingOpen"] : DEFAULT_APPEARANCE.thinkingOpen,
+    activityPill: typeof o["activityPill"] === "boolean" ? o["activityPill"] : DEFAULT_APPEARANCE.activityPill,
   };
 }
 

@@ -200,6 +200,40 @@ export interface ModelStatus {
   readonly thoughts?: string;
 }
 
+/**
+ * One limit of a plan, as its provider reports it: how much of the window is used and when it starts again. Nothing here is
+ * worked out by Jukpo: a value the provider did not give is null, never a guess.
+ */
+export interface UsageWindow {
+  /** How long the window is, in minutes (300 for five hours, 10080 for a week); null if the provider did not say. */
+  readonly minutes: number | null;
+  /** What the window is limited to, in the provider's words ("Opus"); null for the plan as a whole. */
+  readonly scope: string | null;
+  /** How much of it is used, 0 to 100. */
+  readonly usedPercent: number;
+  /** When it starts again, in milliseconds since the Unix epoch; null if the provider did not say. */
+  readonly resetsAt: number | null;
+}
+
+/** Another fact a provider reports about its plan, as a label and a value in its own terms ("Credits", "12.50"). */
+export interface UsageFact {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** What a provider reports about its plan's usage, read without sending a prompt. */
+export interface ProviderUsage {
+  readonly id: ProviderId;
+  /** The plan's name as the provider gives it ("max", "plus"); null if it did not say. */
+  readonly plan: string | null;
+  /** The plan's limits; null when the provider reports none (or is off, signed out, or has no such thing). */
+  readonly windows: readonly UsageWindow[] | null;
+  /** Other facts it reports (credits left, extra usage on or off); empty if none. */
+  readonly facts: readonly UsageFact[];
+  /** When it was read, in milliseconds since the Unix epoch; null if it has not been read. */
+  readonly at: number | null;
+}
+
 /** The most of a reply's thoughts that cross to the window: the last this many characters. */
 export const THOUGHTS_CAP = 4000;
 
@@ -235,6 +269,13 @@ export interface ModelsPort {
   /** Whether a reply's thoughts may be shown (per device; on unless turned off). Off, no thought text leaves the main process. */
   showThinking(): Promise<boolean>;
   setShowThinking(on: boolean): Promise<void>;
+  /**
+   * What each provider reports about its plan's usage (`ProviderUsage`), in the providers' order. Never sends a prompt. What was
+   * read lately is returned as it is; an older reading, or one older than the last reply on that provider, is read again first.
+   * Only the providers in `inUse` (those a tier or a task points at) are read; the others answer with what was last read.
+   * `refresh` names a provider to read again now (no more than twice a minute).
+   */
+  usage(inUse: readonly ProviderId[], refresh?: ProviderId): Promise<ProviderUsage[]>;
   /** One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a second until text comes). */
   complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion;
 }

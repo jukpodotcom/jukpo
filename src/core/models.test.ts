@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "./fake-port";
 import { createCore } from "./index";
-import { ModelError, createModels, toModelError } from "./models";
+import { ModelError, createModels, providersInUse, toModelError } from "./models";
 import { CONTRACT_HEAD, assemble, taskInfo, TASKS, type SystemPrompt } from "./tasks";
 
 const user = [{ role: "user", content: "hi" }] as const;
@@ -279,4 +279,116 @@ it("every failure is a ModelError with its code, whatever prefix a transport put
   expect(crossed.message).toBe("Claude Code took too long.");
   expect(toModelError(new Error("boom")).code).toBe("FAILED");
   expect(toModelError("ODD: thing").code).toBe("FAILED");
+});
+
+describe("the providers in use", () => {
+  it("are those a tier or a task's own model points at, in the providers' order, each once", () => {
+    const claude = { provider: "claude", model: "sonnet" } as const;
+    expect(providersInUse({ fast: null, standard: claude, deep: claude }, {})).toEqual(["claude"]);
+    expect(providersInUse({ fast: { provider: "codex", model: "gpt" }, standard: claude, deep: null }, { "idea.lesson": { model: { provider: "antigravity", model: "g" } }, "idea.bank": { model: "deep" } })).toEqual(["antigravity", "claude", "codex"]);
+    expect(providersInUse({ fast: null, standard: null, deep: null }, {})).toEqual([]);
+  });
+});
+
+describe("model call admission", () => {
+  it("reserves a foreground slot, caps providers, and applies changes live", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    await choose(port, "fast", "gpt", "codex");
+    const running: { provider: string; resolve: (text: string) => void; reject: (error: Error) => void }[] = [];
+    port.models.complete = (request) => {
+      let resolve!: (text: string) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
+      running.push({ provider: request.model.provider, resolve, reject });
+      return { result: promise, stop: () => reject(new Error("STOPPED: Stopped.")) };
+    };
+    const models = createModels(port.models);
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const background = { work: { rank: () => 2 } };
+    const a = models.ask("idea.lesson", prompt, user, background);
+    const b = models.ask("idea.lesson", prompt, user, background);
+    const c = models.ask("idea.lesson", prompt, user, background);
+    const d = models.ask("bridge.suggest", prompt, user, background);
+    await tick();
+    expect(running).toHaveLength(3);
+    const foreground = models.ask("bridge.suggest", prompt, user);
+    await tick();
+    expect(running).toHaveLength(4);
+    await models.setWorkSettings({ callsAtOnce: 6, background: true });
+    await tick();
+    expect(running).toHaveLength(5);
+    const extra = models.ask("idea.lesson", prompt, user, background);
+    await tick();
+    expect(running).toHaveLength(5);
+    running[0]!.resolve("ok");
+    await tick();
+    expect(running).toHaveLength(6);
+    for (const call of running) call.resolve("ok");
+    await Promise.all([a.result, b.result, c.result, d.result, foreground.result, extra.result]);
+  });
+
+  it("preempts a background call when the foreground needs the same saturated provider", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    const calls: { resolve: (text: string) => void; stopped: boolean }[] = [];
+    port.models.complete = () => {
+      let resolve!: (text: string) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
+      const call = { resolve, stopped: false };
+      calls.push(call);
+      return { result: promise, stop: () => { call.stopped = true; reject(new Error("STOPPED: Stopped.")); } };
+    };
+    const models = createModels(port.models);
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const work = { work: { rank: () => 2 } };
+    const background = [models.ask("idea.lesson", prompt, user, work), models.ask("idea.lesson", prompt, user, work), models.ask("idea.lesson", prompt, user, work)];
+    await tick();
+    const foreground = models.ask("idea.lesson", prompt, user);
+    await tick();
+    expect(calls.filter((call) => call.stopped)).toHaveLength(1);
+    expect(calls).toHaveLength(4);
+    calls[3]!.resolve("foreground");
+    expect(await foreground.result).toBe("foreground");
+    await tick();
+    expect(calls).toHaveLength(5);
+    for (const call of calls) call.resolve("ok");
+    await Promise.all(background.map((call) => call.result));
+  });
+
+  it("pauses automatic calls without failing and promotes a prepared call without stopping it", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    const calls: { resolve: (text: string) => void; stopped: boolean }[] = [];
+    port.models.complete = () => {
+      let resolve!: (text: string) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
+      const call = { resolve, stopped: false };
+      calls.push(call);
+      return { result: promise, stop: () => { call.stopped = true; reject(new Error("STOPPED: Stopped.")); } };
+    };
+    const models = createModels(port.models);
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    let rank = 2;
+    const promoted = models.ask("idea.lesson", prompt, user, { work: { rank: () => rank } });
+    const automatic = models.ask("idea.bank", prompt, user, { work: { rank: () => 2 } });
+    await tick();
+    rank = 0;
+    models.refreshWork();
+    await models.setWorkSettings({ callsAtOnce: 4, background: false });
+    await tick();
+    expect(calls[0]!.stopped).toBe(false);
+    expect(calls[1]!.stopped).toBe(true);
+    expect(models.activity.view().running).toHaveLength(1);
+    expect(models.activity.view().queued).toBe(0);
+    calls[0]!.resolve("foreground");
+    expect(await promoted.result).toBe("foreground");
+    await models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await tick();
+    expect(calls).toHaveLength(3);
+    calls[2]!.resolve("background");
+    expect(await automatic.result).toBe("background");
+  });
 });

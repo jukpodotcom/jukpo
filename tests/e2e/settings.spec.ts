@@ -238,6 +238,30 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
   }
 });
 
+test("model work settings persist across restart", async () => {
+  const { app, close, reopen } = await launch();
+  try {
+    const win = await app.firstWindow();
+    await openSettings(win, "Model");
+    const calls = win.getByRole("combobox", { name: "Model calls at once" });
+    const background = win.getByRole("switch", { name: "Background work" });
+    await expect(calls).toBeEnabled();
+    await expect(calls).toHaveValue("4");
+    await expect(background).toHaveAttribute("aria-checked", "true");
+    await calls.selectOption("6");
+    await expect(calls).toHaveValue("6");
+    await background.click();
+    await expect(background).toHaveAttribute("aria-checked", "false");
+    await expect(calls).toBeEnabled();
+    const restarted = await (await reopen()).firstWindow();
+    await openSettings(restarted, "Model");
+    await expect(restarted.getByRole("combobox", { name: "Model calls at once" })).toHaveValue("6");
+    await expect(restarted.getByRole("switch", { name: "Background work" })).toHaveAttribute("aria-checked", "false");
+  } finally {
+    await close();
+  }
+});
+
 test("storage: under JUKPO_HOME the record's place is fixed, and Change… says so", async () => {
   const { app, home, close } = await launch();
   try {

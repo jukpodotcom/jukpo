@@ -84,6 +84,22 @@ describe("answered: an answer is graded at once, alone", () => {
 });
 
 describe("the flush triggers (a sitting's close, leaving an idea, app start)", () => {
+  it("leaves automatic grades waiting while off but grades an explicitly answered question", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: false });
+    await w.answer("word word one", w.question, 1);
+    const second = await w.answer("word word two", w.question, 2);
+    await g.flush(w.space);
+    expect(w.port.models.requests).toHaveLength(0);
+    await g.answered(w.space, second);
+    expect(await gradesOf(w)).toEqual([0, 1]);
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([1, 1]);
+    expect(w.port.models.requests).toHaveLength(2);
+  });
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
     generous(w);

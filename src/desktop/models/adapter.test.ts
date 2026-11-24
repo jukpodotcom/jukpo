@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
-import { createModelsAdapter, type AdapterOptions } from "./adapter";
+import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
 import { Fault } from "./fault";
 import type { Job, Provider, Standing } from "./provider";
@@ -464,5 +464,129 @@ describe("with the real providers' wiring", () => {
     const calls = await fake.calls();
     expect(calls.at(-1)?.cwd).toBe(join(root, "device", "models-work"));
     expect(await readdir(join(root, "device", "models-work"))).toEqual([]);
+  });
+});
+
+describe("plan usage", () => {
+  const window = { minutes: 300, scope: null, usedPercent: 40, resetsAt: 1_000 };
+  /** A provider that counts its usage readings and says `window`. */
+  const counting = (over: Partial<Provider> = {}) => {
+    const p = scripted({ usage: async () => (p.reads++, { plan: "pro", windows: [window], facts: [] }), ...over }) as ReturnType<typeof scripted> & { reads: number };
+    p.reads = 0;
+    return p;
+  };
+  const ask = { model: { provider: "claude", model: "m1" }, system: "s", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
+
+  it("is what each provider in use reports, in the providers' order; one with no way to say, off, or not in use is not read", async () => {
+    const claude = counting();
+    const unused = counting();
+    const models = adapter({ antigravity: scripted(), claude, codex: counting({ usage: async () => null }), openai: unused }, { epoch: () => 50_000 });
+    await models.setProvider("openai", { enabled: true });
+    expect(await models.usage(["antigravity", "claude", "codex"])).toEqual([
+      { id: "antigravity", plan: null, windows: null, facts: [], at: null },
+      { id: "claude", plan: "pro", windows: [window], facts: [], at: 50_000 },
+      { id: "codex", plan: null, windows: null, facts: [], at: 50_000 },
+      { id: "openai", plan: null, windows: null, facts: [], at: null },
+    ]);
+    expect(claude.reads).toBe(1);
+    expect(unused.reads).toBe(0);
+  });
+
+  it("is read again when old, or after a reply once the reading is five minutes old, and not at every ask", async () => {
+    let now = 0;
+    const claude = counting();
+    const models = adapter({ claude }, { epoch: () => now });
+    await models.usage(["claude"]);
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(1);
+    await models.complete(ask, () => undefined).result;
+    now = USAGE_AFTER_REPLY - 1;
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(1); // a reply, but the reading is recent
+    now = USAGE_AFTER_REPLY + 1;
+    expect((await models.usage(["claude"]))[1]?.at).toBe(now);
+    expect(claude.reads).toBe(2);
+    now += USAGE_AFTER_REPLY + 1;
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(2); // no reply since
+    now += USAGE_FRESH;
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(3);
+  });
+
+  it("Refresh reads at once and is waited for, but never twice within the floor", async () => {
+    let now = 0;
+    const claude = counting();
+    const models = adapter({ claude }, { epoch: () => now });
+    await models.usage(["claude"]);
+    now = USAGE_FLOOR - 1;
+    await models.usage(["claude"], "claude");
+    expect(claude.reads).toBe(1);
+    now = USAGE_FLOOR + 1;
+    expect((await models.usage(["claude"], "claude"))[1]?.at).toBe(USAGE_FLOOR + 1);
+    expect(claude.reads).toBe(2);
+  });
+
+  it("a read that fails, or a process that hangs to the deadline, keeps the last good reading and backs off", async () => {
+    let now = 0;
+    let mode: "ok" | "fail" | "hang" = "ok";
+    const claude = counting({
+      usage: async (signal) => {
+        claude.reads++;
+        if (mode === "fail") throw new Fault("FAILED", "no");
+        if (mode === "hang") return new Promise((_r, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+        return { plan: "pro", windows: [window], facts: [] };
+      },
+    });
+    const models = adapter({ claude }, { epoch: () => now, limits: { check: 50 } });
+    await models.usage(["claude"]);
+    // Old: the read fails. The good reading stands, never "not reported".
+    mode = "fail";
+    now = USAGE_FRESH + 1;
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(2);
+    expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [window], at: 0 });
+    // Backing off: still old, but not read again until the pause is over.
+    now += USAGE_BACKOFF - 1;
+    await models.usage(["claude"]);
+    expect(claude.reads).toBe(2);
+    // A process that never answers is ended at the deadline, and counts as a failure too.
+    mode = "hang";
+    now += USAGE_FLOOR;
+    expect((await models.usage(["claude"], "claude"))[1]).toMatchObject({ windows: [window], at: 0 });
+    expect(claude.reads).toBe(3);
+  });
+
+  it("does not ask a provider found signed out", async () => {
+    const signedOut = counting({ status: async () => ({ state: "signed-out", models: [], account: null, detail: null }) });
+    const models = adapter({ claude: signedOut }, { epoch: () => 7 });
+    await models.providers(true);
+    expect((await models.usage(["claude"])).find((u) => u.id === "claude")).toMatchObject({ windows: null, at: null });
+    expect(signedOut.reads).toBe(0);
+  });
+
+  it("two asks at once read once", async () => {
+    let release = () => undefined as void;
+    const slow = counting({ usage: async () => (slow.reads++, await new Promise<void>((r) => (release = r)), { plan: null, windows: [window], facts: [] }) });
+    const models = adapter({ claude: slow }, { epoch: () => 0 });
+    const both = Promise.all([models.usage(["claude"]), models.usage(["claude"])]);
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await both;
+    expect(slow.reads).toBe(1);
+  });
+
+  it("limits a reply reports are a reading: they replace the same windows, and no read follows the reply", async () => {
+    let now = 0;
+    const said = { minutes: 300, scope: null, usedPercent: 77, resetsAt: 2_000 };
+    const claude = counting({ stream: async (_job, onText, _signal, _activity, onPlan) => (onPlan?.([said]), onText("ok")) });
+    const models = adapter({ claude }, { epoch: () => now });
+    await models.usage(["claude"]);
+    now = 10;
+    await models.complete(ask, () => undefined).result;
+    now = USAGE_AFTER_REPLY + 20;
+    expect((await models.usage(["claude"]))[1]).toMatchObject({ windows: [said], at: 10 });
+    expect(claude.reads).toBe(1);
+    expect(mergeWindows([window, { ...window, minutes: 10_080 }], [{ ...said, scope: "Opus" }]).map((w) => w.scope)).toEqual([null, null, "Opus"]);
   });
 });

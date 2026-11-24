@@ -177,13 +177,14 @@ test("two devices on one record: another device deletes a Space forever; this on
   }
 });
 
-test("the foot: Archive and Settings as icon buttons under a hairline, current while their page is open, and stacked on the folded rail", async () => {
+test("the foot: Archive, Usage and Settings as icon buttons under a hairline, current while their page is open, and stacked on the folded rail", async () => {
   const { app, close } = await launch();
   try {
     const win = await app.firstWindow();
     await windowUp(win);
     const foot = win.locator("aside").getByTestId("sidebar-foot");
-    await expect(foot.getByRole("button")).toHaveText(["", ""]);
+    await expect(foot.getByRole("button")).toHaveText(["", "", ""]);
+    await expect(foot.getByRole("button", { name: "Usage" })).toBeVisible();
     await expect(foot.getByRole("button", { name: "Archived (0)" })).toBeVisible();
     await expect(foot.getByTestId("archived-count")).toHaveCount(0);
     // An empty Archive still opens, and says so.
@@ -193,8 +194,10 @@ test("the foot: Archive and Settings as icon buttons under a hairline, current w
     await foot.getByRole("button", { name: "Settings" }).click();
     await expect(foot.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "page");
     await expect(foot.getByRole("button", { name: "Archived (0)" })).not.toHaveAttribute("aria-current", "page");
-    // The keyboard reaches both.
+    // The keyboard reaches each, in order.
     await foot.getByRole("button", { name: "Archived (0)" }).focus();
+    await win.keyboard.press("Tab");
+    await expect(foot.getByRole("button", { name: "Usage" })).toBeFocused();
     await win.keyboard.press("Tab");
     await expect(foot.getByRole("button", { name: "Settings" })).toBeFocused();
     // Folded: the rail keeps them, one above the other.
@@ -203,6 +206,7 @@ test("the foot: Archive and Settings as icon buttons under a hairline, current w
     await rail.getByRole("button", { name: "Archived (0)" }).click();
     await expect(win.getByTestId("archive-page")).toBeVisible();
     await expect(rail.getByRole("button", { name: "Settings" })).toBeVisible();
+    await expect(rail.getByRole("button", { name: "Usage" })).toBeVisible();
   } finally {
     await close();
   }

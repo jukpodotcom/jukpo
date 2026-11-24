@@ -201,10 +201,55 @@ button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 }
 
-/* The one animation: the "Worth a check" bar breathes, in eighths. */
+/* The "Worth a check" bar breathes, in eighths (and so does the activity pill's dot). */
 @keyframes pulse-check {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
+}
+
+/* The activity pill: it rises in as model work begins; a brief "✓ Lesson ready" fades at its end. */
+@keyframes pill-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes pill-done {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/*
+ * The pane's foot: a band where the activity pill floats, there whether or not it shows, so nothing moves when it
+ * appears. The blur ramps from none at its top to strongest at the bottom edge: four layers, each blurring more and
+ * masked to a lower part of the band, under a light fade to the page colour. Without backdrop-filter, or when the
+ * learner asks for less transparency, it is the fade alone. (Pages end with 56 px of padding: their last row always
+ * scrolls clear above it.)
+ */
+.pane-foot {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 48px;
+  pointer-events: none;
+  z-index: 10;
+}
+.pane-foot > span {
+  position: absolute;
+  inset: 0;
+}
+.pane-foot > span:nth-child(1) { backdrop-filter: blur(0.5px); mask-image: linear-gradient(to bottom, transparent 0%, #000 25%, #000 50%, transparent 75%); }
+.pane-foot > span:nth-child(2) { backdrop-filter: blur(1px); mask-image: linear-gradient(to bottom, transparent 25%, #000 50%, #000 75%, transparent 100%); }
+.pane-foot > span:nth-child(3) { backdrop-filter: blur(2px); mask-image: linear-gradient(to bottom, transparent 50%, #000 75%, #000 100%); }
+.pane-foot > span:nth-child(4) { backdrop-filter: blur(4px); mask-image: linear-gradient(to bottom, transparent 75%, #000 100%); }
+.pane-foot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--page) 70%, transparent));
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .pane-foot > span { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pane-foot > span { display: none; }
+  .pane-foot::after { background: linear-gradient(to bottom, transparent, var(--page)); }
 }
 
 /* Reduce motion: honoured everywhere, whatever a component asks for. */
