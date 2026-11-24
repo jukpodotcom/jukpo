@@ -37,7 +37,10 @@ import { Changed, TaskEditor } from "./TaskEditor";
 const NONE: Tiers = { fast: null, standard: null, deep: null };
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves. */
+/**
+ * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves.
+ * `run` makes a change and resolves with why it could not be made, or null once it was.
+ */
 function useTasks(version: number) {
   const [tiers, setTiers] = useState<Tiers>(NONE);
   const [settings, setSettings] = useState<TaskSettings>({});
@@ -59,14 +62,17 @@ function useTasks(version: number) {
     };
   }, [version]);
   const run = useCallback(
-    async (change: () => Promise<void>) => {
+    async (change: () => Promise<void>): Promise<string | null> => {
       setError(null);
+      let failure: string | null = null;
       try {
         await change();
       } catch (e) {
-        setError(messageOf(e));
+        failure = messageOf(e);
+        setError(failure);
       }
       await reload().catch(() => undefined);
+      return failure;
     },
     [reload],
   );
@@ -133,7 +139,7 @@ export function TasksCard({ statuses, version }: { statuses: readonly ProviderSt
             ))}
           </div>
         )}
-        {error && (
+        {error && !editing && (
           <div role="alert" className="px-4 py-3 text-body text-danger">
             {error}
           </div>

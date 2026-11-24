@@ -2,7 +2,8 @@
  * The editor for one task's instructions: the text to edit, the default beside
  * it on request, and below them the fixed part the app relies on, read-only.
  * Saved with Save (Reset to default puts the default text back, to be saved);
- * closing with unsaved text asks first.
+ * closing with unsaved text asks first. The editor closes only once the text
+ * is saved; when it cannot be, the text stays and the reason shows here.
  */
 import { useState } from "react";
 import { MAX_INSTRUCTIONS, TASKS, countLine, fixedPart, type TaskId } from "../../../core";
@@ -28,11 +29,13 @@ function Fixed({ label, text, testId }: { label: string; text: string; testId: s
   );
 }
 
-export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; custom: string | null; onClose(): void; onSave(text: string | null): Promise<void> }) {
+export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; custom: string | null; onClose(): void; /** Saves; resolves with why it could not be, or null once it was. */ onSave(text: string | null): Promise<string | null> }) {
   const info = TASKS.info(task);
   const saved = custom ?? info.prompt.instructions;
   const [text, setText] = useState(saved);
   const [showDefault, setShowDefault] = useState(false);
+  /** Why the last Save did not save, until the next one. */
+  const [failure, setFailure] = useState<string | null>(null);
   /** Closing was asked for with text not saved: ask first, rather than lose it. */
   const [leaving, setLeaving] = useState(false);
   const dirty = text !== saved;
@@ -66,6 +69,11 @@ export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; cu
         {showDefault && <Fixed label="Default instructions" text={info.prompt.instructions} testId="default-instructions" />}
         <Fixed label="Fixed: the app relies on this" text={fixedPart(info.prompt)} testId="fixed-contract" />
       </div>
+      {failure && (
+        <div role="alert" className="mt-4 text-body text-danger">
+          {failure}
+        </div>
+      )}
       {leaving ? (
         <div role="alert" className="mt-4 flex items-center gap-2">
           <span className="flex-1 text-body">Your changes to the instructions are not saved. Discard them?</span>
@@ -84,7 +92,10 @@ export function TaskEditor({ task, custom, onClose, onSave }: { task: TaskId; cu
           </Button>
           <span className="flex-1" />
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabled={!dirty} onClick={() => void onSave(isDefault ? null : text).then(onClose)}>
+          <Button variant="primary" disabled={!dirty} onClick={() => {
+              setFailure(null);
+              void onSave(isDefault ? null : text).then((why) => (why === null ? onClose() : setFailure(why)));
+            }}>
             Save
           </Button>
         </div>
