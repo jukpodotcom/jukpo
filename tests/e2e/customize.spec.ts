@@ -76,7 +76,9 @@ test("a task moved to its own model with the learner's instructions sends exactl
 
     // The model: Claude › Opus for this one task.
     await row(win, "space.create").getByRole("button", { name: "Start a Space: model" }).click();
-    await win.getByRole("menuitem", { name: "Claude" }).click();
+    // The submenu opens by the keyboard: hovering is not a click, and a display with no pointer (a virtual one) never hovers.
+    await win.getByRole("menuitem", { name: "Claude" }).focus();
+    await win.keyboard.press("ArrowRight");
     await win.getByRole("menuitemradio", { name: "Opus" }).click();
     await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Its own model · Opus · Claude");
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toBeVisible();
