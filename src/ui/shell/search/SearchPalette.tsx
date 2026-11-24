@@ -3,10 +3,12 @@
  * window. What is findable, how it ranks and how a line is drawn (path before
  * the name, matched words bold, middle path parts shortened first) are the
  * core's (search.ts); this draws the results, walks them with Up and Down
- * (wrapping), and Enter opens.
+ * (wrapping), and Enter opens. The field is a combobox over the list: it keeps the
+ * focus, names the active result with `aria-activedescendant`, and the list is
+ * scrolled so the active result is always in view.
  */
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../../core";
 import { Dialog } from "../../components/Dialog";
 import { Tab } from "../../components/Marks";
@@ -36,6 +38,9 @@ function Palette({ onDone }: { onDone(): void }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [tab, setTab] = useState<SearchGroup | null>(null);
+  const listId = useId();
+  const optionId = (i: number) => `${listId}-option-${i}`;
+  const list = useRef<HTMLDivElement>(null);
 
   // What is findable is read when the palette opens, so it is never older than the sidebar.
   useEffect(() => {
@@ -62,6 +67,14 @@ function Palette({ onDone }: { onDone(): void }) {
     ws.open(hit.item.target);
     onDone();
   };
+  // The active result stays in view as the arrows walk the list (the first with its group's heading above it).
+  useEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    if (at === 0) box.scrollTop = 0;
+    else box.querySelector<HTMLElement>(`[id="${optionId(at)}"]`)?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, hits]);
   // Results of the current query are worked out on every render from what has been read; Enter acts on those, never on an older query's.
   useEffect(() => {
     if (!ready || !enterWaiting.current) return;
@@ -78,6 +91,11 @@ function Palette({ onDone }: { onDone(): void }) {
         <Search className="size-[15px] shrink-0 text-faint" />
         <input
           autoFocus
+          role="combobox"
+          aria-expanded={hits.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={hits[at] ? optionId(at) : undefined}
+          aria-autocomplete="list"
           aria-label="Search Spaces, areas and ideas"
           placeholder="Search"
           value={query}
@@ -119,7 +137,7 @@ function Palette({ onDone }: { onDone(): void }) {
           </Tab>
         ))}
       </div>
-      <div role="listbox" aria-label="Results" className="min-h-[60px] max-h-[340px] overflow-y-auto pb-1">
+      <div ref={list} id={listId} role="listbox" aria-label="Results" className="min-h-[60px] max-h-[340px] overflow-y-auto pb-1">
         {sections.length === 0 && <p className="px-4 py-3.5 text-body text-faint">{query.trim() ? "No results" : "Nothing to search yet"}</p>}
         {sections.map((section) => (
           <div key={section.group} role="group" aria-label={section.group}>
@@ -129,6 +147,7 @@ function Palette({ onDone }: { onDone(): void }) {
               return (
                 <div
                   key={hit.item.key}
+                  id={optionId(i)}
                   role="option"
                   aria-selected={i === at}
                   onMouseMove={() => setAt(i)}

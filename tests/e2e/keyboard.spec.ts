@@ -1,6 +1,7 @@
 /** The same paths with the keyboard only: nothing here clicks. (A field or button is focused to start where a Tab walk would have arrived.) */
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
+import { seed } from "../support/seed";
 import { expectRows, shot, windowUp } from "../support/ui";
 
 test("keyboard only: make, rename, move and archive a Space, delete a folder, and turn a Settings switch", async () => {
@@ -113,6 +114,90 @@ test("keyboard only: make, rename, move and archive a Space, delete a folder, an
     await expect(motion).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => win.evaluate(() => document.documentElement.dataset["motion"])).toBe("reduced");
     await shot(win, "shell-keyboard-settings");
+  } finally {
+    await close();
+  }
+});
+
+/** Seven Spaces, each with seven areas of seven ideas, all with "Item" in their names: more results than the palette's list can show at once. */
+const many = async (home: string) =>
+  seed(home, async (s) => {
+    for (let n = 1; n <= 7; n++) {
+      const areas = Object.fromEntries(Array.from({ length: 7 }, (_, a) => [`Item area ${n}.${a + 1}`, Array.from({ length: 7 }, (_, i) => `Item idea ${n}.${a + 1}.${i + 1}`)]));
+      await s.space(`Item space ${n}`, areas, Date.parse("2026-01-01T00:00:00Z") + n * 3600_000);
+    }
+  });
+
+test("the search palette is a combobox over its results: the active option is named by the field, and the arrows keep it in view", async () => {
+  const { app, close } = await launch({ before: many });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await win.keyboard.press("ControlOrMeta+k");
+    const field = win.getByRole("combobox", { name: "Search Spaces, areas and ideas" });
+    const list = win.getByRole("listbox", { name: "Results" });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-expanded", "true");
+    await expect(field).toHaveAttribute("aria-controls", (await list.getAttribute("id")) ?? "none");
+    const options = list.getByRole("option");
+    await expect(options).toHaveCount(18);
+    // The first option is the active one, and the field says so.
+    const idOf = async (i: number) => (await options.nth(i).getAttribute("id")) ?? "none";
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(field).toHaveAttribute("aria-activedescendant", await idOf(0));
+    await win.keyboard.press("ArrowDown");
+    await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(field).toHaveAttribute("aria-activedescendant", await idOf(1));
+
+    // Up from the first wraps to the last, which is far below the list's first screen: it is scrolled into view.
+    await win.keyboard.press("ArrowUp");
+    await win.keyboard.press("ArrowUp");
+    await expect(options.nth(17)).toHaveAttribute("aria-selected", "true");
+    await expect(field).toHaveAttribute("aria-activedescendant", await idOf(17));
+    await expect.poll(async () => {
+      const [inner, outer] = await Promise.all([options.nth(17).boundingBox(), list.boundingBox()]);
+      return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+    }).toBe(true);
+    // And back to the top: the first is in view again.
+    await win.keyboard.press("ArrowDown");
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => {
+      const [inner, outer] = await Promise.all([options.nth(0).boundingBox(), list.boundingBox()]);
+      return inner !== null && outer !== null && inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height;
+    }).toBe(true);
+    await shot(win, "search-combobox");
+  } finally {
+    await close();
+  }
+});
+
+test("the icon grid keeps one tab stop when it is scrolled away from the active icon and when a search narrows it", async () => {
+  const { app, close } = await launch({ before: many });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await win.getByRole("button", { name: "More for Item space 1" }).click();
+    await win.getByRole("menuitem", { name: "Icon and colour" }).click();
+    const style = win.getByRole("dialog", { name: "Icon and colour" });
+    const grid = style.getByRole("radiogroup", { name: "Icon" });
+    const stops = grid.locator('[role="radio"][tabindex="0"]');
+    await expect(grid.getByRole("radio").first()).toBeVisible();
+    await expect(stops).toHaveCount(1);
+    // Scrolled far from the icon that holds the tab stop (the first): a stop is still there.
+    await grid.evaluate((el) => {
+      el.scrollTop = 20_000;
+    });
+    await expect(grid.locator('[data-index="12"]')).toHaveCount(0);
+    await expect(stops).toHaveCount(1);
+    await expect(stops).toHaveAttribute("data-index", "0");
+    // A search that leaves a few icons, from that scroll position: still one.
+    await style.getByRole("textbox", { name: "Search icons" }).fill("sustainability");
+    await expect(grid.getByRole("radio", { name: "Leaf", exact: true })).toBeVisible();
+    await expect(stops).toHaveCount(1);
+    // And Tab from the search field reaches it.
+    await style.getByRole("textbox", { name: "Search icons" }).focus();
+    await win.keyboard.press("Tab");
+    await expect(grid.locator('[role="radio"]:focus')).toHaveCount(1);
   } finally {
     await close();
   }

@@ -26,7 +26,8 @@ const VIEW = 300;
 /**
  * The grid of icons: only the rows in view (and a few beyond) are drawn. One radio group, one tab stop (the chosen
  * icon, else the first), the arrows walk it by one and by a row, Home and End go to its ends; the focus is kept on
- * the walked-to icon even when it has to be scrolled into view and drawn first.
+ * the walked-to icon even when it has to be scrolled into view and drawn first. The icon that holds the tab stop
+ * is always drawn, wherever the grid is scrolled to, so the grid can always be tabbed into.
  */
 function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEntry[]; chosen: string | null; colour: string; onChoose(id: string): void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -37,8 +38,12 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
   const focusAfter = useRef(false);
   const at = Math.min(active, Math.max(0, icons.length - 1));
   const rows = Math.ceil(icons.length / COLUMNS);
-  const first = Math.max(0, Math.floor(top / CELL) - 2);
-  const last = Math.min(rows, Math.ceil((top + VIEW) / CELL) + 2);
+  // The scroll position as the browser holds it: a list that has become shorter pulls it back before the scroll event says so.
+  const seen = Math.min(top, Math.max(0, rows * CELL - VIEW));
+  const first = Math.max(0, Math.floor(seen / CELL) - 2);
+  const last = Math.min(rows, Math.ceil((seen + VIEW) / CELL) + 2);
+  const drawn = Array.from({ length: Math.max(0, Math.min(icons.length, last * COLUMNS) - first * COLUMNS) }, (_, k) => first * COLUMNS + k);
+  if (icons.length > 0 && !drawn.includes(at)) drawn.push(at);
 
   useLayoutEffect(() => {
     if (box.current) box.current.scrollTop = top;
@@ -72,8 +77,8 @@ function IconGrid({ icons, chosen, colour, onChoose }: { icons: readonly IconEnt
   return (
     <div ref={box} role="radiogroup" aria-label="Icon" onKeyDown={walk} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="relative overflow-y-auto" style={{ height: Math.min(VIEW, rows * CELL) }}>
       <div style={{ height: rows * CELL, position: "relative" }}>
-        {icons.slice(first * COLUMNS, last * COLUMNS).map((i, k) => {
-          const index = first * COLUMNS + k;
+        {drawn.map((index) => {
+          const i = icons[index]!;
           const on = i.id === chosen;
           return (
             <button
