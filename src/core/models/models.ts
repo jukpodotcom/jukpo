@@ -46,9 +46,9 @@ import { createActivity, type Activity, type CallTrack } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
-import { createScheduler, type Work } from "./scheduler";
+import { createScheduler, RANK, type Work } from "./scheduler";
 
-export { ModelError, toModelError };
+export { ModelError, toModelError, RANK };
 
 export interface AskOptions {
   /** Ask for one JSON value and nothing else. The text comes back as written; parsing it is the caller's. */
@@ -59,7 +59,7 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
-  /** The automatic work it belongs to, and so its rank at the scheduler (none: the learner asked for it). */
+  /** The automatic work it belongs to, and so its rank at the scheduler, one of `RANK`'s (none: the learner asked for it). */
   readonly work?: Work;
   /** Called before restarting a suspended streaming call. */
   readonly onRestart?: () => void;

@@ -28,7 +28,7 @@
  */
 import type { KeyPointId, EventId } from "../ids";
 import { ModelError } from "../models/model-error";
-import type { Models } from "../models/models";
+import { RANK, type Models } from "../models/models";
 import type { Grade, Mark, ModelRef } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
@@ -183,7 +183,7 @@ export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] {
 
 /** Asks the grading task's model to grade `asks`; `by` is the model that answered, to be recorded with the grades. */
 export function gradeAnswers(models: Pick<Models, "ask" | "checked">, asks: readonly GradeAsk[], automatic = false): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
-  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length }, ...(automatic ? { work: { rank: () => 1 } } : {}) });
+  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length }, ...(automatic ? { work: { rank: () => RANK.onScreen } } : {}) });
     // A reply that cannot be used is refused as the task's, so a custom prompt that may be why is said.
   const result = call.result.then(({ text, by }) => {
     let graded: Graded[] | string;

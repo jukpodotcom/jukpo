@@ -29,7 +29,7 @@
  * kinds of idea) would still edit every registered kind.
  */
 import type { ChatMessage } from "../port";
-import { ModelError, onThoughts, type Models } from "../models/models";
+import { ModelError, onThoughts, RANK, type Models } from "../models/models";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
@@ -90,7 +90,7 @@ export function createDrafting(models: Models): Drafting {
     const reply = models.ask(task, request.system, request.messages, {
       json,
       about,
-      ...(automatic ? { work: { rank: () => 1 }, onRestart: () => { text = ""; last = ""; } } : {}),
+      ...(automatic ? { work: { rank: () => RANK.onScreen }, onRestart: () => { text = ""; last = ""; } } : {}),
       ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
         text += piece;
