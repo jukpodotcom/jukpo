@@ -13,7 +13,8 @@
  * What a caller may rely on:
  * - `readSettings` gives the object (`{}` if the file is missing) or "damaged"
  *   (it does not parse, or is not an object); a file that cannot be read for
- *   another reason rejects.
+ *   another reason rejects with its code and no path ("EACCES: settings.json
+ *   cannot be read"), since the failure may cross the bridge.
  * - `changeSettings` reads the file once every change asked before it has
  *   landed, applies `change`, and writes the result whole. A damaged file is
  *   left alone and it resolves false; a change that returns the object it was
@@ -36,7 +37,7 @@ export async function readSettings(device: string): Promise<Settings | "damaged"
   } catch (e) {
     const code = (e as { code?: string }).code;
     if (code === "ENOENT" || code === "ENOTDIR") return {};
-    throw e;
+    throw Object.assign(new Error(`${code ?? "EIO"}: ${SETTINGS} cannot be read`), { code: code ?? "EIO" });
   }
   try {
     const parsed: unknown = JSON.parse(text);

@@ -31,6 +31,7 @@ vi.mock("node:fs/promises", async (original) => {
 
 const { createStore } = await import("../models/store");
 const { requestRecordFolder } = await import("./places");
+const { readSettings } = await import("./settings");
 
 let device: string;
 beforeEach(async () => {
@@ -38,6 +39,22 @@ beforeEach(async () => {
   await writeFile(join(device, "settings.json"), JSON.stringify({ format: 1, appearance: { theme: "dark" } }));
 });
 afterEach(() => rm(device, { recursive: true, force: true }));
+
+// (a file without read permission is a POSIX mode: Windows ignores it, and root may read anything)
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a settings.json that cannot be read", () => {
+  it("rejects with a code and no path, for the models' settings and the record's place alike", async () => {
+    const { chmod } = await import("node:fs/promises");
+    await chmod(join(device, "settings.json"), 0o000);
+    try {
+      for (const read of [() => readSettings(device), () => createStore(device).settings(), () => requestRecordFolder(device, join(device, "x"))]) {
+        const message = await read().then(() => "read", (e: Error) => e.message);
+        expect(message).toBe("EACCES: settings.json cannot be read");
+      }
+    } finally {
+      await chmod(join(device, "settings.json"), 0o600);
+    }
+  });
+});
 
 describe("settings.json, written by the models' settings and by the record's place", () => {
   const turnClaudeOff = () => createStore(device).change((s) => ({ ...s, enabled: { ...s.enabled, claude: false } }));
