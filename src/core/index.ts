@@ -69,7 +69,8 @@ export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning,
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
 
-export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, HUES, DEFAULT_HUE, hueOf, colourOfHue, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, fallbackColour, styleOf, searchIcons } from "./spaces/style";
+export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, styleOf, searchIcons } from "./spaces/style";
+export { HUES, DEFAULT_HUE, hueOf, colourOfHue, fallbackColour } from "./record/colour";
 export type { IconEntry, Style } from "./spaces/style";
 export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion, blankMark, blanksOf, numberedDiagram, isPairing } from "./learning/taps";
 export { checkFill, fillAnswer, promptParts, unreadableGaps, validateFillQuestion } from "./learning/fill";

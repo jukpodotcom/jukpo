@@ -35,7 +35,8 @@ import type { AreaId, SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { RecordError } from "../record/context";
-import { colourOfHue, newSpaceColour, whenIconsLoaded } from "./style";
+import { newSpaceColour, whenIconsLoaded } from "./style";
+import { colourOfHue } from "../record/colour";
 import { ModelError, toModelError, type Models } from "../models/models";
 import type { By } from "../types";
 
