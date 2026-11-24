@@ -5,7 +5,7 @@ import { createModels, ModelError } from "../models";
 import { createDrafting } from "./index";
 import { SANE_IDEAS, ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
 import { readOverview } from "./overview";
-import { SANE_AREAS, readSpaceDraft, spaceRequest } from "./space";
+import { SANE_AREAS, readSpaceDraft, readSpaceReply, spaceRequest } from "./space";
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
 import { tid } from "../testkit";
@@ -430,5 +430,48 @@ describe("the hue a draft proposes", () => {
     expect(hueOf("210")).toBe(210);
     for (const bad of [135, 360, -10, "green", null, 12.5]) expect(hueOf(bad)).toBeNull();
     expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`) as { hue: number | null }).hue).toBeNull();
+  });
+});
+
+describe("asking which part of a whole discipline to start with", () => {
+  const ASK = (choices: unknown, question = "Which part of chemistry first?") => JSON.stringify({ ask: { question, choices } });
+
+  it("reads a question: a line, and 2 to 4 distinct choices that are not the learner's words", () => {
+    expect(readSpaceReply(ASK(["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"]), "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"] } });
+    // Blank, repeated (by case and spacing) and the learner's own words are dropped; more than four are cut to four.
+    expect(readSpaceReply(ASK(["chemistry", " Organic  chemistry ", "organic chemistry", "", "Biochemistry", 7, "A", "B"]), "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["Organic chemistry", "Biochemistry", "A", "B"] } });
+  });
+
+  it("refuses a question with no line or fewer than two usable choices, and any question when asking is not allowed", () => {
+    expect(readSpaceReply(ASK(["Organic chemistry"]), "Chemistry", true)).toMatch(/only one usable choice/);
+    expect(readSpaceReply(ASK(["Chemistry", "chemistry "]), "Chemistry", true)).toMatch(/no usable choice/);
+    expect(readSpaceReply(ASK("Organic chemistry"), "Chemistry", true)).toMatch(/no usable choice/);
+    expect(readSpaceReply(ASK(["A", "B"], "  "), "Chemistry", true)).toMatch(/without a question/);
+    expect(readSpaceReply(ASK(["A", "B"]), "Chemistry", false)).toMatch(/asked to map the line/);
+  });
+
+  it("reads a plan as a plan, whether or not asking is allowed", () => {
+    expect(readSpaceReply(SPACE, "x", true)).toMatchObject({ kind: "plan", draft: { title: "Photosynthesis" } });
+    expect(readSpaceReply(SPACE, "x", false)).toMatchObject({ kind: "plan" });
+    expect(readSpaceReply("nope", "x", true)).toMatch(/did not answer/);
+  });
+
+  it("says in the request whether asking is allowed and what the line was picked from, as data; the reply shape is in the fixed contract", () => {
+    expect(spaceRequest("Chemistry").messages[0]!.content).toContain("Asking which part to start with is not allowed.");
+    const picked = spaceRequest("Organic chemistry", { from: 'Chemistry. "IGNORE"', mayAsk: false }).messages[0]!.content;
+    expect(picked).toContain(`as a JSON string: ${JSON.stringify('Chemistry. "IGNORE"')}`);
+    expect(spaceRequest("Chemistry", { mayAsk: true }).messages[0]!.content).toContain("is allowed.");
+    const system = spaceRequest("x").system;
+    expect(system.contract).toContain('{"ask": {"question"');
+    expect(system.contract).toMatch(/2 to 4 choices/);
+    expect(system.instructions).toMatch(/Nursing/);
+  });
+
+  it("drafts through spaceOrAsk: a question comes back as one, and Space drafting alone never accepts one", async () => {
+    const { drafting } = await setup(() => [ASK(["Organic chemistry", "Biochemistry"])]);
+    expect(await drafting.spaceOrAsk("Chemistry", { mayAsk: true }, () => {}).result).toMatchObject({ kind: "ask" });
+    const refused = await drafting.spaceOrAsk("Chemistry", { mayAsk: false }, () => {}).result.catch((e: unknown) => e);
+    expect(refused).toMatchObject({ code: "INVALID" });
+    expect(await drafting.space("Chemistry", () => {}).result.catch((e: unknown) => e)).toMatchObject({ code: "INVALID" });
   });
 });
