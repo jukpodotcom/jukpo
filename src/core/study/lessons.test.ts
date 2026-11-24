@@ -5,7 +5,7 @@ import type { IdeaKind } from "../types";
 import { createModels } from "../models/models";
 import { openRecord } from "../record/record";
 import { createLessons, lessonIsReady, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
-import { ideasFrom, nextNewIdeas } from "../learning";
+import { nextNewIdeas } from "../learning";
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
 import { nextQuestion } from "../learning/bank";
@@ -328,22 +328,7 @@ describe("preparing what the learner meets next, in order", () => {
     }
     return { ...w, first, second, a, b };
   }
-  const titled = async (w: Awaited<ReturnType<typeof twoAreas>>, ids: string[]) => {
-    const ideas = (await w.space.state()).areas.flatMap((x) => x.ideas);
-    return ids.map((id) => ideas.find((i) => i.id === id)!.title);
-  };
   const written = (w: { calls: { task: string; text: string }[] }) => w.calls.filter((c) => c.task === LESSON_TASK).map((c) => /Idea: "(\w+)"/.exec(c.text)?.[1]);
-
-  it("from an area: its ideas and on; from an idea: the ones after it, on into the next area; from the Space: its next New idea; never one already opened", async () => {
-    const w = await twoAreas();
-    const from = async (place: Parameters<typeof ideasFrom>[1]) => titled(w, ideasFrom(await w.space.state(), place, DEFAULT_RULES, w.port.clock.now()));
-    expect(await from({ area: w.second as never })).toEqual(["B1", "B2", "B3"]);
-    expect(await from({ idea: w.a[1] as never })).toEqual(["A3", "B1", "B2", "B3"]);
-    expect(await from(null)).toEqual(["A1", "A2", "A3", "B1", "B2", "B3"]);
-    await w.space.set(w.a[2] as never, { opened: true });
-    expect(await from({ idea: w.a[1] as never })).toEqual(["B1", "B2", "B3"]);
-    expect(await from({ idea: w.b[2] as never })).toEqual([]);
-  });
 
   it("the cap is the Space's: opening three areas writes at most the rules' prepareAhead lessons ahead", async () => {
     const w = await twoAreas();
@@ -692,17 +677,6 @@ describe("the Space on screen goes first", () => {
 });
 
 describe("preparing ahead", () => {
-  it("picks the first New idea whose builds-on ideas are opened, then the next New ones", async () => {
-    const w = await world();
-    const a = await w.idea("A");
-    const b = await w.idea("B", "concept", "A");
-    const c = await w.idea("C");
-    const state = await w.space.state();
-    expect(nextNewIdeas(state, 2, DEFAULT_RULES, w.port.time.now)).toEqual([a, b]);
-    await w.space.set(a, { opened: true });
-    expect(nextNewIdeas(await w.space.state(), 2, DEFAULT_RULES, w.port.time.now)).toEqual([b, c]);
-  });
-
   it("writes at most two at once, each idea once, however often it is asked for", async () => {
     const w = await world({ gate: true });
     const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];

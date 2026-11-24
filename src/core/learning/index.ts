@@ -1,7 +1,7 @@
 /**
- * The learning/ folder owns how ideas stand and what a learner is asked next:
- * every number (rules), cold evidence (cold), what an answer says about a key
- * point (evidence), levels, when a point comes back (schedule), which question
+ * The learning/ folder owns how ideas stand, the order they are met in, and
+ * what a learner is asked next: every number (rules), cold evidence (cold),
+ * what an answer says about a key point (evidence), levels, when a point comes back (schedule), which question
  * comes next (bank), what a sitting does next (sitting), when a part is offered
  * a split or a merge (size), a question's kind (kinds) and checking answers by
  * code (taps, fill, marks). All of it is pure: a function of a replayed Space,
@@ -14,8 +14,8 @@
  *
  * Hides: which idea is next, and the order the learner meets the ideas
  * after it (`nextNewIdeas`, `ideasFrom`: what is prepared ahead), the ranking
- * of the points that are ready, and the memo. `learningOf` is memoised on (state, rules, the minute), so a
- * screen may ask on every render; a window that gains focus, or a minute that
+ * of the points that are ready, and the memo. `learningOf` is memoised on
+ * (state, rules, the minute), so a screen may ask on every render; a window that gains focus, or a minute that
  * passes while a Space is shown, asks again with a later `now`.
  *
  * What a caller may rely on: the result is a pure function of its arguments
