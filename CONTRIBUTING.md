@@ -11,7 +11,7 @@ npm. Node 24 or newer.
 | `src/core/port.ts` | The platform port: two file roots (the record, which can only be appended to, written once or written if unchanged; and the device folder), the clock, random bytes, the machine's identity, the language models and the shell (clipboard, install guides, the record folder's picker) | nothing |
 | `src/core/models/models.ts` | `Models`, what sections use to get a reply: `ask(task, system, messages)`. Which model answers a task (the learner's choice for it, else its tier, else Standard's) and the prompt sent (their instructions or the default, then the fixed contract) are decided here | only itself |
 | `src/core/models/tasks.ts` | The task table: every task's name, group, tier and default prompt (instructions and contract) | only itself |
-| `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes); `models/` is the models adapter (see below) | core, node, electron |
+| `src/desktop/` | Electron's main process: the window and the desktop adapter (node:fs, atomic writes), in folders (see below) | core, node, electron |
 | `src/preload/` | `contextBridge` exposing one object, `window.jukpo`, the port carried over IPC | core types, electron |
 | `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
 
@@ -55,6 +55,18 @@ core's do, with their main module's comment.
 | `content/` | Drawing what a model or the learner wrote: `prose/` (Markdown, highlights, diagrams), `code/` (the code box), `katex.ts` and `math.ts` |
 | `components/` | The shared kit: buttons, cards, dialogs, menus, controls, the page frame, the step card, marks |
 
+`src/desktop/` is the main process. `main.ts` is the composition root: it makes
+the window and wires every part below to the bridge's channels, and holds no
+rule of its own.
+
+| Desktop | Owns |
+| --- | --- |
+| `main.ts`, `bridge.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the build's flags |
+| `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
+| `window/` | What the window does once made: its remembered size and place (`window-state.ts`), the buttons of a frameless window (`window-controls.ts`), saving before it closes (`closing.ts`), its right-click menu (`context-menu.ts`) |
+| `models/` | The models port: one module per provider behind `provider.ts`, put behind the port by `adapter.ts`; `replies.ts` is the bridge's side of a reply (which window asked for which) |
+| `shell.ts`, `updates.ts`, `machine.ts` | The shell port (clipboard, browser, file manager, folder pickers, notes export), the updates port, and this computer's identity for the clone check |
+
 There are two folders, and the core sees neither path: the **record** (the
 learner's data, which they may sync) and the **device folder** (this device's
 id, drafts and cache; never synced). `$JUKPO_HOME`, when set, is the device
@@ -62,7 +74,7 @@ folder and `$JUKPO_HOME/record` the record. Otherwise the device folder is
 Electron's `userData`, and the record is the folder the learner chose (saved in
 the device folder's `settings.json`), else on Linux
 `$XDG_DATA_HOME/Jukpo/record` (`~/.local/share/Jukpo/record`), else `record/`
-inside `userData` (never `userData` itself). `src/desktop/places.ts` decides
+inside `userData` (never `userData` itself). `src/desktop/files/places.ts` decides
 this and moves the record. Core and port paths are relative to a root and use
 `/`. The renderer reaches only the names in the device folder that the main
 process lists (not Chromium's files, not `settings.json`). Randomness and time
@@ -127,7 +139,7 @@ On Linux, Settings › Appearance has **Window buttons**: *System* (the default;
 desktop's frame, which some Wayland compositors do not draw) or *Jukpo's own* (a
 frameless window whose top bar, `src/ui/shell/WindowBar.tsx`, is the drag region and draws
 − □ ×). The choice is `windowButtons` in `appearance.json`; main reads it once, before
-the window exists (`src/desktop/window-controls.ts`), so a change applies at the next
+the window exists (`src/desktop/window/window-controls.ts`), so a change applies at the next
 start. The buttons call four fixed, argument-less operations on `window.jukpo.window`
 (`minimize`, `toggleMaximize`, `close`, `isMaximized`, with `frame` to ask which frame
 the window has), accepted only from the app's own top frame; `close` is the window's
@@ -157,11 +169,25 @@ picker is the main process's and its choice never reaches the renderer except as
 words to show; the move itself happens at the next start (`places.ts`).
 
 `npm run test:e2e` has one spec per area (`sidebar`, `settings`, `spaces`, …);
-specs fake the outside: `tests/e2e/fakes.ts` puts fake CLIs on a PATH of their
-own, `tests/e2e/seed.ts` writes Spaces into the record as another device would,
+specs fake the outside: `tests/support/fakes.ts` puts fake CLIs on a PATH of their
+own, `tests/support/seed.ts` writes Spaces into the record as another device would,
 and a test answers the folder picker, the clipboard and the browser through
 `app.evaluate` on Electron's own modules. Screenshots of the main screens are
 saved to `test-results/`.
+
+Unit tests sit beside their module (`x.test.ts`); `tests/` holds the rest, one
+folder per suite, and every suite's helpers in `tests/support/`.
+
+| Tests | What |
+| --- | --- |
+| `e2e/` | Playwright specs on the built app, one per area (`npm run test:e2e`) |
+| `drag/` | The mouse-drag specs, run on their own with one worker |
+| `screens/` | The captures of `npm run screens` (not assertions beyond reaching each state) |
+| `packaged/` | The unpacked package started under Playwright (`npm run verify:package`) |
+| `support/` | What those share: `launch.ts` (the app on a throwaway home), `fakes.ts` and `canned/` (fake CLIs and their replies), `seed.ts` (a record written as another device would), `ui.ts` (what a test does in the window), `screens.ts` (themes and capture size), the seeded scenes (`ring.ts`, `sitting.ts`, `slow.ts`, `objections.ts`, `rich.ts`, `reading.ts`) and `exe.ts` (the packaged executable) |
+| `purity/` | The core-purity probes: each must be refused by the core's lint or type rules, and the clean one pass both |
+| `ui/`, `theme/` | Vitest checks of the renderer's pure parts and the theme's contrast |
+| `release/`, `repo/` | The release scripts' tests; checks on the repository itself (module names) |
 
 ## Spaces: drafting, the page, the graph
 
@@ -214,7 +240,8 @@ Space; closing the panel does not undo reading). It is device-local, not an
 event: what was read on another device is not known here. `workspace.recentRead(space,
 idea)` answers "was this idea's material read in the last 30 minutes, and until
 when"; the answer line and its three-times-then-clock-icon hint wait on
-`hasReadyPoints` (`standing.ts`), which is false until ideas have standings.
+the idea having a key point ready to come back (`ready` in `learning/levels.ts`;
+`hintMode` in `notes/reads.ts` shows nothing for an idea with none).
 `notes/export.ts` names the files of an export (safe, unique ignoring case, `space.md`
 and `index.md` kept), and `spaces/search.ts` finds notes by their text (Notes group, a
 snippet around the match; read after the rest, so the palette is not kept waiting).
@@ -293,7 +320,7 @@ learner says yes**, so a proposal writes nothing until `accept`. The record's ow
 `splitSpace` do the moving (evidence belongs to key points, so it goes with them; a Space split also copies each idea's note
 and the notebook, headed with where it came from; Unsorted ideas' notes go with them, and removed ideas' notes to the first new Space, and a copy that was cut short is made again when that Space's notes are read). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
 A proposal is applied only to what it was worked out from: the record checks, in its own queue, that the idea, area or Space still holds exactly what the plan placed, and otherwise writes nothing (`stale`: "This changed on another device. Ask again?"). New ideas' lessons are regenerated in the background through the `regenerate` seam of `createSplits`, which the workspace points at `lessons.regenerate`.
-`src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page; its `only` prop is the hook for the idea page, which does not mount it yet) and the dialog (Cancel writes nothing; the card's Not now is the 30 days).
+`src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page, and on the idea page with `only` set to its idea, so it offers only that idea's split or merge) and the dialog (Cancel writes nothing; the card's Not now is the 30 days).
 
 ## The record is an event log
 
