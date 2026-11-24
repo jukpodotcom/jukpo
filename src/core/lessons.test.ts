@@ -35,6 +35,7 @@ async function world(options: Options = {}) {
   }
   const calls: { task: string; model: unknown; text: string }[] = [];
   let active = 0;
+  const stops: string[] = [];
   let most = 0;
   const waiting: (() => void)[] = [];
   const base = port.models.complete.bind(port.models);
@@ -59,9 +60,19 @@ async function world(options: Options = {}) {
     most = Math.max(most, active);
     const inner = base(request, onText, onStatus);
     const gate = options.gate || options.hold?.includes(request.task) ? new Promise<void>((r) => waiting.push(r)) : Promise.resolve();
-    const result = gate.then(() => inner.result).finally(() => active--);
+    // A held call that is stopped ends at once, as a model's does.
+    let stop = () => {};
+    const stopping = new Promise<never>((_, reject) => (stop = () => reject(new Error("STOPPED: Stopped."))));
+    const result = Promise.race([gate.then(() => inner.result), stopping]).finally(() => active--);
     result.catch(() => undefined);
-    return { result, stop: () => inner.stop() };
+    return {
+      result,
+      stop: () => {
+        stops.push(request.task);
+        inner.stop();
+        stop();
+      },
+    };
   };
   const record = await openRecord(port);
   const models = createModels(port.models);
@@ -90,7 +101,20 @@ async function world(options: Options = {}) {
       await tick();
     }
   };
-  return { port, record, space, sid, lessons, make, idea, view, calls, most: () => most, tick, release, releaseOnce, changes: () => changes };
+  /** Another Space, its ideas made the same way. */
+  const other = async (title: string) => {
+    const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "Only" }] });
+    const handle = record.space(id);
+    await handle.set(id, { contexts: CONTEXTS });
+    const at = (await handle.state()).areas[0]!.id as never;
+    const add = async (name: string) => {
+      const i = await handle.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
+      for (const n of [1, 2, 3]) await handle.addKeyPoint(i, `${name} key point ${n}`);
+      return i;
+    };
+    return { id, handle, add };
+  };
+  return { port, record, space, sid, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
 }
 
 const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
@@ -511,6 +535,55 @@ describe("the idea on screen goes first among background work", () => {
     await Promise.all([ea, eb, ec]);
     await w.release();
     await w.lessons.idle();
+  });
+});
+
+describe("the Space on screen goes first", () => {
+  /** The bank a lesson comes with is a first practice's worth, so its upkeep asks for refills at once; "Full" ideas get the whole bank. */
+  const small = (r: CompleteRequest) => (r.task === "idea.bank" && !r.messages[0]!.content.includes("Full") ? firstBankReply() : undefined);
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+    expect(ok()).toBe(true);
+  };
+  const label = (c: { task: string; text: string }) => `${c.task}:${/(\w+) key point 1/.exec(c.text)?.[1] ?? "?"}`;
+  /** Another Space whose two ideas were written there, and whose banks' upkeep now waits for the model: one refill in flight. */
+  async function busyElsewhere(w: Awaited<ReturnType<typeof world>>) {
+    const away = await w.other("Elsewhere");
+    const ideas = [await away.add("Eone"), await away.add("Etwo")];
+    w.lessons.show(away.id);
+    for (const i of ideas) await w.lessons.ensure(away.id, i);
+    await until(() => w.calls.some((c) => c.task === "bank.refill"));
+    return away;
+  }
+
+  it("another Space's upkeep waits for the Space on screen's lessons written ahead, and its call in flight yields to them", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    await busyElsewhere(w);
+    await w.idea("Alpha");
+    await w.idea("Beta");
+    await w.idea("Gamma");
+    // The learner goes to this Space's page: its next ideas are written ahead, at once.
+    const before = w.calls.length;
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    await w.lessons.prepare(w.sid);
+    expect(w.stops).toEqual(["bank.refill"]);
+    // Each idea finished (its lesson, then its bank) before the next, and nothing of the other Space between them.
+    expect(w.calls.slice(before, before + 4).map(label)).toEqual([`${LESSON_TASK}:Alpha`, "idea.bank:Alpha", `${LESSON_TASK}:Beta`, "idea.bank:Beta"]);
+    const ideas = (await w.space.state()).areas[0]!.ideas;
+    expect(ideas.map((i) => i.lesson !== null)).toEqual([true, true, false]);
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("the other Space's work goes on once the Space on screen has none waiting", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    const away = await busyElsewhere(w);
+    w.lessons.show(w.sid);
+    await w.release();
+    await w.lessons.idle();
+    // Nothing of the Space on screen was waiting: the other Space's banks were brought to size all the same.
+    for (const idea of (await away.handle.state()).areas[0]!.ideas) expect(idea.keyPoints.every((k) => k.bank.length > 3)).toBe(true);
   });
 });
 
@@ -948,6 +1021,7 @@ describe("the learner is never kept waiting by background work", () => {
     const background = [w.lessons.ensure(w.sid, a), w.lessons.ensure(w.sid, b)];
     await new Promise((r) => setTimeout(r, 50));
     // Both slots are held by Alpha's and Beta's lessons. The learner opens Gamma, and waits for a turn.
+    w.lessons.focus(c);
     const learner = w.lessons.ensure(w.sid, c);
     await new Promise((r) => setTimeout(r, 50));
     expect(w.calls).toHaveLength(2);

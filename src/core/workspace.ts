@@ -252,6 +252,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
     memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
   });
+  // The app opens on Home: no Space is on screen until the learner goes to one.
+  lessons.show(null);
   // What lesson work a Space owes (a report no lesson answered, a frozen idea, a bank to keep up) is looked at in the background.
   const settling = createSettling((space) => lessons.settle(space));
   const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
@@ -585,8 +587,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     // A Space made before it had a big picture (or whose model was away) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
-    // A Space opened: what it owes is settled, and its next New ideas are written ahead, all in the background.
+    // A Space opened: what it owes is settled, and its next New ideas are written ahead, all in the background, its work before
+    // every other Space's.
     const opened = spaceIn(route);
+    lessons.show(opened);
     if (opened && opened !== spaceIn(state.route)) {
       settling.ask(opened);
       void lessons.prepare(opened).catch(() => undefined);
