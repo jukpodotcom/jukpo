@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createAntigravity, modelsOf, newSession } from "./antigravity";
+import { activityOf, createAntigravity, modelsOf, newSession } from "./antigravity";
 import { fakeLauncher, peer, testEnvironment, type FakeChild } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -177,5 +177,31 @@ describe("signing in to Antigravity", () => {
     setTimeout(() => stop.abort(new Fault("TIMEOUT", "Signing in with Google was not finished in time. Try again.")), 50);
     await expect(provider.signIn(stop.signal)).rejects.toThrow("TIMEOUT");
     expect(spawned[0]?.child.signals).toContain("SIGTERM");
+  });
+});
+
+describe("an Antigravity reply that thinks first", () => {
+  it("reports thought chunks, tool calls and plans as activity, and never passes a thought on as text", async () => {
+    const { provider } = agy((m, io) => {
+      if (m.method === "session/new") io.reply(m.id, models);
+      else if (m.method === "session/set_model") io.reply(m.id, {});
+      else if (m.method === "session/prompt") {
+        io.say(update("agent_thought_chunk", "secret thought"));
+        io.say({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s", update: { sessionUpdate: "tool_call", toolCallId: "t" } } });
+        io.say({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s", update: { sessionUpdate: "plan", entries: [] } } });
+        io.say({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s", update: { sessionUpdate: "available_commands_update" } } });
+        io.say(update("agent_message_chunk", "Done."));
+        io.reply(m.id, { stopReason: "end_turn" });
+      }
+    });
+    const pieces: string[] = [];
+    const kinds: string[] = [];
+    await provider.stream(job(), (t) => pieces.push(t), live(), (k) => kinds.push(k));
+    expect(pieces).toEqual(["Done."]);
+    expect(kinds).toEqual(["thinking", "working", "working"]);
+  });
+
+  it("names which update kinds prove progress", () => {
+    expect([activityOf("agent_thought_chunk"), activityOf("tool_call_update"), activityOf("current_mode_update"), activityOf(undefined)]).toEqual(["thinking", "working", null, null]);
   });
 });

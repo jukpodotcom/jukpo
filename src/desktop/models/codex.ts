@@ -31,7 +31,7 @@ import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, transcript, whileLive, type Environment, type Job, type Provider } from "./provider";
+import { systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
 
 const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed. Install it from https://developers.openai.com/codex/cli, then check again.");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
@@ -48,6 +48,21 @@ const LEVELS: readonly (readonly [string, string])[] = [["low", "Low"], ["medium
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
 const text = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
+
+/**
+ * What a server notification that is not the answer says the model is doing: reasoning (its items, summaries and deltas) is
+ * thinking; any other item starting, finishing or reporting progress, or a plan or token count, is working; null otherwise.
+ * An agent message's own deltas are the answer (or its commentary, which `stream` keeps out of it), not activity.
+ */
+export function activityOf(method: string, params: unknown): Activity | null {
+  if (method.startsWith("item/reasoning/")) return "thinking";
+  if (method === "item/started" || method === "item/completed") {
+    const type = obj(obj(params)["item"])["type"];
+    return type === "reasoning" ? "thinking" : type === "agentMessage" ? null : "working";
+  }
+  if (method === "item/agentMessage/delta") return null;
+  return method.startsWith("item/") || method === "turn/plan/updated" || method === "thread/tokenUsage/updated" ? "working" : null;
+}
 
 /** The entries a `model/list` page offers: each visible model at each effort that has a level. */
 export function modelsOf(page: unknown): ModelInfo[] {
@@ -174,7 +189,7 @@ export function createCodex(env: Environment): Provider {
       });
     },
 
-    stream(job: Job, onText, signal) {
+    stream(job: Job, onText, signal, onActivity) {
       return withServer(signal, async (rpc, folder) => {
         const { model, effort } = splitModel(job.model);
         const started = obj(await rpc.request("thread/start", {
@@ -196,6 +211,8 @@ export function createCodex(env: Environment): Provider {
         rpc.onNotification = (method, params) => {
           const p = obj(params);
           if (p["threadId"] !== thread) return;
+          const activity = activityOf(method, p);
+          if (activity) onActivity?.(activity);
           if (method === "item/started") {
             const item = obj(p["item"]);
             if (item["type"] !== "agentMessage" || item["phase"] === "commentary") notAnswer.add(item["id"]);

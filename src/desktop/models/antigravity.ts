@@ -27,7 +27,7 @@ import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, transcript, whileLive, type Environment, type Job, type Provider } from "./provider";
+import { systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
 
 const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Antigravity CLI is not installed. Install it from https://antigravity.google/docs/cli, then check again.");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign in from Settings, then try again.");
@@ -37,6 +37,12 @@ const AUTH_REQUIRED = -32000;
 
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (typeof x === "object" && x !== null ? (x as Json) : {});
+
+/** What a `session/update` kind that is not reply text says the agent is doing; null for one that proves nothing. */
+export function activityOf(kind: unknown): Activity | null {
+  if (kind === "agent_thought_chunk") return "thinking";
+  return kind === "tool_call" || kind === "tool_call_update" || kind === "plan" ? "working" : null;
+}
 
 /** The models a `session/new` result offers. */
 export function modelsOf(session: unknown): ModelInfo[] {
@@ -122,7 +128,7 @@ export function createAntigravity(env: Environment): Provider {
       });
     },
 
-    stream(job: Job, onText, signal) {
+    stream(job: Job, onText, signal, onActivity) {
       return withAgent(signal, async (rpc, folder) => {
         let session: unknown;
         try {
@@ -140,10 +146,17 @@ export function createAntigravity(env: Environment): Provider {
           });
         }
         rpc.onNotification = (method, params) => {
+          if (method !== "session/update") return;
           const update = obj(obj(params)["update"]);
-          if (method !== "session/update" || update["sessionUpdate"] !== "agent_message_chunk") return;
-          const piece = obj(update["content"])["text"];
-          if (typeof piece === "string" && piece !== "") onText(piece); // its thinking, tool calls and bookkeeping are not the reply
+          const kind = update["sessionUpdate"];
+          if (kind === "agent_message_chunk") {
+            const piece = obj(update["content"])["text"];
+            if (typeof piece === "string" && piece !== "") onText(piece);
+            return;
+          }
+          // Its thinking, tool calls and plan are not the reply, but they show it is alive.
+          const activity = activityOf(kind);
+          if (activity) onActivity?.(activity);
         };
         const answer = rpc.request("session/prompt", { sessionId, prompt: [{ type: "text", text: transcript(job.messages) }] }, signal).catch((e: unknown) => {
           throw e instanceof RpcError ? new Fault("FAILED", `Antigravity could not answer: ${excerpt(e.message)}`) : e;

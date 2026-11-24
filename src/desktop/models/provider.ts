@@ -27,13 +27,23 @@ export interface Job {
   readonly json: boolean;
 }
 
+/**
+ * Proof that a reply is still coming though no text has: the model is "thinking" (reasoning, in whatever words the
+ * provider reports it) or "working" (anything else it does before and between pieces of the reply). It carries no
+ * content: thought text is never the reply and is never kept.
+ */
+export type Activity = "thinking" | "working";
+
 export interface Provider {
   /** How it stands now; never rejects for a provider's own trouble (that is `error`), only for the signal. */
   status(signal: AbortSignal): Promise<Standing>;
   /** Runs the provider's own sign-in; resolves when signed in. */
   signIn(signal: AbortSignal): Promise<void>;
-  /** One reply, each piece to `onText`. Rejects with a `Fault`. */
-  stream(job: Job, onText: (text: string) => void, signal: AbortSignal): Promise<void>;
+  /**
+   * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is not
+   * reply text (a thinking chunk, a tool call, a plan), so a model that thinks for minutes before it writes is not taken for dead.
+   */
+  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity) => void): Promise<void>;
 }
 
 /** What the provider modules are given. */

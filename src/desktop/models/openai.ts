@@ -13,7 +13,7 @@
  * NEEDS_SETUP (the key is wrong or missing), not an unexplained failure.
  */
 import { excerpt, Fault } from "./fault";
-import { systemPrompt, whileLive, type Environment, type Job, type Provider } from "./provider";
+import { systemPrompt, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
 
 export interface ApiConfig {
   readonly baseUrl: string;
@@ -77,6 +77,16 @@ async function explain(res: Response, host: string): Promise<Fault> {
   return new Fault("FAILED", `${host} answered HTTP ${res.status}: ${why}`);
 }
 
+/**
+ * What a streamed delta with no reply text says the model is doing. Servers that stream reasoning put it beside `content`
+ * under `reasoning_content` (DeepSeek, vLLM, llama.cpp), `reasoning` (OpenRouter, Ollama) or `reasoning_details`; a tool call is
+ * "working". The reasoning's own text is not read, only that it is there. Null for a delta that proves nothing (the role).
+ */
+export function activityOf(delta: Json): Activity | null {
+  if (["reasoning_content", "reasoning", "thinking"].some((k) => typeof delta[k] === "string" && delta[k] !== "") || (Array.isArray(delta["reasoning_details"]) && delta["reasoning_details"].length > 0)) return "thinking";
+  return Array.isArray(delta["tool_calls"]) && delta["tool_calls"].length > 0 ? "working" : null;
+}
+
 export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>): Provider {
   const unreachable = (host: string, signal: AbortSignal, e: unknown): Fault => {
     signal.throwIfAborted();
@@ -116,7 +126,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
 
     signIn: () => Promise.reject(new Fault("INVALID", "An API has no sign-in; give it a key instead.")),
 
-    async stream(job: Job, onText, signal) {
+    async stream(job: Job, onText, signal, onActivity) {
       const { baseUrl, key } = await config();
       const host = hostOf(baseUrl);
       const system = systemPrompt(job.system, { json: job.json, textOnly: false });
@@ -145,8 +155,13 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           const error = [obj(event["error"])["message"], event["error"]].find((c): c is string => typeof c === "string");
           if (error !== undefined) throw new Fault("FAILED", `${host} stopped the reply: ${excerpt(error)}`);
           const choice = obj(Array.isArray(event["choices"]) ? event["choices"][0] : null);
-          const piece = obj(choice["delta"])["content"];
+          const delta = obj(choice["delta"]);
+          const piece = delta["content"];
           if (typeof piece === "string" && piece !== "") onText(piece);
+          else {
+            const activity = activityOf(delta);
+            if (activity) onActivity?.(activity);
+          }
           return false;
         };
         const read = async () => {

@@ -24,7 +24,9 @@ export interface FakeClaudeConfig {
    * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything else gets
    * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does.
    */
-  replies?: { when: string; reply: string[]; pieceDelayMs?: number; error?: string; hang?: boolean }[];
+  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; error?: string; hang?: boolean }[];
+  /** Thinks for this many milliseconds (thinking events, no text) before the first piece, as a reasoning model does; also per reply in `replies`. */
+  thinkMs?: number;
   /** Milliseconds between the pieces of the plain reply. */
   pieceDelayMs?: number;
   /** What `auth login` does: succeeds (and signs in), fails, or never ends. */
@@ -72,6 +74,13 @@ if (args[0] === "auth" && args[1] === "status") {
     const pieces = (spec.reply || ["ok"]).map((p) => p.split("__GOAL__").join(goal));
     const delay = spec.pieceDelayMs !== undefined ? spec.pieceDelayMs : cfg.pieceDelayMs || 0;
     let i = 0;
+    const thinkMs = spec.thinkMs !== undefined ? spec.thinkMs : cfg.thinkMs || 0;
+    const stopThinkingAt = Date.now() + thinkMs;
+    const think = () => {
+      if (Date.now() >= stopThinkingAt) return next();
+      out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "(private thought)" } } });
+      setTimeout(think, 100);
+    };
     const next = () => {
       if (i < pieces.length) {
         out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pieces[i++] } } });
@@ -80,7 +89,7 @@ if (args[0] === "auth" && args[1] === "status") {
       if (spec.hang) { setInterval(() => {}, 1000); return; }
       out({ type: "result", is_error: !!spec.error, result: spec.error || pieces.join("") });
     };
-    next();
+    if (thinkMs > 0) think(); else next();
   });
 }
 `;

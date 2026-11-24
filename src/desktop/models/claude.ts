@@ -20,7 +20,7 @@ import { createInterface } from "node:readline";
 import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
-import { systemPrompt, transcript, type Environment, type Job, type Provider, type Standing } from "./provider";
+import { systemPrompt, transcript, type Activity, type Environment, type Job, type Provider, type Standing } from "./provider";
 
 /** The models Claude Code takes by alias; it picks the latest of each. */
 const ALIASES = ["sonnet", "opus", "haiku"] as const;
@@ -40,9 +40,12 @@ export function replyArguments(model: string, systemPromptFile: string): string[
   return ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--setting-sources", "", "--model", model, "--system-prompt-file", systemPromptFile];
 }
 
-type Line = { text: string } | { end: true } | { error: string } | null;
+type Line = { text: string } | { activity: Activity } | { end: true } | { error: string } | null;
 
-/** One line of `--output-format stream-json`: a piece of text, the end, an error result, or nothing worth passing on. */
+/**
+ * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the start of
+ * a thinking or tool block), the end, an error result, or nothing worth passing on.
+ */
 export function parseLine(line: string): Line {
   let event: unknown;
   try {
@@ -50,10 +53,18 @@ export function parseLine(line: string): Line {
   } catch {
     return null;
   }
-  const e = event as { type?: string; event?: { type?: string; delta?: { text?: unknown } }; is_error?: boolean; result?: unknown };
+  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown };
   if (e.type === "stream_event" && e.event?.type === "content_block_delta") {
-    const text = e.event.delta?.text;
+    const delta = e.event.delta;
+    if (delta?.type === "thinking_delta" || delta?.type === "signature_delta") return { activity: "thinking" };
+    if (delta?.type === "input_json_delta") return { activity: "working" };
+    const text = delta?.text;
     return typeof text === "string" && text !== "" ? { text } : null;
+  }
+  if (e.type === "stream_event" && e.event?.type === "content_block_start") {
+    const block = e.event.content_block?.type;
+    if (block === "thinking" || block === "redacted_thinking") return { activity: "thinking" };
+    return block === "tool_use" || block === "server_tool_use" ? { activity: "working" } : null;
   }
   if (e.type === "result") {
     if (e.is_error !== true) return { end: true };
@@ -112,7 +123,7 @@ export function createClaude(env: Environment): Provider {
       }
     },
 
-    async stream(job: Job, onText, signal) {
+    async stream(job: Job, onText, signal, onActivity) {
       const claude = env.find("claude");
       if (!claude) throw NOT_INSTALLED;
       await withPrompt(systemPrompt(job.system, { json: job.json, textOnly: false }), async (file) => {
@@ -128,6 +139,7 @@ export function createClaude(env: Environment): Provider {
             const parsed = parseLine(line);
             if (parsed === null) continue;
             if ("text" in parsed) onText(parsed.text);
+            else if ("activity" in parsed) onActivity?.(parsed.activity);
             else if ("end" in parsed) ended = true;
             else throw new Fault("FAILED", `Claude Code could not answer: ${excerpt(parsed.error)}`);
           }
