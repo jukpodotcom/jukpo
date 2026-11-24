@@ -2,7 +2,7 @@
  * What the record holds as a Space's colour: a hue, the string `hue:<degrees>`, degrees 0 to 350
  * in steps of 10, so 36 to choose from around a ring; and the colour of a Space nobody coloured.
  * How a hue is drawn (its lightness and chroma, which differ by theme so each reads on its ground)
- * is the UI's and `theme.css`'s; which hue a new Space gets is spaces/style.ts's.
+ * is the UI's and `theme.css`'s; which hue a new Space gets is look/style.ts's.
  *
  * Hides: what is read: the eight named colours an earlier version stored (`sage`, `peach`, …) are
  * read as their nearest hue, and the record is not rewritten; a hue between the steps is rounded to

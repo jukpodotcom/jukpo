@@ -3,7 +3,7 @@ import { fakePort, type FakePort } from "../testing/fake-port";
 import type { AreaId, FolderId, SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
-import { whenIconsLoaded } from "../spaces/style";
+import { whenIconsLoaded } from "../look/style";
 import { createLessons } from "../study/lessons";
 import { createModels } from "../models/models";
 import { createTeaching } from "../teaching";

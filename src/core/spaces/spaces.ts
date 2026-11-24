@@ -1,8 +1,8 @@
 /**
  * The spaces/ folder owns the Spaces as the learner arranges them: making a
  * Space and drafting its areas and ideas (this module), splits and merges
- * (splits), how a Space looks (style, icon-catalog), finding a Space, area or
- * idea (search) and how each Space's page was left (space-view).
+ * (splits), finding a Space, area or idea (search) and how each Space's page
+ * was left (space-view). How a Space looks is look/'s, which drafting shares.
  *
  * What the learner does inside Spaces that takes a model and a moment: making a
  * Space from a line (the New space page, which sketches the Space and saves it
@@ -35,7 +35,7 @@ import type { AreaId, SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { RecordError } from "../record/context";
-import { newSpaceColour, whenIconsLoaded } from "./style";
+import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
 import { ModelError, toModelError, type Models } from "../models/models";
 import type { By } from "../types";
