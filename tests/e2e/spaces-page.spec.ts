@@ -356,7 +356,7 @@ test("with no model chosen the New space page says so and links to Settings › 
     await expect(win.getByTestId("area-error")).toContainText("No model is chosen yet");
     await win.getByRole("button", { name: "Open Settings › Model" }).click();
     await expect(win.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await expect(win.getByRole("heading", { name: "Model" })).toBeVisible();
+    await expect(win.getByRole("heading", { name: "Model", exact: true })).toBeVisible();
   } finally {
     await close();
   }
