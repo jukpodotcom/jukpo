@@ -639,7 +639,6 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
           if (markdown === null) continue;
           const parsed = parseLesson(markdown);
           return {
-            idea: ref.idea,
             file: ref.file,
             markdown,
             opener: parsed?.opener ?? { kind: ref.opener, text: "" },

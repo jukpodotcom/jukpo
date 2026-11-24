@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashText, isHash, sha256Hex } from "./sha256";
+import { byteLength, hashText, isHash, sha256Hex } from "./sha256";
 
 describe("sha256", () => {
   it("matches the published vectors", () => {
@@ -20,5 +20,9 @@ describe("sha256", () => {
     expect(isHash(hashText("x"))).toBe(true);
     expect(isHash("ba7816bf8f01cfea414140de5dae222")).toBe(false);
     expect(isHash("BA7816BF8F01CFEA414140DE5DAE2223")).toBe(false);
+  });
+
+  it("counts a text's UTF-8 bytes as a file's size does", () => {
+    expect([byteLength(""), byteLength("a"), byteLength("é"), byteLength("€"), byteLength("😀"), byteLength("a😀é"), byteLength("\ud800"), byteLength("\ud800a")]).toEqual([0, 1, 2, 3, 4, 7, 3, 4]);
   });
 });

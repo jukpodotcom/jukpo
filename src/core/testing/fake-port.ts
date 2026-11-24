@@ -14,8 +14,10 @@
  * start, before it has any effect, and release it when it chooses: two things
  * at once, made to meet in a known order. Time and randomness are the test's: `time.now` is set by hand, and
  * `seed` makes the random bytes repeatable (different seeds give different ids).
+ * Files are as a disk's are, so a test cannot pass on a fake that behaves better: a size is UTF-8 bytes, and a modified time is
+ * the clock's at the write and moves for nothing else (two writes with the clock still share one).
  */
-import { hashText } from "../record/sha256";
+import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";
 import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "../port";
 
@@ -26,7 +28,6 @@ interface Held { readonly op: Change; readonly match: (path: string) => boolean;
 
 class FakeFiles {
   readonly store = new Map<string, { text: string; modified: number }>();
-  private last = 0;
   protected readonly held: Held[] = [];
   constructor(private readonly now: () => number = () => 0) {}
 
@@ -58,10 +59,12 @@ class FakeFiles {
     }
   }
 
-  /** A modified time that differs after every change, as a real file's does. */
+  /**
+   * A change's modified time: the clock's, as a real file's is the system clock at the write, so two changes with the
+   * clock not moved share a time (a coarse disk does the same) and a file nobody writes keeps its time.
+   */
   protected touch(): number {
-    this.last = Math.max(this.now(), this.last + 1);
-    return this.last;
+    return this.now();
   }
   private prefix(p: string) {
     return p === "" ? "" : `${p.replace(/\/$/, "")}/`;
@@ -77,7 +80,7 @@ class FakeFiles {
   }
   async stat(path: string): Promise<Stat | null> {
     const file = this.store.get(path);
-    if (file) return { kind: "file", size: file.text.length, modified: file.modified };
+    if (file) return { kind: "file", size: byteLength(file.text), modified: file.modified };
     const pre = this.prefix(path);
     const inside = [...this.store.entries()].filter(([k]) => k.startsWith(pre));
     if (inside.length === 0) return null;
@@ -93,7 +96,7 @@ class FakeFiles {
       const name = slash === -1 ? rest : rest.slice(0, slash);
       const old = seen.get(name);
       const modified = Math.max(old?.modified ?? 0, file.modified);
-      seen.set(name, slash === -1 ? { name, kind: "file", size: file.text.length, modified } : { name, kind: "dir", size: 0, modified });
+      seen.set(name, slash === -1 ? { name, kind: "file", size: byteLength(file.text), modified } : { name, kind: "dir", size: 0, modified });
     }
     return [...seen.values()].sort(byName);
   }

@@ -78,7 +78,6 @@ export interface LessonDraft {
 }
 
 export interface LessonRead {
-  readonly idea: IdeaId;
   readonly file: Hash;
   readonly markdown: string;
   readonly opener: { readonly kind: Opener; readonly text: string };

@@ -398,6 +398,8 @@ describe("generated content", () => {
     expect(port.record.text(path)).toMatch(/^<!-- jukpo:opener problem -->\nYour flight is cancelled\.\n<!-- jukpo:card c_[0-9a-z]{12} -->\nUp to us\.\n$/);
     const read = await space.lesson(idea);
     expect(read).toMatchObject({ file, syncing: false, stale: false, opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }] });
+    // what a reader gets is the lesson, not where it is kept: no folder, no path
+    expect(Object.keys(read!).sort()).toEqual(["cards", "file", "markdown", "opener", "stale", "syncing"]);
     // the same content written again is the same file, and nothing is rewritten
     const writes = port.record.calls.filter((c) => c.op === "write" && !c.written).length;
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
