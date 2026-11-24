@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
@@ -1159,23 +1159,23 @@ describe("the learner is never kept waiting by background work", () => {
     expect(w.calls.length).toBeGreaterThan(before);
   });
 
-  it("gives a model call in the learner's turn before background work's next call", async () => {
+  it("gives the learner's call their slot at once: a lesson the learner moved away from is paused for it, and written again later", async () => {
     const w = await world({ gate: true });
     const a = await w.idea("Alpha");
     const b = await w.idea("Beta");
     const c = await w.idea("Gamma");
     const background = [w.lessons.ensure(w.sid, a), w.lessons.ensure(w.sid, b)];
-    await new Promise((r) => setTimeout(r, 50));
-    // Both slots are held by Alpha's and Beta's lessons. The learner opens Gamma, and waits for a turn.
+    await vi.waitFor(() => expect(w.calls).toHaveLength(2));
+    // Both slots are held by Alpha's and Beta's lessons, asked for by the learner. The learner opens Gamma: those two are now
+    // background work holding the learner's slot, so one is paused and Gamma's lesson starts at once.
     w.lessons.focus(c);
     const learner = w.lessons.ensure(w.sid, c);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(w.calls).toHaveLength(2);
-    await w.releaseOnce();
-    // One slot after another comes free; the next call is Gamma's lesson, not Alpha's or Beta's bank.
-    expect(w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`).slice(0, 3)).toEqual(["idea.lesson:Alpha", "idea.lesson:Beta", "idea.lesson:Gamma"]);
+    await vi.waitFor(() => expect(w.calls).toHaveLength(3));
+    expect(w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`)).toEqual(["idea.lesson:Alpha", "idea.lesson:Beta", "idea.lesson:Gamma"]);
+    expect(w.stops).toEqual(["idea.lesson"]);
     await w.release();
     await Promise.all([...background, learner]);
+    for (const id of [a, b, c]) expect((await w.view(id)).lesson).not.toBeNull();
   });
 
   it("holds the independent check to the same two at once", async () => {

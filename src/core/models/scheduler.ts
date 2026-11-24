@@ -14,8 +14,9 @@
  * - that another Space's work (`RANK.otherSpace`) waits while the Space on
  *   screen has work, and gives up its slot to it;
  * - pausing: with background work turned off, or when the learner's call
- *   needs a provider full of background work, a running call is paused (its
- *   reply stopped) and asked for again later, from the start.
+ *   needs a provider full of background work or background work holds the
+ *   learner's slot (after `callsAtOnce` is lowered, say), a running call is
+ *   paused (its reply stopped) and asked for again later, from the start.
  *
  * Hides: the queue (only what waits, and why, is told: `waiting`), the running set, the reservations, and when a turn is
  * taken (on every change: a call asked for, ended or stopped, a reservation
@@ -156,21 +157,28 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
   };
 
   /**
-   * The running call to pause for the first waiting call that may preempt, if any: background work on a full provider the learner
-   * waits for, or another Space's work holding the slot that call needs (every slot is taken, the background slots are, or its
-   * provider is full).
+   * The running call to pause for the first waiting call that may preempt, if any. Only what blocks that call counts, and only a
+   * pause that unblocks it is made: if its provider is full, a call on that provider; otherwise (every slot is taken, or for
+   * background work the background slots are) any eligible call. Eligible: another Space's work; and for the learner's call any
+   * background call, whatever its rank, when its provider is full or background work holds the learner's slot (more than
+   * `callsAtOnce - 1`, as after `callsAtOnce` is lowered or the learner moved on), so that slot is never lost. A call already
+   * being paused counts as gone, so one blocker pauses one call; of the eligible, the highest rank (least wanted) goes.
    */
   const toPause = (): Call | undefined => {
     const { callsAtOnce, background } = settings();
     const first = waiting.find((c) => rank(c) <= MAY_PREEMPT);
     if (!first || !background) return undefined;
     const provider = first.request.provider;
-    const learnerWaitsOnFullProvider = rank(first) === RANK.learner && providerFull(provider);
-    const otherSpaceHoldsItsSlot = (c: Call) =>
-      running.size >= callsAtOnce || (isBackground(first) && backgroundRunning() >= callsAtOnce - 1) || (providerFull(provider) && c.request.provider === provider);
-    return [...running].find(
-      (c) => !c.suspended && ((learnerWaitsOnFullProvider && isBackground(c) && c.request.provider === provider) || (rank(c) > RANK.spaceOnScreen && otherSpaceHoldsItsSlot(c))),
-    );
+    const live = [...running].filter((c) => !c.suspended);
+    const backgroundLive = count(live, isBackground);
+    const providerBlocks = count(live, (c) => c.request.provider === provider) >= CALLS_PER_PROVIDER;
+    const slotBlocks = live.length >= callsAtOnce || (isBackground(first) && backgroundLive >= callsAtOnce - 1);
+    if (!providerBlocks && !slotBlocks) return undefined;
+    const learnerMayTakeAny = !isBackground(first) && (providerBlocks || backgroundLive > callsAtOnce - 1);
+    const lowest = learnerMayTakeAny ? RANK.learner : RANK.spaceOnScreen;
+    return live
+      .filter((c) => rank(c) > lowest && (!providerBlocks || c.request.provider === provider))
+      .reduce<Call | undefined>((pick, c) => (pick && rank(pick) >= rank(c) ? pick : c), undefined);
   };
 
   const suspend = (call: Call) => {

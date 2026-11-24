@@ -192,4 +192,38 @@ describe("the scheduler", () => {
     expect(h.started.map((c) => c.name)).toEqual(["first"]);
     expect(h.scheduler.waiting().length).toBe(0);
   });
+  it("lowering calls at once never takes the learner's slot: the learner's call pauses background work of any rank", async () => {
+    const h = harness({ callsAtOnce: 4, background: true });
+    const first = h.ask("first", "claude", rank(2));
+    const second = h.ask("second", "claude", rank(2));
+    await tick();
+    h.set({ callsAtOnce: 2, background: true });
+    const learner = h.ask("learner", "codex");
+    await tick();
+    expect(h.running()).toContain("learner");
+    expect(h.paused).toHaveLength(1);
+    for (const call of h.started) call.resolve("ok");
+    await learner.result;
+    await tick();
+    for (const call of h.started) call.resolve("ok");
+    await Promise.all([first.result, second.result]);
+  });
+
+  it("pauses the call that frees the provider the learner needs, not one on another provider", async () => {
+    const h = harness({ callsAtOnce: 4, background: true });
+    const unrelated = h.ask("unrelated", "codex", rank(4));
+    const learners = [h.ask("learner1", "claude"), h.ask("learner2", "claude")];
+    const candidate = h.ask("candidate", "claude", rank(4));
+    await tick();
+    const third = h.ask("learner3", "claude");
+    await tick();
+    expect(h.paused).toEqual(["candidate"]);
+    expect(h.running()).toContain("learner3");
+    expect(h.running()).toContain("unrelated");
+    for (let i = 0; i < 3; i++) {
+      for (const call of h.started) call.resolve("ok");
+      await tick();
+    }
+    await Promise.all([unrelated.result, candidate.result, third.result, ...learners.map((l) => l.result)]);
+  });
 });
