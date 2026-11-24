@@ -39,7 +39,7 @@ test("delete then Undo (the button, then Ctrl+Z) gives the Space back as it was,
 
     await deleteFromSidebar(win, "Chemistry");
     await expect(toast).toBeVisible();
-    await win.keyboard.press("Control+z");
+    await win.keyboard.press("ControlOrMeta+z");
     await expect(toast).toHaveCount(0);
     await expect(space(win, "Chemistry")).toBeVisible();
     // Nothing was written: Recently deleted is empty.

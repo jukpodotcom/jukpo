@@ -91,7 +91,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
     await expectRows(win, []);
     await expect(win.getByTestId("undo-toast")).toBeVisible();
-    await key("Control+z");
+    await key("ControlOrMeta+z");
     await expectRows(win, ["Organic"]);
     await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
     await expectRows(win, []);
