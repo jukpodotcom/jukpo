@@ -4,7 +4,7 @@
  * Reset all puts every task back. What is kept is the device folder's tasks.json, never the record.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assemble, fixedPart } from "../../src/core/models/tasks";
@@ -162,6 +162,37 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect.poll(() => tasksFile(home)).toEqual({});
     // Nothing of it is in the record.
     expect(await readFile(join(home, "record", "tasks.json"), "utf8").catch(() => null)).toBeNull();
+  } finally {
+    await done();
+  }
+});
+
+test("instructions that cannot be saved keep the editor open with the text and say why; saving again once it can closes it", async () => {
+  const { app, home, done } = await setUp();
+  try {
+    const win = await app.firstWindow();
+    await win.setViewportSize({ width: 1440, height: 900 });
+    await openCustomize(win);
+    await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
+    const editor = win.getByRole("dialog", { name: "Start a Space" });
+    await editor.getByRole("textbox", { name: "Instructions" }).fill(MINE);
+
+    // The device folder cannot be written to: the save fails.
+    await chmod(home, 0o500);
+    try {
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor.getByRole("alert")).toBeVisible();
+      await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(MINE);
+      await shot(win, "customize-save-failed");
+    } finally {
+      await chmod(home, 0o700);
+    }
+    expect(await tasksFile(home)).toEqual({});
+
+    // Once it can be written, the same draft saves and the editor closes.
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
   } finally {
     await done();
   }

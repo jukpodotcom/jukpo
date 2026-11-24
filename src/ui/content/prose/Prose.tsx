@@ -100,13 +100,15 @@ function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
 }
 
 function Drawn({ source }: { source: string }) {
-  const [state, setState] = useState<{ svg: string } | "failed" | null>(null);
+  // What came back is kept with the source it was drawn for, and shown only for that source: a new source shows loading, never the last one's picture.
+  const [done, setDone] = useState<{ source: string; result: { svg: string } | "failed" } | null>(null);
   const theme = useTheme();
   useEffect(() => {
     let live = true;
-    void import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => { if (live) setState({ svg }); }, () => { if (live) setState("failed"); });
+    void import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => { if (live) setDone({ source, result: { svg } }); }, () => { if (live) setDone({ source, result: "failed" }); });
     return () => { live = false; };
   }, [source, theme]);
+  const state = done?.source === source ? done.result : null;
   if (state === "failed") {
     return (
       <div data-testid="diagram-failed" className="flex flex-col gap-1.5">
