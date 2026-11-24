@@ -38,6 +38,29 @@ describe("what the notes keep on this device", () => {
     expect(errors).toHaveLength(1);
     expect(device.get().hintSeen).toBe(4);
   });
+  it("forgets what it keeps for erased Spaces (page, the Space's reads, dismissed copies), and writes nothing when there is none", async () => {
+    const port = fakePort();
+    const device = createNotesDevice(port.device, () => 0, () => undefined);
+    await device.load();
+    const kept = { areas: {}, revisitsOnly: true, graph: false, idea: null };
+    device.update((d) => ({ ...d, spaces: { s_a: kept, s_b: kept }, reads: { "space:s_a": { at: 0, open: false }, "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } }, dismissed: { "s_a/n/x.md": "h", "s_b/n/y.md": "h" } }));
+    await device.flush();
+    let writes = 0;
+    const write = port.device.writeText.bind(port.device);
+    port.device.writeText = async (path, text) => {
+      writes++;
+      return write(path, text);
+    };
+    device.forgetSpaces(new Set(["s_c"]));
+    device.forgetSpaces(new Set());
+    await device.flush();
+    expect(writes).toBe(0);
+    device.forgetSpaces(new Set(["s_a"]));
+    await device.flush();
+    expect(writes).toBe(1);
+    expect(device.get()).toMatchObject({ spaces: { s_b: kept }, reads: { "idea:i_a": { at: 0, open: false }, "space:s_b": { at: 0, open: false } }, dismissed: { "s_b/n/y.md": "h" } });
+    expect(Object.keys(device.get().spaces)).toEqual(["s_b"]);
+  });
 });
 
 describe("how each Space's page was left, as the file keeps it", () => {

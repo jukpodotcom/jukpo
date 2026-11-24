@@ -122,23 +122,39 @@ export interface NotesDevice {
   update(change: (current: DeviceNotes) => DeviceNotes): void;
   /** Resolves when everything changed so far is written. */
   flush(): Promise<void>;
+  /** Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies. Writes only if there was any. */
+  forgetSpaces(gone: ReadonlySet<string>): void;
 }
 
 /** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
 export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
+  const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
+    state = change(state);
+    const text = serializeNotes(state);
+    writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
+  };
   return {
     async load() {
       state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs?.());
     },
     get: () => state,
-    update(change) {
-      state = change(state);
-      const text = serializeNotes(state);
-      writes = writes.then(() => device.writeText(FILE, text)).catch(onError);
-    },
+    update,
     flush: () => writes,
+    forgetSpaces(gone) {
+      if (gone.size === 0) return;
+      // A read's key is its kind and an id ("space:<id>", "idea:<id>", …): only a Space's own reads name it. A dismissed copy's key starts with its Space.
+      const keyOf = (k: string) => k.slice(k.indexOf(":") + 1);
+      const ofGone = (k: string) => [...gone].some((s) => k.startsWith(s));
+      if (!Object.keys(state.spaces).some((s) => gone.has(s)) && !Object.keys(state.reads).some((k) => gone.has(keyOf(k))) && !Object.keys(state.dismissed).some(ofGone)) return;
+      update((n) => ({
+        ...n,
+        spaces: Object.fromEntries(Object.entries(n.spaces).filter(([s]) => !gone.has(s))),
+        reads: Object.fromEntries(Object.entries(n.reads).filter(([k]) => !gone.has(keyOf(k)))),
+        dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
+      }));
+    },
     writeOrphan(space, drafts) {
       const text = `${JSON.stringify({ format: 1, drafts })}\n`;
       writes = writes.then(() => device.writeText(`orphans/notes-${space}.json`, text)).catch(onError);
