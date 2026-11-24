@@ -1,4 +1,11 @@
 /**
+ * The study/ folder owns the learner's work on ideas as sessions the pages
+ * draw: free study of one idea (this module), the lesson read while it is
+ * written (draft), one answer's claim (answers), the lesson cache and when owed
+ * lesson work is looked at (lessons, settling), the model's grading of typed
+ * answers (grader) and sittings (sittings). What counts as learning is asked of
+ * learning/; what a model is asked, of teaching/ and grading/.
+ *
  * Free study of one idea: where it stands, the lesson, practice, and "I already
  * know this", as one session the idea page draws (`state()`) and drives with
  * intents. The page decides nothing: which step is next, which question, what

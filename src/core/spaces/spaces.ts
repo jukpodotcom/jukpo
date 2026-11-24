@@ -1,4 +1,9 @@
 /**
+ * The spaces/ folder owns the Spaces as the learner arranges them: making a
+ * Space and drafting its areas and ideas (this module), splits and merges
+ * (splits), how a Space looks (style, icon-catalog), finding a Space, area or
+ * idea (search) and how each Space's page was left (space-view).
+ *
  * What the learner does inside Spaces that takes a model and a moment: making a
  * Space from a line (the New space page, which sketches the Space and saves it
  * itself), opening an area (its ideas are drafted), drafting the areas of a Space

@@ -1,4 +1,11 @@
 /**
+ * The notes/ folder owns the learner's own Markdown and everything about it:
+ * the files (this module), their text (note-text), the notebook panel's session
+ * (notebook), what the notes keep on this device (notes-device), when a note
+ * was last open (reads), when the notes are covered (notes-cover), the first
+ * note an Explain it writes (idea-note) and the export of a Space's notes
+ * (export, export-names).
+ *
  * Notes: the learner's own Markdown, the record's one mutable kind of file.
  * `notes/space.md` is the Space's notebook and `notes/ideas/<ideaId>.md` an
  * idea's note. Plain Markdown with no front matter, so Obsidian opens the

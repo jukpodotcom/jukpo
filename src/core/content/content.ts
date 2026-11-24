@@ -1,4 +1,9 @@
 /**
+ * The content/ folder owns model-written text: what the app can show of it and
+ * how a reply is repaired to fit (rich), how badly set-out steps and paragraphs
+ * are set right (steps), and how generated content is kept on disk (this
+ * module).
+ *
  * Generated content: lessons and overviews, Markdown files named by the hash
  * of their bytes and written once. A change is a new file and a new event
  * naming it; an old file is never touched, so two devices writing the same

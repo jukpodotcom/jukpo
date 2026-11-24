@@ -1,4 +1,10 @@
 /**
+ * The device/ folder owns what this installation keeps about itself, never
+ * synced: its identity (this module), the names of the files allowed in the
+ * device folder (device-files), how the window looks (appearance) and what
+ * About says about updating (updates). A device file about one subject (a
+ * note's reads, a task's model) lives with that subject and is named here.
+ *
  * This device's identity: the id its events are written under, and the check
  * that no other device is writing under it. One id must belong to one machine,
  * or two would write one log file and each overwrite the other's lines.

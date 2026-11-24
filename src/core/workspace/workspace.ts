@@ -1,4 +1,7 @@
 /**
+ * The workspace/ folder owns the one store the window draws (this module) and
+ * where the window finds itself again at launch (reopen).
+ *
  * The workspace: what the window shows and every change the learner can make
  * to it, as one store the UI subscribes to. The core is the source of truth;
  * the UI keeps no copy of it.

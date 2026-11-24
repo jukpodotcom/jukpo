@@ -1,4 +1,8 @@
 /**
+ * The testing/ folder holds what tests of the core use and the app never does:
+ * this in-memory port, events built by hand (testkit) and several devices
+ * sharing one record (simulator).
+ *
  * An in-memory port for tests of the core. Folders are implied by file paths.
  *
  * The record side keeps the port's promises as a real adapter does: it has no

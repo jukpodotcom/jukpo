@@ -1,4 +1,11 @@
 /**
+ * The models/ folder owns every call to a language model that is not a prompt:
+ * which model answers a task (models, tiers, tasks, task-settings), the
+ * learner's settings for them and their words (customize, providers, usage,
+ * model-work-settings), the one error a reply fails with (model-error) and the
+ * feed of calls the status bar shows (activity). What a model is asked lives
+ * with the work that asks it (drafting/, teaching/, grading/, tutor/).
+ *
  * Models: what the rest of the core uses to get a reply from a language
  * model. A section says what it is doing (`task`, a row of tasks.ts), gives
  * the task's system prompt and the conversation, and gets text back, whole or

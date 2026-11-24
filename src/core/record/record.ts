@@ -1,4 +1,13 @@
 /**
+ * The record/ folder owns the learning record on disk and what it means: the
+ * event catalogue and its checks (events, schema), the logs and their clock
+ * (log, calendar), the fold and replay that turn events into a Space (fold,
+ * replay, positions), one Space's changes (space), the hash that names a
+ * generated file (sha256), the one line a learner adds to a report (note),
+ * erasure (erase), the open record's shared queue (context), and readings of
+ * it (history, home). The rest of the core opens the record through this
+ * module and changes a Space through its handle.
+ *
  * The learning record: the one module the UI uses to open the record, list,
  * create, split, merge and delete Spaces, hold the bridges between them, and
  * (through a `SpaceHandle`, space.ts) read and change one Space.
