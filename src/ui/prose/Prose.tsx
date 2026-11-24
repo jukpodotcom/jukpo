@@ -15,7 +15,7 @@
  */
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MAX_TEX, loadKatex, renderMath } from "../katex";
-import { markSpans } from "../idea/spans";
+import { markSpans } from "../screens/idea/spans";
 import { parse, type Block, type Inline } from "./parse";
 
 /** A plain run with each highlighted passage in it marked. */

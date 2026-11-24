@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { LEVEL_WORDS } from "../app/words";
-import { ModelLink } from "../spaces/NewSpacePage";
+import { ModelLink } from "../screens/spaces/NewSpacePage";
 import { useWorkspace } from "../app/workspace";
 import { useSplits } from "./useSplits";
 import type { SpaceId } from "../../core";

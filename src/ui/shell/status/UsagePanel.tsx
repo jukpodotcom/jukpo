@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import { GUIDES, resetsIn, tone, usedText, windowName, type ProviderId, type ProviderUsage, type UsageWindow } from "../../../core";
 import { Button } from "../../components/Button";
 import { cx } from "../../components/cx";
-import { ICONS } from "../../settings/ProvidersCard";
+import { ICONS } from "../../screens/settings/ProvidersCard";
 import { useWorkspace } from "../../app/workspace";
 import { clockTime, useInUse, useNow, useUsage } from "./useModelWork";
 
