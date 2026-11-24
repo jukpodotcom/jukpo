@@ -1,12 +1,16 @@
 /**
  * Writing an idea's question bank: the grid prompt, the shape of the reply, and
  * the filters a finished reply passes. The same rules serve a refill, which
- * writes more for one key point.
+ * writes more for one key point, and a whole-idea question on its own.
  *
- * Hides: the grid (per key point, practice questions over several types
- * (recall, apply, tell apart, spot the error) and the Space's contexts, one
- * typed transfer case in a context found nowhere else, and one or two typed
- * whole-idea questions), the labels (P1 for key points, P1.W2 for a key point's
+ * Hides: the grid, written in two parts. The first bank, before the lesson is
+ * ready, is only what a first practice needs: per key point a few practice
+ * questions of different types (recall, apply, tell apart, spot the error) in
+ * the Space's contexts, tap and typed, and one typed whole-idea question (the
+ * lesson's Explain it asks it). Refills write the rest in the background: more
+ * practice up to the bank's size, and each key point's typed transfer case in
+ * a context found nowhere else. The prompt asks for no more than that, since
+ * the length of the reply is the learner's wait. Also hidden: the labels (P1 for key points, P1.W2 for a key point's
  * wrong answers) and their mapping back, the tap rules (see `shared.ts`), and
  * the two cheap filters:
  * - **taught before asked:** a question names the lesson sentence it depends
@@ -90,7 +94,7 @@ export interface BankPoint {
 }
 export interface BankInput extends IdeaFacts {
   readonly points: readonly BankPoint[];
-  /** The least practice questions per key point (the rules' `bankMin`). */
+  /** The practice questions per key point this first bank asks for (the rules' `firstBank`); the rest comes from refills. */
   readonly practice: number;
   /** Contexts that questions of this idea have had before (an older lesson's, or retired ones): a transfer case uses none of them. */
   readonly used?: readonly string[];
@@ -160,15 +164,13 @@ export const BANK_INSTRUCTIONS = `${BANK_MARKER}.
 ${KINDS_FIT}`;
 export const BANK_CONTRACT = `${DATA} Key points are labelled P1, P2, ...; a key point's wrong answers P1.W1, P1.W2, ... in the order given.
 
-Write the bank as a grid. For EACH key point write at least the number of practice questions the message asks for, over at least 3 different types, set in the Space's contexts (listed in the message; use a context from the list, varied), and a mix of tap and typed. Also, for each key point, one transfer question. Then write 1 or 2 typed "whole-idea" questions whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer).
+Write the first questions of the bank: the ones the learner practises with right after the lesson. The rest of the bank (more practice and a transfer question for each key point) is written later, so write no more than is asked. For EACH key point write exactly the number of practice questions the message asks for, each of a different type, set in the Space's contexts (listed in the message; use a context from the list, varied); at least one of each key point's questions is typed, and when it has two or more, at least one is a tap. Write no transfer question here. Then, when the idea has two key points or more, write 1 typed "whole-idea" question whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer).
 
 ${QUESTION_SHAPE}
 
 ${TAP_FORMS}
 
 ${KINDS}
-
-${GRID_RULES}
 
 ${CAPABILITIES}
 
@@ -232,7 +234,7 @@ export function bankRequest(input: BankInput): { system: SystemPrompt; messages:
     ...facts(input),
     "Key points:",
     ...info.flatMap((p, i) => pointLines(p, input.points[i]!)),
-    `Practice questions to write for each key point: at least ${input.practice}.`,
+    `Practice questions to write for each key point: exactly ${input.practice}.`,
     ...(input.missed && input.missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Among the questions, include a fair version of each, on the key point it is about:", ...input.missed.map((p) => `- ${j(p)}`)] : []),
     `The lesson: ${j(whole(input.lesson))}`,
   ];

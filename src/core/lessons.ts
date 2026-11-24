@@ -4,10 +4,14 @@
  * and the screens draw (`lessonState(idea)`).
  *
  * Hides: that an idea's lesson, its must-haves and wrong answers, its checklist
- * and its bank are one piece of work and one write (the lesson is written, then
- * the bank from the lesson, then what is short is topped up at once, and only
- * then is anything written, all or none: a failure or a stop leaves the record
- * as it was); that a lesson that passed is kept in memory when its bank fails,
+ * and its first bank are one piece of work and one write (the lesson is written,
+ * then the first bank from the lesson, then what is short is topped up at once,
+ * and only then is anything written, all or none: a failure or a stop leaves
+ * the record as it was); that the first bank is only what a first practice
+ * needs (the rules' `firstBank` per key point and the whole-idea question), so
+ * the learner's wait is one short reply, and the rest of the bank (up to
+ * `bankMin`, and the transfer cases) is upkeep's, started the moment the lesson
+ * is written, in the background, never in Practice's way; that a lesson that passed is kept in memory when its bank fails,
  * so Retry asks for the bank alone; that an idea without a lesson is written
  * when opened (streamed, ahead of everything else) and the next New ideas are
  * prepared ahead; that at most two model calls are in flight anywhere (a
@@ -20,7 +24,8 @@
  * lesson; a failure freezes the idea and one regeneration follows); the
  * background upkeep of banks (a spent transfer case is retired and replaced, a
  * key point short of the bank's size is topped up, a whole-idea question is
- * added); that a question reported as wrong is replaced by the same upkeep, one
+ * added; for every opened idea, and an idea prepared ahead whose bank is still
+ * short); that a question reported as wrong is replaced by the same upkeep, one
  * question for its key point, told what the learner said (`replaceQuestion`);
  * that a lesson written again is told what the learner reported about the one
  * before (read from the record, and the lesson it writes says which reports it
@@ -47,7 +52,7 @@ import { kindOf } from "./learning/kinds";
 import type { IdeaId, KeyPointId, SpaceId } from "./ids";
 import { ModelError, toModelError, type Models } from "./models";
 import { RecordError } from "./context";
-import { haveOf, needOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
+import { firstNeed, haveOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
 import { learningOf, nextNewIdea } from "./learning";
 import type { Rules } from "./learning/rules";
 import type { ModelErrorCode, ModelStatus } from "./port";
@@ -245,13 +250,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
   /** Every context an idea's questions have had, retired or not. */
   const contextsOf = (idea: IdeaView): string[] => [...new Set(idea.keyPoints.flatMap((k) => [...k.contextsSeen, ...k.bank.flatMap((q) => (q.context ? [q.context] : []))]))];
 
-  // ---- topping a bank up ---------------------------------------------------------------------------------------
-  /** Asks for what each key point and the idea still need, one call each in its turn; a call that fails is left for upkeep. Adds to `questions`. */
-  async function topUp(job: Job | null, facts: { space: RefillInput["space"]; idea: RefillInput["idea"]; lesson: LessonText }, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
+  // ---- topping a first bank up ------------------------------------------------------------------------------------
+  /**
+   * Asks for what each key point still needs for a first practice, and the whole-idea question Explain it asks, one call each in
+   * the job's turn; a call that fails is left for upkeep. Adds to `questions`. Only a first bank the filters left short pays this.
+   */
+  async function topUp(job: Job, facts: { space: RefillInput["space"]; idea: RefillInput["idea"]; lesson: LessonText }, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
     const rules = deps.rules();
     const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
     for (const point of points) {
-      const need = needOf(haveOf(point.id, questions, () => true, () => true), rules);
+      const need = firstNeed(point.id, questions, rules);
       if (!need) continue;
       const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === point.id);
       const ask: RefillInput = {
@@ -264,24 +272,24 @@ export function createLessons(deps: LessonsDeps): Lessons {
       try {
         const got = await turn(job, () => {
           const more = deps.teaching.refill(ask);
-          if (job) job.stop = () => more.stop();
+          job.stop = () => more.stop();
           return more.result;
         });
         questions.push(...got.value.questions);
       } catch (e) {
-        if (e instanceof Stopped || job?.stopped) throw new Stopped();
+        if (e instanceof Stopped || job.stopped) throw new Stopped();
       }
     }
     if (points.length > 1 && !questions.some((q) => q.keyPoints.length > 1)) {
       try {
         const got = await turn(job, () => {
           const made = deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } });
-          if (job) job.stop = () => made.stop();
+          job.stop = () => made.stop();
           return made.result;
         });
         questions.push(...got.value.questions);
       } catch (e) {
-        if (e instanceof Stopped || job?.stopped) throw new Stopped();
+        if (e instanceof Stopped || job.stopped) throw new Stopped();
       }
     }
   }
@@ -336,7 +344,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const used = contextsOf(idea);
     const bank = await turn(job, () => {
       const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
-      const making = deps.teaching.bank({ ...facts, points, practice: rules.bankMin, used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
+      // Only what a first practice needs: the learner waits for this one. The rest of the bank is upkeep's, after it is written.
+      const making = deps.teaching.bank({ ...facts, points, practice: rules.firstBank, used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
         if (!job.stopped) setState(job, { status });
       });
       job.stop = () => making.stop();
@@ -346,7 +355,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const questions: TeachingQuestion[] = [...lesson.checks, ...bank.value.questions];
     await topUp(job, facts, points, questions, used);
     live();
-    // Topped up as far as could be, once; upkeep goes on from there. Too thin to study from is not written.
+    // Topped up as far as could be, once; upkeep brings it to the bank's size from there. Too thin to study from is not written.
     for (const p of points) {
       if (haveOf(p.id, questions, () => true, () => true).practice < rules.refillBelow) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
     }
@@ -357,8 +366,21 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return written === null ? "elsewhere" : "written";
   }
 
+  /** Checks under way: the lesson's job and its upkeep both ask, and one call answers both (the second is told it did not fail). */
+  const checking = new Set<IdeaId>();
+
   /** The independent check of the idea's current lesson, if it is a fact or a procedure and has none. Returns whether it failed. */
   async function check(handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
+    if (checking.has(ideaId)) return false;
+    checking.add(ideaId);
+    try {
+      return await checkOnce(handle, ideaId, job);
+    } finally {
+      checking.delete(ideaId);
+    }
+  }
+
+  async function checkOnce(handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
     const state = await handle.state();
     const idea = find(state, ideaId);
     if (!idea?.lesson || idea.lesson.checked || (idea.kind !== "fact" && idea.kind !== "procedure")) return false;
@@ -436,6 +458,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
             if (now && !again && mayRegenerate(now)) await start(space, idea, true, 1);
           })(),
         );
+        // Beside it, the rest of the bank: what was written is a first practice's worth, and upkeep brings it to the bank's size.
+        if (outcome === "written") detach(maintainIdea(space, idea));
       } catch (e) {
         if (e instanceof Stopped || job.stopped) {
           if (jobs.get(idea) === job) jobs.delete(idea);
@@ -449,6 +473,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
     })();
     return job.done;
   }
+
+  /** Whether an idea's bank is short of its size (a lesson prepared ahead and not yet opened, whose upkeep was cut off). */
+  const short = (idea: IdeaView): boolean => needsWhole(idea) || idea.keyPoints.some((k) => refillNeed(k, deps.now(), deps.rules()) !== null);
 
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
     const handle = handleOf(space);
@@ -565,7 +592,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         } else if (idea.complaints.length > 0 && canRewrite(idea.id)) {
           // Something the learner said was missing, and no lesson has answered it (the rewrite was lost or failed).
           work.push(start(space, idea.id, true, 1));
-        } else if (idea.opened) work.push(maintainIdea(space, idea.id));
+        } else if (idea.opened || short(idea)) work.push(maintainIdea(space, idea.id));
       }
       work.push(this.prepareAhead(space));
       await Promise.all(work);

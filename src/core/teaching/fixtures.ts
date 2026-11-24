@@ -49,14 +49,19 @@ export const transfer = (n: number, over: Record<string, unknown> = {}) => ({ po
 
 export const whole = (over: Record<string, unknown> = {}) => ({ points: ["P1", "P2", "P3"], type: "apply", form: "typed", prompt: "Whole: use all three together.", reference: "All three.", taughtBy: sentenceOf(1), ...over });
 
-/** A full bank reply: 6 practice and a transfer per key point, and one whole-idea question. */
+/** A full bank reply, more than a first bank asks for (a model may write more): 6 practice and a transfer per key point, and one whole-idea question. */
 export function bankReply(over: { questions?: unknown[]; drop?: (q: Record<string, unknown>) => boolean } = {}): string {
   const questions = over.questions ?? [1, 2, 3].flatMap((n) => [...Array.from({ length: 6 }, (_, i) => question(n, i)), transfer(n)]).concat([whole() as never]);
   return JSON.stringify({ questions: over.drop ? (questions as Record<string, unknown>[]).filter((q) => !over.drop!(q)) : questions });
 }
 
+/** A first bank reply, as the prompt asks for one: `practice` per key point (a tap and a typed, of different types), no transfer case, and the whole-idea question. */
+export function firstBankReply(practice = 2): string {
+  return JSON.stringify({ questions: [1, 2, 3].flatMap((n) => Array.from({ length: practice }, (_, i) => question(n, i))).concat([whole() as never]) });
+}
+
 /** A refill reply; `tag` makes each reply's questions its own, as a model's would be. */
 export const refillReply = (n: number, practice: number, withTransfer: boolean, tag = ""): string =>
-  JSON.stringify({ questions: [...Array.from({ length: practice }, (_, i) => question(n, i + 10, { prompt: `Refill ${n}.${i}${tag}: which is true?` })), ...(withTransfer ? [transfer(n, { context: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })] : [])] });
+  JSON.stringify({ questions: [...Array.from({ length: practice }, (_, i) => question(n, i + 14, { prompt: `Refill ${n}.${i}${tag}: which is true?` })), ...(withTransfer ? [transfer(n, { context: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })] : [])] });
 
 export const points = (ids: KeyPointId[]) => ids.map((id, i) => ({ id, text: `Key point ${i + 1}` }));
