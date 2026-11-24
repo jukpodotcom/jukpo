@@ -39,6 +39,8 @@ import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGue
 import { quoted, succeeded } from "./learning/evidence";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type MustHaveId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "./ids";
 import { startNoteFrom } from "./idea-note";
+import { forward, readable, readSoFar, seen, settle as settleDraft, showing, startDraft, type Draft, type Place, type Waiting } from "./draft";
+import { openerFor } from "./teaching";
 import { learningOf, type SpaceLearning } from "./learning";
 import { nextQuestion, type Choice } from "./learning/bank";
 import type { ColdWhy } from "./learning/cold";
@@ -124,10 +126,21 @@ export interface Ask {
 
 export type Step =
   | { readonly kind: "head" }
-  /** The lesson is being written, or could not be: see `lesson`. */
-  | { readonly kind: "writing" }
-  | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number }
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly text: string; readonly id: CardId; readonly file: Hash; readonly ask: Ask | null }
+  /**
+   * The lesson is being written and the learner has reached the end of what is written: the wait for the opener,
+   * for a card (0-based), or for the questions after the last card. Or it could not be written (`lesson.phase` is
+   * "failed"): `read` is what the learner read of it, in order, kept on screen.
+   */
+  | { readonly kind: "writing"; readonly waiting: Waiting; readonly read: readonly string[] }
+  /** `draft`: the opener of a lesson still being written (its text may still be growing). */
+  | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number; readonly draft: boolean }
+  /**
+   * A card. `draft`: of a lesson still being written, so it has no id, no file and no check yet, and `of` is a guess
+   * when `about`. `owed`: the card comes back after it was read while being written, for the quick check it did not
+   * have then: "folded" when the learner read these very words (the page tucks the text away), "open" when the
+   * lesson was set out again since.
+   */
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly file: Hash | null; readonly ask: Ask | null; readonly draft: boolean; readonly owed: "folded" | "open" | null }
   /** The first guess was just given: it is shown back and the lesson waits for "Start the lesson". No model is asked. */
   | { readonly kind: "guessed"; readonly opener: string }
   /** After the last card, before Explain it: the guess beside the problem it was about, while the tutor comments (the page asks it; nothing here is graded or kept). */
@@ -157,6 +170,11 @@ export interface IdeaSession {
   readonly step: Step;
   /** The lesson's writing, for the waiting screen and its Retry. */
   readonly lesson: LessonState | null;
+  /**
+   * While the learner reads a lesson that is still being written: how far it has got, for the quiet line above the
+   * step ("card 3 of about 4", then "lesson complete, getting your questions ready"). Null otherwise.
+   */
+  readonly writing: { readonly cards: number; readonly of: number; readonly done: boolean } | null;
   readonly head: Head | null;
   /** The next idea to work on, for "Next: …". */
   readonly next: { readonly idea: IdeaId; readonly title: string } | null;
@@ -281,6 +299,9 @@ export const MAX_MARGIN_NOTE = 1000;
 // ---- the work ---------------------------------------------------------------------------------
 
 /** A report is in, and this idea's lesson has been written again as often as a day allows: it waits for the next one. */
+/** The lesson kept reads differently from what was read as it was written: said once, plainly, instead of a silent swap. */
+const SET_OUT_AGAIN = "This lesson was set out more clearly since you read it; the content is the same.";
+
 const CAPPED = "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile.";
 
 /** What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. */
@@ -313,7 +334,17 @@ const bankOf = (idea: IdeaView): Question[] => idea.keyPoints.flatMap((k) => k.b
 export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
   /** What the session holds that the page does not draw. */
-  let work: { gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null } | null = null;
+  let work: {
+    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+    /** Cards read while the lesson was being written, whose quick checks come at the learner's next Next, in order; and the card to go on at after them. */
+    owed: { index: number; folded: boolean }[]; after: number;
+  } | null = null;
+  /**
+   * The lessons being read while they are written, by idea: where the learner is and what they have read (draft.ts),
+   * and the guess at an opening problem, which has no lesson file to be kept with yet. Kept across leaving the idea,
+   * so coming back goes on at the same card; ended when the lesson is kept and the reading is settled against it.
+   */
+  const beingWritten = new Map<IdeaId, { draft: Draft; guess: string; opener: Opener; points: number }>();
   let gen = 0;
   let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
@@ -422,6 +453,8 @@ export function createStudy(deps: StudyDeps): Study {
     const level = standing?.level ?? "new";
     const titles = new Map(r.state.areas.flatMap((a) => a.ideas).map((i) => [i.id, i.title] as const));
     const buildsOn = r.view.buildsOn.filter((b) => ["new", "learning"].includes(r.learning.ideas.get(b)?.level ?? "new")).flatMap((b) => titles.get(b) ?? []);
+    const reading = beingWritten.get(r.view.id);
+    if (reading && reading.draft.place.at !== "opener") return { action: "continue", alsoPractice: false, readLesson: false, knowIt: false, buildsOn };
     return { action: lessonFirst ? (readSome ? "continue" : "start") : "practice", alsoPractice: lessonFirst && hasBank && readSome, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning"), buildsOn };
   };
 
@@ -439,7 +472,19 @@ export function createStudy(deps: StudyDeps): Study {
     return Math.max(0, at);
   };
 
-  const showCard = async (g: number, index: number): Promise<void> => {
+  /** A card's quick check, if it has one the learner has not answered. */
+  const checkOf = (view: IdeaView, card: CardId): TapQuestion | null => {
+    const q = bankOf(view).find((b) => b.card === card && isTap(b));
+    const answered = q ? view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)) : false;
+    return q && !answered && isTap(q) ? q : null;
+  };
+
+  /**
+   * A card of the lesson, with its quick check. `owed`: shown again for the check it did not have when it was read
+   * as it was written; folded, it was read in these words and counted then, so showing it again counts nothing more.
+   * `check: false`: the card stays as it is on screen and its check is owed (the lesson came in under the learner).
+   */
+  const showCard = async (g: number, index: number, how: { owed?: { folded: boolean }; check?: boolean } = {}): Promise<void> => {
     const w = work;
     const r = await read();
     if (!w || !live(g) || !r || !session) return;
@@ -448,13 +493,13 @@ export function createStudy(deps: StudyDeps): Study {
     if (!lesson || !card) return;
     const handle = spaceOf()!;
     // A card shown is a card read: the lesson remembers it, and the notes rule sees it on screen.
-    await handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } }).catch(() => undefined);
+    if (!how.owed?.folded) await handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } }).catch(() => undefined);
     shownCards(r);
-    const q = bankOf(r.view).find((b) => b.card === card.card && isTap(b));
-    const answered = q ? r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)) : false;
-    const ask = q && !answered ? await asking(r.state, session.idea, q, true) : null;
+    const q = how.check === false ? null : checkOf(r.view, card.card);
+    const ask = q ? await asking(r.state, session.idea, q, true) : null;
     if (!live(g)) return;
-    setStep({ kind: "card", index, of: lesson.cards.length, text: card.text, id: card.card, file: lesson.file, ask });
+    const owed = how.owed ? (how.owed.folded ? "folded" : "open") : null;
+    setStep({ kind: "card", index, of: lesson.cards.length, about: false, text: card.text, id: card.card, file: lesson.file, ask, draft: false, owed });
     void settle();
   };
 
@@ -476,11 +521,18 @@ export function createStudy(deps: StudyDeps): Study {
     const lesson = await lessonOf();
     if (!live(g) || !session) return;
     if (!lesson || lesson.stale) {
-      // None yet for this idea (or only the one it was split from): it is written, and the page shows its waiting.
-      setStep({ kind: "writing" }, { lesson: lessonStateOf() });
-      await deps.lessons.ensure(session.space, session.idea);
+      // None yet for this idea (or only the one it was split from): it is written, and read as it comes, from where the learner was.
+      const idea = session.idea;
+      const had = beingWritten.get(idea);
+      // After a failure the lesson is written afresh: its reading starts again (the guess is kept).
+      const fresh = !had || lessonStateOf()?.phase === "failed";
+      beingWritten.set(idea, fresh ? { draft: startDraft(), guess: had?.guess ?? "", opener: openerFor(r.view.kind), points: r.view.keyPoints.length } : had);
+      showDraft(g);
+      await deps.lessons.ensure(session.space, idea);
       return;
     }
+    // It was written while the learner was away from it: what they read then is settled first.
+    if (beingWritten.has(session.idea)) return settleReading(g, lesson);
     work!.lesson = lesson;
     if (!r.view.opened) await spaceOf()!.set(session.idea, { opened: true }).catch(() => undefined);
     const started = r.view.progress !== null && r.view.progress.lesson === lesson.file;
@@ -489,8 +541,116 @@ export function createStudy(deps: StudyDeps): Study {
       return showCard(g, cardIndex(r.view, lesson));
     }
     shownCards(r);
-    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, session.idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
+    setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false }, { lesson: lessonStateOf(), guess: await readGuess(deps.device, session.idea, lesson.file), problem: lesson.opener.kind === "problem" ? lesson.opener.text : null });
     void settle();
+  };
+
+  // ---- the lesson read while it is written --------------------------------------------------------
+
+  /** The lesson being written, as far as it may be read now. */
+  const readableOf = (d: { opener: Opener; points: number }) => readable(lessonStateOf(), d.opener, d.points);
+
+  /** How far the lesson on screen has got, while it is read as it is written. */
+  const writingOf = (): IdeaSession["writing"] => {
+    const d = session ? beingWritten.get(session.idea) : undefined;
+    if (!d || lessonStateOf()?.phase !== "writing") return null;
+    const r = readableOf(d);
+    return { cards: r.cards.length, of: r.of, done: r.done };
+  };
+
+  /** Whether the step on screen is the lesson being read as it is written (so news of the writing moves it). */
+  const onDraft = (step: Step): boolean => step.kind === "writing" || ((step.kind === "opener" || step.kind === "card") && step.draft);
+
+  /** The learner's place in the lesson being written, drawn: the opener, a whole card, or the wait for what comes next. */
+  const showDraft = (g: number): void => {
+    if (!live(g) || !session) return;
+    const idea = session.idea;
+    const d = beingWritten.get(idea);
+    if (!d) return;
+    const state = lessonStateOf();
+    const extra = { lesson: state, writing: writingOf() };
+    if (state?.phase === "failed") {
+      setStep({ kind: "writing", waiting: showingWait(d.draft), read: readSoFar(d.draft) }, extra);
+      return;
+    }
+    const r = readableOf(d);
+    const s = showing(d.draft, r);
+    d.draft = seen(d.draft, s);
+    if (s.kind === "waiting") {
+      setStep({ kind: "writing", waiting: s.waiting, read: readSoFar(d.draft) }, extra);
+      return;
+    }
+    // On screen is read: the 30-minute rule sees the idea's material (no point of a New idea is ready, so no line is said).
+    const hint = deps.reads.show(idea, false);
+    if (s.kind === "opener") {
+      setStep({ kind: "opener", opener: s.opener, cards: r.of, draft: true }, { ...extra, hint, guess: d.guess, problem: s.opener.kind === "problem" ? s.opener.text : null });
+      return;
+    }
+    setStep({ kind: "card", index: s.index, of: r.of, about: !r.done, text: s.text, id: null, file: null, ask: null, draft: true, owed: null }, { ...extra, hint });
+  };
+  const showingWait = (draft: Draft): Waiting => {
+    const p: Place = draft.place;
+    return p.at === "opener" ? { for: "opener" } : p.at === "card" ? { for: "card", index: p.index } : { for: "questions" };
+  };
+
+  /** On from the learner's place in the lesson being written. */
+  const draftForward = (g: number): void => {
+    const d = session ? beingWritten.get(session.idea) : undefined;
+    if (!d) return;
+    d.draft = forward(d.draft, readableOf(d));
+    showDraft(g);
+  };
+
+  /**
+   * The lesson is kept: what was read as it was written is settled against it (draft.ts says which cards count as
+   * read and whether it was set out again), the guess is kept with it, and the learner goes on from where they are,
+   * never pulled back: the card on screen stays, and the checks of the cards read without one come at the next Next.
+   */
+  const settleReading = async (g: number, lesson: LessonRead): Promise<void> => {
+    if (!session || !work) return;
+    const idea = session.idea;
+    const d = beingWritten.get(idea);
+    if (!d) return;
+    beingWritten.delete(idea);
+    const step = session.step;
+    const done = settleDraft(d.draft, { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) });
+    const handle = spaceOf();
+    const r = await read();
+    if (!handle || !r || !live(g)) return;
+    work.lesson = lesson;
+    if (!r.view.opened) await handle.set(idea, { opened: true }).catch(() => undefined);
+    // Each card read in these very words counts as read, in the order read; the card the learner is on is written last, as where the lesson was left.
+    const here = done.place.at === "card" ? done.place.index : null;
+    for (const i of done.read) if (i !== here) await handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }).catch(() => undefined);
+    if (d.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, d.guess);
+    if (!live(g)) return;
+    publish({ guess: d.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: null, lesson: lessonStateOf() });
+    // On screen still: the card they are reading keeps its place and owes its check, like those before it.
+    const reading = step.kind === "card" && step.draft && step.index === here;
+    const behind = done.passed.filter((i) => (here === null ? true : reading ? i <= here : i < here));
+    work.owed = behind.flatMap((i) => (checkOf(r.view, lesson.cards[i]!.card) ? [{ index: i, folded: done.read.includes(i) }] : []));
+    work.after = here === null ? lesson.cards.length : here + 1;
+    const notice = done.changed ? { notice: SET_OUT_AGAIN } : {};
+    if (step.kind === "guessed") return publish(notice);
+    if (done.place.at === "opener") {
+      setStep({ kind: "opener", opener: lesson.opener, cards: lesson.cards.length, draft: false }, notice);
+    } else if (here !== null) {
+      await showCard(g, here, reading ? { check: false } : {});
+      if (live(g)) publish(notice);
+    } else {
+      await afterCards(g);
+      if (live(g)) publish(notice);
+    }
+    void settle();
+  };
+
+  /** Past the last card: the checks still owed, then the guess beside the lesson (if one was given), then Explain it. */
+  const afterCards = async (g: number): Promise<void> => {
+    const owed = work?.owed.shift();
+    if (owed) return showCard(g, owed.index, { owed: { folded: owed.folded } });
+    const opener = work?.lesson?.opener.text;
+    if (session && session.guess.trim() !== "" && opener !== undefined) return setStep({ kind: "compare", opener });
+    return toExplain(g);
   };
 
   // ---- questions -------------------------------------------------------------------------------
@@ -775,14 +935,14 @@ export function createStudy(deps: StudyDeps): Study {
 
     async submitGuess() {
       const c = current();
-      const opener = c?.w.lesson?.opener.text;
-      if (!c || c.s.step.kind !== "opener" || c.s.guess.trim() === "" || opener === undefined) return;
-      setStep({ kind: "guessed", opener });
+      if (!c || c.s.step.kind !== "opener" || c.s.guess.trim() === "") return;
+      setStep({ kind: "guessed", opener: c.s.step.opener.text });
     },
 
     async startCards() {
       const c = current();
-      if (!c || !c.w.lesson) return;
+      if (!c) return;
+      if (!c.w.lesson) return draftForward(c.g);
       try {
         await showCard(c.g, 0);
       } catch (e) {
@@ -792,8 +952,16 @@ export function createStudy(deps: StudyDeps): Study {
 
     guess(text) {
       const lesson = work?.lesson;
-      if (!session || !lesson || session.step.kind !== "opener") return;
+      if (!session || session.step.kind !== "opener") return;
       const idea = session.idea;
+      // A lesson still being written has no file to keep the guess with: it is held until the lesson is kept.
+      const reading = beingWritten.get(idea);
+      if (!lesson && reading) {
+        reading.guess = text;
+        publish({ guess: text });
+        return;
+      }
+      if (!lesson) return;
       drafts = drafts.then(() => writeGuess(deps.device, idea, lesson.file, text));
       publish({ guess: text });
     },
@@ -908,12 +1076,15 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         const step = c.s.step;
         if (step.kind === "opener") return study.startCards();
+        if (step.kind === "card" && step.draft) return draftForward(c.g);
         if (step.kind === "card") {
-          if (step.index + 1 < step.of) return showCard(c.g, step.index + 1);
+          // Checks owed by cards read as the lesson was written come first, in order; then on from where the learner was.
+          const owed = c.w.owed.shift();
+          if (owed) return showCard(c.g, owed.index, { owed: { folded: owed.folded } });
+          const to = step.owed !== null ? c.w.after : step.index + 1;
+          if (to < step.of) return showCard(c.g, to);
           // The last card: a guess given at the opening problem is compared with the lesson first; then Explain it.
-          const opener = c.w.lesson?.opener.text;
-          if (c.s.guess.trim() !== "" && opener !== undefined) return setStep({ kind: "compare", opener });
-          return toExplain(c.g);
+          return afterCards(c.g);
         }
         if (step.kind === "compare") return toExplain(c.g);
         if (step.kind === "explain") {
@@ -1091,8 +1262,8 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     await study.leave();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
-    session = { space, idea, step: { kind: "head" }, lesson: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
+    work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null, owed: [], after: 0 };
+    session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     if (sitting !== null) return g;
     try {
@@ -1172,11 +1343,23 @@ export function createStudy(deps: StudyDeps): Study {
     })().catch(() => undefined);
   });
 
-  // The lesson being written moves on: the waiting screen shows where it is. When it is ready the screen offers
-  // Start the lesson in place; it never jumps ahead on its own, as the learner may be reading the cards as they came.
+  // The lesson being written moves on. Read as it comes, the learner's place is drawn again (a card they waited for
+  // appears; the one they read stays); once it is kept, their reading is settled against it where they are. Never a jump.
   deps.lessons.subscribe(() => {
-    if (!current()) return;
-    publish({ lesson: lessonStateOf() });
+    const c = current();
+    if (!c) return;
+    const state = lessonStateOf();
+    const reading = beingWritten.has(c.s.idea);
+    if (!reading) return publish({ lesson: state, writing: null });
+    if (state?.phase === "ready" && (onDraft(c.s.step) || c.s.step.kind === "guessed")) {
+      void (async () => {
+        const lesson = await lessonOf();
+        if (lesson && !lesson.stale && live(c.g)) await settleReading(c.g, lesson);
+      })().catch((e) => fail(c.g, e));
+      return;
+    }
+    if (onDraft(c.s.step)) return showDraft(c.g);
+    publish({ lesson: state, writing: writingOf() });
   });
 
   return study;
