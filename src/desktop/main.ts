@@ -2,7 +2,10 @@
  * The desktop adapter's entry: Electron's main process. Opens the window,
  * answers the bridge's channels with file adapters rooted at the record and
  * device folders, and locks the window down. Everything else (rules, record) lives in
- * the core, in the renderer.
+ * the core, in the renderer. It is the composition root: the parts it wires
+ * live in `bridge.ts` (what crosses), `files/` (the two folders), `window/`
+ * (what the window does once made), `models/` (the providers and replies),
+ * `shell.ts`, `updates.ts` and `machine.ts`.
  *
  * Trust: the renderer is treated as untrusted. It may call only the bridge's
  * methods, from the app's own page, with validated arguments; it cannot
