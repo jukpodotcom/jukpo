@@ -8,7 +8,7 @@
  *
  * It is not an assertion test, but it never hides a failure: a screen that cannot be reached fails the run,
  * and so does a capture whose state is not what its name says (each step waits for what it shows).
- * `npm run screens:compare <reference folder>` lays these beside another folder's pictures of the same numbers.
+ * `npm run screens:compare <reference folder>` lays these beside another folder's pictures of the same names.
  */
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
