@@ -44,7 +44,8 @@ export { ModelError, providersInUse, toModelError } from "./models/models";
 export type { Models, AskOptions } from "./models/models";
 
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace/workspace";
+export type { Workspace, Snapshot, Editing, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace/workspace";
+export type { Route, SettingsSection } from "./workspace/route";
 export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces/spaces";
 export type { IdeaDraft } from "./drafting";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER, SPACE_MARKER, SPACE_SPLIT_MARKER } from "./drafting";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createSettling } from "./settling";
+import { createLessonWork } from "./lesson-work";
+import type { AreaId, IdeaId } from "../ids";
 import type { SpaceId } from "../ids";
 
 const A = "s_aaaaaaaaaaaa" as SpaceId;
@@ -8,30 +9,36 @@ const B = "s_bbbbbbbbbbbb" as SpaceId;
 function world() {
   const runs: SpaceId[] = [];
   const gates: (() => void)[] = [];
-  const settling = createSettling((space) => {
-    runs.push(space);
-    return new Promise<void>((r) => gates.push(r));
+  const asked = { shown: [] as (SpaceId | null)[], prepared: [] as unknown[], regenerated: [] as IdeaId[] };
+  const settling = createLessonWork({
+    settle: (space) => {
+      runs.push(space);
+      return new Promise<void>((r) => gates.push(r));
+    },
+    show: (space) => void asked.shown.push(space),
+    prepare: async (space, from) => void asked.prepared.push(from ? [space, from] : [space]),
+    regenerate: async (_space, idea) => void asked.regenerated.push(idea),
   });
   const open = async () => {
     while (gates.length) gates.shift()!();
     await new Promise((r) => setTimeout(r, 0));
   };
-  return { runs, settling, open };
+  return { runs, settling, open, asked };
 }
 
 describe("settling a Space", () => {
   it("runs at once, in the background: ask returns before the run ends", () => {
     const w = world();
-    w.settling.ask(A);
+    w.settling.recordChanged(A);
     expect(w.runs).toEqual([A]);
   });
 
   it("asks made while a run is under way become one more run after it, not one each", async () => {
     const w = world();
-    w.settling.ask(A);
-    w.settling.ask(A);
-    w.settling.ask(A);
-    w.settling.ask(A);
+    w.settling.recordChanged(A);
+    w.settling.recordChanged(A);
+    w.settling.recordChanged(A);
+    w.settling.recordChanged(A);
     expect(w.runs).toEqual([A]);
     await w.open();
     expect(w.runs).toEqual([A, A]);
@@ -42,8 +49,8 @@ describe("settling a Space", () => {
 
   it("each Space on its own", async () => {
     const w = world();
-    w.settling.ask(A);
-    w.settling.ask(B);
+    w.settling.recordChanged(A);
+    w.settling.recordChanged(B);
     expect(w.runs).toEqual([A, B]);
     await w.open();
     await w.settling.idle();
@@ -52,15 +59,50 @@ describe("settling a Space", () => {
   it("a failed run is forgotten, and the next ask runs again", async () => {
     let fail = true;
     const runs: SpaceId[] = [];
-    const settling = createSettling(async (space) => {
-      runs.push(space);
-      if (fail) throw new Error("no");
+    const settling = createLessonWork({
+      settle: async (space) => {
+        runs.push(space);
+        if (fail) throw new Error("no");
+      },
+      show: () => undefined,
+      prepare: async () => undefined,
+      regenerate: async () => undefined,
     });
-    settling.ask(A);
+    settling.recordChanged(A);
     await settling.idle();
     fail = false;
-    settling.ask(A);
+    settling.recordChanged(A);
     await settling.idle();
     expect(runs).toEqual([A, A]);
+  });
+});
+
+describe("the moments that start lesson work", () => {
+  it("no Space is on screen at first; a Space newly opened is shown, settled and prepared from; another page of it is only shown", async () => {
+    const w = world();
+    expect(w.asked.shown).toEqual([null]);
+    w.settling.opened(A, null);
+    expect(w.asked.shown).toEqual([null, A]);
+    expect(w.runs).toEqual([A]);
+    expect(w.asked.prepared).toEqual([[A]]);
+    w.settling.opened(A, A);
+    w.settling.opened(null, A);
+    expect(w.asked.shown).toEqual([null, A, A, null]);
+    expect(w.runs).toEqual([A]);
+    expect(w.asked.prepared).toEqual([[A]]);
+    await w.open();
+    await w.settling.idle();
+  });
+
+  it("the app's start settles every Space; an area written prepares from it; changed ideas are each written afresh", async () => {
+    const w = world();
+    w.settling.started([A, B]);
+    expect(w.runs).toEqual([A, B]);
+    w.settling.areaWritten(A, "a_aaaaaaaaaaaa" as AreaId);
+    expect(w.asked.prepared).toEqual([[A, { area: "a_aaaaaaaaaaaa" }]]);
+    w.settling.ideasChanged(A, ["i_1" as IdeaId, "i_2" as IdeaId]);
+    expect(w.asked.regenerated).toEqual(["i_1", "i_2"]);
+    await w.open();
+    await w.settling.idle();
   });
 });

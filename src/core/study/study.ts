@@ -3,7 +3,7 @@
  * draw: free study of one idea (this module), where the learner is in a
  * lesson and where each press takes them (reading, over draft: the lesson read
  * while it is written), one answer's claim (answers), the lesson cache and when owed
- * lesson work is looked at (lessons, settling), the model's grading of typed
+ * lesson work is asked for (lessons, lesson-work), the model's grading of typed
  * answers (grader) and sittings (sittings). What counts as learning is asked of
  * learning/; what a model is asked, of teaching/ and grading/.
  *

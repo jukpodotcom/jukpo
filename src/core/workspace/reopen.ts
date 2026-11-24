@@ -20,7 +20,7 @@
  *   it is a step that can be resumed.
  */
 import { isId, type AreaId, type QuestionId, type SpaceId } from "../ids";
-import type { Route, SettingsSection } from "./workspace";
+import type { Route, SettingsSection } from "./route";
 
 // ---- the window ----------------------------------------------------------------------------
 
