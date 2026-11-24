@@ -280,7 +280,12 @@ path that `JUKPO_PROP_SEED` and `JUKPO_PROP_PATH` replay).
 forever, or the 30 days passing (checked when the app opens), **erases** it: the
 port's one removal, `eraseSpace(id)`, takes a Space's id, never a path, writes
 the record-wide marker `erased/<id>.json` (only for a Space its own logs show in
-the trash, deleted or retired), then removes `spaces/<id>/` whole. Every device
+the trash, deleted or retired, with nothing from a newer Jukpo, and only once
+every Space it was split or merged into is marked), then removes `spaces/<id>/`
+whole. The 30 days are each device's own count, from when it first saw the Space
+in the trash (`trash.json` in the device folder), and a device erases by itself
+only in a session whose view of the record it has kept current, never on its
+first read (`src/core/trash-clock.ts`). When in doubt, nothing is erased. Every device
 that sees a marker erases its own copy and never writes into that folder again
 (the adapter refuses), so what a device wrote there before it knew is dropped,
 not kept aside. The rule is `src/core/erase.ts`, shared by the desktop adapter
