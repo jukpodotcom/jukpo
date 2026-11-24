@@ -118,7 +118,7 @@ jobs:
           fi
 
       # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox uses.
-      # Relax that on the runner so the tests run with the sandbox ON (never --no-sandbox).
+      # Relax that on the runner so the packaged app is tested with the sandbox ON (the e2e on the source folder runs without it).
       - name: allow user namespaces (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
