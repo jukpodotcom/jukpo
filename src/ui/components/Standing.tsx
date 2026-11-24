@@ -8,8 +8,8 @@
  * only the words and colours that go with it, so the mark and the lists that carry its words
  * ("Holding", "Learning", "Next") say the same thing.
  */
-import type { AreaView, IdeaId, IdeaView, Level, SpaceLearning, SpaceState } from "../../../../core";
-import { LEVEL_WORDS } from "../../../app/words";
+import type { AreaView, IdeaId, IdeaView, Level, SpaceLearning, SpaceState } from "../../core";
+import { LEVEL_WORDS } from "../app/words";
 
 /** What a mark says of an idea: its level, whether it is worth revisiting, and whether it is the next new idea. */
 export interface Standing {
