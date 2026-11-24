@@ -39,7 +39,7 @@ describe.skipIf(!mode)("live", () => {
         await models.setTier("fast", { provider: p.id, model: model!.id });
         const started = Date.now();
         const pieces: string[] = [];
-        const text = await models.complete({ tier: "fast", system: "You answer in one short word.", messages: [{ role: "user", content: "Reply with the single word: pong" }], task: "live-check" }, (t) => pieces.push(t)).result;
+        const text = await models.complete({ model: { provider: p.id, model: model!.id }, system: "You answer in one short word.", messages: [{ role: "user", content: "Reply with the single word: pong" }], task: "live-check" }, (t) => pieces.push(t)).result;
         console.log(`LIVE ${p.id} on ${model!.id}: ${JSON.stringify(text)} in ${Date.now() - started} ms, ${pieces.length} pieces`);
         expect(text.length).toBeGreaterThan(0);
       }

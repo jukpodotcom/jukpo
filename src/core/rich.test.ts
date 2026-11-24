@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramKind, diagramProblem, diagramsIn, oversizedDiagram, repairMarkdown } from "./rich";
-import { OVERVIEW_SYSTEM } from "./drafting/overview";
-import { GRADE_SYSTEM } from "./grading/grade";
+import { OVERVIEW_PROMPT } from "./drafting/overview";
+import { GRADE_PROMPT } from "./grading/grade";
 import { lessonRequest, readLesson } from "./teaching/lesson";
 import { lessonReply, sentenceOf } from "./teaching/fixtures";
 import { request as tutorRequest } from "./tutor/prompt";
@@ -76,13 +76,13 @@ describe("what every prompt is told the app can show", () => {
   });
   it("is in the lesson, big picture, tutor and grading prompts", () => {
     const input = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: [{ id: "k1" as never, text: "t" }] };
-    expect(lessonRequest(input).system).toContain(CAPABILITIES);
-    expect(OVERVIEW_SYSTEM).toContain(CAPABILITIES);
-    expect(GRADE_SYSTEM).toContain(CAPABILITIES);
+    expect(lessonRequest(input).system.contract).toContain(CAPABILITIES);
+    expect(OVERVIEW_PROMPT.contract).toContain(CAPABILITIES);
+    expect(GRADE_PROMPT.contract).toContain(CAPABILITIES);
     const context = { space: input.space, idea: input.idea, points: ["t"], lesson: ["x"], note: null, highlights: [] };
-    expect(tutorRequest.ask(context, "why?").system).toContain(CAPABILITIES);
-    expect(tutorRequest.explain(context).system).toContain(CAPABILITIES);
-    expect(tutorRequest.compare(context, "g").system).toContain(CAPABILITIES);
+    expect(tutorRequest.ask(context, "why?").system.contract).toContain(CAPABILITIES);
+    expect(tutorRequest.explain(context).system.contract).toContain(CAPABILITIES);
+    expect(tutorRequest.compare(context, "g").system.contract).toContain(CAPABILITIES);
   });
 });
 

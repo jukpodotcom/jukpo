@@ -54,8 +54,8 @@ export const sameChoice = (a: ModelChoice | null, b: ModelChoice | null): boolea
 /** Whether `choice` is this model, at any of its levels. */
 export const isModel = (entry: ModelEntry, choice: ModelChoice | null): boolean => choice !== null && (sameChoice(entry.usual, choice) || entry.levels.some((l) => sameChoice(l.choice, choice)));
 
-/** A saved model no provider offers: its name if a provider still knows it, else its id with a capital ("haiku" is "Haiku"). */
-const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string => {
+/** A saved model as a person reads it, with its level: its name if its provider lists it, else its id with a capital ("haiku" is "Haiku"). */
+export const keptName = (statuses: readonly ProviderStatus[] | null, saved: ModelChoice): string => {
   const known = statuses?.find((s) => s.id === saved.provider)?.models.find((m) => m.id === saved.model)?.name;
   return known ?? saved.model.replace(/^./, (c) => c.toUpperCase());
 };
@@ -97,7 +97,7 @@ export function levelsOf(menu: TierMenu, current: ModelChoice | null): readonly 
 export function tierSummary(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): string {
   const saved = tiers[tier];
   if (!saved) return tier === "standard" ? NO_MODEL : SAME_AS_STANDARD;
-  const name = statuses?.find((s) => s.id === saved.provider)?.models.find((m) => m.id === saved.model)?.name ?? saved.model.replace(/^./, (c) => c.toUpperCase());
+  const name = keptName(statuses, saved);
   // The thinking level is the second select's to show, so the menu says only the model.
   return `${levelOf(name).base} · ${providerName(saved.provider)}`;
 }

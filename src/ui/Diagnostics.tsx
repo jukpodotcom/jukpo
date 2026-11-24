@@ -53,7 +53,7 @@ export function Diagnostics({ models }: { models: Models }) {
   const ask = async () => {
     setReply("");
     setProblem(null);
-    const call = models.ask("diagnostics", tier, "", [{ role: "user", content: prompt }], { onText: (t) => setReply((r) => r + t) });
+    const call = models.askTier(tier, "", [{ role: "user", content: prompt }], { onText: (t) => setReply((r) => r + t) });
     running.current = call;
     try {
       setReply(await call.result);

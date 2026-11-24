@@ -12,6 +12,7 @@ export const DEVICE_FILES = {
   rules: "rules.json",
   sittings: "sittings.json",
   offers: "offers.json",
+  tasks: "tasks.json",
 } as const;
 
 /** Folders the core writes into: unsent answers, cached data, kept-aside notes, unreadable lines. */

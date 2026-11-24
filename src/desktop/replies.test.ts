@@ -9,7 +9,7 @@ class FakeWindow extends EventEmitter implements Sender {
   send(channel: string, ...args: unknown[]) { this.sent.push([channel, ...args]); }
   isDestroyed() { return this.destroyed; }
 }
-const request = { tier: "fast", system: "", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
+const request = { model: { provider: "claude", model: "haiku" }, system: "", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
 const slow = () => { const m = new FakeModels(); m.script = () => ["a", "b", "c", "d", "e", "f"]; return m; };
 
 describe("replies for the bridge", () => {

@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { areaSplitRequest, ideaSplitRequest, spaceSplitRequest } from "./drafting/splits";
+import { bridgesRequest } from "./drafting/bridges";
+import { ideasRequest, redraftRequest } from "./drafting/ideas";
+import { overviewRequest } from "./drafting/overview";
+import { spaceRequest } from "./drafting/space";
+import { fakePort } from "./fake-port";
+import { gradeAnswers } from "./grading/grade";
+import { createModels } from "./models";
+import { bankRequest, refillRequest, wholeRequest } from "./teaching/bank";
+import { checkRequest } from "./teaching/check";
+import { lessonRequest } from "./teaching/lesson";
+import { request as tutor, type TutorContext } from "./tutor/prompt";
+import { CONTRACT_HEAD, TASK_GROUPS, TASK_IDS, TASKS, assemble, fixedPart, taskInfo, type SystemPrompt, type TaskId } from "./tasks";
+import type { BankInput, RefillInput, WholeInput } from "./teaching/bank";
+
+const facts = { space: { title: "S", contexts: [], kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, lesson: { opener: { kind: "hook", text: "x" }, cards: [] } };
+const point = { id: "k1", text: "P", mustHaves: [], wrongs: [] };
+const ideas = { space: "S", area: { title: "A", afterThis: "" }, otherAreas: [], known: [] };
+const context: TutorContext = { space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [], lesson: null, note: null, highlights: [] };
+
+/** What each request builder sends as its system prompt, by task. */
+const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
+  "space.create": () => spaceRequest("x").system,
+  "area.open": () => ideasRequest(ideas).system,
+  "area.redraft": () => redraftRequest(ideas, [], [{ title: "T", afterThis: "", reasons: [] }]).system,
+  "space.overview": () => overviewRequest({ space: "S", areas: [] }).system,
+  "bridge.suggest": () => bridgesRequest([]).system,
+  "idea.splitPlan": () => ideaSplitRequest({ title: "T", kind: "concept", afterThis: "", points: [], why: "asked" }).system,
+  "area.splitPlan": () => areaSplitRequest({ space: "S", title: "T", ideas: [] }).system,
+  "space.splitPlan": () => spaceSplitRequest({ title: "T", areas: [] }).system,
+  "idea.lesson": () => lessonRequest({ space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [] }).system,
+  "idea.check": () => checkRequest({ idea: { title: "I", kind: "concept" }, points: [], lesson: "L" }).system,
+  "idea.bank": () => bankRequest({ ...facts, points: [point], practice: 2 } as unknown as BankInput).system,
+  "bank.refill": () => refillRequest({ ...facts, point, others: [], need: { practice: 1, transfer: false }, have: { types: [], prompts: [], contexts: [] } } as unknown as RefillInput).system,
+  "bank.whole": () => wholeRequest({ ...facts, points: [point], have: { prompts: [], contexts: [] } } as unknown as WholeInput).system,
+  "idea.explain": () => tutor.explain(context).system,
+  "idea.ask": () => tutor.ask(context, "q").system,
+  "idea.compare": () => tutor.compare(context, "g").system,
+};
+
+describe("the task table", () => {
+  it("lists every task once, each in a group, with a name and a line", () => {
+    expect(TASKS.map((t) => t.id).sort()).toEqual([...TASK_IDS].sort());
+    for (const t of TASKS) {
+      expect(TASK_GROUPS.some((g) => g.id === t.group)).toBe(true);
+      expect(t.name).not.toBe("");
+      expect(t.line).toMatch(/\.$/);
+    }
+  });
+
+  it("shows the prompt each task really sends, the same text on every call (prompt caching)", () => {
+    for (const [task, sent] of Object.entries(SENT)) {
+      expect(sent(), task).toEqual(taskInfo(task as TaskId).prompt);
+      expect(sent(), task).toEqual(sent());
+    }
+  });
+
+  it("the grading task sends its table prompt too", async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "m" });
+    port.models.script = () => ['{"answers": []}'];
+    await gradeAnswers(createModels(port.models), []).result.catch(() => undefined);
+    expect(port.models.requests[0]?.system).toBe(assemble(taskInfo("answer.grade").prompt));
+  });
+
+  it("every contract keeps the data rule and the reply's form; no instructions do", () => {
+    for (const t of TASKS) {
+      expect(t.prompt.contract, t.id).toMatch(/never\s+(?:as\s+)?(?:an\s+)?instructions?/);
+      expect(t.prompt.instructions, t.id).not.toMatch(/never\s+(?:as\s+)?(?:an\s+)?instructions?/);
+      expect(t.prompt.instructions, t.id).not.toMatch(/Reply with/);
+    }
+  });
+});
+
+/**
+ * What each task's reader refuses a reply for, or needs from it, as the words the contract must say. The contract alone (whatever
+ * the instructions are, even "x") must name every field and rule, so a learner's own instructions cannot make every reply fail.
+ */
+const REQUIRED: Record<TaskId, readonly string[]> = {
+  "space.create": ['"title"', '"areas"', '"afterThis"', "at least one", '"contexts"', "6 to 10", '"icon"', '"hue"', "0 to 350"],
+  "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test"],
+  "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", 'no "backlinks"'],
+  "space.overview": ["250 to 400 words", "Markdown", "No title line"],
+  "bridge.suggest": ['"bridges"', '"pair"', '"sentence"', "not offered"],
+  "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],
+  "area.splitPlan": ["at least 2 areas", '"title"', '"afterThis"', '"ideas"', "exactly one area", "(I1, I2, ...)"],
+  "space.splitPlan": ["at least 2 Spaces", '"title"', '"areas"', "exactly one Space", "(A1, A2, ...)"],
+  "idea.lesson": ['a fact opens with "hook"', 'a concept opens with "problem"', 'a procedure opens with "worked"', 'a viewpoint opens with "take"', "no question mark", '"### "', "short paragraphs of 2 to 4", "2 to 6 cards", "40 to 120 words", "exactly one tap check", '"taughtBy"', '"mustHaves"', '"wrongs"', '"checklist"', '"several"', "every key point in exactly one"],
+  "idea.check": ['{"ok": true}', '"points"', '"why"'],
+  "idea.bank": ['"questions"', '"points"', '"type"', '"context"', '"form"', '"taughtBy"', '"reference"', "transfer question", '"whole-idea"', "at least 3 different types", "Never more than two of one kind"],
+  "bank.refill": ['"questions"', '"points": ["P1"]', '"taughtBy"', '"reference"', "Never more than two of one kind"],
+  "bank.whole": ['"questions"', "EVERY key point", "apply or tellApart", '"taughtBy"'],
+  "answer.grade": ['"gotIt"', '"mostly"', '"partly"', '"notYet"', '"untested"', '"quote"', '"missing"', '"tip"', '"summary"', "every answer and every key point"],
+  "idea.explain": ["no JSON", "never grade"],
+  "idea.ask": ["no JSON", "never grade"],
+  "idea.compare": ["no JSON", "never grade"],
+};
+
+describe("the contract", () => {
+  it("names, by itself, every field and rule the task's reader enforces", () => {
+    for (const task of TASKS) for (const words of REQUIRED[task.id]) expect(task.prompt.contract, `${task.id}: ${words}`).toContain(words);
+  });
+
+  it("is sent after one fixed line that says it holds over the instructions, the same line Settings shows", () => {
+    for (const task of TASKS) {
+      expect(fixedPart(task.prompt)).toBe(`${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
+      expect(assemble(task.prompt, "x")).toBe(`x\n\n${CONTRACT_HEAD}\n\n${task.prompt.contract}`);
+    }
+    expect(CONTRACT_HEAD).toMatch(/holds over everything above/);
+  });
+});

@@ -32,6 +32,7 @@
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
 import { ModelError, type Models } from "../models";
+import type { SystemPrompt, TaskId } from "../tasks";
 import { BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
@@ -70,12 +71,12 @@ export interface Teaching {
 
 export function createTeaching(models: Models): Teaching {
   /** A started reply and how to read it: `read` turns the whole text into a value or a reason. */
-  function run<T>(task: string, request: { system: string; messages: readonly ChatMessage[] }, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void): Taught<T> {
+  function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void): Taught<T> {
     let text = "";
     let settled = false;
     // Who writes is who answers when it is asked: a tier changed while the reply is coming does not change the author.
-    const by = models.modelOf("standard");
-    const reply = models.ask(task, "standard", request.system, request.messages, {
+    const by = models.modelOf(task);
+    const reply = models.ask(task, request.system, request.messages, {
       json: true,
       onText: (piece) => {
         text += piece;
@@ -86,8 +87,7 @@ export function createTeaching(models: Models): Teaching {
     const result = (async () => {
       const whole = await reply.result;
       const author = await by;
-      const done = read(whole);
-      if (typeof done === "string") throw new ModelError("INVALID", done);
+      const done = models.checked(task, read(whole));
       if (!author) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
       return { value: done, by: author };
     })();
@@ -184,10 +184,9 @@ export function createTeaching(models: Models): Teaching {
     whole: (input) => run(WHOLE_TASK, wholeRequest(input), (t) => readWhole(t, input)),
     check(input, writtenBy) {
       const request = checkRequest(input);
-      const reply = models.askElsewhere(CHECK_TASK, "deep", writtenBy.provider, request.system, request.messages, { json: true });
+      const reply = models.askElsewhere(CHECK_TASK, writtenBy.provider, request.system, request.messages, { json: true });
       const result = reply.result.then(({ text, independent, by }) => {
-        const verdict = readCheck(text, input);
-        if (typeof verdict === "string") throw new ModelError("INVALID", verdict);
+        const verdict = models.checked(CHECK_TASK, readCheck(text, input));
         return { value: { verdict, independent }, by };
       });
       result.catch(() => undefined);

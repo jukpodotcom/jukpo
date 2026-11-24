@@ -24,7 +24,7 @@
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -229,7 +229,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
     async setTier(tier: Tier, choice: ModelChoice | null) {
       if (!TIERS.includes(tier)) throw invalid("There is no such tier.");
-      if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || choice.model.trim() === "")) throw invalid("A tier's model needs a provider and a model.");
+      if (choice !== null && (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model.trim()))) throw invalid("A tier's model needs a provider and a model's id.");
       const kept = choice && { provider: choice.provider, model: choice.model.trim() };
       await store.change((s) => ({ ...s, tiers: { ...s.tiers, [tier]: kept } }));
     },
@@ -262,12 +262,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       };
       const result = (async () => {
         const settings = await store.settings();
-        const choice = settings.tiers[request.tier];
-        if (!choice) throw new Fault("NO_MODEL", `No model is chosen for the ${request.tier} tier.`);
+        const choice = request.model;
+        if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model)) throw invalid("A reply needs a provider and a model's id.");
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
-        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, tier: request.tier, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
+        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
         let outcome: Outcome = "error";
         try {
           try {

@@ -39,8 +39,11 @@ const NONE: Tiers = { fast: null, standard: null, deep: null };
 
 export function TiersCard({
   statuses,
+  onChanged,
 }: {
   statuses: readonly ProviderStatus[] | null;
+  /** After a tier's model is saved. */
+  onChanged?(): void;
 }) {
   const [tiers, setTiers] = useState<Tiers>(NONE);
   const [error, setError] = useState<string | null>(null);
@@ -52,10 +55,11 @@ export function TiersCard({
     try {
       await core.models.setTier(tier, choice);
       setTiers(await core.models.tiers());
+      onChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [onChanged]);
   return (
     <div>
       <Card

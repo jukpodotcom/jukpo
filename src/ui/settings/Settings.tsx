@@ -14,6 +14,7 @@ import { About } from "./About";
 import { Appearance } from "./Appearance";
 import { ProvidersCard } from "./ProvidersCard";
 import { Storage } from "./Storage";
+import { TasksCard } from "./Tasks";
 import { TiersCard } from "./Tiers";
 import { useProviders } from "./useProviders";
 
@@ -84,13 +85,15 @@ function NoMatch({ query }: { query: string }) {
   );
 }
 
-/** Both cards read the same providers, so a switch turned in one is seen by the other. */
+/** The cards read the same providers, so a switch turned in one is seen by the others; a tier changed is seen by the task list. */
 function ModelSection() {
   const providers = useProviders();
+  const [tiersChanged, setTiersChanged] = useState(0);
   return (
     <Group title="Model" help="Where replies come from, and which model answers what.">
       <ProvidersCard providers={providers} />
-      <TiersCard statuses={providers.statuses} />
+      <TiersCard statuses={providers.statuses} onChanged={() => setTiersChanged((n) => n + 1)} />
+      <TasksCard statuses={providers.statuses} version={tiersChanged} />
     </Group>
   );
 }

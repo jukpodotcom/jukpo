@@ -314,7 +314,7 @@ describe("opening an area", () => {
     await w.settle();
     const requests = w.port.models.requests.filter((r) => r.task === "bridge.suggest");
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.tier).toBe("fast");
+    expect(requests[0]!.model).toEqual({ provider: "claude", model: "haiku" });
     const bridges = await w.record.bridges();
     expect(bridges).toHaveLength(1);
     expect(bridges[0]).toMatchObject({ sentence: "Both rely on a gradient.", state: "suggested", by: "model" });
