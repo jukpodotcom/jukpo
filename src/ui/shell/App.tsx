@@ -80,7 +80,7 @@ function useAppearance() {
 
 function Window() {
   const snap = useSnapshot();
-  const writing = useWork().newSpace.open;
+  const writing = useWork((w) => w.newSpace.open);
   const [searching, setSearching] = useState(false);
   // Remembered on this device (the sidebar file), so a restart finds it as it was left.
   const collapsed = snap.sidebar.collapsed;

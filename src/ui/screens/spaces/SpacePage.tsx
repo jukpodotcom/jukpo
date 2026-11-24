@@ -50,9 +50,9 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const route = snap.route.page === "space" ? snap.route : null;
   const view = useSpaceView(id);
   const history = useHistory(id);
-  const notice = useWork().notice;
+  const notice = useWork((w) => w.notice);
   const hasModel = useHasModel();
-  const drafting = useWork().areaDrafts[id] !== undefined;
+  const drafting = useWork((w) => w.areaDrafts[id] !== undefined);
   // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
@@ -287,7 +287,7 @@ function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialog
 /** A Space with no areas while the model sketches them: the steps and the areas as they arrive, Cancel under; or, if it failed, why, with the two ways on. (The invitation itself, "Draft its areas", is in the head.) */
 function DraftAreas({ id }: { id: SpaceId }) {
   const ws = useWorkspace();
-  const job = useWork().areaDrafts[id];
+  const job = useWork((w) => w.areaDrafts[id]);
   if (!job) return null;
   const step = job.phase === "writing" ? 2 : job.areas.length > 0 ? 1 : 0;
   if (job.phase === "failed" && job.error)

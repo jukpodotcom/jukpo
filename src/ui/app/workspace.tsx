@@ -38,10 +38,16 @@ export function useSnapshot(): Snapshot {
   return useSyncExternalStore(workspace.subscribe, workspace.snapshot);
 }
 
-/** The work in progress (the New space form, areas being opened). Its own subscription: a streamed chunk redraws what shows it, not the sidebar and the window. */
-export function useWork(): SpaceWork {
+/**
+ * The work in progress (the New space form, areas being opened). Its own subscription: a streamed chunk redraws what shows it, not the sidebar and the window.
+ * Given `select`, only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when that fact changes.
+ * `select` must give the same value for the same state (a field of it, a boolean), never a new object.
+ */
+export function useWork(): SpaceWork;
+export function useWork<T>(select: (work: SpaceWork) => T): T;
+export function useWork<T>(select: (work: SpaceWork) => T = (work) => work as T): T {
   const { work } = useWorkspace();
-  return useSyncExternalStore(work.subscribe, work.state);
+  return useSyncExternalStore(work.subscribe, () => select(work.state()));
 }
 
 /** The tutor's reply on the idea page, if there is one: see core/tutor. */

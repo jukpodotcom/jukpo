@@ -130,7 +130,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
         {view.status === "loading" && <p className="px-5 py-3 text-small text-faint">Reading the notes…</p>}
         {view.status === "ready" && view.error && <p role="alert" className="px-5 pt-3 text-small text-danger">{view.error}</p>}
         {card ? (
-          <NoteView key={card.key} card={card} notebook={notebook} under={card.kind === "idea" ? <Gathered space={space} idea={card.key as IdeaId} /> : undefined} />
+          <NoteView key={card.key} card={card} notebook={notebook} under={card.kind === "idea" && spaceView ? <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} /> : undefined} />
         ) : (
           view.status === "ready" && view.current !== "space" && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
         )}
