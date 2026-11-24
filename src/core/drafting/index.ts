@@ -36,9 +36,9 @@ import { IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIde
 import { OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
 import type { Candidate } from "./shortlist";
 import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest, type AreaSplitInput, type AreaSplitPlan, type IdeaSplitInput, type IdeaSplitPlan, type SpaceSplitInput, type SpaceSplitPlan } from "./splits";
-import { SPACE_TASK, previewSpace, readSpaceDraft, spaceRequest, type SpaceDraft, type SpacePreview } from "./space";
+import { SPACE_TASK, previewSpace, readSpaceDraft, readSpaceReply, spaceRequest, type SpaceAsking, type SpaceDraft, type SpacePreview, type SpaceReply } from "./space";
 
-export type { AreaDraft, SpaceDraft, SpacePreview } from "./space";
+export type { AreaDraft, SpaceAsking, SpaceDraft, SpacePreview, SpaceQuestion, SpaceReply } from "./space";
 export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
 export type { OverviewDraft, OverviewInput } from "./overview";
 export type { BridgeDraft } from "./bridges";
@@ -60,6 +60,11 @@ export interface Drafted<T> {
 export interface Drafting {
   /** A title and areas for what the learner wants to learn (Standard tier). */
   space(goal: string, onPartial: (draft: SpacePreview) => void, onThinking?: (thoughts: string) => void): Drafted<SpaceDraft>;
+  /**
+   * The same request when the line may be too broad: the reply is a plan, or (only if `asking.mayAsk`) a question with 2 to 4 focused
+   * Spaces to start with. `asking.from` is the line a picked part came from.
+   */
+  spaceOrAsk(goal: string, asking: SpaceAsking, onPartial: (draft: SpacePreview) => void, onThinking?: (thoughts: string) => void): Drafted<SpaceReply>;
   /**
    * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the size test are
    * redrafted once, in a second call; what is still refused is dropped.
@@ -104,6 +109,7 @@ export function createDrafting(models: Models): Drafting {
 
   return {
     space: (goal, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal), previewSpace, onPartial, (t) => readSpaceDraft(t, goal), true, onThinking),
+    spaceOrAsk: (goal, asking, onPartial, onThinking) => run(SPACE_TASK, spaceRequest(goal, asking), previewSpace, onPartial, (t) => readSpaceReply(t, goal, asking.mayAsk === true), true, onThinking),
     ideas(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;

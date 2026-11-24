@@ -87,6 +87,8 @@ export const CANNED = {
     // After the areas, so the areas are what streams first.
     contexts: ["a greenhouse", "a school lab", "a vegetable garden", "a rainforest", "a farm field", "a kitchen windowsill"],
   }),
+  /** A whole discipline asked about: which focused Space to start with. */
+  ask: json({ ask: { question: "Which part of chemistry do you want to start with?", choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"] } }),
   light: json({
     ideas: [
       { title: "Photosystem II", kind: "concept", afterThis: "Say how light starts the electron flow.", sampleQuestion: "How does light start the electron flow?", keyPoints: ["Chlorophyll absorbs light", "Water is split to replace electrons"], buildsOn: [] },
@@ -105,8 +107,16 @@ export const CANNED = {
   bridges: json({ bridges: [{ pair: "p1", sentence: "Both depend on the ATP and NADPH made when light is captured." }] }),
 };
 
+/** A Space the fake model makes for a line: its own title, and one area. */
+const spaceTitled = (title: string) => json({ title, areas: [{ title: "First area", afterThis: "Say what it is." }], contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"] });
+
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
 const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
+  // Narrowing at entry: "Chemistry" (asking allowed) is a question (a pick's request names "Chemistry" too, so the picks come first); a pick, the words they said instead, and Keep (asking not allowed) are mapped.
+  { when: 'JSON string: "Organic chemistry"\nThis is the part I picked', reply: pieces(spaceTitled("Organic chemistry"), 4), pieceDelayMs: delay },
+  { when: 'JSON string: "the periodic table"\nThis is the part I picked', reply: pieces(spaceTitled("The periodic table"), 4), pieceDelayMs: delay },
+  { when: 'JSON string: "Chemistry"\nAsking which part to start with is allowed.', reply: pieces(CANNED.ask, 4), pieceDelayMs: delay },
+  { when: 'JSON string: "Chemistry"\nAsking', reply: pieces(spaceTitled("Chemistry"), 4), pieceDelayMs: delay },
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },

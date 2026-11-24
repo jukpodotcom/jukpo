@@ -456,6 +456,12 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
   }
 
+  /** A learner who is still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. */
+  function landed(made: { id: SpaceId; here: boolean } | null) {
+    if (made?.here) go({ page: "space", space: made.id });
+    return made;
+  }
+
   function go(route: Route): void {
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
@@ -545,10 +551,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     work: {
       ...spaceWork,
       async startNewSpace() {
-        const made = await spaceWork.startNewSpace();
-        // A learner who is still on the page lands on the new Space; one who went elsewhere finds it in the sidebar.
-        if (made?.here) go({ page: "space", space: made.id });
-        return made;
+        return landed(await spaceWork.startNewSpace());
+      },
+      async answerQuestion(answer) {
+        return landed(await spaceWork.answerQuestion(answer));
       },
     },
     async readSpace(id) {

@@ -570,6 +570,15 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "46-new-space-error", theme);
       await win.getByRole("button", { name: "Change what you wrote" }).click();
       await model.claude.configure({ ...config });
+      // A whole discipline: the question first (45), then Back to the words as they were.
+      await win.getByRole("textbox", { name: "What do you want to learn?" }).fill("Chemistry");
+      await win.getByRole("button", { name: "Create space" }).click();
+      await expect(win.getByTestId("space-question")).toBeVisible({ timeout: 10_000 });
+      await rest(win);
+      await snap(win, "45-new-space-clarify", theme);
+      await win.getByRole("group", { name: "Choices" }).getByRole("button").first().focus();
+      await win.keyboard.press("Escape");
+      await win.getByRole("textbox", { name: "What do you want to learn?" }).fill("how do vaccines actually train the immune system");
       await snap(win, "41-new-space-typed", theme);
       await win.getByRole("button", { name: "Create space" }).click();
       await expect(win.getByRole("heading", { name: "Sketching your space" })).toBeVisible();
