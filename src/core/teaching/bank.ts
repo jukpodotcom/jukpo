@@ -310,7 +310,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const form = raw["form"];
     const prompt = repairMarkdown(sentence(raw["prompt"], 500));
     const isWhole = on.length > 1;
-    // Whole-idea: every key point of the idea, typed, never a transfer case (D17). Anything else is on one key point.
+    // Whole-idea: every key point of the idea, typed, never a transfer case. Anything else is on one key point.
     if (!type || (form !== "tap" && form !== "typed" && form !== "fill") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
       dropped[type && isWhole ? "misplaced" : "shape"]++;
       continue;

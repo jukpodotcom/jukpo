@@ -139,26 +139,31 @@ function Sized({ children }: { children: React.ReactNode }) {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
+    // The drag is followed on the window, as the sidebar's is: if the panel draws its edge again mid-drag, the old element's capture and listeners go with it, and the width would stop where it was.
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const pointer = e.pointerId;
     const startX = e.clientX;
     const startW = box.current?.getBoundingClientRect().width ?? width;
     let last = startW;
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return;
       last = fit(startW + (startX - ev.clientX));
       setLive(last);
     };
-    const up = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return;
+      // Moves are delivered once a frame, so under load the last one may only be told by the release: take its place too. A cancel's place is not the pointer's.
+      if (ev.type === "pointerup") move(ev);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       document.body.style.removeProperty("cursor");
       commit(last);
     };
     document.body.style.cursor = "col-resize";
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
