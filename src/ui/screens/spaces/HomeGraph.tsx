@@ -40,7 +40,7 @@ export function useHomeGraph(home: HomeData, aspect: number) {
     return m;
   }, [home.spaces]);
   /** Every idea: its words (title, area, Space), its title and the Space it is in. */
-  const ideas = useMemo(() => home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, title: i.title, space: s.entry.id, text: `${i.title} ${a.title} ${s.entry.title}` })))), [home.spaces]);
+  const ideas = useMemo(() => home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id, title: i.title, space: s.entry.id, text: `${i.title} ${a.title} ${s.entry.title}` })))), [home.spaces]);
 
   return { layout, byId, standings, ideas };
 }
@@ -54,7 +54,7 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
   const controls = useRef<CanvasControls>(null);
   const [query, setQuery] = useState("");
   const [spaces, setSpaces] = useState<ReadonlySet<string>>(new Set());
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<IdeaId | null>(null);
   const space = ideas.find((i) => i.id === selected)?.space ?? null;
   const view = useSpaceView(space);
 
@@ -62,7 +62,7 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
   const searching = wanted.length > 0;
   const matches = useMemo(() => new Set(ideas.filter((i) => { const words = wordsOf(i.text); return wanted.every((w) => words.some((x) => x.startsWith(w))); }).map((i) => i.id)), [ideas, query]); // eslint-disable-line react-hooks/exhaustive-deps
   const dimmed = useMemo(() => new Set(ideas.filter((i) => (spaces.size > 0 && !spaces.has(i.space)) || (searching && !matches.has(i.id))).map((i) => i.id)), [ideas, spaces, searching, matches]);
-  const titles = useMemo(() => new Map(ideas.map((i) => [i.id, i.title])), [ideas]);
+  const titles = useMemo(() => new Map<string, string>(ideas.map((i) => [i.id, i.title])), [ideas]);
   const toggle = (id: string) => setSpaces((now) => {
     const next = new Set(now);
     if (!next.delete(id)) next.add(id);
@@ -148,10 +148,10 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
             selected={selected}
             order={ideas.map((i) => i.id)}
             choose="nodes"
-            onChoose={setSelected}
+            onChoose={(id) => setSelected(ideas.find((i) => i.id === id)?.id ?? null)}
           />
         </div>
-        {view && space && selected && <Inspector view={view} idea={selected as IdeaId} onSelect={(id) => setSelected(id)} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.go({ page: "space", space, area: area as never, ...(idea ? { idea: idea as never } : {}) })} />}
+        {view && space && selected && <Inspector view={view} idea={selected} onSelect={setSelected} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.go({ page: "space", space, area, idea })} />}
       </div>
     </Frame>
   );

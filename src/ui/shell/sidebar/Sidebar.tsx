@@ -58,7 +58,7 @@ function Heading() {
   const ws = useWorkspace();
   const snap = useSnapshot();
   const { setNodeRef, isOver } = useDroppable({ id: "heading" });
-  const writing = useWork().newSpace.open;
+  const writing = useWork((w) => w.newSpace.open);
   return (
     <div ref={setNodeRef} className={cx("flex items-center gap-0.5 rounded-control pb-[3px] pl-2 pr-0 pt-2", isOver && "outline outline-2 outline-peach")}>
       <span className="flex-1 text-tiny font-medium text-faint">{WORDS.spaces}</span>
@@ -118,7 +118,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   // On the New space page nothing in the sidebar is the current place (the + that opened it is pressed).
-  const writing = useWork().newSpace.open;
+  const writing = useWork((w) => w.newSpace.open);
   const { route: current, editing } = snap;
   const route = writing ? ({ page: "none" } as unknown as typeof current) : current;
   const platform = usePlatform();

@@ -59,7 +59,7 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
 
 function AreaRow({ space, area, learning: how, unfolded, focused, selected, onIdea, noted }: { noted: ReadonlySet<string>; space: SpaceView["state"]["id"]; area: AreaView; learning: SpaceLearning; unfolded: boolean; focused: boolean; selected: string | null; onIdea(idea: string): void }) {
   const ws = useWorkspace();
-  const job = useWork().opening[area.id];
+  const job = useWork((w) => w.opening[area.id]);
   const id = area.id as AreaId;
   const isOpened = area.ideas.length > 0;
   const phase = job?.phase ?? null;

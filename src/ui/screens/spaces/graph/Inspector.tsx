@@ -5,14 +5,14 @@
  * "Open in its area" goes to the area on the Space's page.
  */
 import { Check, X } from "lucide-react";
-import type { IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../../../core";
+import type { AreaView, IdeaId, IdeaView, SpaceBridge, SpaceView } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { useNoted } from "../../../notes/useNotebook";
 import { useWorkspace } from "../../../app/workspace";
 
 const KIND = { fact: "Fact", concept: "Concept", procedure: "Procedure", viewpoint: "Viewpoint" } as const;
 
-export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onClose(): void; onOpenArea(area: string, idea: string): void }) {
+export function Inspector({ view, idea, onSelect, onClose, onOpenArea }: { view: SpaceView; idea: IdeaId | null; onSelect(id: IdeaId): void; onClose(): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void }) {
   const ws = useWorkspace();
   const noted = useNoted(view.state.id);
   const all = view.state.areas.flatMap((area) => area.ideas.map((i) => ({ idea: i, area })));

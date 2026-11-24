@@ -13,7 +13,7 @@
  */
 import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
 import { isId } from "../core/ids";
-import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelStatus, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
  * "string"; "spaceId": a Space's id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
@@ -119,6 +119,13 @@ export const CLOSE_ASK = "window:before-close";
 export const CLOSE_DONE = "window:close-ready";
 /** Main tells the renderer, with a boolean, that the window was maximised or restored. */
 export const MAXIMIZED = "window:maximized";
+
+/** The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens through this, so what it expects is the table's. */
+export interface ReplyEvents {
+  "models:text": [id: string, text: string];
+  "models:status": [id: string, status: ModelStatus];
+  "window:maximized": [maximized: boolean];
+}
 
 const MAX_STRING = 64 * 1024 * 1024;
 
