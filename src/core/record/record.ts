@@ -32,7 +32,7 @@
  *   await space.moveKeyPoint(kp, idea, { after: other })
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
- *   await record.bridges() / addBridge / setBridge / deleteBridge
+ *   await record.bridges() / bridgesOf(space) / addBridge / setBridge / deleteBridge
  *   await record.activity()                            // { day, count }[]: the days any live Space had events
  *
  * What it hides (each is one decision in one place):
@@ -159,6 +159,18 @@ export interface BridgeView {
   readonly by: By | null;
 }
 
+/** A bridge as one Space sees it: from one of its ideas to an idea in another live Space, that end found (its title and Space). */
+export interface SpaceBridge {
+  readonly id: BridgeId;
+  readonly sentence: string;
+  readonly state: BridgeView["state"];
+  readonly by: BridgeView["by"];
+  /** The end in this Space. */
+  readonly mine: IdeaId;
+  /** The end in the other Space. */
+  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
+}
+
 export interface LearningRecord {
   readonly id: RecordId;
   /** This device's id; it changes if this device's folder is found to have been copied. */
@@ -210,6 +222,8 @@ export interface LearningRecord {
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
+  /** The bridges with one end among `space`'s ideas, each with its other end found (dismissed ones included): what the Space's page lists. */
+  bridgesOf(space: SpaceId): Promise<SpaceBridge[]>;
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   deleteBridge(bridge: BridgeId): Promise<void>;
@@ -426,6 +440,36 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     for (const path of await draftsOf(port.device, new Set(fresh))) await port.device.remove(path);
   }
 
+  /** Every idea of a live Space, with where it is, in the order of `spaces()`: what a bridge's ends are looked for in. */
+  async function liveIdeas(): Promise<SpaceBridge["other"][]> {
+    const out: SpaceBridge["other"][] = [];
+    for (const e of (await spaces()).filter((x) => x.status === "live")) {
+      for (const area of (await space(e.id).state()).areas) for (const i of area.ideas) out.push({ idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
+    }
+    return out;
+  }
+
+  /** The bridges whose two ends are both among `live`, one per pair of ideas. */
+  const bridgesAmong = (live: ReadonlySet<string>): Promise<BridgeView[]> =>
+    ctx.serial(async () => {
+      await ctx.bridgeScope.refresh();
+      const fold = ctx.bridgeScope.fold;
+      const seen = new Set<string>();
+      const out: BridgeView[] = [];
+      const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
+      // Two bridges on one pair: the earlier in the order is the bridge.
+      all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
+      for (const [bid, e] of all) {
+        const ends = e.get<[IdeaId, IdeaId]>("ends");
+        if (!ends || !live.has(ends[0]) || !live.has(ends[1])) continue;
+        const pair = `${ends[0]}|${ends[1]}`;
+        if (seen.has(pair)) continue;
+        seen.add(pair);
+        out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
+      }
+      return out;
+    });
+
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
   const toggleArchive = (sid: SpaceId, from: "live" | "archived", kind: "space.archive" | "space.unarchive"): Promise<void> =>
     ctx.serial(async () => {
@@ -595,28 +639,20 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     },
 
-    async bridges() {
-      const live = (await spaces()).filter((e) => e.status === "live");
-      const liveIdeas = new Set<string>();
-      for (const e of live) for (const area of (await space(e.id).state()).areas) for (const idea of area.ideas) liveIdeas.add(idea.id);
-      return ctx.serial(async () => {
-        await ctx.bridgeScope.refresh();
-        const fold = ctx.bridgeScope.fold;
-        const seen = new Set<string>();
-        const out: BridgeView[] = [];
-        const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
-        // Two bridges on one pair: the earlier in the order is the bridge.
-        all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
-        for (const [bid, e] of all) {
-          const ends = e.get<[IdeaId, IdeaId]>("ends");
-          if (!ends || !liveIdeas.has(ends[0]) || !liveIdeas.has(ends[1])) continue;
-          const pair = `${ends[0]}|${ends[1]}`;
-          if (seen.has(pair)) continue;
-          seen.add(pair);
-          out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
-        }
-        return out;
-      });
+    bridges: async () => bridgesAmong(new Set((await liveIdeas()).map((i) => i.idea))),
+    async bridgesOf(sid) {
+      const mine = new Set((await space(sid).state()).areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
+      const ideas = await liveIdeas();
+      const crossing = (await bridgesAmong(new Set(ideas.map((i) => i.idea)))).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+      // The other end, in another live Space (one shown by two is the later's in the list).
+      const elsewhere = new Map(ideas.filter((i) => i.space !== sid).map((i) => [i.idea as string, i] as const));
+      const out: SpaceBridge[] = [];
+      for (const b of crossing) {
+        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
+        const other = elsewhere.get(otherEnd);
+        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
+      }
+      return out;
     },
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");

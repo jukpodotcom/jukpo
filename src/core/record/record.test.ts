@@ -1001,6 +1001,21 @@ describe("bridges", () => {
     await record.space(second).remove(idea);
     expect(await record.bridges()).toEqual([]);
   });
+
+  it("bridgesOf a Space lists those with one end among its ideas, from either side, with the other end found", async () => {
+    const record = await openRecord(fakePort());
+    const a = await oneSpace(record);
+    const second = await record.createSpace({ title: "Other" });
+    const area = await record.space(second).addArea({ title: "x" });
+    const idea = await record.space(second).addIdea(area, { title: "Other idea", kind: "fact" });
+    const near = await record.space(a.id).addIdea(a.area, { title: "Near", kind: "fact" });
+    const across = await record.addBridge([idea, a.idea], "Both are about control", "model");
+    await record.addBridge([a.idea, near], "Within one Space");
+    expect(await record.bridgesOf(a.id)).toEqual([{ id: across, sentence: "Both are about control", state: "suggested", by: "model", mine: a.idea, other: { idea, title: "Other idea", space: second, spaceTitle: "Other" } }]);
+    expect(await record.bridgesOf(second)).toMatchObject([{ id: across, mine: idea, other: { idea: a.idea, title: "Dichotomy", space: a.id, spaceTitle: "Stoicism" } }]);
+    await record.archiveSpace(second);
+    expect(await record.bridgesOf(a.id)).toEqual([]);
+  });
 });
 
 describe("what is unknown", () => {

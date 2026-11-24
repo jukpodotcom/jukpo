@@ -68,12 +68,11 @@ import { createStudy, type Study } from "../study/study";
 import { createSittings, type BeginOptions, type Sittings } from "../study/sittings";
 import { createTutor, readContext, type Tutor } from "../tutor";
 import type { BridgeChange, SpaceChange } from "../types";
-import type { BridgeView } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
-import type { LearningRecord, SpaceEntry } from "../record/record";
+import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
@@ -96,18 +95,6 @@ export interface ArchivedSpace {
 
 /** What is being renamed in place, if anything. */
 export type Editing = { readonly kind: "space"; readonly id: SpaceId } | { readonly kind: "folder"; readonly id: FolderId } | null;
-
-/** A bridge as a Space's page sees it: from one of its ideas to an idea in another live Space. */
-export interface SpaceBridge {
-  readonly id: BridgeId;
-  readonly sentence: string;
-  readonly state: BridgeView["state"];
-  readonly by: BridgeView["by"];
-  /** The end in this Space. */
-  readonly mine: IdeaId;
-  /** The end in the other Space. */
-  readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
-}
 
 /** A Space's page: its state, and its bridges to ideas in other Spaces (dismissed ones included, so they can be shown as dismissed). */
 export interface SpaceView {
@@ -703,22 +690,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
       const state = await record.space(id).state();
-      const mine = new Set(state.areas.flatMap((a) => a.ideas.map((i) => i.id as string)));
-      const bridges = (await record.bridges()).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
-      // The other end: found in the other live Spaces (a bridge whose other idea is gone is not listed by the record).
-      const elsewhere = new Map<string, SpaceBridge["other"]>();
-      if (bridges.length > 0) {
-        for (const e of all.filter((s) => s.status === "live" && s.id !== id)) {
-          for (const area of (await record.space(e.id).state()).areas) for (const i of area.ideas) elsewhere.set(i.id, { idea: i.id, title: i.title, space: e.id, spaceTitle: e.title });
-        }
-      }
-      const out: SpaceBridge[] = [];
-      for (const b of bridges) {
-        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
-        const other = elsewhere.get(otherEnd);
-        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
-      }
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: out, offers: splits.offers(state) };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(id), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
