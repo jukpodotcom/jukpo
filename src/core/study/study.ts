@@ -346,6 +346,8 @@ interface Work {
   gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
   /** An intent that moves the page on is under way in this session (see `once`). */
   busy: boolean;
+  /** A report is being written in this session: a second press is not a second report. */
+  reporting: boolean;
 }
 
 /**
@@ -374,7 +376,6 @@ export function createStudy(deps: StudyDeps): Study {
   /** Where the learner is in each idea's lesson and where each press takes them (reading.ts). */
   const lessonReading = createReading();
   let gen = 0;
-  let reporting = false;
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
   /**
@@ -1201,9 +1202,9 @@ export function createStudy(deps: StudyDeps): Study {
 
     async report(what, on, note) {
       const c = current();
-      if (!c || reporting) return;
+      if (!c || c.w.reporting) return;
       // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
-      reporting = true;
+      c.w.reporting = true;
       try {
         const step = c.s.step;
         const ask = "ask" in step ? step.ask : null;
@@ -1224,7 +1225,7 @@ export function createStudy(deps: StudyDeps): Study {
       } catch (e) {
         fail(c.g, e);
       } finally {
-        reporting = false;
+        c.w.reporting = false;
       }
     },
 
@@ -1288,7 +1289,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     close();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false };
+    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is

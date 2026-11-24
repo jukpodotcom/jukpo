@@ -830,4 +830,18 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, q)).toHaveLength(1);
     expect(askOn(w)?.question.id).not.toBe(q);
   });
+
+  it("a report still being written holds no report on another idea opened meanwhile", async () => {
+    const w = await world();
+    const b = await another(w, "Other");
+    await w.study.open(w.spaceId, w.idea);
+    const writing = w.port.record.hold("appendText");
+    const first = w.study.report("error", "lesson");
+    await writing.reached;
+    const opening = w.study.open(w.spaceId, b);
+    const second = w.study.report("error", "lesson");
+    writing.release();
+    await Promise.all([first, opening, second]);
+    expect(w.asked.reports.map((r) => r.idea)).toEqual([w.idea, b]);
+  });
 });
