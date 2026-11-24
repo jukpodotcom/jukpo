@@ -2,16 +2,16 @@
  * The models/ folder owns every call to a language model that is not a prompt:
  * which model answers a task (models, tiers, tasks, task-settings), the
  * learner's settings for them and their words (customize, providers, usage,
- * model-work-settings), the one error a reply fails with (model-error) and the
- * feed of calls the status bar shows (activity). What a model is asked lives
- * with the work that asks it (drafting/, teaching/, grading/, tutor/).
+ * model-work-settings), the one error a reply fails with (model-error), the
+ * feed of calls the status bar shows (activity) and when each call runs
+ * (scheduler). What a model is asked lives with the work that asks it
+ * (drafting/, teaching/, grading/, tutor/).
  *
  * Models: what the rest of the core uses to get a reply from a language
  * model. It is given the task table (the core's entry assembles it from the
  * prompt folders' rows), so it names no task of its own. A section says what
- * it is doing (`task`, a row of the table), gives
- * the task's system prompt and the conversation, and gets text back, whole or
- * piece by piece.
+ * it is doing (`task`, a row of the table), gives the task's system prompt
+ * and the conversation, and gets text back, whole or piece by piece.
  *
  * Hides, in one place each:
  * - which model answers a task: the learner's choice for that task on this
@@ -24,6 +24,9 @@
  * - that the reply may come from a CLI or a server, and the shape of a
  *   failure: every rejection is a `ModelError` with a code, whatever crossed
  *   the bridge (the port's errors name their code first: "SIGNED_OUT: ...").
+ *
+ * Every call, once its model is chosen, waits for its turn at the scheduler
+ * (scheduler.ts: how many at once, per provider, in what order, and pausing).
  *
  * Also the one place every call is seen, so it feeds the model work feed
  * (`activity`, activity.ts): each call's task, what it is for (`about`), the
@@ -43,6 +46,7 @@ import { createActivity, type Activity, type CallTrack } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
+import { createScheduler, type Work } from "./scheduler";
 
 export { ModelError, toModelError };
 
@@ -55,8 +59,8 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
-  /** Dynamic priority: zero is learner-requested, higher values are automatic. */
-  readonly work?: { readonly rank: () => number };
+  /** The automatic work it belongs to, and so its rank at the scheduler (none: the learner asked for it). */
+  readonly work?: Work;
   /** Called before restarting a suspended streaming call. */
   readonly onRestart?: () => void;
 }
@@ -89,7 +93,7 @@ export interface Models {
   /** Re-evaluate dynamic work priorities after the learner changes focus. */
   refreshWork(): void;
   /** Keep a multi-call job's priority between calls, without taking a model slot. */
-  reserveWork(work: NonNullable<AskOptions["work"]>): () => void;
+  reserveWork(work: Work): () => void;
   queuedWork(): number;
   onWorkQueue(listener: () => void): () => void;
   /** One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them). */
@@ -233,13 +237,6 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   const workLoaded = (async () => {
     if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
   })();
-  const queueListeners = new Set<() => void>();
-  const queueChanged = () => { for (const listener of [...queueListeners]) listener(); };
-  const queuedWork = () => pending.filter((call) => workSettings.background || rank(call) === 0).length;
-  const onWorkQueue = (listener: () => void) => {
-    queueListeners.add(listener);
-    return () => void queueListeners.delete(listener);
-  };
   const tracking = (task: TaskId | "diagnostics", about?: About): CallTrack & { pause(): void } => {
     let current: CallTrack | null = null;
     const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
@@ -257,108 +254,8 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       pause() { current?.end({ kind: "stopped" }); current = null; },
     };
   };
-  type Scheduled = {
-    choice: ModelChoice;
-    options: AskOptions;
-    start(): Completion;
-    pause(): void;
-    resolve(value: string): void;
-    reject(error: unknown): void;
-    inner: Completion | null;
-    stopped: boolean;
-    suspended: boolean;
-    started: boolean;
-    order: number;
-  };
-  const pending: Scheduled[] = [];
-  const active = new Set<Scheduled>();
-  let workOrder = 0;
-  const reservations = new Map<NonNullable<AskOptions["work"]>, number>();
-  const rank = (call: Scheduled) => call.options.work?.rank() ?? 0;
-  const pumpWork = () => {
-    for (const call of active) {
-      if (!workSettings.background && rank(call) > 0 && !call.suspended) {
-        call.suspended = true;
-        call.pause();
-        call.inner?.stop();
-      }
-    }
-    pending.sort((a, b) => rank(a) - rank(b) || a.order - b.order);
-    for (const call of [...pending]) {
-      if (active.size >= workSettings.callsAtOnce) break;
-      // Do not start another Space's work while the Space on screen has relevant work,
-      // even if there is spare capacity: that work can have another call immediately after this one.
-      if (rank(call) >= 4 && (
-        [...reservations.keys()].some((work) => work.rank() <= 3) ||
-        [...active, ...pending].some((other) => other !== call && other.options.work && rank(other) <= 3)
-      )) continue;
-      const ahead = [...reservations].filter(([work, order]) => {
-        if (work === call.options.work || [...active].some((running) => running.options.work === work) || pending.some((waiting) => waiting.options.work === work)) return false;
-        const priority = work.rank();
-        return priority < rank(call) || (priority === rank(call) && order < call.order);
-      });
-      if (active.size + ahead.length >= workSettings.callsAtOnce) continue;
-      if (rank(call) > 0 && [...active].filter((running) => rank(running) > 0).length + ahead.filter(([work]) => work.rank() > 0).length >= workSettings.callsAtOnce - 1) continue;
-      if (rank(call) > 0 && (!workSettings.background || [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1)) continue;
-      if ([...active].filter((c) => c.choice.provider === call.choice.provider).length >= 3) continue;
-      pending.splice(pending.indexOf(call), 1);
-      active.add(call);
-      call.suspended = false;
-      try {
-        if (call.started) call.options.onRestart?.();
-        call.started = true;
-        call.inner = call.start();
-        call.inner.result.then(
-          (value) => finish(call, null, value),
-          (error: unknown) => finish(call, error),
-        );
-      } catch (error) {
-        finish(call, error);
-      }
-    }
-    const first = pending.find((call) => rank(call) <= 2);
-    if (first && workSettings.background) {
-      const other = [...active].find((call) => !call.suspended && ((rank(first) === 0 && rank(call) > 0 && call.choice.provider === first.choice.provider && [...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3) || (rank(call) >= 4 && (active.size >= workSettings.callsAtOnce || (rank(first) > 0 && [...active].filter((c) => rank(c) > 0).length >= workSettings.callsAtOnce - 1) || ([...active].filter((c) => c.choice.provider === first.choice.provider).length >= 3 && call.choice.provider === first.choice.provider)))));
-      if (other) {
-        other.suspended = true;
-        other.pause();
-        other.inner?.stop();
-      }
-    }
-    queueChanged();
-  };
-  const finish = (call: Scheduled, error: unknown, value?: string) => {
-    active.delete(call);
-    call.inner = null;
-    if (call.stopped) call.reject(new ModelError("STOPPED", "Stopped."));
-    else if (call.suspended) pending.push(call);
-    else if (error !== null) call.reject(error);
-    else call.resolve(value!);
-    pumpWork();
-  };
-  const schedule = (choice: ModelChoice, options: AskOptions, start: () => Completion, pause: () => void): Completion => {
-    let call: Scheduled;
-    const result = new Promise<string>((resolve, reject) => {
-      call = { choice, options, start, pause, resolve, reject, inner: null, stopped: false, suspended: false, started: false, order: (options.work && reservations.get(options.work)) ?? ++workOrder };
-      pending.push(call);
-      pumpWork();
-    });
-    return {
-      result,
-      stop() {
-        if (call.stopped) return;
-        call.stopped = true;
-        if (call.inner) call.inner.stop();
-        else {
-          const at = pending.indexOf(call);
-          if (at >= 0) pending.splice(at, 1);
-          call.reject(new ModelError("STOPPED", "Stopped."));
-          pumpWork();
-        }
-      },
-    };
-  };
-  activity.watchQueue(queuedWork, onWorkQueue);
+  const scheduler = createScheduler(() => workSettings);
+  activity.watchQueue(scheduler.queued, scheduler.onQueue);
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
@@ -383,7 +280,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
   const send = async (track: CallTrack & { pause(): void }, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
     await workLoaded;
-    const inner = schedule(choice, options, () => {
+    const inner = scheduler.schedule({ provider: choice.provider, ...(options.work ? { work: options.work } : {}), ...(options.onRestart ? { onRestart: options.onRestart } : {}) }, () => {
       track.chose(choice, tier);
       return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
@@ -416,16 +313,9 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
 
   return {
     activity,
-    queuedWork,
-    onWorkQueue,
-    reserveWork(work) {
-      reservations.set(work, ++workOrder);
-      pumpWork();
-      return () => {
-        reservations.delete(work);
-        pumpWork();
-      };
-    },
+    queuedWork: scheduler.queued,
+    onWorkQueue: scheduler.onQueue,
+    reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {
       await workLoaded;
       await workWriting;
@@ -444,7 +334,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
           await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...next }, null, 2)}\n`);
         }
         workSettings = next;
-        pumpWork();
+        scheduler.refresh();
         for (const listener of [...workListeners]) listener({ ...next });
       });
       workWriting = run.catch(() => undefined);
@@ -454,7 +344,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       workListeners.add(listener);
       return () => void workListeners.delete(listener);
     },
-    refreshWork: pumpWork,
+    refreshWork: scheduler.refresh,
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
       const track = tracking(task, options.about);
