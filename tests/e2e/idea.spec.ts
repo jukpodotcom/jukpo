@@ -248,6 +248,28 @@ test("a lesson that is not yet written is written when the learner starts it, an
   }
 });
 
+test("a lesson whose model thinks first says so, with the seconds, then shows the cards as they come", async () => {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-idea-"));
+  const model = await fakeSpacesModel(scratch, 10, 3500);
+  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
+  try {
+    const win = await app.firstWindow();
+    await open(win, "Vnodes");
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    const writing = win.getByTestId("lesson-writing");
+    await expect(writing).toContainText(/The model is thinking… \(\d+ s\)/);
+    // The seconds count on while it thinks, and the thought itself is never shown.
+    await expect.poll(async () => Number(/\((\d+) s\)/.exec((await writing.textContent()) ?? "")?.[1] ?? 0)).toBeGreaterThanOrEqual(2);
+    await expect(writing).not.toContainText("private thought");
+    const ready = writing.getByRole("button", { name: "Start the lesson" });
+    await expect(win.getByTestId("opener").or(ready)).toBeVisible({ timeout: 30_000 });
+    await expect(writing).not.toContainText("The model is thinking");
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
 test("a run of I already know this that misses says the answers count as usual, and the lesson opens at the first missed point", async () => {
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
   try {

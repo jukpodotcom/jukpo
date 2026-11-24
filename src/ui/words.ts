@@ -170,6 +170,9 @@ export const WAITING = {
   writing: {
     title: "Writing your lesson",
     steps: ["Writing the lesson", "Getting your questions ready"],
+    /** What the model is doing before its text arrives; null once it is writing (the card count says it then). */
+    modelDoing: (status: { phase: "thinking" | "working" | "writing"; seconds: number } | null): string | null =>
+      status === null || status.phase === "writing" ? null : `The model is ${status.phase === "thinking" ? "thinking" : "working"}… (${status.seconds} s)`,
     cardsSoFar: (n: number, about: number) => (n === 0 ? "the first card is on its way" : `card ${n} of about ${Math.max(n, about)}`),
     lesson: "Cards appear below as they’re written; you can read them now.",
     questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",

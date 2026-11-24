@@ -74,3 +74,13 @@ describe("replies for the bridge", () => {
     expect(win.sent).toEqual([]);
   });
 });
+
+describe("what the model is doing", () => {
+  it("goes to the asking window as models:status events with the request id", async () => {
+    const models = new FakeModels();
+    models.thinking = [{ phase: "thinking", seconds: 3 }];
+    const win = new FakeWindow();
+    await createReplies(models).start(win, "id-aaaaaaaa", request);
+    expect(win.sent).toEqual([["models:status", "id-aaaaaaaa", { phase: "thinking", seconds: 3 }], ["models:text", "id-aaaaaaaa", "ok"]]);
+  });
+});

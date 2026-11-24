@@ -2,7 +2,8 @@
  * Replies under way for the bridge: which window asked for which, so that
  * `models:stop` ends one and a window that goes away (closed, reloaded,
  * crashed) ends all of its own. A reply's text goes back to the asking window
- * as `models:text` events tied to the caller's request id.
+ * as `models:text` events tied to the caller's request id, and what the model
+ * is doing before its text comes as `models:status` events likewise.
  *
  * Hides: that a window's lifetime is three events (destroyed, navigated,
  * render process gone) with one listener each per window, however many
@@ -40,9 +41,15 @@ export function createReplies(models: Pick<ModelsPort, "complete">, most = 8) {
         byWindow.set(sender, mine);
       }
       const window = mine;
-      const reply = models.complete(request, (text) => {
-        if (!sender.isDestroyed()) sender.send("models:text", id, text);
-      });
+      const reply = models.complete(
+        request,
+        (text) => {
+          if (!sender.isDestroyed()) sender.send("models:text", id, text);
+        },
+        (status) => {
+          if (!sender.isDestroyed()) sender.send("models:status", id, status);
+        },
+      );
       window.replies.set(id, reply);
       return reply.result.finally(() => {
         window.replies.delete(id);

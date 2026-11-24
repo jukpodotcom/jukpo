@@ -50,11 +50,11 @@ async function world(options: Options = {}) {
     if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];
     return ["{}"];
   };
-  port.models.complete = (request, onText): Completion => {
+  port.models.complete = (request, onText, onStatus): Completion => {
     calls.push({ task: request.task, tier: request.tier, text: request.messages[0]!.content });
     active++;
     most = Math.max(most, active);
-    const inner = base(request, onText);
+    const inner = base(request, onText, onStatus);
     const gate = options.gate ? new Promise<void>((r) => waiting.push(r)) : Promise.resolve();
     const result = gate.then(() => inner.result).finally(() => active--);
     result.catch(() => undefined);
@@ -94,6 +94,18 @@ const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
 const DAY = 86_400_000;
 
 describe("writing a lesson", () => {
+  it("says what the model is doing while it writes, the lesson and then the questions, and nothing once it is ready", async () => {
+    const w = await world();
+    w.port.models.thinking = [{ phase: "thinking", seconds: 4 }];
+    const id = await w.idea("Light capture");
+    const seen: (string | null)[] = [];
+    w.lessons.subscribe(() => seen.push(w.lessons.lessonState(id)?.status ? `${w.lessons.lessonState(id)!.step} ${w.lessons.lessonState(id)!.status!.phase}` : null));
+    await w.lessons.ensure(w.sid, id);
+    expect(seen).toContain("lesson thinking");
+    expect(seen).toContain("questions thinking");
+    expect(w.lessons.lessonState(id)?.status).toBeNull();
+  });
+
   it("writes the lesson, its must-haves and wrong answers, and the bank, as one change", async () => {
     const w = await world();
     const id = await w.idea("Light capture");
@@ -721,7 +733,7 @@ describe("trying again", () => {
 });
 
 describe("lessonIsReady", () => {
-  const state = (phase: "writing" | "ready" | "failed") => ({ phase, step: null, preview: null, checking: false, error: null });
+  const state = (phase: "writing" | "ready" | "failed") => ({ phase, step: null, preview: null, status: null, checking: false, error: null });
   it("is true only for a finished job: no job yet is the moment after Start, still waiting", () => {
     expect(lessonIsReady(null)).toBe(false);
     expect(lessonIsReady(state("writing"))).toBe(false);

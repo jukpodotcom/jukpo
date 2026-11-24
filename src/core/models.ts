@@ -13,7 +13,7 @@
  * started; and no provider, key or address is visible here.
  */
 import type { ModelRef } from "./types";
-import type { ChatMessage, Completion, ModelChoice, ModelErrorCode, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "./port";
+import type { ChatMessage, Completion, ModelChoice, ModelErrorCode, ModelsPort, ModelStatus, ProviderId, ProviderPatch, ProviderStatus, Tier, Tiers } from "./port";
 import { TIERS } from "./port";
 
 const CODES: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"];
@@ -40,6 +40,8 @@ export interface AskOptions {
   readonly json?: boolean;
   /** Each piece of the reply as it is written. */
   readonly onText?: (text: string) => void;
+  /** What the model is doing before and while it writes (thinking, writing, and the seconds so far); no content. */
+  readonly onStatus?: (status: ModelStatus) => void;
 }
 
 /** A reply from a model on another provider than the one named, if any tier has one. */
@@ -89,7 +91,7 @@ export function createModels(port: ModelsPort): Models {
       const use: Tier = tiers[tier] ? tier : "standard";
       if (!tiers[use]) throw new ModelError("NO_MODEL", "No model is chosen yet: pick one for the Standard tier.");
       if (stopped) throw new ModelError("STOPPED", "Stopped.");
-      inner = port.complete({ tier: use, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text));
+      inner = port.complete({ tier: use, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status) => options.onStatus?.(status));
       return inner.result;
     });
     // A reply nobody awaits (stopped, then forgotten) must not be an unhandled rejection.
