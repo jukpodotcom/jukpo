@@ -1,6 +1,6 @@
 /**
- * What the sidebar remembers on this device: the sort, the width and the
- * folders, in the device folder's `sidebar.json`. Per device, never in the
+ * What the sidebar remembers on this device: the sort, the width, whether it is
+ * collapsed to its rail, and the folders, in the device folder's `sidebar.json`. Per device, never in the
  * record: a folder is how one learner arranges one screen, and syncing it
  * would make two devices argue.
  *
@@ -20,9 +20,11 @@ export interface Sidebar {
   readonly sort: SortId;
   readonly width: number;
   readonly folders: Folders;
+  /** Only the rail is drawn: the learner collapsed it. */
+  readonly collapsed: boolean;
 }
 
-export const DEFAULT_SIDEBAR: Sidebar = { sort: DEFAULT_SORT, width: DEFAULT_WIDTH, folders: noFolders() };
+export const DEFAULT_SIDEBAR: Sidebar = { sort: DEFAULT_SORT, width: DEFAULT_WIDTH, folders: noFolders(), collapsed: false };
 
 export const clampWidth = (width: number): number => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
 
@@ -38,7 +40,8 @@ export function parseSidebar(text: string | null): Sidebar {
     sort: validSort(o["sort"]),
     width: typeof o["width"] === "number" && Number.isFinite(o["width"]) ? clampWidth(o["width"]) : DEFAULT_WIDTH,
     folders: parseFolders(o),
+    collapsed: o["collapsed"] === true,
   };
 }
 
-export const serializeSidebar = (s: Sidebar): string => `${JSON.stringify({ format: 1, sort: s.sort, width: s.width, folders: s.folders.folders, of: s.folders.of }, null, 2)}\n`;
+export const serializeSidebar = (s: Sidebar): string => `${JSON.stringify({ format: 1, sort: s.sort, width: s.width, collapsed: s.collapsed, folders: s.folders.folders, of: s.folders.of }, null, 2)}\n`;
