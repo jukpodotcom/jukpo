@@ -95,6 +95,7 @@ const cleaned = (value: unknown, max: number): string =>
   );
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
+const OPENERS: readonly Opener[] = ["hook", "problem", "worked", "take"];
 const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
 const CHECK_TYPES = ["recall", "apply", "tellApart", "spotError"] as const;
 
@@ -144,10 +145,17 @@ export interface LessonSplit {
 }
 export type LessonResult = LessonWritten | LessonSplit;
 
-/** What a lesson still being written has said so far, for the waiting screen. */
+/**
+ * What a lesson still being written has said so far, for reading as it comes: its texts cleaned as a finished
+ * lesson's are, so a card read now and the same card kept read the same. `done` is set when the reply has ended
+ * but its lesson is still to be settled (a second reply only re-sets it out, and is not streamed).
+ */
 export interface LessonPreview {
+  /** The opener's kind, once the reply has said it. */
+  readonly openerKind: Opener | null;
   readonly opener: string;
   readonly cards: readonly string[];
+  readonly done: boolean;
 }
 
 /** Offered only when a lesson is first written: a regeneration never restructures an idea the learner may have answered on. */
@@ -248,8 +256,17 @@ const checklistWanted = (input: Pick<LessonInput, "space" | "idea">): boolean =>
 export function previewLesson(text: string): LessonPreview {
   const value = asObject(partialJson(text));
   const opener = asObject(value?.["opener"]);
-  return { opener: sentence(opener?.["text"], 2000), cards: objects(value?.["cards"]).map((c) => sentence(c["text"], 2000)).filter((t) => t !== "") };
+  const kind = opener?.["kind"];
+  return {
+    openerKind: OPENERS.find((o) => o === kind) ?? null,
+    opener: cleaned(opener?.["text"], 4000),
+    cards: objects(value?.["cards"]).map((c) => cleaned(c["text"], 4000)).filter((t) => t !== ""),
+    done: false,
+  };
 }
+
+/** How a lesson for an idea of this kind opens. */
+export const openerFor = (kind: IdeaKind): Opener => OPENER[kind];
 
 /** The finished reply as a lesson or a split, or why it is neither. */
 export function readLesson(text: string, input: LessonInput): LessonResult | string {

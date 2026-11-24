@@ -85,4 +85,17 @@ describe("a second try at a lesson's form", () => {
     await expect(teaching.lesson(input, () => undefined).result).rejects.toThrow(/without a heading/);
     expect(asked).toEqual([1, 3]);
   });
+  it("streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked done", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const first = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
+    const replies = [[first.slice(0, 200), first.slice(200)], [lessonReply()]];
+    port.models.script = () => replies.shift() ?? [];
+    const seen: { cards: number; done: boolean; opener: string }[] = [];
+    await createTeaching(createModels(port.models)).lesson(input, (p) => void seen.push({ cards: p.cards.length, done: p.done, opener: p.opener })).result;
+    const last = seen.at(-1)!;
+    expect(last.done).toBe(true);
+    expect(last.cards).toBe(JSON.parse(first).cards.length);
+    expect(seen.filter((p) => p.done)).toHaveLength(1);
+  });
 });

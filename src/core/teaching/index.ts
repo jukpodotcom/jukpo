@@ -20,7 +20,9 @@
  * What a caller may rely on: `result` resolves with a validated value or rejects
  * with a `ModelError`; `stop()` is safe at any moment and ends the work with
  * `STOPPED`; `onPartial` is called with what a lesson has said so far, only
- * when it grew, and never after `result` has settled.
+ * when it grew, and never after `result` has settled; a second reply that only
+ * re-sets the lesson out is not streamed: the first reply's text is sent once
+ * more, marked `done`, and stands for it.
  *
  * Design it twice
  * ---------------
@@ -42,7 +44,7 @@ export type { CheckInput, Verdict } from "./check";
 export type { Complaint, LessonInput, LessonPreview, LessonResult, LessonSplit, LessonWritten } from "./lesson";
 export { BANK_MARKER, BANK_TASK, REFILL_MARKER, REFILL_TASK, WHOLE_MARKER, WHOLE_TASK } from "./bank";
 export { CHECK_MARKER, CHECK_TASK } from "./check";
-export { LESSON_MARKER, LESSON_TASK, MAX_COMPLAINTS } from "./lesson";
+export { LESSON_MARKER, LESSON_TASK, MAX_CARDS, MAX_COMPLAINTS, MIN_CARDS, openerFor } from "./lesson";
 export { appearsIn } from "./shared";
 
 /** Work under way, with the model that did it. */
@@ -98,11 +100,14 @@ export function createTeaching(models: Models): Teaching {
   return {
     lesson(input, onPartial, onStatus) {
       let last = "";
+      // Set inside `show`, which the compiler does not follow: hence the cast.
+      let shown = null as LessonPreview | null;
       const show = (text: string) => {
         const preview = previewLesson(text);
         const key = JSON.stringify(preview);
         if (key === last) return;
         last = key;
+        shown = preview;
         onPartial(preview);
       };
       let stopped = false;
@@ -114,7 +119,9 @@ export function createTeaching(models: Models): Teaching {
         } catch (e) {
           const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
           if (!redo) throw e;
-          current = run(LESSON_TASK, redo, (t) => readLesson(t, input), show, onStatus);
+          // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes.
+          if (shown) onPartial({ ...shown, done: true });
+          current = run(LESSON_TASK, redo, (t) => readLesson(t, input), undefined, onStatus);
           return await current.result;
         }
       })();
