@@ -2,6 +2,9 @@
  * The New space page: what the learner wants to learn, in a composer with example chips
  * to start from; then a page that sketches the Space and saves it itself ("You wrote …",
  * three steps, the areas as they arrive, Cancel, and a note that the page may be left);
+ * or, when the line names a whole discipline (Chemistry, Nursing), a question first: focused
+ * Spaces to start with as numbered rows (1 to 4 pick), a box to say it another way, Keep the
+ * broad line as it is, and Back (Esc);
  * and, if that fails, why, with Try again or a way back to the words. There is no form
  * to fill in: the learner changes the Space afterwards, in the Space. The tile on the
  * sketching page shows the icon the model chose for the topic once it has. With no model
@@ -10,11 +13,12 @@
  * What is shown is the work's state (`useWork().newSpace`), so a draft that arrives while
  * the learner reads is never lost to a re-render, and leaving the page does not stop it.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import type { WorkError } from "../../core";
 import { Button, Keycap } from "../components/Button";
 import { cx } from "../components/cx";
-import { TextArea } from "../components/Controls";
+import { TextArea, TextInput } from "../components/Controls";
 import { Steps } from "../components/Marks";
 import { WAITING } from "../words";
 import { Page } from "../components/Page";
@@ -56,13 +60,21 @@ export function NewSpacePage() {
         aria-label="New space"
         className="mx-auto flex w-full max-w-[560px] flex-col pt-14"
         onKeyDown={(e) => {
-          if (e.key !== "Escape" || e.defaultPrevented) return;
+          if (e.defaultPrevented) return;
+          // On a question the digits pick (unless the learner is typing).
+          if (stage === "ask" && /^[1-4]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+            e.preventDefault();
+            void ws.work.answerQuestion({ choice: Number(e.key) - 1 });
+            return;
+          }
+          if (e.key !== "Escape") return;
           e.preventDefault();
-          if (stage === "sketch") ws.work.stopDrafting();
+          if (stage === "ask") ws.work.changeWords();
+          else if (stage === "sketch") ws.work.stopDrafting();
           else ws.work.closeNewSpace();
         }}
       >
-        {stage === "write" ? <Write /> : stage === "sketch" ? <Sketch /> : <Failed />}
+        {stage === "write" ? <Write /> : stage === "ask" ? <Ask /> : stage === "sketch" ? <Sketch /> : <Failed />}
       </div>
     </Page>
   );
@@ -126,6 +138,80 @@ function Write() {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+/** The page when the line is a whole discipline: which focused Space to start with. Each choice is one new request; Keep maps the line as written. */
+function Ask() {
+  const ws = useWorkspace();
+  const f = useWork().newSpace;
+  const first = useRef<HTMLButtonElement>(null);
+  const [words, setWords] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => first.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, []);
+  if (!f.question) return null;
+  const api = ws.work;
+  const say = () => {
+    if (words.trim() !== "") void api.answerQuestion({ words });
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <p className="text-small text-faint">You wrote “{f.goal.trim()}”</p>
+        <h2 className="text-display font-semibold" data-testid="space-question">
+          {f.question.question}
+        </h2>
+        <p className="text-body text-faint">Pick one, say it another way, or keep your own words.</p>
+      </div>
+      <div role="group" aria-label="Choices" className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-card shadow-card">
+        {f.question.choices.map((choice, i) => (
+          <button key={choice} ref={i === 0 ? first : undefined} type="button" onClick={() => void api.answerQuestion({ choice: i })} className="group flex h-11 w-full items-center gap-3 px-4 text-left text-body hover:bg-hover focus-visible:bg-hover">
+            <Keycap>{String(i + 1)}</Keycap>
+            <span className="flex-1 font-medium">{choice}</span>
+            <ArrowRight aria-hidden className="size-3.5 text-faint opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-3 text-tiny text-faint">
+        <span aria-hidden className="h-px flex-1 bg-line" />
+        or
+        <span aria-hidden className="h-px flex-1 bg-line" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="say-another-way" className="text-small text-faint">
+          Say it another way
+        </label>
+        <div className="flex items-center gap-2 rounded-panel border border-edge bg-input py-1.5 pl-4 pr-1.5 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]">
+          <TextInput
+            id="say-another-way"
+            className="h-9 flex-1 border-0 bg-transparent px-0 text-heading shadow-none focus:border-0"
+            placeholder="Which part, what level, or what it is for"
+            value={words}
+            maxLength={200}
+            onChange={(e) => setWords(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                say();
+              }
+            }}
+          />
+          <Button variant="quiet" disabled={words.trim() === ""} onClick={say}>
+            Send <Keycap>↵</Keycap>
+          </Button>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="quiet" className="min-w-0" onClick={() => void api.answerQuestion({ keep: true })}>
+          <span className="truncate">Keep “{f.goal.trim()}”</span>
+        </Button>
+        <Button variant="quiet" aria-label="Back" onClick={() => api.changeWords()}>
+          Back <Keycap>Esc</Keycap>
+        </Button>
+      </div>
     </div>
   );
 }
