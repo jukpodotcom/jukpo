@@ -117,7 +117,11 @@ export interface Lessons {
   replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void>;
   /** Upkeep of the idea's bank and its check: retires spent transfer cases, tops up short key points, adds a whole-idea question, asks for the check if none was made. */
   maintain(space: SpaceId, idea: IdeaId): Promise<void>;
-  /** After a change to the Space: regenerates frozen ideas (a failed check once), prepares ahead, and maintains the opened ideas. */
+  /**
+   * The Space's owed lesson work, in the background: regenerates frozen ideas (a failed check once), rewrites a lesson for reports
+   * no lesson has answered (the rewrite was lost to a restart, or failed), and keeps up the banks of opened ideas (and of ideas
+   * prepared ahead) that need it. Cheap when nothing is owed: it reads the Space's state and asks no model. Never prepares ahead.
+   */
   settle(space: SpaceId): Promise<void>;
   /** Ends an idea's work; nothing is written. */
   stop(idea: IdeaId): void;
@@ -517,6 +521,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
   /** Whether an idea's bank is short of its size (a lesson prepared ahead and not yet opened, whose upkeep was cut off). */
   const short = (idea: IdeaView): boolean => needsWhole(idea) || idea.keyPoints.some((k) => refillNeed(k, deps.now(), deps.rules()) !== null);
 
+  /**
+   * Whether upkeep has anything to do for an idea, read from the state alone (no file is read): a short bank, a spent transfer
+   * case, a withdrawn question to replace, or a check never made that may be asked for now. Settling a Space with none is cheap.
+   */
+  const owed = (idea: IdeaView): boolean =>
+    short(idea) ||
+    idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
+    (replacing.get(idea.id)?.length ?? 0) > 0 ||
+    (!!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && deps.now() >= (checkFailed.get(idea.id)?.retryAt ?? 0));
+
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
     const handle = handleOf(space);
     return handle ? find(await handle.state(), idea) : undefined;
@@ -639,9 +653,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
         } else if (idea.complaints.length > 0 && canRewrite(idea.id)) {
           // Something the learner said was missing, and no lesson has answered it (the rewrite was lost or failed).
           work.push(start(space, idea.id, true, 1));
-        } else if (idea.opened || short(idea)) work.push(maintainIdea(space, idea.id));
+        } else if ((idea.opened || short(idea)) && owed(idea)) work.push(maintainIdea(space, idea.id));
       }
-      work.push(this.prepareAhead(space));
       await Promise.all(work);
     },
     stop(idea) {
