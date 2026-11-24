@@ -80,4 +80,18 @@ export function sha256Hex(text: string): string {
 /** The first 128 bits of the SHA-256 of the text: 32 lowercase hex characters. */
 export type Hash = string;
 export const hashText = (text: string): Hash => sha256Hex(text).slice(0, 32);
+/** The bytes of a text's UTF-8, as a file system counts a file's size. */
+export function byteLength(text: string): number {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      n += 4;
+      i++;
+    } else n += 3; // the rest of the BMP, and a lone surrogate as U+FFFD
+  }
+  return n;
+}
 export const isHash = (x: unknown): x is Hash => typeof x === "string" && /^[0-9a-f]{32}$/.test(x);
