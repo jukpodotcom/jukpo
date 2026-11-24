@@ -66,6 +66,8 @@ export { TASKS, TASK_GROUPS, taskInfo, assemble, fixedPart, instructionsTask, CO
 export type { TaskId, TaskInfo, TaskGroup, SystemPrompt } from "./models/tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";
 export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
+export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
+export type { WorkSettings } from "./models/model-work-settings";
 export { taskRows, taskModelMenu, chosenKey, countLine, modelName, checkWarning, unreachable } from "./models/customize";
 export type { TaskRow, TaskChoice } from "./models/customize";
 export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
