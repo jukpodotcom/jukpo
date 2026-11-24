@@ -11,7 +11,7 @@
  *   await record.createSpace({ title, kind?, icon?, colour? })      // -> SpaceId
  *   await record.splitSpace(id, [{ title, areas }])    // -> SpaceId[]
  *   await record.mergeSpaces(from, into)
- *   await record.trashSpace(id) / restoreSpace(id)    // Recently deleted
+ *   await record.archiveSpace(id) / unarchiveSpace(id) // the Archive
  *   await record.eraseSpace(id)                        // Delete forever: -> the SpaceIds whose folders went
  *   await record.sweep() / erased()                    // what other devices erased
  *   const space = record.space(id)                     // a handle; nothing read yet
@@ -127,11 +127,11 @@ export interface SpaceEntry {
   readonly lastActivity: number | null;
   /** Devices whose clock is more than 24 hours ahead: "<device>'s clock is ahead". */
   readonly clockAhead: DeviceId[];
-  /** For a Space in Recently deleted ("trashed", or "deleted" before it existed): when it went (the writer's clock, ms). Null otherwise. */
-  readonly trashedAt: number | null;
+  /** For a Space in the Archive ("archived", or "deleted" before it existed): when (its event's `h[0]`, ms). Null otherwise. */
+  readonly archivedAt: number | null;
   /**
    * Another Space that is not erased still reads this one's logs (it was split or merged into it): it cannot be erased yet,
-   * so it is not offered in Recently deleted.
+   * so it is not listed in the Archive.
    */
   readonly stillRead: boolean;
   /** Part of it came from, or went to, another Space by a split or merge: that part stays in the other Space's folder while any Space of its lineage is left. */
@@ -166,16 +166,16 @@ export interface LearningRecord {
   splitSpace(source: SpaceId, parts: { title: string; areas: AreaId[] }[], opts?: { expect?: readonly AreaId[] }): Promise<SpaceId[]>;
   /** Merges Spaces into `into`, which then reads them; they are retired. */
   mergeSpaces(from: SpaceId[], into: SpaceId): Promise<void>;
-  /** Puts a live Space in the trash (Recently deleted): hidden and read-only on every device as the event arrives, and restorable until it is erased. */
-  trashSpace(id: SpaceId): Promise<void>;
-  /** Takes a Space out of the trash, as it was. */
-  restoreSpace(id: SpaceId): Promise<void>;
+  /** Archives a live Space: hidden and read-only on every device as the event arrives, kept whole until it is unarchived or deleted forever. */
+  archiveSpace(id: SpaceId): Promise<void>;
+  /** Takes a Space out of the Archive, as it was. */
+  unarchiveSpace(id: SpaceId): Promise<void>;
   /**
-   * Delete forever: erases a Space in the trash (or one deleted before the trash existed). Its folder goes, and with it every
+   * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
    * whatever it wrote there meanwhile. This device's own leftovers for them (unsent answers, kept-aside lines, unsaved notes)
-   * go too. Returns the Spaces erased. Refuses ("read-only") a Space that is not in the trash.
+   * go too. Returns the Spaces erased. Refuses ("read-only") a Space that is not archived.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /** Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back); returns them. The app calls it at start and when it reads the record again. */
@@ -191,7 +191,7 @@ export interface LearningRecord {
   changeToken(): Promise<string>;
 
   /**
-   * How many events each day had across the live Spaces and those in Recently deleted (they can come back), oldest first: what
+   * How many events each day had across the live Spaces and the archived ones (they can come back), oldest first: what
    * Home's activity grid draws. An erased Space's days are gone with it. A day is the writer's own (their offset from UTC).
    */
   activity(): Promise<{ day: string; count: number }[]>;
@@ -330,7 +330,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const state = await space(sid).state();
     const scope = ctx.scope(sid);
     const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
-    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, trashedAt: state.trashedAt, stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)), sharesHistory: scope.fold.lineageOf(sid).length > 0, clockAhead, keptAside };
+    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, archivedAt: state.archivedAt, stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)), sharesHistory: scope.fold.lineageOf(sid).length > 0, clockAhead, keptAside };
   }
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
@@ -393,14 +393,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   }
 
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
-  const toggleTrash = (sid: SpaceId, from: "live" | "trashed", kind: "space.trash" | "space.untrash"): Promise<void> =>
+  const toggleArchive = (sid: SpaceId, from: "live" | "archived", kind: "space.archive" | "space.unarchive"): Promise<void> =>
     ctx.serial(async () => {
       guard();
       await ctx.refreshAll();
       const scope = ctx.scope(sid);
       await scope.refresh();
       const state = view(scope.fold, sid, rules);
-      if (state.status === (from === "live" ? "trashed" : "live")) return;
+      if (state.status === (from === "live" ? "archived" : "live")) return;
       if (state.status !== from) throw new RecordError("read-only", `${sid} is ${state.status}`);
       if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
       await scope.append([{ kind, space: sid }]);
@@ -477,9 +477,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       });
     },
 
-    // A Space's own handle refuses every change once it is not live, so the trash's two events are written here, each checked against the Space as it is now.
-    trashSpace: (sid) => toggleTrash(sid, "live", "space.trash"),
-    restoreSpace: (sid) => toggleTrash(sid, "trashed", "space.untrash"),
+    // A Space's own handle refuses every change once it is not live, so the Archive's two events are written here, each checked against the Space as it is now.
+    archiveSpace: (sid) => toggleArchive(sid, "live", "space.archive"),
+    unarchiveSpace: (sid) => toggleArchive(sid, "archived", "space.unarchive"),
 
     async eraseSpace(sid) {
       guard();
@@ -488,7 +488,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const scope = ctx.scope(sid);
         await scope.refresh();
         const state = view(scope.fold, sid, rules);
-        if (state.status !== "trashed" && state.status !== "deleted") throw new RecordError("read-only", `${sid} is ${state.status}: only a Space in Recently deleted can be erased`);
+        if (state.status !== "archived" && state.status !== "deleted") throw new RecordError("read-only", `${sid} is ${state.status}: only an archived Space can be deleted forever`);
         if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to erase it");
         const gone = await erased();
         // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
@@ -496,7 +496,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`);
         // Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too.
         // Each is judged from its own scope (its own logs and its lineage's), never from this one's fold; one that is live,
-        // in the trash, waiting or hidden is never taken, and is a reader that keeps its sources.
+        // archived, waiting or hidden is never taken, and is a reader that keeps its sources.
         const ids: SpaceId[] = [sid];
         for (let more = true; more; ) {
           more = false;
@@ -544,7 +544,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     async activity() {
       // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
       const days = new Map<string, number>();
-      for (const e of (await spaces()).filter((s) => s.status === "live" || s.status === "trashed" || s.status === "deleted")) {
+      for (const e of (await spaces()).filter((s) => s.status === "live" || s.status === "archived" || s.status === "deleted")) {
         const mine = await ctx.serial(async () => {
           const scope = ctx.scope(e.id);
           await scope.refresh();

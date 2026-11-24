@@ -9,7 +9,6 @@ import { checkArgs } from "../desktop/bridge";
 import type { AreaId, SpaceId } from "./ids";
 
 const S = tid("s", 1);
-const DAY = 86_400_000;
 const create = ev({ kind: "space.create", space: S, title: "Stoicism" }, { h: 1 });
 
 async function oneSpace(record: LearningRecord, title = "Stoicism") {
@@ -21,65 +20,65 @@ async function oneSpace(record: LearningRecord, title = "Stoicism") {
 }
 const folderOf = (files: { paths(): string[] }, id: SpaceId) => files.paths().filter((p) => p.startsWith(`spaces/${id}/`));
 
-describe("trash and untrash in replay", () => {
-  it("the later of trash and untrash in the order wins, whichever arrives first", () => {
-    const trash = ev({ kind: "space.trash", space: S }, { h: 5, at: 5_000 });
-    const untrash = ev({ kind: "space.untrash", space: S }, { h: 6, dev: "b" });
-    for (const events of [[create, trash, untrash], [untrash, trash, create]]) expect(replay(parsedOf(events), S).status).toBe("live");
-    const later = ev({ kind: "space.trash", space: S }, { h: 7, at: 7_000 });
-    for (const events of [[create, trash, untrash, later], [later, untrash, create, trash]]) {
+describe("archive and unarchive in replay", () => {
+  it("the later of archive and unarchive in the order wins, whichever arrives first", () => {
+    const archive = ev({ kind: "space.archive", space: S }, { h: 5, at: 5_000 });
+    const unarchive = ev({ kind: "space.unarchive", space: S }, { h: 6, dev: "b" });
+    for (const events of [[create, archive, unarchive], [unarchive, archive, create]]) expect(replay(parsedOf(events), S).status).toBe("live");
+    const later = ev({ kind: "space.archive", space: S }, { h: 7, at: 7_000 });
+    for (const events of [[create, archive, unarchive, later], [later, unarchive, create, archive]]) {
       // When it went is the event's place in the order, not its writer's wall clock.
-      expect(replay(parsedOf(events), S)).toMatchObject({ status: "trashed", trashedAt: 7, areas: [] });
+      expect(replay(parsedOf(events), S)).toMatchObject({ status: "archived", archivedAt: 7, areas: [] });
     }
   });
 
-  it("a trashed Space keeps everything: restored, it is as it was", () => {
+  it("an archived Space keeps everything: unarchived, it is as it was", () => {
     const area = tid("a", 1);
-    const events = [create, ev({ kind: "area.create", area, space: S, pos: "i", title: "Ethics", afterThis: "", by: "learner" }, { h: 2 }), ev({ kind: "space.trash", space: S }, { h: 3 })];
+    const events = [create, ev({ kind: "area.create", area, space: S, pos: "i", title: "Ethics", afterThis: "", by: "learner" }, { h: 2 }), ev({ kind: "space.archive", space: S }, { h: 3 })];
     expect(replay(parsedOf(events), S).areas).toEqual([]);
-    const back = replay(parsedOf([...events, ev({ kind: "space.untrash", space: S }, { h: 4 })]), S);
+    const back = replay(parsedOf([...events, ev({ kind: "space.unarchive", space: S }, { h: 4 })]), S);
     expect(back.areas.map((a) => a.id)).toEqual([area]);
   });
 
-  it("a delete written before Recently deleted wins over both; a retirement wins over the trash", () => {
+  it("a delete written before the Archive wins over both; a retirement wins over archiving", () => {
     const del = ev({ kind: "space.delete", space: S }, { h: 3, at: 3_000 });
-    expect(replay(parsedOf([create, del, ev({ kind: "space.untrash", space: S }, { h: 9 })]), S)).toMatchObject({ status: "deleted", trashedAt: 3 });
+    expect(replay(parsedOf([create, del, ev({ kind: "space.unarchive", space: S }, { h: 9 })]), S)).toMatchObject({ status: "deleted", archivedAt: 3 });
     const into = tid("s", 2);
-    const merged = [create, ev({ kind: "space.trash", space: S }, { h: 3 }), ev({ kind: "space.create", space: into, title: "Y" }, { h: 1, dev: "b" }), ev({ kind: "space.merge", from: [S], into }, { h: 4, dev: "b" })];
-    expect(replay(parsedOf(merged), S)).toMatchObject({ status: "retired", trashedAt: null });
+    const merged = [create, ev({ kind: "space.archive", space: S }, { h: 3 }), ev({ kind: "space.create", space: into, title: "Y" }, { h: 1, dev: "b" }), ev({ kind: "space.merge", from: [S], into }, { h: 4, dev: "b" })];
+    expect(replay(parsedOf(merged), S)).toMatchObject({ status: "retired", archivedAt: null });
   });
 
-  it("only a Space whose own logs say trashed, deleted or retired may be marked; a newer Jukpo's line, and what it was split or merged into, are said", () => {
+  it("only a Space whose own logs say archived, deleted or retired may be marked; a newer Jukpo's line, and what it was split or merged into, are said", () => {
     const lines = (...events: ReturnType<typeof ev>[]) => [events.map((e) => JSON.stringify(e)).join("\n")];
     const gone = (...events: ReturnType<typeof ev>[]) => eraseCheck(S, lines(...events)).gone;
     expect(gone(create)).toBe(false);
-    expect(gone(create, ev({ kind: "space.trash", space: S }, { h: 2 }))).toBe(true);
-    expect(gone(create, ev({ kind: "space.trash", space: S }, { h: 2 }), ev({ kind: "space.untrash", space: S }, { h: 3 }))).toBe(false);
+    expect(gone(create, ev({ kind: "space.archive", space: S }, { h: 2 }))).toBe(true);
+    expect(gone(create, ev({ kind: "space.archive", space: S }, { h: 2 }), ev({ kind: "space.unarchive", space: S }, { h: 3 }))).toBe(false);
     expect(gone(create, ev({ kind: "space.delete", space: S }, { h: 2 }))).toBe(true);
     expect(eraseCheck(S, ["not json", ""]).gone).toBe(false);
     const newer = JSON.stringify({ id: tid("e", "nw"), kind: "space.reshape", v: 1, h: [9, 0], dev: tid("d", "b"), at: 9, tz: 0, map: true });
-    expect(eraseCheck(S, [...lines(create, ev({ kind: "space.trash", space: S }, { h: 2 })), newer]).newer).toBe(true);
+    expect(eraseCheck(S, [...lines(create, ev({ kind: "space.archive", space: S }, { h: 2 })), newer]).newer).toBe(true);
     const into = tid("s", 2);
     expect(eraseCheck(S, lines(create, ev({ kind: "space.merge", from: [S], into }, { h: 2 }))).successors).toEqual([into]);
   });
 });
 
-describe("the record's trash", () => {
-  it("trash hides a Space and makes it read-only; restore brings it back whole; both are idempotent", async () => {
+describe("the record's Archive", () => {
+  it("archiving hides a Space and makes it read-only; unarchiving brings it back whole; both are idempotent", async () => {
     const port = fakePort({}, { now: 10_000 });
     const record = await openRecord(port);
     const { id, space, idea } = await oneSpace(record);
     port.time.now = 20_000;
-    await record.trashSpace(id);
-    await record.trashSpace(id);
-    expect((await record.spaces()).find((e) => e.id === id)).toMatchObject({ status: "trashed", trashedAt: 20_000 });
+    await record.archiveSpace(id);
+    await record.archiveSpace(id);
+    expect((await record.spaces()).find((e) => e.id === id)).toMatchObject({ status: "archived", archivedAt: 20_000 });
     await expect(space.set(idea, { title: "x" })).rejects.toMatchObject({ code: "read-only" });
-    await record.restoreSpace(id);
-    await record.restoreSpace(id);
+    await record.unarchiveSpace(id);
+    await record.unarchiveSpace(id);
     const back = await space.state();
     expect(back.status).toBe("live");
     expect(back.areas.flatMap((a) => a.ideas).map((i) => i.title)).toEqual(["Dichotomy"]);
-    const kinds = port.record.paths().flatMap((p) => (port.record.text(p) ?? "").split("\n")).filter((l) => l.includes('"space.trash"') || l.includes('"space.untrash"'));
+    const kinds = port.record.paths().flatMap((p) => (port.record.text(p) ?? "").split("\n")).filter((l) => l.includes('"space.archive"') || l.includes('"space.unarchive"'));
     expect(kinds).toHaveLength(2);
   });
 
@@ -89,7 +88,7 @@ describe("the record's trash", () => {
     const { id } = await oneSpace(record);
     const before = port.record.paths();
     await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
-    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_TRASHED/);
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_ARCHIVED/);
     expect(port.record.paths()).toEqual(before);
   });
 
@@ -108,7 +107,7 @@ describe("the record's trash", () => {
     await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
     await port.device.writeText(`drafts/${other.idea}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other.id }));
     expect(folderOf(port.record, id).some((p) => p.includes("/notes/"))).toBe(true);
-    await record.trashSpace(id);
+    await record.archiveSpace(id);
     const recordBefore = port.record.paths().filter((p) => !p.startsWith(`spaces/${id}/`));
 
     expect(await record.eraseSpace(id)).toEqual([id]);
@@ -125,20 +124,20 @@ describe("the record's trash", () => {
     expect(folderOf(port.record, id)).toEqual([]);
   });
 
-  it("a Space deleted before Recently deleted existed is in the trash list, and can be erased", async () => {
+  it("a Space deleted before the Archive existed is listed with it, and can be deleted forever", async () => {
     const port = fakePort({}, { now: 50_000 });
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
     putLegacyDelete(port.record, id, 60_000);
-    expect((await record.spaces())[0]).toMatchObject({ status: "deleted", trashedAt: 60_000 });
-    await expect(record.restoreSpace(id)).rejects.toBeInstanceOf(RecordError);
+    expect((await record.spaces())[0]).toMatchObject({ status: "deleted", archivedAt: 60_000 });
+    await expect(record.unarchiveSpace(id)).rejects.toBeInstanceOf(RecordError);
     expect(await record.eraseSpace(id)).toEqual([id]);
     expect(await record.spaces()).toEqual([]);
   });
 });
 
 describe("erasure across devices", () => {
-  it("a device that had not seen the trash keeps writing; on the marker it erases its copy, drops what it wrote, and never makes the folder again", async () => {
+  it("a device that had not seen it archived keeps writing; on the marker it erases its copy, drops what it wrote, and never makes the folder again", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const ra = await a.open();
@@ -148,7 +147,7 @@ describe("erasure across devices", () => {
     await rb.space(id).state();
 
     sim.advance(1000);
-    await ra.trashSpace(id);
+    await ra.archiveSpace(id);
     await ra.eraseSpace(id);
     expect(folderOf(a.record, id)).toEqual([]);
 
@@ -175,14 +174,14 @@ describe("erasure across devices", () => {
     expect(await rb.sweep()).toEqual([]);
   });
 
-  it("a marker that arrives before the trash event is obeyed all the same", async () => {
+  it("a marker that arrives before the archive event is obeyed all the same", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const ra = await a.open();
     const { id } = await oneSpace(ra);
     sim.syncAll();
     const rb = await b.open();
-    await ra.trashSpace(id);
+    await ra.archiveSpace(id);
     await ra.eraseSpace(id);
     sim.deliver(a, b, markerPath(id));
     expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
@@ -195,7 +194,7 @@ describe("erasure across devices", () => {
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const ra = await a.open();
     const { id } = await oneSpace(ra);
-    await ra.trashSpace(id);
+    await ra.archiveSpace(id);
     sim.syncAll();
     const rb = await b.open();
     await ra.eraseSpace(id);
@@ -216,7 +215,7 @@ describe("erasure across devices", () => {
     const port = fakePort({}, { record: files });
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
-    await record.trashSpace(id);
+    await record.archiveSpace(id);
     await expect(record.eraseSpace(id)).rejects.toThrow("crashed");
     expect(files.text(markerPath(id))).not.toBeNull();
     expect(folderOf(files, id).length).toBeGreaterThan(0);
@@ -236,7 +235,7 @@ describe("erasure and a Space's lineage", () => {
     const y = await record.createSpace({ title: "Y" });
     await record.space(y).addArea({ title: "own" });
     await record.mergeSpaces([id], y);
-    await record.trashSpace(y);
+    await record.archiveSpace(y);
     expect((await record.eraseSpace(y)).sort()).toEqual([id, y].sort());
     expect(port.record.paths().filter((p) => p.startsWith("spaces/"))).toEqual([]);
   });
@@ -250,11 +249,11 @@ describe("erasure and a Space's lineage", () => {
     await record.space(id).addIdea(two, { title: "kept", kind: "fact" });
     const [p, q] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
     await record.space(p).addArea({ title: "P's own" });
-    await record.trashSpace(p);
+    await record.archiveSpace(p);
     expect(await record.eraseSpace(p)).toEqual([p]);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
     expect((await record.space(q).state()).areas.flatMap((a) => a.ideas).map((i) => i.title)).toEqual(["kept"]);
-    await record.trashSpace(q);
+    await record.archiveSpace(q);
     expect((await record.eraseSpace(q)).sort()).toEqual([id, q].sort());
     expect(port.record.paths().filter((x) => x.startsWith("spaces/"))).toEqual([]);
     expect(await record.spaces()).toEqual([]);
@@ -288,12 +287,10 @@ describe("the erase port is a boundary", () => {
     expect(writeGuard("log/d/2026-11.jsonl")).toBeNull();
   });
 
-  it("the 30 days and the undo seconds are rules, tunable on the device", async () => {
+  it("the undo seconds are a rule, tunable on the device", async () => {
     const { parseRules } = await import("./learning/rules");
-    expect(parseRules('{"trashDays": 1, "undoSeconds": 2}')).toMatchObject({ trashDays: 1, undoSeconds: 2 });
-    // Never 0: an override must not erase everything in the trash at the next open.
-    expect(parseRules('{"trashDays": 0, "undoSeconds": 0}')).toMatchObject({ trashDays: 30, undoSeconds: 10 });
-    void DAY;
+    expect(parseRules('{"undoSeconds": 2}')).toMatchObject({ undoSeconds: 2 });
+    expect(parseRules('{"undoSeconds": 0}')).toMatchObject({ undoSeconds: 10 });
   });
 });
 
@@ -307,7 +304,7 @@ describe("when in doubt, nothing is erased", () => {
     const [p] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
     await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
-    await record.trashSpace(p);
+    await record.archiveSpace(p);
     await record.eraseSpace(p);
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^STILL_READ/);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
@@ -317,10 +314,10 @@ describe("when in doubt, nothing is erased", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
-    await record.trashSpace(id);
+    await record.archiveSpace(id);
     const newer = JSON.stringify({ id: tid("e", "nw"), kind: "space.reshape", v: 1, h: [Number.MAX_SAFE_INTEGER - 1, 0], dev: tid("d", "b"), at: 1, tz: 0, map: true });
     port.record.put(`spaces/${id}/log/${tid("d", "b")}/2026-11.jsonl`, `${newer}\n`);
-    expect((await record.spaces())[0]).toMatchObject({ status: "trashed", readOnly: true });
+    expect((await record.spaces())[0]).toMatchObject({ status: "archived", readOnly: true });
     await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NEWER/);
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
@@ -364,7 +361,7 @@ describe("when in doubt, nothing is erased", () => {
     const record = await openRecord(port);
     const { id, idea } = await oneSpace(record);
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await record.trashSpace(id);
+    await record.archiveSpace(id);
     await port.record.eraseSpace(id);
     // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
     expect(await record.sweep()).toEqual([]);

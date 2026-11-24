@@ -199,11 +199,11 @@ export interface SpaceState {
   readonly id: SpaceId;
   /**
    * "waiting": its create has not arrived. "retired": split or merged away (read-only). "hidden": made by a split that lost, with nothing in it yet.
-   * "trashed": in Recently deleted (read-only, restorable until it is erased). "deleted": deleted before Recently deleted existed (final).
+   * "archived": in the Archive (read-only, until it is unarchived or deleted forever). "deleted": deleted before the Archive existed (final).
    */
-  readonly status: "live" | "trashed" | "deleted" | "retired" | "waiting" | "hidden";
-  /** When a "trashed" Space went to the trash, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms, never behind what its writer had seen). Null otherwise. */
-  readonly trashedAt: number | null;
+  readonly status: "live" | "archived" | "deleted" | "retired" | "waiting" | "hidden";
+  /** When an "archived" Space was archived, or a "deleted" one was deleted: the event's `h[0]` (the order's time, ms, never behind what its writer had seen). Null otherwise. */
+  readonly archivedAt: number | null;
   /** Where a retired Space went. */
   readonly successor: SpaceId | null;
   /** An event this app does not know, which may have changed the structure, was seen: nothing may be written. */
@@ -308,15 +308,15 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
 
   const text = (id: string, field: string, fallback = "") => get(id)?.get<string>(field) ?? fallback;
 
-  const trashedReg = rootEntity?.fields.get("trashed");
-  const trashed = trashedReg?.v === true ? trashedReg.s.h[0] : null;
-  // A retirement wins over the trash: what was merged or split away lives on in its successors.
-  const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : trashed !== null ? "trashed" : "live";
+  const archivedReg = rootEntity?.fields.get("archived");
+  const archived = archivedReg?.v === true ? archivedReg.s.h[0] : null;
+  // A retirement wins over archiving: what was merged or split away lives on in its successors.
+  const status: SpaceState["status"] = !rootEntity?.created ? "waiting" : rootEntity.deleted ? "deleted" : rootEntity.retired ? "retired" : archived !== null ? "archived" : "live";
   const deletedAt = rootEntity?.deleted?.h[0] ?? null;
   const base = {
     id: root,
     status,
-    trashedAt: status === "trashed" ? trashed : status === "deleted" ? deletedAt : null,
+    archivedAt: status === "archived" ? archived : status === "deleted" ? deletedAt : null,
     successor: status === "retired" ? ((rootEntity?.retired?.into[0] as SpaceId | undefined) ?? null) : null,
     readOnly: fold.unknownStructural,
     title: text(root, "title"),

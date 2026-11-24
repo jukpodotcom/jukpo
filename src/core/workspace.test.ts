@@ -117,8 +117,8 @@ describe("Spaces", () => {
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
-    await w.deleteSpace(cells.id);
-    await w.commitDelete();
+    await w.archiveSpace(cells.id);
+    await w.commitArchive();
     expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
@@ -167,7 +167,7 @@ describe("Spaces", () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
     w.moveTo(id, { kind: "new", title: "Science" });
-    await w.deleteSpace(id);
+    await w.archiveSpace(id);
     expect(w.snapshot()).toMatchObject({ spaces: [], route: { page: "home" } });
     expect(rowNames(w)).toEqual(["[Science]"]);
   });
@@ -290,8 +290,8 @@ describe("going somewhere", () => {
     const id = await named(w, "Chem");
     const other = createWorkspace(port);
     await other.start();
-    await other.deleteSpace(id);
-    await other.commitDelete();
+    await other.archiveSpace(id);
+    await other.commitArchive();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
   });
@@ -403,7 +403,7 @@ describe("notes", () => {
     const nb = w.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nwords I had not saved");
-    await (await openRecord(port)).trashSpace(id);
+    await (await openRecord(port)).archiveSpace(id);
     await w.refresh();
     await settle();
     await settle();
@@ -588,46 +588,46 @@ describe("reopening where the learner left", () => {
   });
 });
 
-describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
-  it("a delete is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
+describe("archiving a Space: Undo, the Archive, Delete forever", () => {
+  it("archiving is held back: the Space leaves the sidebar at once, Undo brings it back, and nothing is written meanwhile", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
     w.go({ page: "space", space: id });
     const appends = port.record.calls.length;
-    await w.deleteSpace(id);
-    expect(w.snapshot()).toMatchObject({ spaces: [], trash: [], route: { page: "home" }, pendingDelete: { id, title: "Chemistry", seconds: 10 }, trashDays: 30 });
+    await w.archiveSpace(id);
+    expect(w.snapshot()).toMatchObject({ spaces: [], archive: [], route: { page: "home" }, pendingArchive: { id, title: "Chemistry", seconds: 10 } });
     expect((await w.readHome()).spaces).toEqual([]);
     expect(port.record.calls.length).toBe(appends);
-    w.undoDelete();
+    w.undoArchive();
     expect(titles(w)).toEqual(["Chemistry"]);
-    expect(w.snapshot().pendingDelete).toBeNull();
-    await w.commitDelete();
+    expect(w.snapshot().pendingArchive).toBeNull();
+    await w.commitArchive();
     expect(port.record.calls.length).toBe(appends);
   });
 
-  it("when the undo time is over it goes to Recently deleted; Restore brings it back with its folder", async () => {
+  it("when the undo time is over it is in the Archive; Unarchive brings it back with its folder", async () => {
     const { w } = await started();
     const id = await named(w, "Chemistry");
     w.moveTo(id, { kind: "new", title: "Science" });
-    await w.deleteSpace(id);
-    await w.commitDelete();
-    expect(w.snapshot().pendingDelete).toBeNull();
-    expect(w.snapshot().trash.map((t) => [t.entry.title, t.restorable, t.erasesAt - t.entry.trashedAt!])).toEqual([["Chemistry", true, 30 * 86_400_000]]);
-    await w.restoreSpace(id);
-    expect(w.snapshot().trash).toEqual([]);
+    await w.archiveSpace(id);
+    await w.commitArchive();
+    expect(w.snapshot().pendingArchive).toBeNull();
+    expect(w.snapshot().archive.map((t) => [t.entry.title, t.unarchivable, t.daysAgo])).toEqual([["Chemistry", true, 0]]);
+    await w.unarchiveSpace(id);
+    expect(w.snapshot().archive).toEqual([]);
     expect(rowNames(w)).toEqual(["[Science]", "  Chemistry"]);
   });
 
-  it("a second delete writes the first; closing the window writes a delete still undoable", async () => {
+  it("a second archiving writes the first; closing the window writes one still undoable", async () => {
     const { w, port } = await started();
     const a = await named(w, "A");
     const b = await named(w, "B");
-    await w.deleteSpace(a);
-    await w.deleteSpace(b);
-    expect(w.snapshot().trash.map((t) => t.entry.id)).toEqual([a]);
-    expect(w.snapshot().pendingDelete?.id).toBe(b);
+    await w.archiveSpace(a);
+    await w.archiveSpace(b);
+    expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([a]);
+    expect(w.snapshot().pendingArchive?.id).toBe(b);
     await port.window.closing();
-    expect(w.snapshot().trash.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
   });
 
   it("Delete forever erases the Space and forgets this device's folder entry and page state for it", async () => {
@@ -635,10 +635,10 @@ describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
     const id = await named(w, "Chemistry");
     w.moveTo(id, { kind: "new", title: "Science" });
     w.spaceViews.set(id, { revisitsOnly: true });
-    await w.deleteSpace(id);
-    await w.commitDelete();
+    await w.archiveSpace(id);
+    await w.commitArchive();
     await w.eraseSpace(id);
-    expect(w.snapshot().trash).toEqual([]);
+    expect(w.snapshot().archive).toEqual([]);
     expect(w.snapshot().notice).toBeNull();
     expect(port.record.paths().filter((p) => p.startsWith(`spaces/${id}/`))).toEqual([]);
     expect(w.snapshot().sidebar.folders.of).toEqual({});
@@ -647,83 +647,22 @@ describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
     expect(port.device.text("sidebar.json") ?? "").not.toContain(id);
   });
 
-  const DAYMS = 86_400_000;
-  const alive = (port: FakePort, id: SpaceId) => port.record.paths().some((p) => p.startsWith(`spaces/${id}/`));
-
-  it("this device erases a Space past its days by itself only in a session it has kept current, never on the first read", async () => {
-    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
-    // This device read the record an hour ago (a device with no such history erases nothing by itself in its first session).
-    await port.device.writeText("trash.json", JSON.stringify({ format: 1, seen: {}, lastRead: port.time.now - 3_600_000 }));
-    const { w } = await started(port);
-    const old = await named(w, "Old");
-    const fresh = await named(w, "Fresh");
-    await w.deleteSpace(old);
-    await w.commitDelete();
-    // A day at a time, as a window open on the desk reads the record: the view stays current.
-    for (let day = 1; day <= 20; day++) {
-      port.time.now += DAYMS;
-      await w.refresh();
-    }
-    await w.deleteSpace(fresh);
-    await w.commitDelete();
-    for (let day = 21; day <= 29; day++) {
-      port.time.now += DAYMS;
-      await w.refresh();
-    }
-    expect(alive(port, old)).toBe(true);
-    expect(w.snapshot().trash.find((t) => t.entry.id === old)?.daysLeft).toBe(1);
-    port.time.now += DAYMS + 1;
-    await w.refresh();
-    expect(alive(port, old)).toBe(false);
-    expect(alive(port, fresh)).toBe(true);
-    expect(w.snapshot().trash.map((t) => t.entry.title)).toEqual(["Fresh"]);
-  });
-
-  it("a session that starts after a long absence, or with the clock gone back, erases nothing by itself; the next current one does", async () => {
+  it("nothing in the Archive is ever erased without Delete forever, however long it stays and however often the record is read", async () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
     const { w } = await started(port);
     const id = await named(w, "Old");
-    await w.deleteSpace(id);
-    await w.commitDelete();
-    await w.refresh();
-    // Away for 40 days: sync may not have brought a restore made elsewhere yet.
-    port.time.now += 40 * DAYMS;
-    const back = createWorkspace(port);
-    await back.start();
-    port.time.now += 10 * 60_000;
-    await back.refresh();
-    expect(alive(port, id)).toBe(true);
-    // The clock going back is a stale view too.
-    port.time.now -= 3 * 60_000;
-    const behind = createWorkspace(port);
-    await behind.start();
-    port.time.now += 10 * 60_000;
-    await behind.refresh();
-    expect(alive(port, id)).toBe(true);
-    // A next session that finds this device read the record lately: not on its first read, only after the quiet minutes.
-    const next = createWorkspace(port);
-    await next.start();
-    expect(alive(port, id)).toBe(true);
-    port.time.now += 6 * 60_000;
-    await next.refresh();
-    expect(alive(port, id)).toBe(false);
-  });
-
-  it("the days count from when this device first saw it in the trash: a writer whose clock is behind, or an old delete, cannot shorten them", async () => {
-    const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
-    const { w } = await started(port);
-    const id = await named(w, "Elsewhere");
-    // Another device, its clock 60 days behind, trashes it.
-    const realNow = port.time.now;
-    port.time.now = realNow - 60 * DAYMS;
-    await (await openRecord(port)).trashSpace(id);
-    port.time.now = realNow;
-    await w.refresh();
-    expect(w.snapshot().trash.map((t) => [t.entry.title, t.daysAgo, t.daysLeft])).toEqual([["Elsewhere", 0, 30]]);
-    port.time.now += 10 * 60_000;
-    await w.refresh();
-    expect(alive(port, id)).toBe(true);
-    expect(JSON.parse(port.device.text("trash.json")!).seen[id]).toBe(realNow);
+    await w.archiveSpace(id);
+    await w.commitArchive();
+    for (let day = 1; day <= 400; day += 7) {
+      port.time.now += 7 * 86_400_000;
+      await w.refresh();
+    }
+    const again = createWorkspace(port);
+    await again.start();
+    await again.refresh();
+    expect(again.snapshot().archive.map((t) => t.entry.title)).toEqual(["Old"]);
+    expect(port.record.paths().some((p) => p.startsWith(`spaces/${id}/`))).toBe(true);
+    expect(port.record.calls.some((c) => c.op === "erase")).toBe(false);
   });
 
   it("a Space another device erased goes from this one when it reads the record again, folder entry and all", async () => {
@@ -732,10 +671,10 @@ describe("deleting a Space: Undo, Recently deleted, Delete forever", () => {
     const id = await named(w, "Chem");
     w.moveTo(id, { kind: "new", title: "Science" });
     const other = await openRecord(port);
-    await other.trashSpace(id);
+    await other.archiveSpace(id);
     await other.eraseSpace(id);
     await w.refresh();
-    expect(w.snapshot()).toMatchObject({ spaces: [], trash: [] });
+    expect(w.snapshot()).toMatchObject({ spaces: [], archive: [] });
     expect(w.snapshot().sidebar.folders.of).toEqual({});
   });
 });

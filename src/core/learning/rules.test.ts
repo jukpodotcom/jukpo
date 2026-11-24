@@ -39,9 +39,6 @@ describe("the rules", () => {
       stopAfterMisses: 2,
       reopenHours: 12,
       undoSeconds: 10,
-      trashDays: 30,
-      trashQuietMinutes: 5,
-      trashStaleDays: 2,
     });
   });
 

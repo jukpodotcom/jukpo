@@ -32,7 +32,7 @@ const RECORD_METHODS = {
   stat: ["string"],
   appendText: ["string", "string"],
   writeText: ["string", "string", "expect"],
-  // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not in the trash.
+  // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not archived.
   eraseSpace: ["spaceId"],
 } as const satisfies Record<keyof RecordFiles, readonly ArgType[]>;
 

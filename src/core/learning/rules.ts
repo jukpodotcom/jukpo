@@ -85,14 +85,8 @@ export interface Rules {
   readonly stopAfterMisses: number;
   /** Reopening: a lesson card or question left this many hours ago is not resumed; the idea opens at its head, and a sitting is said to have ended. */
   readonly reopenHours: number;
-  /** A deleted Space can be undone for this many seconds before it goes to Recently deleted. */
+  /** Archiving a Space can be undone for this many seconds before it is written. */
   readonly undoSeconds: number;
-  /** A Space in Recently deleted is erased for good this many days after this device first saw it there (trash-clock.ts). */
-  readonly trashDays: number;
-  /** A session reads this many minutes before it may erase anything by itself: sync has time to bring a restore made elsewhere. */
-  readonly trashQuietMinutes: number;
-  /** A device that had not read the record for this many days (or whose clock went back) erases nothing by itself until its next session. */
-  readonly trashStaleDays: number;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -131,9 +125,6 @@ export const DEFAULT_RULES: Rules = {
   stopAfterMisses: 2,
   reopenHours: 12,
   undoSeconds: 10,
-  trashDays: 30,
-  trashQuietMinutes: 5,
-  trashStaleDays: 2,
 };
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -203,8 +194,5 @@ export function parseRules(text: string | null): Rules {
     stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
     reopenHours: pick(raw["reopenHours"], nonNegative, d.reopenHours),
     undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),
-    trashDays: pick(raw["trashDays"], atLeastOne, d.trashDays),
-    trashQuietMinutes: pick(raw["trashQuietMinutes"], nonNegative, d.trashQuietMinutes),
-    trashStaleDays: pick(raw["trashStaleDays"], positive, d.trashStaleDays),
   };
 }

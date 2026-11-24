@@ -279,7 +279,7 @@ describe("erasing a Space from the record", () => {
   it("refuses a live Space and anything that is not an id, touching nothing", async () => {
     const record = createRecordFiles(dir);
     await seed(["space.create"]);
-    await expect(record.eraseSpace(S)).rejects.toThrow(/^NOT_TRASHED: eraseSpace s_000000000001$/);
+    await expect(record.eraseSpace(S)).rejects.toThrow(/^NOT_ARCHIVED: eraseSpace s_000000000001$/);
     for (const bad of ["..", `../${S}`, `spaces/${S}`, "/etc"]) await expect(record.eraseSpace(bad)).rejects.toThrow(/^INVALID: eraseSpace \(not a Space id\)$/);
     expect(await readdir(join(dir, `spaces/${S}/notes`))).toEqual(["space.md"]);
     expect(await readdir(dir)).not.toContain("erased");
@@ -287,7 +287,7 @@ describe("erasing a Space from the record", () => {
 
   it("erases a trashed Space's folder after writing its marker, and nothing else; then refuses every write into it", async () => {
     const record = createRecordFiles(dir);
-    await seed(["space.create", "space.trash"]);
+    await seed(["space.create", "space.archive"]);
     await record.eraseSpace(S);
     expect(await readdir(join(dir, "spaces"))).toEqual(["s_000000000002"]);
     expect(await readFile(join(dir, "spaces/s_000000000002/keep.md"), "utf8")).toBe("kept");

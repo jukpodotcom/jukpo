@@ -142,8 +142,8 @@ async function run(sim: Simulation, op: Op, step: number) {
       if (other) await record.mergeSpaces([sid], other);
       return;
     }
-    if (kind === 9 && op.b % 6 === 0) return void (await record.trashSpace(sid));
-    if (kind === 9 && op.b % 6 === 1) return void (await record.restoreSpace(sid));
+    if (kind === 9 && op.b % 6 === 0) return void (await record.archiveSpace(sid));
+    if (kind === 9 && op.b % 6 === 1) return void (await record.unarchiveSpace(sid));
 
     const state = await space.state();
     const areas = state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id as AreaId);
@@ -346,10 +346,10 @@ describe("properties of the record under random edits and delivery", () => {
         sim.syncAll();
         const d = sim.devices[which % 2]!;
         const record = await d.restart();
-        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "trashed");
+        const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
         const target = candidates[which % Math.max(1, candidates.length)];
         if (!target) return;
-        if (target.status === "live") await record.trashSpace(target.id).catch(() => undefined);
+        if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
         const before = await world(d);
         const files = snapshot(d);
         const erased = await record.eraseSpace(target.id).catch((e: unknown) => {

@@ -232,11 +232,11 @@ export class Fold {
         return this.changes(e.space, e.set, e);
       case "space.delete":
         return this.del(e.space, e);
-      // The register is true in the trash, null once restored; when it went is the register's own place in the order.
-      case "space.trash":
-        return this.set(e.space, "trashed", true, e);
-      case "space.untrash":
-        return this.set(e.space, "trashed", null, e);
+      // The register is true while archived, null once unarchived; when it was archived is the register's own place in the order.
+      case "space.archive":
+        return this.set(e.space, "archived", true, e);
+      case "space.unarchive":
+        return this.set(e.space, "archived", null, e);
       case "space.split": {
         const sibs = e.into.map((into) => {
           const pos = spread(into.areas.length);

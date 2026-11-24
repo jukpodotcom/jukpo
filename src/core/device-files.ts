@@ -13,7 +13,6 @@ export const DEVICE_FILES = {
   sittings: "sittings.json",
   offers: "offers.json",
   tasks: "tasks.json",
-  trash: "trash.json",
   /** The day's lesson rewrites and failed checks, so a restart does not lift their caps. */
   lessons: "lessons.json",
   where: "where.json",

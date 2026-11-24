@@ -47,7 +47,7 @@ export function ev(draft: Draft, at: At = {}): Event {
 }
 
 /**
- * A `space.delete` as Jukpo wrote it before Recently deleted existed (it writes `space.trash` now), brought into `record` as a
+ * A `space.delete` as Jukpo wrote it before the Archive existed (it writes `space.archive` now), brought into `record` as a
  * sync tool brings a line, by a device of its own, at `at`: for tests of records that hold one.
  */
 export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {

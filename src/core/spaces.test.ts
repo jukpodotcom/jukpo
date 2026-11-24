@@ -606,7 +606,7 @@ describe("opening several areas, and a Space that goes", () => {
     id = w.id;
     w.port.models.script = () => pieces;
     await w.work.openArea(w.id, w.light);
-    await w.record.trashSpace(w.id);
+    await w.record.archiveSpace(w.id);
     expect(w.work.state().opening).toEqual({});
     expect(w.work.state().notice).toBeNull();
     expect((await w.record.space(w.id).state()).areas.flatMap((a) => a.ideas)).toEqual([]);
@@ -643,7 +643,7 @@ describe("a Space that goes, or an area removed, while its ideas are drafted", (
     const area = (await w.record.space(id as never).state()).areas[0]!.id as AreaId;
     // The Space is deleted while the write is in flight: forgetting it, then the write failing as read-only.
     const opening = w.work.openArea(id as never, area);
-    await w.record.trashSpace(id as never);
+    await w.record.archiveSpace(id as never);
     w.work.forgetSpace(id as never);
     await opening;
     await w.settle();

@@ -178,7 +178,7 @@ describe("no record file is ever rewritten", () => {
     const [a, b] = await space.splitIdea(idea, [{ title: "A", keyPoints: [kp] }, { title: "B", keyPoints: [] }]);
     await space.mergeIdeas([a!], b!);
     await space.mergeAreas([area], area);
-    await record.trashSpace(id);
+    await record.archiveSpace(id);
     await record.spaces();
     for (const call of port.record.calls) {
       if (call.op === "erase") throw new Error("nothing here erases");
@@ -733,9 +733,9 @@ describe("deleting what others were split or merged into", () => {
     const area2 = await record.space(id).addArea({ title: "Two" });
     await record.space(id).addIdea(area2, { title: "kept", kind: "fact" });
     const [p, q] = await record.splitSpace(id, [{ title: "P", areas: [area] }, { title: "Q", areas: [area2] }]);
-    await record.trashSpace(p!);
+    await record.archiveSpace(p!);
     const list = await record.spaces();
-    expect(list.map((e) => [e.title, e.status])).toEqual(expect.arrayContaining([["Big", "retired"], ["P", "trashed"], ["Q", "live"]]));
+    expect(list.map((e) => [e.title, e.status])).toEqual(expect.arrayContaining([["Big", "retired"], ["P", "archived"], ["Q", "live"]]));
     expect(ideas(await record.space(q!).state()).map((i) => i.title)).toEqual(["kept"]);
   });
 
@@ -752,19 +752,19 @@ describe("deleting what others were split or merged into", () => {
     expect(a2).toBeTruthy();
   });
 
-  it("a merge target in the trash keeps its sources retired into it: restored, it is whole again", async () => {
+  it("an archived merge target keeps its sources retired into it: unarchived, it is whole again", async () => {
     const record = await openRecord(fakePort());
     const { id, space, area } = await oneSpace(record);
     const y = await record.createSpace({ title: "Y" });
     await record.mergeSpaces([id], y);
-    await record.trashSpace(y);
-    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([["Stoicism", "retired"], ["Y", "trashed"]]);
-    await record.restoreSpace(y);
+    await record.archiveSpace(y);
+    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([["Stoicism", "retired"], ["Y", "archived"]]);
+    await record.unarchiveSpace(y);
     expect((await record.space(y).state()).areas.map((a) => a.id)).toContain(area);
     expect(space).toBeTruthy();
   });
 
-  it("(a record from before Recently deleted) a deleted merge target and the sources deleted with it stay deleted, a month later too", async () => {
+  it("(a record from before the Archive) a deleted merge target and the sources deleted with it stay deleted, a month later too", async () => {
     const sim = new Simulation(1);
     const record = await sim.devices[0]!.open();
     const { id, space, area, idea } = await oneSpace(record);

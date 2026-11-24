@@ -7,10 +7,10 @@
  * whole: the logs of every device, lessons, the overview, notes. Before it
  * removes a byte it makes sure the record-wide marker `erased/<id>.json` is
  * there, writing it if it is not. It writes a marker only when the Space's own
- * logs show it in the trash, deleted, or split or merged away, hold nothing
+ * logs show it archived, deleted, or split or merged away, hold nothing
  * from a newer Jukpo, and every Space it was split or merged into (which read
  * its logs) is marked already. Once a marker is there the request is always
- * granted: another device that has the marker but not yet the trash event
+ * granted: another device that has the marker but not yet the archive event
  * erases its copy all the same.
  *
  * When in doubt it does not erase: a marker whose bytes are not exactly a
@@ -31,7 +31,7 @@
  *
  * Against a renderer that is not the app's (the port is a boundary), this
  * guards the files, not the learner's intent: such a renderer could append a
- * trash event first. What it cannot do is name a path, erase a Space whose
+ * archive event first. What it cannot do is name a path, erase a Space whose
  * logs do not say it is gone, or write a marker by hand.
  */
 import { Fold } from "./fold";
@@ -82,7 +82,7 @@ export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" 
 
 /** What a Space's own logs say about erasing it. */
 export interface EraseCheck {
-  /** In the trash, deleted, or split or merged away. */
+  /** Archived, deleted, or split or merged away. */
   readonly gone: boolean;
   /** A line from a newer Jukpo that may have changed it: it is not this app's to judge. */
   readonly newer: boolean;
@@ -96,7 +96,7 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
   fold.settle();
   // Its create need not be here: a split's part is made by an event in its source's log.
   const e = fold.entities.get(space);
-  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get<boolean | null>("trashed") === true);
+  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get<boolean | null>("archived") === true);
   return { gone, newer: fold.unknownStructural, successors: fold.successorsOf(space) };
 }
 
@@ -110,7 +110,7 @@ export interface EraseOps {
   removeFolder(path: string): Promise<void>;
 }
 
-export type EraseRefusal = "INVALID" | "NOT_TRASHED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
+export type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
 
 /** Why `eraseSpace` refused, touching nothing. */
 export class EraseRefused extends Error {
@@ -134,7 +134,7 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
       }
     }
     const check = eraseCheck(space, texts);
-    if (!check.gone) throw new EraseRefused("NOT_TRASHED", space);
+    if (!check.gone) throw new EraseRefused("NOT_ARCHIVED", space);
     if (check.newer) throw new EraseRefused("NEWER", space);
     for (const s of check.successors) if (!isMarker(s, await ops.readText(markerPath(s)))) throw new EraseRefused("STILL_READ", space);
     await ops.writeAbsent(markerPath(space), markerText(space));
