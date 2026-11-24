@@ -259,6 +259,38 @@ describe("erasure and a Space's lineage", () => {
     expect(await record.spaces()).toEqual([]);
     void (two as AreaId);
   });
+
+  it("a part of a split whose log holds an idea the other part shows is still read: not erased, and the other part keeps it", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Big" });
+    const one = await ra.space(id).addArea({ title: "One" });
+    const two = await ra.space(id).addArea({ title: "Two" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(id).state();
+
+    sim.advance(1000);
+    const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // b has not seen the split and moves "Two" in the old Space: by replay's rules that puts it in the first part, P.
+    sim.advance(1000);
+    await rb.space(id).moveArea(two, "first");
+    // a has not seen the move: "Two" is in Q, and the idea is written to Q's log.
+    sim.advance(1000);
+    await ra.space(q).addIdea(two, { title: "only in Q's log", kind: "fact" });
+    sim.syncAll();
+
+    const ideas = async (r: LearningRecord, s: SpaceId) => (await r.space(s).state()).areas.flatMap((x) => x.ideas).map((i) => i.title);
+    expect(await ideas(ra, p)).toEqual(["only in Q's log"]);
+    expect(await ideas(ra, q)).toEqual([]);
+    await ra.archiveSpace(q);
+    const before = await ra.space(p).state();
+    const files = a.record.paths();
+    await expect(ra.eraseSpace(q)).rejects.toThrow(new RegExp(`still read by ${p}`));
+    expect(a.record.paths()).toEqual(files);
+    expect(await ra.space(p).state()).toEqual(before);
+  });
 });
 
 describe("the erase port is a boundary", () => {

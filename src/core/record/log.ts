@@ -22,7 +22,7 @@
  *   drag this device's forward (it is ordered by its `h`, but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Stamp } from "./events";
+import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -213,6 +213,13 @@ export class Scope {
     if (after) this.folders.get(this.options.home)?.setSize(path, after.size);
     for (const event of events) if (this.fold.add({ kind: "event", event, ...(this.options.space ? { log: this.options.space } : {}) })) this.track(event);
   }
+}
+
+/** Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown lines kept: what this log adds to any replay set it is in. */
+export async function readLines(port: Port, space: SpaceId): Promise<Parsed[]> {
+  const out: Parsed[] = [];
+  await new LogFolder(port, spaceHome(space)).refresh((line, log) => out.push(line.kind === "event" && log ? { ...line, log } : line));
+  return out;
 }
 
 /** Every event in these folders' logs, once each (a repeated id is one event), in the order of events. Unreadable and unknown lines are skipped, as everywhere. */
