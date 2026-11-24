@@ -245,9 +245,10 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
             <p className="text-body text-danger">{failed.message}</p>
           </section>
         )}
-        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
         {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.background} />}
         {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
+        {/* Under the way on, so it never competes with it. */}
+        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
       </>
     );
   }
