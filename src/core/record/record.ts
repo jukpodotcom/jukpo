@@ -23,8 +23,8 @@
  *   await record.mergeSpaces(from, into)
  *   await record.archiveSpace(id) / unarchiveSpace(id) // the Archive
  *   await record.eraseSpace(id)                        // Delete forever: -> the SpaceIds whose folders went
- *   await record.sweep()                               // what other devices erased: -> what this device may forget for them
- *   await record.erased()                              // every Space erased, on any device
+ *   await record.sweep()                               // what other devices erased: -> { erased, forgettable }
+ *   await record.forgetKeptAside(spaces)               // the lines this device kept aside for erased Spaces
  *   const space = record.space(id)                     // a handle; nothing read yet
  *   await space.state()                                // SpaceState: areas > ideas > key points, evidence, lessons
  *   await space.addIdea(area, { title, kind })         // -> IdeaId
@@ -55,11 +55,13 @@
  *   folder, a clone writing as this device);
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
  *   Spaces split or merged into it that nothing left reads), the record-wide
- *   markers that make every device do the same, and the lines this device kept
- *   aside for them (erase.ts holds the rule the port applies). What else this
- *   device keeps for an erased Space (unsent answers, unsaved notes) is its
- *   owners' to forget, for the Spaces `sweep()` and `eraseSpace()` return: a
- *   record made by a newer Jukpo returns none, so nothing is forgotten there.
+ *   markers that make every device do the same, and where the lines this device
+ *   kept aside for them are (erase.ts holds the rule the port applies). Which
+ *   erased Spaces this device may forget its leftovers for is said here, by
+ *   `sweep()` and `eraseSpace()`: none on a record made by a newer Jukpo. The
+ *   forgetting is the caller's to run, one owner's files each (these lines are
+ *   `forgetKeptAside`; unsent answers and unsaved notes are their owners'), so
+ *   a removal that fails or hangs never holds up a read of the record.
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
@@ -107,7 +109,7 @@ import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
-import { forgetOnce } from "../device/forget-once";
+import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { view, whole, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
@@ -201,20 +203,22 @@ export interface LearningRecord {
    * Delete forever, the only way anything is erased: erases an archived Space (or one deleted before the Archive existed). Its folder goes, and with it every
    * log, lesson, overview, note and highlight in it; so do the folders of Spaces split or merged into it that no Space left
    * still reads. A record-wide marker goes first for each, so every other device erases its copy when it syncs, and drops
-   * whatever it wrote there meanwhile. The lines this device kept aside for them go too (its other leftovers, unsent answers
-   * and unsaved notes, are forgotten by their owners from `erased()`). Returns the Spaces erased. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
+   * whatever it wrote there meanwhile. Returns the Spaces erased: what this device kept for them (`forgetKeptAside`, unsent
+   * answers, unsaved notes) may be forgotten. Refuses ("read-only"), touching nothing, a Space that is not archived, and one whose
    * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
   /**
-   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back), and
-   * clears the lines this device kept aside for them. Returns every erased Space whose leftovers on this device (unsent answers,
-   * unsaved notes, its sidebar entry) may now be forgotten: all of `erased()`, or none on a record made by a newer Jukpo, which
-   * is left exactly as it is. The app calls it at start and when it reads the record again.
+   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back). Says
+   * `erased`, every Space erased from the record on any device (never listed, never written to again), and `forgettable`, those
+   * whose leftovers on this device (kept-aside lines, unsent answers, unsaved notes, its sidebar entry) may be forgotten: all of
+   * them, or none on a record made by a newer Jukpo, which is left exactly as it is (its `erased` still says what is gone, so a
+   * Space stranded by an erasure is told of there too). Both are every such Space on every call, not only new ones: forgetting
+   * each once is the caller's (device/forget-once.ts). The app calls it at start and when it reads the record again.
    */
-  sweep(): Promise<ReadonlySet<SpaceId>>;
-  /** Every Space erased from the record, on any device: never listed, never written to again. What this device may forget for them is `sweep()`'s to say. */
-  erased(): Promise<ReadonlySet<SpaceId>>;
+  sweep(): Promise<{ readonly erased: ReadonlySet<SpaceId>; readonly forgettable: ReadonlySet<SpaceId> }>;
+  /** Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and rejects if any failed. */
+  forgetKeptAside(spaces: ReadonlySet<string>): Promise<void>;
 
   /**
    * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
@@ -440,14 +444,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /**
-   * The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away
-   * first. Once per Space per session, once it succeeded; one that failed is tried again at the next sweep (forget-once.ts).
-   */
-  const clearLeftovers = forgetOnce(async (gone) => {
-    for (const sid of gone) await port.device.remove(`orphans/${sid}`);
-  });
-
   /** Every live Space but `except`, with its state, in the order of `spaces()`: what a bridge's ends are looked for in. */
   async function liveStates(except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> {
     const out: { entry: SpaceEntry; state: SpaceState }[] = [];
@@ -601,24 +597,24 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
         if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`);
         await eraseFolders(ids);
-        await clearLeftovers(new Set(ids));
         return ids;
       });
     },
 
     async sweep() {
-      if (frozen) return new Set<SpaceId>();
+      if (frozen) return { erased: await erased(), forgettable: new Set<SpaceId>() };
       return ctx.serial(async () => {
         const gone = await erased();
-        if (gone.size === 0) return gone;
-        const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
-        if (here.length > 0) await eraseFolders(here);
-        await clearLeftovers(gone);
-        return gone;
+        if (gone.size > 0) {
+          const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
+          if (here.length > 0) await eraseFolders(here);
+        }
+        return { erased: gone, forgettable: gone };
       });
     },
 
-    erased,
+    // Not in the record's queue: a removal that hangs holds up nothing else.
+    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(`orphans/${sid}`))),
 
     async changeToken() {
       const ids = (await spaces()).map((e) => e.id);

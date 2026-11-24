@@ -20,7 +20,7 @@
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "../device/device-files";
-import { forgetOnce } from "../device/forget-once";
+import { removeAll } from "../device/forget-once";
 
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
@@ -130,10 +130,9 @@ export interface NotesDevice {
   flush(): Promise<void>;
   /**
    * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
-   * (written only if there was any), and their unsaved text, kept and orphaned (removed once per Space while this lives, see
-   * forget-once.ts: an orphan kept after that, for a Space whose notebook still had text, stays until the next start). Resolves when
-   * those files are gone, or their removal failed (said once, and tried again at the next call); they go before anything asked
-   * for after it is written.
+   * (written only if there was any), and their unsaved text, kept and orphaned, in the write queue (they go before anything asked for
+   * after it is written). Resolves when those files are gone; tries both whichever fails, and rejects if one did, saying nothing
+   * itself: when to ask again and what to say is the caller's (device/forget-once.ts).
    */
   forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
@@ -161,16 +160,6 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
       dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
     }));
   };
-  /** Erased Spaces' unsaved text, kept and orphaned, in the write queue: both files are tried, whichever fails. */
-  const forgetFiles = forgetOnce((spaces) => {
-    const run = writes.then(async () => {
-      const tried = await Promise.allSettled([...spaces].flatMap((s) => [device.remove(stashPath(s)), device.remove(orphanPath(s))]));
-      const failed = tried.find((t) => t.status === "rejected");
-      if (failed) throw failed.reason;
-    });
-    writes = run.catch(onError);
-    return run;
-  });
   return {
     async load() {
       state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs?.());
@@ -179,10 +168,11 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const files = forgetFiles(gone);
+      const files = writes.then(() => removeAll([...gone].flatMap((s) => [device.remove(stashPath(s)), device.remove(orphanPath(s))])));
+      // The queue goes on whatever happened; the caller hears of a failure.
+      writes = files.catch(() => undefined);
       forgetKept(gone);
-      // A failure was said by the write queue.
-      return files.catch(() => undefined);
+      return files;
     },
     writeOrphan(space, drafts) {
       const text = `${JSON.stringify({ format: 1, drafts })}\n`;
