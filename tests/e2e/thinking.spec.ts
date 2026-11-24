@@ -20,8 +20,8 @@ async function startLesson(options: { showThinking?: boolean } = {}) {
   return { win, writing: win.getByTestId("lesson-writing"), ...launched, close: async () => (await launched.close(), await rm(scratch, { recursive: true, force: true })) };
 }
 
-test("the lesson wait has a quiet button; pressing it shows the thinking as plain text, and the choice is kept; the questions' wait never has one", async () => {
-  const { writing, home, close } = await startLesson();
+test("the lesson wait has a quiet button; pressing it shows the thinking as plain text, and the choice is kept; the questions the model writes behind it never do", async () => {
+  const { win, writing, home, close } = await startLesson();
   try {
     const toggle = writing.getByTestId("thinking-toggle");
     await expect(toggle).toHaveText("Show thinking");
@@ -35,12 +35,10 @@ test("the lesson wait has a quiet button; pressing it shows the thinking as plai
     await expect(toggle).toHaveText("Hide thinking");
     // Kept per device, in the device folder.
     await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8").catch(() => "{}")).thinkingOpen).toBe(true);
-    // Then the questions are written from the lesson: the model thinks again, and none of that may be shown.
-    await expect(writing).toContainText(/The questions are written from this lesson/, { timeout: 30_000 });
-    await expect(writing).toContainText("The model is thinking");
-    await expect(writing.getByTestId("thinking-toggle")).toHaveCount(0);
-    await expect(writing.getByTestId("thinking-panel")).toHaveCount(0);
-    await expect(writing).not.toContainText("Weighing the opener");
+    // The lesson is written and read on; the questions are written behind it by the same model, which thinks again, and none of that is shown.
+    await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
+    await expect(win.getByTestId("thinking-toggle")).toHaveCount(0);
+    await expect(win.getByTestId("thinking-panel")).toHaveCount(0);
   } finally {
     await close();
   }
@@ -49,7 +47,7 @@ test("the lesson wait has a quiet button; pressing it shows the thinking as plai
 test("with Show the model's thinking off there is no button, and the setting is in Settings › Model", async () => {
   const { win, writing, home, close } = await startLesson({ showThinking: false });
   try {
-    await expect(writing).toContainText("The model is thinking");
+    await expect(writing).toContainText("thinking…");
     await expect(writing.getByTestId("thinking-toggle")).toHaveCount(0);
     await win.getByRole("button", { name: "Settings", exact: true }).click();
     await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" }).click();
