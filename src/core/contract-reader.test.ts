@@ -1,0 +1,317 @@
+/**
+ * The request and the reply's reader must agree: for each task whose reply is read by code, a reply built from what the task's
+ * contract asks for (its shape) is accepted by the reader, and a reply that breaks one limit the contract states is refused, or
+ * trimmed, as the reader documents. Each limit names the words of the contract that state it, so a change to the contract's
+ * number fails here until the reader and this table are looked at together. No model is called: the replies are written by hand.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import { whenIconsLoaded } from "./look/style";
+import { TASKS } from "./tasks";
+import type { TaskId } from "./models/tasks";
+import { tid } from "./testing/testkit";
+import { readSpaceReply } from "./drafting/space";
+import { readIdeasDraft, screenReplacements } from "./drafting/ideas";
+import { readOverview } from "./drafting/overview";
+import { readBridgeDrafts } from "./drafting/bridges";
+import { readAreaSplit, readIdeaSplit, readSpaceSplit } from "./drafting/splits";
+import { readLesson, type LessonInput } from "./teaching/lesson";
+import { readCheck } from "./teaching/check";
+import { readBank, readRefill, readWhole, type BankInput, type RefillInput, type WholeInput } from "./teaching/bank";
+import { readGrades, type GradeAsk } from "./grading/grade";
+import { CONTEXTS, bankReply, cardText, firstBankReply, lessonReply, question, refillReply, sentenceOf, transfer, whole } from "./teaching/fixtures";
+import type { IdeaRef } from "./drafting/shortlist";
+
+beforeAll(() => whenIconsLoaded());
+
+const json = JSON.stringify;
+const words = (n: number, word = "word") => Array.from({ length: n }, () => word).join(" ");
+
+/** What a reader does with a reply that breaks a limit: refuses it (a sentence), or gives this (a function that checks it). */
+type Becomes = "refused" | ((got: never) => void);
+interface Limit {
+  /** The words of the contract that state the limit. */
+  readonly says: string;
+  readonly reply: string;
+  readonly becomes: Becomes;
+}
+interface Row {
+  readonly task: TaskId;
+  readonly read: (reply: string) => unknown;
+  /** A reply built from the contract: what it asks for and nothing it forbids. */
+  readonly ok: string;
+  readonly okIs: (got: never) => void;
+  readonly limits: readonly Limit[];
+}
+
+// ---- drafting ----------------------------------------------------------------------------------------------------
+
+const contexts = (n: number) => Array.from({ length: n }, (_, i) => `a setting ${i + 1}`);
+const plan = (over: Record<string, unknown> = {}) => json({ title: "Photosynthesis", hue: 130, areas: [{ title: "Light reactions", afterThis: "Explain how light becomes chemical energy." }], contexts: contexts(6), ...over });
+const ask = (choices: string[]) => json({ ask: { question: "Which part first?", choices } });
+const planOf = (got: { kind: string; draft: unknown }) => got.draft as { areas: unknown[]; contexts: unknown[]; hue: number | null; icon?: string | null };
+
+const idea = (title: string, over: Record<string, unknown> = {}) => ({ title, kind: "concept", afterThis: "Explain how it works.", sampleQuestion: "How does it work?", keyPoints: ["one", "two", "three"], buildsOn: [], ...over });
+const ideas = (...items: unknown[]) => json({ ideas: items });
+
+const ref = (n: number): IdeaRef => ({ id: tid("i", n), title: `Idea ${n}`, area: "A", areaId: "unsorted", space: tid("s", n), spaceTitle: `Space ${n}`, afterThis: "", keyPoints: [] });
+const offered = [1, 2, 3, 4, 5, 6].map((n) => ({ a: ref(n), b: ref(n + 10), score: 1 }));
+const bridge = (n: number) => ({ pair: `p${n}`, sentence: `Idea ${n} and idea ${n + 10} work by the same rule.` });
+
+const splitIdea = { title: "T", kind: "concept" as const, afterThis: "Say it.", points: ["a", "b", "c", "d"], why: "points" as const };
+const part = (extra: Record<string, unknown>) => ({ title: "T", ...extra });
+const splitOf = (key: string, label: string, groups: number[][]) => json({ [key]: groups.map((g) => part({ afterThis: "Say it.", kind: "fact", [label]: g.map((n) => `${label === "points" ? "P" : label === "ideas" ? "I" : "A"}${n}`) })) });
+const areaIn = { space: "S", title: "A", ideas: ["a", "b", "c", "d"] };
+const spaceIn = { title: "S", areas: ["a", "b", "c", "d"].map((title) => ({ title, ideas: [] })) };
+
+// ---- teaching ----------------------------------------------------------------------------------------------------
+
+const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
+const points = K.map((id, i) => ({ id, text: `Key point ${i + 1}` }));
+const lessonIn = (kind: LessonInput["idea"]["kind"] = "concept"): LessonInput => ({ space: { title: "S", kind: "knowledge" }, idea: { title: "Idea", kind, afterThis: "Do it." }, points });
+const lessonParts = () => JSON.parse(lessonReply()) as { cards: { text: string; points: string[]; check: Record<string, unknown> }[]; points: Record<string, { mustHaves: string[]; wrongs: unknown[] }> };
+const lessonWith = (change: (r: ReturnType<typeof lessonParts>) => void) => {
+  const r = lessonParts();
+  change(r);
+  return json({ opener: { kind: "problem", text: "Suppose this happens. What would you do?" }, ...r });
+};
+const lesson = { opener: "Opener.", cards: [1, 2, 3].map(cardText) };
+const bankPoints = K.map((id, i) => ({ id, text: `Key point ${i + 1}`, mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] }));
+const facts = { space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." }, lesson };
+const bankIn: BankInput = { ...facts, points: bankPoints, practice: 2 };
+const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], contexts: [] } };
+const refillIn = (practice: number, transferToo: boolean): RefillInput => ({ ...facts, point: bankPoints[0]!, others: ["Key point 2"], need: { practice, transfer: transferToo }, have: { types: [], prompts: [], contexts: [] } });
+const questions = (...q: unknown[]) => json({ questions: q });
+const counts = (got: { questions: { keyPoints: unknown[]; type: string }[] }) => got.questions.map((q) => (q.type === "transfer" ? "T" : q.keyPoints.length > 1 ? "W" : "p")).join("");
+
+// ---- grading -----------------------------------------------------------------------------------------------------
+
+const gradeAsk: GradeAsk = { attempt: tid("e", 1), question: "Q?", reference: "r", answer: "my words", points: [{ id: K[0]!, text: "one", mustHaves: ["m"] }, { id: K[1]!, text: "two", mustHaves: ["m"] }] };
+const graded = (answers: unknown[]) => json({ answers });
+const one = (points: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ answer: "A1", summary: "Mostly there.", points, ...extra });
+const marks = { P1: { mark: "gotIt", quote: "my words" }, P2: { mark: "notYet", missing: "Not mentioned", tip: "Look at the second point again." } };
+
+/** A reader that refuses by throwing, as one that returns its refusal: the sentence it would show. */
+const refusal = <T,>(read: () => T): T | string => {
+  try {
+    return read();
+  } catch (e) {
+    return (e as Error).message;
+  }
+};
+
+const fenced = (text: string) => `\`\`\`markdown\n${text}\n\`\`\``;
+
+const ROWS: readonly Row[] = [
+  {
+    task: "space.create",
+    read: (t) => readSpaceReply(t, "plants", true),
+    ok: plan(),
+    okIs: (got: { kind: string; draft: unknown }) => expect(planOf(got)).toMatchObject({ hue: 130, areas: [{ title: "Light reactions" }], contexts: contexts(6) }),
+    limits: [
+      { says: "at least one", reply: plan({ areas: [] }), becomes: "refused" },
+      { says: "differs from the others and from the Space's", reply: plan({ areas: [{ title: "photosynthesis", afterThis: "Explain it." }] }), becomes: "refused" },
+      { says: "6 to 10", reply: plan({ contexts: contexts(5) }), becomes: "refused" },
+      { says: "6 to 10", reply: plan({ contexts: contexts(14) }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).contexts).toHaveLength(10) },
+      { says: "Never invent a name", reply: plan({ icon: "no-such-icon" }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).icon ?? null).toBeNull() },
+      { says: "0 to 350 in steps of 10", reply: plan({ hue: 1000 }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).hue).toBeNull() },
+      { says: "2 to 4 choices", reply: ask(["Organic chemistry"]), becomes: "refused" },
+      { says: "2 to 4 choices", reply: ask(["A", "B", "C", "D", "E", "F"]), becomes: (got: { kind: string; ask: { choices: string[] } }) => expect(got.ask.choices).toEqual(["A", "B", "C", "D"]) },
+      { says: "none the words they typed", reply: ask(["plants", "Botany"]), becomes: "refused" },
+    ],
+  },
+  {
+    task: "area.open",
+    read: (t) => readIdeasDraft(t, ["Known idea"]),
+    ok: ideas(idea("First idea"), idea("Second idea", { buildsOn: ["First idea", "Known idea"] })),
+    okIs: (got: { ideas: { title: string; buildsOn: string[] }[] }) => expect(got.ideas).toMatchObject([{ title: "First idea" }, { title: "Second idea", buildsOn: ["First idea", "Known idea"] }]),
+    limits: [
+      { says: "2 to 4 key points", reply: ideas(idea("A", { keyPoints: ["only"] })), becomes: "refused" },
+      { says: "2 to 4 key points", reply: ideas(idea("A", { keyPoints: ["1", "2", "3", "4", "5"] })), becomes: "refused" },
+      { says: "exactly three", reply: ideas(idea("A", { kind: "viewpoint", keyPoints: ["1", "2", "3", "4"] })), becomes: "refused" },
+      { says: "exactly one of", reply: ideas(idea("A", { kind: "topic" })), becomes: "refused" },
+      { says: "Do not join two skills with", reply: ideas(idea("A", { afterThis: "Explain the rule and apply the rule to a case." })), becomes: "refused" },
+      { says: '"sampleQuestion"', reply: ideas(idea("A", { sampleQuestion: "" })), becomes: "refused" },
+      { says: "earlier ones in your list", reply: ideas(idea("A", { buildsOn: ["B"] }), idea("B")), becomes: (got: { ideas: { title: string; buildsOn: string[] }[] }) => expect(got.ideas[0]!.buildsOn).toEqual([]) },
+      { says: "at most 8", reply: json({ ideas: Array.from({ length: 10 }, (_, n) => idea(`New ${n}`)), backlinks: Array.from({ length: 10 }, (_, n) => ({ from: `Old ${n}`, to: `New ${n}` })) }), becomes: (got: { backlinks: unknown[] }) => expect(got.backlinks.length).toBeLessThanOrEqual(8) },
+    ],
+  },
+  {
+    task: "area.redraft",
+    read: screenReplacements,
+    ok: ideas(idea("Half one"), idea("Half two")),
+    okIs: (got: { item: { title: string }; reasons: string[] }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one", "Half two"]),
+    limits: [
+      { says: "pass the size test", reply: ideas(idea("Half one"), idea("Too big", { keyPoints: ["1", "2", "3", "4", "5"] })), becomes: (got: { item: { title: string } }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one"]) },
+      { says: 'no "backlinks"', reply: json({ ideas: [idea("Half one")], backlinks: [{ from: "Old", to: "Half one" }] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+    ],
+  },
+  {
+    task: "space.overview",
+    read: readOverview,
+    ok: words(300),
+    okIs: (got: { markdown: string }) => expect(got.markdown).toBe(words(300)),
+    limits: [
+      { says: "250 to 400 words", reply: words(100), becomes: "refused" },
+      { says: "250 to 400 words", reply: words(600), becomes: "refused" },
+      { says: "Do not wrap the whole reply in a code fence", reply: fenced(words(300)), becomes: (got: { markdown: string }) => expect(got.markdown).toBe(words(300)) },
+    ],
+  },
+  {
+    task: "bridge.suggest",
+    read: (t) => readBridgeDrafts(t, offered),
+    ok: json({ bridges: [bridge(2), bridge(1)] }),
+    okIs: (got: { sentence: string }[]) => expect(got).toHaveLength(2),
+    limits: [
+      { says: "Use {\"bridges\": []} when none is connected", reply: json({ bridges: [] }), becomes: (got: unknown[]) => expect(got).toEqual([]) },
+      { says: "Do not choose a pair that was not offered", reply: json({ bridges: [bridge(1), bridge(9)] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+      { says: "Each pair has an id", reply: json({ bridges: [bridge(1), bridge(1)] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+    ],
+  },
+  {
+    task: "idea.splitPlan",
+    read: (t) => readIdeaSplit(t, splitIdea),
+    ok: splitOf("ideas", "points", [[1, 2], [3, 4]]),
+    okIs: (got: { parts: { points: number[] }[] }) => expect(got.parts.map((p) => p.points)).toEqual([[0, 1], [2, 3]]),
+    limits: [
+      { says: "2 or 3 ideas", reply: splitOf("ideas", "points", [[1, 2, 3, 4]]), becomes: "refused" },
+      { says: "2 or 3 ideas", reply: splitOf("ideas", "points", [[1], [2], [3], [4]]), becomes: "refused" },
+      { says: "every key point in exactly one idea", reply: splitOf("ideas", "points", [[1, 2], [2, 3, 4]]), becomes: "refused" },
+      { says: "Do not rewrite, drop or add key points", reply: splitOf("ideas", "points", [[1, 2], [3]]), becomes: "refused" },
+    ],
+  },
+  {
+    task: "area.splitPlan",
+    read: (t) => readAreaSplit(t, areaIn),
+    ok: splitOf("areas", "ideas", [[1, 2], [3, 4]]),
+    okIs: (got: { parts: { ideas: number[] }[] }) => expect(got.parts.map((p) => p.ideas)).toEqual([[0, 1], [2, 3]]),
+    limits: [
+      { says: "at least 2 areas", reply: splitOf("areas", "ideas", [[1, 2, 3, 4]]), becomes: "refused" },
+      { says: "exactly one area", reply: splitOf("areas", "ideas", [[1, 2], [2, 3, 4]]), becomes: "refused" },
+      { says: "Do not rename, drop or add ideas", reply: splitOf("areas", "ideas", [[1, 2], [3, 4, 5]]), becomes: "refused" },
+    ],
+  },
+  {
+    task: "space.splitPlan",
+    read: (t) => readSpaceSplit(t, spaceIn),
+    ok: splitOf("spaces", "areas", [[1, 2], [3, 4]]),
+    okIs: (got: { parts: { areas: number[] }[] }) => expect(got.parts.map((p) => p.areas)).toEqual([[0, 1], [2, 3]]),
+    limits: [
+      { says: "at least 2 Spaces", reply: splitOf("spaces", "areas", [[1, 2, 3, 4]]), becomes: "refused" },
+      { says: "exactly one Space", reply: splitOf("spaces", "areas", [[1, 2], [2, 3, 4]]), becomes: "refused" },
+      { says: "Do not rename, drop or add areas", reply: splitOf("spaces", "areas", [[1, 2], [3]]), becomes: "refused" },
+    ],
+  },
+  {
+    task: "idea.lesson",
+    read: (t) => readLesson(t, lessonIn()),
+    ok: lessonReply(),
+    okIs: (got: { kind: string; cards: unknown[]; checks: unknown[] }) => expect([got.kind, got.cards.length, got.checks.length]).toEqual(["lesson", 3, 3]),
+    limits: [
+      { says: "2 to 6 cards", reply: lessonWith((r) => (r.cards = r.cards.slice(0, 1))), becomes: "refused" },
+      { says: "2 to 6 cards", reply: lessonWith((r) => (r.cards = [...r.cards, ...r.cards, ...r.cards])), becomes: "refused" },
+      { says: "Every key point is taught on at least one card", reply: lessonWith((r) => (r.cards = r.cards.slice(0, 2))), becomes: "refused" },
+      { says: 'begins with a "### " heading', reply: lessonWith((r) => (r.cards[0]!.text = "No heading. " + sentenceOf(1))), becomes: "refused" },
+      { says: "Never give each sentence its own paragraph", reply: lessonWith((r) => (r.cards[0]!.text = `### Key point 1\n\n${["One.", "Two.", "Three.", "Four.", sentenceOf(1)].join("\n\n")}`)), becomes: "refused" },
+      { says: "exactly one tap check", reply: lessonWith((r) => delete (r.cards[0] as Partial<typeof r.cards[0]>).check), becomes: "refused" },
+      { says: "copied exactly from the card's text", reply: lessonWith((r) => (r.cards[0]!.check["taughtBy"] = "A sentence the card never says.")), becomes: "refused" },
+      { says: "a concept opens with \"problem\"", reply: json({ ...lessonParts(), opener: { kind: "hook", text: "A hook." } }), becomes: "refused" },
+      { says: "1 to 4 short phrases", reply: lessonWith((r) => (r.points["P1"]!.mustHaves = [])), becomes: "refused" },
+      { says: "1 to 4 short phrases", reply: lessonWith((r) => (r.points["P1"]!.mustHaves = ["1", "2", "3", "4", "5", "6"])), becomes: (got: { criteria: { mustHaves: string[] }[] }) => expect(got.criteria[0]!.mustHaves).toHaveLength(4) },
+      { says: "1 to 3 common wrong answers", reply: lessonWith((r) => (r.points["P1"]!.wrongs = [])), becomes: "refused" },
+      { says: "1 to 3 common wrong answers", reply: lessonWith((r) => (r.points["P1"]!.wrongs = [1, 2, 3, 4, 5].map((n) => ({ text: `w${n}`, why: `y${n}` })))), becomes: (got: { criteria: { wrongs: unknown[] }[] }) => expect(got.criteria[0]!.wrongs).toHaveLength(3) },
+      { says: "2 or 3 ideas", reply: json({ several: [{ title: "A", kind: "fact", afterThis: "Say it.", points: ["P1", "P2", "P3"] }] }), becomes: "refused" },
+      { says: "every key point in exactly one", reply: json({ several: [{ title: "A", points: ["P1", "P2"] }, { title: "B", points: ["P2", "P3"] }] }), becomes: "refused" },
+    ],
+  },
+  {
+    task: "idea.check",
+    read: (t) => readCheck(t, { idea: { title: "I", kind: "concept" }, points, lesson: "L" }),
+    ok: json({ ok: false, points: ["P2"], why: "P2 says the opposite of what is true." }),
+    okIs: (got: { ok: boolean; keyPoints: string[] }) => expect([got.ok, got.keyPoints]).toEqual([false, [K[1]]]),
+    limits: [
+      { says: '{"ok": true} if it passes', reply: json({ ok: true }), becomes: (got: { ok: boolean }) => expect(got.ok).toBe(true) },
+      { says: "leave \"points\" empty if it is the lesson as a whole", reply: json({ ok: false, points: [], why: "The whole lesson is muddled." }), becomes: (got: { keyPoints: unknown[] }) => expect(got.keyPoints).toEqual([]) },
+      { says: "the mistake, in a sentence", reply: json({ ok: false, points: ["P1"] }), becomes: "refused" },
+      { says: "naming the key points", reply: json({ ok: false, points: ["P7"], why: "Wrong." }), becomes: "refused" },
+    ],
+  },
+  {
+    task: "idea.bank",
+    read: (t) => readBank(t, bankIn),
+    ok: firstBankReply(2),
+    okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW"),
+    limits: [
+      { says: "exactly the number", reply: bankReply(), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW") },
+      { says: "Write no transfer question here", reply: questions(question(1, 0), question(1, 1), transfer(1)), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("pp") },
+      { says: "copied exactly from the lesson", reply: questions(question(1, 0), question(1, 1, { taughtBy: "A sentence the lesson never says." })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
+      { says: "whose \"points\" lists EVERY key point", reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true) },
+      { says: "Never more than two of one kind", reply: questions(...[0, 1, 2].map((n) => question(1, n, { form: "tap", shape: "sort", prompt: `Sort ${n}.`, groups: ["x", "y"], items: [{ text: `a${n}`, group: "x" }, { text: `b${n}`, group: "y" }, { text: `c${n}`, group: "x" }] }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(2) },
+      { says: '"reference"', reply: questions(question(1, 0), question(1, 1, { reference: "" })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
+    ],
+  },
+  {
+    task: "bank.refill",
+    read: (t) => readRefill(t, refillIn(2, true)),
+    ok: refillReply(1, 2, true),
+    okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT"),
+    limits: [
+      { says: "Write only the questions asked for", reply: refillReply(1, 5, true), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT") },
+      { says: "all on P1", reply: questions(question(2, 14, { points: ["P2"] })), becomes: "refused" },
+      { says: "found nowhere in the lesson", reply: questions(transfer(1, { context: "Card 1 begins" })), becomes: "refused" },
+      { says: "taught", reply: questions(question(1, 14, { taughtBy: "A sentence the lesson never says." })), becomes: "refused" },
+    ],
+  },
+  {
+    task: "bank.whole",
+    read: (t) => readWhole(t, wholeIn),
+    ok: questions(whole()),
+    okIs: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.map((q) => q.keyPoints.length)).toEqual([3]),
+    limits: [
+      { says: "lists EVERY key point", reply: questions(whole({ points: ["P1", "P2"] })), becomes: "refused" },
+      { says: "typed question", reply: questions(whole({ form: "tap", shape: "choose", options: [{ text: "a", right: true }, { text: "b", wrong: "P1.W1" }, { text: "c", wrong: "P1.W2" }] })), becomes: "refused" },
+      { says: "never transfer", reply: questions(whole({ type: "transfer" })), becomes: "refused" },
+    ],
+  },
+  {
+    task: "answer.grade",
+    read: (t) => refusal(() => readGrades(t, [gradeAsk])),
+    ok: graded([one(marks)]),
+    okIs: (got: { points: Record<string, { mark: string }>; summary?: string }[]) => expect([got[0]!.points[K[0]!]!.mark, got[0]!.points[K[1]!]!.mark, got[0]!.summary]).toEqual(["gotIt", "notYet", "Mostly there."]),
+    limits: [
+      { says: "every key point exactly once", reply: graded([one({ P1: marks.P1 })]), becomes: "refused" },
+      { says: "Include every answer", reply: graded([]), becomes: "refused" },
+      { says: "exactly once, by its label", reply: graded([one(marks), one(marks)]), becomes: "refused" },
+      { says: "by its label", reply: graded([one(marks, { answer: "A2" })]), becomes: "refused" },
+      { says: '"untested"', reply: graded([one({ ...marks, P2: { mark: "fine" } })]), becomes: "refused" },
+      { says: "for each key point listed with it", reply: graded([one({ ...marks, P3: { mark: "gotIt", quote: "x" } })]), becomes: "refused" },
+      { says: "one short sentence", reply: graded([one(marks, { summary: words(200) })]), becomes: (got: { summary?: string }[]) => expect(got[0]!.summary!.length).toBeLessThanOrEqual(240) },
+    ],
+  },
+];
+
+describe("a task's contract and the reader of its reply", () => {
+  it("covers every task whose reply is read by code, and only those", () => {
+    const readByCode = TASKS.rows.map((t) => t.id).filter((id) => !id.startsWith("idea.explain") && id !== "idea.ask" && id !== "idea.compare");
+    expect(ROWS.map((r) => r.task).sort()).toEqual([...readByCode].sort());
+  });
+
+  for (const row of ROWS) {
+    describe(row.task, () => {
+      const contract = TASKS.info(row.task).prompt.contract;
+      it("accepts a reply built from what the contract asks for", () => {
+        const got = row.read(row.ok);
+        expect(typeof got === "string" ? got : "accepted", typeof got === "string" ? got : "").toBe("accepted");
+        row.okIs(got as never);
+      });
+      it.each(row.limits.map((l) => [l.says, l] as const))("states %s, and a reply that breaks it is refused or trimmed as the reader does", (_says, limit) => {
+        expect(contract).toContain(limit.says);
+        const got = row.read(limit.reply);
+        if (limit.becomes === "refused") expect(typeof got, String(got)).toBe("string");
+        else {
+          expect(typeof got, String(got)).not.toBe("string");
+          limit.becomes(got as never);
+        }
+      });
+    });
+  }
+});
