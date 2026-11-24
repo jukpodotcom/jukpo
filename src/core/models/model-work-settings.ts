@@ -1,4 +1,16 @@
-/** Per-device limits for model work. Invalid file fields fall back independently. */
+/**
+ * How much model work this device runs: how many calls at once (`callsAtOnce`, 2 to 6) and whether
+ * work the learner is not waiting for runs at all (`background`). Per device: kept beside the rules
+ * in the device folder's rules file; models.ts reads it and holds it.
+ *
+ * Hides: what a well-formed setting is, and that reading never fails (a file that is missing, torn or
+ * holds a field out of range is the defaults, field by field).
+ *
+ * What a caller may rely on: `parseWorkSettings` always answers with settings `isWorkSettings` accepts;
+ * `isWorkSettings` is the one check a change must pass before it is kept.
+ */
+
+/** Per-device limits for model work. */
 export interface WorkSettings {
   callsAtOnce: number;
   background: boolean;

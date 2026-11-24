@@ -4,8 +4,8 @@
  * changes until the learner says yes in the dialog) and "Not now" (not offered
  * again on this device for 30 days). Nothing is shown when there is nothing to offer.
  *
- * Where it is mounted: the Space page, under its head. The idea page does not mount it yet:
- * `only` is the hook for that (the offers about one idea), to be used there once the idea page exists.
+ * Where it is mounted: the Space page, under its head (every offer), and the idea page (`only`: the
+ * offers about that one idea).
  *
  * The words are the learning design's: Space, area, idea, key point. Titles come
  * from the Space as it is; no number from the rules is said in them (a learner may change
