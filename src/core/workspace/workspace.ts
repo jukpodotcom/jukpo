@@ -79,6 +79,7 @@ import { newId, type AreaId, type BridgeId, type EventId, type FolderId, type Id
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
+import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
@@ -809,7 +810,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async eraseSpace(id) {
       await act(async (r) => {
         // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
-        await forgetErased(new Set(await r.eraseSpace(id)));
+        const going = await r.eraseSpace(id).catch((e: unknown) => {
+          throw stillReadWords(e, id, (sid) => all.find((s) => s.id === sid)?.title);
+        });
+        await forgetErased(new Set(going));
       });
     },
 
