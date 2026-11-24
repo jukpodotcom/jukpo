@@ -69,7 +69,7 @@ async function registerPort(): Promise<void> {
   for (const m of DEVICE_METHOD_NAMES) handlers[`device:${m}`] = device[m] as (...args: never[]) => unknown;
   const own: Record<(typeof PORT_METHOD_NAMES)[number], () => Promise<string>> = { machine };
   for (const m of PORT_METHOD_NAMES) handlers[`port:${m}`] = own[m];
-  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env });
+  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env, log: (line) => console.info(line) });
   models = adapter;
   for (const m of MODELS_METHOD_NAMES.filter((name) => name !== "complete")) handlers[`models:${m}`] = adapter[m] as (...args: never[]) => unknown;
   const theShell = createShell({

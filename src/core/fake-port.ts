@@ -10,7 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -124,6 +124,8 @@ export class FakeModels implements ModelsPort {
   tierChoices: { -readonly [T in Tier]: ModelChoice | null } = { fast: null, standard: null, deep: null };
   statuses: ProviderStatus[] = [];
   script: (request: CompleteRequest) => readonly string[] | Error = () => ["ok"];
+  /** Statuses each reply reports before its first piece (what a model that thinks first would say). */
+  thinking: readonly ModelStatus[] = [];
   async providers() {
     return this.statuses;
   }
@@ -137,13 +139,14 @@ export class FakeModels implements ModelsPort {
   async setTier(tier: Tier, choice: ModelChoice | null) {
     this.tierChoices[tier] = choice;
   }
-  complete(request: CompleteRequest, onText: (text: string) => void): Completion {
+  complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion {
     this.requests.push(request);
     let stopped = false;
     const pieces = this.script(request);
     const result = (async () => {
       if (pieces instanceof Error) throw pieces;
       let text = "";
+      for (const status of this.thinking) onStatus?.(status);
       for (const piece of pieces) {
         await Promise.resolve();
         if (stopped) throw new Error("STOPPED: Stopped.");

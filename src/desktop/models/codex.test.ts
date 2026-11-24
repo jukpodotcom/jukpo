@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
+import { activityOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel } from "./codex";
 import { fakeLauncher, peer, testEnvironment, type FakeChild, type Spawned } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -263,5 +263,36 @@ describe("signing in to Codex", () => {
     setTimeout(() => stop.abort(new Fault("TIMEOUT", "Signing in with ChatGPT was not finished in time. Try again.")), 50);
     await expect(provider.signIn(stop.signal)).rejects.toThrow("TIMEOUT: Signing in with ChatGPT was not finished in time");
     expect(spawned[0]?.child.signals).toContain("SIGTERM");
+  });
+});
+
+describe("a Codex reply that reasons first", () => {
+  it("reports reasoning items and their deltas as thinking, other items as working, and keeps them out of the text", async () => {
+    const { provider } = codex((m, io) => {
+      if (m.method === "thread/start") io.reply(m.id, { thread: { id: "t" } });
+      else {
+        io.reply(m.id, {});
+        io.say({ method: "item/started", params: { threadId: "t", turnId: "u", item: { id: "r1", type: "reasoning" } } });
+        io.say({ method: "item/reasoning/summaryTextDelta", params: { threadId: "t", turnId: "u", itemId: "r1", delta: "secret thought" } });
+        io.say({ method: "item/started", params: { threadId: "t", turnId: "u", item: { id: "x1", type: "commandExecution" } } });
+        io.say({ method: "item/started", params: { threadId: "t", turnId: "u", item: { id: "f1", type: "agentMessage", phase: "final_answer" } } });
+        io.say({ method: "item/agentMessage/delta", params: { threadId: "t", turnId: "u", itemId: "f1", delta: "Answer." } });
+        io.say({ method: "turn/completed", params: { threadId: "t", turn: { status: "completed" } } });
+      }
+    });
+    const pieces: string[] = [];
+    const kinds: string[] = [];
+    await provider.stream(job(), (t) => pieces.push(t), live(), (k) => kinds.push(k));
+    expect(pieces).toEqual(["Answer."]);
+    expect(kinds).toEqual(["thinking", "thinking", "working"]);
+  });
+
+  it("names which notifications are activity", () => {
+    expect(activityOf("item/reasoning/textDelta", {})).toBe("thinking");
+    expect(activityOf("item/completed", { item: { type: "reasoning" } })).toBe("thinking");
+    expect(activityOf("item/agentMessage/delta", {})).toBeNull();
+    expect(activityOf("item/started", { item: { type: "agentMessage" } })).toBeNull();
+    expect(activityOf("turn/plan/updated", {})).toBe("working");
+    expect(activityOf("thread/started", {})).toBeNull();
   });
 });

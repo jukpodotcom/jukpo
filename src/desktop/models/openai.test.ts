@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Fault } from "./fault";
 import { testEnvironment } from "./fakes";
-import { createOpenAI } from "./openai";
+import { activityOf, createOpenAI } from "./openai";
 import type { Job } from "./provider";
 
 interface Seen { method?: string; url?: string; auth?: string; body?: Record<string, unknown> }
@@ -157,5 +157,24 @@ describe("an OpenAI-compatible reply", () => {
     const stop = new AbortController();
     setTimeout(() => stop.abort(new Fault("TIMEOUT", "took too long")), 50);
     await expect(provider().stream(job(), () => undefined, stop.signal)).rejects.toThrow("TIMEOUT: took too long");
+  });
+});
+
+describe("an OpenAI-compatible reply that reasons first", () => {
+  it("reports streamed reasoning (under any of its usual names) and tool calls as activity, never as text", async () => {
+    handler = (_q, res) => {
+      sse(res, { choices: [{ delta: { role: "assistant" } }] }, { choices: [{ delta: { reasoning_content: "secret" } }] }, { choices: [{ delta: { reasoning: "secret" } }] },
+        { choices: [{ delta: { reasoning_details: [{ text: "secret" }] } }] }, { choices: [{ delta: { tool_calls: [{ index: 0 }] } }] }, delta("Hi"), "[DONE]");
+      res.end();
+    };
+    const pieces: string[] = [];
+    const kinds: string[] = [];
+    await provider().stream(job(), (t) => pieces.push(t), live(), (k) => kinds.push(k));
+    expect(pieces).toEqual(["Hi"]);
+    expect(kinds).toEqual(["thinking", "thinking", "thinking", "working"]);
+  });
+
+  it("a delta with empty reasoning, or only a role, proves nothing", () => {
+    expect([activityOf({}), activityOf({ role: "assistant" }), activityOf({ reasoning_content: "" }), activityOf({ reasoning_content: null })]).toEqual([null, null, null, null]);
   });
 });

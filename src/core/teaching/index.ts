@@ -29,7 +29,7 @@
  * input)` that returns a union; the caller would narrow it every time and the
  * prompts still would not share anything but streaming.
  */
-import type { ChatMessage } from "../port";
+import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
 import { ModelError, type Models } from "../models";
 import { BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
@@ -57,9 +57,9 @@ export interface CheckedLesson {
 
 export interface Teaching {
   /** An idea's lesson, or the answer that it is several ideas (Standard tier, streamed). */
-  lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void): Taught<LessonResult>;
+  lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void): Taught<LessonResult>;
   /** The whole grid of questions (Standard tier). Falls back to one refill call per key point if the whole reply cannot be had. */
-  bank(input: BankInput): Taught<BankResult>;
+  bank(input: BankInput, onStatus?: (status: ModelStatus) => void): Taught<BankResult>;
   /** More questions for one key point (Standard tier). */
   refill(input: RefillInput): Taught<RefillResult>;
   /** One whole-idea question, on every key point of the idea (Standard tier). */
@@ -70,7 +70,7 @@ export interface Teaching {
 
 export function createTeaching(models: Models): Teaching {
   /** A started reply and how to read it: `read` turns the whole text into a value or a reason. */
-  function run<T>(task: string, request: { system: string; messages: readonly ChatMessage[] }, read: (text: string) => T | string, onText?: (soFar: string) => void): Taught<T> {
+  function run<T>(task: string, request: { system: string; messages: readonly ChatMessage[] }, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void): Taught<T> {
     let text = "";
     let settled = false;
     // Who writes is who answers when it is asked: a tier changed while the reply is coming does not change the author.
@@ -81,6 +81,7 @@ export function createTeaching(models: Models): Teaching {
         text += piece;
         if (!settled) onText?.(text);
       },
+      ...(onStatus ? { onStatus: (status: ModelStatus) => !settled && onStatus(status) } : {}),
     });
     const result = (async () => {
       const whole = await reply.result;
@@ -95,7 +96,7 @@ export function createTeaching(models: Models): Teaching {
   }
 
   return {
-    lesson(input, onPartial) {
+    lesson(input, onPartial, onStatus) {
       let last = "";
       const show = (text: string) => {
         const preview = previewLesson(text);
@@ -106,14 +107,14 @@ export function createTeaching(models: Models): Teaching {
       };
       let stopped = false;
       let reply = "";
-      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), (t) => ((reply = t), readLesson(t, input)), show);
+      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), (t) => ((reply = t), readLesson(t, input)), show, onStatus);
       const result = (async () => {
         try {
           return await current.result;
         } catch (e) {
           const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
           if (!redo) throw e;
-          current = run(LESSON_TASK, redo, (t) => readLesson(t, input), show);
+          current = run(LESSON_TASK, redo, (t) => readLesson(t, input), show, onStatus);
           return await current.result;
         }
       })();
@@ -125,11 +126,11 @@ export function createTeaching(models: Models): Teaching {
         },
       };
     },
-    bank(input) {
+    bank(input, onStatus) {
       let stopped = false;
       let current: { stop(): void } | null = null;
       const result = (async () => {
-        const first = run(BANK_TASK, bankRequest(input), (t) => readBank(t, input));
+        const first = run(BANK_TASK, bankRequest(input), (t) => readBank(t, input), undefined, onStatus);
         current = first;
         try {
           return await first.result;
@@ -154,7 +155,7 @@ export function createTeaching(models: Models): Teaching {
             need: { practice: input.practice, transfer: true },
             have: { types: [], prompts: questions.map((q) => q.prompt), contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))] },
           };
-          const one = run(REFILL_TASK, refillRequest(ask), (t) => readRefill(t, ask));
+          const one = run(REFILL_TASK, refillRequest(ask), (t) => readRefill(t, ask), undefined, onStatus);
           current = one;
           try {
             const got = await one.result;

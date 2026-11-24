@@ -164,6 +164,15 @@ export interface CompleteRequest {
 /** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."). */
 export type ModelErrorCode = "NO_MODEL" | "OFF" | "NOT_INSTALLED" | "SIGNED_OUT" | "NEEDS_SETUP" | "STOPPED" | "TIMEOUT" | "INVALID" | "FAILED";
 
+/**
+ * What a reply is doing, coarsely: "thinking" or "working" (the model has shown it is at it, but has written no text yet) or
+ * "writing" (text is coming), and the seconds since the call began. Never any content.
+ */
+export interface ModelStatus {
+  readonly phase: "thinking" | "working" | "writing";
+  readonly seconds: number;
+}
+
 /** One reply under way. */
 export interface Completion {
   /** The whole text, once the reply ends; rejects with a `ModelErrorCode` message. */
@@ -193,8 +202,8 @@ export interface ModelsPort {
   tiers(): Promise<Tiers>;
   /** Chooses a tier's model; null clears it. */
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
-  /** One reply; `onText` gets each piece as it is written. */
-  complete(request: CompleteRequest, onText: (text: string) => void): Completion;
+  /** One reply; `onText` gets each piece as it is written, `onStatus` what the model is doing meanwhile (about once a second until text comes). */
+  complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion;
 }
 
 export type Platform = "macos" | "windows" | "linux";

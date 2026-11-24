@@ -50,7 +50,7 @@ import { RecordError } from "./context";
 import { haveOf, needOf, needsWhole, refillNeed, spentTransfers } from "./learning/bank";
 import { learningOf, nextNewIdea } from "./learning";
 import type { Rules } from "./learning/rules";
-import type { ModelErrorCode } from "./port";
+import type { ModelErrorCode, ModelStatus } from "./port";
 import type { IdeaView, SpaceState } from "./replay";
 import type { LearningRecord } from "./record";
 import type { SpaceHandle, TeachingQuestion } from "./space";
@@ -71,6 +71,8 @@ export interface LessonState {
   readonly phase: "writing" | "ready" | "failed";
   readonly step: "lesson" | "questions" | "saving" | null;
   readonly preview: LessonPreview | null;
+  /** What the model is doing right now (thinking, writing, the seconds so far), while a step waits on it; null otherwise. */
+  readonly status: ModelStatus | null;
   readonly checking: boolean;
   readonly error: LessonError | null;
 }
@@ -310,6 +312,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const { value, by } = await turn(job, () => {
         const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
           if (!job.stopped) setState(job, { preview });
+        }, (status) => {
+          if (!job.stopped) setState(job, { status });
         });
         job.stop = () => made.stop();
         return made.result;
@@ -325,14 +329,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
     }
     const lesson = kept.lesson;
 
-    setState(job, { step: "questions" });
+    setState(job, { step: "questions", status: null });
     const criteria = new Map(lesson.criteria.map((c) => [c.keyPoint, c]));
     const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) } };
     const points = pointsOf(idea, criteria);
     const used = contextsOf(idea);
     const bank = await turn(job, () => {
       const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
-      const making = deps.teaching.bank({ ...facts, points, practice: rules.bankMin, used, ...(missed.length > 0 ? { missed } : {}) });
+      const making = deps.teaching.bank({ ...facts, points, practice: rules.bankMin, used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
+        if (!job.stopped) setState(job, { status });
+      });
       job.stop = () => making.stop();
       return making.result;
     });
@@ -345,7 +351,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (haveOf(p.id, questions, () => true, () => true).practice < rules.refillBelow) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
     }
 
-    setState(job, { step: "saving" });
+    setState(job, { step: "saving", status: null });
     const written = await handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, questionsBy: bank.by, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
     job.kept = null;
     return written === null ? "elsewhere" : "written";
@@ -400,7 +406,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (!handle) return Promise.resolve();
     if (again) rewrites.set(idea, [...recent(idea), deps.now()]);
     const failed = had?.state.phase === "failed" ? had : null;
-    const job: Job = { state: { phase: "writing", step: "lesson", preview: null, checking: false, error: null }, priority, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null, failures: failed?.failures ?? 0, retryAt: 0 };
+    const job: Job = { state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, priority, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null, failures: failed?.failures ?? 0, retryAt: 0 };
     jobs.set(idea, job);
     notify();
     job.done = (async () => {
@@ -416,7 +422,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         }
         // The record is read again before "ready" is said, so Start the lesson, pressed at once, finds the lesson there.
         if (outcome === "written") await deps.changed();
-        setState(job, { phase: "ready", step: null, preview: null });
+        setState(job, { phase: "ready", step: null, preview: null, status: null });
         // Reports made while it was being written are not answered by it: the next lesson follows (as far as the day's rewrites allow).
         if (outcome === "written") {
           const after = find(await handle.state(), idea);
@@ -438,7 +444,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         }
         job.failures++;
         job.retryAt = deps.now() + pause(job.failures);
-        setState(job, { phase: "failed", step: null, preview: null, error: errorOf(e) });
+        setState(job, { phase: "failed", step: null, preview: null, status: null, error: errorOf(e) });
       }
     })();
     return job.done;

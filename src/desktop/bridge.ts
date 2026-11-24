@@ -45,7 +45,8 @@ const DEVICE_METHODS = {
 /**
  * The models port. `complete` crosses as a request id and the request: the
  * pieces come back as `models:text` events carrying the id (the preload turns
- * them into `onText`), the end as the call's answer. `stop` is the bridge's
+ * them into `onText`), what the model is doing meanwhile as `models:status`
+ * events (into `onStatus`), the end as the call's answer. `stop` is the bridge's
  * own fixed operation, the preload's `Completion.stop()`.
  */
 const MODELS_METHODS = {

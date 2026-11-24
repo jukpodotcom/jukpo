@@ -15,10 +15,16 @@
  * the renderer (an address is validated and kept, then used only by this
  * module); every rejection is a `Fault` ("CODE: message") with no absolute
  * path; the API key is never returned; `shutdown()` ends every process.
+ *
+ * Also hides how a reply's liveness is judged: text and any activity a
+ * provider reports (thinking, tool calls) restart the idle wait, while the
+ * total limit counts from the start whatever happens, and a thought is never
+ * the reply. It reports a coarse status (thinking, working, writing, and the
+ * seconds so far) and logs one timing line per call (no content).
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
+import { PROVIDER_IDS, TIERS, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type Tier, type Tiers } from "../../core/port";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -29,6 +35,7 @@ import { createOpener, type OpenUrl } from "./openurl";
 import { createOpenAI } from "./openai";
 import type { Environment, Provider, Standing } from "./provider";
 import { checkedBaseUrl, createStore, originOf } from "./store";
+import { startTiming, type Outcome } from "./timing";
 
 const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
 
@@ -59,6 +66,10 @@ export interface AdapterOptions {
   readonly fetch?: typeof fetch;
   readonly openUrl?: OpenUrl;
   readonly providers?: Partial<Record<ProviderId, Provider>>;
+  /** Where each call's timing line goes (the main process's log); nowhere if absent. */
+  readonly log?: (line: string) => void;
+  /** Milliseconds from a fixed origin, for timing. */
+  readonly now?: () => number;
 }
 
 export interface ModelsAdapter extends ModelsPort {
@@ -68,6 +79,12 @@ export interface ModelsAdapter extends ModelsPort {
 
 const MINUTE = 60_000;
 const DEFAULT_LIMITS: Limits = { reply: 6 * MINUTE, check: 30_000, signIn: 5 * MINUTE, maxReply: 2_000_000, idle: 90_000 };
+
+/** How a call that rejected with `e` is told in the log. */
+function outcomeOf(e: unknown): Outcome {
+  const code = e instanceof Fault ? e.code : null;
+  return code === "STOPPED" ? "stopped" : code === "TIMEOUT" ? "timeout" : code === "INVALID" ? "invalid" : "error";
+}
 
 /** An `AbortController` that aborts itself with `timeout` after `ms`. */
 function deadline(ms: number, timeout: Fault): { controller: AbortController; done(): void } {
@@ -217,7 +234,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       await store.change((s) => ({ ...s, tiers: { ...s.tiers, [tier]: kept } }));
     },
 
-    complete(request: CompleteRequest, onText): Completion {
+    complete(request: CompleteRequest, onText, onStatus): Completion {
       const stopped = new Fault("STOPPED", "Stopped.");
       const { controller, done } = deadline(limits.reply, new Fault("TIMEOUT", `The model took longer than ${seconds(limits.reply)} to answer.`));
       active.add(controller);
@@ -228,6 +245,21 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         silence = setTimeout(() => controller.abort(new Fault("TIMEOUT", `The model said nothing for ${seconds(limits.idle)}.`)), limits.idle);
       };
       wait();
+      const clock = options.now ?? (() => performance.now());
+      const began = clock();
+      // What the model is doing, said about once a second until the text begins, so the seconds count on while it thinks.
+      let phase: ModelStatus["phase"] | null = null;
+      let ticker: ReturnType<typeof setInterval> | undefined;
+      const report = () => {
+        if (phase !== null) onStatus?.({ phase, seconds: Math.floor((clock() - began) / 1000) });
+      };
+      const show = (next: ModelStatus["phase"]) => {
+        if (phase === next || phase === "writing") return;
+        phase = next;
+        report();
+        if (next === "writing") clearInterval(ticker);
+        else ticker ??= setInterval(report, 1000);
+      };
       const result = (async () => {
         const settings = await store.settings();
         const choice = settings.tiers[request.tier];
@@ -235,22 +267,40 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
+        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, tier: request.tier, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
+        let outcome: Outcome = "error";
         try {
-          await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
-            text += piece;
-            wait();
-            if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
-            else onText(piece);
-          }, controller.signal);
-        } catch (e) {
+          try {
+            await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
+              text += piece;
+              timer.text(piece.length);
+              wait();
+              show("writing");
+              if (text.length > limits.maxReply) controller.abort(new Fault("FAILED", `The reply was longer than ${limits.maxReply} characters, so it was stopped.`));
+              else onText(piece);
+            }, controller.signal, (kind) => {
+              // A thought restarts the idle wait and is counted, never kept; the total limit is not touched.
+              wait();
+              timer.activity();
+              show(kind);
+            });
+          } catch (e) {
+            controller.signal.throwIfAborted();
+            if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
+            throw e instanceof Fault ? e : new Fault("FAILED", `${NAMES[choice.provider]} did not answer.`);
+          }
           controller.signal.throwIfAborted();
-          if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
-          throw e instanceof Fault ? e : new Fault("FAILED", `${NAMES[choice.provider]} did not answer.`);
+          if (text === "") throw new Fault("FAILED", `${NAMES[choice.provider]} sent no text.`);
+          outcome = "ok";
+          return text;
+        } catch (e) {
+          outcome = outcomeOf(e);
+          throw e;
+        } finally {
+          options.log?.(timer.stop(outcome));
         }
-        controller.signal.throwIfAborted();
-        if (text === "") throw new Fault("FAILED", `${NAMES[choice.provider]} sent no text.`);
-        return text;
       })().finally(() => {
+        clearInterval(ticker);
         done();
         clearTimeout(silence);
         active.delete(controller);

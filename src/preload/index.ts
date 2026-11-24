@@ -10,7 +10,7 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 import { CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "../desktop/bridge";
-import type { CompleteRequest, Completion, Port } from "../core/port";
+import type { CompleteRequest, Completion, ModelStatus, Port } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 const root = (name: "record" | "device", methods: readonly string[]) => Object.fromEntries(methods.map((m) => [m, call(`${name}:${m}`)]));
@@ -18,13 +18,21 @@ const root = (name: "record" | "device", methods: readonly string[]) => Object.f
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** One reply: the request id names it for the events and for `stop`; the listener lives exactly as long as the reply. */
-function complete(request: CompleteRequest, onText: (text: string) => void): Completion {
+function complete(request: CompleteRequest, onText: (text: string) => void, onStatus?: (status: ModelStatus) => void): Completion {
   const id = hex(crypto.getRandomValues(new Uint8Array(16)));
   const listener = (_event: unknown, got: unknown, text: unknown) => {
     if (got === id && typeof text === "string") onText(text);
   };
+  const statusListener = (_event: unknown, got: unknown, status: unknown) => {
+    const s = status as Partial<ModelStatus> | null;
+    if (got === id && s && (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") && typeof s.seconds === "number") onStatus?.({ phase: s.phase, seconds: s.seconds });
+  };
   ipcRenderer.on("models:text", listener);
-  const result = (ipcRenderer.invoke("models:complete", id, request) as Promise<string>).finally(() => ipcRenderer.removeListener("models:text", listener));
+  ipcRenderer.on("models:status", statusListener);
+  const result = (ipcRenderer.invoke("models:complete", id, request) as Promise<string>).finally(() => {
+    ipcRenderer.removeListener("models:text", listener);
+    ipcRenderer.removeListener("models:status", statusListener);
+  });
   return { result, stop: () => void ipcRenderer.invoke("models:stop", id).catch(() => undefined) };
 }
 

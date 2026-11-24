@@ -106,7 +106,7 @@ export const CANNED = {
 };
 
 /** The replies the drafting module's three requests get, told apart by words in their own prompts. */
-const SPACES_REPLIES = (delay: number) => [
+const SPACES_REPLIES = (delay: number, think = 0) => [
   { when: SPACE_MARKER, reply: pieces(CANNED.space, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Light reactions"', reply: pieces(CANNED.light, 8), pieceDelayMs: delay },
   { when: 'Area to open: "Calvin cycle"', reply: pieces(CANNED.calvin, 6), pieceDelayMs: delay },
@@ -114,15 +114,15 @@ const SPACES_REPLIES = (delay: number) => [
   ...L8_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
   // A lesson streams in pieces too, so the waiting screen can be seen while it is written.
-  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay })),
+  ...L3_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think })),
   ...L6_REPLIES(),
   ...L9_REPLIES(),
 ];
 
 /** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */
-export async function fakeSpacesModel(root: string, delay = 70) {
+export async function fakeSpacesModel(root: string, delay = 70, think = 0) {
   const bin = join(root, "fakebin");
-  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay) });
+  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay, think) });
   const codex = join(bin, "codex");
   await writeFile(codex, CODEX("null", "[]"));
   await chmod(codex, 0o755);

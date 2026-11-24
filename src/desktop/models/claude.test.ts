@@ -143,3 +143,26 @@ function timeoutSignal(ms: number, reason: Fault): AbortSignal {
   setTimeout(() => controller.abort(reason), ms);
   return controller.signal;
 }
+
+describe("a Claude reply that thinks first", () => {
+  it("reads thinking and tool events as activity, never as text", () => {
+    const event = (e: unknown) => JSON.stringify({ type: "stream_event", event: e });
+    expect(parseLine(event({ type: "content_block_start", content_block: { type: "thinking" } }))).toEqual({ activity: "thinking" });
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "thinking_delta", thinking: "secret thought" } }))).toEqual({ activity: "thinking" });
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "signature_delta", signature: "x" } }))).toEqual({ activity: "thinking" });
+    expect(parseLine(event({ type: "content_block_start", content_block: { type: "tool_use" } }))).toEqual({ activity: "working" });
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{" } }))).toEqual({ activity: "working" });
+    expect(parseLine(event({ type: "content_block_start", content_block: { type: "text" } }))).toBeNull();
+    expect(parseLine(event({ type: "content_block_delta", delta: { type: "text_delta", text: "Hi" } }))).toEqual({ text: "Hi" });
+  });
+
+  it("reports thinking as activity while a fake CLI thinks, then gives only its text", async () => {
+    const { claude } = await setup({ ...signedIn, thinkMs: 250, reply: ["Hi ", "there"] });
+    const pieces: string[] = [];
+    const kinds: string[] = [];
+    await claude.stream(job(), (t) => pieces.push(t), live(), (k) => kinds.push(k));
+    expect(pieces).toEqual(["Hi ", "there"]);
+    expect(kinds.length).toBeGreaterThan(1);
+    expect(new Set(kinds)).toEqual(new Set(["thinking"]));
+  });
+});

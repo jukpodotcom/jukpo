@@ -291,6 +291,10 @@ function Writing({ session, study, onBack, points }: { session: IdeaSession; stu
   const stage = !l || l.step === "lesson" ? 0 : 1;
   const cards = l?.preview?.cards ?? [];
   const about = Math.min(6, Math.max(2, points));
+  // Before any text, say what the model is doing; once cards come, count them.
+  const doing = WAITING.writing.modelDoing(l?.status ?? null);
+  const noteText = stage === 0 ? (cards.length === 0 ? doing : null) ?? WAITING.writing.cardsSoFar(cards.length, about) : doing;
+  const note = noteText === null ? undefined : { at: stage, text: noteText };
   return (
     <StepCard label={WAITING.writing.title} testId="lesson-writing">
       <Part>
@@ -299,7 +303,7 @@ function Writing({ session, study, onBack, points }: { session: IdeaSession; stu
           <p className="text-small text-soft">{WAITING.writing.readyHint}</p>
         ) : (
           <>
-            <Marks.Steps labels={WAITING.writing.steps} step={stage} note={{ at: 0, text: WAITING.writing.cardsSoFar(cards.length, about) }} className="text-body" />
+            <Marks.Steps labels={WAITING.writing.steps} step={stage} note={note} className="text-body" />
             <div role="status" className="flex flex-col gap-1 text-small text-soft">
               <p>{stage === 0 ? WAITING.writing.lesson : WAITING.writing.questions}</p>
               <p className="text-faint">{WAITING.writing.meanwhile}</p>
