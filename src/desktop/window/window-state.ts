@@ -1,10 +1,5 @@
 /**
- * The window/ folder is what the window does once main.ts has made it: its
- * remembered size and place (this module), the buttons of a frameless window
- * (window-controls), saving before it closes (closing) and its right-click menu
- * (context-menu).
- *
- * The window's memory, for main.ts: where the window was, so the next start opens it the same.
+ * The window's memory, for window.ts: where the window was, so the next start opens it the same.
  * Responsible for when the window's state is written (moves and resizes settle, then one write;
  * the closing one at once) and for whether this platform can place a window at all. What the file
  * says and how it is read (a size within the screen, a place that is still on a screen) is the

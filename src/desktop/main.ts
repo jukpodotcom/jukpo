@@ -4,17 +4,17 @@
  * device folders, and locks the window down. Everything else (rules, record) lives in
  * the core, in the renderer. It is the composition root: the parts it wires
  * live in `bridge.ts` (what crosses), `files/` (the two folders), `window/`
- * (what the window does once made), `models/` (the providers and replies),
+ * (the window: made and wired by `window/window.ts`), `models/` (the providers and replies),
  * `shell.ts`, `updates.ts` and `machine.ts`.
  *
  * Trust: the renderer is treated as untrusted. It may call only the bridge's
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
+import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
@@ -22,11 +22,9 @@ import type { CompleteRequest } from "../core/port";
 import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
 import { createReplies } from "./models/replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
-import { createClosing } from "./window/closing";
-import { canPlaceWindows, startFrom, watchWindow, WINDOW_FILE } from "./window/window-state";
-import { createWindowControls, frameFor } from "./window/window-controls";
+import { frameFor } from "./window/window-controls";
+import { openWindow } from "./window/window";
 import { readFile } from "node:fs/promises";
-import { contextMenuFor } from "./window/context-menu";
 import { resolvePlaces } from "./files/places";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
@@ -166,87 +164,14 @@ function lockDown(): void {
 /** Set when a quit begins (Cmd+Q, Quit): a window closed for it asks for the quit again when it is gone. */
 let quitting = false;
 
-/**
- * `memory` is the device folder's files, where the window's last size, place and state are kept (window-state.ts); the window
- * opens as it was left, within the screens there are now, and only a platform that lets an app place windows is given a place.
- */
-async function openWindow(frame: "system" | "own", memory: { readText(path: string): Promise<string | null>; writeText(path: string, text: string): Promise<void> }): Promise<void> {
-  const area = (d: Electron.Display) => d.workArea;
-  const primary = screen.getPrimaryDisplay();
-  const screens = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map(area);
-  const placeable = canPlaceWindows(process.platform, process.env, app.commandLine.getSwitchValue("ozone-platform"));
-  const start = startFrom(await memory.readText(WINDOW_FILE).catch(() => null), screens, placeable);
-  const win = new BrowserWindow({
-    // "Jukpo's own" (Linux only, chosen in Settings): no system frame; the app's top bar is the drag region and draws the buttons.
-    ...(frame === "own" ? { frame: false } : {}),
-    title: "Jukpo",
-    width: start.width,
-    height: start.height,
-    ...(start.at ? { x: start.at.x, y: start.at.y } : {}),
-    show: false,
-    ...(app.isPackaged ? {} : { icon: join(__dirname, "../../build/icon.png") }), // packaged apps get theirs from the installer
-    webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-  // Maximised or full screen before it is shown, so it never flashes at its normal size.
-  if (start.maximized) win.maximize();
-  if (start.fullscreen) win.setFullScreen(true);
-  win.once("ready-to-show", () => win.show());
-  const watch = watchWindow(win, { write: (text) => void memory.writeText(WINDOW_FILE, text).catch(() => undefined), later: (run, ms) => void setTimeout(run, ms) }, start.maximized || start.fullscreen ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height } : null);
-  for (const event of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "minimize", "restore"] as const) win.on(event as "resize", () => watch.changed());
-  win.on("close", () => watch.closing());
-  // Before the window goes, the renderer saves what was typed (closing.ts).
-  const closing = createClosing({
-    ask: () => win.webContents.send(CLOSE_ASK),
-    closeWindow: () => {
-      if (!win.isDestroyed()) win.close();
-    },
-    quitApp: () => app.quit(),
-    quitting: () => quitting,
-    unreachable: () => win.webContents.isLoading() || win.webContents.isDestroyed(),
-    later: (run, ms) => void setTimeout(run, ms),
-  });
-  win.on("close", (event) => closing.onClose(event));
-  ipcMain.on(CLOSE_DONE, (event) => {
-    if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) closing.done();
-  });
-  win.setMenuBarVisibility(false);
-  // The buttons of a window with no system frame: four fixed operations, from this window's own top frame only.
-  const controls = createWindowControls(win, frame);
-  for (const m of WINDOW_METHOD_NAMES) {
-    ipcMain.handle(`window:${m}`, (event, ...args: unknown[]) => {
-      if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
-      checkArgs(`window:${m}`, args);
-      return controls[m]();
-    });
-  }
-  const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());
-  win.on("maximize", tellMaximized);
-  win.on("unmaximize", tellMaximized);
-  win.on("closed", () => {
-    for (const m of WINDOW_METHOD_NAMES) ipcMain.removeHandler(`window:${m}`);
-  });
-  // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
-  win.webContents.on("context-menu", (_event, params) => {
-    const entries = contextMenuFor(params);
-    if (entries.length === 0) return;
-    const menu = Menu.buildFromTemplate(
-      entries.map((e): Electron.MenuItemConstructorOptions => {
-        if (e.kind === "separator") return { type: "separator" };
-        if (e.kind === "role") return { role: e.role, enabled: e.enabled };
-        if (e.kind === "suggestion") return { label: e.word, click: () => win.webContents.replaceMisspelling(e.word) };
-        return { label: "Add to dictionary", click: () => win.webContents.session.addWordToSpellCheckerDictionary(e.word) };
-      }),
-    );
-    menu.popup({ window: win });
-  });
-  if (devUrl) void win.loadURL(diagnostics ? `${devUrl}?diagnostics` : devUrl);
-  else void win.loadFile(pagePath, diagnostics ? { query: { diagnostics: "1" } } : {});
-}
+/** Where the window's parts are in the build, and the page it loads (with the diagnostics query when that page is on). */
+const windowParts = {
+  preload: join(__dirname, "../preload/index.js"),
+  icon: app.isPackaged ? null : join(__dirname, "../../build/icon.png"), // packaged apps get theirs from the installer
+  page: devUrl ? { url: diagnostics ? `${devUrl}?diagnostics` : devUrl } : { file: pagePath, ...(diagnostics ? { query: { diagnostics: "1" } } : {}) },
+  isOwnPage,
+  quitting: () => quitting,
+};
 
 // One instance per user: two would both append to this device's logs and share one device id, which is
 // what the clone check exists to catch. A second launch only brings the first one forward.
@@ -266,9 +191,9 @@ if (!app.requestSingleInstanceLock()) {
     // Made once: a change of the choice applies at the next start.
     const frame = frameFor(process.platform, await readFile(join(device, DEVICE_FILES.appearance), "utf8").catch(() => null));
     const memory = createDeviceFiles(device);
-    await openWindow(frame, memory);
+    await openWindow({ frame, memory, ...windowParts });
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) void openWindow(frame, memory);
+      if (BrowserWindow.getAllWindows().length === 0) void openWindow({ frame, memory, ...windowParts });
     });
   });
 }
