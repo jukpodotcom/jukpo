@@ -13,9 +13,9 @@ import { launch } from "../support/launch";
 import { open, ring } from "../support/ring";
 import { seed } from "../support/seed";
 import { sittingSpace } from "../support/sitting";
+import { THEMES } from "../support/screens";
 
 const DAY = 86_400_000;
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 
 async function start(app: ElectronApplication, scheme: "dark" | "light") {
   const win = await app.firstWindow();

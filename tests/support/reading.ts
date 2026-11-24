@@ -12,6 +12,7 @@ import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
 import { DAY, bare, open, ring } from "./ring";
 import { seed } from "./seed";
+import { THEMES } from "./screens";
 
 /** The three cards, each teaching `sentenceOf(n)` (the fixtures' key point n). */
 export const READABLE = [
@@ -95,8 +96,6 @@ async function toCard(win: Page) {
   await skip.click();
   await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: 20_000 });
 }
-
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 
 /** Runs `check` on the first card of the readable lesson, in Graphite and then Paper. */
 export async function onCard(check: (win: Page, theme: string) => Promise<void>) {

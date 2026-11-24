@@ -13,7 +13,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { IdeaId, SpaceId } from "../../src/core";
 import { fakeEnvironment, fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
@@ -21,20 +21,15 @@ import { seed } from "../support/seed";
 import { moveTo, newFolder, space } from "../support/ui";
 import { bare, open, ring } from "../support/ring";
 import { sittingSpace } from "../support/sitting";
+import { THEMES, scaled } from "../support/screens";
 
 const DAY = 86_400_000;
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 const A = "Distributed systems for system design interviews";
 const B = "Statistics for A/B testing";
 const C = "Read chord progressions by ear";
 const D = "Conversational Spanish for a trip to Mexico";
 const E = "Bread baking basics";
 const E2 = "Sourdough starters";
-
-async function scaled(app: ElectronApplication, win: Page, width = 1440, height = 900) {
-  await win.setViewportSize({ width, height });
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
-}
 
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
@@ -220,7 +215,6 @@ for (const [scheme, theme] of THEMES) {
       await close();
     }
   });
-
 
   test(`an empty record, with no model, in ${theme}`, async () => {
     const { app, close } = await launch({ noModel: true });

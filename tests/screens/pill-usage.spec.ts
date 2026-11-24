@@ -8,21 +8,17 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { LESSON_MARKER } from "../../src/core";
 import { fakePlans, fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
 import { seed } from "../support/seed";
+import { THEMES, scaled } from "../support/screens";
 
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 const USAGE = { five_hour: { utilization: 100, resets_at: iso(2.55) }, seven_day: { utilization: 63, resets_at: iso(100) }, seven_day_opus: { utilization: 31, resets_at: iso(100) }, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null } };
 
-async function scaled(app: ElectronApplication, win: Page) {
-  await win.setViewportSize({ width: 1440, height: 900 });
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
-}
 async function snap(win: Page, name: string, theme: string) {
   await win.evaluate(async () => {
     await document.fonts.ready;

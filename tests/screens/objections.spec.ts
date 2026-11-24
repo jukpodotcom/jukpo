@@ -5,8 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { ring3, withModel } from "../support/objections";
-
-const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
+import { THEMES } from "../support/screens";
 
 /** The window in Graphite then in Paper, with the state on screen kept as it is. */
 async function both(win: Page, name: string, of?: (win: Page) => ReturnType<Page["locator"]>) {
