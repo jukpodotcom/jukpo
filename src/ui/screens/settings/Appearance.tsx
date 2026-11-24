@@ -29,7 +29,7 @@ export function Appearance() {
       <SettingRow title="Model activity" help="A small pill at the foot of the page says what the model is doing, and is quiet when nothing runs; click it for everything running, waiting and just finished.">
         <Switch label="Show the model’s activity" checked={appearance.activityPill} onCheckedChange={(activityPill) => ws.setAppearance({ activityPill })} />
       </SettingRow>
-      <SettingRow title="Falling leaves" help={`A quiet animation in the activity bar when nothing is running.${reduced ? " Off while Reduce motion is on." : ""}`}>
+      <SettingRow title="Falling leaves" help={`A few leaves fall in the activity bar when work finishes.${reduced ? " Off while Reduce motion is on." : ""}`}>
         <Switch label="Falling leaves" checked={appearance.leaves} onCheckedChange={(leaves) => ws.setAppearance({ leaves })} />
       </SettingRow>
       {platform === "linux" && (

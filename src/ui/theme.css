@@ -216,17 +216,11 @@ button, input { font: inherit; color: inherit; }
   100% { opacity: 0; }
 }
 
-/* The idle pill's leaves: each drifts down and a little sideways, turning slowly, fading in and out; transform and opacity only. */
+/* The pill's leaves when work ends: each falls once and a little sideways, turning slowly, fading in and out; transform and opacity only. */
 @keyframes leaf-fall {
   0% { opacity: 0; transform: translate(0, -14px) rotate(var(--r0)); }
   15%, 75% { opacity: var(--o); }
   100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--r1)); }
-}
-/* One leaf per cycle: it falls slowly through the first 55% and the rest is stillness, so one at most is ever visible. */
-@keyframes leaf-drift {
-  0% { opacity: 0; transform: translate(0, -14px) rotate(var(--r0)); }
-  8%, 45% { opacity: var(--o); }
-  55%, 100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--r1)); }
 }
 .pill-leaf {
   position: absolute;
@@ -234,10 +228,8 @@ button, input { font: inherit; color: inherit; }
   width: 9px;
   height: 13px;
   opacity: 0;
+  animation: leaf-fall 6s linear var(--delay) 1 both;
 }
-.pill-leaf-once { animation: leaf-fall 7s linear var(--delay) 1 both; }
-.pill-leaf-drift { animation: leaf-drift 18s linear 6s infinite; }
-.pill-leaf-still { position: absolute; left: 14px; top: 50%; width: 9px; height: 13px; margin-top: -6px; opacity: 0.3; transform: rotate(-20deg); }
 
 /*
  * The pane's foot: a band where the activity pill floats, there whether or not it shows, so nothing moves when it

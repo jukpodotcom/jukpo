@@ -4,7 +4,7 @@
  * (useModelWork, over the core's feed).
  *
  * The activity pill: what the model is doing, always there (quiet, "Nothing running", with a few leaves
- * a leaf or two behind it when `appearance.leaves` is on and motion is not reduced: still on learning screens), floating centred a little above the foot of the main pane. A breathing dot,
+ * three faint leaves fall behind it once when work ends, if `appearance.leaves` is on and motion is not reduced), floating centred a little above the foot of the main pane. A breathing dot,
  * the line ("Writing the lesson for Vnodes"), the phase in words and one
  * clock, the model, and "+N" for the other calls running or waiting. Click or
  * Enter opens the list upwards: what runs for the learner and in the
@@ -35,7 +35,7 @@
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { resolveMotion, askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type Route, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
+import { resolveMotion, askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Switch } from "../../components/Controls";
 import { useWorkSettings } from "../../app/useWorkSettings";
@@ -74,11 +74,18 @@ export function ActivityPill() {
   const [burst, setBurst] = useState(0);
   const was = useRef(false);
   useEffect(() => {
-    // Work ending is a moment: leaves fall once (never on a learning screen, where nothing moves).
-    if (was.current && !working && !learning(route)) setBurst((n) => n + 1);
-    was.current = working;
-  }, [working, route]);
-  const idle = !working && note === null && !open;
+    // Work ending is a moment: leaves fall once. Only when it stays ended for a moment, so the gap between one call and the next is not an ending.
+    if (working) {
+      was.current = true;
+      return;
+    }
+    if (!was.current) return;
+    const timer = setTimeout(() => {
+      was.current = false;
+      setBurst((n) => n + 1);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [working]);
   const shown = on;
 
   useEffect(() => {
@@ -99,9 +106,9 @@ export function ActivityPill() {
                 data-testid="activity-pill"
                 data-state-working={working ? "yes" : "no"}
                 aria-label="Model activity"
-                className="pointer-events-auto flex h-8 max-w-[min(640px,calc(100%-32px))] whitespace-nowrap animate-[pill-in_200ms_ease-out] items-center gap-2.5 relative min-w-[176px] justify-center overflow-hidden rounded-full border border-line bg-card px-3.5 text-small shadow-float hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover"
+                className="pointer-events-auto flex h-8 max-w-[min(640px,calc(100%-32px))] whitespace-nowrap animate-[pill-in_200ms_ease-out] items-center gap-2.5 relative isolate min-w-[176px] justify-center overflow-hidden rounded-full border border-line bg-card px-3.5 text-small shadow-float hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus data-[state=open]:bg-hover"
               >
-                {idle && leaves && !reduced && <Leaves still={learning(route)} burst={burst} />}
+                {!working && leaves && !reduced && burst > 0 && <Leaves burst={burst} />}
                 {/* An ending the learner should hear of is said for its moment, even while other work runs on. */}
                 {note && !open ? <Ended note={note} /> : <Working view={view} onScreen={onScreen} open={open} />}
               </button>
@@ -119,41 +126,26 @@ export function ActivityPill() {
   );
 }
 
-/** Learning screens: an idea's lesson or questions, a sitting. Nothing moves there; the one place that decides it. */
-const learning = (route: Route): boolean => route.page === "idea" || route.page === "sitting" || ("idea" in route && route.idea !== undefined);
-
+/** The mark's two leaf shapes. */
 const LEAF_PATH = { green: "M35,35.54 C20.58,29.73 14.2,17.72 19.04,5.52 C31.86,8.33 38.24,20.34 35,35.54 Z", coral: "M35,33.54 C31.76,18.34 38.14,6.33 50.96,3.52 C55.8,15.72 49.42,27.73 35,33.54 Z" } as const;
-/** The few leaves of a finished piece of work: they fall once. */
 const BURST = [
   { tone: "green", left: "22%", delay: "0s", dx: "8px", r1: "70deg" },
-  { tone: "coral", left: "50%", delay: "1.4s", dx: "-10px", r1: "-60deg" },
-  { tone: "green", left: "78%", delay: "2.8s", dx: "6px", r1: "90deg" },
+  { tone: "coral", left: "50%", delay: "0.8s", dx: "-10px", r1: "-60deg" },
+  { tone: "green", left: "78%", delay: "1.6s", dx: "6px", r1: "90deg" },
 ] as const;
 
-function Leaf({ tone, className, style }: { tone: "green" | "coral"; className: string; style?: CSSProperties }) {
-  return (
-    <svg viewBox={tone === "coral" ? "34 2 23 33" : "17 4 23 33"} className={className} style={style}>
-      <path fill={tone === "coral" ? "#ff9e7d" : "#8fc39a"} d={LEAF_PATH[tone]} />
-    </svg>
-  );
-}
-
 /**
- * The mark's leaves, very faint, behind the idle text. Where the learner learns, one still leaf; elsewhere at most one
- * drifts down at a time (a new one every ~18 s), and when work has just ended (`burst` changes) three fall once first.
- * Pure CSS on transform and opacity: nothing runs but the compositor, and nothing is drawn when the pill is not idle.
+ * Three faint leaves of the mark that fall once behind the pill's text when work ends (behind its "Lesson ready" too), then are gone: nothing moves
+ * until the next ending. Pure CSS on transform and opacity; a new `burst` remounts them so each ending plays again.
  */
-function Leaves({ still, burst }: { still: boolean; burst: number }) {
+function Leaves({ burst }: { burst: number }) {
   return (
-    <span aria-hidden data-testid="pill-leaves" data-mode={still ? "still" : "drift"} className="pointer-events-none absolute inset-0">
-      {still ? (
-        <Leaf tone="green" className="pill-leaf-still" />
-      ) : (
-        <>
-          {burst > 0 && BURST.map((l, i) => <Leaf key={`${burst}-${i}`} tone={l.tone} className="pill-leaf pill-leaf-once" style={{ left: l.left, "--delay": l.delay, "--dx": l.dx, "--r0": "-15deg", "--r1": l.r1, "--o": 0.3 } as CSSProperties} />)}
-          <Leaf tone="coral" className="pill-leaf pill-leaf-drift" style={{ left: "64%", "--dx": "-12px", "--r0": "25deg", "--r1": "-45deg", "--o": 0.22 } as CSSProperties} />
-        </>
-      )}
+    <span aria-hidden data-testid="pill-leaves" className="pointer-events-none absolute inset-0 -z-10">
+      {BURST.map((l, i) => (
+        <svg key={`${burst}-${i}`} viewBox={l.tone === "coral" ? "34 2 23 33" : "17 4 23 33"} className="pill-leaf" style={{ left: l.left, "--delay": l.delay, "--dx": l.dx, "--r0": "-15deg", "--r1": l.r1, "--o": 0.3 } as CSSProperties}>
+          <path fill={l.tone === "coral" ? "#ff9e7d" : "#8fc39a"} d={LEAF_PATH[l.tone]} />
+        </svg>
+      ))}
     </span>
   );
 }

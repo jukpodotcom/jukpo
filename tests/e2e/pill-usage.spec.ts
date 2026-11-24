@@ -206,35 +206,31 @@ const toAppearance = async (win: import("@playwright/test").Page) => {
   await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Appearance" }).click();
 };
 
-test("falling leaves drift in the idle pill, the Appearance switch removes them and the choice persists, and reduced motion shows none", async () => {
+test("leaves fall once when work finishes, the Appearance switch removes them and the choice persists, and reduced motion shows none", async () => {
   const scratch = await scratchDir("jukpo-e2e-leaves-");
   const launched = await start(scratch);
   let relaunched: Awaited<ReturnType<typeof start>> | null = null;
   try {
     const win = await launched.app.firstWindow();
+    const pill = win.getByTestId("activity-pill");
     const leaves = win.getByTestId("pill-leaves");
-    await expect(leaves).toHaveCount(1);
-    // Browsing screen: one drifting leaf at most.
-    await expect(leaves).toHaveAttribute("data-mode", "drift");
-    await expect(leaves.locator(".pill-leaf")).toHaveCount(1);
-    // Learning screen: one still leaf, nothing animated.
+    await expect(pill).toBeVisible();
     await open(win, "Vnodes");
-    // (Opening an idea starts work ahead; the leaf is there once it is done.)
-    await expect(leaves).toHaveAttribute("data-mode", "still", { timeout: 60_000 });
-    await expect(leaves.locator(".pill-leaf-still")).toHaveCount(1);
-    await expect(leaves.locator(".pill-leaf")).toHaveCount(0);
+    await win.getByRole("button", { name: "Start the lesson" }).click();
+    await expect(pill.getByTestId("pill-line")).toBeVisible({ timeout: 15_000 });
+    // When the work ends and the pill is quiet again, three leaves fall.
+    await expect(leaves.locator(".pill-leaf")).toHaveCount(3, { timeout: 90_000 });
     await toAppearance(win);
     await win.getByRole("switch", { name: "Falling leaves" }).click();
     await expect(leaves).toHaveCount(0);
     await expect.poll(() => savedLeaves(launched.home)).toBe(false);
     await win.getByRole("switch", { name: "Falling leaves" }).click();
-    await expect(leaves).toHaveCount(1);
+    await expect(leaves.locator(".pill-leaf")).toHaveCount(3);
     // Reduce motion overrides the switch.
     await win.getByRole("switch", { name: "Reduce motion" }).click();
     await expect(leaves).toHaveCount(0);
     await expect(win.getByRole("switch", { name: "Falling leaves" })).toBeChecked();
     await win.getByRole("switch", { name: "Reduce motion" }).click();
-    await expect(leaves).toHaveCount(1);
     await win.getByRole("switch", { name: "Falling leaves" }).click();
     await expect.poll(() => savedLeaves(launched.home)).toBe(false);
     // A restart: a fresh window on the device folder's saved choices.
@@ -243,7 +239,6 @@ test("falling leaves drift in the idle pill, the Appearance switch removes them 
     relaunched = await launch({ before: (h) => writeFile(join(h, "appearance.json"), saved) });
     const again = await relaunched.app.firstWindow();
     await expect(again.getByTestId("activity-pill")).toBeVisible();
-    await expect(again.getByTestId("pill-leaves")).toHaveCount(0);
     await toAppearance(again);
     await expect(again.getByRole("switch", { name: "Falling leaves" })).not.toBeChecked();
   } finally {

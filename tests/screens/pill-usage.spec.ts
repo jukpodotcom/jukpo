@@ -62,20 +62,25 @@ async function withModel(scheme: "dark" | "light", options: { think: number; fai
 }
 
 for (const [scheme, theme] of THEMES) {
-  test(`the idle pill: a leaf drifting on a browsing page, a still leaf on a learning page, in ${theme}`, async () => {
-    await withModel(scheme, { think: 50 }, async (win) => {
+  test(`the idle pill, and a frame of the leaves that fall when work ends, in ${theme}`, async () => {
+    await withModel(scheme, { think: 0 }, async (win) => {
       const pill = win.getByTestId("activity-pill");
       await expect(pill).toHaveText("Nothing running");
-      // A still frame of the drift: the one leaf held a quarter of the way down.
-      await win.addStyleTag({ content: ".pill-leaf-drift { animation-delay: -3s !important; animation-play-state: paused !important; }" });
-      await expect(win.getByTestId("pill-leaves")).toHaveAttribute("data-mode", "drift");
       await rest(win);
-      await snap(win, "137-pill-idle-leaf-drifting", theme);
+      await snap(win, "137-pill-idle", theme);
+      // No work ahead, so nothing starts again and takes the leaves away.
+      await pill.click();
+      const background = win.getByTestId("activity-background").getByRole("switch", { name: "Background work" });
+      await background.click();
+      await expect(background).toHaveAttribute("aria-checked", "false");
+      await win.keyboard.press("Escape");
       await open(win, "Vnodes");
-      // Opening an idea starts work ahead; the leaf shows once it is done.
-      await expect(win.getByTestId("pill-leaves")).toHaveAttribute("data-mode", "still", { timeout: 30_000 });
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("pill-leaves").locator(".pill-leaf")).toHaveCount(3, { timeout: 30_000 });
+      // A still frame of the burst: the leaves held part-way down at their faintest.
+      await win.addStyleTag({ content: ".pill-leaf { animation: none !important; opacity: 0.3 !important; transform: translate(0, 12px) rotate(30deg) !important; }" });
       await rest(win);
-      await snap(win, "138-pill-idle-still-leaf-learning", theme);
+      await snap(win, "138-pill-leaves-falling", theme);
     });
   });
 
