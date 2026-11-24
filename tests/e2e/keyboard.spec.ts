@@ -87,18 +87,13 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await key("Enter");
     await expectRows(win, ["Organic"]);
 
-    // The same for a Space.
+    // A Space is deleted at once, with Undo: Ctrl+Z brings it back, and deleting again leaves it gone.
     await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
-    await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await key("Escape");
-    await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
-    await key("Enter"); // opens its page
-    await expect(win.getByTestId("space-title")).toHaveText("Organic");
+    await expectRows(win, []);
+    await expect(win.getByTestId("undo-toast")).toBeVisible();
+    await key("Control+z");
+    await expectRows(win, ["Organic"]);
     await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
-    await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await key("Shift+Tab");
-    await expect(win.getByRole("alertdialog").getByRole("button", { name: "Delete" })).toBeFocused();
-    await key("Enter");
     await expectRows(win, []);
 
     // Collapse and return, with the focus following the button.

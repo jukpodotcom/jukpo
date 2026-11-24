@@ -52,17 +52,16 @@ test("a Space is made, renamed, selected and deleted in place; Home and the Spac
     await win.getByRole("button", { name: "Chemistry", exact: true }).click();
     await expect(win.getByTestId("space-title")).toHaveText("Chemistry");
 
-    // Delete asks in place; Cancel keeps it, Delete removes it and goes Home.
+    // Delete removes it at once and goes Home, with Undo (trash.spec.ts covers the rest); Undo brings it back.
     await win.getByRole("button", { name: "More for Chemistry" }).click();
     await win.getByRole("menuitem", { name: "Delete" }).click();
-    await expect(win.getByRole("alertdialog", { name: "Delete Chemistry" })).toBeVisible();
-    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(space(win, "Chemistry")).toHaveCount(0);
+    await expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
+    await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
     await expect(space(win, "Chemistry")).toBeVisible();
     await space(win, "Chemistry").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Delete" }).click();
-    await win.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(space(win, "Chemistry")).toHaveCount(0);
-    await expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
   } finally {
     await close();
   }
