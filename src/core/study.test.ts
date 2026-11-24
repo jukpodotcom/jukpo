@@ -166,9 +166,9 @@ describe("studying an idea", () => {
     await w.study.practice();
     const seen: string[] = [];
     for (let i = 0; i < 12; i++) {
-      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null; done?: true };
+      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null; done?: object };
       if (step.ask === null) {
-        expect(step.done).toBe(true);
+        expect(step.done).toBeTruthy();
         break;
       }
       seen.push(step.ask.question.id);
@@ -177,7 +177,29 @@ describe("studying an idea", () => {
     }
     expect(seen).toHaveLength(6);
     expect(new Set(seen).size).toBe(6);
-    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: true });
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, fresh: 0 } });
+  });
+
+  it("the end-of-round card says what the round did, and opens Keep practising when the bank grows", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    for (let i = 0; i < 6; i++) {
+      await w.right();
+      await w.study.next();
+    }
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, right: 6, fresh: 0, next: null } });
+    expect(w.asked.maintain).toContain(w.idea);
+    // The top-up lands: the card is drawn again with what is new, and the round goes on with only that.
+    const lesson = (await w.space.lesson(w.idea))!;
+    await w.space.addQuestions([{ keyPoints: [w.kp], type: "recall", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] }] as never, { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, MODEL as never);
+    await w.study.recordChanged();
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, right: 6, fresh: 1 } });
+    await w.study.next();
+    expect((w.study.state()!.step as unknown as { ask: { question: { prompt: string } } }).ask.question.prompt).toBe("q7");
+    await w.right();
+    await w.study.next();
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 7, fresh: 0 } });
   });
 
   it("practice a day on: the first answer counts and says what counts for today; the next is practice with its tag", async () => {

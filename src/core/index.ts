@@ -111,7 +111,7 @@ export { offerKey } from "./learning/size";
 export { createStudy } from "./study";
 export { createTutor, ASK_MARKER, COMPARE_MARKER, EXPLAIN_MARKER, ASK_TASK, COMPARE_TASK, EXPLAIN_TASK } from "./tutor";
 export type { Tutor, TutorState, TutorContext } from "./tutor";
-export type { Study, IdeaSession, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
+export type { Study, IdeaSession, RoundEnd, Step as StudyStep, Ask, Tag, PointResult, MarkPoint } from "./study";
 export { createSittings } from "./sittings";
 export type { Sittings, SittingState, SittingStep, BeginOptions, Close } from "./sittings";
 export type { Sit } from "./study";

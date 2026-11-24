@@ -467,6 +467,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // The record changed (by sync, or here): the Space on screen may owe lesson work (a report from another device, say).
     const on = spaceIn(state.route);
     if (lastToken !== null && token !== lastToken && on) settling.ask(on);
+    if (lastToken !== null && token !== lastToken) void study.recordChanged();
     lastToken = token;
     // Asked of the route as it is now, after every await: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const route = state.route;

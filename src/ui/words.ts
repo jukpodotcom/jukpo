@@ -201,7 +201,6 @@ export const WAITING = {
   gradingLater: "When a model is connected. Your own marks stand until then.",
   knowReading: "Reading your answers… usually under a minute. You can go on: the result will show on this idea’s page.",
   noQuestion: "There is no question to ask yet: the questions are still being written, or none is due. Read the lesson again meanwhile, or come back later.",
-  roundDone: "That is every question there is for this idea in this round. More are being written; come back later, or read the lesson again meanwhile.",
   newSpace: "Usually under a minute. You can leave this page: the space appears in the sidebar when it is ready.",
   draftAreas: "Usually under a minute. You can leave this page: the areas appear here when they are ready.",
   openArea: "Usually under a minute. You can open other ideas meanwhile; the ideas appear here as they are written.",
@@ -233,3 +232,16 @@ export const KIND_HINT: Partial<Record<ActivityKind, string>> = {
 export const CODE_HELP = "Tab indents. To leave the box with the keyboard, press Esc and then Tab. Ctrl+Enter sends. Your code is read by a grader and is never run. \u201cMostly guessing\u201d is optional: a right answer then becomes practice.";
 
 export const TYPED_HELP = "\u201cMostly guessing\u201d is optional: a right answer then becomes practice, which still strengthens the idea. To dictate, use your system\u2019s dictation in this box.";
+
+/** The card that ends a practice round: what happened, what to do now, what is happening. */
+export const ROUND_END = {
+  title: "Round done",
+  tally: (answered: number, right: number) => `${answered} question${answered === 1 ? "" : "s"} \u00b7 ${right} right`,
+  said: "You have been through every question there is for this idea so far. Each one you answered strengthens it.",
+  nextIdea: (title: string) => `Next idea: ${title}`,
+  backToSpace: "Back to Space",
+  keep: "Keep practising",
+  writing: "More questions are being written\u2026",
+  ready: (n: number) => `${n} new question${n === 1 ? "" : "s"} ready`,
+  readAgain: "Read the lesson again",
+} as const;

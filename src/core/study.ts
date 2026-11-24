@@ -129,6 +129,17 @@ export interface Ask {
   readonly word: OverallWord | null;
 }
 
+/**
+ * How a practice round ended, as the end-of-round card draws it. `fresh` is how many questions not yet asked this round the
+ * bank holds now (it grows when the top-up lands, and the card is drawn again then); 0 means more are still being written.
+ */
+export interface RoundEnd {
+  readonly answered: number;
+  readonly right: number;
+  readonly fresh: number;
+  readonly next: { readonly idea: IdeaId; readonly title: string } | null;
+}
+
 export type Step =
   | { readonly kind: "head" }
   /**
@@ -154,7 +165,7 @@ export type Step =
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
   /** `ask` is null when there is nothing to give; `done` then says the round has asked all it has (rather than that nothing is written or due yet). */
-  | { readonly kind: "practice"; readonly ask: Ask | null; readonly done?: true }
+  | { readonly kind: "practice"; readonly ask: Ask | null; readonly done?: RoundEnd }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
   | { readonly kind: "stopped"; readonly next: { readonly idea: IdeaId; readonly title: string } | null };
@@ -274,6 +285,8 @@ export interface Study {
   beat(): void;
   /** What is read changed (a note opened or closed): the tag of the question being asked is worked out again. */
   retag(): Promise<void>;
+  /** The record changed (the bank may have grown): an end-of-round card on screen is drawn again with what is left to ask. */
+  recordChanged(): Promise<void>;
 }
 
 /** What study asks of reads.ts, through the workspace that owns the device's file. */
@@ -346,7 +359,7 @@ export function createStudy(deps: StudyDeps): Study {
   let session: IdeaSession | null = null;
   /** What the session holds that the page does not draw. */
   let work: {
-    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+    gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; misses: number; tally: { answered: number; right: number }; run: { id: SittingId; questions: Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
   } | null = null;
   /**
    * Cards read while their lesson was being written that come back at the learner's next Next, by idea, in order:
@@ -724,12 +737,43 @@ export function createStudy(deps: StudyDeps): Study {
     return nextQuestion(r.view, points, now, rules, { ...choice, exclude });
   };
 
+  /** How a round that has asked all it can stands now: what it did, what is left to ask, and where to go on. */
+  const roundEnd = (r: NonNullable<Awaited<ReturnType<typeof read>>>): RoundEnd => {
+    const w = work!;
+    const { points, choice } = pointsToAsk(r);
+    const exclude = [...w.asked];
+    let fresh = 0;
+    for (let q = nextQuestion(r.view, points, deps.now(), deps.rules(), { ...choice, exclude }); q; q = nextQuestion(r.view, points, deps.now(), deps.rules(), { ...choice, exclude })) {
+      exclude.push(q.id);
+      fresh++;
+    }
+    return { answered: w.tally.answered, right: w.tally.right, fresh, next: nextTitle(r.state, r.learning, r.view.id) };
+  };
+
+  /** The bank may have grown while the end-of-round card is up: draw it again, so "Keep practising" opens the moment there is more. */
+  const refreshRoundEnd = async (g: number): Promise<void> => {
+    const step = session?.step;
+    if (step?.kind !== "practice" || !step.done) return;
+    const r = await read();
+    if (!live(g) || !r || session?.step !== step) return;
+    const done = roundEnd(r);
+    if (done.fresh !== step.done.fresh) setStep({ kind: "practice", ask: null, done });
+  };
+
   const askNext = async (g: number): Promise<void> => {
     const r = await read();
     if (!live(g) || !r || !session) return;
     const q = chooseQuestion(r);
     if (!q) {
-      setStep(work!.asked.size > 0 ? { kind: "practice", ask: null, done: true } : { kind: "practice", ask: null });
+      if (work!.asked.size === 0) {
+        setStep({ kind: "practice", ask: null });
+        return;
+      }
+      setStep({ kind: "practice", ask: null, done: roundEnd(r) });
+      // The rest of the bank is asked for now: the card says so, and opens when it lands.
+      const space = session.space;
+      const idea = session.idea;
+      void Promise.resolve().then(() => deps.lessons.maintain(space, idea, true)).catch(() => undefined);
       return;
     }
     work!.asked.add(q.id);
@@ -823,6 +867,8 @@ export function createStudy(deps: StudyDeps): Study {
     const r = await read();
     if (!live(g) || !r) return;
     work!.misses = missed ? work!.misses + 1 : 0;
+    work!.tally.answered++;
+    if (!missed) work!.tally.right++;
     const standing = r.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !inLessonStep() && !work!.sitting;
     setAsk({ ...ask, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday });
@@ -908,6 +954,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         c.w.run = null;
         c.w.misses = 0;
+        c.w.tally = { answered: 0, right: 0 };
         c.w.lesson ??= await lessonOf();
         // An answer sent and left unmarked is marked first.
         const r = await read();
@@ -1178,6 +1225,11 @@ export function createStudy(deps: StudyDeps): Study {
       }
     }),
 
+    async recordChanged() {
+      const c = current();
+      if (c) await refreshRoundEnd(c.g).catch(() => undefined);
+    },
+
     async retag() {
       const c = current();
       const ask = askOf();
@@ -1328,7 +1380,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     await study.leave();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), misses: 0, run: null, sitting, sit: null };
+    work = { gen: g, lesson: null, asked: new Set(), misses: 0, tally: { answered: 0, right: 0 }, run: null, sitting, sit: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars } };
     for (const l of listeners) l();
     // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is
@@ -1418,6 +1470,7 @@ export function createStudy(deps: StudyDeps): Study {
   deps.lessons.subscribe(() => {
     const c = current();
     if (!c) return;
+    void refreshRoundEnd(c.g).catch(() => undefined);
     const state = lessonStateOf();
     const reading = beingWritten.has(c.s.idea);
     if (!reading) return publish({ lesson: state, writing: null });
