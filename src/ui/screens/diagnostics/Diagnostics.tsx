@@ -4,6 +4,10 @@
  * the live check; the window shows it only when the app was started
  * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models`
  * and nothing else, as every screen will.
+ *
+ * This folder is that page and the stand-in hosts it shows the question kinds in
+ * (`TapHarness`, `FillHarness`, `TypedHarness` with `CodeHarness`); none of it is
+ * ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PROVIDER_IDS, TIERS, toModelError, type Completion, type Models, type ProviderId, type ProviderStatus, type Tier } from "../../../core";

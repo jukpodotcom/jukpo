@@ -1,11 +1,14 @@
 /**
  * The window: the sidebar and the main area. It starts the workspace, applies
  * the appearance to the document (the theme file reads only these attributes),
- * and listens for Ctrl/Cmd+K. How state flows is in workspace.tsx.
+ * and listens for Ctrl/Cmd+K. How state flows is in app/workspace.tsx.
  *
  * Appearance reaches the page as `data-theme` (System already resolved against
  * the operating system's own setting, which only the window knows),
  * `data-text`, `data-width` and `data-motion` on <html>.
+ *
+ * This folder (`shell/`) is what stays around every page: this window, its top
+ * bar, the sidebar, the activity pill and search. The pages are `screens/`.
  */
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

@@ -12,6 +12,11 @@
  * has been typed in a field, whether the sidebar is collapsed, a drag in
  * progress. Anything that survives a restart, or that two screens must agree on,
  * is the workspace's.
+ *
+ * This folder (`app/`) is the wiring every screen shares: the one core
+ * (`core.ts`), this subscription, a screen's reads of the record (`useRead.ts`),
+ * the system's reduced motion, and the words (`words.ts`, the one place for the
+ * window's wording).
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";
