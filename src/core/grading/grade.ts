@@ -27,14 +27,14 @@
  *   is empty is left out.
  */
 import type { KeyPointId, EventId } from "../ids";
-import { ModelError } from "../model-error";
-import type { Models } from "../models";
+import { ModelError } from "../models/model-error";
+import type { Models } from "../models/models";
 import type { Completion } from "../port";
 import type { Grade, Mark } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
-import { CAPABILITIES, repairMarkdown } from "../rich";
-import type { SystemPrompt } from "../tasks";
+import { CAPABILITIES, repairMarkdown } from "../content/rich";
+import type { SystemPrompt } from "../models/tasks";
 
 export const GRADE_TASK = "answer.grade";
 /** The phrase the e2e fake model matches the grading prompt on. */

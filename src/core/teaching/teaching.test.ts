@@ -1,6 +1,6 @@
-import { assemble } from "../tasks";
+import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
-import { tid } from "../testkit";
+import { tid } from "../testing/testkit";
 import { NOT_QUESTIONS, bankRequest, readBank, readRefill, readWhole, refillRequest, type BankInput, type RefillInput } from "./bank";
 import { readCheck } from "./check";
 import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";

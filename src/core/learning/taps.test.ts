@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
+import { fakePort } from "../testing/fake-port";
 import type { OptionId } from "../ids";
-import { tid } from "../testkit";
+import { tid } from "../testing/testkit";
 import type { TapQuestion } from "../types";
 import { blankMark, blanksOf, checkTap, layoutTap, numberedDiagram, startingAnswer, tapAnswer, tapGrade, validateTapQuestion } from "./taps";
 

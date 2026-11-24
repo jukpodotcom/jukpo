@@ -10,7 +10,7 @@
  * window's ordinary close, so the save-before-close path (closing.ts) is the one
  * thing that ends a window, whoever asked.
  */
-import { parseAppearance, windowFrame } from "../core/appearance";
+import { parseAppearance, windowFrame } from "../core/device/appearance";
 import type { Platform } from "../core/port";
 
 /** The operating system as the core names it. */

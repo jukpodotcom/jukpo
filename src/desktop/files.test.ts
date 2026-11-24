@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files";
 import type { DeviceFiles, RecordFiles } from "../core/port";
-import { hashText } from "../core/sha256";
+import { hashText } from "../core/record/sha256";
 
 let dir: string;
 let files: DeviceFiles;

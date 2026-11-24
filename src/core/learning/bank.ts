@@ -19,7 +19,7 @@
  * when nothing is short.
  */
 import type { KeyPointId, QuestionId } from "../ids";
-import type { KeyPointView, IdeaView, AttemptView } from "../replay";
+import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";
 import type { Question } from "../types";
 import { varietyOf } from "./kinds";
 import type { Rules } from "./rules";

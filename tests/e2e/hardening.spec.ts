@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import type { Port } from "../../src/core/port";
-import { DEVICE_VISIBLE } from "../../src/core/device-files";
+import { DEVICE_VISIBLE } from "../../src/core/device/device-files";
 import { launch } from "./launch";
 import { windowUp } from "./ui";
 

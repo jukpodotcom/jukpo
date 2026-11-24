@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { assemble, fixedPart, taskInfo } from "../../src/core/tasks";
+import { assemble, fixedPart, taskInfo } from "../../src/core/models/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { launch } from "./launch";
 import { shot } from "./ui";

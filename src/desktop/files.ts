@@ -35,7 +35,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
 import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../core/port";
-import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../core/erase";
+import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../core/record/erase";
 
 const TEMP = ".tmp";
 

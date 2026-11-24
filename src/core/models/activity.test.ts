@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { askedFor, callLine, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./activity";
+import { fakePort } from "../testing/fake-port";
+import { createCore } from "../index";
+import type { IdeaId, SpaceId } from "../ids";
+import type { SystemPrompt } from "./tasks";
+
+const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };
+const user = [{ role: "user", content: "The learner's own words, never shown in the feed" }] as const;
+
+describe("the model work feed", () => {
+  it("follows a call from its start, through the model chosen and its phases, to its end, on the port's clock", async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.thinking = [{ phase: "thinking", seconds: 0 }];
+    const { models } = createCore(port);
+    const seen: string[] = [];
+    models.activity.subscribe(() => {
+      const view = models.activity.view();
+      const call = view.running[0] ?? view.recent[0];
+      seen.push(`${view.running.length}:${call?.phase}:${call?.model?.model ?? "-"}:${call?.outcome?.kind ?? "-"}`);
+    });
+    const started = port.clock.now();
+    const reply = models.ask("idea.lesson", prompt, user, { about: { name: "Leader election", space: "s1" as SpaceId, idea: "i1" as IdeaId } });
+    expect(models.activity.view().running).toEqual([]);
+    await reply.result;
+    const done = models.activity.view();
+    expect(done.running).toEqual([]);
+    expect(done.recent[0]).toMatchObject({ task: "idea.lesson", line: "Writing the lesson for Leader election", startedAt: started, outcome: { kind: "done" }, model: { provider: "claude", model: "sonnet", tier: "standard" }, about: { name: "Leader election", space: "s1", idea: "i1" } });
+    expect(seen).toEqual(["1:starting:-:-", "1:starting:sonnet:-", "1:thinking:sonnet:-", "0:thinking:sonnet:done"]);
+    // Nothing the model was sent, or wrote, is kept.
+    expect(JSON.stringify(done)).not.toMatch(/learner's own words|Be brief|ok/);
+  });
+
+  it("says a failure with its reason, a stop as a stop, and the tier as the task resolves it (none for a model of its own)", async () => {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.script = () => new Error("SIGNED_OUT: Claude is not signed in.");
+    const { models } = createCore(port);
+    await models.ask("bridge.suggest", prompt, user).result.catch(() => undefined);
+    expect(models.activity.view().recent[0]).toMatchObject({ line: "Looking for bridges between Spaces", outcome: { kind: "failed", code: "SIGNED_OUT", reason: "Claude is not signed in." }, model: { tier: "standard" } });
+    port.models.script = () => ["a", "b"];
+    const before = models.activity.view().recent;
+    const notStarted = models.ask("idea.explain", prompt, user);
+    notStarted.stop();
+    await expect(notStarted.result).rejects.toMatchObject({ code: "STOPPED" });
+    expect(models.activity.view().recent).toEqual(before);
+
+    port.models.thinking = [{ phase: "thinking", seconds: 0 }];
+    const stopped = models.ask("idea.explain", prompt, user, { about: { name: "Quorums" }, onStatus: () => stopped.stop() });
+    await expect(stopped.result).rejects.toMatchObject({ code: "STOPPED" });
+    expect(models.activity.view().recent[0]).toMatchObject({ line: "Explaining Quorums more simply", outcome: { kind: "stopped" } });
+    await models.setTaskModel("answer.grade", { provider: "codex", model: "gpt" });
+    await models.ask("answer.grade", prompt, user, { about: { count: 3 } }).result;
+    expect(models.activity.view().recent[0]).toMatchObject({ line: "Grading 3 answers", model: { provider: "codex", model: "gpt", tier: null } });
+  });
+
+  it("with no model chosen, the call fails at once as NO_MODEL and is listed so", async () => {
+    const { models } = createCore(fakePort());
+    await models.ask("idea.lesson", prompt, user).result.catch(() => undefined);
+    expect(models.activity.view().recent[0]).toMatchObject({ model: null, outcome: { kind: "failed", code: "NO_MODEL" } });
+  });
+
+  it("keeps the last RECENT_KEPT finished calls, newest first", () => {
+    const activity = createActivity({ now: () => 5 });
+    for (let i = 0; i < RECENT_KEPT + 3; i++) activity.begin("idea.ask", { name: `Idea ${i}` }).end({ kind: "done" });
+    const recent = activity.view().recent;
+    expect(recent).toHaveLength(RECENT_KEPT);
+    expect(recent[0]?.line).toBe(`Answering your question on Idea ${RECENT_KEPT + 2}`);
+  });
+
+  it("hears the queue change with no call starting or ending, and keeps the same view until it does", () => {
+    const activity = createActivity({ now: () => 0 });
+    let waiting = 0;
+    const queueListeners = new Set<() => void>();
+    activity.watchQueue(() => waiting, (l) => (queueListeners.add(l), () => queueListeners.delete(l)));
+    let heard = 0;
+    activity.subscribe(() => heard++);
+    const first = activity.view();
+    expect(activity.view()).toBe(first);
+    waiting = 2;
+    // Unheard, the view stands (no tearing): it changes only with the news.
+    expect(activity.view()).toBe(first);
+    queueListeners.forEach((l) => l());
+    expect(heard).toBe(1);
+    expect(activity.view().queued).toBe(2);
+    // News that changed nothing is not passed on.
+    queueListeners.forEach((l) => l());
+    expect(heard).toBe(1);
+    // A queue that cannot be read is an empty one.
+    activity.watchQueue(() => {
+      throw new Error("gone");
+    }, () => () => undefined);
+    expect(activity.view().queued).toBe(0);
+  });
+
+  it("a listener that throws does not stop the others, nor the call", () => {
+    const activity = createActivity({ now: () => 0 });
+    let heard = 0;
+    activity.subscribe(() => {
+      throw new Error("bad listener");
+    });
+    activity.subscribe(() => heard++);
+    expect(() => activity.begin("idea.ask").end({ kind: "done" })).not.toThrow();
+    expect(heard).toBe(2);
+  });
+
+  it("says which calls ended between two views in the order they ended, whatever their ids", () => {
+    const activity = createActivity({ now: () => 0 });
+    const early = activity.begin("idea.lesson", { name: "Early" });
+    const late = activity.begin("idea.lesson", { name: "Late" });
+    const before = activity.view();
+    late.end({ kind: "done" });
+    early.end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    expect(endedBetween(before, activity.view()).map((c) => c.about.name)).toEqual(["Late", "Early"]);
+    expect(endedBetween(activity.view(), activity.view())).toEqual([]);
+  });
+
+  it("offers Try again only for a failed call of an idea's lesson work whose idea is known, until a later one of it starts", () => {
+    const activity = createActivity({ now: () => 0 });
+    const ids = { space: "s" as SpaceId, idea: "i" as IdeaId };
+    activity.begin("bank.refill", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    activity.begin("bank.refill", { name: "Quorums" }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    activity.begin("idea.ask", { name: "Quorums", ...ids }).end({ kind: "failed", code: "TIMEOUT", reason: "Too slow." });
+    activity.begin("idea.lesson", { name: "Quorums", ...ids }).end({ kind: "stopped" });
+    const view = activity.view();
+    expect(view.recent.map((c) => canRetry(c, view))).toEqual([false, false, false, true]);
+    // Tried again: the refill is under way, and the failed one no longer offers it.
+    activity.begin("bank.refill", { name: "Quorums", ...ids });
+    const after = activity.view();
+    expect(canRetry(after.recent[3]!, after)).toBe(false);
+  });
+
+  it("knows the calls the learner asked for: the tasks they start, and work on the idea on screen; not background work", () => {
+    const activity = createActivity({ now: () => 0 });
+    activity.begin("idea.explain", { name: "A" });
+    activity.begin("idea.lesson", { name: "B", idea: "b" as IdeaId });
+    activity.begin("bank.refill", { name: "C", idea: "c" as IdeaId });
+    expect(activity.view().running.map((c) => askedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
+    expect(activity.view().running.map((c) => askedFor(c, undefined))).toEqual([true, false, false]);
+  });
+
+  it("has a line for every task, falling back to plain words when the caller gave no name", () => {
+    expect(callLine("area.open", { name: "Replication" })).toBe("Drafting the ideas for Replication");
+    expect(callLine("bank.refill", {})).toBe("Topping up questions for an idea");
+    expect(callLine("answer.grade", { count: 1 })).toBe("Grading 1 answer");
+    expect(callLine("diagnostics")).toBe("Trying a model");
+    const activity = createActivity({ now: () => 0 });
+    activity.begin("idea.lesson", { name: "Vnodes" }).end({ kind: "done" });
+    activity.begin("answer.grade", { count: 2 }).end({ kind: "done" });
+    expect(activity.view().recent.map(doneLine)).toEqual(["Answers graded", "Lesson ready"]);
+  });
+});

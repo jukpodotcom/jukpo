@@ -33,14 +33,14 @@
  * as `Space.setTeaching` takes them) or a sentence saying why not.
  * `lessonRedo` is null unless that sentence is one of the two form refusals.
  */
-import { cleanNote } from "../note";
-import { isMarkerLine } from "../content";
-import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
-import type { SystemPrompt } from "../tasks";
-import { listed, paragraphs } from "../steps";
+import { cleanNote } from "../record/note";
+import { isMarkerLine } from "../content/content";
+import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
+import type { SystemPrompt } from "../models/tasks";
+import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { IdeaKind, Opener, SpaceKind } from "../types";
-import type { Teaching, TeachingQuestion } from "../space";
+import type { Teaching, TeachingQuestion } from "../record/space";
 import { findJson, partialJson } from "../drafting/json";
 import { asObject, line, objects, sentence, strings } from "../drafting/text";
 import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readTap, taughtSentence, type PointInfo } from "./shared";

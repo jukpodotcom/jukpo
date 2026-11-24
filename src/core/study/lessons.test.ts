@@ -1,0 +1,1254 @@
+import { describe, expect, it } from "vitest";
+import { fakePort } from "../testing/fake-port";
+import type { CompleteRequest, Completion } from "../port";
+import type { IdeaKind } from "../types";
+import { createModels } from "../models/models";
+import { openRecord } from "../record/record";
+import { createLessons, ideasFrom, lessonIsReady, nextNewIdeas, RETRY_FIRST_MS, type Lessons } from "./lessons";
+import { DEFAULT_RULES } from "../learning/rules";
+import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
+import { nextQuestion } from "../learning/bank";
+import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, transfer, whole } from "../teaching/fixtures";
+
+let refills = 0;
+const refillFor = (request: CompleteRequest): string => {
+  const text = request.messages[0]!.content;
+  const practice = Number(/Write (\d+) practice/.exec(text)?.[1] ?? 0);
+  return refillReply(1, practice, /and one transfer question/.test(text), ` #${++refills}`);
+};
+
+interface Options {
+  /** What a task is answered with; the default is a good lesson, a good bank and a passing check. */
+  reply?: (request: CompleteRequest) => string | Error | undefined;
+  tiers?: "one" | "two";
+  /** Hold every reply until released: lets a test see what is under way. */
+  gate?: boolean;
+  /** Hold only these tasks' replies until released. */
+  hold?: readonly string[];
+}
+
+async function world(options: Options = {}) {
+  const port = fakePort({}, { now: 1_000_000_000_000 });
+  if (options.tiers !== "none" as unknown) {
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    if (options.tiers === "two") await port.models.setTier("deep", { provider: "codex", model: "gpt" });
+  }
+  const calls: { task: string; model: unknown; text: string }[] = [];
+  let active = 0;
+  const stops: string[] = [];
+  let most = 0;
+  const waiting: (() => void)[] = [];
+  const base = port.models.complete.bind(port.models);
+  port.models.script = (request) => {
+    const given = options.reply?.(request);
+    if (given instanceof Error) return given;
+    if (given !== undefined) return [given];
+    if (request.task === "idea.lesson") {
+      const kind = /Kind: (\w+)/.exec(request.messages[0]!.content)?.[1] ?? "concept";
+      const opener = { fact: { kind: "hook", text: "A fact to wonder at." }, procedure: { kind: "worked", text: "Step one." }, viewpoint: { kind: "take", text: "What is your take?" } }[kind];
+      return [lessonReply(opener ? { opener } : {})];
+    }
+    if (request.task === "idea.bank") return [bankReply()];
+    if (request.task === "bank.refill") return [refillFor(request)];
+    if (request.task === "idea.check") return ['{"ok": true}'];
+    if (request.task === "bank.whole") return [JSON.stringify({ questions: [whole({ prompt: `Whole question ${++refills}: use all three.` })] })];
+    return ["{}"];
+  };
+  port.models.complete = (request, onText, onStatus): Completion => {
+    calls.push({ task: request.task, model: request.model, text: request.messages[0]!.content });
+    active++;
+    most = Math.max(most, active);
+    const inner = base(request, onText, onStatus);
+    const gate = options.gate || options.hold?.includes(request.task) ? new Promise<void>((r) => waiting.push(r)) : Promise.resolve();
+    // A held call that is stopped ends at once, as a model's does.
+    let stop = () => {};
+    const stopping = new Promise<never>((_, reject) => (stop = () => reject(new Error("STOPPED: Stopped."))));
+    const result = Promise.race([gate.then(() => inner.result), stopping]).finally(() => active--);
+    result.catch(() => undefined);
+    return {
+      result,
+      stop: () => {
+        stops.push(request.task);
+        inner.stop();
+        stop();
+      },
+    };
+  };
+  const record = await openRecord(port);
+  const models = createModels(port.models);
+  await models.setWorkSettings({ callsAtOnce: 2, background: true });
+  let changes = 0;
+  const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
+  const lessons = make();
+  const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
+  const space = record.space(sid);
+  await space.set(sid, { contexts: CONTEXTS });
+  const area = (await space.state()).areas[0]!.id as never;
+  const idea = async (title: string, kind: IdeaKind = "concept", on?: string) => {
+    const id = await space.addIdea(area, { title, kind, afterThis: `Do ${title}.` });
+    for (const n of [1, 2, 3]) await space.addKeyPoint(id, `${title} key point ${n}`);
+    if (on) await space.setBuildsOn(id, (await space.state()).areas[0]!.ideas.find((i) => i.title === on)!.id);
+    return id;
+  };
+  const view = async (id: string) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === id)!;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const releaseOnce = async () => {
+    while (waiting.length) waiting.shift()!();
+    await new Promise((r) => setTimeout(r, 20));
+  };
+  const release = async () => {
+    for (let i = 0; i < 40; i++) {
+      while (waiting.length) waiting.shift()!();
+      await tick();
+    }
+  };
+  /** Another Space, its ideas made the same way. */
+  const other = async (title: string) => {
+    const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "Only" }] });
+    const handle = record.space(id);
+    await handle.set(id, { contexts: CONTEXTS });
+    const at = (await handle.state()).areas[0]!.id as never;
+    const add = async (name: string) => {
+      const i = await handle.addIdea(at, { title: name, kind: "concept", afterThis: `Do ${name}.` });
+      for (const n of [1, 2, 3]) await handle.addKeyPoint(i, `${name} key point ${n}`);
+      return i;
+    };
+    return { id, handle, add };
+  };
+  return { port, record, space, sid, models, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
+}
+
+const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
+const DAY = 86_400_000;
+
+describe("writing a lesson", () => {
+  it("says what the model is doing while it writes, the lesson and then the questions, and nothing once it is ready", async () => {
+    const w = await world();
+    w.port.models.thinking = [{ phase: "thinking", seconds: 4 }];
+    const id = await w.idea("Light capture");
+    const seen: (string | null)[] = [];
+    w.lessons.subscribe(() => seen.push(w.lessons.lessonState(id)?.status ? `${w.lessons.lessonState(id)!.step} ${w.lessons.lessonState(id)!.status!.phase}` : null));
+    await w.lessons.ensure(w.sid, id);
+    expect(seen).toContain("lesson thinking");
+    expect(seen).toContain("questions thinking");
+    expect(w.lessons.lessonState(id)?.status).toBeNull();
+  });
+
+  it("writes the lesson, its must-haves and wrong answers, and the bank, as one change", async () => {
+    const w = await world();
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", error: null });
+    const idea = await w.view(id);
+    expect(idea.lesson?.cards).toHaveLength(3);
+    expect(idea.keyPoints.map((k) => [k.mustHaves.length, k.wrongs.length])).toEqual([[2, 2], [2, 2], [2, 2]]);
+    // Per key point: its card's check, 6 practice, a transfer case; the whole-idea question is in each key point's bank.
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + 6 + 1 + 1);
+    const check = idea.keyPoints[1]!.bank.find((q) => q.card);
+    expect(check).toMatchObject({ form: "tap", card: idea.lesson!.cards[1]!.card });
+    // A wrong option's misconception is the key point's own wrong answer.
+    if (check?.form !== "tap") throw new Error();
+    expect(check.options.filter((o) => o.misconception).every((o) => idea.keyPoints[1]!.wrongs.some((x) => x.id === o.misconception))).toBe(true);
+    expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank"]);
+    expect(w.changes()).toBeGreaterThan(0);
+    const read = await w.space.lesson(id);
+    expect(read?.cards.map((c) => c.text.split("\n")[0])).toEqual(["### Key point 1", "### Key point 2", "### Key point 3"]);
+  });
+
+  it("writes nothing when the lesson is refused, says why, and Retry writes it", async () => {
+    let bad = true;
+    const w = await world({ reply: (r) => (r.task === "idea.lesson" && bad ? "not a lesson" : undefined) });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    expect((await w.view(id)).lesson).toBeNull();
+    bad = false;
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+    expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("with no model chosen, fails with NO_MODEL and the record is as it was", async () => {
+    const w = await world({ tiers: "none" as never });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.error?.code).toBe("NO_MODEL");
+  });
+
+  it("makes a split reply the idea's split, with no lesson written", async () => {
+    const split = JSON.stringify({ several: [{ title: "Part one", kind: "fact", afterThis: "Name it.", points: ["P1"] }, { title: "Part two", kind: "concept", afterThis: "Explain it.", points: ["P2", "P3"] }] });
+    const w = await world({ reply: (r) => (r.task === "idea.lesson" ? split : undefined) });
+    const id = await w.idea("Too much");
+    await w.lessons.ensure(w.sid, id);
+    const ideas = (await w.space.state()).areas.flatMap((a) => a.ideas);
+    expect(ideas.map((i) => [i.title, i.keyPoints.length])).toEqual([["Part one", 1], ["Part two", 2]]);
+    expect(w.lessons.lessonState(id)).toBeNull();
+    expect(tasks(w.calls)).toEqual([LESSON_TASK]);
+  });
+
+  it("refills at once a key point the filters left short, and refuses the idea if one stays unusable", async () => {
+    const thin = bankReply({ drop: (q) => (q["points"] as string[])[0] === "P2" && q["type"] !== "recall" && q["form"] !== "typed" ? false : (q["points"] as string[])[0] === "P2" && q["type"] !== "transfer" && (q["points"] as string[]).length === 1 });
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? thin : undefined) });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(tasks(w.calls)).toContain("bank.refill");
+    const p2 = (await w.view(id)).keyPoints[1]!;
+    expect(p2.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !q.card).length).toBeGreaterThanOrEqual(DEFAULT_RULES.refillBelow);
+    expect(p2.bank.some((q) => q.type === "transfer")).toBe(true);
+
+    const none = bankReply({ drop: (q) => (q["points"] as string[]).includes("P2") });
+    const failing = await world({ reply: (r) => (r.task === "idea.bank" ? none : r.task === "bank.refill" ? "nonsense" : undefined) });
+    const other = await failing.idea("Light capture");
+    await failing.lessons.ensure(failing.sid, other);
+    expect(failing.lessons.lessonState(other)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    expect((await failing.view(other)).lesson).toBeNull();
+  });
+
+  it("falls back to one refill call per key point when the whole bank comes back cut", async () => {
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? '{"questions": [{"points": ["P1"], "ty' : undefined) });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    // The whole bank was cut: one call per key point; then the whole-idea question, which they cannot give.
+    expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank", "bank.refill", "bank.refill", "bank.refill", "bank.whole"]);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+  });
+});
+
+describe("the first bank is only what a first practice needs", () => {
+  const small = (r: CompleteRequest) => (r.task === "idea.bank" ? firstBankReply() : undefined);
+  const practiceOf = (k: { bank: readonly { type: string; keyPoints: readonly string[] }[] }) => k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1).length;
+
+  it("asks for the rules' firstBank questions per key point and no transfer case, in one call, and the lesson is ready after it", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill", "bank.whole"] });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+    const bank = w.port.models.requests.find((r) => r.task === "idea.bank")!;
+    expect(bank.messages[0]!.content).toContain(`Practice questions to write for each key point: exactly ${DEFAULT_RULES.firstBank}.`);
+    expect(bank.system).toContain("Write no transfer question here.");
+    expect(tasks(w.calls).slice(0, 2)).toEqual([LESSON_TASK, "idea.bank"]);
+    // Written: each key point's card check and the first bank's two, and the whole-idea question; no transfer case yet.
+    const idea = await w.view(id);
+    expect(idea.keyPoints.map(practiceOf)).toEqual([3, 3, 3]);
+    expect(idea.keyPoints.some((k) => k.bank.some((q) => q.type === "transfer"))).toBe(false);
+    expect(idea.keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(true);
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("is brought to the bank's size, with a transfer case for each key point, by upkeep in the background", async () => {
+    const w = await world({ reply: small });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const idea = await w.view(id);
+    expect(idea.keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+    expect(idea.keyPoints.every((k) => k.bank.some((q) => q.type === "transfer"))).toBe(true);
+    // One refill per key point, each for the rest and its transfer case; then nothing is short.
+    const refills = w.port.models.requests.filter((r) => r.task === "bank.refill").map((r) => r.messages[0]!.content);
+    expect(refills).toHaveLength(3);
+    expect(refills.every((t) => /Write \d+ practice questions and one transfer question/.test(t))).toBe(true);
+    const calls = w.calls.length;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.length).toBe(calls);
+  });
+
+  it("never waits on the top-up: ensure returns and Practice has a question for every key point while the refills are held", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tasks(w.calls)).toContain("bank.refill");
+    const idea = await w.view(id);
+    // The picker does not starve: two unasked questions on each key point, then the ones it has, never none.
+    for (const k of idea.keyPoints) {
+      const asked: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        const q = nextQuestion(idea, [k.id], w.port.clock.now(), DEFAULT_RULES, { exclude: asked as never }) ?? nextQuestion(idea, [k.id], w.port.clock.now(), DEFAULT_RULES, {});
+        expect(q).not.toBeNull();
+        asked.push(q!.id);
+      }
+      expect(new Set(asked).size).toBeGreaterThanOrEqual(DEFAULT_RULES.firstBank);
+    }
+    await w.release();
+    await w.lessons.idle();
+    expect((await w.view(id)).keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+  });
+
+  it("a first bank the filters left short is topped up before it is ready, for what a first practice needs only", async () => {
+    const short = JSON.stringify({ questions: [question(1, 0), question(1, 1), question(2, 0), question(3, 0), question(3, 1), whole()] });
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? short : undefined), hold: ["idea.check"] });
+    const id = await w.idea("Light capture");
+    const before: string[] = [];
+    w.lessons.subscribe(() => {
+      if (w.lessons.lessonState(id)?.phase === "ready" && before.length === 0) before.push(...w.port.models.requests.filter((r) => r.task === "bank.refill").map((r) => r.messages[0]!.content));
+    });
+    await w.lessons.ensure(w.sid, id);
+    // Before ready: one refill, for the one key point short, of one question and no transfer case.
+    expect(before).toHaveLength(1);
+    expect(before[0]).toContain("Write 1 practice question.");
+    expect(before[0]).toContain("Key point 2");
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("a lesson prepared ahead, not opened, whose upkeep was cut off, is brought to size when the Space settles", async () => {
+    let refuse = true;
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? firstBankReply() : r.task === "bank.refill" && refuse ? "nonsense" : undefined) });
+    const id = await w.idea("Ahead");
+    await w.lessons.prepare(w.sid);
+    await w.lessons.idle();
+    expect((await w.view(id)).opened).toBe(false);
+    expect((await w.view(id)).keyPoints.map(practiceOf)).toEqual([3, 3, 3]);
+    refuse = false;
+    // The refused top-up waits out its pause before it asks again.
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.settle(w.sid);
+    expect((await w.view(id)).keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+  });
+});
+
+describe("preparing what the learner meets next, in order", () => {
+  /** Two areas of three ideas each; `opened` are opened. */
+  async function twoAreas(options: Options = {}) {
+    const w = await world(options);
+    const first = (await w.space.state()).areas[0]!.id;
+    const second = await w.space.addArea({ title: "Dark" });
+    const a = [await w.idea("A1"), await w.idea("A2"), await w.idea("A3")];
+    const b: string[] = [];
+    for (const title of ["B1", "B2", "B3"]) {
+      const id = await w.space.addIdea(second, { title, kind: "concept", afterThis: `Do ${title}.` });
+      for (const n of [1, 2, 3]) await w.space.addKeyPoint(id, `${title} key point ${n}`);
+      b.push(id);
+    }
+    return { ...w, first, second, a, b };
+  }
+  const titled = async (w: Awaited<ReturnType<typeof twoAreas>>, ids: string[]) => {
+    const ideas = (await w.space.state()).areas.flatMap((x) => x.ideas);
+    return ids.map((id) => ideas.find((i) => i.id === id)!.title);
+  };
+  const written = (w: { calls: { task: string; text: string }[] }) => w.calls.filter((c) => c.task === LESSON_TASK).map((c) => /Idea: "(\w+)"/.exec(c.text)?.[1]);
+
+  it("from an area: its ideas and on; from an idea: the ones after it, on into the next area; from the Space: its next New idea; never one already opened", async () => {
+    const w = await twoAreas();
+    const from = async (place: Parameters<typeof ideasFrom>[1]) => titled(w, ideasFrom(await w.space.state(), place, DEFAULT_RULES, w.port.clock.now()));
+    expect(await from({ area: w.second as never })).toEqual(["B1", "B2", "B3"]);
+    expect(await from({ idea: w.a[1] as never })).toEqual(["A3", "B1", "B2", "B3"]);
+    expect(await from(null)).toEqual(["A1", "A2", "A3", "B1", "B2", "B3"]);
+    await w.space.set(w.a[2] as never, { opened: true });
+    expect(await from({ idea: w.a[1] as never })).toEqual(["B1", "B2", "B3"]);
+    expect(await from({ idea: w.b[2] as never })).toEqual([]);
+  });
+
+  it("the cap is the Space's: opening three areas writes at most the rules' prepareAhead lessons ahead", async () => {
+    const w = await twoAreas();
+    const third = await w.space.addArea({ title: "Third" });
+    const c = await w.space.addIdea(third, { title: "C1", kind: "concept", afterThis: "Do C1." });
+    for (const n of [1, 2, 3]) await w.space.addKeyPoint(c, `C1 key point ${n}`);
+    await Promise.all([w.lessons.prepare(w.sid, { area: w.first as never }), w.lessons.prepare(w.sid, { area: w.second as never }), w.lessons.prepare(w.sid, { area: third })]);
+    await w.lessons.prepare(w.sid);
+    await w.lessons.idle();
+    expect(written(w)).toHaveLength(DEFAULT_RULES.prepareAhead);
+  });
+
+  it("an area whose ideas were written gets its first ideas' lessons and first banks, as many as the rules prepare ahead", async () => {
+    const w = await twoAreas();
+    await w.lessons.prepare(w.sid, { area: w.second as never });
+    expect(written(w)).toEqual(["B1", "B2"]);
+    for (const id of w.b.slice(0, 2)) {
+      const idea = await w.view(id);
+      expect(idea.lesson).not.toBeNull();
+      expect(idea.keyPoints.every((k) => k.bank.length > 0)).toBe(true);
+    }
+    expect((await w.view(w.b[2]!)).lesson).toBeNull();
+    // Asked again, nothing is written twice; with the next opened, the lead moves on by one.
+    await w.lessons.prepare(w.sid, { area: w.second as never });
+    await w.space.set(w.b[0] as never, { opened: true });
+    await w.lessons.prepare(w.sid, { idea: w.b[0] as never });
+    expect(written(w)).toEqual(["B1", "B2", "B3"]);
+    await w.lessons.idle();
+  });
+
+  it("a prepared lesson counts for nothing until it is read: not opened, no card read, no place in it, still New", async () => {
+    const w = await twoAreas();
+    await w.lessons.prepare(w.sid, { area: w.first as never });
+    await w.lessons.idle();
+    const idea = await w.view(w.a[0]!);
+    expect(idea.lesson).not.toBeNull();
+    expect(idea.opened).toBe(false);
+    expect(idea.cardReads).toEqual([]);
+    expect(idea.progress).toBeNull();
+    expect(idea.keyPoints.every((k) => k.evidence.length === 0)).toBe(true);
+    // Still the next New idea: what a sitting or Start would pick first.
+    expect(nextNewIdeas(await w.space.state(), 1, DEFAULT_RULES, w.port.clock.now())).toEqual([w.a[0]]);
+  });
+
+  it("background work never holds both slots: the learner's lesson starts at once beside it", async () => {
+    const w = await twoAreas({ gate: true });
+    const ahead = w.lessons.prepare(w.sid, { area: w.first as never });
+    await new Promise((r) => setTimeout(r, 30));
+    // Two ideas to prepare, one call at a time.
+    expect(w.calls).toHaveLength(1);
+    const learner = w.lessons.ensure(w.sid, w.b[0]! as never);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(written(w)).toEqual(["A1", "B1"]);
+    await w.release();
+    await Promise.all([ahead, learner]);
+    await w.release();
+    await w.lessons.idle();
+    expect(w.most()).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("upkeep never runs on by itself", () => {
+  const small = (r: CompleteRequest) => (r.task === "idea.bank" ? firstBankReply() : undefined);
+  const refills = (w: { calls: { task: string }[] }) => w.calls.filter((c) => c.task === "bank.refill").length;
+
+  it("upkeep that leaves the bank short (the model keeps writing one recall question) waits a pause before it asks the same again", async () => {
+    let n = 0;
+    const one = (r: CompleteRequest) => (r.task === "bank.refill" ? JSON.stringify({ questions: [question(1, 0, { prompt: `Only recall ${++n}: which is true?` })] }) : small(r));
+    const w = await world({ reply: one });
+    const id = await w.idea("A");
+    await w.space.set(id as never, { opened: true });
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const first = refills(w);
+    expect(first).toBe(3);
+    // Every record change settles the Space: the same shortfall is not asked for again.
+    for (let i = 0; i < 5; i++) await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(refills(w)).toBe(first);
+    // After the pause, once more; then a longer pause.
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(refills(w)).toBe(first + 3);
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(refills(w)).toBe(first + 3);
+  });
+
+  it("a refill that fails is not asked again on each change, nor by the learner pressing I already know this, until its pause is over", async () => {
+    const w = await world({ reply: (r) => (r.task === "bank.refill" ? "nonsense" : small(r)) });
+    const id = await w.idea("A");
+    await w.space.set(id as never, { opened: true });
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const first = refills(w);
+    for (let i = 0; i < 5; i++) {
+      await w.lessons.settle(w.sid);
+      await w.lessons.maintain(w.sid, id, true);
+    }
+    await w.lessons.idle();
+    expect(refills(w)).toBe(first);
+  });
+
+  it("a new reason (an answer made a question seen) is asked for at once, pause or not", async () => {
+    const w = await world({ reply: (r) => (r.task === "bank.refill" ? "nonsense" : small(r)) });
+    const id = await w.idea("A");
+    await w.space.set(id as never, { opened: true });
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const first = refills(w);
+    const idea = await w.view(id);
+    // Two of its three practice questions seen: fewer unseen than the refill threshold, a shortfall it did not have.
+    for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 2)) {
+      await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    }
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(refills(w)).toBeGreaterThan(first);
+  });
+});
+
+describe("what a restart does not lift", () => {
+  it("the day's rewrites are kept in the device folder: a new run still knows the cap is reached", async () => {
+    const w = await world();
+    let kept: string | null = null;
+    const memory = { read: async () => kept, write: async (text: string) => void (kept = text) };
+    const make = () => createLessons({ models: createModels(w.port.models), teaching: createTeaching(createModels(w.port.models)), record: () => w.record, rules: () => DEFAULT_RULES, now: () => w.port.clock.now(), changed: async () => undefined, memory });
+    const first = make();
+    const id = await w.idea("A");
+    await first.ensure(w.sid, id);
+    for (let n = 0; n < DEFAULT_RULES.rewritesPerDay; n++) await first.regenerate(w.sid, id);
+    await first.idle();
+    expect(first.canRewrite(id)).toBe(false);
+    const second = make();
+    await second.settle(w.sid);
+    expect(second.canRewrite(id)).toBe(false);
+    w.port.time.now += 25 * 60 * 60 * 1000;
+    expect(second.canRewrite(id)).toBe(true);
+  });
+});
+
+describe("background preparation switch", () => {
+  it("promotes a lesson already being prepared without restarting it when background work is disabled", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("Alpha");
+    w.lessons.show(w.sid);
+    const preparing = w.lessons.prepare(w.sid);
+    await w.tick();
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(1);
+    w.lessons.focus(id);
+    const opening = w.lessons.ensure(w.sid, id);
+    await w.tick();
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await w.tick();
+    expect(w.stops).toEqual([]);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(1);
+    await w.release();
+    await Promise.all([preparing, opening]);
+    expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("re-enabling prepares only the next two ideas in the Space on screen", async () => {
+    const w = await world();
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: false });
+    const ids = [await w.idea("Alpha"), await w.idea("Beta"), await w.idea("Gamma")];
+    const away = await w.other("Elsewhere");
+    await away.add("Away");
+    w.lessons.show(away.id);
+    await w.lessons.prepare(away.id);
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    await w.lessons.prepare(w.sid);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK)).toHaveLength(0);
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await w.lessons.idle();
+    const written = await Promise.all(ids.map((id) => w.view(id)));
+    expect(written.map((idea) => idea.lesson !== null)).toEqual([true, true, false]);
+    expect(w.calls.filter((call) => call.task === LESSON_TASK).map((call) => /Idea: "(\w+)"/.exec(call.text)?.[1])).toEqual(["Alpha", "Beta"]);
+    expect((await away.handle.state()).areas[0]!.ideas[0]!.lesson).toBeNull();
+  });
+});
+
+describe("the idea on screen goes first among background work", () => {
+  it("its upkeep goes before lessons written ahead", async () => {
+    const w = await world({ gate: true });
+    const x = await w.idea("Xray");
+    const ensured = w.lessons.ensure(w.sid, x);
+    await w.release();
+    await ensured;
+    await w.release();
+    await w.lessons.idle();
+    // Its first key point's questions answered: it is short.
+    const idea = await w.view(x);
+    for (const q of idea.keyPoints[0]!.bank.filter((b) => b.type !== "transfer" && b.keyPoints.length === 1).slice(0, 6)) {
+      await w.space.recordAttempt({ idea: x as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    }
+    await w.idea("Alpha");
+    w.lessons.focus(x as never);
+    const before = w.calls.length;
+    // Alpha's lesson is written ahead (the one background slot), then Xray's upkeep and Alpha's bank both wait for it.
+    const ahead = w.lessons.prepare(w.sid);
+    await new Promise((r) => setTimeout(r, 20));
+    const upkeep = w.lessons.maintain(w.sid, x);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(w.calls.slice(before).map((c) => c.task)).toEqual([LESSON_TASK]);
+    await w.releaseOnce();
+    expect(w.calls.slice(before).map((c) => c.task)).toEqual([LESSON_TASK, "bank.refill"]);
+    await w.release();
+    await Promise.all([ahead, upkeep]);
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("work the learner asked for and then left counts as background: a new idea's lesson starts beside it at once", async () => {
+    const w = await world({ gate: true });
+    const a = await w.idea("Alpha");
+    const b = await w.idea("Beta");
+    const c = await w.idea("Gamma");
+    w.lessons.focus(a as never);
+    const ea = w.lessons.ensure(w.sid, a);
+    w.lessons.focus(b as never);
+    const eb = w.lessons.ensure(w.sid, b);
+    await new Promise((r) => setTimeout(r, 20));
+    // The learner has left both: their next calls (the banks) are background, and only one may run.
+    w.lessons.focus(c as never);
+    await w.releaseOnce();
+    const titles = () => w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`);
+    expect(titles().filter((t) => t.startsWith("idea.bank"))).toHaveLength(1);
+    const ec = w.lessons.ensure(w.sid, c);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(titles()).toContain("idea.lesson:Gamma");
+    await w.release();
+    await Promise.all([ea, eb, ec]);
+    await w.release();
+    await w.lessons.idle();
+  });
+});
+
+describe("the Space on screen goes first", () => {
+  /** The bank a lesson comes with is a first practice's worth, so its upkeep asks for refills at once; "Full" ideas get the whole bank. */
+  const small = (r: CompleteRequest) => (r.task === "idea.bank" && !r.messages[0]!.content.includes("Full") ? firstBankReply() : undefined);
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+    expect(ok()).toBe(true);
+  };
+  const label = (c: { task: string; text: string }) => `${c.task}:${/(\w+) key point 1/.exec(c.text)?.[1] ?? "?"}`;
+  /** Another Space whose two ideas were written there, and whose banks' upkeep now waits for the model: one refill in flight. */
+  async function busyElsewhere(w: Awaited<ReturnType<typeof world>>) {
+    const away = await w.other("Elsewhere");
+    const ideas = [await away.add("Eone"), await away.add("Etwo")];
+    w.lessons.show(away.id);
+    for (const i of ideas) await w.lessons.ensure(away.id, i);
+    await until(() => w.calls.some((c) => c.task === "bank.refill"));
+    return away;
+  }
+
+  it("does not restart another Space's refills in spare slots while on-screen lessons are being written", async () => {
+    const hold = ["bank.refill"];
+    const w = await world({ reply: small, hold });
+    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await busyElsewhere(w);
+    await w.idea("Alpha");
+    await w.idea("Beta");
+    const refills = () => w.calls.filter((call) => call.task === "bank.refill").length;
+    const before = refills();
+    hold.push("idea.bank");
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    const preparing = w.lessons.prepare(w.sid);
+    await until(() => w.calls.some((call) => call.task === "idea.bank" && call.text.includes("Alpha key point 1")));
+    await w.tick();
+    expect(refills()).toBe(before);
+    await w.release();
+    await preparing;
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("another Space's upkeep waits for the Space on screen's lessons written ahead, and its call in flight yields to them", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    await busyElsewhere(w);
+    await w.idea("Alpha");
+    await w.idea("Beta");
+    await w.idea("Gamma");
+    // The learner goes to this Space's page: its next ideas are written ahead, at once.
+    const before = w.calls.length;
+    // The model work feed hears the queue as it moves.
+    w.models.activity.watchQueue(() => w.lessons.queued(), (l) => w.lessons.onQueue(l));
+    let waitedAgain = false;
+    w.models.activity.subscribe(() => {
+      if (w.models.activity.view().recent.some((c) => c.task === "bank.refill" && c.outcome?.kind === "stopped") && w.models.activity.view().queued > 0) waitedAgain = true;
+    });
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    await w.lessons.prepare(w.sid);
+    expect(w.stops).toEqual(["bank.refill"]);
+    // The call that yielded is a stop, never a failure, and it waits for a turn again.
+    const feed = w.models.activity.view();
+    expect(feed.recent.filter((c) => c.outcome?.kind === "failed")).toEqual([]);
+    expect(waitedAgain).toBe(true);
+    // Each idea finished (its lesson, then its bank) before the next, and nothing of the other Space between them.
+    expect(w.calls.slice(before, before + 4).map(label)).toEqual([`${LESSON_TASK}:Alpha`, "idea.bank:Alpha", `${LESSON_TASK}:Beta`, "idea.bank:Beta"]);
+    const ideas = (await w.space.state()).areas[0]!.ideas;
+    expect(ideas.map((i) => i.lesson !== null)).toEqual([true, true, false]);
+    await w.release();
+    await w.lessons.idle();
+  });
+
+  it("the other Space's work goes on once the Space on screen has none waiting", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    const away = await busyElsewhere(w);
+    w.lessons.show(w.sid);
+    await w.release();
+    await w.lessons.idle();
+    // Nothing of the Space on screen was waiting: the other Space's banks were brought to size all the same.
+    for (const idea of (await away.handle.state()).areas[0]!.ideas) expect(idea.keyPoints.every((k) => k.bank.length > 3)).toBe(true);
+  });
+
+  it("a Space whose ideas were written before anything was prepared ahead: opening it, then its first idea, writes the next two first", async () => {
+    const hold: string[] = [];
+    const w = await world({ reply: small, hold });
+    // As in a record made before lessons were prepared ahead: seven ideas, the first with a lesson and its bank, not yet started.
+    const ids = [await w.idea("Full"), ...(await Promise.all(["Done", "Next", "Later", "Four", "Five", "Six"].map((t) => w.idea(t))))];
+    await w.lessons.ensure(w.sid, ids[0]!);
+    await w.lessons.idle();
+    hold.push("bank.refill");
+    await busyElsewhere(w);
+    const before = w.calls.length;
+    // The learner opens the Space, then its first idea (its lesson is there; they have not started it).
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    const fromSpace = w.lessons.prepare(w.sid);
+    w.lessons.focus(ids[0]!);
+    const fromIdea = w.lessons.prepare(w.sid, { idea: ids[0]! });
+    await Promise.all([fromSpace, fromIdea]);
+    // The idea they are at does not take a prepared one's place: the two after it are written, before any refill elsewhere.
+    const written = (await w.space.state()).areas[0]!.ideas.filter((i) => i.lesson !== null).map((i) => i.title);
+    expect(written).toEqual(["Full", "Done", "Next"]);
+    expect(w.calls.slice(before, before + 4).map(label)).toEqual([`${LESSON_TASK}:Done`, "idea.bank:Done", `${LESSON_TASK}:Next`, "idea.bank:Next"]);
+    await w.release();
+    await w.lessons.idle();
+  });
+});
+
+describe("preparing ahead", () => {
+  it("picks the first New idea whose builds-on ideas are opened, then the next New ones", async () => {
+    const w = await world();
+    const a = await w.idea("A");
+    const b = await w.idea("B", "concept", "A");
+    const c = await w.idea("C");
+    const state = await w.space.state();
+    expect(nextNewIdeas(state, 2, DEFAULT_RULES, w.port.time.now)).toEqual([a, b]);
+    await w.space.set(a, { opened: true });
+    expect(nextNewIdeas(await w.space.state(), 2, DEFAULT_RULES, w.port.time.now)).toEqual([b, c]);
+  });
+
+  it("writes at most two at once, each idea once, however often it is asked for", async () => {
+    const w = await world({ gate: true });
+    const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];
+    let told = 0;
+    w.lessons.onQueue(() => told++);
+    const asked = Promise.all([...ids, ...ids, ids[0]!].map((i) => w.lessons.ensure(w.sid, i)));
+    await w.tick();
+    // Two run; the other two wait for a turn, and the feed can read how many, and hears when it moves.
+    expect(w.lessons.queued()).toBe(2);
+    expect(told).toBeGreaterThan(0);
+    await w.release();
+    await asked;
+    expect(w.most()).toBeLessThanOrEqual(2);
+    expect(w.lessons.queued()).toBe(0);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(4);
+    for (const id of ids) expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("prepares only the next two New ideas, and the learner's own idea first", async () => {
+    const w = await world({ gate: true });
+    const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C")];
+    const ahead = w.lessons.prepare(w.sid);
+    const wanted = w.lessons.ensure(w.sid, ids[2]!);
+    await w.release();
+    await Promise.all([ahead, wanted]);
+    expect((await w.view(ids[0]!)).lesson).not.toBeNull();
+    expect((await w.view(ids[1]!)).lesson).not.toBeNull();
+    expect((await w.view(ids[2]!)).lesson).not.toBeNull();
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(3);
+  });
+
+  it("writes nothing when stopped", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("A");
+    const asked = w.lessons.ensure(w.sid, id);
+    await w.tick();
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "writing" });
+    w.lessons.stop(id);
+    await w.release();
+    await asked;
+    expect(w.lessons.lessonState(id)).toBeNull();
+    expect((await w.view(id)).lesson).toBeNull();
+    expect((await w.view(id)).keyPoints.every((k) => k.bank.length === 0 && k.mustHaves.length === 0)).toBe(true);
+  });
+
+  it("writes nothing for a Space that is forgotten", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("A");
+    const asked = w.lessons.ensure(w.sid, id);
+    await w.tick();
+    w.lessons.forgetSpace(w.sid);
+    await w.release();
+    await asked;
+    expect((await w.view(id)).lesson).toBeNull();
+  });
+
+  it("writes one lesson when two windows prepare one idea", async () => {
+    const w = await world({ gate: true });
+    const other = w.make();
+    const id = await w.idea("A");
+    const both = Promise.all([w.lessons.ensure(w.sid, id), other.ensure(w.sid, id)]);
+    await w.release();
+    await both;
+    const idea = await w.view(id);
+    expect(idea.lesson).not.toBeNull();
+    expect(idea.earlierLessons).toHaveLength(0);
+    expect(idea.keyPoints[0]!.mustHaves).toHaveLength(2);
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + 6 + 1 + 1);
+  });
+});
+
+describe("the independent check", () => {
+  it("asks a model on another provider when a tier has one, and says so", async () => {
+    const w = await world({ tiers: "two" });
+    const id = await w.idea("A fact", "fact");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    expect(w.calls.find((c) => c.task === CHECK_TASK)?.model).toEqual({ provider: "codex", model: "gpt" });
+    expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true, independent: true, by: { provider: "codex" } });
+  });
+
+  it("is marked not independent when every tier is on the provider that wrote the lesson", async () => {
+    const w = await world({ tiers: "one" });
+    const id = await w.idea("A fact", "fact");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    expect(w.calls.find((c) => c.task === CHECK_TASK)?.model).toEqual({ provider: "claude", model: "sonnet" });
+    expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true, independent: false });
+  });
+
+  it("is asked once per lesson, and not for a concept", async () => {
+    const w = await world();
+    const fact = await w.idea("A fact", "fact");
+    const concept = await w.idea("A concept", "concept");
+    await w.lessons.ensure(w.sid, fact);
+    await w.lessons.ensure(w.sid, concept);
+    await w.lessons.idle();
+    await w.lessons.maintain(w.sid, fact);
+    await w.lessons.maintain(w.sid, concept);
+    expect(tasks(w.calls).filter((t) => t === CHECK_TASK)).toHaveLength(1);
+  });
+
+  it("freezes the idea when it fails, and one regeneration follows (never a second)", async () => {
+    const w = await world({ reply: (r) => (r.task === CHECK_TASK ? '{"ok": false, "points": ["P2"], "why": "The date is wrong."}' : undefined) });
+    const id = await w.idea("A fact", "fact");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const idea = await w.view(id);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
+    expect(idea.earlierLessons).toHaveLength(1);
+    expect(idea.earlierLessons[0]!.checked).toMatchObject({ ok: false, why: "The date is wrong.", keyPoints: [idea.keyPoints[1]!.id] });
+    expect(idea.frozen).toBe(true);
+    // The regeneration was told what the check said.
+    const again = w.port.models.requests.filter((r) => r.task === LESSON_TASK)[1]!;
+    expect(again.messages[0]!.content).toContain("The date is wrong.");
+    // Settling does not start a third.
+    await w.lessons.settle(w.sid);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
+  });
+
+  it("regenerates an idea frozen by a report, and the new lesson unfreezes it", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.space.report({ what: "error", idea: id });
+    expect((await w.view(id)).frozen).toBe(true);
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    const idea = await w.view(id);
+    expect(idea.frozen).toBe(false);
+    expect(idea.earlierLessons).toHaveLength(1);
+    // The old questions were retired, the new ones are the bank.
+    expect(idea.keyPoints[0]!.bank).toHaveLength(1 + 6 + 1 + 1);
+    expect(idea.keyPoints[0]!.mustHaves).toHaveLength(2);
+  });
+});
+
+describe("a bank kept up", () => {
+  const answer = async (w: Awaited<ReturnType<typeof world>>, id: string, question: string, grade?: "notYet" | "gotIt") => {
+    const idea = await w.view(id);
+    const point = idea.keyPoints[0]!;
+    await w.space.recordAttempt({ idea: idea.id, keyPoints: [point.id], question: question as never, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: grade ? [{ by: { kind: "learner" }, points: { [point.id]: { mark: grade } } }] : [] });
+  };
+
+  it("refills a key point with fewer than 2 practice questions unseen in 21 days", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const before = await w.view(id);
+    const practice = before.keyPoints[0]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
+    expect(practice).toHaveLength(7);
+    await w.lessons.maintain(w.sid, id);
+    expect(tasks(w.calls)).not.toContain("bank.refill");
+    for (const q of practice.slice(0, 6)) await answer(w, id, q.id);
+    await w.lessons.maintain(w.sid, id);
+    const refilled = (await w.view(id)).keyPoints[0]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
+    expect(tasks(w.calls)).toContain("bank.refill");
+    expect(refilled.length).toBeGreaterThan(7);
+    // 21 days later they are unseen again: nothing more to do.
+    const calls = w.calls.length;
+    w.port.time.now += 22 * 86_400_000;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.length).toBe(calls);
+  });
+
+  it("does nothing while the lesson the idea shows has not arrived (still syncing)", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.regenerate(w.sid, id);
+    const idea = await w.view(id);
+    expect(idea.earlierLessons).toHaveLength(1);
+    for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 6)) {
+      await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    }
+    w.port.record.put(`spaces/${w.sid}/lessons/${id}/${idea.lesson!.file}.md`, "not yet synced");
+    expect((await w.space.lesson(id))?.syncing).toBe(true);
+    const calls = w.calls.length;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.length).toBe(calls);
+  });
+
+  it("retires a failed transfer case as spent and replaces it with a new one", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const transfer = (await w.view(id)).keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
+    await answer(w, id, transfer.id, "notYet");
+    await w.lessons.maintain(w.sid, id);
+    const bank = (await w.view(id)).keyPoints[0]!.bank;
+    expect(bank.some((q) => q.id === transfer.id)).toBe(false);
+    expect(bank.filter((q) => q.type === "transfer")).toHaveLength(1);
+    expect(bank.find((q) => q.type === "transfer")!.id).not.toBe(transfer.id);
+  });
+
+  it("keeps a passed transfer case, and keeps one unseen beside it", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const transfer = (await w.view(id)).keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
+    await answer(w, id, transfer.id, "gotIt");
+    await w.lessons.maintain(w.sid, id);
+    const bank = (await w.view(id)).keyPoints[0]!.bank;
+    expect(bank.some((q) => q.id === transfer.id)).toBe(true);
+    expect(bank.filter((q) => q.type === "transfer")).toHaveLength(2);
+  });
+});
+
+describe("a tap question is kept only if its key fits its shape", () => {
+  it("is refused by the record when it does not, and nothing of the change is written", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const before = (await w.view(id)).keyPoints[0]!;
+    const k = before.id;
+    const bad = { form: "tap" as const, shape: "choose" as const, prompt: "p", options: [{ text: "a" }, { text: "b" }, { text: "c" }], key: [0, 1], keyPoints: [k], type: "recall" as const, taughtBy: { sentence: "s" } };
+    await expect(w.space.addQuestions([bad], { file: "0".repeat(32), cards: [] }, { provider: "claude-code", model: "m" })).rejects.toMatchObject({ code: "invalid" });
+    expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(before.bank.length);
+  });
+});
+
+describe("regenerating", () => {
+  it("never splits an idea: a split reply fails and nothing changes", async () => {
+    const split = JSON.stringify({ several: [{ title: "Part one", kind: "fact", afterThis: "Name it.", points: ["P1"] }, { title: "Part two", kind: "concept", afterThis: "Explain it.", points: ["P2", "P3"] }] });
+    let again = false;
+    const w = await world({ reply: (r) => (r.task === "idea.lesson" && again ? split : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const first = (await w.view(id)).lesson!.file;
+    again = true;
+    await w.lessons.regenerate(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    const ideas = (await w.space.state()).areas.flatMap((a) => a.ideas);
+    expect(ideas.map((i) => i.title)).toEqual(["A"]);
+    expect(ideas[0]!.lesson!.file).toBe(first);
+  });
+});
+
+describe("what the learner reported", () => {
+  const lessonCalls = (w: Awaited<ReturnType<typeof world>>) => w.calls.filter((c) => c.task === "idea.lesson");
+
+  it("a card reported with words: the lesson written again is told the card and the words, quoted", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    const lesson = (await w.space.lesson(id))!;
+    await w.space.report({ what: "error", idea: id, card: lesson.cards[1]!.card, note: "it says 3, it is 4" });
+    await w.lessons.regenerate(w.sid, id);
+    const text = lessonCalls(w)[1]!.text;
+    expect(text).toContain(`An error was reported in this card: ${JSON.stringify(lesson.cards[1]!.text)}`);
+    expect(text).toContain('"it says 3, it is 4"');
+    expect((await w.view(id)).frozen).toBe(false);
+    // The new lesson has answered it: the next rewrite is not told again.
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
+  it("a question that was not taught: the lesson is told so, the question is kept until then, and a fair version is asked for in the new bank", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    const before = await w.view(id);
+    const asked = before.keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said what it costs" });
+    expect((await w.view(id)).keyPoints[0]!.bank.map((q) => q.id)).toContain(asked.id);
+    expect((await w.view(id)).frozen).toBe(false);
+    await w.lessons.regenerate(w.sid, id);
+    const lesson = lessonCalls(w)[1]!.text;
+    expect(lesson).toContain("left something out");
+    expect(lesson).toContain(`a question the learner met and the lesson had not taught: ${JSON.stringify(asked.prompt)}`);
+    expect(lesson).toContain('"never said what it costs"');
+    const bank = w.calls.filter((c) => c.task === "idea.bank")[1]!.text;
+    expect(bank).toContain("write a fair version of each");
+    expect(bank).toContain(JSON.stringify(asked.prompt));
+  });
+
+  it("a question reported as wrong is replaced by one, told its prompt and the words, so the bank keeps its size", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const point = (await w.view(id)).keyPoints[0]!;
+    const size = point.bank.length;
+    const gone = point.bank.find((q) => q.type !== "transfer" && q.keyPoints.length === 1)!;
+    await w.space.report({ what: "error", idea: id, question: gone.id, note: "two answers are right" });
+    await w.space.retireQuestion(gone.id, "reported");
+    expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(size - 1);
+    const calls = w.calls.length;
+    await w.lessons.replaceQuestion(w.sid, id, point.id, { prompt: gone.prompt, note: "two answers are right" });
+    const refill = w.calls.slice(calls).filter((c) => c.task === "bank.refill");
+    expect(refill).toHaveLength(1);
+    expect(refill[0]!.text).toContain(`A question was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`);
+    expect(refill[0]!.text).toContain('"two answers are right"');
+    const after = (await w.view(id)).keyPoints[0]!;
+    expect(after.bank.length).toBeGreaterThanOrEqual(size);
+    expect(after.bank.map((q) => q.id)).not.toContain(gone.id);
+    // Asked once: another upkeep has nothing of it left.
+    const again = w.calls.length;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.slice(again).filter((c) => c.text.includes("withdrawn"))).toEqual([]);
+  });
+
+  it("a report made while a rewrite is being written waits for the next one, which follows by itself and is told it", async () => {
+    const w = await world({ gate: true });
+    const id = await w.idea("A concept");
+    const first = w.lessons.ensure(w.sid, id);
+    await w.release();
+    await first;
+    await w.lessons.idle();
+    const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "error", idea: id, card: (await w.space.lesson(id))!.cards[0]!.card, note: "card is wrong" });
+    const running = w.lessons.regenerate(w.sid, id);
+    await w.tick();
+    // While that one is being written, the learner says a question was not taught.
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
+    await w.release();
+    await running;
+    await w.release();
+    await w.lessons.idle();
+    const rewrites = w.calls.filter((c) => c.task === "idea.lesson").slice(1);
+    expect(rewrites).toHaveLength(2);
+    expect(rewrites[0]!.text).toContain("card is wrong");
+    expect(rewrites[0]!.text).not.toContain("never said");
+    expect(rewrites[1]!.text).toContain('"never said"');
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
+  it("a not-taught report that no rewrite answered (it was lost, or failed) is written for when the Space settles; not past the day's rewrites", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id });
+    expect(w.lessons.canRewrite(id)).toBe(true);
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    const lessonCalls = () => w.calls.filter((c) => c.task === "idea.lesson").length;
+    expect(lessonCalls()).toBe(2);
+    expect((await w.view(id)).complaints).toEqual([]);
+    // Three rewrites in a day are the cap: a fourth report waits, and settling does not write it.
+    for (let n = 0; n < 2; n++) await w.lessons.regenerate(w.sid, id);
+    expect(w.lessons.canRewrite(id)).toBe(false);
+    const again = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "notTaught", idea: id, question: again.id });
+    const before = lessonCalls();
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(lessonCalls()).toBe(before);
+    expect((await w.view(id)).complaints).toHaveLength(1);
+    // A day later it is written, with what was said.
+    w.port.time.now += 25 * 60 * 60 * 1000;
+    expect(w.lessons.canRewrite(id)).toBe(true);
+    await w.lessons.settle(w.sid);
+    await w.lessons.idle();
+    expect(lessonCalls()).toBe(before + 1);
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
+  it("a replacement that cannot be written leaves the record as it was, and never throws", async () => {
+    const w = await world({ reply: (r) => (r.task === "bank.refill" ? new Error("model down") : undefined) });
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const point = (await w.view(id)).keyPoints[0]!;
+    const size = point.bank.length;
+    await w.lessons.replaceQuestion(w.sid, id, point.id, { prompt: "p", note: null });
+    expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(size);
+  });
+});
+
+describe("a thin bank is topped up, never kept as complete", () => {
+  it("is written when it is usable, and upkeep brings each key point to the bank's size and adds the whole-idea question", async () => {
+    let refilling = false;
+    const thin = bankReply({ questions: [1, 2, 3].flatMap((n) => [0, 1, 2].map((i) => question(n, i)).concat([transfer(n)])) });
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? thin : r.task === "bank.refill" && !refilling ? "nonsense" : r.task === "bank.whole" && !refilling ? "nonsense" : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+    const practice = async () => (await w.view(id)).keyPoints.map((k) => k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1).length);
+    expect(await practice()).toEqual([4, 4, 4]);
+    expect((await w.view(id)).keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(false);
+    refilling = true;
+    await w.lessons.maintain(w.sid, id);
+    expect((await practice()).every((n) => n >= DEFAULT_RULES.bankMin)).toBe(true);
+    expect((await w.view(id)).keyPoints[0]!.bank.filter((q) => q.keyPoints.length > 1)).toHaveLength(1);
+    // Nothing more to ask for now.
+    const calls = w.calls.length;
+    await w.lessons.maintain(w.sid, id);
+    expect(w.calls.length).toBe(calls);
+  });
+
+  it("is not written at all if a key point has fewer than the rules' refill threshold even after the top-up", async () => {
+    const bare = bankReply({ questions: [1, 2, 3].flatMap((n) => (n === 2 ? [transfer(n)] : [0, 1, 2, 3, 4, 5].map((i) => question(n, i)).concat([transfer(n)]))) });
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? bare : r.task === "bank.refill" ? "nonsense" : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    // The card's own check counts as one practice question: one more is still too few.
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    expect((await w.view(id)).lesson).toBeNull();
+  });
+});
+
+describe("the learner is never kept waiting by background work", () => {
+  it("returns from ensure at once for an idea that has a lesson, while its upkeep goes on quietly", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const idea = await w.view(id);
+    for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 6)) {
+      await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+    }
+    const before = w.calls.length;
+    await w.lessons.ensure(w.sid, id);
+    // ensure has returned without waiting for the refill upkeep asks for.
+    expect(w.calls.length).toBe(before);
+    await w.lessons.idle();
+    expect(w.calls.length).toBeGreaterThan(before);
+  });
+
+  it("gives a model call in the learner's turn before background work's next call", async () => {
+    const w = await world({ gate: true });
+    const a = await w.idea("Alpha");
+    const b = await w.idea("Beta");
+    const c = await w.idea("Gamma");
+    const background = [w.lessons.ensure(w.sid, a), w.lessons.ensure(w.sid, b)];
+    await new Promise((r) => setTimeout(r, 50));
+    // Both slots are held by Alpha's and Beta's lessons. The learner opens Gamma, and waits for a turn.
+    w.lessons.focus(c);
+    const learner = w.lessons.ensure(w.sid, c);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(w.calls).toHaveLength(2);
+    await w.releaseOnce();
+    // One slot after another comes free; the next call is Gamma's lesson, not Alpha's or Beta's bank.
+    expect(w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`).slice(0, 3)).toEqual(["idea.lesson:Alpha", "idea.lesson:Beta", "idea.lesson:Gamma"]);
+    await w.release();
+    await Promise.all([...background, learner]);
+  });
+
+  it("holds the independent check to the same two at once", async () => {
+    const w = await world({ gate: true });
+    const ids = [await w.idea("A", "fact"), await w.idea("B", "fact"), await w.idea("C", "fact"), await w.idea("D", "fact")];
+    const asked = ids.map((i) => w.lessons.ensure(w.sid, i));
+    await w.release();
+    await Promise.all(asked);
+    await w.release();
+    await w.lessons.idle();
+    expect(tasks(w.calls).filter((t) => t === CHECK_TASK)).toHaveLength(4);
+    expect(w.most()).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("a replacement transfer case", () => {
+  it("is asked for knowing the context of the one that failed, and every context the key point has had", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    const idea = await w.view(id);
+    const transfer1 = idea.keyPoints[0]!.bank.find((q) => q.type === "transfer")!;
+    await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: transfer1.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [{ by: { kind: "learner" }, points: { [idea.keyPoints[0]!.id]: { mark: "notYet" } } }] });
+    await w.lessons.maintain(w.sid, id);
+    const ask = w.port.models.requests.filter((r) => r.task === "bank.refill").pop()!;
+    expect(ask.messages[0]!.content).toContain(transfer1.context!);
+    // After the old one is retired the key point still remembers its context.
+    expect((await w.view(id)).keyPoints[0]!.contextsSeen).toContain(transfer1.context);
+  });
+});
+
+describe("trying again", () => {
+  it("keeps a lesson that passed when its bank fails, and Retry asks for the bank alone", async () => {
+    let bad = true;
+    const w = await world({ reply: (r) => (r.task === "idea.bank" && bad ? bankReply({ questions: [question(9, 0)] }) : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
+    bad = false;
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(1);
+    expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(2);
+    expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("asks for the lesson again when the key points changed after a bank failure", async () => {
+    let bad = true;
+    const w = await world({ reply: (r) => (r.task === "idea.bank" && bad ? bankReply({ questions: [question(9, 0)] }) : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("failed");
+    const [first] = (await w.view(id)).keyPoints;
+    await w.space.remove(first!.id);
+    bad = false;
+    await w.lessons.ensure(w.sid, id);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
+    expect(w.lessons.lessonState(id)?.phase).toMatch(/ready|failed/);
+    // The lesson written the second time is for the two key points that are left.
+    const idea = await w.view(id);
+    expect(idea.keyPoints).toHaveLength(2);
+  });
+
+  it("leaves background work that failed alone until a pause that doubles has passed, but never makes the learner wait", async () => {
+    const w = await world({ reply: (r) => (r.task === "idea.lesson" ? "nonsense" : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.prepare(w.sid);
+    expect(w.lessons.lessonState(id)?.phase).toBe("failed");
+    const lessonCalls = () => tasks(w.calls).filter((t) => t === LESSON_TASK).length;
+    expect(lessonCalls()).toBe(1);
+    await w.lessons.prepare(w.sid);
+    await w.lessons.settle(w.sid);
+    expect(lessonCalls()).toBe(1);
+    w.port.time.now += 31_000;
+    await w.lessons.prepare(w.sid);
+    expect(lessonCalls()).toBe(2);
+    // The second pause is twice as long.
+    w.port.time.now += 31_000;
+    await w.lessons.prepare(w.sid);
+    expect(lessonCalls()).toBe(2);
+    w.port.time.now += 31_000;
+    await w.lessons.prepare(w.sid);
+    expect(lessonCalls()).toBe(3);
+    // Retry from the learner is never held back.
+    await w.lessons.ensure(w.sid, id);
+    expect(lessonCalls()).toBe(4);
+  });
+
+  it("does not ask again at once for a check that could not be made", async () => {
+    let broken = true;
+    const w = await world({ reply: (r) => (r.task === CHECK_TASK && broken ? new Error("FAILED: down") : undefined) });
+    const id = await w.idea("A fact", "fact");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const checks = () => tasks(w.calls).filter((t) => t === CHECK_TASK).length;
+    expect(checks()).toBe(1);
+    await w.lessons.maintain(w.sid, id);
+    expect(checks()).toBe(1);
+    broken = false;
+    w.port.time.now += 31_000;
+    await w.lessons.maintain(w.sid, id);
+    expect(checks()).toBe(2);
+    expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true });
+    void DAY;
+  });
+});
+
+describe("lessonIsReady", () => {
+  const state = (phase: "writing" | "ready" | "failed") => ({ phase, step: null, preview: null, status: null, checking: false, error: null });
+  it("is true only for a finished job: no job yet is the moment after Start, still waiting", () => {
+    expect(lessonIsReady(null)).toBe(false);
+    expect(lessonIsReady(state("writing"))).toBe(false);
+    expect(lessonIsReady(state("failed"))).toBe(false);
+    expect(lessonIsReady(state("ready"))).toBe(true);
+  });
+});

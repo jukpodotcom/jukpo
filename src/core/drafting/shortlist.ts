@@ -17,8 +17,8 @@
  * idea. No other Space, or nothing alike, is no pair, so no model is asked.
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import type { BridgeView } from "../record";
-import type { SpaceState } from "../replay";
+import type { BridgeView } from "../record/record";
+import type { SpaceState } from "../record/replay";
 
 export interface IdeaRef {
   readonly id: IdeaId;

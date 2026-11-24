@@ -1,0 +1,725 @@
+/**
+ * One Space of the learning record: its state, and every way to change it.
+ *
+ * Edits are intent methods (`addIdea`, `renameIdea`-style `setIdea`,
+ * `moveKeyPoint`, `splitIdea`, ...), not a draft the caller edits. See record.ts
+ * for why. Each runs in the record's queue: it reads what is on disk, works out
+ * what to say from the Space as it is now (where a new sibling goes, which
+ * key points a split carries), appends the events, and returns what it made.
+ *
+ * Hides: events, clocks, ids, positions and paths. A caller says "move this key
+ * point into that idea, after this one" and gets back ids it can hold. What a
+ * caller may rely on:
+ * - an edit of a thing another device has deleted or moved away is harmless:
+ *   replay repairs it (a delete wins, an edit of a gone idea is inert), so an
+ *   edit never fails because of what another device did, and no method returns
+ *   "conflict";
+ * - a Space that is deleted, retired (split or merged away), waiting for its
+ *   first event, or made by a newer Jukpo is read-only: every edit throws
+ *   `RecordError("read-only")` and writes nothing;
+ * - `state()` is always the replay of everything on disk now (only what changed
+ *   is read again), and is the same object until something changes;
+ * - notes and generated content are written by the file rules of notes.ts and
+ *   content.ts (written once, or only if unchanged since read), never rewritten.
+ */
+import { RecordError, type Ctx } from "./context";
+import { historyOf, type HistoryEntry } from "./history";
+import { readEvents } from "./log";
+import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "../content/content";
+import type { Draft, Event } from "./events";
+import type { Fold, PlaceIn } from "./fold";
+import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "../ids";
+import type { Scope } from "./log";
+import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "../notes/notes";
+import { learningOf } from "../learning";
+import { validateFillQuestion } from "../learning/fill";
+import { validateTapQuestion } from "../learning/taps";
+import { dayOf } from "./calendar";
+import { between, spread, type Pos } from "./positions";
+import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import type { Hash } from "./sha256";
+import type {
+  AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
+  FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
+} from "../types";
+
+/**
+ * What a split or merge was worked out from: for each idea (its key points) or area (its ideas), exactly what it held. Checked in the
+ * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or merged
+ * something) nothing is written and the call throws `RecordError("stale")`.
+ */
+export interface Held {
+  readonly expect?: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface SpaceHandle {
+  readonly id: SpaceId;
+  /** The Space as it is on disk now. */
+  state(): Promise<SpaceState>;
+  /** What happened to the Space, as lines a person reads (history.ts), oldest first. */
+  history(): Promise<HistoryEntry[]>;
+
+  /**
+   * Changes one thing, named by its id; what may change depends on what it is.
+   * An idea's change also carries the learner's acts on it (opened, mastered, a
+   * take, a size, a card read). Throws `not-found` for an id that is not in this
+   * Space; for one that was deleted elsewhere it does nothing harmful.
+   */
+  set(space: SpaceId, change: SpaceChange): Promise<void>;
+  set(area: AreaId, change: AreaChange): Promise<void>;
+  set(idea: IdeaId, change: IdeaChange): Promise<void>;
+  set(keyPoint: KeyPointId, change: KeyPointChange): Promise<void>;
+  set(mustHave: MustHaveId, change: MustHaveChange): Promise<void>;
+  set(wrong: WrongId, change: WrongChange): Promise<void>;
+  set(item: ChecklistId, change: ChecklistChange): Promise<void>;
+  /** Deletes an area, idea, key point, must-have, wrong answer or checklist item (and, for an area or idea, what was merged into it). A delete is final. */
+  remove(id: AreaId | IdeaId | KeyPointId | MustHaveId | WrongId | ChecklistId): Promise<void>;
+
+  addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }): Promise<AreaId>;
+  /**
+   * Adds areas, in order after the last, as one change: all or none. With `ifEmpty` the Space must have no areas *now*,
+   * inside the record's queue, else nothing is written and this answers null (another window or device gave it areas first).
+   * `contexts` (the settings the question bank draws on) are saved in the same change.
+   */
+  addAreas(areas: { title: string; afterThis?: string; by?: By }[], opts?: { ifEmpty?: boolean; contexts?: readonly string[] }): Promise<AreaId[] | null>;
+  addIdea(area: AreaId, idea: { title: string; kind: IdeaKind; afterThis?: string; sampleQuestion?: string; by?: By; at?: Placement }): Promise<IdeaId>;
+  /**
+   * Adds drafted ideas to an area, with their key points and what they build on (titles of earlier ideas in this list or
+   * ideas the Space has; a title that names nothing is left out), as one change: all of it is written or none of it.
+   * With `ifEmpty` the area must have no ideas *now*, inside the record's queue, else nothing is written and this
+   * answers null (another device, or another window, opened it first). Otherwise answers the ideas' ids, in order.
+   * `backlinks` (titles: an idea the Space already has, and one of these new ideas) make the existing idea build on the
+   * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
+   */
+  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
+  addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
+  addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
+  addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
+  addChecklistItem(idea: IdeaId, text: string, at?: Placement): Promise<ChecklistId>;
+  setBuildsOn(idea: IdeaId, on: IdeaId, value?: boolean): Promise<void>;
+
+  moveArea(area: AreaId, at: Placement): Promise<void>;
+  moveIdea(idea: IdeaId, area: AreaId, at?: Placement): Promise<void>;
+  moveKeyPoint(keyPoint: KeyPointId, idea: IdeaId, at?: Placement): Promise<void>;
+  /** Splits an area into new ones, each taking the listed ideas (in that order); ideas not listed follow the first new area. */
+  splitArea(area: AreaId, parts: { title: string; afterThis?: string; ideas: IdeaId[] }[], opts?: Held): Promise<AreaId[]>;
+  /** Merges areas into `into`: their ideas follow it, after its own. `into` among `from` is left out. */
+  mergeAreas(from: AreaId[], into: AreaId): Promise<void>;
+  /** Splits an idea into new ones, each taking the listed key points; the source's note is copied to each. Others follow the first. */
+  splitIdea(idea: IdeaId, parts: { title: string; kind?: IdeaKind; afterThis?: string; keyPoints: KeyPointId[] }[], opts?: Held): Promise<IdeaId[]>;
+  /** Merges ideas into `into`: their key points follow it, after its own, and their notes are appended to its note. `into` among `from` is left out. */
+  mergeIdeas(from: IdeaId[], into: IdeaId, opts?: Held): Promise<void>;
+
+  /** Writes the lesson's file once under its hash, then says so; returns the file's hash. */
+  setLesson(idea: IdeaId, lesson: LessonDraft): Promise<Hash>;
+  /** The idea's lesson: the newest whose file is here, with whether a newer one is still syncing. Null if there is none. */
+  lesson(idea: IdeaId): Promise<LessonRead | null>;
+  /** Writes the big picture once under its hash and says so. With `ifMissing` nothing is written, and this answers null, if the Space already has one (checked inside the record's queue, so two windows write one). */
+  setOverview(markdown: string, by: ModelRef, opts?: { ifMissing?: boolean }): Promise<Hash | null>;
+  overview(): Promise<string | null>;
+  addQuestion(question: NewQuestion, by: ModelRef): Promise<QuestionId>;
+  retireQuestion(question: QuestionId, why: "spent" | "disputed" | "reported" | "flagged"): Promise<void>;
+
+  /**
+   * Writes a lesson with everything written beside it, as one change: all of it or none. The lesson's file first, then, in one
+   * append, `lesson.set`; the must-haves and wrong answers of each key point named in `criteria`; the checklist (an item
+   * already there with the same words stays, with its tick); the questions. The criteria and questions are written with
+   * the lesson's hash, so they are active only while the idea shows this lesson: a regeneration deletes and retires nothing,
+   * and two devices writing a lesson each show one lesson's set, never both. Cards and wrong answers are named by their place in the lists given, and get their ids here.
+   * With `expect` (the file of the lesson the idea has now, or null for none) it writes nothing and answers null if the idea's
+   * lesson is not that one any more: two windows preparing one idea write one lesson. Otherwise answers the lesson's hash.
+   */
+  setTeaching(idea: IdeaId, teaching: Teaching, opts?: { expect?: Hash | null }): Promise<Hash | null>;
+  /** Adds questions (a refill) as one change, for the lesson `file` of the idea: `cards` are its cards in order, which a question's card numbers index; a wrong answer is the key point's n-th as listed in `state()`. */
+  addQuestions(questions: readonly TeachingQuestion[], lesson: { file: Hash; cards: readonly CardId[] }, by: ModelRef): Promise<QuestionId[]>;
+
+  recordAttempt(attempt: AttemptInput): Promise<EventId>;
+  addGrade(attempt: EventId, grade: Grade): Promise<void>;
+  dispute(attempt: EventId, keyPoint?: KeyPointId): Promise<void>;
+  report(report: ReportInput): Promise<void>;
+  /** Says the independent check of the idea's lesson came out so; a failed one (`ok: false`) freezes the idea until a new lesson. */
+  recordCheck(check: CheckInput): Promise<void>;
+  highlight(highlight: HighlightInput): Promise<EventId>;
+  unhighlight(highlight: EventId): Promise<void>;
+
+  /** A note as it is on disk, with what to hand back to write it. */
+  readNote(ref: NoteRef): Promise<Note>;
+  /** Makes the note's file, titled, if there is none; returns it. */
+  startNote(ref: NoteRef): Promise<Note>;
+  /** Writes the note if the file is still `read`; false if it changed meanwhile (nothing is written). */
+  writeNote(ref: NoteRef, text: string, read: Note): Promise<boolean>;
+  /** Ideas that have a note but are no longer in the Space, for "Notes from removed ideas". */
+  removedNotes(): Promise<{ idea: IdeaId; title: string }[]>;
+  /** Every note of the Space, as the notes panel lists them: the notebook, each idea's in order, then the removed ones (notes.ts). */
+  notes(): Promise<NoteCard[]>;
+}
+
+/** A wrong answer of a key point, named by its place among that key point's (the n-th, counting from 0). */
+export interface WrongRef {
+  readonly keyPoint: KeyPointId;
+  readonly index: number;
+}
+interface TeachingBase {
+  readonly keyPoints: readonly KeyPointId[];
+  readonly type: Question["type"];
+  readonly context?: string;
+  readonly frame?: Question["frame"];
+  /** `card` is the number of a lesson card (from 0). */
+  readonly taughtBy: { readonly card?: number; readonly sentence: string };
+  /** Set when it is that card's one-tap check. */
+  readonly card?: number;
+}
+/** A question before it has ids: its cards and wrong answers are named by place, and a tap question's key is the indexes of its right options. */
+export type TeachingQuestion =
+  | (TeachingBase & {
+      readonly form: "tap";
+      readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
+      readonly prompt: string;
+      readonly options: readonly { readonly text: string; readonly wrong?: WrongRef; readonly feedback?: string; readonly side?: "left" | "right" }[];
+      readonly key: readonly number[];
+      readonly diagram?: string;
+      readonly reason?: string;
+    })
+  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string })
+  | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
+
+/** What a lesson is written with (see `setTeaching`). */
+export interface Teaching {
+  /** The lesson's cards, each with the key points it teaches; `by` is the model that wrote the lesson. */
+  readonly lesson: LessonDraft;
+  readonly criteria: readonly { readonly keyPoint: KeyPointId; readonly mustHaves: readonly string[]; readonly wrongs: readonly { readonly text: string; readonly why: string }[] }[];
+  readonly checklist: readonly string[];
+  readonly questions: readonly TeachingQuestion[];
+  /** The model that wrote the questions. */
+  readonly questionsBy: ModelRef;
+  /** The reports of the learner this lesson was written to answer (replay stops offering those to a rewrite). */
+  readonly told?: readonly EventId[];
+}
+
+/** An idea as a draft makes it: its key points and what it builds on come with it. */
+export interface NewIdea {
+  title: string;
+  kind: IdeaKind;
+  afterThis?: string;
+  /** One question that tests the idea, kept with it. */
+  sampleQuestion?: string;
+  keyPoints: readonly string[];
+  /** Titles of ideas this one builds on. */
+  buildsOn?: readonly string[];
+  by?: By;
+}
+
+interface Plan<T> {
+  drafts: Draft[];
+  result: T | ((events: Event[]) => T);
+  after?: () => Promise<void>;
+}
+
+const posOf = (fold: Fold, id: string): Pos | null => fold.entities.get(id)?.get<PlaceIn<string>>("place")?.pos ?? null;
+
+/** A position for a new or moved sibling among `order` (their ids, in order; `skip` is left out, for a move). */
+function placeAmong(fold: Fold, order: readonly string[], at: Placement | undefined, skip?: string): Pos {
+  const ids = order.filter((id) => id !== skip);
+  if (at === "first") return between(null, ids.length > 0 ? posOf(fold, ids[0]!) : null);
+  const index = at !== undefined && at !== "last" ? ids.indexOf(at.after) : ids.length - 1;
+  const at2 = index < 0 ? ids.length - 1 : index;
+  return between(at2 >= 0 ? posOf(fold, ids[at2]!) : null, at2 + 1 < ids.length ? posOf(fold, ids[at2 + 1]!) : null);
+}
+
+/** `count` positions after the last of `order`, one after another. */
+function after(fold: Fold, order: readonly string[], count: number): Pos[] {
+  const out: Pos[] = [];
+  let last = order.length > 0 ? posOf(fold, order[order.length - 1]!) : null;
+  for (let i = 0; i < count; i++) out.push((last = between(last, null)));
+  return out;
+}
+
+/** `count` positions that follow `from` and come before `next`: the slot a split's parts take in place of their source. */
+function slotsAfter(fold: Fold, from: string, next: string | undefined, count: number): Pos[] {
+  const out: Pos[] = [];
+  let lo = posOf(fold, from);
+  const hi = next ? posOf(fold, next) : null;
+  for (let i = 0; i < count; i++) out.push((lo = between(lo, hi)));
+  return out;
+}
+
+const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
+const findIdea = (state: SpaceState, idea: IdeaId) => ideasOf(state).find((i) => i.id === idea);
+const findArea = (state: SpaceState, area: AreaId): AreaView | undefined => state.areas.find((a) => a.id === area);
+const findKeyPoint = (state: SpaceState, kp: KeyPointId) => ideasOf(state).flatMap((i) => i.keyPoints).find((k) => k.id === kp);
+
+/** An item's words as a checklist compares them: case and spacing do not make a second one. */
+const sameWords = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
+
+type Mk = <P extends string>(prefix: P) => Id<P>;
+
+/**
+ * A question with its ids. `cards` are the lesson's cards in order; `wrongOf` finds the id of a named wrong answer (a name that
+ * finds none leaves the option with no misconception). A tap question's key is its right options' ids, in the order given.
+ */
+function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wrongOf: (ref: WrongRef) => WrongId | undefined): Question {
+  const card = (n: number | undefined): CardId | undefined => (n === undefined ? undefined : cards[n]);
+  const taughtCard = card(q.taughtBy.card);
+  const own = card(q.card);
+  const base = {
+    id: mk("q"),
+    keyPoints: [...q.keyPoints],
+    type: q.type,
+    ...(q.context !== undefined ? { context: q.context } : {}),
+    ...(q.frame !== undefined ? { frame: q.frame } : {}),
+    taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
+    ...(own ? { card: own } : {}),
+  };
+  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) };
+  if (q.form === "fill") {
+    const problem = validateFillQuestion(q);
+    if (problem !== null) throw new RecordError("invalid", problem);
+    return { ...base, form: "fill", prompt: q.prompt, gaps: q.gaps };
+  }
+  const options = q.options.map((o) => {
+    const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
+    return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };
+  });
+  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])), ...(q.diagram !== undefined ? { diagram: q.diagram } : {}), ...(q.reason !== undefined ? { reason: q.reason } : {}) };
+  // A tap question whose key does not fit its shape cannot be answered: nothing of the change is written.
+  const problem = validateTapQuestion(tap as TapQuestion);
+  if (problem !== null) throw new RecordError("invalid", problem);
+  return tap;
+}
+
+export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): SpaceHandle {
+  const scope = (): Scope => ctx.scope(id);
+  const mk = <P extends string>(prefix: P): Id<P> => newId(prefix, ctx.port.random);
+  let cache: { version: number; state: SpaceState } | null = null;
+
+  const current = (): SpaceState => {
+    const s = scope();
+    if (!cache || cache.version !== s.fold.version) cache = { version: s.fold.version, state: view(s.fold, id, rules) };
+    return cache.state;
+  };
+
+  /** Reads what is on disk now, then runs `job` with the Space and its fold, in the record's queue. */
+  const read = <T>(job: (state: SpaceState, fold: Fold) => Promise<T> | T): Promise<T> =>
+    ctx.serial(async () => {
+      await scope().refresh();
+      return job(current(), scope().fold);
+    });
+
+  /**
+   * Like `read`, but the Space must be writable. `plan` says what to append,
+   * what to return (a value, or a function of the events as written), and what
+   * to do once they are written (notes follow a split or a merge).
+   */
+  const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
+    read(async (state, fold) => {
+      if (ctx.frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
+      if (state.status === "waiting") throw new RecordError("not-found", `${id} has no events yet`);
+      if (state.status !== "live") throw new RecordError("read-only", `${id} is ${state.status}`);
+      if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
+      const { drafts, result, after } = await plan(state, fold);
+      const events = await scope().append(drafts);
+      await after?.();
+      return typeof result === "function" ? (result as (events: Event[]) => T)(events) : result;
+    });
+
+  /** Throws unless every one of `ids` is a thing of this Space now (a deleted one still is; one of a sibling in the lineage, or never seen, is not). */
+  const need = (fold: Fold, ...ids: string[]) => {
+    for (const x of ids) if (!belongsTo(fold, id, x)) throw new RecordError("not-found", `${x} is not in this Space`);
+  };
+  /** Throws unless `event` is an attempt or highlight of this Space: an attempt belongs if any of its key points does (evidence shows by key point). */
+  const needEvent = (fold: Fold, event: EventId, kind: "attempt" | "highlight") => {
+    const owned = kind === "attempt" ? (fold.attempts.get(event)?.keyPoints ?? []).some((k) => belongsTo(fold, id, k)) : belongsTo(fold, id, fold.highlights.get(event)?.idea ?? "");
+    if (!owned) throw new RecordError("not-found", `${event} is not in this Space`);
+  };
+  /** The events that write drafted ideas into areas (each area's ideas after its own), with their key points and what they build on, and the ids made, in order. */
+  const ideaDrafts = (state: SpaceState, fold: Fold, targets: { area: AreaId; ideas: readonly NewIdea[] }[], backlinks: readonly { from: string; to: string }[]) => {
+    const all = targets.flatMap((t) => t.ideas);
+    const ids = all.map(() => mk("i"));
+    const byTitle = new Map(ideasOf(state).map((i) => [i.title, i.id as IdeaId]));
+    // The Space's own ideas, before the new ones are added to the map: a backlink's `from` must be one of these.
+    const had = new Map(byTitle);
+    const drafts: Draft[] = [];
+    let n = 0;
+    for (const { area, ideas } of targets) {
+      const places = after(fold, ideaOrder(state, area), ideas.length);
+      ideas.forEach((idea, at) => {
+        const by = idea.by ?? "learner";
+        const me = ids[n]!;
+        drafts.push({ kind: "idea.create", idea: me, area, space: id, pos: places[at]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", ...(idea.sampleQuestion ? { sampleQuestion: idea.sampleQuestion } : {}), by });
+        const slots = spread(idea.keyPoints.length);
+        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by }));
+        byTitle.set(idea.title, me);
+        for (const on of idea.buildsOn ?? []) {
+          const target = byTitle.get(on);
+          if (target && target !== me) drafts.push({ kind: "buildsOn.set", idea: me, on: target, value: true });
+        }
+        n++;
+      });
+    }
+    for (const { from, to } of backlinks) {
+      const existing = had.get(from);
+      const added = all.findIndex((i) => i.title === to);
+      if (existing && added >= 0) drafts.push({ kind: "buildsOn.set", idea: existing, on: ids[added]!, value: true });
+    }
+    return { drafts, ids };
+  };
+  const emit = (ids: string[], drafts: (fold: Fold) => Draft[]) =>
+    change((_state, fold) => {
+      need(fold, ...ids);
+      return { drafts: drafts(fold), result: undefined };
+    });
+  /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
+  const holds = (state: SpaceState, opts: Held | undefined) => {
+    for (const [container, items] of Object.entries(opts?.expect ?? {})) {
+      const now = container.startsWith("i_") ? findIdea(state, container as IdeaId)?.keyPoints.map((k) => k.id as string) : findArea(state, container as AreaId)?.ideas.map((i) => i.id as string);
+      if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
+    }
+  };
+  const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id);
+  const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
+  const keyPointOrder = (state: SpaceState, idea: IdeaId) => findIdea(state, idea)?.keyPoints.map((k) => k.id) ?? [];
+
+  const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
+  const setThing = (target: string, c: Record<string, unknown>): Promise<void> => {
+    switch (target.slice(0, 2)) {
+      case "s_":
+        if (target !== id) return Promise.reject(new RecordError("not-found", `${target} is not this Space`));
+        return emit([], () => [{ kind: "space.set", space: id, set: pick(c, ["title", "kind", "icon", "colour", "contexts"]) } as Draft]);
+      case "a_":
+        return emit([target], () => [{ kind: "area.set", area: target as AreaId, set: pick(c, ["title", "afterThis"]) } as Draft]);
+      case "i_":
+        return emit([target], () => {
+          const idea = target as IdeaId;
+          const drafts: Draft[] = [];
+          const own = pick(c, ["title", "kind", "afterThis", "sampleQuestion"]);
+          if (Object.keys(own).length > 0) drafts.push({ kind: "idea.set", idea, set: own } as Draft);
+          if (c["opened"] === true) drafts.push({ kind: "open", idea });
+          if (typeof c["mastered"] === "boolean") drafts.push({ kind: "mastered", idea, on: c["mastered"] });
+          if (typeof c["take"] === "string") drafts.push({ kind: "take", idea, text: c["take"] });
+          if (c["size"] === "tooBig" || c["size"] === "tooSmall") drafts.push({ kind: "size", idea, says: c["size"] });
+          const progress = c["progress"] as IdeaChange["progress"];
+          if (progress) drafts.push({ kind: "read", idea, lesson: progress.lesson, card: progress.card });
+          return drafts;
+        });
+      case "k_":
+        return emit([target], () => [{ kind: "keyPoint.set", keyPoint: target as KeyPointId, text: String(c["text"]) }]);
+      case "m_":
+        return emit([target], () => [{ kind: "mustHave.set", mustHave: target as MustHaveId, text: String(c["text"]) }]);
+      case "w_":
+        return emit([target], () => [{ kind: "wrong.set", wrong: target as WrongId, set: pick(c, ["text", "why"]) } as Draft]);
+      case "x_":
+        return emit([target], () => [{ kind: "tick", item: target as ChecklistId, on: c["ticked"] === true }]);
+      default:
+        return Promise.reject(new RecordError("invalid", `${target} cannot be changed`));
+    }
+  };
+
+  const homes = () => scope().homes;
+  const home = `spaces/${id}`;
+
+  /**
+   * A Space made by a Space split holds the notes of what the split gave it: each live idea's note, the notebook, and (in the first of
+   * the new Spaces, by id) the notes of removed ideas. They are copied when the split is written and again, only where missing, whenever
+   * this Space's notes are read, so a copy that was cut short, or a device that had not seen the split, loses nothing.
+   */
+  const catchUpSplitNotes = async (state: SpaceState, fold: Fold): Promise<void> => {
+    if (state.status !== "live" || state.readOnly || ctx.frozen) return;
+    const source = [...fold.splitInto].find(([, into]) => into.has(id))?.[0];
+    if (!source) return;
+    const siblings = [...(fold.splitInto.get(source) ?? [])].sort();
+    const mine = new Set(ideasOf(state).map((i) => i.id as string));
+    const elsewhere = new Set<string>();
+    for (const sibling of siblings) {
+      if (sibling === id) continue;
+      await ctx.scope(sibling).refresh();
+      for (const i of ideasOf(view(ctx.scope(sibling).fold, sibling, rules))) elsewhere.add(i.id);
+    }
+    await ctx.scope(source).refresh();
+    const origin = view(ctx.scope(source).fold, source, rules);
+    const firstOfSiblings = siblings[0] === id;
+    const wanted = (await ideaNotes(ctx.port, `spaces/${source}`)).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
+    const created = state.created ?? ctx.port.clock.now();
+    await copyNotesToSplitSpace(ctx.port, { home: `spaces/${source}`, title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
+  };
+
+  /** The idea this one was split from, whose note it shows until it has its own. */
+  const originOf = (fold: Fold, idea: IdeaId): IdeaId | null => (fold.entities.get(idea)?.origin as IdeaId | null | undefined) ?? null;
+
+  return {
+    id,
+    state: () => read((state) => state),
+    history: () => read(async () => historyOf(await readEvents(ctx.port, homes()))),
+
+    set: ((target: string, changes: Record<string, unknown>) => setThing(target, changes)) as SpaceHandle["set"],
+    remove: (target) => {
+      const kind = ({ a: "area.delete", i: "idea.delete", k: "keyPoint.delete", m: "mustHave.delete", w: "wrong.delete", x: "checklist.delete" } as const)[target.slice(0, 1) as "a"];
+      if (!kind || target.charAt(1) !== "_") return Promise.reject(new RecordError("invalid", `${target} cannot be removed`));
+      const field = ({ "area.delete": "area", "idea.delete": "idea", "keyPoint.delete": "keyPoint", "mustHave.delete": "mustHave", "wrong.delete": "wrong", "checklist.delete": "item" } as const)[kind];
+      // Deleting what others were merged into deletes them too, so that a merge target deleted later does not bring them back.
+      return emit([target], (fold) => [target, ...(kind === "area.delete" || kind === "idea.delete" ? fold.mergedInto(target) : [])].map((x) => ({ kind, [field]: x }) as Draft));
+    },
+    unhighlight: (highlight) =>
+      change((_state, fold) => {
+        needEvent(fold, highlight, "highlight");
+        return { drafts: [{ kind: "unhighlight", highlight }], result: undefined };
+      }),
+
+    addArea: ({ title, afterThis = "", by = "learner", at }) => {
+      const area = mk("a");
+      return change((state, fold) => ({ drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area }));
+    },
+    moveArea: (area, at) => change((state, fold) => (need(fold, area), { drafts: [{ kind: "area.place", area, space: id, pos: placeAmong(fold, areaOrder(state), at, area) }], result: undefined })),
+    splitArea: (area, parts, opts) => {
+      const areas = parts.map(() => mk("a"));
+      return change((state, fold) => {
+        holds(state, opts);
+        need(fold, area, ...parts.flatMap((p) => p.ideas));
+        // The new areas take the old one's place, in order: after it, before its next sibling.
+        const here = areaOrder(state);
+        const next = here[here.indexOf(area) + 1];
+        const slots = slotsAfter(fold, area, next, parts.length);
+        return {
+          drafts: [{
+            kind: "area.split", from: area,
+            into: parts.map((part, i) => ({
+              area: areas[i]!, pos: slots[i]!, title: part.title, afterThis: part.afterThis ?? "",
+              ideas: part.ideas.map((idea, j) => ({ idea, pos: spread(part.ideas.length)[j]! })),
+            })),
+          }],
+          result: areas,
+        };
+      });
+    },
+    mergeAreas: (from, into) =>
+      change((state, fold) => {
+        need(fold, into, ...from);
+        const order = [...ideaOrder(state, into)];
+        const moving = from.filter((a) => a !== into).flatMap((a) => ideaOrder(state, a as AreaId));
+        const pos = after(fold, order, moving.length);
+        return { drafts: [{ kind: "area.merge", from: from.filter((a) => a !== into), into, ideas: moving.map((idea, i) => ({ idea: idea as IdeaId, pos: pos[i]! })) }], result: undefined };
+      }),
+
+    addIdea: (area, { title, kind, afterThis = "", sampleQuestion, by = "learner", at }) => {
+      const idea = mk("i");
+      return change((state, fold) => (need(fold, area), {
+        drafts: [{ kind: "idea.create", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at), title, ideaKind: kind, afterThis, ...(sampleQuestion !== undefined ? { sampleQuestion } : {}), by }],
+        result: idea,
+      }));
+    },
+    addAreas: (areas, { ifEmpty = false, contexts } = {}) =>
+      change((state, fold) => {
+        if (ifEmpty && state.areas.length > 0) return { drafts: [], result: null };
+        const ids = areas.map(() => mk("a"));
+        const places = after(fold, areaOrder(state), areas.length);
+        const drafts: Draft[] = areas.map((a, n) => ({ kind: "area.create" as const, area: ids[n]!, space: id, pos: places[n]!, title: a.title, afterThis: a.afterThis ?? "", by: a.by ?? "learner" }));
+        if (contexts && contexts.length > 0) drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
+        return { drafts, result: ids };
+      }),
+    addIdeas: (area, ideas, { ifEmpty = false, backlinks = [] } = {}) =>
+      change((state, fold) => {
+        need(fold, area);
+        // The area must be there and empty now: another device may have opened it, or removed it.
+        if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
+        const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
+        return { drafts, result: ids };
+      }),
+    moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
+    splitIdea: (idea, parts, opts) => {
+      const ideas = parts.map(() => mk("i"));
+      return change((state, fold) => {
+        holds(state, opts);
+        need(fold, idea, ...parts.flatMap((p) => p.keyPoints));
+        const source = findIdea(state, idea);
+        const order = state.areas.find((a) => a.ideas.some((i) => i.id === idea))?.ideas.map((i) => i.id) ?? [];
+        const slots = slotsAfter(fold, idea, order[order.indexOf(idea) + 1], parts.length);
+        return {
+          drafts: [{
+            kind: "idea.split", from: idea,
+            into: parts.map((part, i) => ({
+              idea: ideas[i]!, pos: slots[i]!, title: part.title, kind: part.kind ?? source?.kind ?? "concept", afterThis: part.afterThis ?? "",
+              keyPoints: part.keyPoints.map((keyPoint, j) => ({ keyPoint, pos: spread(part.keyPoints.length)[j]! })),
+            })),
+          }],
+          result: ideas,
+          after: async () => { for (const to of ideas) await copyNote(ctx.port, home, idea, to); },
+        };
+      });
+    },
+    mergeIdeas: (from, into, opts) =>
+      change((state, fold) => {
+        holds(state, opts);
+        need(fold, into, ...from);
+        const sources = from.filter((i) => i !== into);
+        const moving = sources.flatMap((i) => keyPointOrder(state, i));
+        const pos = after(fold, keyPointOrder(state, into), moving.length);
+        const title = (i: IdeaId) => findIdea(state, i)?.title ?? fold.entities.get(i)?.get<string>("title") ?? "";
+        return {
+          drafts: [{ kind: "idea.merge", from: sources, into, keyPoints: moving.map((keyPoint, i) => ({ keyPoint: keyPoint as KeyPointId, pos: pos[i]! })) }],
+          result: undefined,
+          after: () => mergeNotes(ctx.port, home, { idea: into, title: title(into) }, sources.map((idea) => ({ idea, title: title(idea) }))),
+        };
+      }),
+    setBuildsOn: (idea, on, value = true) => emit([idea], () => [{ kind: "buildsOn.set", idea, on, value }]),
+
+    addKeyPoint: (idea, text, { by = "learner", at } = {}) => {
+      const keyPoint = mk("k");
+      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "keyPoint.create", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at), text, by }], result: keyPoint }));
+    },
+    moveKeyPoint: (keyPoint, idea, at) => change((state, fold) => (need(fold, keyPoint, idea), { drafts: [{ kind: "keyPoint.place", keyPoint, idea, pos: placeAmong(fold, keyPointOrder(state, idea), at, keyPoint) }], result: undefined })),
+    addMustHave: (keyPoint, text, at) => {
+      const mustHave = mk("m");
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "mustHave.create", mustHave, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.mustHaves.map((m) => m.id) ?? [], at), text }], result: mustHave }));
+    },
+    addWrong: (keyPoint, { text, why }, at) => {
+      const wrong = mk("w");
+      return change((state, fold) => (need(fold, keyPoint), { drafts: [{ kind: "wrong.create", wrong, keyPoint, pos: placeAmong(fold, findKeyPoint(state, keyPoint)?.wrongs.map((w) => w.id) ?? [], at), text, why }], result: wrong }));
+    },
+    addChecklistItem: (idea, text, at) => {
+      const item = mk("x");
+      return change((state, fold) => (need(fold, idea), { drafts: [{ kind: "checklist.create", item, idea, pos: placeAmong(fold, findIdea(state, idea)?.checklist.map((c) => c.id) ?? [], at), text }], result: item }));
+    },
+
+    setLesson: (idea, lesson) => {
+      const cards = lesson.cards.map((c) => ({ ...c, card: mk("c") }));
+      const markdown = lessonMarkdown({ opener: lesson.opener, cards });
+      return change(async (_state, fold) => {
+        need(fold, idea, ...lesson.cards.flatMap((c) => c.keyPoints));
+        // The file first, then the event naming it: a crash between leaves an unused file.
+        const file = await writeContent(ctx.port, lessonFolder(home, idea), markdown);
+        return { drafts: [{ kind: "lesson.set", idea, file, opener: lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: lesson.by }], result: file };
+      });
+    },
+    setTeaching: (idea, teaching, { expect } = {}) =>
+      change(async (state, fold) => {
+        const view = findIdea(state, idea);
+        need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
+        if (expect !== undefined && (view?.lesson?.file ?? null) !== expect) return { drafts: [], result: null };
+        const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
+        // The file first, then the events naming it: a crash between leaves an unused file.
+        const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
+        const drafts: Draft[] = [{ kind: "lesson.set", idea, file, opener: teaching.lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: teaching.lesson.by, ...(teaching.told && teaching.told.length > 0 ? { told: [...teaching.told] } : {}) }];
+        // Everything is written with the lesson it belongs to, and nothing older is deleted or retired: the old lesson's
+        // must-haves, wrong answers and questions stay for the answers that name them, and are simply no longer active.
+        const wrongIds = new Map<KeyPointId, WrongId[]>();
+        for (const c of teaching.criteria) {
+          const mustSlots = spread(c.mustHaves.length);
+          c.mustHaves.forEach((text, i) => drafts.push({ kind: "mustHave.create", mustHave: mk("m"), keyPoint: c.keyPoint, pos: mustSlots[i]!, text, lesson: file }));
+          const wrongSlots = spread(c.wrongs.length);
+          const ids = c.wrongs.map(() => mk("w"));
+          c.wrongs.forEach((w, i) => drafts.push({ kind: "wrong.create", wrong: ids[i]!, keyPoint: c.keyPoint, pos: wrongSlots[i]!, text: w.text, why: w.why, lesson: file }));
+          wrongIds.set(c.keyPoint, ids);
+        }
+        const keep = new Set(teaching.checklist.map(sameWords));
+        const have = new Set<string>();
+        for (const item of view?.checklist ?? []) {
+          if (keep.has(sameWords(item.text)) && !have.has(sameWords(item.text))) have.add(sameWords(item.text));
+          else drafts.push({ kind: "checklist.delete", item: item.id });
+        }
+        const fresh = teaching.checklist.filter((text) => !have.has(sameWords(text)));
+        const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameWords(c.text))).map((c) => c.id), fresh.length);
+        fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
+        for (const q of teaching.questions) {
+          need(fold, ...q.keyPoints);
+          drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: teaching.questionsBy, lesson: file });
+        }
+        return { drafts, result: file };
+      }),
+    addQuestions: (questions, { file, cards }, by) =>
+      change((state, fold) => {
+        need(fold, ...questions.flatMap((q) => q.keyPoints));
+        const wrongOf = (r: WrongRef) => findKeyPoint(state, r.keyPoint)?.wrongs[r.index]?.id;
+        const made = questions.map((q) => makeQuestion(mk, q, cards, wrongOf));
+        return { drafts: made.map((question) => ({ kind: "question.add" as const, question, by, lesson: file })), result: made.map((q) => q.id) };
+      }),
+    lesson: (idea) =>
+      read(async (state) => {
+        const found = findIdea(state, idea);
+        const candidates: LessonRef[] = found ? [...(found.lesson ? [found.lesson] : []), ...found.earlierLessons] : [];
+        for (const [index, ref] of candidates.entries()) {
+          const markdown = await readContent(ctx.port, homes().map((h) => lessonFolder(h, ref.idea)), ref.file);
+          if (markdown === null) continue;
+          const parsed = parseLesson(markdown);
+          return {
+            idea: ref.idea,
+            file: ref.file,
+            markdown,
+            opener: parsed?.opener ?? { kind: ref.opener, text: "" },
+            cards: ref.cards.map((c) => ({ card: c.card, keyPoints: c.keyPoints, text: parsed?.cards.find((p) => p.card === c.card)?.text ?? "" })),
+            stale: ref.stale,
+            syncing: index > 0,
+          };
+        }
+        return null;
+      }),
+    setOverview: (markdown, by, { ifMissing = false } = {}) =>
+      change(async (state) => {
+        if (ifMissing && state.overview) return { drafts: [], result: null };
+        const file = await writeContent(ctx.port, overviewFolder(home), markdown);
+        return { drafts: [{ kind: "overview.set", space: id, file, by }], result: file };
+      }),
+    overview: () => read(async (state) => (state.overview ? readContent(ctx.port, homes().map(overviewFolder), state.overview.file) : null)),
+    addQuestion: (question, by) => {
+      const qid = mk("q");
+      let full: Question;
+      if (question.form === "tap") {
+        const { key, ...rest } = question;
+        const options = question.options.map((o) => ({ ...o, id: mk("o") }));
+        full = { ...rest, id: qid, options, key: key.flatMap((i) => (options[i] ? [options[i].id] : [])) };
+      } else full = { ...question, id: qid };
+      return change(() => ({ drafts: [{ kind: "question.add", question: full, by }], result: qid }));
+    },
+    retireQuestion: (question, why) => emit([], () => [{ kind: "question.retire", question, why }]),
+
+    recordAttempt: (attempt) =>
+      change((_state, fold) => {
+        need(fold, attempt.idea, ...attempt.keyPoints);
+        return { drafts: [{ kind: "attempt", ...attempt }], result: (events: Event[]) => events[0]!.id };
+      }),
+    addGrade: (attempt, grade) =>
+      change((_state, fold) => {
+        needEvent(fold, attempt, "attempt");
+        return { drafts: [{ kind: "grade", attempt, grade }], result: undefined };
+      }),
+    dispute: (attempt, keyPoint) =>
+      change((_state, fold) => {
+        needEvent(fold, attempt, "attempt");
+        return { drafts: [{ kind: "dispute", attempt, ...(keyPoint ? { keyPoint } : {}) }], result: undefined };
+      }),
+    report: (report) =>
+      change((_state, fold) => {
+        // A report on an attempt of this Space is about the idea the attempt recorded, wherever that idea is now.
+        if (report.attempt) needEvent(fold, report.attempt, "attempt");
+        else need(fold, report.idea);
+        return { drafts: [{ kind: "report", ...report }], result: undefined };
+      }),
+    recordCheck: (check) =>
+      change((_state, fold) => {
+        need(fold, check.idea);
+        return { drafts: [{ kind: "checked", ...check }], result: undefined };
+      }),
+    highlight: (highlight) =>
+      change((_state, fold) => {
+        need(fold, highlight.idea);
+        return { drafts: [{ kind: "highlight", ...highlight }], result: (events: Event[]) => events[0]!.id };
+      }),
+
+    readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
+    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (findIdea(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
+    writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
+    notes: () =>
+      read(async (state, fold) => {
+        await catchUpSplitNotes(state, fold);
+        const learning = learningOf(state, rules, ctx.port.clock.now());
+        const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
+        const live = new Set(ideas.map((i) => i.id));
+        const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
+        return listNotes(ctx.port, home, state, ideas, removed);
+      }),
+    removedNotes: () =>
+      read(async (state, fold) => {
+        await catchUpSplitNotes(state, fold);
+        const live = new Set(ideasOf(state).map((i) => i.id));
+        return (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
+      }),
+  };
+}

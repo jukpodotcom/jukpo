@@ -1,4 +1,4 @@
-/** The splits store (core/splits.ts) as React state: its own subscription, so a streamed plan redraws only what shows it. */
+/** The splits store (core/spaces/splits.ts) as React state: its own subscription, so a streamed plan redraws only what shows it. */
 import { useSyncExternalStore } from "react";
 import type { SplitsState } from "../../core";
 import { useWorkspace } from "../workspace";

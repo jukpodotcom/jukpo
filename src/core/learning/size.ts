@@ -29,9 +29,9 @@
  * last). A preview's levels are what `learningOf` will say once the change is
  * written (a test holds it to that).
  */
-import { dayOf } from "../calendar";
+import { dayOf } from "../record/calendar";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import type { IdeaView, KeyPointView, SpaceState } from "../replay";
+import type { IdeaView, KeyPointView, SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
 import { levelsOf, type Level } from "./levels";
 import type { Rules } from "./rules";

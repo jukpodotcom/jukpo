@@ -12,7 +12,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createModels } from "../../core/models";
+import { createModels } from "../../core/models/models";
 import { createTutor, type TutorContext } from "../../core/tutor";
 import { createModelsAdapter } from "./adapter";
 

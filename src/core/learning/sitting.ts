@@ -36,7 +36,7 @@
  * sitting); no number of the learning design is written here (see rules.ts).
  */
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
-import type { AttemptView, IdeaView, SpaceState } from "../replay";
+import type { AttemptView, IdeaView, SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
 import type { Level } from "./levels";
 import { nextNewIdea, type SpaceLearning } from "./index";

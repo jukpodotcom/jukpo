@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
+import { fakePort } from "../testing/fake-port";
 import type { AreaId } from "../ids";
-import { openRecord } from "../record";
-import type { SpaceState } from "../replay";
+import { openRecord } from "../record/record";
+import type { SpaceState } from "../record/replay";
 import { shortlist, wordsOf, MAX_PAIRS } from "./shortlist";
 
 type World = Record<string, Record<string, [string, string[]][]>>;

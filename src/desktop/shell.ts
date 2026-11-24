@@ -18,9 +18,9 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, ExportFile, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
-import { collisionKey } from "../core/export-names";
+import { collisionKey } from "../core/notes/export-names";
 import { isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
-import { GUIDES, installCommand } from "../core/providers";
+import { GUIDES, installCommand } from "../core/models/providers";
 import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./places";
 
 export interface ShellHost {

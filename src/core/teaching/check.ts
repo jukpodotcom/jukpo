@@ -13,7 +13,7 @@
  * (possibly none: the lesson as a whole).
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import type { SystemPrompt } from "../tasks";
+import type { SystemPrompt } from "../models/tasks";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
 import { ReplyError, labels, labelled } from "./shared";

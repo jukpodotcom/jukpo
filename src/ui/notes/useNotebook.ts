@@ -1,4 +1,4 @@
-/** A Space's notebook (core/notebook.ts) as React reads it: the session is the workspace's, kept while the Space lives, so this only subscribes. */
+/** A Space's notebook (core/notes/notebook.ts) as React reads it: the session is the workspace's, kept while the Space lives, so this only subscribes. */
 import { useSyncExternalStore } from "react";
 import type { Notebook, NotebookView, SpaceId } from "../../core";
 import { useWorkspace } from "../workspace";

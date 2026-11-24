@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "./fake-port";
+import { fakePort } from "./testing/fake-port";
 import { isId, newId } from "./ids";
 
 describe("ids", () => {

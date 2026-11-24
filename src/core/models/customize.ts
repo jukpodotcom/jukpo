@@ -1,0 +1,126 @@
+/**
+ * Customize by task: what Settings › Model shows for each task. Pure.
+ *
+ * Responsible for the words of the task list (where each task runs, whether
+ * it was changed), the choices its model menu offers, the editor's counts and
+ * the warning when a moved check would be made by the writer's own provider.
+ * Which model really answers is `resolveTask`'s (models.ts), used here so the
+ * list cannot say something the app does not do.
+ *
+ * Hides: how a saved model is named (its provider's name for it, with its
+ * thinking level, else its id), and that a task moved to a tier is shown as
+ * that tier, not as the model the tier has today.
+ */
+import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
+import { providerName } from "./providers";
+import { refOf, resolveTask } from "./models";
+import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
+import { TASK_GROUPS, TASKS, taskInfo, type TaskGroup, type TaskId, type TaskInfo } from "./tasks";
+import { TIER_INFO, keptName, tierMenu } from "./tiers";
+
+const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)!.label;
+
+/** A model as a person reads it: "Opus 5.5 · Claude"; its id with a capital if the provider does not list it now. */
+export const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string => `${keptName(statuses, choice)} · ${providerName(choice.provider)}`;
+
+export interface TaskRow {
+  readonly task: TaskInfo;
+  /** "Standard · Sonnet 5.5 · Claude", "Moved to Deep · Opus 5.5 · Claude", "Its own model · GPT-5.5 · Codex"; "… · no model yet" when nothing answers. */
+  readonly runsOn: string;
+  /** What the closed menu says: "Default (Standard)", "Deep", or the model's name. */
+  readonly choice: string;
+  readonly modelChanged: boolean;
+  /** Whether the instructions it is sent with were changed (for a task that follows another's, that task's). */
+  readonly instructionsChanged: boolean;
+  /** The task whose instructions it follows, if it has none of its own. */
+  readonly follows: TaskInfo | null;
+  /** Sentences for a row that needs them (its own model cannot be reached; the check is on the lesson writer's provider), else null. */
+  readonly warning: string | null;
+}
+
+/** The task list, by group, in the table's order. */
+export function taskRows(statuses: readonly ProviderStatus[] | null, tiers: Tiers, settings: TaskSettings): { readonly group: TaskGroup; readonly label: string; readonly rows: readonly TaskRow[] }[] {
+  return TASK_GROUPS.map((g) => ({
+    group: g.id,
+    label: g.label,
+    rows: TASKS.filter((t) => t.group === g.id).map((task): TaskRow => {
+      const chosen = settings[task.id]?.model;
+      const answers = resolveTask(tiers, settings, task.id);
+      const model = answers ? modelName(statuses, answers) : "no model yet";
+      const runsOn = chosen === undefined ? `${tierLabel(task.tier)} · ${model}` : typeof chosen === "string" ? `Moved to ${tierLabel(chosen)} · ${model}` : `Its own model · ${model}`;
+      return {
+        task,
+        runsOn,
+        choice: chosen === undefined ? `Default (${tierLabel(task.tier)})` : typeof chosen === "string" ? tierLabel(chosen) : modelName(statuses, chosen),
+        modelChanged: chosen !== undefined,
+        instructionsChanged: settings[task.follows ?? task.id]?.instructions !== undefined,
+        follows: task.follows ? taskInfo(task.follows) : null,
+        warning: [typeof chosen === "object" ? unreachable(statuses, chosen) : null, task.id === "idea.check" ? checkWarning(tiers, settings) : null].filter((w) => w !== null).join(" ") || null,
+      };
+    }),
+  }));
+}
+
+/**
+ * The check is meant to be made on another provider than the one that wrote the lesson. When the learner moved the check or the
+ * lesson writer so that both are on one provider, say what happens: another tier's model is used if one is elsewhere, else the
+ * check is not independent.
+ */
+export function checkWarning(tiers: Tiers, settings: TaskSettings): string | null {
+  if (settings["idea.check"]?.model === undefined && settings["idea.lesson"]?.model === undefined) return null;
+  const check = resolveTask(tiers, settings, "idea.check");
+  const writer = resolveTask(tiers, settings, "idea.lesson");
+  if (!check || !writer || refOf(check).provider !== refOf(writer).provider) return null;
+  const name = providerName(check.provider);
+  const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);
+  return elsewhere
+    ? `This is ${name}, which also writes the lessons. A check is made on another provider, so a tier's model on another provider will check instead.`
+    : `This is ${name}, which also writes the lessons, and no tier is on another provider: lessons will be checked by the provider that wrote them, and marked as not independently checked.`;
+}
+
+/** Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the providers have answered; else null. */
+export function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
+  const status = statuses?.find((s) => s.id === choice.provider);
+  if (!status || status.state === "checking") return null;
+  if (!status.enabled) return `${status.name} is turned off, so this task cannot be answered until it is on or the task goes back to its tier.`;
+  if (status.state !== "available") return `${status.name} is not ready, so this task cannot be answered until it is or the task goes back to its tier.`;
+  if (!status.models.some((m) => m.id === choice.model)) return `${status.name} no longer offers this model: choose another, or put the task back on its tier.`;
+  return null;
+}
+
+/** One choice in a task's model menu: its key (stable, for the radio group), its words, and what choosing it saves (null: back to the task's own tier). */
+export interface TaskChoice {
+  readonly key: string;
+  readonly label: string;
+  readonly value: TaskModel | null;
+}
+
+/** What a task's model menu offers: its own tier first, the other tiers, then each available provider's models (each thinking level its own choice). */
+export function taskModelMenu(statuses: readonly ProviderStatus[] | null, tiers: Tiers, task: TaskId): { readonly tiers: readonly TaskChoice[]; readonly providers: readonly { readonly id: string; readonly name: string; readonly choices: readonly TaskChoice[] }[] } {
+  const own = taskInfo(task).tier;
+  const menu = tierMenu(statuses, tiers, "standard");
+  return {
+    tiers: [
+      { key: "default", label: `Default (${tierLabel(own)})`, value: null },
+      ...TIER_INFO.filter((t) => t.id !== own).map((t) => ({ key: `tier:${t.id}`, label: t.label, value: t.id })),
+    ],
+    providers: menu.providers.map((p) => ({
+      id: p.id,
+      name: p.name,
+      choices: p.entries.flatMap((e) =>
+        e.levels.length === 0 ? [{ key: choiceKey(e.usual), label: e.label, value: e.usual }] : e.levels.map((l) => ({ key: choiceKey(l.choice), label: `${e.label} (${l.label})`, value: l.choice })),
+      ),
+    })),
+  };
+}
+
+export const choiceKey = (choice: ModelChoice): string => `${choice.provider}/${choice.model}`;
+
+/** The key of what a task's menu has chosen now. */
+export const chosenKey = (settings: TaskSettings, task: TaskId): string => {
+  const chosen = settings[task]?.model;
+  return chosen === undefined ? "default" : typeof chosen === "string" ? `tier:${chosen}` : choiceKey(chosen);
+};
+
+/** The editor's count: "1,204 / 8,000". */
+export const countLine = (text: string): string => `${text.length.toLocaleString("en-GB")} / ${MAX_INSTRUCTIONS.toLocaleString("en-GB")}`;

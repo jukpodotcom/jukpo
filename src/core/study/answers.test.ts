@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { answer } from "./answers";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
+import { DEFAULT_RULES } from "../learning/rules";
+import { tid } from "../testing/testkit";
+import type { Grade, TapQuestion } from "../types";
+
+const DAY = 86_400_000;
+const START = 1_000 * DAY;
+const code = (kp: Parameters<typeof tid<"k">>[1] | string): Grade => ({ by: { kind: "code" }, points: { [kp as `k_${string}`]: { mark: "gotIt" as const } } });
+
+async function world() {
+  const port = fakePort({}, { now: START });
+  const record = await openRecord(port);
+  const space = record.space(await record.createSpace({ title: "S" }));
+  const area = await space.addArea({ title: "A" });
+  const idea = await space.addIdea(area, { title: "I", kind: "concept" });
+  const kp = await space.addKeyPoint(idea, "P");
+  const question = (n: number): TapQuestion => ({ id: tid("q", n), keyPoints: [kp], type: "recall", taughtBy: { sentence: "s" }, form: "tap", shape: "choose", prompt: "p", options: [], key: [] });
+  const state = () => space.state();
+  return { port, space, idea, kp, question, state };
+}
+
+describe("answer", () => {
+  it("writes one attempt, and its claim is what replay then says", async () => {
+    const w = await world();
+    const first = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    expect(first).toMatchObject({ counts: "cold", why: null });
+    w.port.time.now = START + 3_600_000;
+    const second = await answer(w.space, await w.state(), DEFAULT_RULES, START + 3_600_000, w.idea, w.question(2), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    expect(second).toMatchObject({ counts: "practice", why: "notFirstToday" });
+    const evidence = (await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
+    expect(evidence.map((e) => e.counts)).toEqual(["cold", "practice"]);
+    expect(evidence.map((e) => e.id)).toEqual([first.attempt, second.attempt]);
+  });
+
+  it("a guessed tap, a seen tap and what only the device knows are practice, with their reasons", async () => {
+    const w = await world();
+    const ask = async (n: number, at: number, options: Partial<Parameters<typeof answer>[7]>) => {
+      w.port.time.now = at;
+      return answer(w.space, await w.state(), DEFAULT_RULES, at, w.idea, w.question(n), { options: [] }, { via: "sitting", grades: [code(w.kp)], ...options } as Parameters<typeof answer>[7]);
+    };
+    expect(await ask(1, START, { guessing: true })).toMatchObject({ counts: "practice", why: "guessing" });
+    expect(await ask(2, START + 2 * DAY, { practice: "notesOpen" })).toMatchObject({ counts: "practice", why: "notesOpen" });
+    expect(await ask(2, START + 3 * DAY, {})).toMatchObject({ counts: "practice", why: "seenRecently" });
+    expect(await ask(3, START + 4 * DAY, {})).toMatchObject({ counts: "cold" });
+  });
+
+  it("an I already know this run needs its own id, in the type", () => {
+    // @ts-expect-error a knowIt answer without a sitting can never be part of a run
+    const missing: Parameters<typeof answer>[7] = { via: "knowIt", grades: [] };
+    expect(missing.via).toBe("knowIt");
+  });
+});

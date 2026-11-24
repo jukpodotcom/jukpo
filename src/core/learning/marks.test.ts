@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULES } from "./rules";
 import { markFromTicks, overallWord, selfGrade, selfMarks } from "./marks";
-import { tid } from "../testkit";
+import { tid } from "../testing/testkit";
 
 describe("markFromTicks", () => {
   const mark = (t: number, n: number) => markFromTicks(t, n, DEFAULT_RULES);

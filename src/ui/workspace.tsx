@@ -1,6 +1,6 @@
 /**
  * How UI state flows. The core is the source of truth: `createWorkspace`
- * (core/workspace.ts) holds the record's Spaces, the sidebar, the route and the
+ * (core/workspace/workspace.ts) holds the record's Spaces, the sidebar, the route and the
  * appearance, and every change is one of its methods. This file is the whole of
  * React's side of that: a context that carries the workspace and a hook that
  * subscribes to it (`useSyncExternalStore`), so a component reads
@@ -45,13 +45,13 @@ export function useTutor(): TutorState | null {
   return useSyncExternalStore(tutor.subscribe, tutor.state);
 }
 
-/** The idea being studied (its session, if its page is open): see core/study.ts. */
+/** The idea being studied (its session, if its page is open): see core/study/study.ts. */
 export function useStudy(): IdeaSession | null {
   const { study } = useWorkspace();
   return useSyncExternalStore(study.subscribe, study.state);
 }
 
-/** The sitting under way, if there is one: see core/sittings.ts. */
+/** The sitting under way, if there is one: see core/study/sittings.ts. */
 export function useSitting(): SittingState | null {
   const { sittings } = useWorkspace();
   return useSyncExternalStore(sittings.subscribe, sittings.state);

@@ -14,8 +14,8 @@
  * reply is refused with a sentence).
  */
 import type { ChatMessage } from "../port";
-import { CAPABILITIES, repairMarkdown } from "../rich";
-import type { SystemPrompt } from "../tasks";
+import { CAPABILITIES, repairMarkdown } from "../content/rich";
+import type { SystemPrompt } from "../models/tasks";
 import type { IdeaKind, SpaceKind } from "../types";
 
 export const EXPLAIN_TASK = "idea.explain";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AttemptView, KeyPointView } from "../replay";
+import type { AttemptView, KeyPointView } from "../record/replay";
 import type { Question } from "../types";
-import { tid } from "../testkit";
+import { tid } from "../testing/testkit";
 import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, spentTransfers } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 

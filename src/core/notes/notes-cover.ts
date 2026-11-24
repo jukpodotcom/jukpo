@@ -1,0 +1,51 @@
+/**
+ * When the notes are covered: the one rule for "this is a question being
+ * answered, so the notes are hidden behind a blur until the learner chooses to
+ * show them".
+ *
+ * Responsible for one thing: `coverOf`, which says, for the page and what the
+ * study session and the sitting are at, whether the notes are covered and, if
+ * so, a key naming the question that is covered. Hides which steps are
+ * questions (a practice question, a sitting's question or re-ask, Explain it,
+ * and the questions of "I already know this") and that a lesson card's own tap,
+ * the lesson read through, the head and every other page are not.
+ *
+ * What a caller may rely on: the key changes whenever the question changes (so
+ * showing the notes holds for that question only and the next one covers them
+ * again); an answered question is not covered (nothing a note says can change
+ * that answer); a question still being fetched is covered, so the notes are
+ * never on screen as one arrives.
+ */
+import type { IdeaSession } from "../study/study";
+import type { SittingState } from "../study/sittings";
+
+export type CoverPage = "space" | "idea" | "sitting" | "other";
+
+/** The key of the question the notes are covered for, or null when they are not covered. */
+export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: SittingState | null): string | null {
+  if (page === "sitting") {
+    if (!sitting) return null;
+    // The sitting's own question is the study session's practice step; before it arrives the question is already on its way.
+    if (sitting.step.kind === "question" || sitting.step.kind === "reask") return fromStep(study) ?? "sitting";
+    // Its lesson is the idea page's steps (an Explain it in it is a question); everything else about a sitting is not a question.
+    return sitting.step.kind === "lesson" ? fromStep(study) : null;
+  }
+  return page === "idea" ? fromStep(study) : null;
+}
+
+function fromStep(study: IdeaSession | null): string | null {
+  const step = study?.step;
+  if (!study || !step) return null;
+  const of = (ask: { readonly question: { readonly id: string }; readonly stage: string } | null, name: string): string | null => (ask ? (ask.stage === "answered" ? null : `${name}:${ask.question.id}`) : name);
+  switch (step.kind) {
+    case "explain":
+      return of(step.ask, "explain");
+    case "practice":
+      return of(step.ask, "practice");
+    case "know":
+      // Once the run has its result there is no question left to protect.
+      return step.result === null ? of(step.ask, `know${step.index}`) : null;
+    default:
+      return null;
+  }
+}

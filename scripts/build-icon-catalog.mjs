@@ -1,5 +1,5 @@
 /**
- * Writes src/core/icon-catalog.ts: the name and tags of every Lucide icon, from the
+ * Writes src/core/spaces/icon-catalog.ts: the name and tags of every Lucide icon, from the
  * `lucide-static` package (kept at the version of `lucide-react`, which draws them).
  * Run it after changing either: `node scripts/build-icon-catalog.mjs`. The output is committed.
  *
@@ -26,5 +26,5 @@ export const ICON_CATALOG: readonly (readonly [name: string, tags: string])[] = 
 ${rows.join("\n")}
 ];
 `;
-writeFileSync(new URL("../src/core/icon-catalog.ts", import.meta.url), out);
+writeFileSync(new URL("../src/core/spaces/icon-catalog.ts", import.meta.url), out);
 console.log(`${names.length} icons`);

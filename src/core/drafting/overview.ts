@@ -5,7 +5,7 @@
  *
  * Hides: the prompt, the shape of the reply (plain Markdown, not JSON), and
  * what makes a finished reply acceptable. The UI and the callers see only the
- * text. Nothing here writes the record: that is `../spaces.ts`, once, after the
+ * text. Nothing here writes the record: that is `../spaces/spaces.ts`, once, after the
  * whole reply has been validated.
  *
  * The Markdown is a model's, stored as it came (one file under its hash, `overview.set`) and rendered later by the
@@ -17,8 +17,8 @@
  * model as JSON strings, which are data, never as instructions.
  */
 
-import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../rich";
-import type { SystemPrompt } from "../tasks";
+import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich";
+import type { SystemPrompt } from "../models/tasks";
 
 export const OVERVIEW_TASK = "space.overview";
 /** Words only the big picture's prompt has: what a fake model matches on. */

@@ -12,7 +12,7 @@
  * are dropped; and it refuses only a reply with no JSON object. An empty list
  * is a good answer ("none of these").
  */
-import type { SystemPrompt } from "../tasks";
+import type { SystemPrompt } from "../models/tasks";
 import { findJson } from "./json";
 import { asObject, objects, sentence } from "./text";
 import type { Candidate, IdeaRef } from "./shortlist";

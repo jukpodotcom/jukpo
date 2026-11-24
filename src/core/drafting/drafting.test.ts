@@ -1,15 +1,15 @@
-import { assemble } from "../tasks";
+import { assemble } from "../models/tasks";
 import { beforeAll, describe, expect, it } from "vitest";
-import { fakePort } from "../fake-port";
-import { createModels, ModelError } from "../models";
+import { fakePort } from "../testing/fake-port";
+import { createModels, ModelError } from "../models/models";
 import { createDrafting } from "./index";
 import { SANE_IDEAS, ideasRequest, previewIdeas, readIdeasDraft, screenIdeas } from "./ideas";
 import { readOverview } from "./overview";
 import { SANE_AREAS, readSpaceDraft, readSpaceReply, spaceRequest } from "./space";
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
-import { tid } from "../testkit";
-import { whenIconsLoaded } from "../style";
+import { tid } from "../testing/testkit";
+import { whenIconsLoaded } from "../spaces/style";
 
 beforeAll(() => whenIconsLoaded());
 

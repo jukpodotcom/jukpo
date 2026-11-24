@@ -15,7 +15,7 @@
  * is not live has no ideas, so no standings.
  */
 import type { IdeaId, KeyPointId } from "../ids";
-import type { SpaceState } from "../replay";
+import type { SpaceState } from "../record/replay";
 import { levelsOf, type IdeaStanding, type Level } from "./levels";
 import { rankOf } from "./schedule";
 import type { Rules } from "./rules";

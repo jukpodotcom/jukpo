@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { IdeaId, KeyPointId } from "../ids";
-import { fakePort } from "../fake-port";
-import { openRecord } from "../record";
-import type { SpaceState } from "../replay";
+import { fakePort } from "../testing/fake-port";
+import { openRecord } from "../record/record";
+import type { SpaceState } from "../record/replay";
 import { learningOf } from "./index";
 import { DEFAULT_RULES } from "./rules";
 import { awayFor, canSit, chooseSpace, closeOf, newProgress, nextItem, owedReasks, type Context, type Item, type Progress } from "./sitting";
