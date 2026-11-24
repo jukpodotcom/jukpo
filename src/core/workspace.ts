@@ -24,9 +24,12 @@
  * - deleting a Space: it is held back for `undoSeconds` (the window's toast
  *   counts them and calls `commitDelete`; Undo calls `undoDelete`), and only
  *   then, or when the window closes, goes to Recently deleted (the record's
- *   trash). A Space in the trash longer than `trashDays` is erased when the app
- *   opens; one another device erased is erased here when the record is read
- *   again, and this device's sidebar and page state for it are forgotten.
+ *   trash). A crash or a kill during the hold loses the delete (the Space stays),
+ *   the safe way round. A Space in the trash longer than `trashDays`, counted by
+ *   this device (trash-clock.ts), is erased by a later read, never the first of a
+ *   session nor on a view that may be stale; one another device erased is erased
+ *   here when the record is read again, and this device's sidebar and page state
+ *   for it are forgotten.
  *
  * What a caller may rely on: no method throws; a failure is `snapshot().notice`
  * and the change is not shown as made. A selected Space that is deleted, or
@@ -36,6 +39,7 @@ import { createDrafting } from "./drafting";
 import { exportNotes, exportNotice } from "./export";
 import { createNotebook, type Notebook } from "./notebook";
 import { createSpaceViews, type SpaceViews } from "./space-view";
+import { createTrashClock } from "./trash-clock";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "./notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
 import { createModels, type Models } from "./models";
@@ -83,7 +87,10 @@ const spaceIn = (route: Route): SpaceId | null => ("space" in route ? route.spac
 /** The sections of the Settings page; the one last open is remembered while the window is. */
 export type SettingsSection = "appearance" | "model" | "storage" | "deleted" | "about";
 
-/** A Space in Recently deleted, and when it will be erased for good (ms). `restorable` is false for one deleted before there was a trash. */
+/**
+ * A Space in Recently deleted, and when it will be erased for good (ms), counted by this device from when it first saw it
+ * there. `restorable` is false for one deleted before there was a trash. A Space another Space still reads is not listed.
+ */
 export interface TrashedSpace {
   readonly entry: SpaceEntry;
   readonly erasesAt: number;
@@ -343,6 +350,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: { sittingClosed: (space) => grader.flush(space), subscribe: (l) => grader.subscribe(l) },
   });
+  const trashClock = createTrashClock(port.device, () => rules);
+  /** When each Space in the trash counts its days from, on this device (trash-clock.ts). */
+  let countFrom = new Map<SpaceId, number>();
+  let purging = false;
+  /** Spaces seen with events but no beginning, since when; and those already told of. */
+  const waitingSince = new Map<SpaceId, number>();
+  const strandedTold = new Set<SpaceId>();
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingDelete: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -367,14 +381,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
     const spaces = orderSpaces(entries.filter((s) => s.status === "live" && s.id !== parts.pendingDelete?.id), parts.sidebar.sort);
+    const now = port.clock.now();
     const trash = entries
-      .filter((s) => (s.status === "trashed" || s.status === "deleted") && s.trashedAt !== null)
+      .filter((s) => (s.status === "trashed" || s.status === "deleted") && s.trashedAt !== null && !s.stillRead)
       .map((entry) => {
-        const erasesAt = entry.trashedAt! + rules.trashDays * DAY;
-        const now = port.clock.now();
-        return { entry, erasesAt, daysAgo: Math.max(0, Math.floor((now - entry.trashedAt!) / DAY)), daysLeft: Math.max(0, Math.ceil((erasesAt - now) / DAY)), restorable: entry.status === "trashed" };
+        const from = countFrom.get(entry.id) ?? Math.max(entry.trashedAt!, now);
+        const erasesAt = from + rules.trashDays * DAY;
+        return { entry, erasesAt, daysAgo: Math.max(0, Math.floor((now - from) / DAY)), daysLeft: Math.max(0, Math.ceil((erasesAt - now) / DAY)), restorable: entry.status === "trashed" };
       })
-      .sort((a, b) => b.entry.trashedAt! - a.entry.trashedAt! || (a.entry.id < b.entry.id ? -1 : 1));
+      .sort((a, b) => b.erasesAt - a.erasesAt || (a.entry.id < b.entry.id ? -1 : 1));
     const rows = arrange(spaces, parts.sidebar.folders, parts.sidebar.sort).filter((e, _i, list) => {
       if (e.kind === "folder" || e.folder === null) return true;
       return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
@@ -483,10 +498,30 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!record) return;
     // What another device erased goes here too, before anything is listed; then what this device keeps for it.
     await record.sweep();
-    forgetErased(await record.erased());
+    const erasedNow = await record.erased();
+    forgetErased(erasedNow);
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
+    // This device's own count of each Space's days in the trash (every one it sees there, listed or not).
+    countFrom = trashClock.observe(port.clock.now(), all.filter((s) => (s.status === "trashed" || s.status === "deleted") && s.trashedAt !== null).map((s) => ({ id: s.id, since: s.trashedAt! })));
+    // A Space past its days is erased by a read this device's view can be trusted for (never the first of a session).
+    if (!purging && trashClock.mayPurge(port.clock.now())) {
+      purging = true;
+      try {
+        if (await purge()) return read(force);
+      } finally {
+        purging = false;
+      }
+    }
+    // A Space whose folder has events but whose beginning never arrives: once markers exist, the likeliest cause is another
+    // device erasing the Space that made it (a split) while this or a third device worked in it. It cannot converge, so the
+    // learner is told once, after it has stayed so past the quiet time, and nothing is erased by guess.
+    const nowMs = port.clock.now();
+    for (const id of [...waitingSince.keys()]) if (!all.some((s) => s.id === id && s.status === "waiting")) waitingSince.delete(id);
+    for (const s of all) if (s.status === "waiting" && !waitingSince.has(s.id)) waitingSince.set(s.id, nowMs);
+    const stranded = erasedNow.size > 0 && [...waitingSince].some(([id, since]) => nowMs - since >= rules.trashQuietMinutes * 60_000 && !strandedTold.has(id) && strandedTold.add(id));
+    if (stranded) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
     // A Space that sync took away (or another window deleted) takes its drafts with it.
     const forget = (id: SpaceId) => {
       spaceWork.forgetSpace(id);
@@ -555,11 +590,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
   }
 
-  /** Erases what has been in the trash longer than the rules keep it: asked once, as the app opens. */
-  async function purge(): Promise<void> {
-    if (!record || record.readOnly) return;
+  /** Erases what has been in the trash longer than this device has counted; true if anything was. Never a Space from a newer Jukpo or one still read. */
+  async function purge(): Promise<boolean> {
+    if (!record || record.readOnly) return false;
     const now = port.clock.now();
-    for (const t of state.trash) if (t.erasesAt <= now) await record.eraseSpace(t.entry.id).catch(fail);
+    let any = false;
+    for (const e of all) {
+      if ((e.status !== "trashed" && e.status !== "deleted") || e.readOnly || e.stillRead) continue;
+      const from = countFrom.get(e.id);
+      if (from === undefined || from + rules.trashDays * DAY > now) continue;
+      await record.eraseSpace(e.id).then(() => (any = true), fail);
+    }
+    return any;
   }
 
   /** Writes the delete that was waiting for its undo time to pass, if there is one. */
@@ -580,6 +622,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // The rules come first: the device's reads are kept for the window they name.
     rules = parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
     await notesDevice.load();
+    await trashClock.load();
     set({ sidebar, appearance, notesOpen: notesDevice.get().panelOpen, notesWidth: notesDevice.get().panelWidth });
     // Reading it is optional: a shell that cannot say changes nothing.
     const moveNotice = await port.shell.storage().then((s) => s.notice, () => null);
@@ -594,11 +637,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await read();
       // Lesson work an earlier run left owed (a rewrite lost to a restart, or failed), in every Space, quietly.
       for (const s of all) if (s.status === "live") settling.ask(s.id);
-      // A Space past its days in the trash is erased now; an erasure a crash cut short was finished by the read.
-      if (state.trash.some((t) => t.erasesAt <= port.clock.now())) {
-        await purge();
-        await read();
-      }
     } catch (e) {
       set({ status: "failed", problem: messageOf(e) });
     }
@@ -840,7 +878,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       const historySpaces = [...states.map((s) => s.entry), ...state.trash.map((t) => t.entry)].map((e) => ({ id: e.id, title: e.title }));
-      return { spaces: states, bridges: await record.bridges(), activity: await record.activity(), historySpaces, today };
+      // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
+      const shown = new Set(states.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => i.id as string))));
+      const bridges = (await record.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
+      return { spaces: states, bridges, activity: await record.activity(), historySpaces, today };
     },
     async setBridge(bridge, change) {
       await act((r) => r.setBridge(bridge, change));

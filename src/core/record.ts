@@ -92,8 +92,9 @@ import type { Port } from "./port";
 import type { BridgeChange, By, SpaceKind } from "./types";
 import { parseRules, type Rules } from "./learning/rules";
 import { DEVICE_FILES } from "./device-files";
-import { ERASED_FOLDER } from "./erase";
-import { belongsTo, view, type SpaceState } from "./replay";
+import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
+import { draftsOf } from "./grading/draft";
+import { view, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type SpaceHandle } from "./space";
 
@@ -128,6 +129,13 @@ export interface SpaceEntry {
   readonly clockAhead: DeviceId[];
   /** For a Space in Recently deleted ("trashed", or "deleted" before it existed): when it went (the writer's clock, ms). Null otherwise. */
   readonly trashedAt: number | null;
+  /**
+   * Another Space that is not erased still reads this one's logs (it was split or merged into it): it cannot be erased yet,
+   * so it is not offered in Recently deleted.
+   */
+  readonly stillRead: boolean;
+  /** Part of it came from, or went to, another Space by a split or merge: that part stays in the other Space's folder while any Space of its lineage is left. */
+  readonly sharesHistory: boolean;
   /** A deleted Space that a device wrote to without having seen the delete: those events are kept aside, on this device, not applied. */
   readonly keptAside: { devices: DeviceId[]; events: number; firstTime: boolean } | null;
 }
@@ -315,22 +323,37 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         }
       }
     }
-    return Promise.all([...all].sort().map(entry));
+    return Promise.all([...all].sort().map((sid) => entry(sid, gone)));
   }
 
-  async function entry(sid: SpaceId): Promise<SpaceEntry> {
+  async function entry(sid: SpaceId, gone: ReadonlySet<SpaceId>): Promise<SpaceEntry> {
     const state = await space(sid).state();
     const scope = ctx.scope(sid);
     const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
-    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, trashedAt: state.trashedAt, clockAhead, keptAside };
+    return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, trashedAt: state.trashedAt, stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)), sharesHistory: scope.fold.lineageOf(sid).length > 0, clockAhead, keptAside };
   }
 
-  /** The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace` makes one. */
+  /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
+  const damagedMarkers = new Set<string>();
+  /** Erased Spaces whose leftovers on this device were cleared in this session. */
+  const cleared = new Set<SpaceId>();
+
+  /**
+   * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace` makes one.
+   * Only a file that is exactly a marker counts; a torn, empty or foreign one erases nothing (and the adapter still refuses
+   * writes into that Space's folder), and is copied to `damaged/` once for a person to look at.
+   */
   async function erased(): Promise<Set<SpaceId>> {
     const out = new Set<SpaceId>();
     for (const e of await port.record.list(ERASED_FOLDER)) {
       const id = e.kind === "file" && e.name.endsWith(".json") ? e.name.slice(0, -5) : null;
-      if (isId("s", id)) out.add(id);
+      if (!isId("s", id)) continue;
+      const text = await port.record.readText(markerPath(id));
+      if (isMarker(id, text)) out.add(id);
+      else if (text !== null && !damagedMarkers.has(id)) {
+        damagedMarkers.add(id);
+        await port.device.writeText(`damaged/erased-${id}.json`, text).catch(() => undefined);
+      }
     }
     return out;
   }
@@ -341,24 +364,32 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    * forgets an event, so the folds that read the erased folders are dropped instead.
    */
   async function eraseFolders(ids: readonly SpaceId[]): Promise<void> {
-    const ideas = new Set<string>();
-    for (const sid of ids) {
-      const scope = ctx.scope(sid);
-      await scope.refresh(false);
-      scope.fold.settle();
-      for (const key of scope.fold.entities.keys()) if (key.startsWith("i_") && belongsTo(scope.fold, sid, key)) ideas.add(key);
+    try {
+      for (const sid of ids) await port.record.eraseSpace(sid);
+    } finally {
+      scopes.forgetAll();
+      handles.clear();
+      for (const sid of ids) {
+        asideChecked.delete(sid);
+        activityKept.delete(sid);
+      }
     }
-    for (const sid of ids) await port.record.eraseSpace(sid);
-    scopes.forgetAll();
-    handles.clear();
-    for (const sid of ids) {
-      asideChecked.delete(sid);
-      activityKept.delete(sid);
+  }
+
+  /**
+   * This device's leftovers for erased Spaces, whether this device erased the folder or sync took it away first: kept-aside
+   * lines, unsaved notes, and unsent answers and guesses (each names its Space). Once per Space per session.
+   */
+  async function clearLeftovers(gone: ReadonlySet<SpaceId>): Promise<void> {
+    const fresh = [...gone].filter((sid) => !cleared.has(sid));
+    if (fresh.length === 0) return;
+    for (const sid of fresh) {
+      cleared.add(sid);
       await port.device.remove(`orphans/${sid}`);
       await port.device.remove(`orphans/notes-${sid}.json`);
       await port.device.remove(`drafts/notes-${sid}.json`);
     }
-    for (const f of await port.device.list("drafts")) if (ideas.has(f.name.split(".")[0] ?? "")) await port.device.remove(`drafts/${f.name}`);
+    for (const path of await draftsOf(port.device, new Set(fresh))) await port.device.remove(path);
   }
 
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
@@ -456,18 +487,34 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         await ctx.refreshAll();
         const scope = ctx.scope(sid);
         await scope.refresh();
-        const status = view(scope.fold, sid, rules).status;
-        if (status !== "trashed" && status !== "deleted") throw new RecordError("read-only", `${sid} is ${status}: only a Space in Recently deleted can be erased`);
-        // The Spaces split or merged into this one keep their folders while another Space of the lineage still reads them
-        // (live, in the trash and restorable, or not yet arrived); once this is the last, they go with it.
+        const state = view(scope.fold, sid, rules);
+        if (state.status !== "trashed" && state.status !== "deleted") throw new RecordError("read-only", `${sid} is ${state.status}: only a Space in Recently deleted can be erased`);
+        if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to erase it");
         const gone = await erased();
-        const lineage = scope.fold.lineageOf(sid).filter((m) => !gone.has(m));
-        const statusOf = (m: SpaceId) => view(scope.fold, m, rules).status;
-        const readers = lineage.filter((m) => statusOf(m) !== "retired" && statusOf(m) !== "hidden");
-        const withFolder = async (m: SpaceId) => (await port.record.stat(spaceHome(m))) !== null;
-        const retired = readers.length > 0 ? [] : lineage.filter((m) => statusOf(m) === "retired");
-        const ids = [sid, ...(await Promise.all(retired.map(async (m) => ((await withFolder(m)) ? m : null)))).filter((m): m is SpaceId => m !== null)];
+        // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
+        const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));
+        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`);
+        // Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too.
+        // Each is judged from its own scope (its own logs and its lineage's), never from this one's fold; one that is live,
+        // in the trash, waiting or hidden is never taken, and is a reader that keeps its sources.
+        const ids: SpaceId[] = [sid];
+        for (let more = true; more; ) {
+          more = false;
+          for (const m of scope.fold.lineageOf(sid)) {
+            if (ids.includes(m) || gone.has(m)) continue;
+            const own = ctx.scope(m);
+            await own.refresh();
+            const theirs = view(own.fold, m, rules);
+            const successors = own.fold.successorsOf(m);
+            const takes = (theirs.status === "retired" || theirs.status === "deleted") && !theirs.readOnly && successors.length > 0 && successors.every((x) => gone.has(x) || ids.includes(x));
+            if (takes && (await port.record.stat(spaceHome(m))) !== null) {
+              ids.push(m);
+              more = true;
+            }
+          }
+        }
         await eraseFolders(ids);
+        await clearLeftovers(new Set(ids));
         return ids;
       });
     },
@@ -479,6 +526,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         if (gone.size === 0) return [];
         const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
         if (here.length > 0) await eraseFolders(here);
+        await clearLeftovers(gone);
         return here;
       });
     },
