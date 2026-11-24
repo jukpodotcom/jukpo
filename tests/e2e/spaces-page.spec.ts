@@ -165,7 +165,8 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.getByTestId("space-title")).toHaveText("Cell energy");
     await expect(win.getByTestId("inspector-title")).toHaveText(/Proton gradient pump|ATP and NADPH carriers/);
     await win.locator('aside [data-space="Photosynthesis"] button').first().click();
-    await openGraph(win);
+    // The Space is found as it was left: the graph open.
+    await expect(win.getByRole("textbox", { name: "Search the graph" })).toBeVisible();
 
     // Search and filter: matching ideas are marked and the others fade; an area chip leaves the rest faint.
     await win.getByRole("textbox", { name: "Search the graph" }).fill("proton");
@@ -188,7 +189,7 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     expect(await zoom()).toBe(refit);
 
     // "Open in its area" goes to the page with the idea in a strip on top and its area unfolded.
-    await win.getByRole("button", { name: "Proton gradient", exact: true }).click();
+    await win.locator("[data-idea][aria-label=\"Proton gradient\"]").click();
     const areaOfIdea = await win.getByTestId("inspector-area").textContent();
     await win.getByRole("button", { name: "Open in its area" }).click();
     await expect(win.getByTestId("selected-idea")).toContainText("Proton gradient");
