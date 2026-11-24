@@ -17,7 +17,7 @@ import { colourVar } from "../style/SpaceTile";
 import { standingFor } from "./Mark";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
-import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
+import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./graphModel";
 
 /** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
 export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: string, idea: string): void; tools: HTMLElement | null }) {

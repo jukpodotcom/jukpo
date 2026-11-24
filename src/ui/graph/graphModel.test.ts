@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakePort } from "../../core/fake-port";
 import { openRecord } from "../../core/record";
 import type { SpaceBridge } from "../../core";
-import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./spaceGraph";
+import { dimmedIdeas, layoutOf, searchIdeas, signatureOf, spaceGraph } from "./graphModel";
 
 async function world() {
   const record = await openRecord(fakePort());
