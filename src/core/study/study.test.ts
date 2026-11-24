@@ -726,6 +726,54 @@ describe("work that finishes after the screen has moved on", () => {
     expect(kept.map((h) => h.quote)).toEqual([card.text]);
   });
 
+  /** The one read of the Space right after the next `write` (an attempt or a grade) fails, as a disk gone for a moment would: what was written stays written. */
+  const failReadAfter = (w: Awaited<ReturnType<typeof world>>, write: "recordAttempt" | "addGrade") => {
+    const real = w.record;
+    let failNext = false;
+    const space = (id: never) => {
+      const h = real.space(id) as unknown as Record<string | symbol, unknown>;
+      return new Proxy(h, {
+        get(t, k) {
+          if (k === write) return async (...a: unknown[]) => {
+            const out = await (t[k] as (...x: unknown[]) => Promise<unknown>)(...a);
+            failNext = true;
+            return out;
+          };
+          if (k === "state" && failNext) return () => ((failNext = false), Promise.reject(new Error("READ: the disk went away")));
+          const v = t[k];
+          return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(t) : v;
+        },
+      });
+    };
+    w.deps.record = () => new Proxy(real, { get: (t, k) => (k === "space" ? space : typeof (t as never)[k] === "function" ? ((t as never)[k] as (...x: unknown[]) => unknown).bind(t) : (t as never)[k]) });
+  };
+
+  it("an answer written whose screen could not be drawn after cannot be given again: one attempt", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.practice();
+    const q = askOn(w)!.question.id;
+    failReadAfter(w, "recordAttempt");
+    await w.right();
+    expect(w.study.state()!.error).not.toBeNull();
+    await w.right();
+    expect(await attemptsOn(w, q)).toHaveLength(1);
+  });
+
+  it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    await w.study.sendTyped("only nearby keys move", false);
+    failReadAfter(w, "addGrade");
+    const before = w.port.record.calls.filter((c) => c.op === "append").length;
+    const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;
+    await w.study.marked(grade);
+    await w.study.marked(grade);
+    expect(w.port.record.calls.filter((c) => c.op === "append").length - before).toBe(1);
+  });
+
   it("a take written as another idea opens is kept, and that idea's page is not moved on", async () => {
     const w = await world();
     const b = await another(w, "Other");

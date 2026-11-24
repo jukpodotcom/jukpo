@@ -968,12 +968,13 @@ export function createStudy(deps: StudyDeps): Study {
       const said = question.reason !== undefined ? (reason ?? "").trim() : "";
       if (question.reason !== undefined && said === "") return;
       // Claimed before the first await: a second press while this one is under way does nothing.
-      await turns.answer(async (t) => {
+      await turns.answer("asking", async (t) => {
         try {
           const r = await read(on);
           if (!r) return;
           const result = checkTap(question, options);
           const done = await write(on, r, question, tapAnswer(options, said === "" ? undefined : said), [tapGrade(question, result)], guessing);
+          t.wrote();
           await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
           // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
           if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false));
@@ -989,7 +990,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!on || !ask || ask.stage !== "asking" || !isFill(ask.question)) return;
       const question = ask.question;
       // Claimed before the first await: a second press while this one is under way does nothing.
-      await turns.answer(async (t) => {
+      await turns.answer("asking", async (t) => {
         try {
           const result = checkFill(question, entries);
           // An entry that is not a number is not an answer: nothing is written, and the screen says what to write.
@@ -997,6 +998,7 @@ export function createStudy(deps: StudyDeps): Study {
           const r = await read(on);
           if (!r) return;
           const done = await write(on, r, question, fillAnswer(entries), [tapGrade(question, result)], guessing);
+          t.wrote();
           await settleAnswer(on, t, done, { fill: result }, !result.right);
         } catch (e) {
           failOn(t, e);
@@ -1010,12 +1012,13 @@ export function createStudy(deps: StudyDeps): Study {
       if (!on || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;
       const question = ask.question;
       // Claimed before the first await: a second press while this one is under way does nothing.
-      await turns.answer(async (t) => {
+      await turns.answer("asking", async (t) => {
         try {
           const r = await read(on);
           if (!r) return;
           // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
           const done = await write(on, r, question, { text }, [], guessing);
+          t.wrote();
           await clearDraft(deps.device, on.idea);
           const after = (await read(on)) ?? r;
           setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }));
@@ -1039,9 +1042,10 @@ export function createStudy(deps: StudyDeps): Study {
       if (!on || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt || !ask.counted) return;
       const { question, sent, attempt, counted } = ask;
       // Claimed before the first await: a second press while this one is under way does nothing.
-      await turns.answer(async (t) => {
+      await turns.answer("marking", async (t) => {
         try {
           await on.handle.addGrade(attempt, grade);
+          t.wrote();
           const after = await read(on);
           if (!after) return;
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
