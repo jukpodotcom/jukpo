@@ -22,6 +22,11 @@ export interface Launched {
 }
 
 export async function launch(opts: { executablePath?: string; env?: Record<string, string>; before?: (home: string) => Promise<void>; /** No model is chosen at all (the default is a fake `claude`, chosen for the Standard and Fast tiers, that names a Space for the words it is asked about). */ noModel?: boolean; /** Leave the record's place to the app (JUKPO_HOME unset, the data folder inside the throwaway root), so the learner may choose it. `home` is then the root, and the device folder is `userData`. */ ownPlace?: boolean } = {}): Promise<Launched> {
+  // A run started outside `scripts/on-display.mjs` (the npm scripts use it) would open its windows on the desktop of whoever is at
+  // the machine: Electron picks Wayland from either variable, even with DISPLAY pointing at a virtual X server.
+  if (process.platform === "linux" && (process.env["WAYLAND_DISPLAY"] || process.env["XDG_SESSION_TYPE"] === "wayland") && process.env["JUKPO_E2E_VISIBLE"] !== "1") {
+    throw new Error("These tests would open windows on your desktop. Run them through the npm scripts or `node scripts/on-display.mjs npx playwright test …`, or set JUKPO_E2E_VISIBLE=1 to watch them.");
+  }
   const root = await mkdtemp(join(tmpdir(), "jukpo-e2e-"));
   const home = join(root, "home");
   // JUKPO_HOME is the device folder; the record is its record/ folder.
