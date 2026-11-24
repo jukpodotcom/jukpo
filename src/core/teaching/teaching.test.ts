@@ -161,7 +161,7 @@ describe("what the learner reported, in a lesson written afresh", () => {
 describe("the bank, told what the learner said", () => {
   it("asks for a fair version of a question the lesson had not taught, quoted", () => {
     const user = bankRequest({ ...bankInput(), missed: ['Why is "x" odd?'] }).messages[0]!.content;
-    expect(user).toContain("include a fair version of each");
+    expect(user).toContain("write a fair version of each");
     expect(user).toContain('"Why is \\"x\\" odd?"');
     expect(bankRequest(bankInput()).messages[0]!.content).not.toContain("fair version");
   });

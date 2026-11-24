@@ -235,7 +235,7 @@ export function bankRequest(input: BankInput): { system: SystemPrompt; messages:
     "Key points:",
     ...info.flatMap((p, i) => pointLines(p, input.points[i]!)),
     `Practice questions to write for each key point: exactly ${input.practice}.`,
-    ...(input.missed && input.missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Among the questions, include a fair version of each, on the key point it is about:", ...input.missed.map((p) => `- ${j(p)}`)] : []),
+    ...(input.missed && input.missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Besides the practice questions asked for, write a fair version of each, on the key point it is about:", ...input.missed.map((p) => `- ${j(p)}`)] : []),
     `The lesson: ${j(whole(input.lesson))}`,
   ];
   return { system: BANK_PROMPT, messages: [{ role: "user", content: lines.join("\n") }] };
