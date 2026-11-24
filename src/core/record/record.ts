@@ -23,7 +23,8 @@
  *   await record.mergeSpaces(from, into)
  *   await record.archiveSpace(id) / unarchiveSpace(id) // the Archive
  *   await record.eraseSpace(id)                        // Delete forever: -> the SpaceIds whose folders went
- *   await record.sweep() / erased()                    // what other devices erased
+ *   await record.sweep()                               // what other devices erased: -> what this device may forget for them
+ *   await record.erased()                              // every Space erased, on any device
  *   const space = record.space(id)                     // a handle; nothing read yet
  *   await space.state()                                // SpaceState: areas > ideas > key points, evidence, lessons
  *   await space.addIdea(area, { title, kind })         // -> IdeaId
@@ -57,7 +58,8 @@
  *   markers that make every device do the same, and the lines this device kept
  *   aside for them (erase.ts holds the rule the port applies). What else this
  *   device keeps for an erased Space (unsent answers, unsaved notes) is its
- *   owners' to forget when they are told what `erased()` lists.
+ *   owners' to forget, for the Spaces `sweep()` and `eraseSpace()` return: a
+ *   record made by a newer Jukpo returns none, so nothing is forgotten there.
  *
  * What a caller may rely on: nothing here throws for a missing, torn or
  * unreadable part of the record (such lines and files are skipped, and never
@@ -203,9 +205,14 @@ export interface LearningRecord {
    * logs a Space that stays still reads (it would change): a Space it was split or merged into, or any other of its lineage.
    */
   eraseSpace(id: SpaceId): Promise<SpaceId[]>;
-  /** Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back); returns them. The app calls it at start and when it reads the record again. */
-  sweep(): Promise<SpaceId[]>;
-  /** Every Space erased from the record, on any device: never listed, never written to again. */
+  /**
+   * Erases here every Space another device erased (a marker without its folder gone yet, or a folder sync brought back), and
+   * clears the lines this device kept aside for them. Returns every erased Space whose leftovers on this device (unsent answers,
+   * unsaved notes, its sidebar entry) may now be forgotten: all of `erased()`, or none on a record made by a newer Jukpo, which
+   * is left exactly as it is. The app calls it at start and when it reads the record again.
+   */
+  sweep(): Promise<ReadonlySet<SpaceId>>;
+  /** Every Space erased from the record, on any device: never listed, never written to again. What this device may forget for them is `sweep()`'s to say. */
   erased(): Promise<ReadonlySet<SpaceId>>;
 
   /**
@@ -599,14 +606,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     },
 
     async sweep() {
-      if (frozen) return [];
+      if (frozen) return new Set<SpaceId>();
       return ctx.serial(async () => {
         const gone = await erased();
-        if (gone.size === 0) return [];
+        if (gone.size === 0) return gone;
         const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
         if (here.length > 0) await eraseFolders(here);
         await clearLeftovers(gone);
-        return here;
+        return gone;
       });
     },
 

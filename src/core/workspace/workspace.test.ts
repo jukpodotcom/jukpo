@@ -725,4 +725,24 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.refresh();
     expect(port.device.paths().filter((p) => p.includes(id) || p.includes(idea))).toEqual([]);
   });
+
+  it("a record made by a newer Jukpo is left as it is, and so is what this device keeps for a Space erased in it", async () => {
+    const port = fakePort();
+    const made = await openRecord(port);
+    const id = await made.createSpace({ title: "Chem" });
+    await made.archiveSpace(id);
+    // Erased on another device: a valid marker, the folder gone.
+    await port.record.eraseSpace(id);
+    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    const idea = "i_000000000001";
+    const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `drafts/notes-${id}.json`, `orphans/notes-${id}.json`, `orphans/${id}/x.jsonl`];
+    await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
+    await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
+    for (const f of files.slice(2)) await port.device.writeText(f, "{}");
+    const { w } = await started(port);
+    await w.refresh();
+    expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });
+    for (const f of files) expect(port.device.text(f)).not.toBeNull();
+  });
 });

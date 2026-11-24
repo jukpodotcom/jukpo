@@ -24,8 +24,9 @@
  *   sidebar and Settings still work, so the learner can choose another folder;
  * - the Space list's freshness: `refresh()` reads the record again (for another
  *   device's changes arriving by sync), and each read tells the owners of what
- *   follows from it, one verb each: what this device keeps for an erased Space
- *   (sidebar/folders, notes/notes-device, grading/draft), a Space stranded by an erasure
+ *   follows from it, one verb each: what this device keeps for an erased Space,
+ *   for those the record says may be forgotten (sidebar/folders,
+ *   notes/notes-device, grading/draft), a Space stranded by an erasure
  *   (record/stranded), the drafts, page state and notebook of a Space gone
  *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
  *   a changed record may owe (study/lesson-work) and where the route goes (route);
@@ -459,12 +460,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and it is right again if the Space comes back by sync. */
   async function read(force = true): Promise<void> {
     if (!record) return;
-    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here).
-    await record.sweep();
+    // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased here), for the Spaces the record says may be forgotten.
+    await forgetErased(await record.sweep());
     const erasedNow = await record.erased();
-    const kept = forgetSpaces(folders(), erasedNow);
-    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
-    await Promise.all([notesDevice.forgetSpaces(erasedNow), draftSweep.forgetSpaces(erasedNow)]);
     const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(all.map((s) => [s.id, s.title]));
     all = await record.spaces();
@@ -496,6 +494,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (to && sittings.state()) void sittings.leave();
     if (to && study.state()) void study.leave();
     set({ ...(to ? { route: to } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
+  }
+
+  /** What this device keeps for Spaces erased from the record (their folder entries, unsaved notes, unsent answers), given only the Spaces the record says may be forgotten. */
+  async function forgetErased(gone: ReadonlySet<string>): Promise<void> {
+    const kept = forgetSpaces(folders(), gone);
+    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
+    await Promise.all([notesDevice.forgetSpaces(gone), draftSweep.forgetSpaces(gone)]);
   }
 
   /** A Space that is going, or gone: the drafts under way in it end, so nothing they were doing is written to it. */
@@ -768,8 +773,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async eraseSpace(id) {
       await act(async (r) => {
         // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
-        const gone = new Set<string>(await r.eraseSpace(id));
-        await Promise.all([notesDevice.forgetSpaces(gone), draftSweep.forgetSpaces(gone)]);
+        await forgetErased(new Set(await r.eraseSpace(id)));
       });
     },
 

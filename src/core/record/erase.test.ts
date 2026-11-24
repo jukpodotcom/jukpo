@@ -157,8 +157,8 @@ describe("erasure across devices", () => {
     expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
     // b's next write is refused; its sweep erases its copy, and a's sweep erases what sync brought back.
     await expect(rb.space(id).addArea({ title: "again" })).rejects.toThrow();
-    expect(await rb.sweep()).toEqual([id]);
-    expect(await ra.sweep()).toEqual([id]);
+    expect(await rb.sweep()).toEqual(new Set([id]));
+    expect(await ra.sweep()).toEqual(new Set([id]));
     for (const d of [a, b]) {
       expect(folderOf(d.record, id)).toEqual([]);
       expect(d.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
@@ -166,7 +166,7 @@ describe("erasure across devices", () => {
     sim.syncAll();
     expect(folderOf(a.record, id)).toEqual([]);
     expect(folderOf(b.record, id)).toEqual([]);
-    expect(await rb.sweep()).toEqual([]);
+    expect(await rb.sweep()).toEqual(new Set([id]));
   });
 
   it("a marker that arrives before the archive event is obeyed all the same", async () => {
@@ -180,7 +180,7 @@ describe("erasure across devices", () => {
     await ra.eraseSpace(id);
     sim.deliver(a, b, markerPath(id));
     expect((await rb.spaces()).map((e) => e.id)).toEqual([]);
-    expect(await rb.sweep()).toEqual([id]);
+    expect(await rb.sweep()).toEqual(new Set([id]));
     expect(folderOf(b.record, id)).toEqual([]);
   });
 
@@ -217,7 +217,7 @@ describe("erasure across devices", () => {
     files.crash = false;
     const again = await openRecord(fakePort({}, { record: files, device: port.device }));
     expect((await again.spaces()).map((e) => e.id)).toEqual([]);
-    expect(await again.sweep()).toEqual([id]);
+    expect(await again.sweep()).toEqual(new Set([id]));
     expect(folderOf(files, id)).toEqual([]);
   });
 });
@@ -517,13 +517,13 @@ describe("when in doubt, nothing is erased", () => {
     const { id, space } = await oneSpace(record);
     port.record.put(markerPath(id), "");
     expect(await record.erased()).toEqual(new Set());
-    expect(await record.sweep()).toEqual([]);
+    expect(await record.sweep()).toEqual(new Set());
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
     expect(port.device.text(`damaged/erased-${id}.json`)).toBe("");
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^MARKER_DAMAGED/);
     await expect(space.addArea({ title: "x" })).rejects.toThrow(/ERASED/);
     port.record.put(markerPath(id), markerText(id));
-    expect(await record.sweep()).toEqual([id]);
+    expect(await record.sweep()).toEqual(new Set([id]));
   });
 
   it("lines kept aside for a Space erased elsewhere are cleared here, even when sync took the folder away before this device looked", async () => {
@@ -534,7 +534,28 @@ describe("when in doubt, nothing is erased", () => {
     await record.archiveSpace(id);
     await port.record.eraseSpace(id);
     // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
-    expect(await record.sweep()).toEqual([]);
+    expect(await record.sweep()).toEqual(new Set([id]));
     expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
+  });
+
+  it("a record made by a newer Jukpo sweeps nothing and says nothing may be forgotten, whatever its markers say", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const other = await oneSpace(record, "Other");
+    await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
+    await record.archiveSpace(id);
+    await record.archiveSpace(other.id);
+    await port.record.eraseSpace(id);
+    // Erased on another device that had not swept here yet: a marker, the folder still here.
+    await eraseSpaceWith({ readText: (p) => port.record.readText(p), list: (p) => port.record.list(p), writeAbsent: async (p, t) => (port.record.put(p, t), true), removeFolder: async () => undefined }, other.id);
+    const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    const frozen = await openRecord(fakePort({}, { record: port.record, device: port.device }));
+    expect(frozen.readOnly).toBe(true);
+    expect(await frozen.erased()).toEqual(new Set([id, other.id]));
+    expect(await frozen.sweep()).toEqual(new Set());
+    expect(folderOf(port.record, other.id).length).toBeGreaterThan(0);
+    expect(port.device.text(`orphans/${id}/x.jsonl`)).toBe("{}");
   });
 });
