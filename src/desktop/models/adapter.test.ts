@@ -116,7 +116,7 @@ describe("the providers", () => {
         for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
       }),
     });
-    const request = { tier: "standard" as const, system: "s", messages: [{ role: "user" as const, content: "u" }], task: "t" };
+    const request = { model: { provider: "claude" as const, model: "m1" }, system: "s", messages: [{ role: "user" as const, content: "u" }], task: "t" };
     const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
     await silent.setTier("standard", { provider: "claude", model: "m1" });
     await expect(silent.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 60 ms.");
@@ -240,37 +240,34 @@ describe("tiers", () => {
 });
 
 describe("a reply", () => {
-  const request = { tier: "standard", system: "S", messages: [{ role: "user", content: "hi" }], task: "t" } as const;
+  const request = (provider: ProviderId, model: string) => ({ model: { provider, model }, system: "S", messages: [{ role: "user" as const, content: "hi" }], task: "t" });
 
-  it("goes to the provider and model the tier names, piece by piece, and ends with the whole text", async () => {
+  it("goes to the provider and model it names, piece by piece, and ends with the whole text", async () => {
     const p = scripted();
     const models = adapter({ ...all(scripted()), codex: p });
-    await models.setTier("standard", { provider: "codex", model: "gpt@low" });
     const pieces: string[] = [];
-    expect(await models.complete({ ...request, json: true }, (t) => pieces.push(t)).result).toBe("Hello");
+    expect(await models.complete({ ...request("codex", "gpt@low"), json: true }, (t) => pieces.push(t)).result).toBe("Hello");
     expect(pieces).toEqual(["Hel", "lo"]);
-    expect(p.jobs).toEqual([{ model: "gpt@low", system: "S", messages: request.messages, json: true }]);
+    expect(p.jobs).toEqual([{ model: "gpt@low", system: "S", messages: request("codex", "gpt@low").messages, json: true }]);
   });
 
-  it("with no model for the tier it is NO_MODEL, and with its provider off it is OFF", async () => {
+  it("goes to the model it names, whatever the tiers say; with its provider off it is OFF, and an unknown provider is INVALID", async () => {
     const models = adapter(all(scripted()));
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^NO_MODEL/);
-    await models.setTier("standard", { provider: "claude", model: "haiku" });
+    expect(await models.complete(request("claude", "haiku"), () => undefined).result).toBe("Hello");
     await models.setProvider("claude", { enabled: false });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow("OFF: Claude is turned off.");
+    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow("OFF: Claude is turned off.");
+    await expect(models.complete(request("nobody" as ProviderId, "m"), () => undefined).result).rejects.toThrow(/^INVALID/);
   });
 
   it("stop ends the provider's call (its signal aborts) and the reply rejects with STOPPED; after the end it does nothing", async () => {
     const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); }) });
     const models = adapter({ ...all(scripted()), claude: p });
-    await models.setTier("standard", { provider: "claude", model: "haiku" });
-    const reply = models.complete(request, () => undefined);
+    const reply = models.complete(request("claude", "haiku"), () => undefined);
     await new Promise((r) => setTimeout(r, 20));
     reply.stop();
     await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
     const done = adapter(all(scripted()));
-    await done.setTier("standard", { provider: "claude", model: "haiku" });
-    const finished = done.complete(request, () => undefined);
+    const finished = done.complete(request("claude", "haiku"), () => undefined);
     await finished.result;
     finished.stop();
     expect(await finished.result).toBe("Hello");
@@ -279,8 +276,7 @@ describe("a reply", () => {
   it("has one deadline: past it the provider is stopped and the reply is TIMEOUT", async () => {
     const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { reply: 50 } });
-    await models.setTier("standard", { provider: "claude", model: "haiku" });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model took longer than 50 ms to answer.");
+    await expect(models.complete(request("claude", "haiku"), () => undefined).result).rejects.toThrow("TIMEOUT: The model took longer than 50 ms to answer.");
   });
 
   describe("while the model thinks", () => {
@@ -366,34 +362,29 @@ describe("a reply", () => {
     const out = scripted({ stream: async () => { throw new Fault("SIGNED_OUT", "Codex is not signed in."); } });
     const models = adapter({ ...all(scripted()), codex: out });
     await models.providers(true);
-    await models.setTier("standard", { provider: "codex", model: "m" });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^SIGNED_OUT/);
+    await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow(/^SIGNED_OUT/);
     expect((await models.providers()).find((p) => p.id === "codex")?.state).toBe("signed-out");
   });
 
   it("an unexpected throw is FAILED without its message, and a reply with no text is FAILED", async () => {
     const odd = scripted({ stream: async () => { throw new Error("ENOENT /home/kay/x"); } });
     const models = adapter({ ...all(scripted()), claude: odd, codex: scripted({ stream: async () => undefined }) });
-    await models.setTier("standard", { provider: "claude", model: "m" });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow("FAILED: Claude did not answer.");
-    await models.setTier("standard", { provider: "codex", model: "m" });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow("FAILED: Codex sent no text.");
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow("FAILED: Claude did not answer.");
+    await expect(models.complete(request("codex", "m"), () => undefined).result).rejects.toThrow("FAILED: Codex sent no text.");
   });
 
   it("a reply past the size cap is stopped and fails cleanly", async () => {
     let signal: AbortSignal | undefined;
     const big = scripted({ stream: (_j: Job, onText: (t: string) => void, s: AbortSignal) => new Promise<void>((_, reject) => { signal = s; s.addEventListener("abort", () => reject(s.reason)); for (let i = 0; i < 100; i++) onText("x".repeat(100)); }) });
     const models = adapter({ ...all(scripted()), claude: big }, { limits: { maxReply: 1000 } });
-    await models.setTier("standard", { provider: "claude", model: "m" });
-    await expect(models.complete(request, () => undefined).result).rejects.toThrow(/^FAILED: The reply was longer than/);
+    await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/^FAILED: The reply was longer than/);
     expect(signal?.aborted).toBe(true);
   });
 
   it("shutdown stops every reply under way and kills every process", async () => {
     const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs });
-    await models.setTier("standard", { provider: "claude", model: "m" });
-    const reply = models.complete(request, () => undefined);
+    const reply = models.complete(request("claude", "m"), () => undefined);
     await new Promise((r) => setTimeout(r, 20));
     void models.shutdown();
     await expect(reply.result).rejects.toThrow(/^STOPPED/);
@@ -411,7 +402,7 @@ describe("with the real providers' wiring", () => {
     expect(list.find((p) => p.id === "antigravity")?.state).toBe("not-installed");
     await models.setTier("fast", { provider: "claude", model: "haiku" });
     const pieces: string[] = [];
-    expect(await models.complete({ tier: "fast", system: "S", messages: [{ role: "user", content: "q" }], task: "t" }, (t) => pieces.push(t)).result).toBe("Hi there");
+    expect(await models.complete({ model: { provider: "claude", model: "haiku" }, system: "S", messages: [{ role: "user", content: "q" }], task: "t" }, (t) => pieces.push(t)).result).toBe("Hi there");
     const calls = await fake.calls();
     expect(calls.at(-1)?.cwd).toBe(join(root, "device", "models-work"));
     expect(await readdir(join(root, "device", "models-work"))).toEqual([]);

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { createCore, createWorkspace, type Platform } from "../core";
 
 export const core = createCore(window.jukpo);
-export const workspace = createWorkspace(window.jukpo);
+export const workspace = createWorkspace(window.jukpo, core.models);
 /** The window's own fixed operations (clipboard, links, folder picker). */
 export const shell = window.jukpo.shell;
 

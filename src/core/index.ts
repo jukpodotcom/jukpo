@@ -17,7 +17,7 @@ export interface Core {
 }
 
 export function createCore(port: Port): Core {
-  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models) };
+  return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, port.device) };
 }
 
 export { RecordError } from "./record";

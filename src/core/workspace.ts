@@ -31,7 +31,8 @@ import { createNotebook, type Notebook } from "./notebook";
 import { createSpaceViews, type SpaceViews } from "./space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "./notes-device";
 import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "./reads";
-import { createModels } from "./models";
+import { createModels, type Models } from "./models";
+import { GRADE_TASK } from "./grading/grade";
 import { DEFAULT_RULES, parseRules, type Rules } from "./learning/rules";
 import { DEVICE_FILES } from "./device-files";
 import { dayOf } from "./calendar";
@@ -231,14 +232,14 @@ const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function createWorkspace(port: Port): Workspace {
+/** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
+export function createWorkspace(port: Port, models: Models = createModels(port.models, port.device)): Workspace {
   let record: LearningRecord | null = null;
   let all: SpaceEntry[] = [];
   let lastSeen = "";
-  const models = createModels(port.models);
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read() });
-  const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf("standard"), rules: () => rules });
+  const grader = createGrader({ record: () => record, models, modelOf: () => models.modelOf(GRADE_TASK), rules: () => rules });
   const drafting = createDrafting(models);
   const splits = createSplits({
     drafting,

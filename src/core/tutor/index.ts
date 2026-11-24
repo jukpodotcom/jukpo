@@ -87,7 +87,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       if (!known) return publish({ ...base, status: "failed", text: "", error: "This idea could not be read." });
       const asked = kind === "explain" ? request.explain(known) : kind === "compare" ? request.compare(known, question ?? "") : request.ask(known, question ?? "");
       let text = "";
-      const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : kind === "compare" ? COMPARE_TASK : ASK_TASK, kind === "compare" ? "fast" : "standard", asked.system, asked.messages, {
+      const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : kind === "compare" ? COMPARE_TASK : ASK_TASK, asked.system, asked.messages, {
         onText: (piece) => {
           if (!alive() || stopped) return;
           text += piece;

@@ -30,7 +30,7 @@ async function world(options: Options = {}) {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     if (options.tiers === "two") await port.models.setTier("deep", { provider: "codex", model: "gpt" });
   }
-  const calls: { task: string; tier: string; text: string }[] = [];
+  const calls: { task: string; model: unknown; text: string }[] = [];
   let active = 0;
   let most = 0;
   const waiting: (() => void)[] = [];
@@ -51,7 +51,7 @@ async function world(options: Options = {}) {
     return ["{}"];
   };
   port.models.complete = (request, onText, onStatus): Completion => {
-    calls.push({ task: request.task, tier: request.tier, text: request.messages[0]!.content });
+    calls.push({ task: request.task, model: request.model, text: request.messages[0]!.content });
     active++;
     most = Math.max(most, active);
     const inner = base(request, onText, onStatus);
@@ -268,7 +268,7 @@ describe("the independent check", () => {
     const id = await w.idea("A fact", "fact");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
-    expect(w.calls.find((c) => c.task === CHECK_TASK)?.tier).toBe("deep");
+    expect(w.calls.find((c) => c.task === CHECK_TASK)?.model).toEqual({ provider: "codex", model: "gpt" });
     expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true, independent: true, by: { provider: "codex" } });
   });
 
@@ -277,7 +277,7 @@ describe("the independent check", () => {
     const id = await w.idea("A fact", "fact");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
-    expect(w.calls.find((c) => c.task === CHECK_TASK)?.tier).toBe("standard");
+    expect(w.calls.find((c) => c.task === CHECK_TASK)?.model).toEqual({ provider: "claude", model: "sonnet" });
     expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true, independent: false });
   });
 

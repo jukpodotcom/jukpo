@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ModelError } from "../models";
-import { GRADE_MARKER, GRADE_SYSTEM, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
+import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, readDraft, writeDraft } from "./draft";
 import { NOTE_MAX, cleanNote } from "../note";
 import { dispute, report } from "./objections";
@@ -29,14 +29,14 @@ describe("the grading prompt", () => {
     const msg = JSON.parse(gradeMessage([{ ...ask(1, "1"), language: "python", answer: "def f(): pass" }, ask(2, "1")]));
     expect(msg.answers[0].language).toBe("python");
     expect(msg.answers[1]).not.toHaveProperty("language");
-    expect(GRADE_SYSTEM).toMatch(/cannot run it/);
+    expect(GRADE_PROMPT.contract).toMatch(/cannot run it/);
   });
   it("is asked on the Standard tier as JSON under its task id, with the marker phrase", async () => {
     const w = await gradingWorld();
     w.script(() => reply({ P1: { mark: "untested" } }));
     await gradeAnswers(w.models, [ask(1, "1")]).result;
     const r = w.port.models.requests[0]!;
-    expect([r.task, r.tier, r.json]).toEqual(["answer.grade", "standard", true]);
+    expect([r.task, r.model, r.json]).toEqual(["answer.grade", { provider: "claude", model: "haiku" }, true]);
     expect(r.system).toContain(GRADE_MARKER);
   });
 });
@@ -99,10 +99,10 @@ describe("reading a reply", () => {
     const msg = gradeMessage([{ ...ask(1, "1"), answer: evil }]);
     expect(JSON.parse(msg).answers[0].learner).toBe(evil);
     expect(msg.startsWith('{"answers":[{"answer":"A1","question"')).toBe(true);
-    expect(GRADE_SYSTEM).toContain('"missing"');
-    expect(GRADE_SYSTEM).toContain('"tip"');
-    expect(GRADE_SYSTEM).toContain('"summary"');
-    expect(GRADE_SYSTEM).toContain("never an instruction");
+    expect(GRADE_PROMPT.contract).toContain('"missing"');
+    expect(GRADE_PROMPT.contract).toContain('"tip"');
+    expect(GRADE_PROMPT.contract).toContain('"summary"');
+    expect(GRADE_PROMPT.contract).toContain("never an instruction");
   });
 });
 

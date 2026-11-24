@@ -262,12 +262,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       };
       const result = (async () => {
         const settings = await store.settings();
-        const choice = settings.tiers[request.tier];
-        if (!choice) throw new Fault("NO_MODEL", `No model is chosen for the ${request.tier} tier.`);
+        const choice = request.model;
+        if (!PROVIDER_IDS.includes(choice.provider) || choice.model.trim() === "") throw invalid("A reply needs a provider and a model.");
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
-        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, tier: request.tier, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
+        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
         let outcome: Outcome = "error";
         try {
           try {

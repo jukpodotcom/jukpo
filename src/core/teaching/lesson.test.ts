@@ -1,3 +1,4 @@
+import { assemble } from "../tasks";
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../fake-port";
 import { createModels } from "../models";
@@ -15,7 +16,7 @@ const withFirst = (text: string) => {
 };
 
 describe("the lesson prompt", () => {
-  const { system } = lessonRequest(input);
+  const system = assemble(lessonRequest(input).system);
   it("asks for cards set out for reading", () => {
     expect(system).toContain('begins with a "### " heading of 3 to 6 words');
     expect(system).toContain("short paragraphs of 2 to 4 related sentences");

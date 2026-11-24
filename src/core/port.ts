@@ -151,8 +151,8 @@ export interface ChatMessage {
 }
 
 export interface CompleteRequest {
-  /** Which tier's model answers. The core has already applied "a tier with none uses Standard's". */
-  readonly tier: Tier;
+  /** The model that answers. The core has already chosen it (models.ts: the task's own choice, else its tier, else Standard's). */
+  readonly model: ModelChoice;
   readonly system: string;
   readonly messages: readonly ChatMessage[];
   /** Ask for one JSON value and nothing else. */
