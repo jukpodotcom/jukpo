@@ -295,7 +295,8 @@ for (const [scheme, theme] of THEMES) {
     try {
       const win = await start(app, scheme);
       await open(win);
-      await win.getByRole("button", { name: "I already know this" }).click();
+      await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "I already know this" }).click();
       await snap(win, "40-know-asking", theme);
       await win.getByText(/^Wrong \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();

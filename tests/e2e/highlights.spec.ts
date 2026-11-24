@@ -177,6 +177,7 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
   try {
     const win = await app.firstWindow();
     await open(win);
+    await win.getByRole("button", { name: "Ask about this idea" }).click();
     await win.getByRole("button", { name: "Explain it simpler" }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(L9_EXPLAIN);
     // The reply on screen is the idea's material read: a question asked beside it is practice.

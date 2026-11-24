@@ -2,8 +2,11 @@
  * "Explain it simpler" and "Ask anything" on the idea page: two ways to ask the
  * tutor about the idea, and its reply as it streams. The reply is text to read
  * (never graded, never kept); what it is built from is the core's.
+ *
+ * Folded by default to one quiet "Ask about this idea", so it never competes with the step's one primary action;
+ * opened, it is the two ways and the reply, and the ask box takes the focus. A reply on screen keeps it open.
  */
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import type { IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -17,7 +20,16 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const mine = reply && reply.idea === idea && reply.kind !== "compare" ? reply : null;
   const [question, setQuestion] = useState("");
   const streaming = mine?.status === "streaming";
+  const [opened, setOpened] = useState(false);
 
+  if (!opened && !mine)
+    return (
+      <div data-testid="tutor">
+        <Button variant="quiet" aria-expanded={false} onClick={() => setOpened(true)}>
+          <MessageCircle className="size-3.5" aria-hidden /> Ask about this idea
+        </Button>
+      </div>
+    );
   return (
     <section aria-label="Ask about this idea" data-testid="tutor" className="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
       <div className="flex flex-wrap items-center gap-2">
@@ -30,7 +42,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
             setQuestion("");
           }}
         >
-          <input aria-label="Ask anything" placeholder="Ask anything about this idea" value={question} onChange={(e) => setQuestion(e.target.value)} className="h-7 min-w-0 flex-1 rounded-control border border-line bg-card px-2 text-body" />
+          <input aria-label="Ask anything" autoFocus={opened && !mine} placeholder="Ask anything about this idea" value={question} onChange={(e) => setQuestion(e.target.value)} className="h-7 min-w-0 flex-1 rounded-control border border-line bg-card px-2 text-body" />
           <Button type="submit" disabled={streaming || question.trim() === ""}>Ask</Button>
         </form>
       </div>

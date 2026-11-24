@@ -6,7 +6,7 @@
  * the kind stop, or the error. It draws what `useStudy()` and the Space's
  * learning say and calls the session's intents; it decides nothing.
  */
-import { Clock, Loader2 } from "lucide-react";
+import { Clock, Loader2, MoreHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
@@ -19,7 +19,8 @@ import { Frame } from "../components/Page";
 import { Mark, standingFor, STANDING_COLOUR } from "../graph/Mark";
 import { Notes } from "../notes/Notes";
 import { Offers } from "../splits/Offers";
-import { Objections } from "../learn/Objections";
+import { ObjectionForm, Objections } from "../learn/Objections";
+import { DropdownMenu } from "../components/Menu";
 import { useSpaceView } from "../spaces/useRead";
 import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
@@ -173,13 +174,61 @@ function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
 
 const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
+/**
+ * The head's way on: one primary (the lesson, or practice once it is read), at most one secondary beside it (the
+ * lesson again when practice is the primary, practice when the lesson was left halfway), and everything else in one
+ * "More" menu at the right: I already know this, Too big, Too small, Report an error in this lesson. Back to Space is
+ * the breadcrumb's; the next idea is offered where a round ends, not here.
+ */
+function HeadActions({ head, study, hasLesson }: { head: NonNullable<IdeaSession["head"]>; study: Study; hasLesson: boolean }) {
+  const [reporting, setReporting] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  if (reporting)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <ObjectionForm what="error" onSend={(note) => void study.report("error", "lesson", note)} onCancel={() => { setReporting(false); setTimeout(() => more.current?.focus(), 0); }} />
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {head.action === "practice" ? (
+        <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
+      ) : (
+        <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
+      )}
+      {head.action === "practice" && head.readLesson ? (
+        <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>
+      ) : head.alsoPractice ? (
+        <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>
+      ) : null}
+      <span className="flex-1" />
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <Button ref={more} variant="quiet" icon aria-label="More for this idea">
+            <MoreHorizontal className="size-4" aria-hidden />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          {head.knowIt && <DropdownMenu.Item onSelect={() => void study.knowIt()}>I already know this</DropdownMenu.Item>}
+          <DropdownMenu.Item onSelect={() => void study.size("tooBig")}>Too big…</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => void study.size("tooSmall")}>Too small…</DropdownMenu.Item>
+          {hasLesson && (
+            <>
+              <DropdownMenu.Separator />
+              <DropdownMenu.Item onSelect={() => setReporting(true)}>Report an error in this lesson…</DropdownMenu.Item>
+            </>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </div>
+  );
+}
+
 function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
   const step = session.step;
   const box = useRef<HTMLDivElement>(null);
   useFocusStays(box, stepKey(step));
-  const ws = useWorkspace();
   const head = session.head;
-  const nextIdea = session.next;
   const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice}</p>;
   const lessonBusy = session.lesson?.phase === "writing";
 
@@ -198,23 +247,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
         )}
         {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
         {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.background} />}
-        {head && (
-          <div className="flex flex-wrap items-center gap-2">
-            {head.action === "practice" ? (
-              <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
-            ) : (
-              <Button variant="primary" autoFocus onClick={() => void study.continueLesson()}>{head.action === "continue" ? "Continue the lesson" : "Start the lesson"}</Button>
-            )}
-            {head.alsoPractice && <Button variant="quiet" onClick={() => void study.practice()}>Practice</Button>}
-            {head.readLesson && head.action === "practice" && <Button variant="quiet" onClick={() => void study.readLesson()}>Read the lesson</Button>}
-            {head.knowIt && <Button variant="quiet" onClick={() => void study.knowIt()}>I already know this</Button>}
-            {nextIdea && <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: nextIdea.idea })}>Next: {nextIdea.title}</Button>}
-            <Button variant="quiet" onClick={onBack}>Back to Space</Button>
-            <span className="flex-1" />
-            <Button variant="quiet" onClick={() => void study.size("tooBig")}>Too big</Button>
-            <Button variant="quiet" onClick={() => void study.size("tooSmall")}>Too small</Button>
-          </div>
-        )}
+        {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
       </>
     );
   }
@@ -398,6 +431,8 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
 export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
+  // The next idea is offered where a round ends (the lesson's Explain it, a practice round with nothing left), as the quiet way on.
+  const upNext = session.next ? <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
   switch (step.kind) {
     case "head":
       return null;
@@ -527,7 +562,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
                 <p className="whitespace-pre-wrap text-small text-soft">{session.guess}</p>
               </div>
             ) : undefined}
-            next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>}
+            next={<><Button variant="primary" autoFocus onClick={() => void study.next()}>Done</Button>{upNext}</>}
             leave={leave}
           />
         </StepCard>
@@ -572,6 +607,7 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
               </Part>
               <Foot>
                 <Button variant="primary" autoFocus onClick={() => void study.readLesson()}>Read the lesson</Button>
+                {upNext}
                 {leave}
               </Foot>
             </>

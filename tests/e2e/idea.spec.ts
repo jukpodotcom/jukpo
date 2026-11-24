@@ -50,7 +50,8 @@ test("leaving at the second card and coming back shows the second card, and Cont
     await expect(win.getByTestId("lesson-card")).toContainText("Card two");
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await expect(win.getByTestId("idea-head")).toContainText("In progress · 1 card left");
-    await win.getByRole("button", { name: "Back to Space" }).click();
+    // Back to the Space is the breadcrumb's.
+    await win.getByRole("navigation", { name: "Where this is" }).getByRole("button", { name: "Hashing" }).click();
     await expect(win.getByTestId("continue")).toContainText("In progress · 1 card left");
     await win.getByTestId("continue").getByRole("button").click();
     await win.getByRole("button", { name: "Continue the lesson" }).click();
@@ -187,7 +188,7 @@ test("at the third success with none typed the next question is typed; the fake 
     await expect(win.getByTestId("typed-feedback")).toBeVisible();
     // Leaving the idea hands what waits to the model, which agrees; the Space's list then says Learned.
     await win.getByRole("button", { name: "Back to this idea" }).click();
-    await win.getByRole("button", { name: "Back to Space" }).click();
+    await win.getByRole("navigation", { name: "Where this is" }).getByRole("button", { name: "Hashing" }).click();
     await win.locator("[data-area]").first().waitFor();
     const toggle = win.getByRole("button", { name: "Show the ideas of Partitioning" });
     if (await toggle.isVisible()) await toggle.click();
@@ -205,7 +206,8 @@ test("I already know this: a right answer for every key point and the transfer c
   try {
     const win = await app.firstWindow();
     await open(win);
-    await win.getByRole("button", { name: "I already know this" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "I already know this" }).click();
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next question" }).click();
@@ -259,7 +261,9 @@ test("a lesson whose model thinks first says so in words, with one clock for the
     expect(await durations()).toHaveLength(1);
     await expect(writing).not.toContainText("private thought");
     await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
-    await expect(win.getByText(/thinking…/)).toHaveCount(0);
+    // Reading on, the line above says what the writing is doing in words, with no clock: the learner is not waiting.
+    await expect(win.getByTestId("writing-status")).toBeVisible();
+    expect(await durations()).toHaveLength(0);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
@@ -271,7 +275,8 @@ test("a run of I already know this that misses says the answers count as usual, 
   try {
     const win = await app.firstWindow();
     await open(win);
-    await win.getByRole("button", { name: "I already know this" }).click();
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    await win.getByRole("menuitem", { name: "I already know this" }).click();
     await win.getByText(/^Wrong \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next question" }).click();
@@ -466,6 +471,33 @@ test("steps a lesson ran together are drawn as a numbered list, bullets as a bul
     await expect(win.getByTestId("opener")).toContainText("To describe the load, follow these steps:");
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(win.getByTestId("lesson-card").getByRole("listitem")).toHaveText(["speed", "cost", "safety"]);
+  } finally {
+    await close();
+  }
+});
+
+test("the head offers one primary, at most one more beside it, and the rest in its More menu; the tutor is folded", async () => {
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    const head = win.getByTestId("idea-head").locator("..");
+    await expect(win.getByRole("button", { name: "Practice", exact: true })).toBeFocused();
+    await expect(win.getByRole("button", { name: "Read the lesson" })).toBeVisible();
+    for (const gone of ["I already know this", "Too big", "Too small", "Back to Space"]) await expect(head.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+    await expect(head.getByRole("button", { name: /^Next: / })).toHaveCount(0);
+    await win.getByRole("button", { name: "More for this idea" }).click();
+    for (const item of ["I already know this", "Too big…", "Too small…", "Report an error in this lesson…"]) await expect(win.getByRole("menuitem", { name: item })).toBeVisible();
+    await win.getByRole("menuitem", { name: "Report an error in this lesson…" }).click();
+    await expect(win.getByTestId("objection-form")).toBeVisible();
+    await win.keyboard.press("Escape");
+    await expect(win.getByRole("button", { name: "More for this idea" })).toBeFocused();
+    // The tutor: one quiet way in, opened with the keyboard, the ask box focused.
+    await expect(win.getByRole("button", { name: "Explain it simpler" })).toHaveCount(0);
+    await win.getByRole("button", { name: "Ask about this idea" }).focus();
+    await win.keyboard.press("Enter");
+    await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
+    await expect(win.getByRole("button", { name: "Explain it simpler" })).toBeVisible();
   } finally {
     await close();
   }

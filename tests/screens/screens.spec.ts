@@ -991,7 +991,8 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Write beside it" }).click();
       await win.getByRole("textbox", { name: "Beside it" }).fill("Why only the neighbour?");
       await win.getByRole("button", { name: "Keep" }).click();
-      await win.getByRole("button", { name: "Explain it simpler" }).click();
+      await win.getByRole("button", { name: "Ask about this idea" }).click();
+    await win.getByRole("button", { name: "Explain it simpler" }).click();
       await expect(win.getByTestId("tutor-reply")).toContainText("lockers");
       await rest(win);
       await snap(win, "76-idea-read-lesson-note-tutor", theme);
