@@ -10,9 +10,11 @@
  * batch size (the rules' `gradeBatch`, three); that flushes run one after
  * another, one batch in flight at a time, while an answer graded at once
  * never waits behind them; and the claims that keep the two apart: an answer
- * is claimed by the work grading it, so no other work sends it to the model,
- * and an answer graded once stays claimed (a record read taken before its
- * grade was written cannot send it again).
+ * is claimed by the batch it is in while that batch is with the model, so no
+ * other work sends it then, and an answer graded once stays claimed (a record
+ * read taken before its grade was written cannot send it again). An answer
+ * graded at once that a flush's batch holds waits for that batch, not the
+ * whole flush, and is graded alone if the batch did not grade it.
  * Not defended against: a model that swaps two answers' labels (the quote check catches
  * it only for a Got it or Mostly), and answers of a device that is gone (each device grades its
  * own, so they stay ungraded).
@@ -135,7 +137,7 @@ export function createGrader(deps: GraderDeps): Grader {
   let chain: Promise<void> = Promise.resolve();
   /** The calls with the model now, each marked automatic (a flush's) or not (an answer graded at once). */
   const calls = new Map<{ stop(): void }, boolean>();
-  /** The answers being graded, each to when that work is over; and those graded here, which stay claimed. */
+  /** The answers in a batch with the model, each to when that batch is over; and those graded here, which stay claimed. */
   const claimed = new Map<EventId, Promise<void>>();
   const graded = new Set<EventId>();
   let generation = 0;
@@ -187,41 +189,55 @@ export function createGrader(deps: GraderDeps): Grader {
 
   /** Grades `waiting` of one Space in batches of `size`; false if nothing more should be tried in this flush. */
   async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number, automatic: boolean, run: Run): Promise<boolean> {
-    while (waiting.length > 0) {
-      const batch = waiting.slice(0, size);
-      const outcome = await gradeBatch(record, id, batch, automatic, run);
-      if (outcome === "down") held = true;
-      if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
-      if (outcome === "bad") {
-        // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
-        for (const w of batch.length > 1 ? batch : []) {
-          const alone = await gradeBatch(record, id, [w], automatic, run);
-          if (alone !== "graded" && alone !== "bad") {
-            if (alone === "down") held = true;
-            return false;
+    for (;;) {
+      // Each batch is taken from what no other work has claimed or graded meanwhile, and claimed for as long as it is with the model.
+      const free = waiting.filter((w) => !claimed.has(w.attempt) && !graded.has(w.attempt));
+      const batch = free.slice(0, size);
+      if (batch.length === 0) return true;
+      const release = claim(batch);
+      try {
+        const outcome = await gradeBatch(record, id, batch, automatic, run);
+        if (outcome === "down") held = true;
+        if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
+        if (outcome === "bad") {
+          // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
+          for (const w of batch.length > 1 ? batch : []) {
+            const alone = await gradeBatch(record, id, [w], automatic, run);
+            if (alone !== "graded" && alone !== "bad") {
+              if (alone === "down") held = true;
+              return false;
+            }
           }
         }
+      } finally {
+        release();
       }
-      waiting = waiting.slice(batch.length);
+      waiting = free.slice(batch.length);
     }
-    return true;
   }
 
-  /**
-   * Claims the answers of `waiting` no other work has, until `over` settles; returns those claimed. Called in the same
-   * continuation as the record read that found them, so two runs never claim the same answer.
-   */
-  function claim(waiting: readonly Waiting[], over: Promise<void>): Waiting[] {
-    const mine = waiting.filter((w) => !claimed.has(w.attempt) && !graded.has(w.attempt));
-    for (const w of mine) claimed.set(w.attempt, over);
-    void over.finally(() => {
-      for (const w of mine) if (claimed.get(w.attempt) === over) claimed.delete(w.attempt);
-    });
-    return mine;
+  /** Claims `batch`'s answers for the work grading them; returns the release, which ends the claim and tells whoever waits on it. */
+  function claim(batch: readonly Waiting[]): () => void {
+    let end!: () => void;
+    const over = new Promise<void>((r) => (end = r));
+    for (const w of batch) claimed.set(w.attempt, over);
+    return () => {
+      for (const w of batch) if (claimed.get(w.attempt) === over) claimed.delete(w.attempt);
+      end();
+    };
+  }
+
+  /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one. */
+  async function waitingOf(record: LearningRecord, id: SpaceId, only: EventId | undefined): Promise<Waiting[] | null> {
+    try {
+      return waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
+    } catch {
+      return null;
+    }
   }
 
   /** One run of the grader: `only` is the one answer of `space` to grade alone, else everything waiting is graded in batches. */
-  async function job(space: SpaceId | undefined, only: EventId | undefined, over: Promise<void>): Promise<void> {
+  async function job(space: SpaceId | undefined, only: EventId | undefined): Promise<void> {
     const record = deps.record();
     if (!record || record.readOnly) return;
     if (!only && !(await deps.models.workSettings()).background) {
@@ -233,28 +249,23 @@ export function createGrader(deps: GraderDeps): Grader {
     const run: Run = { failure: null };
     const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
-      let waiting: Waiting[];
-      try {
-        waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
-      } catch {
-        continue;
+      let waiting = await waitingOf(record, id, only);
+      // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, failed,
+      // background work turned off), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
+      for (let e = only && claimed.get(only); e; e = only && claimed.get(only)) {
+        await e;
+        if (graded.has(only!)) return;
+        waiting = await waitingOf(record, id, only);
       }
-      // The answer graded at once is being graded by other work: wait for that grade, then this is over.
-      const elsewhere = only ? claimed.get(only) : undefined;
-      if (elsewhere) {
-        await elsewhere;
-        return;
-      }
-      if (!(await work(record, id, claim(waiting, over), only ? 1 : deps.rules().gradeBatch, !only, run))) break;
+      if (waiting === null) continue;
+      if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only, run))) break;
     }
     if (state.failed?.code !== run.failure?.code || state.failed?.message !== run.failure?.message) set({ ...state, failed: run.failure });
   }
 
   /** Starts a run: an answer graded at once starts now; a flush starts after the flushes before it. Never rejects. */
   function flushOf(space: SpaceId | undefined, only?: EventId): Promise<void> {
-    let end!: () => void;
-    const over = new Promise<void>((r) => (end = r));
-    const start = () => job(space, only, over).catch(() => undefined).finally(end);
+    const start = () => job(space, only).catch(() => undefined);
     if (only) return start();
     chain = chain.then(start);
     return chain;

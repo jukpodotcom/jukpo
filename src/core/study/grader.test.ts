@@ -153,16 +153,18 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
   });
 });
 
-/** Holds the model's reply to any call that shows it `words` until `release`; `reached` resolves when such a call is made. */
+/** Holds the model's reply to the first call that shows it `words` until `release`; `reached` resolves when that call is made. */
 function holdCallsWith(w: World, words: string) {
   const underlying = w.port.models.complete.bind(w.port.models);
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   let reach!: () => void;
   const reached = new Promise<void>((r) => (reach = r));
+  let holding = false;
   w.port.models.complete = (...args) => {
     const reply = underlying(...args);
-    if (!args[0].messages[0]!.content.includes(words)) return reply;
+    if (holding || !args[0].messages[0]!.content.includes(words)) return reply;
+    holding = true;
     reach();
     return { stop: reply.stop, result: held.then(() => reply.result) };
   };
@@ -207,6 +209,22 @@ describe("an answer and a flush at the same time", () => {
     expect(await answered).toEqual([1]);
     await flush;
     expect(learnersAsked(w)).toEqual(["old old answer"]);
+  });
+
+  it("an answer whose flush batch ends without grading it (background work turned off) is graded alone", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    const attempt = await w.answer("old old answer", w.question, 1);
+    const hold = holdCallsWith(w, "old old answer");
+    const flush = g.flush();
+    await hold.reached;
+    const answered = g.answered(w.space, attempt);
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    hold.release();
+    await Promise.all([flush, answered]);
+    expect(learnersAsked(w)).toEqual(["old old answer", "old old answer"]);
+    expect(await gradesOf(w)).toEqual([1]);
   });
 
   it("a flush leaves alone the answer being graded at once", async () => {
