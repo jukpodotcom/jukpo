@@ -92,6 +92,7 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
   private async allowWrite(op: string, path: string) {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new Error(`DENIED: ${op} ${path}`);
+    if (g?.kind === "unsafe") throw new Error(`UNSAFE: ${op} ${path}`);
     if (g?.kind === "space" && this.store.has(markerPath(g.space))) throw new Error(`ERASED: ${op} ${path}`);
   }
   override async appendText(path: string, text: string) {

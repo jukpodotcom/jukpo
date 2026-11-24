@@ -6,23 +6,33 @@
  * (port.ts). It takes a Space's id, never a path, and removes `spaces/<id>/`
  * whole: the logs of every device, lessons, the overview, notes. Before it
  * removes a byte it makes sure the record-wide marker `erased/<id>.json` is
- * there, writing it if it is not; and it writes a marker only for a Space its
- * own logs show in the trash, deleted, or retired (split or merged away), so a
- * live Space cannot be erased by asking. Once a marker is there, the request is
- * always granted: another device that has the marker but not yet the trash
- * event erases its copy all the same.
+ * there, writing it if it is not. It writes a marker only when the Space's own
+ * logs show it in the trash, deleted, or split or merged away, hold nothing
+ * from a newer Jukpo, and every Space it was split or merged into (which read
+ * its logs) is marked already. Once a marker is there the request is always
+ * granted: another device that has the marker but not yet the trash event
+ * erases its copy all the same.
+ *
+ * When in doubt it does not erase: a marker whose bytes are not exactly a
+ * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
+ * though it still stops writes into the folder.
  *
  * What must stay true, and what a caller may rely on:
  * - **The marker comes first.** A crash after it and before the folder is gone
- *   is finished by the next request (the core asks again at every start), and
- *   a device that sees only the marker erases its own copy.
+ *   is finished by the next request (the core asks again whenever it reads),
+ *   and a device that sees only the marker erases its own copy.
  * - **A marker is final.** Nothing writes under `erased/` but this rule (an
  *   adapter refuses every other write there), and nothing writes into the
- *   folder of a Space that has a marker (`writeRefused`): a device that had not
- *   seen the marker and appends to its log in that Space is refused once it
+ *   folder of a Space that has a marker file (`writeGuard`): a device that had
+ *   not seen the marker and appends to its log in that Space is refused once it
  *   has, and never makes the folder again. Lines it wrote before are erased
  *   with the folder the next time it is asked, not kept aside.
  * - Nothing outside `spaces/<id>/` and the marker is touched.
+ *
+ * Against a renderer that is not the app's (the port is a boundary), this
+ * guards the files, not the learner's intent: such a renderer could append a
+ * trash event first. What it cannot do is name a path, erase a Space whose
+ * logs do not say it is gone, or write a marker by hand.
  */
 import { Fold } from "./fold";
 import { parseLine } from "./events";
@@ -33,6 +43,8 @@ export const ERASED_FOLDER = "erased";
 export const markerPath = (space: SpaceId): string => `${ERASED_FOLDER}/${space}.json`;
 /** The same bytes on every device, so two devices erasing at once write one file, not a sync conflict. No title: a marker says only that the Space is gone. */
 export const markerText = (space: SpaceId): string => `${JSON.stringify({ format: 1, space })}\n`;
+/** Whether `text` is a marker for `space`: exactly its bytes, nothing torn or foreign. */
+export const isMarker = (space: SpaceId, text: string | null): boolean => text === markerText(space);
 
 /** A relative path as its segments, "." and ".." resolved; null if it climbs out of the root (the adapter refuses those anyway). */
 function segments(path: string): string[] | null {
@@ -48,29 +60,44 @@ function segments(path: string): string[] | null {
 }
 
 /**
- * Why a write to `path` in the record must be refused, if it must: "marker" for anything under `erased/` (only `eraseSpace`
- * makes one), or the Space whose folder it is in (the caller then refuses it if that Space has a marker). Compared without
- * case, since a Mac's or Windows's folder names are.
+ * Why a write to `path` in the record must be refused, if it must:
+ * - "marker": anything under `erased/` (only `eraseSpace` makes one);
+ * - "unsafe": a name a file system may read as another (a trailing dot or space, which Windows drops; ":" or "~", a stream
+ *   or an 8.3 short name), or a folder under `spaces/` that is not exactly a Space's id, or `spaces` or `erased` spelt in
+ *   other case: each could reach a folder the checks below would not recognise;
+ * - "space": the Space whose folder it is in (the caller refuses it if that Space has a marker file).
  */
-export function writeGuard(path: string): { kind: "marker" } | { kind: "space"; space: SpaceId } | null {
+export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" } | { kind: "space"; space: SpaceId } | null {
   const parts = segments(path);
   if (!parts || parts.length === 0) return null;
-  const top = parts[0]!.toLowerCase();
-  if (top === ERASED_FOLDER) return { kind: "marker" };
-  const space = parts[1]?.toLowerCase();
-  if (top === "spaces" && parts.length > 1 && isId("s", space)) return { kind: "space", space };
-  return null;
+  if (parts.some((p) => /[. ]$/.test(p) || /[:~]/.test(p))) return { kind: "unsafe" };
+  const top = parts[0]!;
+  if (top.toLowerCase() === ERASED_FOLDER) return { kind: "marker" };
+  if (top.toLowerCase() !== "spaces") return null;
+  if (top !== "spaces") return { kind: "unsafe" };
+  if (parts.length === 1) return null;
+  const space = parts[1]!;
+  return isId("s", space) ? { kind: "space", space } : { kind: "unsafe" };
 }
 
-/** Whether a Space's own log lines show it in the trash, deleted, or retired: the only Spaces a marker may be written for. */
-export function mayErase(space: SpaceId, logTexts: Iterable<string>): boolean {
+/** What a Space's own logs say about erasing it. */
+export interface EraseCheck {
+  /** In the trash, deleted, or split or merged away. */
+  readonly gone: boolean;
+  /** A line from a newer Jukpo that may have changed it: it is not this app's to judge. */
+  readonly newer: boolean;
+  /** Every Space it was split or merged into: each reads its logs, so each must be marked first. */
+  readonly successors: readonly SpaceId[];
+}
+
+export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseCheck {
   const fold = new Fold();
   for (const text of logTexts) for (const line of text.split("\n")) if (line.trim() !== "") fold.add(parseLine(line));
   fold.settle();
   // Its create need not be here: a split's part is made by an event in its source's log.
   const e = fold.entities.get(space);
-  if (!e) return false;
-  return e.deleted !== null || e.retired !== null || (e.get<number | null>("trashed") ?? null) !== null;
+  const gone = !!e && (e.deleted !== null || e.retired !== null || e.get<boolean | null>("trashed") === true);
+  return { gone, newer: fold.unknownStructural, successors: fold.successorsOf(space) };
 }
 
 /** What an adapter gives the rule: its own reads, a write that fails if the file is there, and the removal of one folder. */
@@ -83,9 +110,11 @@ export interface EraseOps {
   removeFolder(path: string): Promise<void>;
 }
 
-/** Why `eraseSpace` refused: not an id, or a Space that is neither marked nor in the trash. */
+export type EraseRefusal = "INVALID" | "NOT_TRASHED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
+
+/** Why `eraseSpace` refused, touching nothing. */
 export class EraseRefused extends Error {
-  constructor(readonly code: "INVALID" | "NOT_TRASHED", space: string) {
+  constructor(readonly code: EraseRefusal, space: string) {
     super(`${code}: eraseSpace ${code === "INVALID" ? "(not a Space id)" : space}`);
     this.name = "EraseRefused";
   }
@@ -94,8 +123,9 @@ export class EraseRefused extends Error {
 /** The rule: the marker (if the Space may have one), then the folder. */
 export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void> {
   if (!isId("s", space)) throw new EraseRefused("INVALID", space);
-  const marker = markerPath(space);
-  if ((await ops.readText(marker)) === null) {
+  const marker = await ops.readText(markerPath(space));
+  if (marker !== null && !isMarker(space, marker)) throw new EraseRefused("MARKER_DAMAGED", space);
+  if (marker === null) {
     const texts: string[] = [];
     for (const dev of await ops.list(`spaces/${space}/log`)) {
       if (dev.kind !== "dir") continue;
@@ -103,8 +133,11 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
         if (file.kind === "file" && file.name.endsWith(".jsonl")) texts.push((await ops.readText(`spaces/${space}/log/${dev.name}/${file.name}`)) ?? "");
       }
     }
-    if (!mayErase(space, texts)) throw new EraseRefused("NOT_TRASHED", space);
-    await ops.writeAbsent(marker, markerText(space));
+    const check = eraseCheck(space, texts);
+    if (!check.gone) throw new EraseRefused("NOT_TRASHED", space);
+    if (check.newer) throw new EraseRefused("NEWER", space);
+    for (const s of check.successors) if (!isMarker(s, await ops.readText(markerPath(s)))) throw new EraseRefused("STILL_READ", space);
+    await ops.writeAbsent(markerPath(space), markerText(space));
   }
   await ops.removeFolder(`spaces/${space}`);
 }

@@ -215,6 +215,7 @@ export function createRecordFiles(root: string): RecordFiles {
   const allowWrite = async (op: string, path: string) => {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new FilesError("DENIED", op, path);
+    if (g?.kind === "unsafe") throw new FilesError("UNSAFE", op, path);
     if (g?.kind === "space" && (await files.stat(markerPath(g.space))) !== null) throw new FilesError("ERASED", op, path);
   };
   return {
