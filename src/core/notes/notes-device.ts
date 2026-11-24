@@ -21,6 +21,10 @@ import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
+import { DEFAULT_RULES } from "../learning/rules";
+
+/** The rules' default window, for a caller that has no rules of its own (tests). */
+const DEFAULT_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
 
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
@@ -70,7 +74,7 @@ export function parseKept(raw: unknown): Record<string, KeptView> {
   return out;
 }
 
-export function parseNotes(text: string | null, now: number, windowMs?: number): DeviceNotes {
+export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_WINDOW_MS): DeviceNotes {
   let raw: unknown = null;
   try {
     raw = JSON.parse(text ?? "null");
@@ -138,7 +142,7 @@ export interface NotesDevice {
 }
 
 /** `windowMs` is the 30-minute rule's window from the rules, so a start forgets no more and no less than the rule keeps. */
-export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
+export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs: () => number = () => DEFAULT_WINDOW_MS): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
   const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
@@ -162,7 +166,7 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
   };
   return {
     async load() {
-      state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs?.());
+      state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs());
     },
     get: () => state,
     update,

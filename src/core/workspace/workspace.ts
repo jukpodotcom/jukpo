@@ -52,7 +52,7 @@ import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
-import { cardsKey, hintMode, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
+import { cardsKey, hintMode, hintText, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { forgetSpaceDrafts } from "../grading/draft";
@@ -207,10 +207,12 @@ export interface Workspace {
   /** Writes the Space's notes as Markdown files into a folder the learner picks; where they went, or null if they cancelled or it failed (then `notice` says). */
   exportNotes(space: SpaceId): Promise<string | null>;
   /**
-   * Whether an idea's material (its note, or its Space's notebook) was read in the last 30 minutes, and until when:
+   * Whether an idea's material (its note, or its Space's notebook) was read within the rules' window, and until when:
    * what an answer on the idea asks before it counts. Device-local; null if not.
    */
   recentRead(space: SpaceId, idea: IdeaId): Recent | null;
+  /** The line that tells the learner the rule, with the window the rules name. */
+  readsHint(): string;
   /** The learner keeps or dismisses a bridge (or changes its sentence). */
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   /** Changes a Space's icon and colour (names from style.ts). */
@@ -749,6 +751,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       }
     },
     recentRead: (space, idea) => readNow(space, idea),
+    readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
       return record ? record.space(id).history() : [];
     },
