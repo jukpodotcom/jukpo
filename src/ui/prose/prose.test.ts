@@ -7,6 +7,22 @@ import { parse } from "./parse";
 const html = (text: string, marks: string[] = []) => renderToStaticMarkup(createElement(Prose, { text, marks }));
 
 describe("what the renderer draws", () => {
+  it("a diagram's caption: a paragraph wholly in italics right after it, and nowhere else", () => {
+    expect(parse("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toEqual([{ t: "diagram", v: "flowchart LR\nA-->B", caption: [{ t: "text", v: "Notice the arrow." }] }]);
+    expect(html("```mermaid\nflowchart LR\nA-->B\n```\n\n*Notice the arrow.*")).toMatch(/<figcaption data-testid="diagram-caption"[^>]*>Notice the arrow\.<\/figcaption>/);
+    expect(parse("Text.\n\n*Just italics.*")[1]).toEqual({ t: "p", c: [{ t: "em", c: [{ t: "text", v: "Just italics." }] }] });
+    expect(parse("```mermaid\nflowchart LR\nA-->B\n```\n\n*Partly* italic.")).toHaveLength(2);
+  });
+  it("a key idea: a quote that begins with a bold Key idea, the label drawn by the page", () => {
+    expect(parse("> **Key idea:** One node leads.")).toEqual([{ t: "key", c: [{ t: "p", c: [{ t: "text", v: "One node leads." }] }] }]);
+    expect(parse("> **Key idea**: One node leads.")[0]).toMatchObject({ t: "key" });
+    const out = html("> **Key idea:** One node leads.");
+    expect(out).toContain('data-testid="key-idea"');
+    expect(out).toContain(">Key idea</span>");
+    expect(out).not.toContain("<blockquote");
+    expect(parse("> **Note:** a quote.")[0]).toMatchObject({ t: "quote" });
+  });
+
   it("paragraphs, bold, italic and code", () => {
     const out = html("One **bold** and *slanted* and `code`.\n\nTwo.");
     expect(out).toContain("<strong>bold</strong>");
