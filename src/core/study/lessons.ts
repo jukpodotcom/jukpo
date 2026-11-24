@@ -600,7 +600,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
-      if (!entry.urgent && !(await deps.models.workSettings()).background) return;
+      // Urgency is read after the settings: upkeep raised while they were read goes on.
+      if (!(await deps.models.workSettings()).background && !entry.urgent) return;
       const handle = handleOf(space);
       if (!handle) return;
       try {

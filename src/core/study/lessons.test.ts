@@ -532,6 +532,21 @@ describe("background preparation switch", () => {
     await w.lessons.idle();
   });
 
+  it("upkeep raised to urgent while it reads the settings, with background work off, still runs", async () => {
+    const w = await world();
+    const idea = await w.idea("A");
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    w.lessons.show(w.sid);
+    w.lessons.focus(idea);
+    await w.lessons.ensure(w.sid, idea);
+    await w.lessons.idle();
+    expect(tasks(w.calls)).not.toContain("bank.refill");
+    const quiet = w.lessons.maintain(w.sid, idea);
+    const urgent = w.lessons.maintain(w.sid, idea, true);
+    await Promise.all([quiet, urgent]);
+    expect(tasks(w.calls)).toContain("bank.refill");
+  });
+
   it("re-enabling prepares only the next two ideas in the Space on screen", async () => {
     const w = await world();
     await w.models.setWorkSettings({ callsAtOnce: 4, background: false });
