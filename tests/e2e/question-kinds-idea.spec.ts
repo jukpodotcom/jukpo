@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRADE_MARKER } from "../../src/core";
 import type { KeyPointId, TeachingQuestion } from "../../src/core";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { DAY, open, ring } from "./ring";
-import { seed } from "./seed";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { DAY, open, ring } from "../support/ring";
+import { seed } from "../support/seed";
 
 const base = (kp: KeyPointId) => ({ keyPoints: [kp], type: "apply" as const, taughtBy: { sentence: "Taught." } });
 const READ = { readCardsAt: Date.now() - 10 * DAY };

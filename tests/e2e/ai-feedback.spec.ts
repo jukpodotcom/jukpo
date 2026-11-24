@@ -4,10 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GRADE_MARKER } from "../../src/core";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { DAY, open, ring } from "./ring";
-import { seed } from "./seed";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { DAY, open, ring } from "../support/ring";
+import { seed } from "../support/seed";
 
 const ANSWER = "Only the keys next to the new node move, and nothing else.";
 const sent = (win: import("@playwright/test").Page, mark?: "Mostly") =>

@@ -1,7 +1,7 @@
 /** The same paths with the keyboard only: nothing here clicks. (A field or button is focused to start where a Tab walk would have arrived.) */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { expectRows, shot, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { expectRows, shot, windowUp } from "../support/ui";
 
 test("keyboard only: make, rename, move and archive a Space, delete a folder, and turn a Settings switch", async () => {
   const { app, close } = await launch();

@@ -15,12 +15,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { IdeaId, SpaceId } from "../../src/core";
-import { fakeEnvironment, fakeSpacesModel } from "../e2e/fakes";
-import { launch } from "../e2e/launch";
-import { seed } from "../e2e/seed";
-import { moveTo, newFolder, space } from "../e2e/ui";
-import { bare, open, ring } from "../e2e/ring";
-import { sittingSpace } from "../e2e/sitting";
+import { fakeEnvironment, fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { moveTo, newFolder, space } from "../support/ui";
+import { bare, open, ring } from "../support/ring";
+import { sittingSpace } from "../support/sitting";
 
 const DAY = 86_400_000;
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;

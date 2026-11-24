@@ -8,10 +8,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { launch } from "../e2e/launch";
-import { bare, open } from "../e2e/ring";
-import { seed } from "../e2e/seed";
-import { slowModel } from "../e2e/slow";
+import { launch } from "../support/launch";
+import { bare, open } from "../support/ring";
+import { seed } from "../support/seed";
+import { slowModel } from "../support/slow";
 
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 

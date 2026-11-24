@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
-import { fakeEnvironment } from "./fakes";
-import { launch } from "./launch";
-import { shot } from "./ui";
+import { fakeEnvironment } from "../support/fakes";
+import { launch } from "../support/launch";
+import { shot } from "../support/ui";
 
 declare global {
   interface Window {

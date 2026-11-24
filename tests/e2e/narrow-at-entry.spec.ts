@@ -7,9 +7,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { openPlus, patiently, spaceRows, windowUp } from "./ui";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { openPlus, patiently, spaceRows, windowUp } from "../support/ui";
 
 async function withModel(run: (win: Page) => Promise<void>) {
   const scratch = await mkdtemp(join(tmpdir(), "jukpo-e2e-narrow-"));

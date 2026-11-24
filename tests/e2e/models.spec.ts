@@ -4,9 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Port } from "../../src/core/port";
-import { fakeEnvironment } from "./fakes";
-import { launch } from "./launch";
-import { windowUp } from "./ui";
+import { fakeEnvironment } from "../support/fakes";
+import { launch } from "../support/launch";
+import { windowUp } from "../support/ui";
 
 declare global {
   interface Window {

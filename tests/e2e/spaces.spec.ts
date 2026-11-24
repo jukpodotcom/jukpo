@@ -1,8 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { newSpace, spaceRows, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { newSpace, spaceRows, windowUp } from "../support/ui";
 
 test("a Space made in the app is a log of events in the record on disk, under this device's id, and nothing is rewritten", async () => {
   const { app, home, close } = await launch();

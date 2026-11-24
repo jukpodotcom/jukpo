@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { slowModel } from "./slow";
-import { space, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { slowModel } from "../support/slow";
+import { space, windowUp } from "../support/ui";
 
 test.setTimeout(120_000);
 

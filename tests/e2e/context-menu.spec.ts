@@ -1,7 +1,7 @@
 /** The right-click menu: it opens over selected text and over a field, and never over the app's own menus. */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { newSpace, space } from "./ui";
+import { launch } from "../support/launch";
+import { newSpace, space } from "../support/ui";
 
 test("right-click opens the text menu over a selection, not over the sidebar's own menu", async () => {
   const { app, close } = await launch();

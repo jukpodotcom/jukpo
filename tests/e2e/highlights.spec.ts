@@ -3,12 +3,12 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { L9_ASK, L9_EXPLAIN } from "./canned/l9";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { DAY, ring } from "./ring";
-import { windowUp } from "./ui";
-import { seed } from "./seed";
+import { L9_ASK, L9_EXPLAIN } from "../support/canned/l9";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { DAY, ring } from "../support/ring";
+import { windowUp } from "../support/ui";
+import { seed } from "../support/seed";
 
 const MIN = 60_000;
 

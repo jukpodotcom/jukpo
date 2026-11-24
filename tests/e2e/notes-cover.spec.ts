@@ -2,10 +2,10 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { DAY, open, ring } from "./ring";
-import { seed } from "./seed";
-import { shot } from "./ui";
+import { launch } from "../support/launch";
+import { DAY, open, ring } from "../support/ring";
+import { seed } from "../support/seed";
+import { shot } from "../support/ui";
 
 /** The ring idea read two days ago, with a note of the learner's own, and the panel left open on this device. */
 async function seeded(home: string, options: { read?: boolean } = {}) {

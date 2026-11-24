@@ -2,9 +2,9 @@
 import { readdir, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { newSpace, space, spaceRows, windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { newSpace, space, spaceRows, windowUp } from "../support/ui";
 
 const DAY = 86_400_000;
 const spacesOnDisk = async (home: string) => (await readdir(join(home, "record", "spaces")).catch(() => [] as string[])).sort();

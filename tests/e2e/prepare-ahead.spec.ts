@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
 import { lessonReply, question, refillReply, whole } from "../../src/core/teaching/fixtures";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { windowUp } from "./ui";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { windowUp } from "../support/ui";
 
 test.setTimeout(90_000);
 

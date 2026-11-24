@@ -10,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { LESSON_MARKER } from "../../src/core";
-import { fakePlans, fakeSpacesModel } from "../e2e/fakes";
-import { launch } from "../e2e/launch";
-import { bare, open } from "../e2e/ring";
-import { seed } from "../e2e/seed";
+import { fakePlans, fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { bare, open } from "../support/ring";
+import { seed } from "../support/seed";
 
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();

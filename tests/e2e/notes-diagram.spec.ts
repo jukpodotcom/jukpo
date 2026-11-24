@@ -1,9 +1,9 @@
 /** Mermaid in a note: a ```mermaid fence is drawn in place when the cursor is away, shows its source when it is in, says so when it cannot be drawn, follows the theme, and nothing in it acts. */
 import { readFile, readdir } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { seed } from "./seed";
-import { shot, space } from "./ui";
+import { launch } from "../support/launch";
+import { seed } from "../support/seed";
+import { shot, space } from "../support/ui";
 
 const FLOW = "```mermaid\nflowchart LR\n  Start[Wake up] --> Done[Write it down]\n```";
 

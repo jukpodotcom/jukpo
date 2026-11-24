@@ -5,10 +5,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { launch } from "./launch";
-import { bare, DAY, open, ring } from "./ring";
-import { seed } from "./seed";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { bare, DAY, open, ring } from "../support/ring";
+import { seed } from "../support/seed";
+import { windowUp } from "../support/ui";
 
 const card = (win: Page) => win.getByTestId("lesson-card");
 

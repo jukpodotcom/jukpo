@@ -1,6 +1,6 @@
 /** The question kinds beyond the four taps and the typed answer, each driven with the keyboard alone, in the diagnostics page's harnesses. */
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
+import { launch } from "../support/launch";
 
 test("sort into groups: choose an item and then its group from the keyboard; a wrong sort names where each item belongs", async () => {
   const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });

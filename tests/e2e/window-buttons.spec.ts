@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Port } from "../../src/core/port";
-import { launch } from "./launch";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { windowUp } from "../support/ui";
 
 declare global {
   interface Window {

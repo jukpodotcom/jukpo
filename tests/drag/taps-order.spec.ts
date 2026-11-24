@@ -1,6 +1,6 @@
 /** Dragging a step in a tap order with the mouse (the keyboard's way is in tests/e2e/taps.spec.ts). Runs alone, like the other mouse test. */
 import { expect, test } from "@playwright/test";
-import { launch } from "../e2e/launch";
+import { launch } from "../support/launch";
 
 test("a step dragged above another takes its place", async () => {
   const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });

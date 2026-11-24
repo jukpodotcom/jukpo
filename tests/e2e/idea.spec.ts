@@ -3,11 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { L9_COMPARE } from "./canned/l9";
-import { fakeSpacesModel } from "./fakes";
-import { launch } from "./launch";
-import { bare, DAY, open, ring } from "./ring";
-import { seed } from "./seed";
+import { L9_COMPARE } from "../support/canned/l9";
+import { fakeSpacesModel } from "../support/fakes";
+import { launch } from "../support/launch";
+import { bare, DAY, open, ring } from "../support/ring";
+import { seed } from "../support/seed";
 
 test("a New idea: skip the problem, read the cards with their taps, Explain it, and it is Learning", async () => {
   const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });

@@ -5,9 +5,9 @@
  */
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import type { Grade, Mark } from "../../src/core/types";
-import { launch } from "../e2e/launch";
-import { DAY, open, ring } from "../e2e/ring";
-import { seed, type Seeder } from "../e2e/seed";
+import { launch } from "../support/launch";
+import { DAY, open, ring } from "../support/ring";
+import { seed, type Seeder } from "../support/seed";
 
 const STAGE = process.env["UX_STAGE"] ?? "after";
 const MODEL = { provider: "openai", model: "m" } as const;

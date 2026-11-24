@@ -4,7 +4,7 @@
  * the reason shown in place when there is nothing to split or join. Like the other screens it asserts only that each state was reached.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { ring3, withModel } from "../e2e/objections";
+import { ring3, withModel } from "../support/objections";
 
 const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
 

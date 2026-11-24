@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { launch } from "./launch";
-import { windowUp } from "./ui";
+import { launch } from "../support/launch";
+import { windowUp } from "../support/ui";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const electronPath = require("electron") as string;
