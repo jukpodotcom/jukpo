@@ -55,16 +55,16 @@ test("label the diagram: the blanks are numbered in the picture and paired with 
     const label = win.getByTestId("tap-label");
     await expect(label.getByRole("heading", { name: /^Label the diagram/ })).toBeVisible();
     // The blanks are drawn by us as numbers, never as words of the model's.
-    await expect(label.getByTestId("label-diagram")).toContainText(/①/);
-    await expect(label.getByTestId("label-diagram")).toContainText(/②/);
+    await expect(label.getByTestId("label-diagram")).toContainText(/Blank 1/);
+    await expect(label.getByTestId("label-diagram")).toContainText(/Blank 2/);
     const pair = async (blank: string, word: string) => {
       await label.getByRole("button", { name: new RegExp(`^${blank}`) }).focus();
       await win.keyboard.press("Enter");
       await label.getByRole("button", { name: new RegExp(`^${word}`) }).focus();
       await win.keyboard.press("Enter");
     };
-    await pair("①", "Hash the key");
-    await pair("②", "Take it mod N");
+    await pair("Blank 1", "Hash the key");
+    await pair("Blank 2", "Take it mod N");
     const submit = label.getByRole("button", { name: "Submit answer" });
     await submit.focus();
     await win.keyboard.press("Enter");

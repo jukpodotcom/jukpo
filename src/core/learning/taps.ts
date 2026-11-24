@@ -94,8 +94,8 @@ export const LABEL_SPARE_WORDS = 3;
 const BLANK = /@([1-9])(?![0-9])/g;
 /** The blanks a diagram's source names (`@1`, `@2`, …), each once, in order. */
 export const blanksOf = (diagram: string): number[] => [...new Set([...diagram.matchAll(BLANK)].map((m) => Number(m[1])))].sort((a, b) => a - b);
-/** The blank's number as the diagram draws it: ①, ②, … (plain text we write, so no label of the model's is ever trusted to draw one). */
-export const blankMark = (n: number): string => String.fromCodePoint(0x2460 + n - 1);
+/** The blank as the diagram and the lists beside it name it: "Blank 1", "Blank 2", … (plain words we write, at the size of the other labels, where a circled digit is drawn far smaller; no label of the model's is ever trusted to draw one). */
+export const blankMark = (n: number): string => `Blank ${n}`;
 /** The diagram's source with each blank drawn as its number. */
 export const numberedDiagram = (diagram: string): string => diagram.replace(BLANK, (_, n: string) => blankMark(Number(n)));
 

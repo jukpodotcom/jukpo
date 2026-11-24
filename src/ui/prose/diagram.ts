@@ -98,7 +98,7 @@ async function draw(source: string): Promise<string> {
     themeVariables: themeVariables(),
     suppressErrorRendering: true,
     htmlLabels: false,
-    flowchart: { htmlLabels: false, useMaxWidth: true },
+    flowchart: { htmlLabels: false, useMaxWidth: true, minNodeWidth: 0, nodeSpacing: 30, rankSpacing: 30 },
     sequence: { useMaxWidth: true },
     state: { useMaxWidth: true },
     class: { htmlLabels: false, useMaxWidth: true },
