@@ -1,4 +1,10 @@
 /**
+ * The app/ folder is the wiring every screen shares: the one core (this
+ * module), React's subscription to the workspace (workspace.tsx), a screen's
+ * reads of the core (useRead), the system's reduced motion (systemMotion) and
+ * the window's wording (words.ts, the one place for it). A screen gets the core
+ * and the workspace from here and nowhere else.
+ *
  * The window's one core: built once from the port the preload supplies. The UI
  * knows the core, never the platform (`window.jukpo` is only read here).
  */

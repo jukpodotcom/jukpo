@@ -1,6 +1,6 @@
 /**
  * A stand-in host for the typed-answer components, for developers, the e2e
- * tests and the screens, until the idea view hosts them. It is reached from the
+ * tests and the screens, apart from the idea page and sittings that host them. It is reached from the
  * diagnostics page (an unpackaged app started with JUKPO_DIAGNOSTICS=1), never in
  * a normal window. It does what a host does: keeps the text, the ticks and the
  * marks, and shows the feedback, with a button to stand in for the model's late

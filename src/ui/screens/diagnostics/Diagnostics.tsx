@@ -3,7 +3,7 @@
  * model for the Standard tier, and a one-shot prompt box. For developers and
  * the live check; the window shows it only when the app was started
  * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models`
- * and nothing else, as every screen will.
+ * and nothing else.
  *
  * This folder is that page and the stand-in hosts it shows the question kinds in
  * (`TapHarness`, `FillHarness`, `TypedHarness` with `CodeHarness`); none of it is

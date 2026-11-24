@@ -1,3 +1,8 @@
+/**
+ * Model work, in Settings › Model: how many calls run at once on this device and whether background
+ * work runs at all. What a valid setting is, and the defaults, are the core's (model-work-settings);
+ * this is disabled until the device's settings are read, and a failed change keeps the old one and says why.
+ */
 import { useEffect, useState } from "react";
 import { DEFAULT_WORK_SETTINGS, type WorkSettings } from "../../../core/models/model-work-settings";
 import { Card, SettingRow } from "../../components/Card";

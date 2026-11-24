@@ -1,4 +1,10 @@
 /**
+ * The tests/support/ folder is what the Playwright suites share: the app on a
+ * throwaway home (this module), fake CLIs and their replies (fakes.ts, canned/),
+ * a record written as another device would (seed.ts), what a test does in the
+ * window (ui.ts), the screens' themes and size (screens.ts), the seeded scenes
+ * and the packaged executable (exe.ts).
+ *
  * Launches the app for a test with a throwaway user-data folder and a
  * throwaway JUKPO_HOME, so a test can never touch the developer's real settings or
  * record (~/.config/Jukpo). `executablePath` set means the packaged app.

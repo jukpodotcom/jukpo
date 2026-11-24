@@ -1,4 +1,8 @@
 /**
+ * The screens/idea/ folder is the idea page: this module, its head (Head),
+ * one component per step (steps/, which a sitting's lesson draws too), the
+ * highlights on a lesson's cards (Highlights) and the tutor (Tutor).
+ *
  * An idea's page (the route `{ page: "idea" }`): breadcrumbs, the head (the
  * mark, the level, where it stands, the one action; `Head.tsx`) and, under it,
  * whatever step the study session is at (`steps/`, one component per step

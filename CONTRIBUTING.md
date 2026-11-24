@@ -16,8 +16,10 @@ npm. Node 24 or newer.
 | `src/ui/` | The React renderer: Tailwind v4 (`theme.css` is the one theme file), Radix primitives styled once in `components/`, dnd-kit, lucide icons | core, react and those libraries |
 
 The UI calls the core; the core calls the port; the desktop adapter does the
-work. The renderer has no Node (`contextIsolation` on, `nodeIntegration` off,
-`sandbox` on).
+work. The UI imports the core only through `src/core/index.ts` and draws one
+store, the workspace (below); the core reaches the desktop only through the
+port, which the preload carries over IPC as `window.jukpo`. The renderer has
+no Node (`contextIsolation` on, `nodeIntegration` off, `sandbox` on).
 
 `src/core/` is one folder per decision, each opened by its main module's comment
 (what the folder owns and hides). Only the core's public face and the vocabulary
@@ -26,17 +28,17 @@ every folder shares stay at its root.
 | Core folder | Owns |
 | --- | --- |
 | `index.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the platform port; ids; what the record says to its callers |
-| `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure, the hash that names content, History and Home's summary |
+| `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words |
 | `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the work feed, usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
 | `spaces/` | Making and drafting Spaces, splits and merges, style and icons, search, how each Space's page was left |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
-| `notes/` | The learner's notes: files, text, the notebook panel, reads (the 30-minute rule's data), covering, export |
-| `study/` | Sessions on ideas: free study, the lesson being written, answers, the lesson cache, when lesson work is asked for, grading, sittings |
+| `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering, export |
+| `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
-| `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), and where it reopens |
+| `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), and where it reopens. The store only orchestrates: what follows from a read (an erased Space, orphaned notes, owed lesson work) is decided by the folder that owns it |
 | `testing/` | The fake port, hand-built events and the several-device simulator; never used by the app |
 
 `src/ui/` is the screens and what they share. A folder used by one screen sits
@@ -63,7 +65,7 @@ rule of its own.
 | --- | --- |
 | `main.ts`, `bridge.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the build's flags |
 | `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
-| `window/` | What the window does once made: its remembered size and place (`window-state.ts`), the buttons of a frameless window (`window-controls.ts`), saving before it closes (`closing.ts`), its right-click menu (`context-menu.ts`) |
+| `window/` | What the window does once made: its remembered size and place, the buttons of a frameless window, saving before it closes, its right-click menu |
 | `models/` | The models port: one module per provider behind `provider.ts`, put behind the port by `adapter.ts`; `replies.ts` is the bridge's side of a reply (which window asked for which) |
 | `shell.ts`, `updates.ts`, `machine.ts` | The shell port (clipboard, browser, file manager, folder pickers, notes export), the updates port, and this computer's identity for the clone check |
 
@@ -118,8 +120,9 @@ app-server`), `antigravity.ts` (`agy acp`), `openai.ts` (any OpenAI-compatible
 server). `adapter.ts` puts them behind the port: it keeps what each last said
 about how it stands, gives every reply, check and sign-in one deadline, and
 ends every child at quit. `jsonrpc.ts` is the transport Codex and Antigravity
-share; `launcher.ts` is the one place `spawn` is called (no shell, an empty
-folder of Jukpo's own, every child remembered); `executables.ts` finds a CLI
+share; `launcher.ts` is the one place a provider's CLI is spawned (no shell, an empty
+folder of Jukpo's own, every child remembered), and `openurl.ts` opens a
+sign-in address in the browser, also without a shell; `executables.ts` finds a CLI
 on the PATH, then in the folders its installer uses. Settings live under the
 `models` key of the device folder's `settings.json`; the API key in
 `secrets.json` (0600); neither is readable by the renderer, and the key never
@@ -184,7 +187,7 @@ folder per suite, and every suite's helpers in `tests/support/`.
 | `drag/` | The mouse-drag specs, run on their own with one worker |
 | `screens/` | The captures of `npm run screens` (not assertions beyond reaching each state) |
 | `packaged/` | The unpacked package started under Playwright (`npm run verify:package`) |
-| `support/` | What those share: `launch.ts` (the app on a throwaway home), `fakes.ts` and `canned/` (fake CLIs and their replies), `seed.ts` (a record written as another device would), `ui.ts` (what a test does in the window), `screens.ts` (themes and capture size), the seeded scenes (`ring.ts`, `sitting.ts`, `slow.ts`, `objections.ts`, `rich.ts`, `reading.ts`) and `exe.ts` (the packaged executable) |
+| `support/` | What those share (`launch.ts` opens with the list): the app on a throwaway home, fake CLIs and their canned replies, a record written as another device would, what a test does in the window, and the seeded scenes |
 | `purity/` | The core-purity probes: each must be refused by the core's lint or type rules, and the clean one pass both |
 | `ui/`, `theme/` | Vitest checks of the renderer's pure parts and the theme's contrast |
 | `release/`, `repo/` | The release scripts' tests; checks on the repository itself (module names) |
@@ -194,18 +197,17 @@ folder per suite, and every suite's helpers in `tests/support/`.
 `src/core/drafting/` is the one place that knows what a model is asked and how
 it must answer: every prompt, every reply's schema, the preview of a reply still
 streaming (`json.ts` reads a JSON prefix) and the checks a finished reply passes.
-The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so the
-learning design's phase L (drafting by idea kind) replaces that directory and
-nothing else. Standard drafts a Space's title and areas and an area's ideas;
+The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so drafting by
+idea kind can replace that directory and nothing else. Standard drafts a Space's title and areas and an area's ideas;
 Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
 free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the window
 shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
 stopped or failed draft writes nothing. `record/history.ts` turns a Space's events into
 the lines of its History and the days of Home's activity grid; `spaces/style.ts` is the
-icon catalogue and `record/colour.ts` the colour names (a colour's value is `--space-<id>` in
-`theme.css`, the one place, checked for contrast in both themes by
-`tests/ui/palette.test.ts`).
+icon catalogue and `record/colour.ts` what a Space's colour is: a hue, drawn by `hueCss`
+(`src/ui/style/SpaceTile.tsx`, the one place) with the theme's `--hue-l` and `--hue-c`, every
+hue checked for contrast in both themes by `tests/ui/palette.test.ts`.
 
 In the UI, `src/ui/screens/spaces/` is Home, a Space's page and the New space dialog;
 its `graph/` is the layout (`layout.ts`, d3-force run to rest with a seed, so
@@ -221,8 +223,8 @@ prompts) and saves a screenshot of each screen to `test-results/`.
 
 A note is Markdown, the record's one mutable file (`notes/notes.ts`: the paths, the
 conditional write, conflict copies, splits and merges). `notes/notebook.ts` is a
-Space's notes panel as one session per Space, kept by the workspace
-(`workspace.notebook(space)`): the cards in order, the learner's unsaved text,
+Space's notes panel as one session per Space, kept for the window's life by
+`notes/notebooks.ts` and handed out by `workspace.notebook(space)`: the cards in order, the learner's unsaved text,
 which cards are open, and every way saving can go wrong. **A note is only written
 if it is still what was read**; if the file changed meanwhile (another device),
 nothing is overwritten, the learner's text stays and the card offers Keep mine,
@@ -269,7 +271,7 @@ highlighting (the notes editor's languages and `tok-*` classes, `highlight.ts`) 
 shows until they arrive and stays if drawing fails. Mermaid runs in `securityLevel: "strict"` with
 no HTML labels, its colours from the theme tokens, one render at a time; its SVG goes through
 `svg.ts`, a DOMPurify allow-list, before it is put in the page, and a diagram that does not parse
-shows its source with "This diagram couldn't be drawn." Highlights (L9) are marked in running text
+shows its source with "This diagram couldn't be drawn." Highlights are marked in running text
 (paragraphs, list items, quotes, headings, table cells), not in code, maths or diagrams.
 
 What the app can show is said once, in `src/core/content/rich.ts`: the "what you can use" block every prompt

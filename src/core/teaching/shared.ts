@@ -6,7 +6,7 @@
  * Hides: the label scheme (key points are P1, P2, …; a key point's wrong
  * answers P1.W1, P1.W2, …; cards C1, C2, …), the loose match (case, spacing,
  * punctuation and Markdown ignored; a few changed words tolerated), and the
- * tap shapes and what each needs (R2: `choose` has one right option,
+ * tap shapes and what each needs (`choose` has one right option,
  * `order` stores its options in a scrambled order with `key` as the right
  * order, `match` stores the left column then the right column with `key`
  * naming each left option's partner, `spot` stores the steps with `key` naming

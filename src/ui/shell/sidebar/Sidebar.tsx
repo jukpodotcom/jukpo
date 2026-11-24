@@ -1,4 +1,8 @@
 /**
+ * The sidebar/ folder: the sidebar (this module), its rows (Rows, Marker), its
+ * foot (Foot) and the Move to… picker (MoveDialog). The sort, the folders and
+ * what a drop means are the core's (core/sidebar/).
+ *
  * The sidebar: logo and search at the top; Home; the Spaces group (a sort menu
  * and a + menu) with its folders and Spaces; at the bottom, its foot (Foot.tsx):
  * the Archive and Settings. Its width

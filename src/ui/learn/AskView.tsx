@@ -1,4 +1,10 @@
 /**
+ * The learn/ folder is the question kinds as a learner answers them: the taps
+ * (Tap*), fills, typed answers, self-marking, what an answer earned and the
+ * objections, with AskView (this module) putting one question on whatever page
+ * hosts it. Every rule is the core's (learning/ and the study session); these
+ * draw what they are given and report what the learner did.
+ *
  * One question on the idea page or in a sitting, as the parts of the host's
  * step card: the question as the tap or typed components draw it, the
  * self-marking, and what the answer earned, each with its head and its foot.

@@ -1,4 +1,8 @@
 /**
+ * The shell/ folder is what stays around every page: the window (this module),
+ * its own top bar (WindowBar), the sidebar (sidebar/), the activity pill and
+ * usage (status/) and the search palette (search/).
+ *
  * The window: the sidebar and the main area. It starts the workspace, applies
  * the appearance to the document (the theme file reads only these attributes),
  * and listens for Ctrl/Cmd+K. How state flows is in app/workspace.tsx.

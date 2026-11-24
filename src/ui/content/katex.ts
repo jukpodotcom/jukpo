@@ -1,4 +1,9 @@
 /**
+ * The content/ folder draws what a model or the learner wrote: prose/ (Markdown,
+ * highlights, diagrams; the one renderer of model-written text), code/ (the code
+ * box) and the maths both share: KaTeX (this module) and where inline maths ends
+ * (math.ts). Each heavy library is a chunk fetched on first use.
+ *
  * KaTeX, for the notes editor and for model-written text.
  *
  * Hides: that KaTeX, its styles and its chemistry notation (mhchem: `\ce{…}` and `\pu{…}`) are a

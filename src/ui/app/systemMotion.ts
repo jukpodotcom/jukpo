@@ -1,3 +1,7 @@
+/**
+ * Whether the operating system asks for reduced motion. Only the window can know it, so the
+ * appearance's "System" choice is resolved in the window (shell/App.tsx, Appearance), not in the core.
+ */
 import { useEffect, useState } from "react";
 
 /** Whether the operating system asks for reduced motion, kept up to date. */

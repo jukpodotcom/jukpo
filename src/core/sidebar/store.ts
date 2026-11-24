@@ -1,4 +1,8 @@
 /**
+ * The sidebar/ folder owns how the learner arranges the sidebar on this device:
+ * the sort (order), the folders and what a drop means (folders), and the file
+ * that keeps them (this module). None of it is the learning record.
+ *
  * What the sidebar remembers on this device: the sort, the width, whether it is
  * collapsed to its rail, and the folders, in the device folder's `sidebar.json`. Per device, never in the
  * record: a folder is how one learner arranges one screen, and syncing it

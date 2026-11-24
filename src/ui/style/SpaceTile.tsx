@@ -1,4 +1,9 @@
 /**
+ * The style/ folder is how a Space looks: its tile (this module, with `hueCss`,
+ * the one place a hue becomes CSS), the Icon and colour dialog (StyleDialog) and
+ * the icons drawn by name (Lucide). Which icons and hues exist is the core's
+ * (spaces/style.ts, record/colour.ts).
+ *
  * A Space's look, drawn in one place so the sidebar row, Home, the page's head
  * and the dialog agree. In the sidebar (`xs`) a Space with no icon of its own is
  * a 7 px dot in its colour, and one with an icon shows that icon, bare, in its

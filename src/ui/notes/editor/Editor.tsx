@@ -1,4 +1,9 @@
 /**
+ * The editor/ folder is the notes' CodeMirror editor: this module, the live
+ * preview as plain data (plan.ts, tested without a DOM), turned into decorations
+ * (decorations.ts), maths added to the parser (syntax.ts), its keys (commands.ts)
+ * and its look (theme.ts).
+ *
  * The note editor: CodeMirror 6 over the note's Markdown with the live
  * preview (marks hidden except on the active line; maths drawn in place). It
  * is its own chunk, loaded when the first card opens, and holds nothing the
