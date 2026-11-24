@@ -39,7 +39,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
   // What work answers a report is lessons.ts's (tested there): this one only says whether the day's rewrites are used up.
   const answerReport = (_s: string, idea: string, report: LessonReport): ReportAnswer => {
     asked.reports.push({ idea, report });
-    return asked.capped ? "capped" : report.on === "question" && report.what === "error" ? "replace" : "rewrite";
+    return report.on === "question" && report.what === "error" ? "replace" : asked.capped ? "capped" : "rewrite";
   };
   const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport, maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};

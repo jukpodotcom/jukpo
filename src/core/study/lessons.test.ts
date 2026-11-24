@@ -997,6 +997,8 @@ describe("what the learner reported", () => {
     expect(refill).toHaveLength(1);
     expect(refill[0]!.text).toContain(`A question was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`);
     expect(refill[0]!.text).toContain('"two answers are right"');
+    // A wrong question is answered by its replacement alone: the lesson is not written again.
+    expect(w.calls.slice(calls).filter((c) => c.task === "idea.lesson")).toEqual([]);
     const after = (await w.view(id)).keyPoints[0]!;
     expect(after.bank.length).toBeGreaterThanOrEqual(size);
     expect(after.bank.map((q) => q.id)).not.toContain(gone.id);
@@ -1123,6 +1125,7 @@ describe("what the learner reported", () => {
     const point = (await w.view(id)).keyPoints[0]!;
     expect(w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: { keyPoints: [point.id], type: "recall", prompt: "p" }, retired: true, note: null })).toBe("replace");
     await w.lessons.idle();
+    expect(w.calls.filter((c) => c.task === "idea.lesson")).toHaveLength(before);
   });
 });
 
