@@ -8,14 +8,21 @@
  * conditional write, and the mapping of "not there" to the port's quiet answers.
  *
  * What a caller may rely on:
- * - A path names exactly the file it spells, so every rule on the spelling
- *   (the visible names, `.tmp`, the erasure rule) is a rule on the file:
- *   lexical escapes (`..`, absolute paths) are refused, and so is any path
- *   that goes through a symlink below the root, wherever the link leads, in
- *   every operation (ESCAPE); `list` does not show links. The root itself and
- *   the folders above it may be links. Nothing outside the root is touched.
- *   A concurrent change between that check and the operation is not defended
- *   against; the home folder is the user's own.
+ * - A path names the file it spells, so every rule on the spelling (the
+ *   visible names, `.tmp`, the erasure rule) is a rule on the file: lexical
+ *   escapes (`..`, absolute paths) are refused, and so is any path that goes
+ *   through a symlink below the root, wherever the link leads, in every
+ *   operation (ESCAPE). The root itself and the folders above it may be links.
+ *   Nothing outside the root is touched.
+ * - Links below the root are not part of either folder, even one that leads
+ *   elsewhere inside it: `list` does not show them, and naming one is
+ *   refused. (Hidden rather than failing a listing, so one stray link from a
+ *   sync cannot make the whole record unreadable.)
+ * - A file system that ignores case reads one name in any case, so `.tmp` is
+ *   reserved in every case; the erasure rule compares its names likewise.
+ * - Not defended against: a change between the check and the operation, and a
+ *   hard link (it is a file of the folder like any other); the home folder is
+ *   the user's own.
  * - Failures carry a code and the caller's relative path, never an absolute
  *   path (those would cross the bridge into the renderer): "EACCES: readText a/b".
  * - `appendText` is the one write that is not atomic: it adds to the end
@@ -78,7 +85,7 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
     const escapes = isAbsolute(path) || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
     if (escapes) throw new FilesError("ESCAPE", op, path);
     const top = rel.split(sep)[0] ?? "";
-    if (top === TEMP) throw new FilesError("RESERVED", op, path);
+    if (top.toLowerCase() === TEMP) throw new FilesError("RESERVED", op, path);
     if (visible && top !== "" && !visible.has(top)) throw new FilesError("DENIED", op, path);
     await refuseLinks(op, path, rel);
     return full;
@@ -192,18 +199,13 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
       guard("list", path, async () => {
         try {
           const dir = await resolveInside("list", path);
-          const entries = await readdir(dir, { withFileTypes: true });
-          // A link is not shown: every operation through one is refused.
-          const shown = entries.filter((e) => !e.isSymbolicLink() && !(dir === base && (e.name === TEMP || (visible && !visible.has(e.name)))));
-          const withStat = await Promise.all(
-            shown.map(async (e): Promise<DirEntry> => {
-              // lstat: a link put there since readdir is reported as itself, never as what it leads to.
-              const s = await lstat(join(dir, e.name)).catch(() => null);
-              const st: Stat = s ? statOf(s) : { kind: "file", size: 0, modified: 0 };
-              return { name: e.name, kind: e.isDirectory() ? "dir" : "file", size: e.isDirectory() ? 0 : st.size, modified: st.modified };
-            }),
-          );
-          return withStat.sort(byName);
+          const names = (await readdir(dir)).filter((name) => !(dir === base && (name === TEMP || (visible && !visible.has(name)))));
+          // What a link is, by lstat, the test the other operations refuse by (readdir's type would also call a
+          // Windows placeholder, such as OneDrive's, a link). A link is not shown, nor an entry gone since readdir.
+          const entries = await Promise.all(names.map(async (name) => ({ name, s: await lstat(join(dir, name)).catch(() => null) })));
+          return entries
+            .flatMap(({ name, s }): DirEntry[] => (s && !s.isSymbolicLink() ? [{ name, ...statOf(s) }] : []))
+            .sort(byName);
         } catch (e) {
           if (isMissing(e)) return [];
           throw e;

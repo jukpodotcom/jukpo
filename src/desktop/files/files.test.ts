@@ -98,6 +98,8 @@ describe("desktop files", () => {
     await files.writeText("a.txt", "a");
     expect((await files.list("")).map((e) => e.name)).toEqual(["a.txt"]);
     await expect(files.readText(".tmp/x")).rejects.toThrow(/^RESERVED:/);
+    // A file system that ignores case reads ".TMP" as ".tmp", so the port cannot name it in any case.
+    for (const odd of [".TMP/x", ".Tmp", "./.tmP/y"]) await expect(files.writeText(odd, "x"), odd).rejects.toThrow(/^RESERVED:/);
     await writeFile(join(dir, ".tmp", "stale.tmp"), "half");
     await clearTemp(dir);
     expect(await readdir(dir)).toEqual(["a.txt"]);
