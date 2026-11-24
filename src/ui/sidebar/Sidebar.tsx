@@ -1,6 +1,7 @@
 /**
  * The sidebar: logo and search at the top; Home; the Spaces group (a sort menu
- * and a + menu) with its folders and Spaces; Settings at the bottom. Its width
+ * and a + menu) with its folders and Spaces; at the bottom, its foot (Foot.tsx):
+ * the Archive and Settings. Its width
  * is dragged on its right edge and remembered by the workspace.
  *
  * Drag and drop is dnd-kit: Spaces drag; folders, Spaces, Home, the "Spaces"
@@ -9,7 +10,8 @@
  * `dropOnto` in the core.
  */
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { Home, ListFilter, PanelLeftClose, Plus, Search, Settings as SettingsIcon, FolderPlus } from "lucide-react";
+import { Home, ListFilter, PanelLeftClose, Plus, Search, FolderPlus } from "lucide-react";
+import { Foot } from "./Foot";
 import { useCallback, useRef, useState } from "react";
 import { clampWidth, isInFolder, SORTS, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
@@ -187,13 +189,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
         <DragOverlay dropAnimation={null}>{dragged && <div className="flex h-7.5 items-center gap-2 rounded-control border border-line bg-card px-2 text-body shadow-float"><SpaceTile space={dragged} size="xs" />{dragged.title}</div>}</DragOverlay>
       </DndContext>
 
-      <div className="shrink-0 border-t border-line p-2">
-        <button type="button" onClick={() => ws.go({ page: "settings" })} aria-current={route.page === "settings" ? "page" : undefined} className={cx(navRow, route.page === "settings" ? "bg-selected font-semibold text-ink" : "text-faint hover:bg-hover hover:text-ink")}>
-          {route.page === "settings" && <Marker />}
-          <SettingsIcon className="size-3.5 shrink-0" />
-          {WORDS.settings}
-        </button>
-      </div>
+      <Foot />
 
       <div
         role="separator"

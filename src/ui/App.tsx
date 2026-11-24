@@ -32,6 +32,9 @@ import { WORDS } from "./words";
 import { SearchPalette } from "./search/SearchPalette";
 import { Settings } from "./settings/Settings";
 import { Sidebar } from "./sidebar/Sidebar";
+import { Foot } from "./sidebar/Foot";
+import { UndoToast } from "./archive/UndoToast";
+import { ArchivePage } from "./archive/ArchivePage";
 import { useSnapshot, useWork, WorkspaceProvider } from "./workspace";
 
 /** Set by main.ts for an unpackaged app started with JUKPO_DIAGNOSTICS=1; a packaged app is never told. */
@@ -130,6 +133,7 @@ function Window() {
         {!writing && snap.route.page === "idea" && <IdeaPage />}
         {!writing && snap.route.page === "sitting" && <SittingPage />}
         {!writing && snap.route.page === "settings" && <Settings />}
+        {!writing && snap.route.page === "archive" && <ArchivePage />}
         {snap.notice && (
           <div role="alert" className="fixed bottom-4 right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>
@@ -138,6 +142,7 @@ function Window() {
             </button>
           </div>
         )}
+        <UndoToast />
         <CustomFailingNotice />
         {showDiagnostics && <Diagnostics models={core.models} />}
         {showDiagnostics && <TapHarness />}
@@ -169,6 +174,9 @@ function Rail({ onSearch, onShow }: { onSearch(): void; onShow(): void }) {
           <Search className="size-3.5" />
         </Button>
       </Tooltip>
+      {/* The sidebar's foot, stacked: the Archive and Settings stay one click away with the sidebar folded. */}
+      <div className="flex-1" />
+      <Foot stacked />
     </nav>
   );
 }

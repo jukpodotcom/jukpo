@@ -7,6 +7,10 @@ export const WORDS = {
   settings: "Settings",
   search: "Search",
   moveOut: "Move out of folder",
+  archive: "Archive",
+  archived: "Archived",
+  unarchive: "Unarchive",
+  deleteForever: "Delete forever",
 } as const;
 
 /** The levels of an idea, as the screens say them. */

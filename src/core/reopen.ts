@@ -138,6 +138,8 @@ function parseRoute(raw: unknown): Route {
   switch (raw["page"]) {
     case "settings":
       return { page: "settings" };
+    case "archive":
+      return { page: "archive" };
     case "space":
       return space ? { page: "space", space, ...(area ? { area } : {}), ...(idea ? { idea } : {}) } : { page: "home" };
     case "idea":
@@ -208,7 +210,7 @@ export function landing(where: Where, known: Known, now: number, hours: number):
   const home: Landing = { kind: "go", route: { page: "home" }, settings: where.settings, step: null };
   const r = where.route;
   if (r.page === "home") return home;
-  if (r.page === "settings") return { kind: "go", route: r, settings: where.settings, step: null };
+  if (r.page === "settings" || r.page === "archive") return { kind: "go", route: r, settings: where.settings, step: null };
   const space = known(r.space);
   if (!space) return home;
   const here = (route: Route, step: Step | null = null): Landing => ({ kind: "go", route, settings: where.settings, step });

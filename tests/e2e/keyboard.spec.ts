@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { launch } from "./launch";
 import { expectRows, shot, windowUp } from "./ui";
 
-test("keyboard only: make, rename, move and delete a Space and a folder, and turn a Settings switch", async () => {
+test("keyboard only: make, rename, move and archive a Space, delete a folder, and turn a Settings switch", async () => {
   const { app, close } = await launch();
   try {
     const win = await app.firstWindow();
@@ -47,7 +47,7 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
       await win.getByRole("button", { name: "Organic", exact: true }).focus();
       await key("Shift+F10");
       await expect(win.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-      await expect(win.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+      await expect(win.getByRole("menuitem", { name: "Archive" })).toBeVisible();
       await key("Escape");
       await expect(win.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
     }
@@ -87,18 +87,13 @@ test("keyboard only: make, rename, move and delete a Space and a folder, and tur
     await key("Enter");
     await expectRows(win, ["Organic"]);
 
-    // The same for a Space.
-    await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
-    await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await key("Escape");
-    await expect(win.getByRole("button", { name: "Organic", exact: true })).toBeFocused();
-    await key("Enter"); // opens its page
-    await expect(win.getByTestId("space-title")).toHaveText("Organic");
-    await menuTo("More for Organic", "Delete", ["Rename", "Icon and colour", "Move to…"]);
-    await expect(win.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await key("Shift+Tab");
-    await expect(win.getByRole("alertdialog").getByRole("button", { name: "Delete" })).toBeFocused();
-    await key("Enter");
+    // A Space is archived at once, with Undo: Ctrl+Z brings it back, and archiving again leaves it gone.
+    await menuTo("More for Organic", "Archive", ["Rename", "Icon and colour", "Move to…"]);
+    await expectRows(win, []);
+    await expect(win.getByTestId("undo-toast")).toBeVisible();
+    await key("ControlOrMeta+z");
+    await expectRows(win, ["Organic"]);
+    await menuTo("More for Organic", "Archive", ["Rename", "Icon and colour", "Move to…"]);
     await expectRows(win, []);
 
     // Collapse and return, with the focus following the button.

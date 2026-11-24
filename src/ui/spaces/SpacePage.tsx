@@ -7,11 +7,10 @@
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
  * opens straight onto it.
  */
-import { MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
+import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Camera, IdeaId, SpaceId } from "../../core";
 import { Button } from "../components/Button";
-import { Dialog } from "../components/Dialog";
 import { Notes } from "../notes/Notes";
 import { DropdownMenu } from "../components/Menu";
 import { Sprout, Steps } from "../components/Marks";
@@ -62,7 +61,6 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [historic, setHistoric] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
@@ -121,17 +119,6 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     <>
       <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
       <HistoryDialog space={id} title={title} colour={colour} open={historic} onClose={() => setHistoric(false)} />
-      <Dialog open={deleting} onOpenChange={setDeleting} title={`Delete “${title}”?`} subtitle="The Space and everything in it are removed." done="Close" className="w-[420px] max-w-[calc(100vw-2rem)]">
-        <p className="text-body text-soft">Its ideas and evidence, and its bridges to other Spaces, will be removed. This cannot be undone.</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button autoFocus onClick={() => setDeleting(false)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={() => void ws.deleteSpace(id)}>
-            Delete
-          </Button>
-        </div>
-      </Dialog>
     </>
   );
 
@@ -162,8 +149,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
           </DropdownMenu.Item>
         )}
         <DropdownMenu.Separator />
-        <DropdownMenu.Item danger onSelect={() => setDeleting(true)}>
-          Delete
+        <DropdownMenu.Item icon={<Archive className="size-3.5" />} onSelect={() => void ws.archiveSpace(id)}>
+          Archive
         </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>

@@ -90,7 +90,7 @@ describe("the bridge shortlist", () => {
 
   it("leaves out Spaces that are not live", async () => {
     const w = await build(WORLD);
-    await w.record.deleteSpace(w.spaces["Cells"]!.id as never);
+    await w.record.archiveSpace(w.spaces["Cells"]!.id as never);
     const all = await w.states();
     expect(shortlist(all["Plants"]!, w.areas["Light reactions"]!, [all["Cells"]!], [])).toEqual([]);
   });

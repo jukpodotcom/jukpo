@@ -266,7 +266,7 @@ Every change to a Space is an event appended to this device's own log
 of all devices' events (`src/core/replay.ts`): a pure function of the set of
 events, so two devices holding the same events show the same Space, whatever
 order they arrived in. **No record file is ever rewritten**: the record's port
-has no remove and no unconditional write, so the core cannot. Generated lessons
+has no unconditional write and no remove but the erasure below, so the core cannot. Generated lessons
 are written once under their hash; the only file written again is a learner's
 note, and only if it is unchanged since it was read. `src/core/events.ts` is the
 event catalogue (types and checks in one declaration), `src/core/fold.ts` how
@@ -274,6 +274,20 @@ events become facts, and `src/core/simulator.ts` the several-device simulator
 the property tests run on (`JUKPO_PROP_RUNS=5000 npx vitest run
 src/core/record.property.test.ts` for a long soak; a failure prints a seed and
 path that `JUKPO_PROP_SEED` and `JUKPO_PROP_PATH` replay).
+
+**The one exception is erasure.** A Space is archived (`space.archive`, undone
+by `space.unarchive`): kept whole, out of the sidebar, Home and sittings, listed
+in the Archive. Nothing is ever erased but by **Delete forever** there, which the
+learner asks for and confirms: the port's one removal, `eraseSpace(id)`, takes a
+Space's id, never a path, writes the record-wide marker `erased/<id>.json` (only
+for a Space its own logs show archived, deleted or retired, with nothing from a
+newer Jukpo, and only once every Space it was split or merged into is marked),
+then removes `spaces/<id>/` whole. When in doubt, nothing is erased. Every device
+that sees a marker carries out that choice: it erases its own copy and never
+writes into that folder again (the adapter refuses), so what a device wrote there
+before it knew is dropped, not kept aside. The rule is `src/core/erase.ts`,
+shared by the desktop adapter and the test fake. Copies a sync service or a
+backup already holds are outside Jukpo's reach, and the app says so.
 
 `.tmp/` inside the record is where the adapter stages a write before it is put
 in place; **it must not be synced**. On a new record Jukpo writes a

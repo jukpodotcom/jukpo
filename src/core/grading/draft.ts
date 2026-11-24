@@ -4,6 +4,10 @@
  * the idea or closing the window loses nothing.
  *
  * Hides: the file's name and shape, and that a draft belongs to one question.
+ * Each draft names its Space, so the drafts of a Space erased on any device
+ * can be found after its folder (and with it, which ideas were its) is gone:
+ * `draftsOf`.
+ *
  * What a caller may rely on: `readDraft` never throws and answers "" for no
  * file, a file that is not ours, or a draft written for another question (the
  * question moved on, so its draft is no use); `writeDraft` of blank text
@@ -11,7 +15,7 @@
  * convenience, never the record).
  */
 import type { DeviceFiles } from "../port";
-import type { IdeaId, QuestionId } from "../ids";
+import type { IdeaId, QuestionId, SpaceId } from "../ids";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
 const path = (idea: IdeaId): string => `drafts/${idea}.json`;
@@ -27,10 +31,10 @@ export async function readDraft(device: Pick<Files, "readText">, idea: IdeaId, q
   }
 }
 
-export async function writeDraft(device: Files, idea: IdeaId, question: QuestionId, text: string): Promise<void> {
+export async function writeDraft(device: Files, idea: IdeaId, question: QuestionId, text: string, space?: SpaceId): Promise<void> {
   try {
     if (text.trim() === "") await device.remove(path(idea));
-    else await device.writeText(path(idea), JSON.stringify({ question, text }));
+    else await device.writeText(path(idea), JSON.stringify({ question, text, ...(space ? { space } : {}) }));
   } catch {
     // A draft is a convenience.
   }
@@ -58,11 +62,27 @@ export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, l
   }
 }
 
-export async function writeGuess(device: Files, idea: IdeaId, lesson: string, text: string): Promise<void> {
+export async function writeGuess(device: Files, idea: IdeaId, lesson: string, text: string, space?: SpaceId): Promise<void> {
   try {
     if (text.trim() === "") await device.remove(guessPath(idea));
-    else await device.writeText(guessPath(idea), JSON.stringify({ lesson, text }));
+    else await device.writeText(guessPath(idea), JSON.stringify({ lesson, text, ...(space ? { space } : {}) }));
   } catch {
     // A guess is a convenience.
   }
+}
+
+/** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
+export async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of await device.list("drafts").catch(() => [])) {
+    if (f.kind !== "file" || !/^i_[0-9a-z]{12}(\.guess)?\.json$/.test(f.name)) continue;
+    try {
+      const raw: unknown = JSON.parse((await device.readText(`drafts/${f.name}`)) ?? "null");
+      const space = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["space"] : undefined;
+      if (typeof space === "string" && spaces.has(space)) out.push(`drafts/${f.name}`);
+    } catch {
+      // not ours to judge
+    }
+  }
+  return out;
 }

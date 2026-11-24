@@ -10,6 +10,7 @@
  * `seed` makes the random bytes repeatable (different seeds give different ids).
  */
 import { hashText } from "./sha256";
+import { eraseSpaceWith, markerPath, writeGuard } from "./erase";
 import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort } from "./port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -69,7 +70,8 @@ class FakeFiles {
 
 export type RecordCall =
   | { op: "append"; path: string }
-  | { op: "write"; path: string; expect: Expect; written: boolean };
+  | { op: "write"; path: string; expect: Expect; written: boolean }
+  | { op: "erase"; space: string };
 
 export class FakeRecordFiles extends FakeFiles implements RecordFiles {
   /** Every change attempted through the port, in order. */
@@ -86,11 +88,38 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
     this.reads++;
     return super.readText(path);
   }
+  /** The erasure rule's refusals, as the desktop adapter makes them (erase.ts). */
+  private async allowWrite(op: string, path: string) {
+    const g = writeGuard(path);
+    if (g?.kind === "marker") throw new Error(`DENIED: ${op} ${path}`);
+    if (g?.kind === "unsafe") throw new Error(`UNSAFE: ${op} ${path}`);
+    if (g?.kind === "space" && this.store.has(markerPath(g.space))) throw new Error(`ERASED: ${op} ${path}`);
+  }
   override async appendText(path: string, text: string) {
     this.calls.push({ op: "append", path });
+    await this.allowWrite("appendText", path);
     return super.appendText(path, text);
   }
+  async eraseSpace(space: string): Promise<void> {
+    this.calls.push({ op: "erase", space });
+    await eraseSpaceWith(
+      {
+        readText: (path) => super.readText(path),
+        list: (path) => super.list(path),
+        writeAbsent: async (path, text) => {
+          if (this.store.has(path)) return false;
+          this.store.set(path, { text, modified: this.touch() });
+          return true;
+        },
+        removeFolder: async (path) => {
+          for (const key of [...this.store.keys()]) if (key.startsWith(`${path}/`)) this.store.delete(key);
+        },
+      },
+      space,
+    );
+  }
   async writeText(path: string, text: string, expect: Expect): Promise<boolean> {
+    await this.allowWrite("writeText", path);
     const have = await this.stat(path);
     const ok = expect === "absent" ? have === null : have !== null && have.kind === "file" && have.size === expect.size && have.modified === expect.modified && hashText(this.store.get(path)?.text ?? "") === expect.hash;
     this.calls.push({ op: "write", path, expect, written: ok });
@@ -235,7 +264,14 @@ export class FakeWindow implements WindowPort {
   minimizes = 0;
   closes = 0;
   private handlers = new Set<(maximized: boolean) => void>();
-  beforeClose() {}
+  private closers: (() => Promise<void>)[] = [];
+  beforeClose(handler: () => Promise<void>) {
+    this.closers.push(handler);
+  }
+  /** What the platform does as the window closes: runs what was registered to finish first. */
+  async closing() {
+    await Promise.all(this.closers.map((run) => run()));
+  }
   async frame() {
     return this.frame_;
   }

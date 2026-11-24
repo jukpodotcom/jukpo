@@ -12,7 +12,10 @@
  * the core cannot overwrite or delete a record file by construction: a record
  * file is appended to (logs), written once (content-addressed files, the
  * record's marker), or replaced only if it is still what the writer read
- * (notes). The device folder is this device's own and keeps the plain operations.
+ * (notes). The one exception is erasure, and it is narrow: `eraseSpace` takes a
+ * Space's id (never a path) and removes that Space's folder whole, only for a
+ * Space that is archived or already marked erased (erase.ts). The device folder is
+ * this device's own and keeps the plain operations.
  *
  * Errors are defined out of existence where the caller could not do anything
  * useful with them: a missing file reads as `null`, a missing folder lists as
@@ -69,9 +72,21 @@ export interface RecordFiles {
    * milliseconds against a sync tool's seconds).
    */
   writeText(path: string, text: string, expect: Expect): Promise<boolean>;
+  /**
+   * Erases a Space: makes sure the record-wide marker `erased/<space>.json` is
+   * there, then removes `spaces/<space>/` and everything in it. A marker is
+   * written only for a Space whose own logs show it archived, deleted or
+   * retired; with one there already the folder is removed whatever this
+   * device's logs say (another device erased it). Rejects "INVALID" for what is
+   * not a Space id and "NOT_ARCHIVED" for a live Space, touching nothing. From
+   * the marker on, every write into the Space's folder rejects "ERASED", and a
+   * write under `erased/` always rejects "DENIED": only this makes a marker.
+   * The rule is erase.ts's, shared by every adapter.
+   */
+  eraseSpace(space: string): Promise<void>;
 }
 
-export interface DeviceFiles extends Omit<RecordFiles, "writeText"> {
+export interface DeviceFiles extends Omit<RecordFiles, "writeText" | "eraseSpace"> {
   /** Replaces the file whole or not at all. Creates parent folders. */
   writeText(path: string, text: string): Promise<void>;
   /** Removes a file or folder tree. Succeeds if it is already gone. */

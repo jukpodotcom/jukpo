@@ -9,7 +9,7 @@ import { moveTo, expectRows, folder, newFolder, newSpace, shot, sidebarRows, spa
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 
 
-test("a Space is made, renamed, selected and deleted in place; Home and the Space show where you are", async () => {
+test("a Space is made, renamed, selected and archived in place; Home and the Space show where you are", async () => {
   const { app, close } = await launch();
   try {
     const win = await app.firstWindow();
@@ -52,17 +52,16 @@ test("a Space is made, renamed, selected and deleted in place; Home and the Spac
     await win.getByRole("button", { name: "Chemistry", exact: true }).click();
     await expect(win.getByTestId("space-title")).toHaveText("Chemistry");
 
-    // Delete asks in place; Cancel keeps it, Delete removes it and goes Home.
+    // Archive takes it away at once and goes Home, with Undo (archive.spec.ts covers the rest); Undo brings it back.
     await win.getByRole("button", { name: "More for Chemistry" }).click();
-    await win.getByRole("menuitem", { name: "Delete" }).click();
-    await expect(win.getByRole("alertdialog", { name: "Delete Chemistry" })).toBeVisible();
-    await win.getByRole("button", { name: "Cancel" }).click();
-    await expect(space(win, "Chemistry")).toBeVisible();
-    await space(win, "Chemistry").click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Delete" }).click();
-    await win.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await win.getByRole("menuitem", { name: "Archive" }).click();
     await expect(space(win, "Chemistry")).toHaveCount(0);
     await expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
+    await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
+    await expect(space(win, "Chemistry")).toBeVisible();
+    await space(win, "Chemistry").click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Archive" }).click();
+    await expect(space(win, "Chemistry")).toHaveCount(0);
   } finally {
     await close();
   }

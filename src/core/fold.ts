@@ -80,6 +80,8 @@ export class Fold {
   private readonly logged = new Set<SpaceId>();
   private settledAt = -1;
   readonly splitInto = new Map<SpaceId, Set<SpaceId>>();
+  /** Every Space each Space was split or merged into, by any event, whether or not the retirement stands: what reads its logs. */
+  private readonly named = new Map<SpaceId, Set<SpaceId>>();
   /** An event of a kind or version this app does not know, with `map: true`, was seen: the Space is read-only. */
   unknownStructural = false;
   /** Bumped by every event added; a derived view is current while it has not moved. */
@@ -230,6 +232,11 @@ export class Fold {
         return this.changes(e.space, e.set, e);
       case "space.delete":
         return this.del(e.space, e);
+      // The register is true while archived, null once unarchived; when it was archived is the register's own place in the order.
+      case "space.archive":
+        return this.set(e.space, "archived", true, e);
+      case "space.unarchive":
+        return this.set(e.space, "archived", null, e);
       case "space.split": {
         const sibs = e.into.map((into) => {
           const pos = spread(into.areas.length);
@@ -240,6 +247,7 @@ export class Fold {
         for (const into of e.into) {
           siblings.add(into.space);
           this.link(e.from, into.space);
+          this.name(e.from, into.space);
         }
         this.splitInto.set(e.from, siblings);
         for (const into of e.into) {
@@ -251,6 +259,7 @@ export class Fold {
       case "space.merge": {
         for (const from of e.from) this.retire(from, [e.into], e, true);
         for (const from of e.from) this.link(from, e.into);
+        for (const from of e.from) if (from !== e.into) this.name(from, e.into);
         return;
       }
       case "overview.set":
@@ -384,6 +393,15 @@ export class Fold {
     const list = into.get(key) ?? [];
     list.push(value);
     into.set(key, list);
+  }
+
+  private name(from: SpaceId, into: SpaceId) {
+    this.named.set(from, (this.named.get(from) ?? new Set()).add(into));
+  }
+
+  /** The Spaces `space` was split or merged into by any event in the fold, standing or not: each reads its logs, so it cannot be erased before them. */
+  successorsOf(space: SpaceId): SpaceId[] {
+    return [...(this.named.get(space) ?? [])];
   }
 
   private link(a: SpaceId, b: SpaceId) {

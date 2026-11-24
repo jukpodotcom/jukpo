@@ -194,7 +194,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         </Eyebrow>
         <ActivityGrid counts={home.activity} today={home.today} label={`${total} ${total === 1 ? "event" : "events"} on ${days} ${days === 1 ? "day" : "days"} in the last 52 weeks`} />
       </section>
-      <HomeHistory open={history} onClose={() => setHistory(false)} spaces={home.spaces.map((s) => s.entry)} today={home.today} />
+      <HomeHistory open={history} onClose={() => setHistory(false)} spaces={home.historySpaces} today={home.today} />
     </>
   );
 }

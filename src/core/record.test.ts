@@ -3,7 +3,7 @@ import { fakePort } from "./fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
 import { Simulation, type SimDevice } from "./simulator";
 import type { SpaceId } from "./ids";
-import { tid } from "./testkit";
+import { putLegacyDelete, tid } from "./testkit";
 import type { SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { parseLine } from "./events";
@@ -178,9 +178,10 @@ describe("no record file is ever rewritten", () => {
     const [a, b] = await space.splitIdea(idea, [{ title: "A", keyPoints: [kp] }, { title: "B", keyPoints: [] }]);
     await space.mergeIdeas([a!], b!);
     await space.mergeAreas([area], area);
-    await record.deleteSpace(id);
+    await record.archiveSpace(id);
     await record.spaces();
     for (const call of port.record.calls) {
+      if (call.op === "erase") throw new Error("nothing here erases");
       if (call.op === "append") expect(call.path).toMatch(/\/log\/d_[0-9a-z]{12}\/\d{4}-\d{2}\.jsonl$|^log\//);
       else if (call.expect === "absent") expect(call.path).toMatch(/lessons\/|overview\/|notes\/|jukpo-record\.json|^\.stignore$/);
       else expect(call.path).toMatch(/\/notes\//);
@@ -615,7 +616,7 @@ describe("Spaces: splits, merges, deletion", () => {
     const rb = await b.open();
     await rb.space(id).state();
     sim.advance(1000);
-    await ra.deleteSpace(id);
+    putLegacyDelete(a.record, id, sim.time);
     sim.advance(1000);
     // b has not seen the delete and keeps working
     await rb.space(id).addArea({ title: "written after the delete" });
@@ -732,9 +733,9 @@ describe("deleting what others were split or merged into", () => {
     const area2 = await record.space(id).addArea({ title: "Two" });
     await record.space(id).addIdea(area2, { title: "kept", kind: "fact" });
     const [p, q] = await record.splitSpace(id, [{ title: "P", areas: [area] }, { title: "Q", areas: [area2] }]);
-    await record.deleteSpace(p!);
+    await record.archiveSpace(p!);
     const list = await record.spaces();
-    expect(list.map((e) => [e.title, e.status])).toEqual(expect.arrayContaining([["Big", "retired"], ["P", "deleted"], ["Q", "live"]]));
+    expect(list.map((e) => [e.title, e.status])).toEqual(expect.arrayContaining([["Big", "retired"], ["P", "archived"], ["Q", "live"]]));
     expect(ideas(await record.space(q!).state()).map((i) => i.title)).toEqual(["kept"]);
   });
 
@@ -751,7 +752,19 @@ describe("deleting what others were split or merged into", () => {
     expect(a2).toBeTruthy();
   });
 
-  it("deleting a merge target also deletes the sources this device sees retired into it, a month later too", async () => {
+  it("an archived merge target keeps its sources retired into it: unarchived, it is whole again", async () => {
+    const record = await openRecord(fakePort());
+    const { id, space, area } = await oneSpace(record);
+    const y = await record.createSpace({ title: "Y" });
+    await record.mergeSpaces([id], y);
+    await record.archiveSpace(y);
+    expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([["Stoicism", "retired"], ["Y", "archived"]]);
+    await record.unarchiveSpace(y);
+    expect((await record.space(y).state()).areas.map((a) => a.id)).toContain(area);
+    expect(space).toBeTruthy();
+  });
+
+  it("(a record from before the Archive) a deleted merge target and the sources deleted with it stay deleted, a month later too", async () => {
     const sim = new Simulation(1);
     const record = await sim.devices[0]!.open();
     const { id, space, area, idea } = await oneSpace(record);
@@ -762,7 +775,9 @@ describe("deleting what others were split or merged into", () => {
     await space.mergeAreas([area], area2);
     await record.mergeSpaces([id], y);
     sim.advance(30 * 86_400_000);
-    await record.deleteSpace(y);
+    // What the app wrote then: a delete for the target and one for each source it saw merged into it.
+    putLegacyDelete(sim.devices[0]!.record, y, sim.time);
+    putLegacyDelete(sim.devices[0]!.record, id, sim.time);
     expect((await record.spaces()).map((e) => [e.title, e.status]).sort()).toEqual([["Stoicism", "deleted"], ["Y", "deleted"]]);
     const again = await sim.devices[0]!.restart();
     expect((await again.spaces()).every((e) => e.status === "deleted")).toBe(true);

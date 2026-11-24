@@ -43,7 +43,7 @@ export { ModelError, toModelError } from "./models";
 export type { Models, AskOptions } from "./models";
 
 export { createWorkspace } from "./workspace";
-export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, SpaceBridge, HomeView } from "./workspace";
+export type { Workspace, Snapshot, Route, Editing, SettingsSection, SpaceView, SpaceBridge, HomeView, ArchivedSpace } from "./workspace";
 export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces";
 export type { IdeaDraft } from "./drafting";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER, SPACE_MARKER, SPACE_SPLIT_MARKER } from "./drafting";

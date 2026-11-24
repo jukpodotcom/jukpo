@@ -340,10 +340,12 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "27-sidebar-rename-space-in-place", theme);
       await win.keyboard.press("Escape");
       await space(win, C).click({ button: "right" });
-      await win.getByRole("menuitem", { name: "Delete" }).click();
-      await expect(win.getByRole("alertdialog")).toBeVisible();
-      await snap(win, "29-sidebar-delete-confirm", theme);
-      await win.keyboard.press("Escape");
+      await win.getByRole("menuitem", { name: "Archive" }).click();
+      await expect(win.getByTestId("undo-toast")).toBeVisible();
+      await rest(win);
+      await snap(win, "29-sidebar-archive-undo-toast", theme);
+      await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
+      await expect(space(win, C)).toBeVisible();
       await space(win, C).click({ button: "right" });
       await win.getByRole("menuitem", { name: "Move to…" }).click();
       await snap(win, "30-sidebar-move-to-dialog", theme);
@@ -1110,6 +1112,52 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "99-thinking-panel-open", theme);
       await toggle.click(); // leave it as it was found
+    } finally {
+      await close();
+    }
+  });
+}
+
+// The Archive: two archived Spaces (one yesterday, one 25 days ago) and the sidebar's Archived entry, Delete forever's warning, and the empty page.
+for (const [scheme, theme] of THEMES) {
+  test(`the archive in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: (home) =>
+        seed(home, async (s) => {
+          s.clock.now = Date.now() - 40 * DAY;
+          await s.space(B, { Basics: ["p-values"] });
+          const gone = await s.space(E, { Basics: ["Kneading"] });
+          s.clock.now = Date.now() - 25 * DAY;
+          await s.record.archiveSpace(gone as never);
+          const recent = await s.space(C, { Basics: ["Cadences"] });
+          await s.record.space(recent as never).set(recent as never, { icon: "guitar", colour: "hue:340" });
+          s.clock.now = Date.now() - DAY;
+          await s.record.archiveSpace(recent as never);
+        }),
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.locator("aside").getByRole("button", { name: "Archived (2)" }).click();
+      await expect(win.locator("[data-archived]")).toHaveCount(2);
+      await rest(win);
+      await snap(win, "130-archive", theme);
+      // Folded to its rail, the foot's buttons stack at its bottom.
+      await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+      await expect(win.getByRole("navigation", { name: "Quick actions" }).getByRole("button", { name: "Archived (2)" })).toBeVisible();
+      await rest(win);
+      await snap(win, "133-archive-rail", theme);
+      await win.getByRole("button", { name: "Show the sidebar" }).click();
+      await win.locator(`[data-archived="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
+      await expect(win.getByRole("dialog", { name: "Delete this Space forever?" })).toBeVisible();
+      await rest(win);
+      await snap(win, "131-archive-delete-forever-confirm", theme);
+      await win.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
+      await win.locator(`[data-archived="${C}"]`).getByRole("button", { name: "Unarchive" }).click();
+      await expect(win.getByText("Nothing is archived")).toBeVisible();
+      await rest(win);
+      await snap(win, "132-archive-empty", theme);
     } finally {
       await close();
     }
