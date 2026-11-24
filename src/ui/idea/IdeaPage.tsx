@@ -8,7 +8,7 @@
  */
 import { Clock, Loader2, MoreHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { HINT_TEXT, MARK_WORDS, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../core";
+import { HINT_TEXT, MARK_WORDS, type IdeaSession, type RoundEnd, type IdeaView, type SpaceView, type Study } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Controls";
@@ -23,7 +23,7 @@ import { Offers } from "../splits/Offers";
 import { ObjectionForm, Objections } from "../learn/Objections";
 import { DropdownMenu } from "../components/Menu";
 import { useSpaceView } from "../spaces/useRead";
-import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
+import { ACTIVITIES, cardsLeft, GUESS, LEVEL_WORDS, rememberedFor, ROUND_END, WAITING, WARM_UP, WORTH_REVISITING } from "../words";
 import { useSnapshot, useStudy, useTutor, useWorkspace } from "../workspace";
 import { AskView } from "./AskView";
 import { Highlightable } from "./Highlights";
@@ -440,6 +440,31 @@ function Writing({ step, session, study, onBack, leave }: { step: Extract<IdeaSe
   );
 }
 
+/** The end of a practice round: what it did, the one way on, "Keep practising" once the bank has more, and the lesson again. */
+function RoundEndCard({ done, session, study, onBack, leave }: { done: RoundEnd; session: IdeaSession; study: Study; onBack(): void; leave: ReactNode }) {
+  const ws = useWorkspace();
+  const more = done.fresh > 0;
+  return (
+    <>
+      <Part testId="round-end">
+        <ActivityHeader kind="practice" detail={ROUND_END.title} status={<Chip colour="var(--sage-ink)">{ROUND_END.tally(done.answered, done.right)}</Chip>} />
+        <p className="text-body text-soft">{ROUND_END.said}</p>
+        <p data-testid="round-more" role="status" aria-live="polite" className="text-small text-faint">{more ? ROUND_END.ready(done.fresh) : ROUND_END.writing}</p>
+      </Part>
+      <Foot>
+        {done.next ? (
+          <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: done.next!.idea })}>{ROUND_END.nextIdea(done.next.title)}</Button>
+        ) : (
+          <Button variant="primary" autoFocus onClick={onBack}>{ROUND_END.backToSpace}</Button>
+        )}
+        <Button variant="secondary" disabled={!more} onClick={() => void study.next()}>{ROUND_END.keep}</Button>
+        <Button variant="quiet" onClick={() => void study.readLesson()}>{ROUND_END.readAgain}</Button>
+        {leave}
+      </Foot>
+    </>
+  );
+}
+
 export function StepBody({ step, session, study, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
   const ws = useWorkspace();
   const [take, setTake] = useState("");
@@ -613,6 +638,8 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
         <StepCard label="Practice">
           {step.ask ? (
             <AskView ask={step.ask} study={study} rules={session.rules} showTag activity="practice" next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next question</Button>} leave={leave} />
+          ) : step.done ? (
+            <RoundEndCard done={step.done} session={session} study={study} onBack={onBack} leave={leave} />
           ) : (
             <>
               <Part>
