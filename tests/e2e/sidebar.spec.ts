@@ -332,19 +332,19 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     await shot(win, "shell-search-empty");
 
     // The path comes before the name, and is matched: "chem" finds the Space (its name), its areas and ideas (its path).
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("chem");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chem");
     await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry", "Science › Organic chemistry › Reactions", "Science › Organic chemistry › Structure", "Science › Organic chemistry › Reactions › Substitution", "Science › Organic chemistry › Reactions › Elimination", "Science › Organic chemistry › Structure › Chirality"]);
     // Matched words are bold.
     expect(await result("Science › Organic chemistry › Reactions").first().locator(".font-semibold").allTextContents()).toEqual(["chem"]);
     // A name match ranks above a path match: "reac" puts the area before the ideas under it.
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("subst");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("subst");
     await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry › Reactions › Substitution"]);
     await shot(win, "shell-search");
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("chirality science");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chirality science");
     await expect(win.getByRole("option")).toHaveCount(1);
 
     // Up and Down wrap; Enter opens the idea's Space and unfolds the folder.
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("chem");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chem");
     await expect(win.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
     await win.keyboard.press("ArrowUp");
     await expect(win.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
@@ -357,14 +357,14 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
 
     // The sidebar's button opens it too; Escape closes it; nothing matching says so.
     await win.getByRole("button", { name: "Search", exact: true }).click();
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("zzzz");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("zzzz");
     await expect(win.getByText("No results")).toBeVisible();
     await win.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
 
     // Clicking a result opens it.
     await win.keyboard.press("ControlOrMeta+k");
-    await win.getByRole("textbox", { name: /Search Spaces/ }).fill("organelles");
+    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("organelles");
     await result("Biology › Cells › Organelles").click();
     await expect(win.getByTestId("space-title")).toHaveText("Biology");
   } finally {

@@ -355,7 +355,7 @@ test("notes are in the search: the Notes group, the path, and the match in the n
   try {
     const win = await launched.app.firstWindow();
     await win.getByRole("button", { name: "Search", exact: true }).first().click();
-    await win.getByRole("textbox", { name: "Search Spaces, areas and ideas" }).fill("mitochondria");
+    await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("mitochondria");
     const hit = win.getByRole("group", { name: "Notes" }).getByRole("option");
     await expect(hit).toHaveCount(1);
     await expect(hit).toContainText("Stoicism › Dichotomy");
