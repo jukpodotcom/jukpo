@@ -341,9 +341,11 @@ for (const [scheme, theme] of THEMES) {
       await win.keyboard.press("Escape");
       await space(win, C).click({ button: "right" });
       await win.getByRole("menuitem", { name: "Delete" }).click();
-      await expect(win.getByRole("alertdialog")).toBeVisible();
-      await snap(win, "29-sidebar-delete-confirm", theme);
-      await win.keyboard.press("Escape");
+      await expect(win.getByTestId("undo-toast")).toBeVisible();
+      await rest(win);
+      await snap(win, "29-sidebar-delete-undo-toast", theme);
+      await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
+      await expect(space(win, C)).toBeVisible();
       await space(win, C).click({ button: "right" });
       await win.getByRole("menuitem", { name: "Move to…" }).click();
       await snap(win, "30-sidebar-move-to-dialog", theme);
@@ -1110,6 +1112,47 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "99-thinking-panel-open", theme);
       await toggle.click(); // leave it as it was found
+    } finally {
+      await close();
+    }
+  });
+}
+
+// Recently deleted: two Spaces in the trash (one deleted yesterday, one 25 days ago), Delete forever's warning, and the empty page.
+for (const [scheme, theme] of THEMES) {
+  test(`recently deleted in ${theme}`, async () => {
+    const { app, close } = await launch({
+      before: (home) =>
+        seed(home, async (s) => {
+          s.clock.now = Date.now() - 40 * DAY;
+          await s.space(B, { Basics: ["p-values"] });
+          const gone = await s.space(E, { Basics: ["Kneading"] });
+          s.clock.now = Date.now() - 25 * DAY;
+          await s.record.trashSpace(gone as never);
+          const recent = await s.space(C, { Basics: ["Cadences"] });
+          await s.record.space(recent as never).set(recent as never, { icon: "guitar", colour: "hue:340" });
+          s.clock.now = Date.now() - DAY;
+          await s.record.trashSpace(recent as never);
+        }),
+    });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await win.getByRole("button", { name: "Settings", exact: true }).click();
+      await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Recently deleted" }).click();
+      await expect(win.locator("[data-trashed]")).toHaveCount(2);
+      await rest(win);
+      await snap(win, "101-settings-recently-deleted", theme);
+      await win.locator(`[data-trashed="${E}"]`).getByRole("button", { name: "Delete forever" }).click();
+      await expect(win.getByRole("dialog", { name: `Delete “${E}” forever?` })).toBeVisible();
+      await rest(win);
+      await snap(win, "102-settings-delete-forever-confirm", theme);
+      await win.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
+      await win.locator(`[data-trashed="${C}"]`).getByRole("button", { name: "Restore" }).click();
+      await expect(win.getByText("Nothing here")).toBeVisible();
+      await rest(win);
+      await snap(win, "103-settings-recently-deleted-empty", theme);
     } finally {
       await close();
     }
