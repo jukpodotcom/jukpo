@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGrader, waitingIn } from "./grader";
 import { gradeMessage } from "../grading";
 import { gradingWorld, reply, REF } from "../grading/fixtures";
@@ -150,6 +150,79 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     await w.answer("word word one", w.question, 1);
     await Promise.all([g.flush(w.space), g.flush(w.space), g.flush()]);
     expect(w.port.models.requests).toHaveLength(1);
+  });
+});
+
+/** Holds the model's reply to any call that shows it `words` until `release`; `reached` resolves when such a call is made. */
+function holdCallsWith(w: World, words: string) {
+  const underlying = w.port.models.complete.bind(w.port.models);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let reach!: () => void;
+  const reached = new Promise<void>((r) => (reach = r));
+  w.port.models.complete = (...args) => {
+    const reply = underlying(...args);
+    if (!args[0].messages[0]!.content.includes(words)) return reply;
+    reach();
+    return { stop: reply.stop, result: held.then(() => reply.result) };
+  };
+  return { reached, release };
+}
+
+const learnersAsked = (w: World): string[] =>
+  w.port.models.requests.flatMap((r) => (JSON.parse(r.messages[0]!.content) as { answers: { learner: string }[] }).answers.map((a) => a.learner));
+
+describe("an answer and a flush at the same time", () => {
+  it("a new answer is graded at once, not after a background flush still with the model", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    await w.answer("old old answer", w.question, 1);
+    const hold = holdCallsWith(w, "old old answer");
+    const flush = g.flush();
+    await hold.reached;
+    const attempt = await w.answer("new new answer", w.question, 2);
+    const answered = g.answered(w.space, attempt);
+    try {
+      await vi.waitFor(() => expect(learnersAsked(w)).toContain("new new answer"));
+      await answered;
+      expect(await gradesOf(w)).toEqual([0, 1]);
+    } finally {
+      hold.release();
+      await Promise.all([flush, answered]);
+    }
+    expect(await gradesOf(w)).toEqual([1, 1]);
+  });
+
+  it("an answer a flush is grading is not asked about again: answered waits for that grade", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    const attempt = await w.answer("old old answer", w.question, 1);
+    const hold = holdCallsWith(w, "old old answer");
+    const flush = g.flush();
+    await hold.reached;
+    const answered = g.answered(w.space, attempt).then(() => gradesOf(w));
+    hold.release();
+    expect(await answered).toEqual([1]);
+    await flush;
+    expect(learnersAsked(w)).toEqual(["old old answer"]);
+  });
+
+  it("a flush leaves alone the answer being graded at once", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    const attempt = await w.answer("new new answer", w.question, 1);
+    const hold = holdCallsWith(w, "new new answer");
+    const answered = g.answered(w.space, attempt);
+    await hold.reached;
+    const flush = g.flush(w.space);
+    await flush;
+    hold.release();
+    await answered;
+    expect(learnersAsked(w)).toEqual(["new new answer"]);
+    expect(await gradesOf(w)).toEqual([1]);
   });
 });
 
