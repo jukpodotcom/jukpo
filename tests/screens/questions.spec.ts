@@ -76,6 +76,112 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
+  test(`sort into groups and label the diagram, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Taps harness" }).click();
+      const sort = win.getByTestId("tap-sort");
+      const put = async (item: string, group: string) => {
+        await sort.getByRole("button", { name: new RegExp(`^${item}, `) }).click();
+        await sort.getByRole("button", { name: new RegExp(`^${group}: put `) }).click();
+      };
+      await put("Going from mod 8 to mod 9", "Almost every key");
+      await put("Adding a node to a ring", "About 1/N of the keys");
+      await top(win, "tap-sort");
+      await snap(win, "04-sort-asking", theme);
+      await put("Rehashing with a new seed", "About 1/N of the keys");
+      await put("Removing a node from a ring", "About 1/N of the keys");
+      await sort.getByRole("button", { name: "Submit answer" }).click();
+      await expect(sort.getByText("Belongs in: Almost every key")).toBeVisible();
+      await top(win, "tap-sort");
+      await snap(win, "05-sort-wrong", theme);
+      const label = win.getByTestId("tap-label");
+      await label.getByRole("button", { name: /^\u2460/ }).click();
+      await label.getByRole("button", { name: /^Hash the key/ }).click();
+      await top(win, "tap-label");
+      await snap(win, "06-label-asking", theme);
+      await label.getByRole("button", { name: /^\u2461/ }).click();
+      await label.getByRole("button", { name: /^Take it mod N/ }).click();
+      await label.getByRole("button", { name: "Submit answer" }).click();
+      await expect(label.getByText("Goes with: Walk clockwise")).toBeVisible();
+      await top(win, "tap-label");
+      await snap(win, "07-label-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`fill the gap and give a number, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Fill harness" }).click();
+      const cloze = win.getByTestId("fill-cloze");
+      await cloze.getByRole("textbox", { name: "Gap 1" }).fill("previous");
+      await top(win, "fill-cloze");
+      await snap(win, "08-cloze-asking", theme);
+      await cloze.getByRole("textbox", { name: "Gap 2" }).fill("1/N");
+      await cloze.getByRole("button", { name: "Submit answer" }).click();
+      await expect(cloze.getByText("Right answer: next")).toBeVisible();
+      await top(win, "fill-cloze");
+      await snap(win, "09-cloze-wrong", theme);
+      const number = win.getByTestId("fill-number");
+      await number.getByRole("textbox", { name: "Your answer" }).fill("90");
+      await top(win, "fill-number");
+      await snap(win, "0a-number-asking", theme);
+      await number.getByRole("textbox", { name: "Your answer" }).fill("250");
+      await number.getByRole("button", { name: "Submit answer" }).click();
+      await expect(number.getByTestId("fill-mark")).toBeVisible();
+      await top(win, "fill-number");
+      await snap(win, "0b-number-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`choose and say why, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Taps harness" }).click();
+      const card = win.getByTestId("tap-reason");
+      await card.getByText("Every key is rehashed").click();
+      await card.getByRole("textbox", { name: "Your reason" }).fill("Hashing spreads them.");
+      await top(win, "tap-reason");
+      await snap(win, "0c-reason-asking", theme);
+      await card.getByRole("button", { name: "Submit answer" }).click();
+      await expect(card.getByTestId("reason-feedback")).toBeVisible();
+      await top(win, "tap-reason");
+      await snap(win, "0d-reason-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
+  test(`write code, asked and answered wrong, in ${theme}`, async () => {
+    const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
+    try {
+      const win = await start(app, scheme);
+      await win.getByRole("button", { name: "Code harness" }).click();
+      const harness = win.getByTestId("code-harness");
+      await harness.getByRole("textbox", { name: "Your code" }).click();
+      await win.keyboard.type("def owner(ring, key):\nreturn ring[-1]");
+      await expect(harness.locator(".cm-content .tok-keyword").first()).toBeVisible();
+      await snap(win, "0e-code-asking", theme);
+      await harness.getByRole("button", { name: "Submit answer" }).click();
+      await expect(harness.getByTestId("self-mark")).toBeVisible();
+      await harness.getByRole("checkbox", { name: "wraps round to the first node" }).check();
+      await snap(win, "0e-code-grade-yourself", theme);
+      await harness.getByRole("button", { name: "Save my marks" }).click();
+      await win.getByRole("button", { name: "Model disagrees" }).click();
+      await expect(harness.getByTestId("code-compare")).toBeVisible();
+      await snap(win, "0f-code-wrong", theme);
+    } finally {
+      await close();
+    }
+  });
+
   test(`a typed answer, graded by the learner and then the grader, in ${theme}`, async () => {
     const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
     try {

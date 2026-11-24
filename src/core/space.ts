@@ -32,6 +32,7 @@ import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type I
 import type { Scope } from "./log";
 import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "./notes";
 import { learningOf } from "./learning";
+import { validateFillQuestion } from "./learning/fill";
 import { validateTapQuestion } from "./learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
@@ -39,7 +40,7 @@ import { belongsTo, view, type AreaView, type IdeaView, type LessonRef, type Spa
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
-  MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
+  FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
 } from "./types";
 
 /**
@@ -162,6 +163,7 @@ interface TeachingBase {
   readonly keyPoints: readonly KeyPointId[];
   readonly type: Question["type"];
   readonly context?: string;
+  readonly frame?: Question["frame"];
   /** `card` is the number of a lesson card (from 0). */
   readonly taughtBy: { readonly card?: number; readonly sentence: string };
   /** Set when it is that card's one-tap check. */
@@ -171,12 +173,15 @@ interface TeachingBase {
 export type TeachingQuestion =
   | (TeachingBase & {
       readonly form: "tap";
-      readonly shape: "choose" | "order" | "match" | "spot";
+      readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
       readonly prompt: string;
       readonly options: readonly { readonly text: string; readonly wrong?: WrongRef; readonly feedback?: string; readonly side?: "left" | "right" }[];
       readonly key: readonly number[];
+      readonly diagram?: string;
+      readonly reason?: string;
     })
-  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string });
+  | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string })
+  | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
 
 /** What a lesson is written with (see `setTeaching`). */
 export interface Teaching {
@@ -261,15 +266,21 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
     keyPoints: [...q.keyPoints],
     type: q.type,
     ...(q.context !== undefined ? { context: q.context } : {}),
+    ...(q.frame !== undefined ? { frame: q.frame } : {}),
     taughtBy: { ...(taughtCard ? { card: taughtCard } : {}), sentence: q.taughtBy.sentence },
     ...(own ? { card: own } : {}),
   };
-  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference };
+  if (q.form === "typed") return { ...base, form: "typed", prompt: q.prompt, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) };
+  if (q.form === "fill") {
+    const problem = validateFillQuestion(q);
+    if (problem !== null) throw new RecordError("invalid", problem);
+    return { ...base, form: "fill", prompt: q.prompt, gaps: q.gaps };
+  }
   const options = q.options.map((o) => {
     const misconception = o.wrong ? wrongOf(o.wrong) : undefined;
     return { id: mk("o"), text: o.text, ...(misconception ? { misconception } : {}), ...(o.feedback !== undefined ? { feedback: o.feedback } : {}), ...(o.side ? { side: o.side } : {}) };
   });
-  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])) };
+  const tap = { ...base, form: "tap" as const, shape: q.shape, prompt: q.prompt, options, key: q.key.flatMap((i) => (options[i] ? [options[i].id] : [])), ...(q.diagram !== undefined ? { diagram: q.diagram } : {}), ...(q.reason !== undefined ? { reason: q.reason } : {}) };
   // A tap question whose key does not fit its shape cannot be answered: nothing of the change is written.
   const problem = validateTapQuestion(tap as TapQuestion);
   if (problem !== null) throw new RecordError("invalid", problem);

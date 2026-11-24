@@ -6,7 +6,7 @@
  * Hides: the label scheme (key points are P1, P2, …; a key point's wrong
  * answers P1.W1, P1.W2, …; cards C1, C2, …), the loose match (case, spacing,
  * punctuation and Markdown ignored; a few changed words tolerated), and the
- * four tap shapes and what each needs (R2: `choose` has one right option,
+ * tap shapes and what each needs (R2: `choose` has one right option,
  * `order` stores its options in a scrambled order with `key` as the right
  * order, `match` stores the left column then the right column with `key`
  * naming each left option's partner, `spot` stores the steps with `key` naming
@@ -17,8 +17,9 @@
  * thrown by `label`, for a reply that names something that is not there.
  */
 import type { KeyPointId, OptionId } from "../ids";
-import { validateTapQuestion } from "../learning/taps";
-import type { TapQuestion } from "../types";
+import { validateFillQuestion } from "../learning/fill";
+import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
+import type { FillGap, TapQuestion } from "../types";
 import type { WrongRef } from "../space";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../rich";
@@ -116,11 +117,17 @@ export const MAX_CHOOSE = 4;
 export const MAX_ITEMS = 5;
 
 export interface TapParts {
-  readonly shape: "choose" | "order" | "match" | "spot";
+  readonly shape: TapQuestion["shape"];
   readonly prompt: string;
   readonly options: { text: string; wrong?: WrongRef; feedback?: string; side?: "left" | "right" }[];
   readonly key: number[];
+  readonly diagram?: string;
+  readonly reason?: string;
 }
+
+/** The shapes a lesson's one-tap check may take, and the bank's: a sort and a labelled diagram are practice questions only. */
+const CHECK_SHAPES: readonly TapQuestion["shape"][] = ["choose", "order", "match", "spot"];
+const BANK_SHAPES: readonly TapQuestion["shape"][] = [...CHECK_SHAPES, "sort", "label"];
 
 /** How a model is to write a tap question: said once, shown in both the lesson's and the bank's prompts. */
 export const TAP_FORMS = `A tap question has a "shape". Each shape is written like this:
@@ -134,9 +141,13 @@ A question's "prompt" may use any of what the app can show; an option, item or p
  * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key points
  * whose wrong answers a "choose" option may name (the question's own).
  */
-export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[]): TapParts | string {
-  const tap = readShape(raw, among);
-  if (typeof tap === "string") return tap;
+export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[], allow: "check" | "bank" = "check"): TapParts | string {
+  if (!(allow === "bank" ? BANK_SHAPES : CHECK_SHAPES).some((s) => s === raw["shape"])) return "no known shape";
+  const read = readShape(raw, among);
+  if (typeof read === "string") return read;
+  // Only the bank asks for a reason: a lesson's one-tap check is one tap.
+  const { reason, ...plain } = read;
+  const tap: TapParts = allow === "bank" && reason !== undefined ? read : plain;
   // The one rule for "does the key fit the shape" is the taps module's; options get stand-in ids only to be asked.
   const problem = validateTapQuestion({ ...tap, options: tap.options.map((o, i) => ({ ...o, id: `o_${String(i).padStart(12, "0")}` as OptionId })), key: tap.key.map((i) => `o_${String(i).padStart(12, "0")}` as OptionId) } as unknown as TapQuestion);
   return problem === null ? tap : problem;
@@ -163,7 +174,8 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
         options.push({ text, wrong: w.ref, feedback: w.why });
       }
     }
-    return { shape, prompt, options, key: [key] };
+    const reason = shown(raw["reason"], 200);
+    return { shape, prompt, options, key: [key], ...(reason !== "" ? { reason } : {}) };
   }
   if (shape === "order") {
     const items = textsOf(raw["items"]);
@@ -196,7 +208,42 @@ function readShape(raw: Record<string, unknown>, among: readonly PointInfo[]): T
     });
     return { shape, prompt, options, key };
   }
+  if (shape === "sort") return readSort(raw, prompt);
+  if (shape === "label") return readLabel(raw, prompt);
   return "no known shape";
+}
+
+/**
+ * A sort: "groups" (2 to 4) and "items" with the group each belongs in. The items are stored spread across the groups
+ * (the first of each group, then the second of each, and so on), so the written order never gives the groups away.
+ */
+function readSort(raw: Record<string, unknown>, prompt: string): TapParts | string {
+  const groups = textsOf(raw["groups"]);
+  if (groups === null || groups.length < SORT_GROUPS.min || groups.length > SORT_GROUPS.max) return "sort needs 2 to 4 distinct groups";
+  const items = objects(raw["items"]).map((i) => ({ text: shown(i["text"], 200), group: groups.findIndex((g) => g.toLowerCase() === shown(i["group"], 200).toLowerCase()) }));
+  if (items.length < SORT_ITEMS.min || items.length > SORT_ITEMS.max || items.some((i) => i.text === "" || i.group < 0) || new Set(items.map((i) => i.text.toLowerCase())).size !== items.length) return "sort needs 3 to 8 distinct items, each in a group";
+  const spread: typeof items = [];
+  for (let round = 0; spread.length < items.length; round++) for (let g = 0; g < groups.length; g++) {
+    const found = items.filter((i) => i.group === g)[round];
+    if (found) spread.push(found);
+  }
+  const n = spread.length;
+  return { shape: "sort", prompt, options: [...spread.map((i) => ({ text: i.text, side: "left" as const })), ...groups.map((text) => ({ text, side: "right" as const }))], key: spread.map((i) => n + i.group) };
+}
+
+/**
+ * A labelled diagram: "diagram" with `@1`, `@2`, … where the blanks are, "words" the words that go in them in that order,
+ * and "extra" (up to 3) words that fit none. The core's validation (a drawable diagram that shows every blank) is `readTap`'s.
+ */
+function readLabel(raw: Record<string, unknown>, prompt: string): TapParts | string {
+  const diagram = typeof raw["diagram"] === "string" ? raw["diagram"].replace(/\r\n?/g, "\n").trim() : "";
+  const words = textsOf(raw["words"]);
+  const extra = raw["extra"] === undefined ? [] : textsOf(raw["extra"]);
+  if (diagram === "" || words === null || extra === null) return "label needs a diagram and distinct words";
+  const bank = [...words, ...extra];
+  if (new Set(bank.map((w) => w.toLowerCase())).size !== bank.length || bank.some((w) => w.length > 40)) return "the words are distinct and short";
+  const n = words.length;
+  return { shape: "label", prompt, diagram, options: [...words.map((_, i) => ({ text: String(i + 1), side: "left" as const })), ...bank.map((text) => ({ text, side: "right" as const }))], key: words.map((_, i) => n + i) };
 }
 
 /** The distinct, non-empty strings of a list of strings (case ignored), or null if there is a blank or a repeat. */
@@ -208,3 +255,30 @@ function textsOf(value: unknown): string[] | null {
 
 /** The `taughtBy` sentence of a raw question, trimmed; "" if none. */
 export const taughtSentence = (raw: Record<string, unknown>): string => sentence(raw["taughtBy"], 400);
+
+// ---- fill questions ------------------------------------------------------------------------------------------
+
+/**
+ * A fill question's prompt and gaps from `raw`, or why it is not one. A text gap is {"accepted": ["...", ...]}; a number gap is
+ * {"number": 4, "tolerance": 1, "unit": "km"} or a range {"min": 3, "max": 5, "unit": "km"}. The rules of what can be asked are
+ * the fill module's; this only reads what the model wrote into them.
+ */
+export function readFill(raw: Record<string, unknown>): { prompt: string; gaps: FillGap[] } | string {
+  const prompt = repairMarkdown(sentence(raw["prompt"], 500));
+  if (prompt === "") return "no prompt";
+  const gaps: FillGap[] = [];
+  for (const g of objects(raw["gaps"])) {
+    const accepted = Array.isArray(g["accepted"]) ? g["accepted"].map((a) => shown(a, 80)) : null;
+    if (accepted !== null) {
+      gaps.push({ kind: "text", accepted });
+      continue;
+    }
+    const unit = typeof g["unit"] === "string" && g["unit"].trim() !== "" ? shown(g["unit"], 12) : undefined;
+    const lo = g["min"], hi = g["max"];
+    if (typeof lo === "number" && typeof hi === "number" && hi >= lo) gaps.push({ kind: "number", value: (lo + hi) / 2, tolerance: (hi - lo) / 2, ...(unit ? { unit } : {}) });
+    else if (typeof g["number"] === "number") gaps.push({ kind: "number", value: g["number"], tolerance: typeof g["tolerance"] === "number" ? g["tolerance"] : 0, ...(unit ? { unit } : {}) });
+    else return "a gap is neither words nor a number";
+  }
+  const problem = validateFillQuestion({ prompt, gaps });
+  return problem === null ? { prompt, gaps } : problem;
+}

@@ -23,7 +23,13 @@
  *
  * Evidence added after the first release is additive: the `checked` kind has
  * no `map`, so an older reader ignores it, and a tap option's optional `side`
- * is an unknown key to one that predates it. A run of "I already know this"
+ * is an unknown key to one that predates it. The question kinds that came later
+ * are additive for a new optional field (`frame`, `diagram`, `reason`, `language`)
+ * but not for a new value: a reader that predates the shapes `sort` and `label`,
+ * the form `fill` or the answer `{ gaps }` finds the line fails its check and skips
+ * it (as it does any line of a shape it does not know), so on that device those
+ * questions do not exist and their attempts are evidence of a question it lacks. A
+ * run of "I already know this"
  * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
  *
  * What a caller may rely on: an `Event` is whole (its fields are what its
@@ -66,17 +72,19 @@ const questionBase = obj(
     type: oneOf("recall", "apply", "tellApart", "spotError", "transfer"),
     taughtBy: obj({ sentence: str }, { card: id("c") }),
   },
-  { context: str, card: id("c") },
+  { context: str, card: id("c"), frame: oneOf("predict", "teach", "cue") },
 );
 const tapQuestion = obj({
   form: lit("tap"),
-  shape: oneOf("choose", "order", "match", "spot"),
+  shape: oneOf("choose", "order", "match", "spot", "sort", "label"),
   prompt: str,
   options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),
-});
-const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str });
-const question = both(questionBase, either(tapQuestion, typedQuestion));
+}, { diagram: str, reason: str });
+const typedQuestion = obj({ form: lit("typed"), prompt: str, reference: str }, { language: str });
+const fillGap = either(obj({ kind: lit("text"), accepted: arr(str) }), obj({ kind: lit("number"), value: num, tolerance: num }, { unit: str }));
+const fillQuestion = obj({ form: lit("fill"), prompt: str, gaps: arr(fillGap) });
+const question = both(questionBase, either(tapQuestion, typedQuestion, fillQuestion));
 export type Question = Infer<typeof question>;
 
 // ---- evidence -------------------------------------------------------------------
@@ -157,7 +165,7 @@ const ACTS = {
       question: id("q"),
       prompt: str,
       form: oneOf("tap", "typed"),
-      answer: either(obj({ options: arr(id("o")) }), obj({ text: str }, { dictated: bool })),
+      answer: either(obj({ options: arr(id("o")) }, { reason: str }), obj({ text: str }, { dictated: bool }), obj({ gaps: arr(str) })),
       counts: oneOf("cold", "practice"),
       via: oneOf("lesson", "sitting", "free", "knowIt"),
       grades: arr(gradeSet),

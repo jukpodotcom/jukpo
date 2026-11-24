@@ -15,8 +15,9 @@ import { useSystemReducesMotion } from "./systemMotion";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
 import { core, workspace } from "./core";
 import { Diagnostics } from "./Diagnostics";
+import { FillHarness } from "./learn/FillHarness";
 import { TapHarness } from "./learn/TapHarness";
-import { TypedHarness } from "./learn/TypedHarness";
+import { CodeHarness, TypedHarness } from "./learn/TypedHarness";
 import { Home } from "./spaces/Home";
 import { SpacePage } from "./spaces/SpacePage";
 import { IdeaPage } from "./idea/IdeaPage";
@@ -130,7 +131,9 @@ function Window() {
         )}
         {showDiagnostics && <Diagnostics models={core.models} />}
         {showDiagnostics && <TapHarness />}
+        {showDiagnostics && <FillHarness />}
         {showDiagnostics && <TypedHarness />}
+        {showDiagnostics && <CodeHarness />}
       </main>
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createGrader, waitingIn } from "./grader";
+import { gradeMessage } from "./grading";
 import { gradingWorld, reply, REF } from "./grading/fixtures";
 import { DEFAULT_RULES } from "./learning/rules";
 import { fakePort } from "./fake-port";
@@ -388,3 +389,39 @@ function generousReply(user: string): string {
   const answers = (JSON.parse(user) as { answers: { answer: string; points: { point: string }[] }[] }).answers;
   return JSON.stringify({ answers: answers.map((a) => ({ answer: a.answer, points: Object.fromEntries(a.points.map((p) => [p.point, { mark: "partly", error: "x" }])) })) });
 }
+
+describe("a reason given with a pick", () => {
+  /** A choice that asks for a reason, answered with its right option and a line of why. */
+  async function reasoned(w: World, why: string) {
+    const q = await w.handle.addQuestion(
+      { form: "tap", shape: "choose", keyPoints: [w.k1], type: "apply", prompt: "Which keys move?", reason: "Only the keys next to the new node move.", options: [{ text: "Only nearby keys" }, { text: "Every key" }], key: [0], taughtBy: { sentence: "Taught." } },
+      REF,
+    );
+    const options = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((b) => b.id === q)!;
+    if (options.form !== "tap") throw new Error();
+    return w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: q, prompt: "Which keys move?", form: "tap", answer: { options: [options.options[0]!.id], reason: why }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [w.k1]: { mark: "gotIt" } } }] });
+  }
+  const outcomeOf = async (w: World, attempt: EventId) => (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
+
+  it("is read by the model with the option picked and the reference reason; until it is read the pick is pending, timing the point but confirming nothing", async () => {
+    const w = await gradingWorld();
+    const attempt = await reasoned(w, "because only keys next to it change owner");
+    const [waiting] = waitingIn(await w.handle.state(), w.record.device);
+    expect(waiting!.ask).toMatchObject({ picked: "Only nearby keys", reference: "Only the keys next to the new node move.", answer: "because only keys next to it change owner" });
+    expect(JSON.parse(gradeMessage([waiting!.ask])).answers[0].chose).toBe("Only nearby keys");
+    expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", timing: "gotIt", confirmed: false, pending: true });
+  });
+
+  it("can only be lowered by the reason: a right pick with a poor reason is Partly, a good one stays Got it", async () => {
+    const w = await gradingWorld();
+    const poor = await reasoned(w, "it just seemed right");
+    const good = await reasoned(w, "only keys next to the new node change owner");
+    w.script((_task, user) => {
+      const answers = (JSON.parse(user) as { answers: { answer: string; learner: string }[] }).answers;
+      return JSON.stringify({ answers: answers.map((x) => ({ answer: x.answer, points: { P1: x.learner.startsWith("only") ? { mark: "gotIt", quote: "only keys next to the new node" } : { mark: "notYet", missing: "No reason given.", tip: "Say why." } } })) });
+    });
+    await grader(w).flush(w.space);
+    expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
+    expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
+  });
+});

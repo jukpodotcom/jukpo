@@ -14,15 +14,53 @@ import { SelfMark, type SelfMarkPoint, type SelfMarkValue } from "./SelfMark";
 import { TypedFeedback, type PointFeedback } from "./TypedFeedback";
 import { TypedQuestion } from "./TypedQuestion";
 
+
 const k = (n: string) => `k_${n.padStart(12, "0")}` as KeyPointId;
 const m = (n: string) => `m_${n.padStart(12, "0")}` as MustHaveId;
-const REFERENCE = "Only the keys between the new node and the one before it move, and they go to the new node.";
-const POINTS: SelfMarkPoint[] = [
-  { id: k("1"), text: "Only nearby keys move", mustHaves: [{ id: m("1"), text: "the keys between the new node and its predecessor" }, { id: m("2"), text: "no other key moves" }] },
-  { id: k("2"), text: "They move to the new node", mustHaves: [{ id: m("3"), text: "to the new node" }] },
-];
 
-export function TypedHarness() {
+/** What a harness asks: its words, and the question's key points and reference. */
+export interface TypedSample {
+  button: string;
+  testId: string;
+  title: string;
+  prompt: string;
+  hint?: string;
+  reference: string;
+  points: SelfMarkPoint[];
+  /** Set for code: the language of the answer and the reference. */
+  language?: string;
+}
+
+const TEXT: TypedSample = {
+  button: "Typed harness",
+  testId: "typed-harness",
+  title: "Typed answers",
+  prompt: "On a hash ring, which keys move when a node joins?",
+  hint: "Say which keys, and where they go",
+  reference: "Only the keys between the new node and the one before it move, and they go to the new node.",
+  points: [
+    { id: k("1"), text: "Only nearby keys move", mustHaves: [{ id: m("1"), text: "the keys between the new node and its predecessor" }, { id: m("2"), text: "no other key moves" }] },
+    { id: k("2"), text: "They move to the new node", mustHaves: [{ id: m("3"), text: "to the new node" }] },
+  ],
+};
+
+const CODE: TypedSample = {
+  button: "Code harness",
+  testId: "code-harness",
+  title: "Write code",
+  prompt: "Write `owner(ring, key)`: return the first node clockwise from `key` on a sorted list of node positions.",
+  reference: "def owner(ring, key):\n    for node in ring:\n        if node >= key:\n            return node\n    return ring[0]",
+  language: "python",
+  points: [
+    { id: k("1"), text: "The next node clockwise owns the key", mustHaves: [{ id: m("1"), text: "returns the first node at or after the key" }, { id: m("2"), text: "wraps round to the first node" }] },
+  ],
+};
+
+export const CodeHarness = () => <TypedHarness sample={CODE} />;
+
+export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
+  const REFERENCE = sample.reference;
+  const POINTS = sample.points;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [sent, setSent] = useState<string | null>(null);
@@ -31,7 +69,7 @@ export function TypedHarness() {
   const [model, setModel] = useState<"pending" | "later" | "agrees" | "disagrees">("pending");
   const [notice, setNotice] = useState("");
 
-  if (!open) return <button type="button" onClick={() => setOpen(true)}>Typed harness</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>{sample.button}</button>;
 
   const feedback: PointFeedback[] = POINTS.map((p) => {
     const learner = (grade?.points[p.id]?.mark as Mark | undefined) ?? null;
@@ -56,10 +94,10 @@ export function TypedHarness() {
   const reset = () => { setText(""); setSent(null); setValue({ ticked: [], chosen: {} }); setGrade(null); setModel("pending"); setNotice(""); };
 
   return (
-    <div data-testid="typed-harness" className="fixed inset-0 z-20 overflow-y-auto bg-page p-6">
+    <div data-testid={sample.testId} className="fixed inset-0 z-20 overflow-y-auto bg-page p-6">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-heading font-semibold">Typed answers</h2>
+          <h2 className="text-heading font-semibold">{sample.title}</h2>
           <div className="flex gap-2">
             <Button onClick={reset}>Start again</Button>
             <Button onClick={() => setOpen(false)}>Close</Button>
@@ -67,11 +105,11 @@ export function TypedHarness() {
         </div>
         <StepCard label="Typed answer">
           {sent === null ? (
-            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt="On a hash ring, which keys move when a node joins?" hint="Say which keys, and where they go" value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} head={{ kind: "practice" }} />
+            <TypedQuestion maxLength={DEFAULT_RULES.answerMaxChars} prompt={sample.prompt} {...(sample.hint ? { hint: sample.hint } : {})} {...(sample.language ? { language: sample.language } : {})} value={text} onChange={setText} onSubmit={(a) => setSent(a.text)} head={sample.language ? { kind: "code", detail: "Practice" } : { kind: "practice" }} />
           ) : grade === null ? (
-            <SelfMark answer={sent} reference={REFERENCE} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
+            <SelfMark answer={sent} reference={REFERENCE} {...(sample.language ? { language: sample.language } : {})} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
-            <TypedFeedback points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
+            <TypedFeedback {...(sample.language ? { code: { language: sample.language, yours: sent, reference: REFERENCE } } : {})} points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
           )}
         </StepCard>
         {grade !== null && (

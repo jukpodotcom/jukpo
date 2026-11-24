@@ -7,9 +7,10 @@
  * questions are samples, not content.
  */
 import { useMemo, useState } from "react";
-import { answerOf, checkTap, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, checkTap, kindOf, layoutTap, startingAnswer, tapGrade, type DraftAnswer, type OptionId, type RandomPort, type TapQuestion, type TapResult } from "../../core";
 import { Button } from "../components/Button";
 import { StepCard } from "../components/StepCard";
+import { ReasonFeedback } from "./ReasonFeedback";
 import { TapAsk } from "./TapAsk";
 
 /** A repeatable source of bytes (mulberry32), so a screen of the harness is the same every time. */
@@ -39,6 +40,9 @@ export const SAMPLES: TapQuestion[] = [
   { ...base, id: q("2"), shape: "spot", prompt: "Which step is wrong?", options: [{ id: o("1"), text: "Hash the key onto the ring." }, { id: o("2"), text: "Walk anticlockwise to the first node.", feedback: "Walk clockwise: the next node on the ring owns the key." }, { id: o("3"), text: "Store the key there." }], key: [o("2")] },
   { ...base, id: q("3"), shape: "order", prompt: "Put adding a node in order.", options: [{ id: o("1"), text: "Place the node on the ring" }, { id: o("2"), text: "Find the keys it now owns" }, { id: o("3"), text: "Move only those keys" }], key: [o("1"), o("2"), o("3")] },
   { ...base, id: q("4"), shape: "match", prompt: "Match each scheme to its cost.", options: [{ id: o("1"), text: "Mod N", side: "left" }, { id: o("2"), text: "Ring", side: "left" }, { id: o("3"), text: "Moves almost every key", side: "right" }, { id: o("4"), text: "Moves about 1/N of the keys", side: "right" }], key: [o("3"), o("4")] },
+  { ...base, id: q("5"), shape: "sort", prompt: "Sort each change by how many keys it moves.", options: [{ id: o("1"), text: "Going from mod 8 to mod 9", side: "left" }, { id: o("2"), text: "Adding a node to a ring", side: "left" }, { id: o("3"), text: "Rehashing with a new seed", side: "left" }, { id: o("4"), text: "Removing a node from a ring", side: "left" }, { id: o("5"), text: "Almost every key", side: "right" }, { id: o("6"), text: "About 1/N of the keys", side: "right" }], key: [o("5"), o("6"), o("5"), o("6")] },
+  { ...base, id: q("6"), shape: "label", prompt: "Label the steps that find the node that owns a key.", diagram: 'flowchart LR\n  K[Key] --> A["@1"] --> R((Ring)) --> B["@2"] --> N[Node]', options: [{ id: o("1"), text: "1", side: "left" }, { id: o("2"), text: "2", side: "left" }, { id: o("3"), text: "Hash the key", side: "right" }, { id: o("4"), text: "Walk clockwise", side: "right" }, { id: o("5"), text: "Take it mod N", side: "right" }], key: [o("3"), o("4")] },
+  { ...base, id: q("7"), type: "tellApart", shape: "choose", reason: "Each key belongs to the next node clockwise, so only the keys the new node takes over change owner.", prompt: "A node joins a ring. Which keys move?", options: [{ id: o("1"), text: "Every key is rehashed", feedback: "That is mod N, not a ring." }, { id: o("2"), text: "Only the keys the new node takes over" }, { id: o("3"), text: "Half the keys move", feedback: "Half is what doubling the partitions moves." }], key: [o("2")] },
 ];
 
 function Sample({ question }: { question: TapQuestion }) {
@@ -46,18 +50,28 @@ function Sample({ question }: { question: TapQuestion }) {
   const [value, setValue] = useState<DraftAnswer>(() => startingAnswer(layout));
   const [result, setResult] = useState<TapResult | null>(null);
   const [guessing, setGuessing] = useState(false);
+  const [reason, setReason] = useState("");
+  const [graded, setGraded] = useState(false);
   return (
-    <StepCard label={question.shape} testId={`tap-${question.shape}`}>
+    <StepCard label={question.shape} testId={`tap-${kindOf(question) === "reason" ? "reason" : question.shape}`}>
       <TapAsk
         question={question}
         layout={layout}
         value={value}
         onChange={setValue}
+        reason={reason}
+        onReason={setReason}
         result={result}
         guessing={guessing}
         onGuessing={setGuessing}
         onSubmit={() => setResult(checkTap(question, answerOf(value) ?? []))}
-        head={{ kind: "practice" }}
+        head={{ kind: kindOf(question) ?? "practice" }}
+        after={result && question.reason !== undefined && (
+          <>
+            <ReasonFeedback reason={reason} points={graded ? [{ id: question.keyPoints[0]!, text: "", learner: null, model: { mark: "partly", missing: "It says the keys move, not why only some do.", tip: "Say who owns a key." }, quoteOk: false, confirmed: true, mark: "partly", missed: [], reteach: [] }] : []} summary={graded ? "A start: the reason names no owner." : null} pending={!graded} reading={!graded} />
+            {!graded && <Button onClick={() => setGraded(true)}>Grader reads it</Button>}
+          </>
+        )}
         next={result && (
           <>
             <output data-testid="grade" className="sr-only">{JSON.stringify(tapGrade(question, result).points)}</output>

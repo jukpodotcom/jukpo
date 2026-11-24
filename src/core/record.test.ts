@@ -1007,6 +1007,19 @@ describe("what is unknown", () => {
   });
 });
 
+describe("a question of a shape a reader does not know", () => {
+  const line = (question: object) => JSON.stringify({ id: "e_00000000zzzz", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "question.add", map: true, by: { provider: "openai", model: "m" }, question });
+  const base = { id: "q_00000000zzzz", keyPoints: ["k_000000000001"], type: "recall", taughtBy: { sentence: "s" } };
+
+  it("is read when this app knows the shape, and is skipped (not a read-only Space) when it does not: what an older app does with a sort, a label or a fill", () => {
+    const fill = { ...base, form: "fill", prompt: "[[1]]", gaps: [{ kind: "text", accepted: ["a"] }] };
+    expect(parseLine(line(fill)).kind).toBe("event");
+    expect(parseLine(line({ ...fill, gaps: [{ kind: "text" }] })).kind).toBe("skip");
+    expect(parseLine(line({ ...base, form: "tap", shape: "zigzag", prompt: "p", options: [], key: [] })).kind).toBe("skip");
+    expect(parseLine(line({ ...base, form: "tap", shape: "sort", prompt: "p", options: [], key: [] })).kind).toBe("event");
+  });
+});
+
 describe("a Space's times, for the sidebar's sort", () => {
   it("created is when it was made; lastActivity is its latest answer, and null before any", async () => {
     const port = fakePort({}, { now: 1_000_000 });

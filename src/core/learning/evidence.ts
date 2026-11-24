@@ -27,6 +27,9 @@
 import type { KeyPointId } from "../ids";
 import type { AttemptAnswer, Grade, Mark } from "../types";
 
+/** The words a grader reads in an answer: what was typed, or the reason given with a pick; "" if there are none. */
+export const wordsOf = (answer: AttemptAnswer): string => ("text" in answer ? answer.text : "reason" in answer ? (answer.reason ?? "") : "");
+
 /** What `readAnswer` needs of an answer. */
 export interface Answered {
   readonly form: "tap" | "typed";
@@ -128,7 +131,8 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
   let modelSilent = false;
   let error = false;
   let skipped = false;
-  const text = "text" in a.answer ? a.answer.text : "";
+  const text = wordsOf(a.answer);
+  const reasoned = "options" in a.answer && text !== "";
   for (const g of a.grades) {
     const p = g.points[point];
     if (!p) continue;
@@ -145,7 +149,14 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
     }
   }
   const outcome = ((): Outcome | null => {
-    if (code !== null) return { mark: code, confirmed: true, pending: false, timing: code, error };
+    if (code !== null) {
+      // A choice that also gave a reason: the pick is checked by code, but a right pick with no reason for it was a guess, so it is not settled until
+      // the grader has read the reason (which can only lower it). Till then it is pending: its timing is the pick's, so the point is scheduled, but it
+      // counts toward no level. With no grader ever, the pick stands for timing and is never confirmed.
+      if (reasoned && model === null && !modelSilent) return { mark: code, confirmed: false, pending: true, timing: code, error };
+      const mark = reasoned && model !== null ? lower(code, model) : code;
+      return { mark, confirmed: true, pending: false, timing: mark, error };
+    }
     if (learner !== null && model !== null) {
       const low = lower(learner, model);
       return { mark: low, confirmed: classOf(learner) === classOf(model), pending: false, timing: a.disputed ? learner : low, error };
@@ -159,8 +170,8 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
 
 /** Whether the answer's latest model grade of some key point credits it (Got it or Mostly) with words the answer does not hold. A question this happens on twice is flagged. */
 export function creditedWithoutQuote(a: Pick<Answered, "answer" | "grades">): boolean {
-  if (!("text" in a.answer)) return false;
-  const text = a.answer.text;
+  const text = wordsOf(a.answer);
+  if (text === "") return false;
   const latest = new Map<KeyPointId, { g: Grade; mark: Mark; quote: string | undefined }>();
   for (const g of a.grades) {
     if (g.by.kind !== "model") continue;

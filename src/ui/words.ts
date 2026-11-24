@@ -71,6 +71,16 @@ export const ACTIVITIES = {
   guessCompare: { title: "Your guess vs the lesson", why: "Setting your first guess beside what the lesson says shows you the gap, or the match, while it matters. A wrong guess isn\u2019t a failure: it\u2019s what makes the answer stay." },
   reading: { title: "The lesson", why: "The whole lesson to read through again, with no questions. It works best as a refresh before you try to recall it." },
   practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
+  cloze: { title: "Fill the gap", why: "Pulling the missing word from memory, with the rest of the sentence as a cue, is recall, not recognition: it tells you whether you know the idea or only recognise it. Type the word or a short phrase; case and small words like \u201cthe\u201d don\u2019t matter. The app checks it, and it strengthens the idea like any question." },
+  number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. Where the answer is an estimate the app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
+  reason: { title: "Choose, then say why", why: "Picking the right answer can be luck; saying why shows whether you understand it. Choose an option and write one line: the choice is checked at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
+  code: { title: "Write code", why: "Writing the code yourself shows whether you can actually do it, not just read it. A grader reads it against what a good solution does and never runs it, so any correct approach counts. Afterwards your code is shown beside a reference." },
+  predict: { title: "Predict what happens", why: "Guessing the result before you see it makes you run the idea in your head, and a wrong guess is what you learn from. Work out what happens, then check. It strengthens the idea like any question." },
+  flaw: { title: "Find the flaw", why: "Spotting what is wrong in an explanation is harder, and more lasting, than recognising what is right. Read each step as if you were checking someone else\u2019s work. It strengthens the idea like any question." },
+  teach: { title: "Teach it to a beginner", why: "Explaining an idea to someone who knows nothing about it shows what you understand and what you only recognise. Use plain words and explain any term you use. A grader reads it for being right and for being clear." },
+  cue: { title: "Cue recall", why: "With only a cue to go on, you have to pull the whole idea out of memory, which is what makes it last. Say everything you remember, in your own words; then you see what you left out." },
+  sort: { title: "Sort into groups", why: "Deciding which group each thing belongs to makes you use the idea's rule, not just recognise a word. Drag an item into a group, or choose it and then the group. Like any question, it strengthens the idea; the level moves at a recall after a gap." },
+  label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
   selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
   typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
@@ -118,6 +128,26 @@ export const ANSWERED = {
   /** Match: the learner's pair, and the right partner of a wrongly paired item. */
   yourPair: "Your pair",
   goesWith: (partner: string) => `Goes with: ${partner}`,
+  /** Label: what a screen reader is told of the diagram. */
+  diagramSource: (source: string) => `Diagram, as its source, with the blanks numbered: ${source.replace(/\s+/g, " ")}`,
+  /** Sort: the group the learner chose, and the group a wrongly placed item belongs in. */
+  yourGroup: "Your group",
+  belongsIn: (group: string) => `Belongs in: ${group}`,
+  notSorted: "Not sorted yet",
+  /** Write code: the learner's code and the reference beside it. */
+  yourCode: "Your code",
+  referenceCode: "A reference solution",
+  /** A reason given with a pick. */
+  yourReason: "Your reason",
+  whyPrompt: "Why? Say it in one line.",
+  whyLabel: "Your reason",
+  readingReason: "Reading your reason\u2026",
+  laterReason: "The grader will read your reason later. Until then your choice stands, but it doesn\u2019t move your level.",
+  /** Fill: beside a box that was right, and what was accepted beside one that was not. */
+  fillRight: "Right",
+  /** A number's box holds something that is not a number (or has another unit): it is not sent. */
+  fillUnreadable: (unit?: string) => `Couldn\u2019t read that as a number${unit ? ` in ${unit}` : ""}. Write just the number.`,
+  fillExpected: (answer: string) => `Right answer: ${answer}`,
   /** The re-teach under a typed answer's points, and its list of what to include. */
   reteach: "Once more, short",
   include: "A full answer also says",
@@ -172,4 +202,16 @@ export const SITTING = {
 } as const;
 
 /** The help line under a typed answer's box. */
+/** The line over the box of a typed question of a kind that says how to answer it (the plain typed question has its own). */
+export const KIND_HINT: Partial<Record<ActivityKind, string>> = {
+  predict: "Say what happens, and why.",
+  teach: "Explain it in plain words, as you would to someone who has never heard of it.",
+  cue: "Say everything you remember about it, in your own words.",
+  flaw: "Say what is wrong, and what is right instead.",
+  code: "Write your code.",
+};
+
+/** The line under a code box: how Tab works and how to leave it, and what happens to the code. */
+export const CODE_HELP = "Tab indents. To leave the box with the keyboard, press Esc and then Tab. Ctrl+Enter sends. Your code is read by a grader and is never run. \u201cMostly guessing\u201d is optional: a right answer then becomes practice.";
+
 export const TYPED_HELP = "\u201cMostly guessing\u201d is optional: a right answer then becomes practice, which still strengthens the idea. To dictate, use your system\u2019s dictation in this box.";

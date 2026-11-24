@@ -13,9 +13,10 @@
  * the right answer and the misconception are on the options.
  */
 import type { ReactNode } from "react";
-import { answerOf, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
+import { answerOf, numberedDiagram, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
+import { TextInput } from "../components/Controls";
 import { Verdict } from "../components/Marks";
 import { Foot, Part } from "../components/StepCard";
 import { ANSWERED, type ActivityKind } from "../words";
@@ -24,10 +25,15 @@ import { TapChoose } from "./TapChoose";
 import { TapGuessing } from "./TapGuessing";
 import { TapMatch } from "./TapMatch";
 import { TapOrder } from "./TapOrder";
+import { TapSort } from "./TapSort";
 import { TapSpot } from "./TapSpot";
 import { Prose } from "../prose/Prose";
+import { fenced } from "../prose/fence";
 
-const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch };
+/** The longest line of why a learner may give with a pick. */
+const REASON_MAX = 200;
+
+const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch, sort: TapSort, label: TapMatch };
 
 export interface StepHead {
   kind: ActivityKind;
@@ -53,11 +59,14 @@ export function QuietActions({ onNotTaught, onReport, more }: { onNotTaught?(not
   );
 }
 
-export function TapAsk({ question, layout, value, onChange, result, guessing, onGuessing, onSubmit, head, after, next, leave, quiet, onNotTaught, onReport }: {
+export function TapAsk({ question, layout, value, onChange, reason = "", onReason, result, guessing, onGuessing, onSubmit, head, after, next, leave, quiet, onNotTaught, onReport }: {
   question: TapQuestion;
   layout: TapLayout;
   value: DraftAnswer;
   onChange(value: DraftAnswer): void;
+  /** For a choice that asks for a reason: the line so far, and where it goes. */
+  reason?: string;
+  onReason?(text: string): void;
   result: TapResult | null;
   guessing: boolean;
   onGuessing(guessing: boolean): void;
@@ -75,14 +84,36 @@ export function TapAsk({ question, layout, value, onChange, result, guessing, on
   onReport?(note: string): void;
 }) {
   const Shape = SHAPES[question.shape];
-  const ready = answerOf(value) !== null;
+  const asksReason = question.reason !== undefined;
+  const ready = answerOf(value) !== null && (!asksReason || reason.trim() !== "");
   return (
     <>
       <Part>
         <ActivityHeader kind={head.kind} detail={head.detail} note={head.note} status={result && <Verdict tone={result.right ? "right" : "wrong"}>{result.right ? ANSWERED.right : ANSWERED.wrong}</Verdict>} />
         {head.context}
         <div className="font-medium text-ink"><Prose text={question.prompt} /></div>
+        {question.diagram && (
+          <div data-testid="label-diagram">
+            <Prose text={fenced(numberedDiagram(question.diagram), "mermaid")} />
+            {/* The picture has no text of its own to a screen reader: its source, with the blanks numbered, says where each blank sits. */}
+            <p className="sr-only">{ANSWERED.diagramSource(numberedDiagram(question.diagram))}</p>
+          </div>
+        )}
         <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
+        {asksReason && !result && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-small text-faint">{ANSWERED.whyPrompt}</span>
+            <TextInput
+              aria-label={ANSWERED.whyLabel}
+              maxLength={REASON_MAX}
+              value={reason}
+              onChange={(e) => onReason?.(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && ready) onSubmit();
+              }}
+            />
+          </label>
+        )}
         {!result && <TapGuessing checked={guessing} onChange={onGuessing} />}
       </Part>
       {result && after && <Part>{after}</Part>}

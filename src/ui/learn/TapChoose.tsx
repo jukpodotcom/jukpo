@@ -30,7 +30,7 @@ export function pickState(id: OptionId, value: DraftAnswer, result: TapResult | 
 const TAG: Partial<Record<OptionState, string>> = { right: ANSWERED.yours, wrong: ANSWERED.yours, missed: ANSWERED.theRight };
 
 export function TapChoose({ question, layout, value, onChange, result }: TapProps) {
-  if (layout.shape === "match") return null;
+  if (!("options" in layout)) return null;
   const done = !!result;
   return (
     <div role="radiogroup" aria-label={question.prompt} className="flex flex-col gap-2">

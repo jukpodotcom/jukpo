@@ -46,6 +46,27 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([a, q("recall", { context: "kitchen" })])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
+  it("among questions of one type, prefers a way of asking not used lately: a sort after a run of plain choices", () => {
+    const choose = (ctx: string) => q("recall", { form: "tap", shape: "choose", options: [], key: [], context: ctx });
+    const used = choose("kitchen");
+    const plain = choose("bus");
+    const sort = q("recall", { form: "tap", shape: "sort", options: [], key: [], context: "garden" });
+    // All three are recall and unseen again; the choice was asked last, so the sort comes first although the plain choice is earlier in the bank.
+    const p = point([plain, sort, used], [at(used, 30)]);
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(sort.id);
+    // With the sort asked more recently than the choice, the choice is next.
+    const p2 = point([plain, sort, used], [at(used, 40), at(sort, 30)]);
+    expect(nextQuestion(idea(p2), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
+  });
+
+  it("never prefers a way of asking by a question that is held, even when that way is the one not used lately", () => {
+    const used = q("recall", { form: "tap", shape: "choose", options: [], key: [], context: "kitchen" });
+    const plain = q("recall", { form: "tap", shape: "choose", options: [], key: [], context: "bus" });
+    const sort = q("recall", { form: "tap", shape: "sort", options: [], key: [], context: "garden" });
+    const p = { ...point([plain, sort, used], [at(used, 30)]), held: [sort.id] } as KeyPointView;
+    expect(nextQuestion(idea(p), [K], NOW, DEFAULT_RULES)?.id).toBe(plain.id);
+  });
+
   it("never gives a transfer case or a retired one from an ordinary pick, and respects a typed-only need", () => {
     const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
     const typed = q("apply");

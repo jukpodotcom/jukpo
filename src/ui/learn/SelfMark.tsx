@@ -20,6 +20,8 @@ import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Controls";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
+import { Prose } from "../prose/Prose";
+import { fenced } from "../prose/fence";
 import { ACTIVITIES, markResult, SELF_MARK } from "../words";
 
 export interface SelfMarkPoint {
@@ -36,7 +38,7 @@ export interface SelfMarkValue {
 const MARKS: readonly Mark[] = ["gotIt", "mostly", "partly", "notYet"];
 const CHOICES = MARKS.map((m) => ({ id: m, label: MARK_WORDS[m] }));
 
-export function SelfMark({ answer, reference, points, value, onChange, onDone, rules, note, leave }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode }) {
+export function SelfMark({ answer, reference, language, points, value, onChange, onDone, rules, note, leave }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode }) {
   const [changing, setChanging] = useState<ReadonlySet<KeyPointId>>(new Set());
   const marks = selfMarks(points, value.ticked, value.chosen, rules);
   const grade = selfGrade(points, value.ticked, value.chosen, rules);
@@ -59,13 +61,13 @@ export function SelfMark({ answer, reference, points, value, onChange, onDone, r
           {answer !== null && (
             <div data-testid="self-mark-yours" className="flex flex-col gap-1.5 bg-recessed px-5 py-4">
               <Eyebrow>{SELF_MARK.yours}</Eyebrow>
-              <p className="whitespace-pre-wrap text-body text-ink">{answer}</p>
+              {language !== undefined ? <Prose text={fenced(answer, language)} /> : <p className="whitespace-pre-wrap text-body text-ink">{answer}</p>}
             </div>
           )}
           {reference && (
             <div data-testid="self-mark-good" className="flex flex-col gap-1.5 px-5 py-4">
               <Eyebrow>{SELF_MARK.good}</Eyebrow>
-              <p className="text-body text-ink">{reference}</p>
+              {language !== undefined ? <Prose text={fenced(reference, language)} /> : <p className="text-body text-ink">{reference}</p>}
             </div>
           )}
         </div>

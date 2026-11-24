@@ -38,6 +38,9 @@ export interface Answered {
   readonly why: ColdWhy | null;
 }
 
+/** How the record classes an answer: a grader reads a typed answer; a code checks every other (a fill too), so it counts as a tap does. */
+export const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
+
 const findIdea = (state: SpaceState, idea: IdeaView["id"]): IdeaView | undefined => state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea);
 
 /** What a question would count for if answered now, and when it would count again: the tag before an answer, and the claim in it. */
@@ -66,7 +69,7 @@ export function claim(
     const seen = k.evidence.filter((a) => a.question === question.id && !a.cancelled).reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
     const verdict = judge(
       {
-        at: now, form: question.form, claimed: options.practice ? "practice" : "cold", ...(options.practice ? { claimedWhy: options.practice } : {}),
+        at: now, form: evidenceForm(question), claimed: options.practice ? "practice" : "cold", ...(options.practice ? { claimedWhy: options.practice } : {}),
         cancelled: false, frozen: view!.frozen, guessing: options.guessing === true, seenAt: seen, speaksTo: true,
       },
       k.track,
@@ -102,7 +105,7 @@ export async function answer(
 ): Promise<Answered> {
   const { counts, why } = claim(state, rules, now, idea, question, options);
   const attempt = await space.recordAttempt({
-    idea, keyPoints: question.keyPoints, question: question.id, prompt: question.prompt, form: question.form, answer: given,
+    idea, keyPoints: question.keyPoints, question: question.id, prompt: question.prompt, form: evidenceForm(question), answer: given,
     ...(options.guessing ? { guessing: true } : {}), counts, ...(counts === "practice" && why ? { why } : {}),
     via: options.via, ...(options.sitting ? { sitting: options.sitting } : {}), grades: options.grades,
   });

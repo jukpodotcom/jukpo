@@ -25,6 +25,12 @@ describe("the grading prompt", () => {
     expect(msg.answers[1].points.map((p: { point: string }) => p.point)).toEqual(["P2", "P3"]);
     expect(JSON.stringify(msg)).not.toContain("k_");
   });
+  it("says when an answer is code, and that it is never run", () => {
+    const msg = JSON.parse(gradeMessage([{ ...ask(1, "1"), language: "python", answer: "def f(): pass" }, ask(2, "1")]));
+    expect(msg.answers[0].language).toBe("python");
+    expect(msg.answers[1]).not.toHaveProperty("language");
+    expect(GRADE_SYSTEM).toMatch(/cannot run it/);
+  });
   it("is asked on the Standard tier as JSON under its task id, with the marker phrase", async () => {
     const w = await gradingWorld();
     w.script(() => reply({ P1: { mark: "untested" } }));

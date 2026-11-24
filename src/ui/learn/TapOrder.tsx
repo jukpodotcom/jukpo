@@ -58,7 +58,7 @@ function Asking({ question, layout, value: draft, onChange }: TapProps) {
   const focusId = useRef<OptionId | null>(null);
   const handles = useRef(new Map<OptionId, HTMLButtonElement>());
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-  const texts = new Map((layout.shape === "match" ? [] : layout.options).map((o) => [o.id, o.text] as const));
+  const texts = new Map(("options" in layout ? layout.options : []).map((o) => [o.id, o.text] as const));
 
   // A moved row is a new place in the list; keep the keyboard where it was.
   // The focus is given back once, and only if the move lost it.

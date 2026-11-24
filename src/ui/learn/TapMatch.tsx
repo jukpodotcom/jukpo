@@ -9,12 +9,15 @@
  * the component's own state. `answerOf(value)` says when every pair is made.
  */
 import { useState } from "react";
-import type { OptionId, TapQuestion, TapResult } from "../../core";
+import { blankMark, type OptionId, type TapQuestion, type TapResult } from "../../core";
 import { cx } from "../components/cx";
 import { ANSWERED } from "../words";
 import { OptionContent, optionClass } from "./Option";
 import type { TapProps } from "./TapChoose";
 import { Line } from "../prose/Prose";
+
+/** A blank of a labelled diagram is shown as the number the diagram draws; every other left item as written. */
+const leftText = (question: TapQuestion, text: string) => (question.shape === "label" ? blankMark(Number(text)) : text);
 
 export function TapMatch(props: TapProps) {
   return props.result ? <Answered question={props.question} result={props.result} /> : <Asking {...props} />;
@@ -32,7 +35,7 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
         return (
           <li key={l.id} className={optionClass(state)}>
             <OptionContent state={state} indicator={null} tag={ANSWERED.yourPair} feedback={state === "wrong" && m?.partner ? ANSWERED.goesWith(text(m.partner)) : null}>
-              <Line text={l.text} /> <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "\u2014"}
+              <Line text={leftText(question, l.text)} /> <span aria-hidden className="text-faint">{"\u2192"}</span><span className="sr-only">, paired with</span> {text(result.given[i]) ? <Line text={text(result.given[i])} /> : "\u2014"}
             </OptionContent>
           </li>
         );
@@ -43,7 +46,7 @@ function Answered({ question, result }: { question: TapQuestion; result: TapResu
 
 function Asking({ question, layout, value, onChange }: TapProps) {
   const [held, setHeld] = useState<OptionId | null>(null);
-  if (layout.shape !== "match") return null;
+  if (!("left" in layout)) return null;
   const { left, right } = layout;
   const partnerOf = (leftId: OptionId) => value[left.findIndex((l) => l.id === leftId)] ?? null;
   const leftOf = (rightId: OptionId) => left.find((l) => partnerOf(l.id) === rightId)?.id ?? null;
@@ -92,10 +95,10 @@ function Asking({ question, layout, value, onChange }: TapProps) {
 
   return (
     <div role="group" aria-label={question.prompt} className="grid grid-cols-2 gap-x-6 gap-y-2">
-      <ul aria-label="Left" className="flex flex-col gap-2">
-        {left.map((l, i) => item(l.id, l.text, partnerOf(l.id) ? i + 1 : null, text(partnerOf(l.id)), held === l.id, () => pickLeft(l.id)))}
+      <ul aria-label={question.shape === "label" ? "Blanks" : "Left"} className="flex flex-col gap-2">
+        {left.map((l, i) => item(l.id, leftText(question, l.text), partnerOf(l.id) ? i + 1 : null, text(partnerOf(l.id)), held === l.id, () => pickLeft(l.id)))}
       </ul>
-      <ul aria-label="Right" className="flex flex-col gap-2">
+      <ul aria-label={question.shape === "label" ? "Word bank" : "Right"} className="flex flex-col gap-2">
         {right.map((r) => {
           const owner = leftOf(r.id);
           return item(r.id, r.text, owner ? left.findIndex((l) => l.id === owner) + 1 : null, text(owner), false, () => pickRight(r.id));

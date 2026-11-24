@@ -31,8 +31,9 @@ import type { TeachingQuestion } from "../space";
 import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
 import { MIN_TYPES } from "../learning/bank";
+import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../rich";
-import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
+import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";
 export const REFILL_TASK = "bank.refill";
@@ -43,6 +44,27 @@ export const REFILL_MARKER = "You write more questions for one key point of a Ju
 export const WHOLE_MARKER = "You write one question that uses all the key points of a Jukpo idea together";
 
 export const MAX_WHOLE = 2;
+/** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program. */
+export const MAX_CODE = 1500;
+export const MAX_CODE_LINES = 25;
+
+/** No more than this many questions of one kind (a sort, a cloze, a teach-it…) for one key point in one reply: a way of asking is for where it fits, not for variety. */
+export const MAX_PER_KIND = 2;
+
+const FRAMES = ["predict", "teach", "cue"] as const;
+
+/** Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
+function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
+  if (question.form === "fill") return frame === "predict";
+  if (question.form === "tap") return frame === "predict" && question.shape === "choose" && question.reason === undefined;
+  return question.language === undefined;
+}
+
+/** A language as a name a highlighter knows it by ("python", "c++", "sql"): short, plain, lower case; undefined if it is not one. */
+export function readLanguage(value: unknown): string | undefined {
+  const name = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return /^[a-z][a-z0-9+#.-]{0,19}$/.test(name) ? name : undefined;
+}
 
 const TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
 type QuestionType = (typeof TYPES)[number];
@@ -86,7 +108,7 @@ export interface RefillInput extends IdeaFacts {
   /** How many more practice questions, and whether a transfer case. */
   readonly need: { readonly practice: number; readonly transfer: boolean };
   /** What the key point's bank already has: types and contexts used, and prompts (so none is repeated), and the contexts of the idea's other questions. */
-  readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; readonly contexts: readonly string[] };
+  readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; /** The kinds (a sort, a cloze…) the key point's questions already have, so the cap on one kind counts them too. */ readonly kinds?: readonly string[]; readonly contexts: readonly string[] };
   /** A question the learner reported as wrong and that was withdrawn, with what they said: this one replaces it. */
   readonly replaces?: { readonly prompt: string; readonly note: string | null };
 }
@@ -103,8 +125,25 @@ export interface RefillResult {
   readonly dropped: Dropped;
 }
 
-const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
+const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
 Types: recall (state it), apply (use it in a case), tellApart (tell it from a neighbouring idea), spotError (find the mistake: a tap "spot" or a typed one), transfer. "context" is the situation the question is set in.`;
+
+/**
+ * The question kinds beyond the plain tap and typed answer, and when each fits: said once, for the grid and for a refill. A kind is
+ * a way to ask, so it is used where it fits the key point and not for variety; most questions stay plain.
+ */
+const KINDS = `Besides the plain questions, you may use the kinds below, each only where it really fits the key point and the idea's kind, never for variety: a fact suits a fill or a cue; a concept a sort, a reason, a tell-apart or a teach; a procedure an order, a predict, a label, a number or code; a viewpoint a reason or a teach. Never more than two of one kind for a key point, and most of a key point's questions stay plain. Mix them sensibly: do not use every kind for one idea.
+Four of them are ways of asking a question you already know how to write, marked with "frame":
+- predict: "frame": "predict" on a choose, fill or typed question whose prompt shows a short piece of code or a scenario and asks what it prints, returns or does next (or, as a typed question, to say what happens and why). Use it for a procedure, or a rule applied to a case.
+- flaw: a "spot" question with "type": "spotError" whose items are the sentences or steps of a short explanation that has a mistake in it, for a concept the learner might explain wrongly; each wrong step names the wrong answer it expresses.
+- teach: "frame": "teach" on a typed question that asks the learner to explain the key point to a complete beginner, in plain words; for a concept or a viewpoint. Its "reference" is such an explanation: plain, with no jargon left unexplained.
+- cue: "frame": "cue" on a typed question whose prompt is only a cue (a term, a name, a situation) and asks the learner to say everything they remember about it; for a fact or a definition. Its "reference" is what a full answer says.
+The rest are new ways of answering:
+- sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.
+- fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).
+- reason: a "choose" question with "reason": "..." (one short line: why the right option is right) is a choice the learner must also say why for, which a grader reads. Use it where the why matters more than the pick (a concept, a viewpoint, a tell-apart), and write the options so that a lucky guess is not enough.
+- code: {"form": "typed", "language": "python", "prompt": "...", "reference": "..."} asks the learner to write code, in a code editor. "language" is the plain lower-case name of the language (python, javascript, sql, bash, ...). "reference" is a short, complete solution in that language, as plain code with its line breaks and indentation (no fence, no explanation; at most 15 lines), and the prompt says exactly what to write. It is read by a grader and never run. Use it only when the idea is itself about writing code (a programming idea, or a command, query or pattern), never to quiz a concept that is not code, and not more than once for a key point; never for a transfer case or a whole-idea question.
+- label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
 
 const GRID_RULES = `A transfer case is typed, on one key point, in a context found nowhere in the lesson and in no other question: a new situation in which the same idea has to be used.`;
 
@@ -115,6 +154,8 @@ Write the bank as a grid. For EACH key point write at least the number of practi
 ${QUESTION_SHAPE}
 
 ${TAP_FORMS}
+
+${KINDS}
 
 ${GRID_RULES}
 
@@ -129,6 +170,8 @@ Write only the questions asked for, all on P1, with "points": ["P1"]. Use types 
 ${QUESTION_SHAPE}
 
 ${TAP_FORMS}
+
+${KINDS}
 
 ${GRID_RULES}
 
@@ -224,6 +267,8 @@ interface ReadContext {
   readonly used: readonly string[];
   /** Prompts the point already has. */
   readonly prompts: readonly string[];
+  /** Kinds the point already has (a refill): they count toward the cap. */
+  readonly kinds?: readonly string[];
 }
 
 const empty = (): Record<DropReason, number> => ({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
@@ -243,7 +288,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const prompt = repairMarkdown(sentence(raw["prompt"], 500));
     const isWhole = on.length > 1;
     // Whole-idea: every key point of the idea, typed, never a transfer case (D17). Anything else is on one key point.
-    if (!type || (form !== "tap" && form !== "typed") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
+    if (!type || (form !== "tap" && form !== "typed" && form !== "fill") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
       dropped[type && isWhole ? "misplaced" : "shape"]++;
       continue;
     }
@@ -266,20 +311,35 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const base = { keyPoints: on.map((p) => p.id), type: type as QuestionType, taughtBy: { ...(card >= 0 ? { card } : {}), sentence: taught } };
     let question: TeachingQuestion;
     if (form === "typed") {
-      const reference = repairMarkdown(sentence(raw["reference"], 1000));
-      if (reference === "") {
+      // Code is read as written: its indentation and any <tag> in it are part of it.
+      const language = raw["language"] === undefined ? undefined : readLanguage(raw["language"]);
+      const reference = language !== undefined ? sentence(raw["reference"], MAX_CODE) : repairMarkdown(sentence(raw["reference"], 1000));
+      if (reference === "" || (language !== undefined && reference.split("\n").length > MAX_CODE_LINES) || (raw["language"] !== undefined && (language === undefined || isWhole || type === "transfer"))) {
         dropped.shape++;
         continue;
       }
-      question = { ...base, form, prompt, reference };
+      question = { ...base, form, prompt, reference, ...(language !== undefined ? { language } : {}) };
+    } else if (form === "fill") {
+      const fill = readFill(raw);
+      if (typeof fill === "string") {
+        dropped.shape++;
+        continue;
+      }
+      question = { ...base, form, prompt: fill.prompt, gaps: fill.gaps };
     } else {
-      const tap = readTap(raw, on);
+      const tap = readTap(raw, on, "bank");
       if (typeof tap === "string") {
         dropped.shape++;
         continue;
       }
-      question = { ...base, form, shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key };
+      question = { ...base, form, shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key, ...(tap.diagram !== undefined ? { diagram: tap.diagram } : {}), ...(tap.reason !== undefined ? { reason: tap.reason } : {}) };
     }
+    const frame = FRAMES.find((f) => f === raw["frame"]);
+    if (raw["frame"] !== undefined && (!frame || isWhole || !frameFits(frame, question))) {
+      dropped.shape++;
+      continue;
+    }
+    if (frame) question = { ...question, frame };
     // A practice question keeps its context only if it is one of the Space's; a transfer case's is judged below.
     const context = type === "transfer" ? given : ctx.contexts.find((c) => sameWords(c, given));
     if (context) question = { ...question, context };
@@ -291,8 +351,19 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   const kept: TeachingQuestion[] = [];
   const transferred = new Set<KeyPointId>();
   const contextsUsed = [...ctx.used, ...candidates.filter((c) => !c.transfer).flatMap((c) => (c.question.context ? [c.question.context] : []))];
+  const ways = new Map<string, number>();
+  // A refill is for one key point, and what it already has counts toward the cap.
+  for (const k of ctx.kinds ?? []) ways.set(`${ctx.points[0]!.id}:${k}`, (ways.get(`${ctx.points[0]!.id}:${k}`) ?? 0) + 1);
   for (const c of candidates) {
     if (!c.transfer) {
+      // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
+      const kind = c.question.keyPoints.length > 1 ? null : kindOf(c.question);
+      const key = `${c.points[0]!.id}:${kind}`;
+      if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= MAX_PER_KIND) {
+        dropped.misplaced++;
+        continue;
+      }
+      if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
       kept.push(c.question);
       continue;
     }
@@ -338,7 +409,7 @@ export function readBank(text: string, input: BankInput): BankResult | string {
 export function readRefill(text: string, input: RefillInput): RefillResult | string {
   try {
     const points = labelled([{ id: input.point.id, text: input.point.text, wrongs: input.point.wrongs }]);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: false, used: input.have.contexts, prompts: input.have.prompts });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: false, used: input.have.contexts, prompts: input.have.prompts, ...(input.have.kinds ? { kinds: input.have.kinds } : {}) });
     // No more than were asked for: practice questions, and a transfer case only if one was wanted.
     const practice = questions.filter((q) => q.type !== "transfer").slice(0, input.need.practice);
     const transfer = input.need.transfer ? questions.filter((q) => q.type === "transfer").slice(0, 1) : [];

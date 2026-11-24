@@ -94,24 +94,38 @@ interface QuestionBase {
   readonly keyPoints: KeyPointId[];
   readonly type: "recall" | "apply" | "tellApart" | "spotError" | "transfer";
   readonly context?: string;
+  /** The way the question is put, when it is one of the framings of the mechanic it already is: predict what happens, teach it to a beginner, recall it from a cue. */
+  readonly frame?: "predict" | "teach" | "cue";
   readonly taughtBy: { readonly card?: CardId; readonly sentence: string };
   /** Set when it is a card's one-tap check. */
   readonly card?: CardId;
 }
 export type TapQuestion = QuestionBase & {
   readonly form: "tap";
-  readonly shape: "choose" | "order" | "match" | "spot";
+  readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
   readonly prompt: string;
   readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string; /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right" }[];
   readonly key: OptionId[];
+  /** Only for `label`: the Mermaid source, with `@1`, `@2`, … where the blanks are. */
+  readonly diagram?: string;
+  /** Only for `choose`: a one-line reason for the right option. The learner says why they chose, and a grader reads it against this. */
+  readonly reason?: string;
 };
-export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string };
-export type Question = TapQuestion | TypedQuestion;
+/** `language` is set when the answer is code in that language (a code editor, and the reference is code, never run). */
+export type TypedQuestion = QuestionBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string };
+/** What goes in one gap of a fill question: words (any of those accepted) or a number (the value, give or take the tolerance). */
+export type FillGap =
+  | { readonly kind: "text"; readonly accepted: string[] }
+  | { readonly kind: "number"; readonly value: number; readonly tolerance: number; readonly unit?: string };
+/** A question answered by typing into one or two gaps, and checked by code. The prompt marks a gap `[[1]]`, `[[2]]`; a gap with no mark is drawn after it. */
+export type FillQuestion = QuestionBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] };
+export type Question = TapQuestion | TypedQuestion | FillQuestion;
 
 /** A question as a caller makes it: the core gives it its ids, and a tap question's key is the indexes of its right options. */
 export type NewQuestion =
   | (Omit<TapQuestion, "id" | "options" | "key"> & { options: { text: string; misconception?: WrongId; feedback?: string; side?: "left" | "right" }[]; key: number[] })
-  | Omit<TypedQuestion, "id">;
+  | Omit<TypedQuestion, "id">
+  | Omit<FillQuestion, "id">;
 
 // ---- evidence ---------------------------------------------------------------------------------------
 
@@ -127,7 +141,8 @@ export interface Grade {
   points: Partial<Record<KeyPointId, { mark: Mark | "untested"; ticked?: MustHaveId[]; quote?: string; error?: string; missing?: string; tip?: string }>>;
 }
 
-export type AttemptAnswer = { options: OptionId[] } | { text: string; dictated?: boolean };
+/** A tap's answer is its options; a choice that asks for a reason also has the reason. */
+export type AttemptAnswer = { options: OptionId[]; reason?: string } | { text: string; dictated?: boolean } | { gaps: string[] };
 
 export interface AttemptInput {
   /** The idea at the time, for History; never used to join. */
@@ -135,6 +150,7 @@ export interface AttemptInput {
   keyPoints: KeyPointId[];
   question: QuestionId;
   prompt: string;
+  /** How the answer was graded: "tap" for every answer a code checks (a fill too), "typed" for one a grader reads. */
   form: "tap" | "typed";
   answer: AttemptAnswer;
   guessing?: boolean;
