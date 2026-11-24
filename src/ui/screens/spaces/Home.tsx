@@ -90,6 +90,8 @@ export function Home() {
 
 function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHome>>; onExpand(): void }) {
   const ws = useWorkspace();
+  // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws (or does not redraw) this component's parent.
+  const { folders } = useSnapshot().sidebar;
   const [history, setHistory] = useState(false);
   const [all, setAll] = useState(false);
   const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);
@@ -159,7 +161,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
             const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
             const opened = state.areas.filter((a) => a.ideas.length > 0).length;
             const next = nextOf(state, learning);
-            const folder = snap_folder(ws, entry.id);
+            const folder = folders.folders.find((f) => f.id === folders.of[entry.id])?.title ?? null;
             return (
               <button key={entry.id} type="button" data-recent={entry.title} onClick={() => ws.go({ page: "space", space: entry.id })} className="flex w-full items-center gap-3.5 px-4 py-[13px] text-left hover:bg-hover">
                 <SpaceTile space={entry} size="md" />
@@ -202,10 +204,4 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       <HomeHistory open={history} onClose={() => setHistory(false)} spaces={home.historySpaces} today={home.today} />
     </>
   );
-}
-
-/** The folder a Space is drawn in, by name, or null. */
-function snap_folder(ws: ReturnType<typeof useWorkspace>, id: string): string | null {
-  const { folders } = ws.snapshot().sidebar;
-  return folders.folders.find((f) => f.id === folders.of[id])?.title ?? null;
 }
