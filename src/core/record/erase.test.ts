@@ -538,6 +538,28 @@ describe("when in doubt, nothing is erased", () => {
     expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
   });
 
+  it("lines kept aside for an erased Space whose removal failed are cleared at the next sweep", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await port.device.writeText(`orphans/${id}/x.jsonl`, "{}");
+    await record.archiveSpace(id);
+    await port.record.eraseSpace(id);
+    let fail = true;
+    const remove = port.device.remove.bind(port.device);
+    port.device.remove = async (path) => {
+      if (fail) {
+        fail = false;
+        throw new Error("busy");
+      }
+      return remove(path);
+    };
+    await expect(record.sweep()).rejects.toThrow("busy");
+    expect(port.device.text(`orphans/${id}/x.jsonl`)).toBe("{}");
+    await record.sweep();
+    expect(port.device.paths().filter((p) => p.startsWith(`orphans/${id}/`))).toEqual([]);
+  });
+
   it("a record made by a newer Jukpo sweeps nothing and says nothing may be forgotten, whatever its markers say", async () => {
     const port = fakePort();
     const record = await openRecord(port);

@@ -80,6 +80,59 @@ describe("what the notes keep on this device", () => {
     await next.forgetSpaces(new Set(["s_a"]));
     expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual([]);
   });
+  it("a second ask while an erased Space's text is being removed waits for that removal, and does not start another", async () => {
+    const port = fakePort();
+    const device = createNotesDevice(port.device, () => 0, () => undefined);
+    await device.load();
+    device.writeStash("s_a", { space: { text: "words", base: "h" } });
+    await device.flush();
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const started = new Promise<void>((r) => (reached = r));
+    const removed: string[] = [];
+    const remove = port.device.remove.bind(port.device);
+    port.device.remove = async (path) => {
+      removed.push(path);
+      reached();
+      await gate;
+      return remove(path);
+    };
+    const first = device.forgetSpaces(new Set(["s_a"]));
+    let secondDone = false;
+    const second = device.forgetSpaces(new Set(["s_a"])).then(() => void (secondDone = true));
+    await started;
+    expect(secondDone).toBe(false);
+    open();
+    await second;
+    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual([]);
+    await first;
+    expect(removed).toEqual(["drafts/notes-s_a.json", "orphans/notes-s_a.json"]);
+  });
+  it("an erased Space's text whose removal failed is removed at the next ask, and its orphan is removed all the same", async () => {
+    const port = fakePort();
+    const errors: unknown[] = [];
+    const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
+    await device.load();
+    device.writeStash("s_a", { space: { text: "words", base: "h" } });
+    device.writeOrphan("s_a", { space: { text: "older", base: "h" } });
+    await device.flush();
+    let fail = true;
+    const remove = port.device.remove.bind(port.device);
+    port.device.remove = async (path) => {
+      if (fail && path.startsWith("drafts/")) {
+        fail = false;
+        throw new Error("busy");
+      }
+      return remove(path);
+    };
+    await device.forgetSpaces(new Set(["s_a"]));
+    expect(errors).toHaveLength(1);
+    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual(["drafts/notes-s_a.json"]);
+    await device.forgetSpaces(new Set(["s_a"]));
+    expect(port.device.paths().filter((p) => p.includes("s_a"))).toEqual([]);
+    expect(errors).toHaveLength(1);
+  });
 });
 
 describe("how each Space's page was left, as the file keeps it", () => {

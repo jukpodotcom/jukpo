@@ -16,6 +16,7 @@
  */
 import type { DeviceFiles } from "../port";
 import type { IdeaId, QuestionId, SpaceId } from "../ids";
+import { forgetOnce } from "../device/forget-once";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
 const path = (idea: IdeaId): string => `drafts/${idea}.json`;
@@ -74,7 +75,8 @@ export async function writeGuess(device: Files, idea: IdeaId, lesson: string, te
 /** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
 async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
   const out: string[] = [];
-  for (const f of await device.list("drafts").catch(() => [])) {
+  // A folder that is not there lists as empty; one that cannot be listed is a failure, tried again at the next sweep.
+  for (const f of await device.list("drafts")) {
     if (f.kind !== "file" || !/^i_[0-9a-z]{12}(\.guess)?\.json$/.test(f.name)) continue;
     try {
       const raw: unknown = JSON.parse((await device.readText(`drafts/${f.name}`)) ?? "null");
@@ -89,16 +91,13 @@ async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: 
 
 /**
  * Forgets the drafts and guesses of Spaces erased from the record, whether this device erased them or sync did. Each Space's are
- * looked for once while the sweep lives, so a read of the record that finds nothing newly erased reads no draft.
+ * looked for until they are gone, then not again while the sweep lives (forget-once.ts), so a read of the record that finds
+ * nothing newly erased reads no draft. Rejects if a removal failed; the next call tries again.
  */
 export function createDraftSweep(device: Pick<DeviceFiles, "list" | "readText" | "remove">): { forgetSpaces(gone: ReadonlySet<string>): Promise<void> } {
-  const swept = new Set<string>();
   return {
-    async forgetSpaces(gone) {
-      const fresh = new Set([...gone].filter((s) => !swept.has(s)));
-      if (fresh.size === 0) return;
-      for (const s of fresh) swept.add(s);
-      for (const path of await draftsOf(device, fresh)) await device.remove(path);
-    },
+    forgetSpaces: forgetOnce(async (spaces) => {
+      for (const path of await draftsOf(device, spaces)) await device.remove(path);
+    }),
   };
 }

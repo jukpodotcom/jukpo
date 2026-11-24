@@ -146,6 +146,53 @@ describe("the unsent draft", () => {
     await createDraftSweep(device).forgetSpaces(new Set([w.space]));
     expect(await readDraft(device, w.idea, w.question)).toBe("");
   });
+  it("of an erased Space: a second ask while they are being removed waits for that removal, and does not look again", async () => {
+    const w = await gradingWorld();
+    const device = w.port.device;
+    await writeDraft(device, w.idea, w.question, "half", w.space);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const started = new Promise<void>((r) => (reached = r));
+    let lists = 0;
+    const list = device.list.bind(device);
+    device.list = async (path) => (lists++, list(path));
+    const remove = device.remove.bind(device);
+    device.remove = async (path) => {
+      reached();
+      await gate;
+      return remove(path);
+    };
+    const sweep = createDraftSweep(device);
+    const first = sweep.forgetSpaces(new Set([w.space]));
+    let secondDone = false;
+    const second = sweep.forgetSpaces(new Set([w.space])).then(() => void (secondDone = true));
+    await started;
+    expect(secondDone).toBe(false);
+    open();
+    await Promise.all([first, second]);
+    expect(await readDraft(device, w.idea, w.question)).toBe("");
+    expect(lists).toBe(1);
+  });
+  it("of an erased Space whose removal failed are looked for again at the next ask", async () => {
+    const w = await gradingWorld();
+    const device = w.port.device;
+    await writeDraft(device, w.idea, w.question, "half", w.space);
+    let fail = true;
+    const remove = device.remove.bind(device);
+    device.remove = async (path) => {
+      if (fail) {
+        fail = false;
+        throw new Error("busy");
+      }
+      return remove(path);
+    };
+    const sweep = createDraftSweep(device);
+    await expect(sweep.forgetSpaces(new Set([w.space]))).rejects.toThrow("busy");
+    expect(await readDraft(device, w.idea, w.question)).toBe("half");
+    await sweep.forgetSpaces(new Set([w.space]));
+    expect(await readDraft(device, w.idea, w.question)).toBe("");
+  });
 });
 
 describe("what a learner says against a question", () => {

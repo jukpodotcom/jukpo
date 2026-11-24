@@ -107,6 +107,7 @@ import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
+import { forgetOnce } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { view, whole, type SpaceState } from "./replay";
 import { spread } from "./positions";
@@ -369,8 +370,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 
   /** Marker files whose bytes are not a marker's, set aside once each (to `damaged/`): they erase nothing. */
   const damagedMarkers = new Set<string>();
-  /** Erased Spaces whose kept-aside lines on this device were cleared in this session. */
-  const cleared = new Set<SpaceId>();
 
   /**
    * The record's markers: the Spaces erased on any device. Read, never written, here: only the port's `eraseSpace` makes one.
@@ -437,14 +436,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /** The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away first. Once per Space per session. */
-  async function clearLeftovers(gone: ReadonlySet<SpaceId>): Promise<void> {
-    for (const sid of gone) {
-      if (cleared.has(sid)) continue;
-      cleared.add(sid);
-      await port.device.remove(`orphans/${sid}`);
-    }
-  }
+  /**
+   * The lines this device kept aside (`setAside`) for erased Spaces, whether this device erased the folder or sync took it away
+   * first. Once per Space per session, once it succeeded; one that failed is tried again at the next sweep (forget-once.ts).
+   */
+  const clearLeftovers = forgetOnce(async (gone) => {
+    for (const sid of gone) await port.device.remove(`orphans/${sid}`);
+  });
 
   /** Every idea of a live Space, with where it is, in the order of `spaces()`: what a bridge's ends are looked for in. */
   async function liveIdeas(): Promise<SpaceBridge["other"][]> {

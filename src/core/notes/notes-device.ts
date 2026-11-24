@@ -20,6 +20,7 @@
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "../device/device-files";
+import { forgetOnce } from "../device/forget-once";
 
 /** The panel's width in CSS px: where a drag stops, and where it starts and goes back to (a double click on its edge). */
 export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
@@ -129,9 +130,10 @@ export interface NotesDevice {
   flush(): Promise<void>;
   /**
    * Forgets what is kept for Spaces erased from the record: how their page was left, their notebook's reads and their dismissed copies
-   * (written only if there was any), and their unsaved text, kept and orphaned (removed once per Space while this lives: an orphan
-   * kept after that, for a Space whose notebook still had text, stays until the next start). Resolves when those files are gone;
-   * they go before anything asked for after it is written.
+   * (written only if there was any), and their unsaved text, kept and orphaned (removed once per Space while this lives, see
+   * forget-once.ts: an orphan kept after that, for a Space whose notebook still had text, stays until the next start). Resolves when
+   * those files are gone, or their removal failed (said once, and tried again at the next call); they go before anything asked
+   * for after it is written.
    */
   forgetSpaces(gone: ReadonlySet<string>): Promise<void>;
 }
@@ -140,8 +142,6 @@ export interface NotesDevice {
 export function createNotesDevice(device: DeviceFiles, now: () => number, onError: (error: unknown) => void, windowMs?: () => number): NotesDevice {
   let state = DEFAULT_NOTES;
   let writes: Promise<void> = Promise.resolve();
-  /** Erased Spaces whose files were removed in this session. */
-  const filesForgotten = new Set<string>();
   const update = (change: (current: DeviceNotes) => DeviceNotes): void => {
     state = change(state);
     const text = serializeNotes(state);
@@ -161,6 +161,16 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
       dismissed: Object.fromEntries(Object.entries(n.dismissed).filter(([k]) => !ofGone(k))),
     }));
   };
+  /** Erased Spaces' unsaved text, kept and orphaned, in the write queue: both files are tried, whichever fails. */
+  const forgetFiles = forgetOnce((spaces) => {
+    const run = writes.then(async () => {
+      const tried = await Promise.allSettled([...spaces].flatMap((s) => [device.remove(stashPath(s)), device.remove(orphanPath(s))]));
+      const failed = tried.find((t) => t.status === "rejected");
+      if (failed) throw failed.reason;
+    });
+    writes = run.catch(onError);
+    return run;
+  });
   return {
     async load() {
       state = parseNotes(await device.readText(FILE).catch(() => null), now(), windowMs?.());
@@ -169,16 +179,10 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const fresh = [...gone].filter((s) => !filesForgotten.has(s));
-      for (const space of fresh) {
-        filesForgotten.add(space);
-        writes = writes.then(async () => {
-          await device.remove(stashPath(space));
-          await device.remove(orphanPath(space));
-        }).catch(onError);
-      }
+      const files = forgetFiles(gone);
       forgetKept(gone);
-      return fresh.length > 0 ? writes : Promise.resolve();
+      // A failure was said by the write queue.
+      return files.catch(() => undefined);
     },
     writeOrphan(space, drafts) {
       const text = `${JSON.stringify({ format: 1, drafts })}\n`;
