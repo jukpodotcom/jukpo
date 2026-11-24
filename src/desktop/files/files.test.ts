@@ -76,10 +76,10 @@ describe("desktop files", () => {
     }
   });
 
-  it("follows symlinks that stay inside", async () => {
+  it("refuses symlinks that stay inside too, so a path is always the file it names", async () => {
     await files.writeText("real/a.txt", "a");
     await symlink(join(dir, "real"), join(dir, "alias"));
-    expect(await files.readText("alias/a.txt")).toBe("a");
+    await expect(files.readText("alias/a.txt")).rejects.toThrow(/^ESCAPE:/);
   });
 
   it("errors carry a code and the relative path, never the absolute one", async () => {
@@ -143,13 +143,90 @@ describe("stat and list sizes", () => {
     expect(after).toEqual({ ...(await files.stat("a.txt")), name: "a.txt" });
   });
 
-  it("does not follow a link out of the root when listing", async () => {
+  it("does not show a link when listing, so nothing of what lies outside the root is told", async () => {
     const outside = await mkdtemp(join(tmpdir(), "jukpo-outside-"));
     try {
       await writeFile(join(outside, "big.txt"), "x".repeat(1000));
       await symlink(join(outside, "big.txt"), join(dir, "l"));
-      const [l] = await files.list("");
-      expect(l?.size).toBeLessThan(1000);
+      expect(await files.list("")).toEqual([]);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+/** Whether this platform lets the test make a symlink (Windows needs a privilege for one). */
+const canLink = await (async () => {
+  const probe = await mkdtemp(join(tmpdir(), "jukpo-link-"));
+  try {
+    await symlink(probe, join(probe, "l"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await rm(probe, { recursive: true, force: true });
+  }
+})();
+
+describe.skipIf(!canLink)("a symlink under the root, wherever it leads", () => {
+  it("cannot reach a device file the renderer may not see: every operation through a link is refused, and listing does not show one", async () => {
+    await writeFile(join(dir, "secrets.json"), '{"key":"sk-dummy"}');
+    await writeFile(join(dir, "settings.json"), '{"format":1}');
+    await mkdir(join(dir, "drafts"));
+    await symlink(join(dir, "secrets.json"), join(dir, "drafts", "peek.json"));
+    await symlink(dir, join(dir, "drafts", "up"));
+    await writeFile(join(dir, "drafts", "mine.json"), "{}");
+    const f = createDeviceFiles(dir, { visible: ["drafts"] });
+    const calls: [string, () => Promise<unknown>][] = [
+      ["read a linked file", () => f.readText("drafts/peek.json")],
+      ["read through a linked folder", () => f.readText("drafts/up/secrets.json")],
+      ["stat through a linked folder", () => f.stat("drafts/up/settings.json")],
+      ["list a linked folder", () => f.list("drafts/up")],
+      ["write through a linked folder", () => f.writeText("drafts/up/settings.json", "{}")],
+      ["write a linked file", () => f.writeText("drafts/peek.json", "{}")],
+      ["append to a linked file", () => f.appendText("drafts/peek.json", "x")],
+      ["append through a linked folder", () => f.appendText("drafts/up/settings.json", "x")],
+      ["remove through a linked folder", () => f.remove("drafts/up/secrets.json")],
+      ["remove a link", () => f.remove("drafts/peek.json")],
+    ];
+    for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
+    expect((await f.list("drafts")).map((e) => e.name)).toEqual(["mine.json"]);
+    expect(await readFile(join(dir, "secrets.json"), "utf8")).toBe('{"key":"sk-dummy"}');
+    expect(await readFile(join(dir, "settings.json"), "utf8")).toBe('{"format":1}');
+  });
+
+  it("cannot write a marker by hand or into an erased Space's folder through a link, nor erase through one", async () => {
+    const S = "s_000000000001";
+    const record = createRecordFiles(dir);
+    await mkdir(join(dir, "erased"));
+    await writeFile(join(dir, `erased/${S}.json`), `{"format":1,"space":"${S}"}\n`);
+    await mkdir(join(dir, `spaces/${S}/notes`), { recursive: true });
+    await writeFile(join(dir, `spaces/${S}/notes/space.md`), "# T\n");
+    await symlink(join(dir, `spaces/${S}`), join(dir, "spaces/s_000000000002"));
+    await symlink(join(dir, "erased"), join(dir, "inbox"));
+    const notes = (await record.stat(`spaces/${S}/notes/space.md`).catch(() => null)) ?? { kind: "file" as const, size: 4, modified: 0 };
+    const calls: [string, () => Promise<unknown>][] = [
+      ["append into an erased Space", () => record.appendText("spaces/s_000000000002/log/d_000000000001/2026-11.jsonl", "x\n")],
+      ["write absent into an erased Space", () => record.writeText("spaces/s_000000000002/notes/other.md", "x", "absent")],
+      ["write over a version in an erased Space", () => record.writeText("spaces/s_000000000002/notes/space.md", "x", { ...notes, hash: hashText("# T\n") })],
+      ["write a marker", () => record.writeText("inbox/s_000000000003.json", '{"format":1,"space":"s_000000000003"}\n', "absent")],
+      ["read through a link", () => record.readText("spaces/s_000000000002/notes/space.md")],
+      ["erase through a link", () => record.eraseSpace("s_000000000002")],
+    ];
+    for (const [what, call] of calls) await expect(call(), what).rejects.toThrow(/^ESCAPE:/);
+    expect(await readdir(join(dir, `spaces/${S}`))).toEqual(["notes"]);
+    expect(await readdir(join(dir, `spaces/${S}/notes`))).toEqual(["space.md"]);
+    expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
+    expect((await record.list("spaces")).map((e) => e.name)).toEqual([S]);
+  });
+
+  it("does not write through a temporary folder that is a link", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "jukpo-outside-"));
+    try {
+      await symlink(outside, join(dir, ".tmp"));
+      await expect(files.writeText("a.txt", "x")).rejects.toThrow(/^ESCAPE:/);
+      await expect(createRecordFiles(dir).writeText("a.txt", "x", "absent")).rejects.toThrow(/^ESCAPE:/);
+      expect(await files.stat("a.txt")).toBeNull();
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
