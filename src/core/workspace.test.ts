@@ -4,6 +4,11 @@ import type { AreaId, FolderId, SpaceId } from "./ids";
 import { openRecord } from "./record";
 import { createWorkspace, type Workspace } from "./workspace";
 import { whenIconsLoaded } from "./style";
+import { createLessons } from "./lessons";
+import { createModels } from "./models";
+import { createTeaching } from "./teaching";
+import { DEFAULT_RULES } from "./learning/rules";
+import { CONTEXTS, bankReply, lessonReply, refillReply } from "./teaching/fixtures";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -465,5 +470,81 @@ describe("the big picture of a Space that has none", () => {
     for (let i = 0; i < 5; i++) await settle();
     expect(port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(2);
     expect(typeof w.work.ensureOverview).toBe("function");
+  });
+});
+
+describe("lesson work a Space owes is settled in the background", () => {
+  /** A Space with one idea whose lesson is written, and a not-taught report on it that no lesson has answered (its rewrite was lost). */
+  async function owed(port: FakePort) {
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    port.models.script = (request) =>
+      request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : request.task === "bank.refill" ? [refillReply(1, 2, true)] : request.task === "idea.check" ? ['{"ok": true}'] : echo(request);
+    const record = await openRecord(port);
+    const sid = await record.createSpace({ title: "Light", areas: [{ title: "First" }] });
+    const space = record.space(sid);
+    await space.set(sid, { contexts: CONTEXTS });
+    const area = (await space.state()).areas[0]!.id;
+    const idea = await space.addIdea(area as AreaId, { title: "Capture", kind: "concept", afterThis: "Say it." });
+    for (const n of [1, 2, 3]) await space.addKeyPoint(idea, `Key point ${n}`);
+    await space.set(idea, { opened: true });
+    const lessons = createLessons({ models: createModels(port.models), teaching: createTeaching(createModels(port.models)), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => undefined });
+    await lessons.ensure(sid, idea);
+    await lessons.idle();
+    return { record, sid, space, idea };
+  }
+  const rewritten = (port: FakePort) => port.models.requests.filter((r) => r.task === "idea.lesson").length;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+  };
+
+  it("at start, in every Space: a report a restart left unanswered gets its rewrite", async () => {
+    const port = fakePort();
+    const o = await owed(port);
+    const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
+    await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
+    expect(rewritten(port)).toBe(1);
+    const w = createWorkspace(port);
+    await w.start();
+    await until(() => rewritten(port) === 2);
+    expect(rewritten(port)).toBe(2);
+    await w.lessons.idle();
+    expect((await o.space.state()).areas[0]!.ideas[0]!.complaints).toEqual([]);
+  });
+
+  it("after the record changes (another device's report arriving by sync), the Space on screen is settled; nothing owed asks no model", async () => {
+    const port = fakePort();
+    const o = await owed(port);
+    const w = createWorkspace(port);
+    await w.start();
+    w.go({ page: "space", space: o.sid });
+    await w.lessons.idle();
+    await settle();
+    const before = port.models.requests.length;
+    // Nothing owed: refreshing asks nothing of a model.
+    await w.refresh();
+    await settle();
+    expect(port.models.requests.length).toBe(before);
+    const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
+    await o.space.report({ what: "notTaught", idea: o.idea, question: asked.id });
+    await w.refresh();
+    await until(() => rewritten(port) === 2);
+    expect(rewritten(port)).toBe(2);
+    await w.lessons.idle();
+  });
+
+  it("a Space opened has its next New idea written ahead", async () => {
+    const port = fakePort();
+    const o = await owed(port);
+    const area = (await o.space.state()).areas[0]!.id;
+    const next = await o.space.addIdea(area as AreaId, { title: "Next", kind: "concept", afterThis: "Say it." });
+    for (const n of [1, 2, 3]) await o.space.addKeyPoint(next, `Key point ${n}`);
+    const w = createWorkspace(port);
+    await w.start();
+    await w.lessons.idle();
+    expect(port.models.requests.filter((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"'))).toHaveLength(0);
+    w.go({ page: "space", space: o.sid });
+    await until(() => port.models.requests.some((r) => r.task === "idea.lesson" && r.messages[0]!.content.includes('Idea: "Next"')));
+    await w.lessons.idle();
+    expect((await o.space.state()).areas[0]!.ideas.find((i) => i.title === "Next")!.lesson).not.toBeNull();
   });
 });
