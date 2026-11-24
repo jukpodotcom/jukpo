@@ -78,8 +78,13 @@ export interface Sittings {
   subscribe(listener: () => void): () => void;
   /** The Space Start would sit in now, or null if no Space has anything to do. */
   chosen(): Promise<{ readonly space: SpaceId; readonly title: string } | null>;
-  /** Starts a sitting; false (and nothing started) if no Space has anything to do. A Start that a later Start or a leave overtook while it was planning does nothing, and says true: what the learner asked for last is what they get. */
-  begin(options: BeginOptions): Promise<boolean>;
+  /**
+   * Starts a sitting; false (and nothing started) if no Space has anything to do. Resolves once its first step is shown, which
+   * may wait on a model (a first lesson being written); `accepted` is told the Space as soon as the sitting is under way, before
+   * that, so its page can open at once and show the wait itself. A Start that a later Start or a leave overtook while it was
+   * planning does nothing (`accepted` is not told), and says true: what the learner asked for last is what they get.
+   */
+  begin(options: BeginOptions, accepted?: (space: SpaceId) => void): Promise<boolean>;
   /** The learner is done with this step: on to the next. */
   next(): Promise<void>;
   /** At "everything due today": another new idea, or practice on today's ideas. */
@@ -354,7 +359,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       }
     },
 
-    async begin(options) {
+    async begin(options, accepted) {
       // Reserved before anything is awaited: a Start or a leave that comes while this one is ending the last sitting or planning takes a later number, and this one then does nothing.
       const g = ++gen;
       let r: Running;
@@ -378,6 +383,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
         run = r;
         session = { space: found.id, title: found.title, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, error: null };
         for (const l of listeners) l();
+        accepted?.(found.id);
+        if (!live(g)) return true;
         // A Space's first Start shows its big picture if the record has it. If not, it is asked for again (the learner's work, as when the Space was made) and shown at the next Start: a sitting never waits on a model.
         if (!(await overviews()).has(found.id)) {
           if (found.state.overview) r.overviewToShow = true;

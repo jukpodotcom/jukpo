@@ -428,13 +428,16 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         // Where the learner went is where they are.
       } else if (to.kind === "sitting") {
         set({ settingsSection: saved.settings });
-        // Not through `startSitting`: it goes to the sitting's page when it is begun, which a learner who has moved meanwhile must not be taken to.
-        const started = await sittings.begin({ space: to.space, revisitsOnly: to.revisitsOnly });
-        if (moved()) {
-          // They went elsewhere while it was being restored: the sitting is let go, and can be started again from its Space or Home.
-          if (started) void sittings.leave();
-        } else if (started && sittings.state()) go({ page: "sitting", space: to.space });
-        else go({ page: "space", space: to.space });
+        // Not through `startSitting`: a learner who has moved meanwhile is not taken to the sitting's page, and the sitting is let go
+        // at once (it can be started again from its Space or Home). One who has not is taken there as soon as it is under way;
+        // leaving it from there ends it (`go`).
+        let followed = false;
+        const started = await sittings.begin({ space: to.space, revisitsOnly: to.revisitsOnly }, (space) => {
+          if (moved()) return void sittings.leave();
+          followed = true;
+          go({ page: "sitting", space });
+        });
+        if (!followed && !moved() && !(started && sittings.state())) go({ page: "space", space: to.space });
       } else if (to.kind === "ended") {
         go({ page: "space", space: to.space });
         set({ notice: "Your sitting ended when Jukpo closed. Start another from here when you are ready." });
@@ -619,12 +622,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     return made;
   }
 
+  /** The sitting's page opens as soon as the sitting is under way: its first step (a lesson being written, say) is waited for there. */
   async function startSitting(options: BeginOptions): Promise<void> {
     set({ notice: null });
-    const started = await sittings.begin(options);
-    const now = sittings.state();
-    if (started && now) go({ page: "sitting", space: now.space });
-    else if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
+    const started = await sittings.begin(options, (space) => go({ page: "sitting", space }));
+    if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
   }
 
   /** The idea session being opened by the last `go`, for a reopen that goes on from it. */

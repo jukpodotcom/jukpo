@@ -213,6 +213,10 @@ export const WAITING = {
   sittingOpening: "Opening the lesson… a moment.",
 } as const;
 
+/** The heading of the activity pill's list: what runs and what waits, said apart ("1 running · 4 waiting"), never added up. */
+export const workHeading = (running: number, waiting: number): string =>
+  running + waiting === 0 ? "Nothing running now" : [running > 0 ? `${running} running` : null, waiting > 0 ? `${waiting} waiting` : null].filter((x) => x !== null).join(" · ");
+
 /** The sitting's own words at "everything due today". */
 export const SITTING = {
   everything: "Everything due today",

@@ -75,6 +75,9 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
 
     // Once nothing runs, the pill is quiet again (nothing moves).
     await expect(pill).toHaveAttribute("data-state-working", "no", { timeout: 60_000 });
+    // It says so: the call that just finished is not shown as if it still ran (no line, no phase, no clock).
+    await expect(pill).toHaveText("Nothing running", { timeout: 10_000 });
+    await expect(pill.getByTestId("pill-phase")).toHaveCount(0);
     await expect.poll(() => pillSpace(win)).toBe("52px");
 
     // Settings › Appearance turns it off.
@@ -163,6 +166,8 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     const waiting = list.getByTestId("activity-waiting").getByRole("button");
     await expect(waiting).toHaveText(/\d+ more waiting for a turn/, { timeout: 20_000 });
     await expect(waiting).toHaveAttribute("aria-expanded", "false");
+    // The heading says what runs and what waits apart.
+    await expect(list.getByTestId("activity-heading")).toHaveText(/^\d+ running · \d+ waiting$/);
     await waiting.focus();
     await win.keyboard.press("Enter");
     await expect(waiting).toHaveAttribute("aria-expanded", "true");

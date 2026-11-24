@@ -7,8 +7,14 @@
  * exactly when the record holds a typed answer of this device, not cancelled,
  * that no model has graded, so a restart, a failed call or a closed window
  * forgets nothing and a retry is simply the next trigger. Also hidden: the
- * batch size (the rules' `gradeBatch`, three), that one batch is in flight at a
- * time.
+ * batch size (the rules' `gradeBatch`, three); that flushes run one after
+ * another, one batch in flight at a time, while an answer graded at once
+ * never waits behind them; and the claims that keep the two apart: an answer
+ * is claimed by the batch it is in while that batch is with the model, so no
+ * other work sends it then, and an answer graded once stays claimed (a record
+ * read taken before its grade was written cannot send it again). An answer
+ * graded at once that a flush's batch holds waits for that batch, not the
+ * whole flush, and is graded alone if the batch did not grade it.
  * Not defended against: a model that swaps two answers' labels (the quote check catches
  * it only for a Got it or Mostly), and answers of a device that is gone (each device grades its
  * own, so they stay ungraded).
@@ -127,108 +133,148 @@ export function createGrader(deps: GraderDeps): Grader {
     state = next;
     for (const l of [...listeners]) l();
   };
+  /** Flushes, one after another. */
   let chain: Promise<void> = Promise.resolve();
-  let current: { stop(): void } | null = null;
-  let currentAutomatic = false;
+  /** The calls with the model now, each marked automatic (a flush's) or not (an answer graded at once). */
+  const calls = new Map<{ stop(): void }, boolean>();
+  /** The answers in a batch with the model, each to when that batch is over; and those graded here, which stay claimed. */
+  const claimed = new Map<EventId, Promise<void>>();
+  const graded = new Set<EventId>();
   let generation = 0;
   /** A failure of the model itself (no model, signed out) was met: `answered` sends nothing until a `flush`, and its answer waits. */
   let held = false;
-  const last: { failure: Failure | null } = { failure: null };
+  /** What one run of the grader met: its own, so a run beside it cannot clear or overwrite it. */
+  interface Run {
+    failure: Failure | null;
+  }
 
   /** Grades one batch of `space`'s waiting answers and says how it went. */
-  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[], automatic: boolean): Promise<Outcome> {
+  async function gradeBatch(record: LearningRecord, space: SpaceId, batch: readonly Waiting[], automatic: boolean, run: Run): Promise<Outcome> {
     const handle = record.space(space);
     const mine = generation;
-    set({ ...state, grading: true });
-    let graded: Graded[];
+    let call: { stop(): void } | null = null;
+    let replied: Graded[];
     let by: ModelRef;
     try {
       if (mine !== generation) return "stopped";
       if (automatic && !(await deps.models.workSettings()).background) return "stopped";
-      const call = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
-      currentAutomatic = automatic;
-      current = call;
-      ({ graded, by } = await call.result);
+      const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
+      call = asked;
+      calls.set(asked, automatic);
+      set({ ...state, grading: true });
+      ({ graded: replied, by } = await asked.result);
       if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
     } catch (e) {
       const m = toModelError(e);
       if (m.code === "STOPPED") return "stopped";
-      last.failure = { code: m.code, message: m.message };
+      run.failure = { code: m.code, message: m.message };
       return DOWN.includes(m.code) ? "down" : "bad";
     } finally {
-      current = null;
-      currentAutomatic = false;
-      set({ ...state, grading: false });
+      if (call) calls.delete(call);
+      if (calls.size === 0 && state.grading) set({ ...state, grading: false });
     }
     // Writing is not grading: a grade that was written stays, and the ones that were not wait.
     try {
       for (const [i, w] of batch.entries()) {
-        const { points, summary } = graded[i]!;
+        const { points, summary } = replied[i]!;
         await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points, ...(summary ? { summary } : {}) });
+        graded.add(w.attempt);
       }
     } catch {
-      last.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
+      run.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
       return "save";
     }
     return "graded";
   }
 
   /** Grades `waiting` of one Space in batches of `size`; false if nothing more should be tried in this flush. */
-  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number, automatic: boolean): Promise<boolean> {
-    while (waiting.length > 0) {
-      const batch = waiting.slice(0, size);
-      const outcome = await gradeBatch(record, id, batch, automatic);
-      if (outcome === "down") held = true;
-      if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
-      if (outcome === "bad") {
-        // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
-        for (const w of batch.length > 1 ? batch : []) {
-          const alone = await gradeBatch(record, id, [w], automatic);
-          if (alone !== "graded" && alone !== "bad") {
-            if (alone === "down") held = true;
-            return false;
+  async function work(record: LearningRecord, id: SpaceId, waiting: Waiting[], size: number, automatic: boolean, run: Run): Promise<boolean> {
+    for (;;) {
+      // Each batch is taken from what no other work has claimed or graded meanwhile, and claimed for as long as it is with the model.
+      const free = waiting.filter((w) => !claimed.has(w.attempt) && !graded.has(w.attempt));
+      const batch = free.slice(0, size);
+      if (batch.length === 0) return true;
+      const release = claim(batch);
+      try {
+        const outcome = await gradeBatch(record, id, batch, automatic, run);
+        if (outcome === "down") held = true;
+        if (outcome === "down" || outcome === "save" || outcome === "stopped") return false;
+        if (outcome === "bad") {
+          // One answer the model cannot grade must not hold the others: try each alone. One that fails alone is passed over for this flush and stays waiting for the next.
+          for (const w of batch.length > 1 ? batch : []) {
+            const alone = await gradeBatch(record, id, [w], automatic, run);
+            if (alone !== "graded" && alone !== "bad") {
+              if (alone === "down") held = true;
+              return false;
+            }
           }
         }
+      } finally {
+        release();
       }
-      waiting = waiting.slice(batch.length);
+      waiting = free.slice(batch.length);
     }
-    return true;
+  }
+
+  /** Claims `batch`'s answers for the work grading them; returns the release, which ends the claim and tells whoever waits on it. */
+  function claim(batch: readonly Waiting[]): () => void {
+    let end!: () => void;
+    const over = new Promise<void>((r) => (end = r));
+    for (const w of batch) claimed.set(w.attempt, over);
+    return () => {
+      for (const w of batch) if (claimed.get(w.attempt) === over) claimed.delete(w.attempt);
+      end();
+    };
+  }
+
+  /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one. */
+  async function waitingOf(record: LearningRecord, id: SpaceId, only: EventId | undefined): Promise<Waiting[] | null> {
+    try {
+      return waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
+    } catch {
+      return null;
+    }
   }
 
   /** One run of the grader: `only` is the one answer of `space` to grade alone, else everything waiting is graded in batches. */
+  async function job(space: SpaceId | undefined, only: EventId | undefined): Promise<void> {
+    const record = deps.record();
+    if (!record || record.readOnly) return;
+    if (!only && !(await deps.models.workSettings()).background) {
+      backgroundStopped = true;
+      return;
+    }
+    if (only && held) return;
+    if (!only) held = false;
+    const run: Run = { failure: null };
+    const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
+    for (const id of spaces) {
+      let waiting = await waitingOf(record, id, only);
+      // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, failed,
+      // background work turned off), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
+      for (let e = only && claimed.get(only); e; e = only && claimed.get(only)) {
+        await e;
+        if (graded.has(only!)) return;
+        waiting = await waitingOf(record, id, only);
+      }
+      if (waiting === null) continue;
+      if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only, run))) break;
+    }
+    if (state.failed?.code !== run.failure?.code || state.failed?.message !== run.failure?.message) set({ ...state, failed: run.failure });
+  }
+
+  /** Starts a run: an answer graded at once starts now; a flush starts after the flushes before it. Never rejects. */
   function flushOf(space: SpaceId | undefined, only?: EventId): Promise<void> {
-    const job = async () => {
-      const record = deps.record();
-      if (!record || record.readOnly) return;
-      if (!only && !(await deps.models.workSettings()).background) {
-        backgroundStopped = true;
-        return;
-      }
-      if (only && held) return;
-      if (!only) held = false;
-      last.failure = null;
-      const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
-      for (const id of spaces) {
-        let waiting: Waiting[];
-        try {
-          waiting = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
-        } catch {
-          continue;
-        }
-        if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only))) break;
-      }
-      const now: Failure | null = (last as { failure: Failure | null }).failure;
-      if (state.failed?.code !== now?.code || state.failed?.message !== now?.message) set({ ...state, failed: now });
-    };
-    const run = chain.then(job, job);
-    chain = run.catch(() => undefined);
+    const start = () => job(space, only).catch(() => undefined);
+    if (only) return start();
+    chain = chain.then(start);
     return chain;
   }
   let backgroundStopped = false;
   deps.models.onWorkSettings((settings) => {
     if (!settings.background) {
       backgroundStopped = true;
-      if (currentAutomatic) current?.stop();
+      for (const [call, automatic] of calls) if (automatic) call.stop();
     } else if (backgroundStopped) {
       backgroundStopped = false;
       void flushOf(undefined);
@@ -245,7 +291,7 @@ export function createGrader(deps: GraderDeps): Grader {
     flush: (space) => flushOf(space),
     stop() {
       generation++;
-      current?.stop();
+      for (const call of calls.keys()) call.stop();
     },
   };
 }

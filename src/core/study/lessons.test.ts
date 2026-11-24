@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
@@ -494,6 +494,57 @@ describe("background preparation switch", () => {
     await w.release();
     await Promise.all([preparing, opening]);
     expect((await w.view(id)).lesson).not.toBeNull();
+  });
+
+  it("urgent practice promotes upkeep paused with background work off: its call runs again, once, in the learner's turn", async () => {
+    const w = await world({ hold: ["bank.refill"] });
+    const idea = await w.idea("A");
+    w.lessons.show(w.sid);
+    w.lessons.focus(idea);
+    await w.lessons.ensure(w.sid, idea);
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await vi.waitFor(() => expect(w.stops).toEqual(["bank.refill"]));
+    const asked = tasks(w.calls).filter((t) => t === "bank.refill").length;
+    const urgent = w.lessons.maintain(w.sid, idea, true);
+    await vi.waitFor(() => expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(asked + 1));
+    expect(w.models.activity.view().running.map((c) => c.task)).toEqual(["bank.refill"]);
+    expect(w.models.activity.view().queued).toEqual([]);
+    await w.release();
+    await urgent;
+  });
+
+  it("urgent practice promotes upkeep waiting at background rank: it takes the learner's turn, and no second upkeep starts", async () => {
+    const w = await world({ hold: ["bank.refill"] });
+    const a = await w.idea("A");
+    const b = await w.idea("B");
+    await w.lessons.ensure(w.sid, a);
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+    // A's upkeep holds the one background slot; B's waits behind it.
+    await w.lessons.ensure(w.sid, b);
+    await vi.waitFor(() => expect(w.models.activity.view().queued.map((c) => c.task)).toContain("bank.refill"));
+    const urgent = w.lessons.maintain(w.sid, b, true);
+    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => c.task)).toEqual(["bank.refill", "bank.refill"]));
+    expect(w.models.activity.view().queued).toEqual([]);
+    expect(w.stops).toEqual([]);
+    await w.release();
+    await urgent;
+    await w.lessons.idle();
+  });
+
+  it("upkeep raised to urgent while it reads the settings, with background work off, still runs", async () => {
+    const w = await world();
+    const idea = await w.idea("A");
+    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    w.lessons.show(w.sid);
+    w.lessons.focus(idea);
+    await w.lessons.ensure(w.sid, idea);
+    await w.lessons.idle();
+    expect(tasks(w.calls)).not.toContain("bank.refill");
+    const quiet = w.lessons.maintain(w.sid, idea);
+    const urgent = w.lessons.maintain(w.sid, idea, true);
+    await Promise.all([quiet, urgent]);
+    expect(tasks(w.calls)).toContain("bank.refill");
   });
 
   it("re-enabling prepares only the next two ideas in the Space on screen", async () => {
@@ -1159,23 +1210,23 @@ describe("the learner is never kept waiting by background work", () => {
     expect(w.calls.length).toBeGreaterThan(before);
   });
 
-  it("gives a model call in the learner's turn before background work's next call", async () => {
+  it("gives the learner's call their slot at once: a lesson the learner moved away from is paused for it, and written again later", async () => {
     const w = await world({ gate: true });
     const a = await w.idea("Alpha");
     const b = await w.idea("Beta");
     const c = await w.idea("Gamma");
     const background = [w.lessons.ensure(w.sid, a), w.lessons.ensure(w.sid, b)];
-    await new Promise((r) => setTimeout(r, 50));
-    // Both slots are held by Alpha's and Beta's lessons. The learner opens Gamma, and waits for a turn.
+    await vi.waitFor(() => expect(w.calls).toHaveLength(2));
+    // Both slots are held by Alpha's and Beta's lessons, asked for by the learner. The learner opens Gamma: those two are now
+    // background work holding the learner's slot, so one is paused and Gamma's lesson starts at once.
     w.lessons.focus(c);
     const learner = w.lessons.ensure(w.sid, c);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(w.calls).toHaveLength(2);
-    await w.releaseOnce();
-    // One slot after another comes free; the next call is Gamma's lesson, not Alpha's or Beta's bank.
-    expect(w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`).slice(0, 3)).toEqual(["idea.lesson:Alpha", "idea.lesson:Beta", "idea.lesson:Gamma"]);
+    await vi.waitFor(() => expect(w.calls).toHaveLength(3));
+    expect(w.calls.map((x) => `${x.task}:${/Idea: "(\w+)"/.exec(x.text)?.[1] ?? "?"}`)).toEqual(["idea.lesson:Alpha", "idea.lesson:Beta", "idea.lesson:Gamma"]);
+    expect(w.stops).toEqual(["idea.lesson"]);
     await w.release();
     await Promise.all([...background, learner]);
+    for (const id of [a, b, c]) expect((await w.view(id)).lesson).not.toBeNull();
   });
 
   it("holds the independent check to the same two at once", async () => {

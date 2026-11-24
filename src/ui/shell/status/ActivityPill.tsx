@@ -39,6 +39,7 @@ import { resolveMotion, askedFor, canRetry, doneLine, endedBetween, shortModel, 
 import { Button } from "../../components/Button";
 import { Switch } from "../../components/Controls";
 import { useWorkSettings } from "../../app/useWorkSettings";
+import { workHeading } from "../../app/words";
 import { cx } from "../../components/cx";
 import { core } from "../../app/core";
 import { useSystemReducesMotion } from "../../app/systemMotion";
@@ -137,11 +138,11 @@ function Leaves({ burst }: { burst: number }) {
   );
 }
 
-/** The pill while work runs (or while its list is open after it ended). */
+/** The pill: the call running that it names, or "Nothing running" (what just finished is the list's, never shown here as running). */
 function Working({ view, onScreen, open }: { view: ActivityView; onScreen: IdeaId | undefined; open: boolean }) {
   const now = useNow(true);
   const { statuses } = useInUse();
-  const call = leading(view, onScreen) ?? view.recent[0];
+  const call = leading(view, onScreen);
   if (!call) return <span className="relative text-faint">Nothing running</span>;
   const more = view.running.length - 1 + view.queued.length;
   // The page shows its own clock for the wait on the idea it is about.
@@ -226,7 +227,7 @@ function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; o
     <>
       <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-1.5">
         <span aria-hidden className={cx("size-2 rounded-full", count > 0 ? "animate-[pulse-check_2s_ease-in-out_infinite] bg-sage" : "bg-edge")} />
-        <span className="flex-1 font-semibold text-ink">{count === 0 ? "Nothing running now" : count === 1 ? "Working on 1 thing" : `Working on ${count} things`}</span>
+        <span data-testid="activity-heading" className="flex-1 font-semibold text-ink">{workHeading(view.running.length, view.queued.length)}</span>
         {lead?.model && <span className="text-tiny text-faint">{shortModel(statuses, lead.model)}</span>}
       </div>
       {count + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, background work too.</p>}
