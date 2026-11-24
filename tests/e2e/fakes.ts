@@ -9,7 +9,7 @@ import { L3_REPLIES } from "./canned/l3";
 import { L6_REPLIES } from "./canned/l6";
 import { L9_REPLIES } from "./canned/l9";
 
-const CODEX = (account: string, models: string) => `#!/usr/bin/env node
+const CODEX = (account: string, models: string, rateLimits = "{ rateLimits: {} }") => `#!/usr/bin/env node
 if (process.argv[2] === "mcp") { console.log("[]"); process.exit(0); }
 const rl = require("node:readline").createInterface({ input: process.stdin });
 rl.on("line", (line) => {
@@ -18,8 +18,33 @@ rl.on("line", (line) => {
   if (m.method === "initialize") reply({ userAgent: "fake" });
   if (m.method === "account/read") reply({ account: ${account} });
   if (m.method === "model/list") reply({ data: ${models} });
+  if (m.method === "account/rateLimits/read") reply(${rateLimits});
 });
 `;
+
+/** An `agy` signed in, with one model, that answers anything else with an empty result: it reports no plan usage. */
+const AGY_SIGNED_IN = `#!/usr/bin/env node
+const rl = require("node:readline").createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  const result = m.method === "initialize" ? { authMethods: [] } : m.method === "session/new" ? { sessionId: "s", models: { availableModels: [{ modelId: "gemini-pro", name: "Gemini Pro" }] } } : {};
+  console.log(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
+});
+`;
+
+/**
+ * Plans for the usage screens beside the Spaces' fake `claude` in `bin`: a Codex signed in on Plus whose limits are
+ * reported (a session 36% used, a week 12%), and an Antigravity signed in that reports none.
+ */
+export async function fakePlans(bin: string) {
+  const at = (hours: number) => Math.floor(Date.now() / 1000 + hours * 3600);
+  const limits = { rateLimits: { limitId: "codex", planType: "plus", primary: { usedPercent: 36, windowDurationMins: 300, resetsAt: at(1.6) }, secondary: { usedPercent: 12, windowDurationMins: 10_080, resetsAt: at(80) }, credits: { hasCredits: false, unlimited: false, balance: null } }, rateLimitsByLimitId: null, rateLimitResetCredits: { availableCount: 1, credits: null } };
+  await writeFile(join(bin, "codex"), CODEX('{ type: "chatgpt", email: "c@d.e", planType: "plus" }', LEVELLED, JSON.stringify(limits)));
+  await writeFile(join(bin, "agy"), AGY_SIGNED_IN);
+  await chmod(join(bin, "codex"), 0o755);
+  await chmod(join(bin, "agy"), 0o755);
+}
 
 /** An `agy` that starts and greets, then answers a new session as an agent nobody is signed in to does; or, while a file called `agy-error` is beside it, as one that cannot reach its service. */
 const AGY_SIGNED_OUT = `#!/usr/bin/env node

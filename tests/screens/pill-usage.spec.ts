@@ -1,0 +1,115 @@
+/**
+ * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the
+ * pill while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards,
+ * "✓ Lesson ready", a failure with its reason and Try again, and the Usage popover from the sidebar's foot. Three
+ * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
+ * its credits) and Antigravity, which reports nothing.
+ */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { LESSON_MARKER } from "../../src/core";
+import { fakePlans, fakeSpacesModel } from "../e2e/fakes";
+import { launch } from "../e2e/launch";
+import { bare, open } from "../e2e/ring";
+import { seed } from "../e2e/seed";
+
+const THEMES = [["dark", "graphite"], ["light", "paper"]] as const;
+const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+const USAGE = { five_hour: { utilization: 100, resets_at: iso(2.55) }, seven_day: { utilization: 63, resets_at: iso(100) }, seven_day_opus: { utilization: 31, resets_at: iso(100) }, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null } };
+
+async function scaled(app: ElectronApplication, win: Page) {
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.165));
+}
+async function snap(win: Page, name: string, theme: string) {
+  await win.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await win.screenshot({ path: `test-results/screens/${name}-${theme}.png` });
+}
+const rest = async (win: Page) => {
+  await win.mouse.move(1400, 300);
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+};
+
+/** The window with the fake model (thinking `think` ms before it writes; a lesson that fails, if `fail`), in `scheme`. */
+async function withModel(scheme: "dark" | "light", options: { think: number; fail?: string }, use: (win: Page) => Promise<void>) {
+  const scratch = await mkdtemp(join(tmpdir(), "jukpo-screens-status-"));
+  const model = await fakeSpacesModel(scratch, 10, options.think);
+  const config = await model.claude.config();
+  await model.claude.configure({ ...config, usage: USAGE, ...(options.fail ? { replies: [{ when: LESSON_MARKER, reply: [], error: options.fail }, ...(config.replies ?? [])] } : {}) });
+  await fakePlans(join(scratch, "fakebin"));
+  const before = async (h: string) => {
+    await model.choose(h);
+    const file = join(h, "settings.json");
+    const settings = JSON.parse(await readFile(file, "utf8"));
+    settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
+    await writeFile(file, JSON.stringify(settings));
+    await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
+    await seed(h, bare);
+  };
+  const { app, close } = await launch({ env: model.env, before });
+  try {
+    const win = await app.firstWindow();
+    await scaled(app, win);
+    await win.emulateMedia({ colorScheme: scheme });
+    await use(win);
+  } finally {
+    await close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+for (const [scheme, theme] of THEMES) {
+  test(`the Usage popover, and the pill while lessons are written and its list, in ${theme}`, async () => {
+    await withModel(scheme, { think: 60_000 }, async (win) => {
+      await expect(win.getByTestId("activity-pill")).toHaveCount(0);
+      await win.getByTestId("usage-button").click();
+      const usage = win.getByTestId("usage-popover");
+      await expect(usage.getByTestId("usage-none-antigravity")).toBeVisible();
+      await expect(usage.getByTestId("usage-card-codex").getByTestId("usage-limit")).toHaveCount(2);
+      await expect(usage.getByTestId("usage-card-claude").getByTestId("usage-limit")).toHaveCount(3);
+      await win.mouse.move(1400, 300);
+      await snap(win, "130-usage-popover", theme);
+      await win.keyboard.press("Escape");
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      const pill = win.getByTestId("activity-pill");
+      await expect(pill.getByTestId("pill-line")).toHaveText("Writing the lesson for Vnodes", { timeout: 20_000 });
+      await rest(win);
+      await snap(win, "131-pill-on-the-ideas-page", theme);
+      await win.getByRole("button", { name: "Back to Space" }).click();
+      await expect(pill.getByTestId("pill-phase")).toHaveText(/ · ([3-9]|\d\d) s$/, { timeout: 20_000 });
+      await rest(win);
+      await snap(win, "132-pill-with-its-clock", theme);
+      await pill.click();
+      await expect(win.getByTestId("activity-list")).toBeVisible();
+      await win.mouse.move(1400, 300);
+      await snap(win, "133-pill-list-open", theme);
+    });
+  });
+
+  test(`“Lesson ready”, then a failed call with its reason and Try again, in ${theme}`, async () => {
+    await withModel(scheme, { think: 0 }, async (win) => {
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      await expect(win.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toBeVisible({ timeout: 20_000 });
+      await rest(win);
+      await snap(win, "134-pill-lesson-ready", theme);
+    });
+    await withModel(scheme, { think: 0, fail: "You've reached your usage limit. It resets at 6pm." }, async (win) => {
+      await open(win, "Vnodes");
+      await win.getByRole("button", { name: "Start the lesson" }).click();
+      const pill = win.getByTestId("activity-pill");
+      await expect(pill.getByTestId("pill-ended")).toContainText("Couldn’t finish", { timeout: 20_000 });
+      await pill.click();
+      const list = win.getByTestId("activity-list");
+      await expect(list.getByRole("button", { name: "Try again" }).first()).toBeVisible();
+      await win.mouse.move(1400, 300);
+      await snap(win, "135-pill-list-failed-try-again", theme);
+    });
+  });
+}
