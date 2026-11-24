@@ -110,8 +110,8 @@ export interface Lessons {
    * Writes, in the background, the lessons the learner is about to need, in the order they meet them (`ideasFrom`): from an area
    * whose ideas were just written, its first ideas; from an idea they opened, the ones after it (the idea itself is written when
    * the learner starts it, in their turn); with no place (the Space opened), from the Space's next New idea. The rules'
-   * `prepareAhead` is a cap for the whole Space: every idea not yet opened that has a lesson, or is being written ahead, counts.
-   * In the Space on screen (`show`) this goes before every other Space's work.
+   * `prepareAhead` is a cap for the whole Space: every idea not yet opened that has a lesson, or is being written ahead, counts,
+   * except the idea the learner is at. In the Space on screen (`show`) this goes before every other Space's work.
    */
   prepare(space: SpaceId, from?: PrepareFrom): Promise<void>;
   /** The idea on screen (null for none): its work goes before other background work, and work the learner asked for stops counting as theirs once they leave it. */
@@ -765,8 +765,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const state = await handle.state();
       const ideas = ideasOf(state);
       const writingAhead = (id: IdeaId) => jobs.get(id)?.state.phase === "writing" && !jobs.get(id)!.asked;
-      // The Space's lead: ideas not opened that have a lesson or are being written ahead. The cap is for the whole Space.
-      const lead = ideas.filter((i) => !i.opened && (i.lesson !== null || writingAhead(i.id))).length;
+      // The Space's lead: ideas not opened that have a lesson or are being written ahead. The cap is for the whole Space. The idea
+      // the learner is at is not ahead of them, though it is not opened until they start its lesson: it never takes a prepared one's place.
+      const here = new Set([from && "idea" in from ? from.idea : null, focused ?? null]);
+      const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
       const room = deps.rules().prepareAhead - lead;
       if (room <= 0) return;
       const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => find(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);

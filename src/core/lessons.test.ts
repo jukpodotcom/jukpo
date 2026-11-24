@@ -585,6 +585,31 @@ describe("the Space on screen goes first", () => {
     // Nothing of the Space on screen was waiting: the other Space's banks were brought to size all the same.
     for (const idea of (await away.handle.state()).areas[0]!.ideas) expect(idea.keyPoints.every((k) => k.bank.length > 3)).toBe(true);
   });
+
+  it("a Space whose ideas were written before anything was prepared ahead: opening it, then its first idea, writes the next two first", async () => {
+    const hold: string[] = [];
+    const w = await world({ reply: small, hold });
+    // As in a record made before lessons were prepared ahead: seven ideas, the first with a lesson and its bank, not yet started.
+    const ids = [await w.idea("Full"), ...(await Promise.all(["Done", "Next", "Later", "Four", "Five", "Six"].map((t) => w.idea(t))))];
+    await w.lessons.ensure(w.sid, ids[0]!);
+    await w.lessons.idle();
+    hold.push("bank.refill");
+    await busyElsewhere(w);
+    const before = w.calls.length;
+    // The learner opens the Space, then its first idea (its lesson is there; they have not started it).
+    w.lessons.show(w.sid);
+    w.lessons.focus(null);
+    const fromSpace = w.lessons.prepare(w.sid);
+    w.lessons.focus(ids[0]!);
+    const fromIdea = w.lessons.prepare(w.sid, { idea: ids[0]! });
+    await Promise.all([fromSpace, fromIdea]);
+    // The idea they are at does not take a prepared one's place: the two after it are written, before any refill elsewhere.
+    const written = (await w.space.state()).areas[0]!.ideas.filter((i) => i.lesson !== null).map((i) => i.title);
+    expect(written).toEqual(["Full", "Done", "Next"]);
+    expect(w.calls.slice(before, before + 4).map(label)).toEqual([`${LESSON_TASK}:Done`, "idea.bank:Done", `${LESSON_TASK}:Next`, "idea.bank:Next"]);
+    await w.release();
+    await w.lessons.idle();
+  });
 });
 
 describe("preparing ahead", () => {
