@@ -1,0 +1,70 @@
+/**
+ * The "opener" step: the lesson's way in. A problem (the warm-up: the learner's guess, sent or skipped), a viewpoint
+ * (their take, kept and never graded), or a hook or worked example to read before the cards. Its buttons wait until
+ * the opener is whole.
+ */
+import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
+import type { IdeaSession, Study } from "../../../../core";
+import { ActivityHeader } from "../../../components/ActivityHeader";
+import { Button } from "../../../components/Button";
+import { TextArea } from "../../../components/Controls";
+import { Foot, Part, StepCard } from "../../../components/StepCard";
+import { WAITING, WARM_UP } from "../../../app/words";
+import { Prose } from "../../../content/prose/Prose";
+import { Hint, type StepOf } from "./parts";
+
+/** Which activity an opener is: the problem is the warm-up; the others are ways into a fact, a procedure or a viewpoint. */
+const OPENER_ACTIVITY = { problem: "warmUp", hook: "hook", worked: "worked", take: "take" } as const;
+
+/** `take` is the viewpoint being typed, held by the host; `guess` is the session's. */
+export function Opener({ step, hint, guess, take, onTake, study, leave }: { step: StepOf<"opener">; hint: IdeaSession["hint"]; guess: string; take: string; onTake(text: string): void; study: Study; leave: ReactNode }) {
+  return (
+    <StepCard label="Opener" testId="opener">
+      <Part>
+        <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
+        {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
+        <Prose text={step.opener.text} />
+        {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3 animate-spin" aria-hidden /> {WAITING.writing.openerStill}</p>}
+        <Hint mode={hint} />
+        {step.opener.kind === "take" ? (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-small text-faint">Your take (kept, never graded)</span>
+            <TextArea aria-label="Your take" rows={3} value={take} onChange={(e) => onTake(e.target.value)} />
+          </label>
+        ) : null}
+        {step.opener.kind === "problem" ? (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-small text-faint">What do you think?</span>
+            <TextArea
+              aria-label="What do you think?"
+              rows={3}
+              autoFocus
+              value={guess}
+              onChange={(e) => study.guess(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && guess.trim() && step.whole) {
+                  e.preventDefault();
+                  void study.submitGuess();
+                }
+              }}
+            />
+          </label>
+        ) : null}
+      </Part>
+      <Foot>
+        {step.opener.kind === "take" ? (
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+        ) : step.opener.kind === "problem" ? (
+          <>
+            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>See how it works</Button>
+            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>Skip</Button>
+          </>
+        ) : (
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>
+        )}
+        {leave}
+      </Foot>
+    </StepCard>
+  );
+}

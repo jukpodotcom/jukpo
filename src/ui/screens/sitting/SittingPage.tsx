@@ -16,7 +16,7 @@ import { ActivityHeader } from "../../components/ActivityHeader";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { AskView } from "../../learn/AskView";
-import { StepBody } from "../idea/IdeaPage";
+import { StepBody } from "../idea/steps/StepBody";
 import { Prose } from "../../content/prose/Prose";
 import { Foot, Part, StepCard } from "../../components/StepCard";
 import { SITTING, WAITING } from "../../app/words";
