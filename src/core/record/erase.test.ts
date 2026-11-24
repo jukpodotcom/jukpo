@@ -255,6 +255,26 @@ describe("erasure and a Space's lineage", () => {
     void (two as AreaId);
   });
 
+  it("a part of a split with answers only in its own key points is erased; the other part is as it was", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "Big" });
+    const one = await record.space(id).addArea({ title: "One" });
+    const two = await record.space(id).addArea({ title: "Two" });
+    const kept = await record.space(id).addIdea(one, { title: "kept", kind: "fact" });
+    await record.space(id).addKeyPoint(kept, "kept's point");
+    const gone = await record.space(id).addIdea(two, { title: "gone", kind: "fact" });
+    const kp = await record.space(id).addKeyPoint(gone, "gone's point");
+    const [p, q] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    port.time.now += 60_000;
+    await record.space(q).recordAttempt({ idea: gone, keyPoints: [kp], question: tid("q", 1), prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] });
+    const before = await record.space(p).state();
+    expect(before.lastActivity).toBeNull();
+    await record.archiveSpace(q);
+    expect(await record.eraseSpace(q)).toEqual([q]);
+    expect(await record.space(p).state()).toEqual(before);
+  });
+
   it("a part of a split whose log holds an idea the other part shows is still read: not erased, and the other part keeps it", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

@@ -216,7 +216,10 @@ export interface SpaceState {
   readonly overview: { readonly file: Hash; readonly by: ModelRef } | null;
   /** When the Space was made, in the event order's own time (ms; the same on every device); null while it is "waiting". */
   readonly created: number | null;
-  /** When the latest answer in it was given (ms), or null if none was: a Space's "modified" is this, else `created`. */
+  /**
+   * When the latest answer on one of the key points it shows was given (ms), or null if none was: a Space's "modified" is this, else
+   * `created`. A split's parts each count their own points' answers, wherever they were written.
+   */
   readonly lastActivity: number | null;
   readonly areas: AreaView[];
   /**
@@ -713,8 +716,9 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   const lonely = ideasOfArea(unsorted);
   if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
   if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return { ...base, status: "hidden", lastActivity: null, areas: [], criteria: {} };
+  // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's activity.
   let lastActivity: number | null = null;
-  for (const list of evidence.values()) for (const a of list) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
+  for (const area of areas) for (const idea of area.ideas) for (const kp of idea.keyPoints) for (const a of kp.evidence) lastActivity = lastActivity === null ? a.at : Math.max(lastActivity, a.at);
   const criteria: Record<string, CriterionView> = {};
   for (const [id, e] of fold.entities) {
     const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
