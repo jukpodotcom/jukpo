@@ -1054,3 +1054,29 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 }
+
+for (const [scheme, theme] of THEMES) {
+  test(`the top bar of a window with Jukpo's own buttons, in ${theme}`, async () => {
+    test.skip(process.platform !== "linux", "Linux's choice");
+    const { app, close } = await launch({ before: async (h) => (await mkdir(h, { recursive: true }), await writeFile(join(h, "appearance.json"), `${JSON.stringify({ format: 1, windowButtons: "own" })}\n`), await seeded(h)) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await expect(win.getByTestId("window-bar")).toBeVisible();
+      await expect(space(win, A)).toBeVisible();
+      await rest(win);
+      await snap(win, "97-window-bar", theme);
+      await win.getByRole("button", { name: "Close" }).hover();
+      await snap(win, "97-window-bar-close-hover", theme);
+      await win.getByRole("button", { name: "Maximise" }).click();
+      await expect(win.getByRole("button", { name: "Restore" })).toBeVisible();
+      await win.getByRole("button", { name: "Settings", exact: true }).click();
+      await settings(win, "Appearance");
+      await rest(win);
+      await snap(win, "98-settings-window-buttons", theme);
+    } finally {
+      await close();
+    }
+  });
+}

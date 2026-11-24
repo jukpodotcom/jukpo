@@ -11,9 +11,12 @@ export const THEMES = [{ id: "system", label: "System" }, { id: "light", label: 
 export const TEXT_SIZES = [{ id: "small", label: "Small" }, { id: "default", label: "Default" }, { id: "large", label: "Large" }] as const;
 export const WIDTHS = [{ id: "narrow", label: "Narrow" }, { id: "default", label: "Default" }, { id: "wide", label: "Wide" }] as const;
 
+export const WINDOW_BUTTONS = [{ id: "system", label: "System" }, { id: "own", label: "Jukpo’s own" }] as const;
+
 export type Theme = (typeof THEMES)[number]["id"];
 export type TextSize = (typeof TEXT_SIZES)[number]["id"];
 export type Width = (typeof WIDTHS)[number]["id"];
+export type WindowButtons = (typeof WINDOW_BUTTONS)[number]["id"];
 
 export interface Appearance {
   readonly theme: Theme;
@@ -21,9 +24,14 @@ export interface Appearance {
   readonly width: Width;
   /** No transitions or animation anywhere. Null until the learner chooses: then the operating system's own setting decides (`resolveMotion`). */
   readonly reduceMotion: boolean | null;
+  /**
+   * Who draws the window's minimise, maximise and close buttons. Only Linux has the choice (see `windowFrame`);
+   * the window's frame is made once, at start, so a change applies after a restart.
+   */
+  readonly windowButtons: WindowButtons;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "default", width: "default", reduceMotion: null, windowButtons: "system" };
 
 const pick = <T extends string>(choices: readonly { id: T }[], value: unknown, fallback: T): T => choices.find((c) => c.id === value)?.id ?? fallback;
 
@@ -40,6 +48,7 @@ export function parseAppearance(text: string | null): Appearance {
     textSize: pick(TEXT_SIZES, o["textSize"], DEFAULT_APPEARANCE.textSize),
     width: pick(WIDTHS, o["width"], DEFAULT_APPEARANCE.width),
     reduceMotion: typeof o["reduceMotion"] === "boolean" ? o["reduceMotion"] : null,
+    windowButtons: pick(WINDOW_BUTTONS, o["windowButtons"], DEFAULT_APPEARANCE.windowButtons),
   };
 }
 
@@ -50,3 +59,9 @@ export const resolveMotion = (reduceMotion: boolean | null, systemReduces: boole
 
 /** The theme as drawn: "system" follows the operating system's, which only the window knows. */
 export const resolveTheme = (theme: Theme, systemIsDark: boolean): "light" | "dark" => (theme === "system" ? (systemIsDark ? "dark" : "light") : theme);
+
+/**
+ * The frame the window is made with: "own" (no system frame; the app draws a top bar with its buttons) only on Linux
+ * and only when chosen. macOS and Windows always have their native frame, whatever a file says.
+ */
+export const windowFrame = (platform: "macos" | "windows" | "linux", buttons: WindowButtons): "system" | "own" => (platform === "linux" && buttons === "own" ? "own" : "system");

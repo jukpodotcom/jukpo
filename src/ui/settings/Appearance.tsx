@@ -1,5 +1,6 @@
 /** Appearance: theme, text size, content width and reduce motion. Each change is applied at once (the app sets the attributes the theme reads) and remembered by the workspace. */
-import { resolveMotion, TEXT_SIZES, THEMES, WIDTHS } from "../../core";
+import { resolveMotion, TEXT_SIZES, THEMES, WIDTHS, WINDOW_BUTTONS } from "../../core";
+import { usePlatform } from "../core";
 import { useSystemReducesMotion } from "../systemMotion";
 import { Card, SettingRow } from "../components/Card";
 import { Segmented, Switch } from "../components/Controls";
@@ -9,6 +10,7 @@ export function Appearance() {
   const { appearance } = useSnapshot();
   const ws = useWorkspace();
   const systemReduces = useSystemReducesMotion();
+  const platform = usePlatform();
   return (
     <Card title="Appearance" help="How Jukpo looks.">
       <SettingRow title="Theme" help="System follows your computer.">
@@ -23,6 +25,11 @@ export function Appearance() {
       <SettingRow title="Reduce motion" help="No transitions or animation anywhere. Until you choose, your computer’s own setting is followed.">
         <Switch label="Reduce motion" checked={resolveMotion(appearance.reduceMotion, systemReduces)} onCheckedChange={(reduceMotion) => ws.setAppearance({ reduceMotion })} />
       </SettingRow>
+      {platform === "linux" && (
+        <SettingRow title="Window buttons" help="Who draws the minimise, maximise and close buttons. “System” leaves them to your desktop, which some don’t draw; “Jukpo’s own” puts them in a bar at the top of the window. Takes effect the next time Jukpo starts.">
+          <Segmented label="Window buttons" value={appearance.windowButtons} onChange={(windowButtons) => ws.setAppearance({ windowButtons })} choices={WINDOW_BUTTONS} />
+        </SettingRow>
+      )}
     </Card>
   );
 }

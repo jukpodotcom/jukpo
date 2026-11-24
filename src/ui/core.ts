@@ -10,6 +10,22 @@ export const workspace = createWorkspace(window.jukpo, core.models);
 /** The window's own fixed operations (clipboard, links, folder picker). */
 export const shell = window.jukpo.shell;
 
+/** The window's buttons and frame (used only when the window has no system frame). */
+export const windowPort = window.jukpo.window;
+
+/** Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a second set. */
+export function useWindowFrame(): "system" | "own" {
+  const [frame, set] = useState<"system" | "own">("system");
+  useEffect(() => {
+    let current = true;
+    void windowPort.frame().then((f) => current && set(f));
+    return () => {
+      current = false;
+    };
+  }, []);
+  return frame;
+}
+
 /** Updating the app itself (three fixed operations). */
 export const updates = window.jukpo.updates;
 

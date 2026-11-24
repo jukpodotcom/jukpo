@@ -12,7 +12,7 @@
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
 import { collisionKey, isReserved, utf8Length } from "../core/export-names";
-import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
  * "string"; "expect": "absent" or a file version (a kind, a size, a modified
@@ -78,6 +78,13 @@ const SHELL_METHODS = {
 /** The updates port: three fixed operations; where updates come from is the main process's own. */
 const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfies Record<keyof UpdatesPort, readonly ArgType[]>;
 
+/**
+ * The window's buttons, for a window with no system frame: four operations on the one window, none with an argument,
+ * so there is nothing for a renderer to choose. (`beforeClose` and `onMaximized` are the preload's own, over the two
+ * events below.) Only the app's own top frame may call them (main.ts).
+ */
+const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized">, readonly ArgType[]>;
+
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
 const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window">, readonly ArgType[]>;
 
@@ -89,6 +96,7 @@ export const CHANNELS: Record<string, readonly ArgType[]> = {
   ...Object.fromEntries(Object.entries(MODELS_METHODS).map(([m, types]) => [`models:${m}`, types])),
   ...Object.fromEntries(Object.entries(SHELL_METHODS).map(([m, types]) => [`shell:${m}`, types])),
   ...Object.fromEntries(Object.entries(UPDATES_METHODS).map(([m, types]) => [`updates:${m}`, types])),
+  ...Object.fromEntries(Object.entries(WINDOW_METHODS).map(([m, types]) => [`window:${m}`, types])),
   "models:stop": MODELS_STOP,
 };
 
@@ -97,11 +105,14 @@ export const DEVICE_METHOD_NAMES = Object.keys(DEVICE_METHODS) as (keyof DeviceF
 export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsPort)[];
 export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
 export const UPDATES_METHOD_NAMES = Object.keys(UPDATES_METHODS) as (keyof UpdatesPort)[];
+export const WINDOW_METHOD_NAMES = Object.keys(WINDOW_METHODS) as (keyof typeof WINDOW_METHODS)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
 
 /** The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks, the renderer answers once it has saved. */
 export const CLOSE_ASK = "window:before-close";
 export const CLOSE_DONE = "window:close-ready";
+/** Main tells the renderer, with a boolean, that the window was maximised or restored. */
+export const MAXIMIZED = "window:maximized";
 
 const MAX_STRING = 64 * 1024 * 1024;
 

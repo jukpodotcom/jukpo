@@ -54,7 +54,7 @@ export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
 export type { Folder, Folders, PickerRow, DropTarget, Entry } from "./sidebar/folders";
 export { GROUPS, search, flatten, runs, words } from "./search";
 export type { SearchItem, SearchTarget, SearchGroup, Section, Hit, Snippet } from "./search";
-export { THEMES, TEXT_SIZES, WIDTHS, resolveTheme, resolveMotion } from "./appearance";
+export { THEMES, TEXT_SIZES, WIDTHS, WINDOW_BUTTONS, resolveTheme, resolveMotion, windowFrame } from "./appearance";
 export type { Appearance } from "./appearance";
 export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./providers";
 export type { Step, Tone } from "./providers";

@@ -10,10 +10,12 @@
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { resolveMotion, resolveTheme } from "../core";
+import { cx } from "./components/cx";
 import { Button } from "./components/Button";
 import { useSystemReducesMotion } from "./systemMotion";
 import { TooltipProvider, Tooltip } from "./components/Tooltip";
-import { core, workspace } from "./core";
+import { core, useWindowFrame, workspace } from "./core";
+import { WindowBar } from "./WindowBar";
 import { Diagnostics } from "./Diagnostics";
 import { CustomFailingNotice } from "./settings/Tasks";
 import { FillHarness } from "./learn/FillHarness";
@@ -70,6 +72,7 @@ function Window() {
   const [searching, setSearching] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useAppearance();
+  const ownFrame = useWindowFrame() === "own";
 
   // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
   const first = useRef(true);
@@ -112,10 +115,11 @@ function Window() {
   }, []);
 
   return (
-    <div className="flex h-full bg-surface">
+    <div className="flex h-full flex-col bg-surface">
+      <div className="flex min-h-0 flex-1">
       {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} />}
       {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
-      <main className="relative my-1.5 mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page">
+      <main className={cx("relative mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page", ownFrame ? "mb-1.5" : "my-1.5")}>
         {writing && <NewSpacePage />}
         {!writing && snap.route.page === "home" && <Home />}
         {!writing && snap.route.page === "space" && <SpacePage />}
@@ -137,6 +141,9 @@ function Window() {
         {showDiagnostics && <TypedHarness />}
         {showDiagnostics && <CodeHarness />}
       </main>
+      </div>
+      {/* After the page in the document, so the keyboard reaches the window's buttons last; drawn first. */}
+      {ownFrame && <WindowBar />}
       <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );
