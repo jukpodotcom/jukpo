@@ -3,9 +3,9 @@
  * draw: free study of one idea (this module), where the learner is in a
  * lesson and where each press takes them (reading, over draft: the lesson read
  * while it is written), what to ask next and when a round ends (practice), one
- * answer's claim (answers), the question on screen as one turn (turns), the lesson cache and when owed
- * lesson work is asked for (lessons, lesson-work), the model's grading of typed
- * answers (grader) and sittings (sittings). What counts as learning is asked of
+ * answer's claim (answers), the question on screen as one turn (turns), the
+ * lesson cache and when owed lesson work is asked for (lessons, lesson-work),
+ * the model's grading of typed answers (grader) and sittings (sittings). What counts as learning is asked of
  * learning/; what a model is asked, of teaching/ and grading/.
  *
  * Free study of one idea: where it stands, the lesson, practice, and "I already
