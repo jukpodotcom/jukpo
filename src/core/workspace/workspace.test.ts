@@ -803,7 +803,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
       throw new Error("EPERM: the device folder refused");
     };
     await w.refresh();
-    expect(w.snapshot().notice).toContain("EPERM");
+    expect(w.snapshot().notice).toContain("the device folder refused");
     w.dismissNotice();
     await (await openRecord(port)).createSpace({ title: "Physics" });
     await w.refresh();
