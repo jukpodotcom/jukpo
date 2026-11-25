@@ -5,7 +5,7 @@
  * The sitting's page (the route `{ page: "sitting" }`): the one step the
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as
- * the idea page. It decides nothing: Next goes to the sitting, which plans
+ * the idea page, beside the plan rail of what the sitting has done (`PlanRail`). It decides nothing: Next goes to the sitting, which plans
  * again; Stop goes to the close; at "everything due today", Keep going
  * and Finish are the learner's. The close is one card, as the idea page's
  * result card is: what stuck first, then what moved, what comes ready next,
@@ -20,6 +20,7 @@ import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { AskView } from "../../learn/AskView";
 import { StepBody } from "../idea/steps/StepBody";
+import { PlanRail } from "../idea/PlanRail";
 import { Prose } from "../../content/prose/Prose";
 import { Foot, Part, StepCard } from "../../components/StepCard";
 import { SITTING, WAITING } from "../../app/words";
@@ -54,7 +55,10 @@ export function SittingPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
-          {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
+          {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
+          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+            {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
+          </PlanRail>
         </div>
       </div>
     </Frame>

@@ -1,5 +1,6 @@
 /**
- * Whatever step an idea's study session is at, below the idea's head: the waiting screen, the opener, the guess held
+ * Whatever step an idea's study session is at, below the idea's head (or a past step looked at again from the plan
+ * rail, over it: `Looked`): the waiting screen, the opener, the guess held
  * or compared, a card and its tap, Explain it, the lesson read through, practice and its round's end, "I already
  * know this", or the kind stop. Drawn the same on the idea page and in a sitting's lesson; the host gives the way out
  * (`leave`) and where Back goes (`onBack`), and a sitting hands in its own `study` so Next is the sitting's.
@@ -17,6 +18,7 @@ import { Explain } from "./Explain";
 import { Guessed } from "./Guessed";
 import { Know } from "./Know";
 import { LessonCard } from "./LessonCard";
+import { Looked } from "./Looked";
 import { Opener } from "./Opener";
 import { Practice } from "./Practice";
 import { Reading } from "./Reading";
@@ -28,6 +30,8 @@ export function StepBody({ step, session, study, highlights = [], leave, onBack 
   const [take, setTake] = useState("");
   // The next idea is offered where a round ends (the lesson's Explain it, a practice round with nothing left), as the quiet way on.
   const upNext = session.next ? <Button variant="quiet" onClick={() => ws.go({ page: "idea", space: session.space, idea: session.next!.idea })}>Next: {session.next.title}</Button> : null;
+  // A past step looked at from the plan rail is drawn in place of the step, which waits underneath as it was.
+  if (session.look) return <Looked look={session.look} rules={session.rules} highlights={highlights} study={study} />;
   switch (step.kind) {
     case "head":
       return null;

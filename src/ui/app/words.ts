@@ -311,3 +311,32 @@ export const ADDING = {
   /** How long it takes and what to do meanwhile (every wait says so). */
   waiting: "Usually under a minute. You can open other ideas meanwhile; the idea appears in this area when it is ready.",
 } as const;
+
+/**
+ * The plan rail beside a step: its groups, each step's name, what a screen reader hears of it, and the words of a
+ * step looked at again. A step is done, here or ahead; never right or wrong.
+ */
+export const PLAN = {
+  label: "Steps",
+  groups: { warmUp: "Warm-up", lesson: "Lesson", questions: "Questions", wrapUp: "Wrap-up" },
+  /** What each kind of walk is called in "step 3 of the lesson". */
+  walks: { lesson: "the lesson", practice: "practice", know: "I already know this", sitting: "the sitting" },
+  openers: { problem: "The opening problem", hook: "A way in", worked: "A worked example", take: "Your take" },
+  states: { done: "done", here: "you are here", ahead: "ahead" },
+  more: "More to come",
+  card: (n: number, heading: string) => (heading ? `Card ${n} · ${heading}` : `Card ${n}`),
+  question: (n: number, asked: string | null) => (asked ? `Question ${n} · ${asked}` : `Question ${n}`),
+  explain: "Explain it",
+  end: "End of the round",
+  /** "Step 3 of the lesson, done: Card 2 · Why the pivot is excluded". */
+  spoken: (step: number, walk: string, state: string, name: string, shown: boolean) => `Step ${step} of ${walk}, ${state}${shown ? ", on screen" : ""}: ${name}`,
+  /** The thin line a narrow window shows instead: where the learner is, said once. */
+  line: (step: number, walk: string) => `Step ${step} of ${walk}`,
+  back: "Back to where you were",
+  again: "Try again",
+  looking: "Looking back",
+  yourAnswer: "Your answer",
+  firstAnswer: "Your first answer",
+  againNote: "Trying again is practice: it never changes the level or the answer you gave before.",
+  sitting: { overview: "The big picture", refresher: "A reminder", revisit: "Revisit", reask: "Asked again", new: "New idea", continue: "Continue", everything: "Everything due today" },
+} as const;

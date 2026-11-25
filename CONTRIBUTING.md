@@ -37,7 +37,7 @@ every folder shares stay at its root.
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
 | `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering, export |
-| `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next and when a round ends (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), answers, the lesson cache, when lesson work is asked for, grading, sittings |
+| `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next and when a round ends (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), the plan of the walk on screen for the rail (`plan.ts`), answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand, the order they are met in, and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
 | `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), where the learner was in each Space this session (`places.ts`), and the window's size and place at launch (`reopen.ts`). The store only orchestrates: what follows from a read (an erased Space, orphaned notes, owed lesson work) is decided by the folder that owns it |
@@ -52,7 +52,7 @@ core's do, with their main module's comment.
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
 | `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits and the Background work switch, and usage) and `search/` |
-| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
+| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, the plan rail beside its step (`PlanRail.tsx`, which a sitting draws too), and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
 | `splits/`, `style/` | The split and merge offer and its dialog; a Space's tile, icon and colour |
@@ -409,6 +409,30 @@ the first usable selection is announced politely.
 - **The menu** is the system's (`src/desktop/window/context-menu.ts`): the page tells the window one boolean,
   `menu.askable` (the port's own `menu` namespace; `window` is only the window's buttons), when its selection becomes
   askable or stops being, and the window sends back which entry was chosen (`menu:about-selection`). Nothing else crosses. Asking counts as the tutor does (for nothing).
+
+## The plan rail
+
+Beside the step on the idea page, and in a sitting, a rail of dots says where the learner is in what they set out on
+(the walk): **Warm-up · Lesson · Questions · Wrap-up**, each where the walk has it. A lesson is its warm-up (the opener),
+one step per card and its wrap-up (Explain it); a practice round is the questions asked so far, the one on screen and
+"…" (a round has no length, so there is never a total), then its wrap-up (the round's end); "I already know this" is its
+questions, whose number is known. Back at the head the walk is over. A dot is done, here or ahead, never right or wrong.
+
+- **One decision, in the core:** `study/plan.ts` says which steps there are, which is here, and which can be shown again
+  (a done step whose words or answer are still to hand, and a card already written ahead, even of a lesson still being
+  written); the session carries it as `plan` with every change. A sitting keeps what it has done as its own `plan`
+  (`sittings.ts`), and the rail draws it one level up: each of its steps a dot, the one under way with its idea's steps.
+- **Looking back** (`study.visit(key)`) puts a past step on screen as `look`, over the step the learner is at, which
+  stays as it was underneath (a typed answer half-written, a question being marked); "Back to where you were"
+  (`study.back()`) returns to it. A card read again changes nothing: how far the lesson was read is the step's.
+- **Try again** (`study.again()`) on an answered question asks it once more on a turn of its own (`lookTurns`): the answer is
+  written as any other, as practice with the device's reason `reAsk`, outside any run and outside the round's tally (two
+  misses in a row are the round's own). So the level, the round and the first answer are untouched.
+- **The page** (`src/ui/screens/idea/PlanRail.tsx`): folded to its dots until hovered or focused, folded again by a
+  press; one Tab stop, ↑/↓ and Home/End inside it, Alt+↑/↓ from anywhere on the page (`study.move`; not in a code box,
+  where those keys move lines). The dots are links (navigation, not one of the step's own buttons) named "Step 3 of the
+  lesson, done: Card 2 · …". Below a column of 38rem (a container query) a thin line of the same steps sits over the
+  card instead. Its words are `PLAN` in `words.ts`.
 
 ## Question kinds
 
