@@ -14,7 +14,7 @@
  * What each line says, which lines a page holds and where months begin are the core's (history.ts,
  * timeline.ts); this only sets them out.
  */
-import { Archive, ArchiveRestore, BookOpen, Check, FolderPlus, GitFork, GitMerge, Palette, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, CircleHelp, FolderPlus, GitFork, GitMerge, Palette, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { activityOf, timelineOf, HISTORY_SHOWS, type HistoryEntry, type HistoryKind, type HistoryRead, type HistoryRoute, type HistoryShow } from "../../../core";
 import { Button } from "../../components/Button";
@@ -28,7 +28,7 @@ import { colourVar, SpaceTile } from "../../style/SpaceTile";
 import { ActivityGrid } from "./graph/Activity";
 import { longDay, monthName, shortDay, timeOf } from "./graph/days";
 
-const ICONS: Record<HistoryKind, typeof Plus> = { created: Sparkles, renamed: Pencil, style: Palette, area: FolderPlus, opened: BookOpen, idea: Plus, removed: Trash2, merged: GitMerge, split: GitFork, deleted: Trash2, archived: Archive, unarchived: ArchiveRestore, answer: Check };
+const ICONS: Record<HistoryKind, typeof Plus> = { created: Sparkles, renamed: Pencil, style: Palette, area: FolderPlus, opened: BookOpen, idea: Plus, removed: Trash2, merged: GitMerge, split: GitFork, deleted: Trash2, archived: Archive, unarchived: ArchiveRestore, answer: CircleHelp };
 const CHOICES = HISTORY_SHOWS.map((id) => ({ id, label: HISTORY.shows[id] }));
 
 /** Where History was left when one of its rows opened an idea, by the route it was left at; taken by the visit that comes back to that route. */
@@ -199,7 +199,7 @@ function AnswerRow({ e, space, onOpen }: { e: HistoryEntry; space: Look; onOpen(
   const head = (
     <>
       <time className="w-11 shrink-0 text-small text-faint">{timeOf(e)}</time>
-      <Check className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+      <CircleHelp className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
       <span className="min-w-0 truncate font-medium">{a.title}</span>
       <span data-testid="answer-asked" className="shrink-0 rounded-chip border border-line px-1.5 text-tiny text-soft">{a.asked}</span>
       {a.result && <span data-testid="answer-result" className="shrink-0 text-small text-soft">{a.result}</span>}
