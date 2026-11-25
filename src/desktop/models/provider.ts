@@ -36,6 +36,7 @@ export interface PlanReading {
 }
 import type { Launcher } from "./launcher";
 import type { OpenUrl } from "./openurl";
+import type { Tokens } from "./timing";
 
 /** What asking a provider how it stands found; the adapter maps it to the port's state. */
 export interface Standing {
@@ -68,8 +69,9 @@ export interface Provider {
   /**
    * One reply, each piece to `onText`. Rejects with a `Fault`. `onActivity` is called for each sign of progress that is not
    * reply text (a thinking chunk, with its text if it has any; a tool call, a plan), so a model that thinks for minutes before it writes is not taken for dead.
+   * Resolves with the tokens the provider counted for the reply where it says them (for the call log; never shown to the learner).
    */
-  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity, thought?: string) => void, onPlan?: (windows: readonly UsageWindow[]) => void): Promise<void>;
+  stream(job: Job, onText: (text: string) => void, signal: AbortSignal, onActivity?: (kind: Activity, thought?: string) => void, onPlan?: (windows: readonly UsageWindow[]) => void): Promise<Tokens | void>;
   /**
    * The plan's limits as the provider reports them, read without sending a prompt; null when it says there are none (signed
    * out, an API key, no such plan, a CLI that does not know the request). Absent for a provider that has no way to say.
@@ -125,3 +127,6 @@ export function whileLive<T>(signal: AbortSignal, work: Promise<T>): Promise<T> 
     work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
   });
 }
+
+/** A count a provider reported: a whole number of tokens, or null for anything else. */
+export const tokenCount = (x: unknown): number | null => (typeof x === "number" && Number.isSafeInteger(x) && x >= 0 ? x : null);

@@ -66,6 +66,18 @@ describe("which model answers a task", () => {
     expect(port.models.requests.map((r) => r.model)).toEqual([{ provider: "claude", model: "opus" }, { provider: "codex", model: "gpt" }, sonnet, sonnet]);
   });
 
+  it("tells the port, for its call log, which tier answered, or that the task has a model of its own", async () => {
+    const port = fakePort();
+    await choose(port, "standard", "sonnet");
+    await choose(port, "fast", "haiku");
+    const { models } = createCore(port);
+    await models.ask("bridge.suggest", prompt, user).result;
+    await models.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
+    await models.ask("idea.lesson", prompt, user).result;
+    await models.ask("idea.check", prompt, user).result;
+    expect(port.models.requests.map((r) => r.tier)).toEqual(["fast", "own", "standard"]);
+  });
+
   it("refuses a task, tier or provider that does not exist", async () => {
     const { models } = createCore(fakePort());
     await expect(models.setTaskModel("nothing" as never, "deep")).rejects.toMatchObject({ code: "INVALID" });

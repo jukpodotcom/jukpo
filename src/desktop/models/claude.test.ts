@@ -109,7 +109,9 @@ describe("a Claude reply", () => {
   it("reads stream-json lines: text, the end, an error result, and nothing else", () => {
     expect(parseLine('{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}')).toEqual({ text: "Hi" });
     expect(parseLine('{"type":"stream_event","event":{"type":"message_start"}}')).toBeNull();
-    expect(parseLine('{"type":"result","is_error":false,"result":"Hi"}')).toEqual({ end: true });
+    expect(parseLine('{"type":"result","is_error":false,"result":"Hi"}')).toEqual({ end: true, tokens: { prompt: null, cached: null, output: null } });
+    // Its usage, for the call log: the prompt is what was sent fresh, written to the cache and read from it.
+    expect(parseLine('{"type":"result","is_error":false,"result":"Hi","usage":{"input_tokens":3,"cache_creation_input_tokens":100,"cache_read_input_tokens":1400,"output_tokens":250}}')).toEqual({ end: true, tokens: { prompt: 1503, cached: 1400, output: 250 } });
     expect(parseLine('{"type":"result","is_error":true,"result":""}')).toEqual({ error: "it gave no reason" });
     expect(parseLine("not json")).toBeNull();
   });

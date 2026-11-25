@@ -34,7 +34,8 @@
  * provider reports (thinking, tool calls) restart the idle wait, while the
  * total limit counts from the start whatever happens, and a thought is never
  * the reply. It reports a coarse status (thinking, working, writing, and the
- * seconds so far) and logs one timing line per call (no content).
+ * seconds so far) and logs one entry per call (task, tier, sizes, the tokens the
+ * provider counted, times; no content) to the call log.
  *
  * Plan usage: what each provider in use (the core names them) reports about
  * its plan's limits, read with no prompt (`Provider.usage`) and kept. A reading
@@ -56,6 +57,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
+import type { CallLine } from "../../core/models/call-log";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -67,7 +69,7 @@ import { createOpenAI } from "./openai";
 import type { Environment, PlanReading, Provider, Standing } from "./provider";
 import { checkedBaseUrl, createStore, originOf } from "./store";
 import { createThoughts, type Thoughts } from "./thoughts";
-import { startTiming, type Outcome } from "./timing";
+import { NO_TOKENS, startTiming, type Outcome, type Tokens } from "./timing";
 
 const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
 
@@ -98,8 +100,8 @@ export interface AdapterOptions {
   readonly fetch?: typeof fetch;
   readonly openUrl?: OpenUrl;
   readonly providers?: Partial<Record<ProviderId, Provider>>;
-  /** Where each call's timing line goes (the main process's log); nowhere if absent. */
-  readonly log?: (line: string) => void;
+  /** Where each call's entry goes (the device's call log); nowhere if absent. */
+  readonly log?: (call: CallLine) => void;
   /** Milliseconds from a fixed origin, for timing. */
   readonly now?: () => number;
   /** Milliseconds since the Unix epoch, for when a usage reading was made. */
@@ -425,12 +427,13 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
-        const timer = startTiming({ task: request.task, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
+        const timer = startTiming({ task: request.task, tier: request.tier ?? null, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
         let outcome: Outcome = "error";
+        let tokens: Tokens = NO_TOKENS;
         let planSaid = false;
         try {
           try {
-            await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
+            tokens = (await providers[choice.provider].stream({ model: choice.model, system: request.system, messages: request.messages, json: request.json === true }, (piece) => {
               text += piece;
               timer.text(piece.length);
               wait();
@@ -448,7 +451,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
               const kept = readings.get(choice.provider)?.reading;
               readings.set(choice.provider, { reading: { plan: kept?.plan ?? null, facts: kept?.facts ?? [], windows: mergeWindows(kept?.windows ?? null, windows) }, at: epoch() });
               planSaid = true;
-            });
+            })) ?? NO_TOKENS;
           } catch (e) {
             controller.signal.throwIfAborted();
             if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
@@ -462,7 +465,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           outcome = outcomeOf(e);
           throw e;
         } finally {
-          options.log?.(timer.stop(outcome));
+          options.log?.(timer.stop(outcome, tokens));
           if (planSaid) repliedSince.delete(choice.provider);
           else repliedSince.add(choice.provider);
         }

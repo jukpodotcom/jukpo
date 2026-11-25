@@ -181,6 +181,8 @@ export interface CompleteRequest {
   readonly json?: boolean;
   /** An opaque label for the workload, from the section that asks; never sent to a provider. */
   readonly task: string;
+  /** The tier whose model answers, or "own" for a task's own model: for the call log only, never sent to a provider. */
+  readonly tier?: Tier | "own";
 }
 
 /** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."). */

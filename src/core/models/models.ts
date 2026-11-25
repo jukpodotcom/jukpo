@@ -305,7 +305,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     purposes.set(request, track.purpose);
     const inner = scheduler.schedule(request, () => {
       track.chose(choice, tier);
-      return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
+      return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
         options.onStatus?.(status);
       });

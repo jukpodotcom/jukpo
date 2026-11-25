@@ -27,7 +27,8 @@ import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import type { Tokens } from "./timing";
 
 const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Antigravity CLI is not installed. Install it from https://antigravity.google/docs/cli, then check again.");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign in from Settings, then try again.");
@@ -48,6 +49,12 @@ export function activityOf(kind: unknown): Activity | null {
 export function thoughtOf(update: Record<string, unknown>): string | null {
   const piece = update["sessionUpdate"] === "agent_thought_chunk" ? obj(update["content"])["text"] : null;
   return typeof piece === "string" && piece !== "" ? piece : null;
+}
+
+/** What a `session/prompt` result's `usage` counted, where the agent says it (the protocol leaves it optional). */
+export function tokensOf(usage: unknown): Tokens {
+  const u = obj(usage);
+  return { prompt: tokenCount(u["inputTokens"]), cached: tokenCount(u["cachedReadTokens"]), output: tokenCount(u["outputTokens"]) };
 }
 
 /** The models a `session/new` result offers. */
@@ -177,6 +184,7 @@ export function createAntigravity(env: Environment): Provider {
         }
         await close(rpc, session, signal);
         if (obj(result)["stopReason"] === "refusal") throw new Fault("FAILED", "Antigravity refused to answer.");
+        return tokensOf(obj(result)["usage"]);
       });
     },
   };

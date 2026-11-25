@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Fault } from "./fault";
 import { testEnvironment } from "./fakes";
-import { activityOf, thoughtOf, createOpenAI } from "./openai";
+import { activityOf, thoughtOf, tokensOf, createOpenAI } from "./openai";
 import type { Job } from "./provider";
 
 interface Seen { method?: string; url?: string; auth?: string; body?: Record<string, unknown> }
@@ -82,6 +82,13 @@ describe("an OpenAI-compatible reply", () => {
     expect(pieces).toEqual(["Two ", "plus two"]);
     expect(seen[0]).toMatchObject({ method: "POST", url: "/v1/chat/completions", auth: "Bearer sk-secret" });
     expect(seen[0]?.body).toEqual({ model: "m1", stream: true, messages: [{ role: "system", content: "You teach." }, { role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] });
+  });
+
+  it("resolves with the tokens the last chunk's usage counted, and none when the server says none", async () => {
+    handler = (_q, res) => { sse(res, delta("Hi"), { choices: [], usage: { prompt_tokens: 40, completion_tokens: 2 } }, "[DONE]"); res.end(); };
+    expect(await provider().stream(job(), () => undefined, live())).toEqual({ prompt: 40, cached: null, output: 2 });
+    handler = (_q, res) => { sse(res, delta("Hi"), "[DONE]"); res.end(); };
+    expect(await provider().stream(job(), () => undefined, live())).toEqual({ prompt: null, cached: null, output: null });
   });
 
   it("asks for JSON mode only when asked, and says so in the system prompt", async () => {
@@ -218,4 +225,10 @@ describe("an OpenAI-compatible reply that reasons first", () => {
     expect([thoughtOf({ reasoning_content: "a" }), thoughtOf({ reasoning: "b" }), thoughtOf({ reasoning_details: [{ text: "c" }] }), thoughtOf({ content: "reply" })]).toEqual(["a", "b", null, null]);
     expect([activityOf({}), activityOf({ role: "assistant" }), activityOf({ reasoning_content: "" }), activityOf({ reasoning_content: null })]).toEqual([null, null, null, null]);
   });
+});
+
+it("reads the tokens a server counted from a chunk's usage, for the call log", () => {
+  expect(tokensOf({ prompt_tokens: 900, completion_tokens: 120, prompt_tokens_details: { cached_tokens: 512 } })).toEqual({ prompt: 900, cached: 512, output: 120 });
+  expect(tokensOf({ prompt_tokens: 900 })).toEqual({ prompt: 900, cached: null, output: null });
+  expect(tokensOf(undefined)).toEqual({ prompt: null, cached: null, output: null });
 });

@@ -18,7 +18,8 @@
  * before they are cut to an excerpt (a cut first could leave the key's start).
  */
 import { excerpt, Fault } from "./fault";
-import { systemPrompt, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { systemPrompt, tokenCount, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { NO_TOKENS, type Tokens } from "./timing";
 
 export interface ApiConfig {
   readonly baseUrl: string;
@@ -103,6 +104,12 @@ export function thoughtOf(delta: Json): string | null {
   return null;
 }
 
+/** What a chunk's `usage` counted: the prompt, the part of it the server had cached (where it says), and the reply. */
+export function tokensOf(usage: unknown): Tokens {
+  const u = obj(usage);
+  return { prompt: tokenCount(u["prompt_tokens"]), cached: tokenCount(obj(u["prompt_tokens_details"])["cached_tokens"]), output: tokenCount(u["completion_tokens"]) };
+}
+
 export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>): Provider {
   /** A request that failed before any answer, as a fixed sentence naming at most the cause's code. */
   const unreachable = (host: string, e: unknown): Fault => {
@@ -164,6 +171,8 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
         if (!res.body) throw new Fault("FAILED", `Jukpo cannot read the reply from ${host}: it has no body.`);
         const decoder = new TextDecoder();
         let pending = "";
+        // A server that counts tokens says so in a chunk's `usage` (often only the last); not asked for, as not every server knows how.
+        let tokens: Tokens = NO_TOKENS;
         const handle = (line: string): boolean => {
           const data = line.startsWith("data:") ? line.slice(5).trim() : null;
           if (data === null) return false;
@@ -176,6 +185,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           }
           const error = [obj(event["error"])["message"], event["error"]].find((c): c is string => typeof c === "string");
           if (error !== undefined) throw new Fault("FAILED", `${host} stopped the reply: ${error}`);
+          if (event["usage"] !== undefined && event["usage"] !== null) tokens = tokensOf(event["usage"]);
           const choice = obj(Array.isArray(event["choices"]) ? event["choices"][0] : null);
           const delta = obj(choice["delta"]);
           const piece = delta["content"];
@@ -201,6 +211,7 @@ export function createOpenAI(env: Environment, config: () => Promise<ApiConfig>)
           if (pending.trim() !== "") handle(pending.trim());
         };
         await whileLive(signal, read());
+        return tokens;
       } catch (e) {
         throw leaving(host, key, signal, e);
       }
