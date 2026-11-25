@@ -64,7 +64,7 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
   }, [tex, display]);
   // KaTeX writes into `el`, which React never gives children, so what it draws and what React keeps do not meet.
   return (
-    <span data-testid={display ? "math-block" : "math"} data-drawn={drawn} className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}>
+    <span data-testid={display ? "math-block" : "math"} data-drawn={drawn} data-tex={tex} className={display ? "block overflow-x-auto py-1 text-center" : "inline-block max-w-full align-middle"}>
       {!drawn && <span className="font-mono text-small text-soft">{display ? tex : `$${tex}$`}</span>}
       <span ref={el} className={drawn ? undefined : "hidden"} />
     </span>

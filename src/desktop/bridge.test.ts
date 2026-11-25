@@ -35,6 +35,7 @@ it("the record's write carries an expectation that is \"absent\" or a file versi
 it("the record has no remove and no exists (only the erasure of a Space, by id); the device has remove; one channel each", () => {
   expect(Object.keys(CHANNELS).sort()).toEqual([
     "device:appendText", "device:list", "device:readText", "device:remove", "device:stat", "device:writeText",
+    "menu:askable",
     "models:complete", "models:providers", "models:setProvider", "models:setShowThinking", "models:setTier", "models:showThinking", "models:signIn", "models:stop", "models:tiers", "models:usage",
     "port:machine",
     "record:appendText", "record:eraseSpace", "record:list", "record:readText", "record:stat", "record:writeText",
@@ -146,6 +147,14 @@ describe("the updates port's arguments", () => {
       expect(() => checkArgs(`updates:${m}`, [])).not.toThrow();
       for (const bad of ["https://evil.example/latest.yml", "9.9.9", 1]) expect(() => checkArgs(`updates:${m}`, [bad])).toThrow(TypeError);
     }
+  });
+});
+
+describe("the right-click menu", () => {
+  it("askable takes one boolean and nothing else: no text, no label, no command", () => {
+    expect(() => checkArgs("menu:askable", [true])).not.toThrow();
+    expect(() => checkArgs("menu:askable", [false])).not.toThrow();
+    for (const bad of [[], ["Ask about this"], [1], [{ label: "x", click: "y" }], [true, "extra"]]) expect(() => checkArgs("menu:askable", bad)).toThrow(TypeError);
   });
 });
 

@@ -19,7 +19,7 @@
  */
 import { byteLength, hashText } from "../record/sha256";
 import { eraseSpaceWith, markerPath, writeGuard } from "../record/erase";
-import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "../port";
+import type { AppInfo, CompleteRequest, Completion, DeviceFiles, DirEntry, Expect, ModelChoice, ModelsPort, ModelStatus, Platform, Port, ProviderPatch, ProviderStatus, RecordFiles, ShellPort, StorageInfo, WindowPort, MenuPort, Stat, Tier, Tiers, UpdateStatus, UpdatesPort, ProviderUsage } from "../port";
 
 const byName = (a: DirEntry, b: DirEntry) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
@@ -350,6 +350,17 @@ export class FakeWindow implements WindowPort {
   }
 }
 
+/** The right-click menu with nothing behind it: what the page last said of its selection. */
+export class FakeMenu implements MenuPort {
+  askableNow = false;
+  async askable(on: boolean) {
+    this.askableNow = on;
+  }
+  onAboutSelection() {
+    return () => undefined;
+  }
+}
+
 export interface FakeOptions {
   record?: FakeRecordFiles;
   device?: FakeDeviceFiles;
@@ -371,6 +382,7 @@ export interface FakePort extends Port {
   readonly shell: FakeShell;
   readonly updates: FakeUpdates;
   readonly window: FakeWindow;
+  readonly menu: FakeMenu;
   readonly record: FakeRecordFiles;
   readonly device: FakeDeviceFiles;
   readonly time: { now: number };
@@ -398,5 +410,5 @@ export function fakePort(files: Record<string, string> = {}, opts: FakeOptions =
   const offset = opts.utcOffset ?? 0;
   const bytes = seededBytes(opts.seed ?? 1);
   const machine = opts.machine ?? "machine-1";
-  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: opts.window ?? new FakeWindow(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
+  return { record, device, models: opts.models ?? new FakeModels(), shell: opts.shell ?? new FakeShell(), updates: opts.updates ?? new FakeUpdates(), window: opts.window ?? new FakeWindow(), menu: new FakeMenu(), time, clock: { now, utcOffset: () => offset }, random: { bytes }, machine: async () => machine };
 }

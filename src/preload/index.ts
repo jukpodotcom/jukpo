@@ -9,8 +9,8 @@
  * the port names.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MAXIMIZED, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES, WINDOW_METHOD_NAMES, type ReplyEvents } from "../desktop/bridge";
-import type { CompleteRequest, Completion, DeviceFiles, ModelStatus, ModelsPort, Port, RecordFiles, ShellPort, UpdatesPort, WindowPort } from "../core/port";
+import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, DEVICE_METHOD_NAMES, MAXIMIZED, MODELS_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES, WINDOW_METHOD_NAMES, MENU_METHOD_NAMES, type ReplyEvents } from "../desktop/bridge";
+import type { CompleteRequest, Completion, DeviceFiles, MenuPort, ModelStatus, ModelsPort, Port, RecordFiles, ShellPort, UpdatesPort, WindowPort } from "../core/port";
 
 const call = (channel: string) => (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
@@ -37,6 +37,7 @@ const isStatus = (args: unknown[]): args is ReplyEvents["models:status"] => {
   return typeof args[0] === "string" && !!s && (s.phase === "thinking" || s.phase === "working" || s.phase === "writing") && typeof s.seconds === "number";
 };
 const isMaximized = (args: unknown[]): args is ReplyEvents["window:maximized"] => typeof args[0] === "boolean";
+const isAbout = (args: unknown[]): args is ReplyEvents["menu:about-selection"] => args[0] === "ask" || args[0] === "explain";
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -78,6 +79,10 @@ const port: Port = {
     ...carried<Omit<WindowPort, "beforeClose" | "onMaximized">>("window", WINDOW_METHOD_NAMES),
     beforeClose: (handler) => void closers.push(handler),
     onMaximized: (handler) => listen(MAXIMIZED, handler, isMaximized),
+  },
+  menu: {
+    ...carried<Omit<MenuPort, "onAboutSelection">>("menu", MENU_METHOD_NAMES),
+    onAboutSelection: (handler) => listen(ABOUT_SELECTION_CHOSEN, handler, isAbout),
   },
   record: carried<RecordFiles>("record", RECORD_METHOD_NAMES),
   device: carried<DeviceFiles>("device", DEVICE_METHOD_NAMES),

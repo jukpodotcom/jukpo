@@ -5,7 +5,7 @@
  * answered on dates the test chooses.
  */
 import { join } from "node:path";
-import { FakeModels, FakeShell, FakeUpdates, FakeWindow } from "../../src/core/testing/fake-port";
+import { FakeModels, FakeShell, FakeUpdates, FakeWindow, FakeMenu } from "../../src/core/testing/fake-port";
 import type { Port } from "../../src/core/port";
 import { openRecord, type LearningRecord } from "../../src/core/record/record";
 import { createDeviceFiles, createRecordFiles } from "../../src/desktop/files/files";
@@ -38,6 +38,7 @@ export async function seed(home: string, build: (s: Seeder) => Promise<void>): P
     shell: new FakeShell(),
     updates: new FakeUpdates(),
     window: new FakeWindow(),
+    menu: new FakeMenu(),
   };
   const record = await openRecord(port);
   const seeder: Seeder = {

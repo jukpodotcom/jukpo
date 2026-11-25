@@ -9,6 +9,7 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { CardView, Notebook } from "../../core";
 import { Button } from "../components/Button";
+import { askable } from "../content/selection";
 
 // The editor, CodeMirror and its Markdown language are their own chunk, fetched when the first note is shown.
 const Editor = lazy(() => import("./editor/Editor"));
@@ -16,8 +17,8 @@ const Editor = lazy(() => import("./editor/Editor"));
 /** How long the learner stops typing before the note is saved. */
 export const SAVE_AFTER_MS = 800;
 
-/** `under` is what sits below the note: the idea's highlights. */
-export function NoteView({ card, notebook, under }: { card: CardView; notebook: Notebook; under?: ReactNode }) {
+/** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). */
+export function NoteView({ card, notebook, under, askAbout = false }: { card: CardView; notebook: Notebook; under?: ReactNode; askAbout?: boolean }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const key = card.key;
   const save = () => {
@@ -63,6 +64,7 @@ export function NoteView({ card, notebook, under }: { card: CardView; notebook: 
         </div>
       ))}
       {card.inherited && <p className="mb-1 text-tiny text-faint">From the idea this was split from. Edit to make it this idea’s own.</p>}
+      <div {...askable(askAbout)}>
       <Suspense fallback={<p className="text-small text-faint">Opening the editor…</p>}>
         <Editor
           value={card.text}
@@ -77,6 +79,7 @@ export function NoteView({ card, notebook, under }: { card: CardView; notebook: 
           onFocus={() => notebook.touch(key)}
         />
       </Suspense>
+      </div>
       {!card.firstLine && <Purpose kind={card.kind} />}
       {under}
     </section>

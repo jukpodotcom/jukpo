@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openRecord } from "../../core/record/record";
-import { FakeModels, FakeShell, FakeWindow, FakeUpdates } from "../../core/testing/fake-port";
+import { FakeModels, FakeShell, FakeWindow, FakeMenu, FakeUpdates } from "../../core/testing/fake-port";
 import type { Port } from "../../core/port";
 import { createDeviceFiles, createRecordFiles } from "./files";
 
@@ -30,6 +30,7 @@ function device(name: string, clock: { now: number }, machine = name): Port {
     shell: new FakeShell(),
     updates: new FakeUpdates(),
     window: new FakeWindow(),
+    menu: new FakeMenu(),
   };
 }
 

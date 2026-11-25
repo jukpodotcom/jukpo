@@ -393,6 +393,19 @@ export interface WindowPort {
   onMaximized(handler: (maximized: boolean) => void): () => void;
 }
 
+/**
+ * The window's right-click menu, as far as the page has a say in it: its two
+ * entries for a selection the tutor may be asked about. The page says whether
+ * its selection is one (a boolean, nothing else) and is told which entry was
+ * chosen; the menu itself, and everything else in it, is the system's.
+ */
+export interface MenuPort {
+  /** Whether the page's selection may be asked about now: while it is, the menu over selected text offers "Ask about this" and "Explain this simpler" above Copy. */
+  askable(on: boolean): Promise<void>;
+  /** Calls `handler` when one of those two entries is chosen; returns how to stop. */
+  onAboutSelection(handler: (what: "ask" | "explain") => void): () => void;
+}
+
 /** What a platform adapter provides to the core. */
 export interface Port {
   /**
@@ -414,4 +427,5 @@ export interface Port {
   readonly shell: ShellPort;
   readonly updates: UpdatesPort;
   readonly window: WindowPort;
+  readonly menu: MenuPort;
 }

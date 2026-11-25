@@ -13,7 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FakeShell, FakeWindow, FakeUpdates } from "../../core/testing/fake-port";
+import { FakeShell, FakeWindow, FakeMenu, FakeUpdates } from "../../core/testing/fake-port";
 import { createGrader } from "../../core/study/grader";
 import { quoted } from "../../core/learning/evidence";
 import { DEFAULT_RULES } from "../../core/learning/rules";
@@ -43,6 +43,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "grading")("live grading", () => {
         shell: new FakeShell(),
         updates: new FakeUpdates(),
         window: new FakeWindow(),
+    menu: new FakeMenu(),
       };
       const models = createModels(adapter, TASKS);
       const record = await openRecord(port);

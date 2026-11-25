@@ -17,6 +17,7 @@ import type { CardId, Study } from "../../../core";
 import { Button } from "../../components/Button";
 import { HighlightList, type Marked } from "../../components/HighlightList";
 import { Prose } from "../../content/prose/Prose";
+import { askable } from "../../content/selection";
 
 /** The text of the selection if it lies inside `root`, else null. */
 function selectedIn(root: HTMLElement | null): string | null {
@@ -82,7 +83,7 @@ export function Highlightable({ study, card, text, highlights }: { study: Study;
   return (
     <div className="flex flex-col gap-2">
       {/* Running text keeps a reading measure; diagrams, tables and code may use the card's width. */}
-      <div ref={root} data-testid="card-text" className="[&_blockquote]:max-w-[68ch] [&_h3]:max-w-[68ch] [&_li]:max-w-[68ch] [&_p]:max-w-[68ch]"><Prose text={text} marks={highlights.map((h) => h.quote)} /></div>
+      <div ref={root} data-testid="card-text" {...askable()} className="[&_blockquote]:max-w-[68ch] [&_h3]:max-w-[68ch] [&_li]:max-w-[68ch] [&_p]:max-w-[68ch]"><Prose text={text} marks={highlights.map((h) => h.quote)} /></div>
       {selected !== null && (
         <div ref={bar} role="toolbar" aria-label="Highlight" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSelected(null); }} data-testid="highlight-bar" className="flex flex-wrap items-center gap-2 rounded-row border border-line bg-recessed p-2">
           <span className="max-w-[28ch] truncate text-small text-faint">“{selected}”</span>
