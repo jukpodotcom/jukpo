@@ -36,7 +36,7 @@ import type { LearningRecord } from "../record/record";
 import { RecordError } from "../record/context";
 import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { ModelError, toModelError, type Models } from "../models/models";
+import { ModelError, RANK, toModelError, type Models } from "../models/models";
 import type { By } from "../types";
 
 export interface WorkError {
@@ -156,6 +156,8 @@ export interface WorkDeps {
   changed(): Promise<void>;
   /** An area's ideas were written: the learner will open one of them next (its lessons can be written ahead). Must not throw. */
   areaWritten?(space: SpaceId, area: AreaId): void;
+  /** The Space on screen (null: none). Without it, every Space's automatic work counts as on screen. */
+  shown?(): SpaceId | null;
 }
 
 const NONE: NewSpaceState = { open: false, goal: "", stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null, hasModel: null, question: null };
@@ -511,7 +513,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const others = await Promise.all((await record.spaces()).filter((e) => e.status === "live" && e.id !== spaceId).map((e) => record.space(e.id).state()));
       if (!(await deps.models.workSettings()).background) return;
       const pairs = shortlist(current, areaId, others, await record.bridges());
-      const drafts = await deps.drafting.bridges(pairs).result;
+      const drafts = await deps.drafting.bridges(pairs, { rank: () => (!deps.shown || deps.shown() === spaceId ? RANK.onScreen : RANK.otherSpace) }).result;
       for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
       if (drafts.length > 0) await deps.changed();
     } catch {
