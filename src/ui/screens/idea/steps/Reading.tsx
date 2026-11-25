@@ -8,6 +8,7 @@ import { Button } from "../../../components/Button";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
 import { Objections } from "../../../learn/Objections";
 import { Prose } from "../../../content/prose/Prose";
+import { askable } from "../../../content/selection";
 import { Highlightable } from "../Highlights";
 import { Hint, marksOn, type StepOf } from "./parts";
 
@@ -18,7 +19,7 @@ export function Reading({ step, hint, head, highlights, study }: { step: StepOf<
         <ActivityHeader kind="reading" />
         <Hint mode={hint} />
         {/* The opener is the way in, set apart as a quiet lead; each card is a section of its own, ruled off from the one before. */}
-        <div data-testid="lesson-opener" className="max-w-[68ch] border-l-2 border-line pl-4"><Prose text={step.opener} lead /></div>
+        <div data-testid="lesson-opener" {...askable()} className="max-w-[68ch] border-l-2 border-line pl-4"><Prose text={step.opener} lead /></div>
         {step.cards.map((c, i) => (
           <section key={c.id} aria-label={`Card ${i + 1} of ${step.cards.length}`} data-testid="lesson-section" className="mt-2 border-t border-line pt-5">
             <Highlightable study={study} card={c.id} text={c.text} highlights={marksOn(highlights, step.file, c.id)} />

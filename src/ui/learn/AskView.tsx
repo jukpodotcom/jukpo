@@ -14,6 +14,9 @@
  * The practice note (whether this answer counts, and why) is said once, in the
  * head of whatever stage is showing. The host gives the way on (`next`, shown
  * once answered) and the way out (`leave`, always); the foot holds them.
+ *
+ * Once answered, and not before, its words may be selected and asked about
+ * (content/selection.ts): asking about a question still open would answer it.
  */
 import { useState, type ReactNode } from "react";
 import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
@@ -25,6 +28,7 @@ import { TypedFeedback } from "./TypedFeedback";
 import { TypedQuestion } from "./TypedQuestion";
 import { practiceNote } from "./tag";
 import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../app/words";
+import { askable } from "../content/selection";
 
 export interface AskProps {
   ask: Ask;
@@ -76,7 +80,7 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
   const report = (note: string) => void study.report("error", "question", note);
 
   return (
-    <div aria-label="Question" role="group" data-testid="ask" className="divide-y divide-line">
+    <div aria-label="Question" role="group" data-testid="ask" {...askable(answered)} className="divide-y divide-line">
       {q.form === "tap" && ask.layout && (
         <TapAsk
           question={q}
