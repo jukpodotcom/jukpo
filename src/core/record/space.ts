@@ -207,6 +207,8 @@ export interface NewIdea {
   /** Titles of ideas this one builds on. */
   buildsOn?: readonly string[];
   by?: By;
+  /** Who wrote the key points, when not who named the idea (an idea the learner adds, whose key points a model drafts). */
+  keyPointsBy?: By;
 }
 
 interface Plan<T> {
@@ -346,7 +348,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const me = ids[n]!;
         drafts.push({ kind: "idea.create", idea: me, area, space: id, pos: places[at]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", ...(idea.sampleQuestion ? { sampleQuestion: idea.sampleQuestion } : {}), by });
         const slots = spread(idea.keyPoints.length);
-        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by }));
+        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by: idea.keyPointsBy ?? by }));
         byTitle.set(idea.title, me);
         for (const on of idea.buildsOn ?? []) {
           const target = byTitle.get(on);
