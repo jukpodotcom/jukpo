@@ -234,7 +234,8 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
               <DropdownMenu.Item icon={<Plus className="size-3.5" />} disabled={addPhase === "drafting" || addPhase === "writing"} onSelect={() => setAddOpen(true)}>
                 {ADDING.idea.open}
               </DropdownMenu.Item>
-              {area.ideas.length > 1 && (
+              {/* Not while an idea is being added: the area it goes into must stay as it is. */}
+              {area.ideas.length > 1 && addPhase !== "drafting" && addPhase !== "writing" && (
                 <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(space, { kind: "splitArea", area: id })}>
                   Split this area…
                 </DropdownMenu.Item>
