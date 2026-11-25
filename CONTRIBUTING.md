@@ -225,8 +225,12 @@ once as the learner's and then opened as any area is. An added idea (a name and,
 on what it is) has its key points drafted within the Space and the area (`drafting/idea.ts`, task
 `idea.draft`), judged by the same size test as an area's ideas (refused once, it is asked for again
 with the reasons; refused twice, it fails), and only then written, last in its area, in one change: the
-idea the learner's, its key points the model's. The model never renames it. A name the Space already
-has is refused before anything is asked (`newAreaProblem`, `newIdeaProblem`). Both are the record's
+idea the learner's, its key points the model's. The model never renames it, but the reply that drafts it also gives
+the learner's name tidied (spelling, capitals and spacing; `drafting/tidy.ts` says what may change and checks it, and
+anything more is ignored): an added idea is written under it, an added area takes it in the change that writes its
+ideas. The new row then says "Saved as “…” · Keep “…”", Keep being a rename back to the learner's words (this
+window's notice, `tidied` in the work store; never written). A name the Space already has is refused before anything
+is asked (`newAreaProblem`, `newIdeaProblem`); a tidied name the Space has refuses an idea and leaves an area the learner's. Both are the record's
 `area.create` and `idea.create` with `by: "learner"`, so History reads "Added the area …" and "Added
 the idea … to …" with no event of their own. A Space's **big picture** (`drafting/overview.ts`) is part of
 making it: it is asked for the moment the Space (or a Space's first areas) is written, as the learner's own

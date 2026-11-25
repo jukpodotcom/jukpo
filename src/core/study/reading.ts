@@ -286,6 +286,13 @@ export function createReading(): Reading {
   const start = (idea: IdeaId, at: At): Walk => {
     // An opening still being written cannot be passed: the learner would leave a problem they have not seen whole.
     if (at.step.kind === "opener" && !at.step.whole) return STAY;
+    const w = written.get(idea);
+    if (!at.kept && w && w.draft.place.at === "opener" && at.job?.phase === "ready") {
+      // Kept, and the news of it still on the way: the press is not lost. The reading goes on to the first card, where
+      // settling it against the kept lesson (which that news brings) puts the learner.
+      w.draft = forward(w.draft, readableOf(w, at.job));
+      return STAY;
+    }
     if (!at.kept) return forwardDraft(idea, at.job);
     return card(idea, at.kept, 0, null);
   };

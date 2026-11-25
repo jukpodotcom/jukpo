@@ -9,7 +9,8 @@
  *
  * The learner's own: a quiet "Add an area" at the list's foot (the new area is opened at once, and the focus follows
  * its draft as Open's does), and "Add an idea…" in an opened area's menu (its key points are drafted under the area's
- * ideas, with Cancel, a failure's Try again, and the focus on the new idea when it lands; `useWork().adding`).
+ * ideas, with Cancel, a failure's Try again, and the focus on the new idea when it lands; `useWork().adding`). A name the
+ * model tidied says so under the area's row, or under the area's ideas for an idea, with Keep (`TidiedNote`).
  */
 import { Loader2, MoreHorizontal, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +25,7 @@ import { useNoted } from "../../notes/useNotebook";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { ADDING, cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
 import { AddDialog } from "./AddDialog";
+import { TidiedNote } from "./TidiedNote";
 import type { SpaceLearning } from "../../../core";
 import { ModelLink } from "../../components/ModelLink";
 import { useWork, useWorkspace } from "../../app/workspace";
@@ -272,6 +274,8 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
         )}
       </div>
 
+      {!job && <TidiedNote id={id} title={area.title} className="mx-4 -mt-1.5 mb-2.5 ml-[42px] flex flex-col gap-1" />}
+
       {(phase === "drafting" || phase === "queued" || phase === "writing") && (
         <div className="mx-4 mb-3 ml-[42px] flex flex-col gap-3">
           {phase !== "queued" && (
@@ -342,6 +346,9 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
           })}
         </ul>
       )}
+
+      {!job &&
+        area.ideas.map((i) => <TidiedNote key={i.id} id={i.id as IdeaId} title={i.title} className="mx-4 -mt-1 mb-3 flex flex-col gap-1" />)}
 
       {adding && !job && (
         <div data-adding-idea={adding.phase} className="mx-4 mb-3 ml-[42px] flex flex-col gap-2">

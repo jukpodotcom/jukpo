@@ -1,11 +1,12 @@
 /**
  * Adding the learner's own area or idea, both themes, into test-results/screens/add-<nn>-<name>-<graphite|paper>.png: the Add an
  * area dialog, the added area opening, the Add an idea dialog (with a name the Space has refused under the field), the added idea's
- * key points arriving, and a failure with Try again. Against the fake model and a seeded Space; like the other screens it asserts
+ * key points arriving, a failure with Try again, and a name typed with typos saved tidied with Keep (an area, then an idea). Against the fake model and a seeded Space; like the other screens it asserts
  * only that each state was reached.
  */
 import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { LEAF_AREA, TYPO_IDEA } from "../support/canned/drafting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -88,6 +89,21 @@ test("adding an area and an idea", async () => {
     await ideaDialog.getByRole("button", { name: "Add idea" }).click();
     await expect(light.getByTestId("adding-error")).toBeVisible();
     await both(win, "06-idea-failed");
+    await light.getByRole("button", { name: "Cancel" }).click();
+
+    // A name typed with typos, saved tidied: the area's line, then an idea's.
+    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "chlorophyl pigmnets"', reply: [JSON.stringify({ ...JSON.parse(LEAF_AREA), name: "Chlorophyll pigments" })] }, ...(config.replies ?? [])] });
+    await win.getByRole("button", { name: "Add an area" }).click();
+    await areaDialog.getByRole("textbox", { name: "Name" }).fill("chlorophyl pigmnets");
+    await areaDialog.getByRole("button", { name: "Add area" }).click();
+    await expect(area(win, "Chlorophyll pigments").getByTestId("tidied-note")).toBeVisible();
+    await both(win, "07-area-tidied");
+    await light.getByRole("button", { name: "Actions for Light reactions" }).click();
+    await win.getByRole("menuitem", { name: "Add an idea…" }).click();
+    await ideaDialog.getByRole("textbox", { name: "Name" }).fill(TYPO_IDEA.typed);
+    await ideaDialog.getByRole("button", { name: "Add idea" }).click();
+    await expect(light.getByTestId("tidied-note")).toBeVisible();
+    await both(win, "08-idea-tidied");
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });

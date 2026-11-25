@@ -29,11 +29,17 @@
  * moment; one area has at most one job at a time (opening it again while it
  * drafts does nothing; opening it after a failure is Retry), and at most one idea
  * being added (adding another while one drafts does nothing).
+ *
+ * A name the learner types is tidied by the reply that drafts it (spelling, capitals and spacing only;
+ * drafting/tidy.ts): an added idea is written under the tidied name, an added area takes it in the change that
+ * writes its ideas. A tidied name the Space already has is a duplicate: an idea is refused, as for the learner's own
+ * name, and an area (already written) keeps the learner's. When the name changed, `tidied` says so until the learner
+ * keeps their own (`keepName`, a rename back) or puts it away; it is this window's, never written.
  */
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
 import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE, SANE_IDEAS, shortlist } from "../drafting";
 import { line, sameKey, sentence } from "../drafting/text";
-import type { AreaId, IdeaId, SpaceId } from "../ids";
+import { isId, type AreaId, type IdeaId, type SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
@@ -112,22 +118,31 @@ export interface AddingState {
   readonly thoughts?: string;
 }
 
+/** An added area's or idea's name the reply tidied: what was saved, and the learner's own, which `keepName` puts back. */
+export interface Tidied {
+  readonly space: SpaceId;
+  readonly saved: string;
+  readonly learner: string;
+  /** Why the learner's own could not be put back (the Space has another of that name now). */
+  readonly problem?: string;
+}
+
 /** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
 export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
 
-/** Why a name cannot be an added area's (none: it can). Names are told apart ignoring case and spacing, as drafts are. */
-export function newAreaProblem(state: SpaceState, title: string): string | null {
+/** Why a name cannot be an added area's (none: it can), besides the area `self` itself. Names are told apart ignoring case and spacing, as drafts are. */
+export function newAreaProblem(state: SpaceState, title: string, self?: AreaId): string | null {
   const name = line(title, ADD_LIMITS.area.name);
   if (name === "") return "Give the area a name.";
-  const same = state.areas.find((a) => a.id !== "unsorted" && sameKey(a.title) === sameKey(name));
+  const same = state.areas.find((a) => a.id !== "unsorted" && a.id !== self && sameKey(a.title) === sameKey(name));
   return same ? `This Space already has an area called “${same.title}”.` : null;
 }
 
-/** Why a name cannot be an added idea's: an idea's name is unique in its Space (what builds on what is said by name). */
-export function newIdeaProblem(state: SpaceState, title: string): string | null {
+/** Why a name cannot be an added idea's, besides the idea `self` itself: an idea's name is unique in its Space (what builds on what is said by name). */
+export function newIdeaProblem(state: SpaceState, title: string, self?: IdeaId): string | null {
   const name = line(title, ADD_LIMITS.idea.name);
   if (name === "") return "Give the idea a name.";
-  const same = state.areas.flatMap((a) => a.ideas).find((i) => sameKey(i.title) === sameKey(name));
+  const same = state.areas.flatMap((a) => a.ideas).find((i) => i.id !== self && sameKey(i.title) === sameKey(name));
   return same ? `This Space already has an idea called “${same.title}”.` : null;
 }
 
@@ -141,6 +156,8 @@ export interface SpaceWork {
   readonly areaDrafts: Readonly<Record<string, AreaDraftState>>;
   /** Ideas being added, by the id of their area. */
   readonly adding: Readonly<Record<string, AddingState>>;
+  /** Added areas and ideas whose name the reply tidied, by their id, until kept or put away. */
+  readonly tidied: Readonly<Record<string, Tidied>>;
 }
 
 export interface SpaceWorkApi {
@@ -192,6 +209,10 @@ export interface SpaceWorkApi {
   retryIdea(area: AreaId): Promise<IdeaId | null>;
   /** Ends an added idea's draft (nothing is written), or puts a failure away. */
   stopIdea(area: AreaId): void;
+  /** Puts the learner's own name back on an area or idea whose name was tidied (a rename, theirs), unless the Space has another of that name now (`tidied` says so). */
+  keepName(id: AreaId | IdeaId): Promise<void>;
+  /** Puts a tidied name's notice away; the tidied name stays. */
+  dismissTidied(id: AreaId | IdeaId): void;
   dismissNotice(): void;
   /** The Space is gone (deleted here or by sync): its areas' drafts are ended and their jobs dropped, and nothing they were doing is written. */
   forgetSpace(space: SpaceId): void;
@@ -232,7 +253,7 @@ const saveError = (e: unknown): WorkError => ({
 });
 
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
-  let state: SpaceWork = { newSpace: NONE, notice: null, opening: {}, areaDrafts: {}, adding: {} };
+  let state: SpaceWork = { newSpace: NONE, notice: null, opening: {}, areaDrafts: {}, adding: {}, tidied: {} };
   let drafting: { stop(): void } | null = null;
   /** The lines that have been asked about: a line is asked about once, so a second go at it is mapped. */
   const asked = new Set<string>();
@@ -258,6 +279,13 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
    * on, so an ended draft that settles later, even after a new Add, does nothing.
    */
   const addOwners = new Map<string, SpaceId>();
+  /** Areas the learner has just added, not yet opened: their draft asks for the name tidied. */
+  const named = new Set<string>();
+  const tidy = (id: string, next: Tidied | null) => {
+    const { [id]: _gone, ...rest } = state.tidied;
+    void _gone;
+    set({ tidied: next ? { ...rest, [id]: next } : rest });
+  };
   const addStops = new Map<string, () => void>();
   const addGen = new Map<string, number>();
   const endAdding = (area: string) => {
@@ -483,6 +511,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         const problem = newAreaProblem(await space.state(), title);
         if (problem) return { problem };
         const area = await space.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" });
+        named.add(area);
         // Opened at once, as the learner's "Open" would: the row shows its draft the moment it appears.
         void openArea(spaceId, area);
         await deps.changed();
@@ -503,7 +532,26 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       return addNow(space, area, had.title, had.about);
     },
     stopIdea: endAdding,
+    async keepName(id) {
+      const had = state.tidied[id];
+      const record = deps.record();
+      if (!had || !record) return;
+      try {
+        const space = record.space(had.space);
+        const now = await space.state();
+        const problem = isId("a", id) ? newAreaProblem(now, had.learner, id) : newIdeaProblem(now, had.learner, id as IdeaId);
+        if (problem) return tidy(id, { ...had, problem });
+        if (isId("a", id)) await space.set(id, { title: had.learner });
+        else await space.set(id as IdeaId, { title: had.learner });
+        tidy(id, null);
+        await deps.changed();
+      } catch (e) {
+        tidy(id, { ...had, problem: saveError(e).message });
+      }
+    },
+    dismissTidied: (id) => tidy(id, null),
     forgetSpace(space) {
+      for (const [id, t] of Object.entries(state.tidied)) if (t.space === space) tidy(id, null);
       for (const [area, owner] of addOwners) {
         if (owner !== space) continue;
         endAdding(area);
@@ -549,7 +597,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
       const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
       const draft = deps.drafting.ideas(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links },
+        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links, named: named.has(areaId) },
         (ideas) => !dropped.has(areaId) && set({ opening: { ...state.opening, [areaId]: drafted(ideas) } }),
         (said) => {
           thoughts = said;
@@ -563,10 +611,12 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       job(areaId, { phase: "writing", ideas: done.ideas, error: null });
 
       // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty.
+      // A tidied name another area has is a duplicate: the area keeps the learner's.
+      const renamed = done.tidied !== null && newAreaProblem(before, done.tidied, areaId) === null ? done.tidied : null;
       let written: unknown[] | null;
       try {
         const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks });
+        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(renamed !== null ? { areaTitle: renamed } : {}) });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
         return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });
@@ -578,6 +628,8 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         return void (await deps.changed());
       }
       job(areaId, null);
+      named.delete(areaId);
+      if (renamed !== null) tidy(areaId, { space: spaceId, saved: renamed, learner: area.title });
       if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
       await deps.changed();
       deps.areaWritten?.(spaceId, areaId);
@@ -625,16 +677,20 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       addStops.set(areaId, draft.stop);
       const done = await draft.result.finally(() => addStops.get(areaId) === draft.stop && addStops.delete(areaId));
       if (!live()) return null;
-      addJob(areaId, { phase: "writing", title, about, keyPoints: done.keyPoints, error: null });
+      // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name would be.
+      const tidiedProblem = done.title !== title ? newIdeaProblem(before, done.title) : null;
+      if (tidiedProblem) return (addJob(areaId, failed({ code: "RECORD", message: tidiedProblem })), null);
+      addJob(areaId, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
       // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
       // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's queue).
       const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
       if (!live()) return null;
       if (!ids) {
-        addJob(areaId, failed({ code: "RECORD", message: newIdeaProblem(await space.state(), title) ?? `This Space already has an idea called “${title}”.` }));
+        addJob(areaId, failed({ code: "RECORD", message: newIdeaProblem(await space.state(), done.title) ?? `This Space already has an idea called “${done.title}”.` }));
         return null;
       }
       addJob(areaId, null);
+      if (done.title !== title && ids[0]) tidy(ids[0], { space: spaceId, saved: done.title, learner: title });
       await deps.changed();
       return ids[0] ?? null;
     } catch (e) {
