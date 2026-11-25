@@ -353,8 +353,8 @@ editor) and Ctrl/Cmd+Shift+A. A selection made with the keyboard or a screen rea
   returns, so what is shown is what is sent. It travels as the `passage` field of the user message's JSON, never in
   the instructions; with none, the request is exactly as before.
 - **The menu** is the system's (`src/desktop/window/context-menu.ts`): the page tells the window one boolean,
-  `window.askable`, when its selection becomes askable or stops being, and the window sends back which entry was
-  chosen (`window:about-selection`). Nothing else crosses. Asking counts as the tutor does (for nothing).
+  `menu.askable` (the port's own `menu` namespace; `window` is only the window's buttons), when its selection becomes
+  askable or stops being, and the window sends back which entry was chosen (`menu:about-selection`). Nothing else crosses. Asking counts as the tutor does (for nothing).
 
 ## Question kinds
 

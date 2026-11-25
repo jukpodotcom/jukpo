@@ -13,7 +13,7 @@
  */
 import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
 import { isId } from "../core/ids";
-import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelStatus, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type MenuPort, type ModelStatus, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
  * "string"; "spaceId": a Space's id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
@@ -86,14 +86,20 @@ const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfie
 
 /**
  * The window's buttons, for a window with no system frame: four operations on the one window, none with an argument,
- * so there is nothing for a renderer to choose; and `askable`, one boolean saying whether the right-click menu offers
- * its two fixed entries for asking about the selection. (`beforeClose`, `onMaximized` and `onAboutSelection` are the
- * preload's own, over the events below.) Only the app's own top frame may call them (main.ts).
+ * so there is nothing for a renderer to choose. (`beforeClose` and `onMaximized` are the preload's own, over the two
+ * events below.) Only the app's own top frame may call them (main.ts).
  */
-const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [], askable: ["boolean"] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized" | "onAboutSelection">, readonly ArgType[]>;
+const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized">, readonly ArgType[]>;
+
+/**
+ * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No label,
+ * no command and no text crosses; which entry was chosen comes back as an event (`onAboutSelection` is the preload's
+ * own). Only the app's own top frame may call it.
+ */
+const MENU_METHODS = { askable: ["boolean"] } as const satisfies Record<Exclude<keyof MenuPort, "onAboutSelection">, readonly ArgType[]>;
 
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window">, readonly ArgType[]>;
+const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window" | "menu">, readonly ArgType[]>;
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
 export const CHANNELS: Record<string, readonly ArgType[]> = {
@@ -104,6 +110,7 @@ export const CHANNELS: Record<string, readonly ArgType[]> = {
   ...Object.fromEntries(Object.entries(SHELL_METHODS).map(([m, types]) => [`shell:${m}`, types])),
   ...Object.fromEntries(Object.entries(UPDATES_METHODS).map(([m, types]) => [`updates:${m}`, types])),
   ...Object.fromEntries(Object.entries(WINDOW_METHODS).map(([m, types]) => [`window:${m}`, types])),
+  ...Object.fromEntries(Object.entries(MENU_METHODS).map(([m, types]) => [`menu:${m}`, types])),
   "models:stop": MODELS_STOP,
 };
 
@@ -113,6 +120,7 @@ export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsP
 export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
 export const UPDATES_METHOD_NAMES = Object.keys(UPDATES_METHODS) as (keyof UpdatesPort)[];
 export const WINDOW_METHOD_NAMES = Object.keys(WINDOW_METHODS) as (keyof typeof WINDOW_METHODS)[];
+export const MENU_METHOD_NAMES = Object.keys(MENU_METHODS) as (keyof typeof MENU_METHODS)[];
 export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
 
 /** The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks, the renderer answers once it has saved. */
@@ -121,14 +129,14 @@ export const CLOSE_DONE = "window:close-ready";
 /** Main tells the renderer, with a boolean, that the window was maximised or restored. */
 export const MAXIMIZED = "window:maximized";
 /** Main tells the renderer which of the right-click menu's two entries for the selection was chosen: "ask" or "explain". */
-export const ABOUT_SELECTION_CHOSEN = "window:about-selection";
+export const ABOUT_SELECTION_CHOSEN = "menu:about-selection";
 
 /** The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens through this, so what it expects is the table's. */
 export interface ReplyEvents {
   "models:text": [id: string, text: string];
   "models:status": [id: string, status: ModelStatus];
   "window:maximized": [maximized: boolean];
-  "window:about-selection": [what: "ask" | "explain"];
+  "menu:about-selection": [what: "ask" | "explain"];
 }
 
 const MAX_STRING = 64 * 1024 * 1024;

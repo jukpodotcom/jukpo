@@ -17,7 +17,7 @@
  */
 import { app, BrowserWindow, ipcMain, Menu, screen, type IpcMainInvokeEvent } from "electron";
 import { ABOUT_SELECTION } from "../../core/tutor";
-import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs } from "../bridge";
+import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED, MENU_METHOD_NAMES, WINDOW_METHOD_NAMES, checkArgs } from "../bridge";
 import { createClosing } from "./closing";
 import { contextMenuFor } from "./context-menu";
 import { createWindowControls } from "./window-controls";
@@ -86,14 +86,22 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
   });
   win.setMenuBarVisibility(false);
   // The buttons of a window with no system frame: four fixed operations, from this window's own top frame only.
-  // And whether the page's selection may be asked about, which the right-click menu reads.
-  let askable = false;
-  const controls = { ...createWindowControls(win, frame), askable: async (on: boolean) => void (askable = on) };
+  const controls = createWindowControls(win, frame);
   for (const m of WINDOW_METHOD_NAMES) {
     ipcMain.handle(`window:${m}`, (event, ...args: unknown[]) => {
       if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
       checkArgs(`window:${m}`, args);
-      return m === "askable" ? controls.askable(args[0] as boolean) : controls[m]();
+      return controls[m]();
+    });
+  }
+  // Whether the page's selection may be asked about, which the right-click menu reads: one boolean, from the same frame only.
+  let askable = false;
+  const menuOps = { askable: async (on: boolean) => void (askable = on) };
+  for (const m of MENU_METHOD_NAMES) {
+    ipcMain.handle(`menu:${m}`, (event, ...args: unknown[]) => {
+      if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
+      checkArgs(`menu:${m}`, args);
+      return menuOps[m](args[0] as boolean);
     });
   }
   const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());
@@ -101,6 +109,7 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
   win.on("unmaximize", tellMaximized);
   win.on("closed", () => {
     for (const m of WINDOW_METHOD_NAMES) ipcMain.removeHandler(`window:${m}`);
+    for (const m of MENU_METHOD_NAMES) ipcMain.removeHandler(`menu:${m}`);
   });
   // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
   win.webContents.on("context-menu", (_event, params) => {

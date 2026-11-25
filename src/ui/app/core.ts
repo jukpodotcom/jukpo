@@ -19,6 +19,9 @@ export const shell = window.jukpo.shell;
 /** The window's buttons and frame (used only when the window has no system frame). */
 export const windowPort = window.jukpo.window;
 
+/** The right-click menu's say in asking about the selection (one boolean, and which entry was chosen). */
+export const menuPort = window.jukpo.menu;
+
 /** Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a second set. */
 export function useWindowFrame(): "system" | "own" {
   const [frame, set] = useState<"system" | "own">("system");

@@ -21,7 +21,7 @@ import { HelpCircle, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { ABOUT_SELECTION, passageOf, type AboutSelection } from "../../../core";
-import { windowPort, usePlatform } from "../../app/core";
+import { menuPort, usePlatform } from "../../app/core";
 import { askableSelection } from "../../content/selection";
 
 /** Room kept between the selection and the action, and from the window's edges. */
@@ -54,7 +54,7 @@ export function AskSelection({ onAbout }: { onAbout(what: AboutSelection, passag
     const tell = (on: boolean) => {
       if (told.current === on) return;
       told.current = on;
-      void windowPort.askable(on).catch(() => undefined);
+      void menuPort.askable(on).catch(() => undefined);
     };
     const look = () => {
       const sel = askableSelection();
@@ -79,7 +79,7 @@ export function AskSelection({ onAbout }: { onAbout(what: AboutSelection, passag
         about("ask");
       }
     };
-    const stopMenu = windowPort.onAboutSelection((what) => about(what));
+    const stopMenu = menuPort.onAboutSelection((what) => about(what));
     document.addEventListener("selectionchange", look);
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
