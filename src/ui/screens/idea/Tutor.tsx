@@ -62,7 +62,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
       </div>
     );
   return (
-    <section ref={panel} aria-label="Ask about this idea" data-testid="tutor" className="flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
+    <section ref={panel} aria-label="Ask about this idea" data-testid="tutor" className="scroll-mb-20 flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
       {selection}
       {quote !== null && (
         <figure data-testid="tutor-quote" className="flex items-start gap-2">
