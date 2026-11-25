@@ -29,7 +29,7 @@ every folder shares stay at its root.
 | Core folder | Owns |
 | --- | --- |
 | `index.ts`, `tasks.ts`, `thoughts.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the tasks whose thoughts may be shown (a short list the main process reads); the platform port; ids; what the record says to its callers |
-| `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History and Home's summary |
+| `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History (`history.ts`: its lines; `timeline.ts`: what its page shows of them) and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words, and when forgetting what it keeps for an erased Space is done (`forget-once.ts`) |
 | `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order, and which wait and why), the work feed (`activity.ts`: the one place a call, running or waiting, is put in words), usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
@@ -52,7 +52,7 @@ core's do, with their main module's comment.
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
 | `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits and the Background work switch, and usage) and `search/` |
-| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, the New space page; `graph/` is the picture both draw), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
+| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
 | `splits/`, `style/` | The split and merge offer and its dialog; a Space's tile, icon and colour |
@@ -213,7 +213,17 @@ work (it runs with background work off and waits behind no other Space's), and t
 It is written once; a failure is silent, and opening the Space's page or its next Start asks again. The
 Space's page offers it beside its subtitle once it is there, and a Space's first Start shows it as its
 first card. `record/history.ts` turns a Space's events into
-the lines of its History and the days of Home's activity grid; `look/style.ts` is the
+the lines of its History and the days of the activity grids, and is the one place for what
+an answer's row says: the idea as it was called then, the kind of question in the learner's words
+(Recall, Check, Problem, Practice, Transfer, Prove it), how it went in words (Correct, Partly right,
+Not yet, Disputed, Not graded yet; never a score or a count of right answers) and what the learner
+typed. A grid counts those lines (answers and changes), so a day it colours is a day History has lines
+for. `record/timeline.ts` is what History's page shows of them: All, Answers or Changes, every day or
+one picked day, 14 days with something in them at a time ("Show earlier" adds as many), a heading where
+each month begins. History is a page (the route `{ page: "history", space, day, show }`, `space` null
+for every Space), opened by "Show all history" or a day of a grid (a Space's page opens that Space's,
+Home every Space's), and read only when it opens. An answer's row opens its idea, whose route keeps
+`back`, the History route it came from, so its page offers Back to History as it was. `look/style.ts` is the
 icon catalogue and `record/colour.ts` what a Space's colour is: a hue, drawn by `hueCss`
 (`src/ui/style/SpaceTile.tsx`, the one place) with the theme's `--hue-l` and `--hue-c`, every
 hue checked for contrast in both themes by `tests/ui/palette.test.ts`.
