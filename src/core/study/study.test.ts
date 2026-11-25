@@ -302,12 +302,21 @@ describe("the 30-minute rule, in one module", () => {
     await w.study.startCards();
     const card = w.study.state()!.step;
     if (card.kind !== "card") throw new Error("not a card");
-    await w.study.highlight(card.id!, "  c1  ");
-    await w.study.highlight(card.id!, "c1");
-    await w.study.highlight(card.id!, "   ");
+    const first = await w.study.highlight(card.id!, "  c1  ");
+    expect(await w.study.highlight(card.id!, "c1")).toBe(first);
+    expect(await w.study.highlight(card.id!, "   ")).toBeNull();
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.note])).toEqual([["c1", null]]);
     await w.study.highlight(card.id!, "c1", "why");
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
+    // The words beside it, written later and changed; the same words again write nothing.
+    const noteOf = async () => (await w.space.state()).areas[0]!.ideas[0]!.highlights.find((h) => h.id === first)!.note;
+    await w.study.margin(first!, "  later  ");
+    expect(await noteOf()).toBe("later");
+    const before = JSON.stringify(await w.space.state());
+    await w.study.margin(first!, "later");
+    expect(JSON.stringify(await w.space.state())).toBe(before);
+    await w.study.margin(first!, " ");
+    expect(await noteOf()).toBeNull();
     for (let i = 0; i < 3; i++) {
       await w.right();
       await w.study.next();

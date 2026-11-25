@@ -164,6 +164,22 @@ describe("the API's edits", () => {
     await space.unhighlight(h);
     expect(ideas(await space.state())[0]?.highlights).toEqual([]);
   });
+
+  it("the words beside a highlight are the latest margin, else what it was made with; blank is none", async () => {
+    const record = await openRecord(fakePort());
+    const { space, idea } = await oneSpace(record);
+    const made = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line", note: "first" });
+    const bare = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "another" });
+    const notes = async () => ideas(await space.state())[0]?.highlights.map((x) => [x.quote, x.note]);
+    expect(await notes()).toEqual([["a line", "first"], ["another", null]]);
+    await space.margin(bare, "why?");
+    await space.margin(made, "second");
+    expect(await notes()).toEqual([["a line", "second"], ["another", "why?"]]);
+    await space.margin(made, "");
+    expect(await notes()).toEqual([["a line", null], ["another", "why?"]]);
+    // Only a highlight of this Space can have words beside it.
+    await expect(space.margin(tid("e", 999) as never, "x")).rejects.toMatchObject({ code: "not-found" });
+  });
 });
 
 describe("no record file is ever rewritten", () => {

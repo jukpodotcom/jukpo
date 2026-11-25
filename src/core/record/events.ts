@@ -31,6 +31,8 @@
  * questions do not exist and their attempts are evidence of a question it lacks. A
  * run of "I already know this"
  * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
+ * The words beside a highlight are changed by a `margin` event (no `map`): a reader
+ * that predates it keeps showing the words the highlight was made with.
  *
  * What a caller may rely on: an `Event` is whole (its fields are what its
  * kind declares) and never edited; a change to what it said is a later event.
@@ -192,6 +194,8 @@ const ACTS = {
   tick: obj({ item: id("x"), on: bool }),
   highlight: obj({ idea: id("i"), lesson: hash, card: id("c"), quote: str }, { note: str }),
   unhighlight: obj({ highlight: id("e") }),
+  /** What is written beside a highlight from now on, replacing what it was made with (`""`: nothing). Later than the highlight: an older reader ignores it and shows the words it was made with. */
+  margin: obj({ highlight: id("e"), note: str }),
   size: obj({ idea: id("i"), says: oneOf("tooBig", "tooSmall") }),
 } as const;
 

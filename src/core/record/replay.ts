@@ -588,7 +588,9 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   for (const h of [...fold.highlights.values()].sort(compareEvents)) {
     if (fold.unhighlighted.has(h.id)) continue;
     const idea = resolve(h.idea);
-    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note: h.note ?? null }]);
+    // The words beside it: the latest margin, else what it was made with; nothing written is no note.
+    const note = (fold.margins.get(h.id)?.note ?? h.note ?? "") || null;
+    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note }]);
   }
   // Whether a lesson of the idea (its own, or one it was split from) was written to answer the report.
   const answeredBy = (idea: string, r: Stamp & { id: EventId }): boolean => {

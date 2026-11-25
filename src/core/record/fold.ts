@@ -69,6 +69,8 @@ export class Fold {
   readonly checks: EventOf<"checked">[] = [];
   readonly highlights = new Map<EventId, EventOf<"highlight">>();
   readonly unhighlighted = new Set<EventId>();
+  /** The latest `margin` of each highlight: the words beside it now. */
+  readonly margins = new Map<EventId, EventOf<"margin">>();
   /** `space.merge` events: the sources each target reads. */
   /** Every pair of Spaces a `space.split` or `space.merge` links, whether or not the retirement stands: a Space's lineage is its connected component. */
   private readonly links = new Map<SpaceId, Set<SpaceId>>();
@@ -384,6 +386,11 @@ export class Fold {
       case "unhighlight":
         this.unhighlighted.add(e.highlight);
         return;
+      case "margin": {
+        const was = this.margins.get(e.highlight);
+        if (!was || later(e, was)) this.margins.set(e.highlight, e);
+        return;
+      }
       case "size":
         return this.set(e.idea, "size", e.says, e);
     }
