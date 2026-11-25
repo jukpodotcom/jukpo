@@ -154,3 +154,20 @@ it("a report on the lesson does not rewrite it with Background work off", async 
   await w.lessons.idle();
   expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(before);
 });
+
+it("forgetting a Space ends its detached upkeep", async () => {
+  const w = await world({ hold: ["bank.refill"] });
+  const idea = await w.idea("A");
+  await w.lessons.ensure(w.sid, idea);
+  await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+  w.lessons.forgetSpace(w.sid);
+  await w.record.archiveSpace(w.sid);
+  await w.tick();
+  try {
+    expect(w.stops).toContain("bank.refill");
+  } finally {
+    await w.release();
+    await w.lessons.idle();
+  }
+});
+

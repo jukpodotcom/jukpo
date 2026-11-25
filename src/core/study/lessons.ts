@@ -207,6 +207,8 @@ const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map(
 interface Work {
   readonly rank: () => number;
   readonly stopped: () => boolean;
+  /** Told of each call as it is made, so the work's owner can end it. */
+  readonly onCall?: (stop: () => void) => void;
 }
 
 interface Job {
@@ -231,7 +233,7 @@ interface Job {
 export function createLessons(deps: LessonsDeps): Lessons {
   const jobs = new Map<IdeaId, Job>();
   /** Upkeep under way, one per idea: when it is over, and whether the learner waits for it (read by its calls' rank, so it can be raised while they wait or run). */
-  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean }>();
+  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean; space: SpaceId; stopped: boolean; stop: () => void }>();
   /** Withdrawn questions waiting for upkeep to write their replacements. */
   const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null }[]>();
   /** When each idea's lesson was last written again (the last day's). */
@@ -283,10 +285,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
     job.asked && onScreen(job.idea) ? RANK.learner : focused === job.idea ? RANK.onScreen : !spaceShown(job.space) ? RANK.otherSpace : job.again ? RANK.spaceOnScreen : RANK.firstLesson;
   const upkeepRank = (space: SpaceId, idea: IdeaId) => (onScreen(idea) && spaceShown(space) ? RANK.onScreen : spaceShown(space) ? RANK.spaceOnScreen : RANK.otherSpace);
   const pump = () => deps.models.refreshWork();
-  const workOf = (rank: () => number, stopped: () => boolean = () => false): Work => ({ rank, stopped });
+  const workOf = (rank: () => number, stopped: () => boolean = () => false, onCall?: (stop: () => void) => void): Work => ({ rank, stopped, ...(onCall ? { onCall } : {}) });
   async function turn<T>(work: Work, call: () => { result: Promise<T>; stop(): void }): Promise<T> {
     if (work.stopped()) throw new Stopped();
-    return call().result;
+    const made = call();
+    work.onCall?.(() => made.stop());
+    return made.result;
   }
 
   const setState = (job: Job, change: Partial<LessonState>) => {
@@ -598,8 +602,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       }
       return running.done;
     }
-    const entry = { done: Promise.resolve(), urgent };
-    const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)));
+    const entry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {} };
+    const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)), () => entry.stopped, (stop) => (entry.stop = stop));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
@@ -663,7 +667,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           } else upkeepPaused.delete(ideaId);
         }
         release();
-        if (await check(space, handle, ideaId, null)) {
+        if (!entry.stopped && (await check(space, handle, ideaId, null))) {
           const after = ideaIn(await handle.state(), ideaId);
           if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
         }
@@ -781,6 +785,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     forgetSpace(space) {
       for (const [idea, job] of [...jobs]) if (job.space === space) this.stop(idea);
+      // Upkeep goes on beside a lesson, detached: it is ended too.
+      for (const entry of upkeep.values()) {
+        if (entry.space !== space) continue;
+        entry.stopped = true;
+        entry.stop();
+      }
     },
     async idle() {
       while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...[...upkeep.values()].map((u) => u.done)]);

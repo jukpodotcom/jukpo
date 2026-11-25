@@ -195,7 +195,8 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const dropped = new Set<string>();
   const areaStops = new Map<string, () => void>();
   /** The Spaces whose big picture this window is drafting. */
-  const writingOverview = new Set<SpaceId>();
+  /** A big picture being written, by Space: what ends it if the Space goes. */
+  const writingOverview = new Map<SpaceId, { stopped: boolean; stop: () => void }>();
   const draftJob = (space: string, next: AreaDraftState | null) => {
     const { [space]: _gone, ...rest } = state.areaDrafts;
     void _gone;
@@ -397,6 +398,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       }
     },
     forgetSpace(space) {
+      const writing = writingOverview.get(space);
+      if (writing) {
+        writing.stopped = true;
+        writing.stop();
+      }
       areaStops.get(space)?.();
       if (state.areaDrafts[space]) draftJob(space, null);
       for (const [area, owner] of owners) {
@@ -477,12 +483,16 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   async function ensureOverview(spaceId: SpaceId): Promise<void> {
     const record = deps.record();
     if (!record || writingOverview.has(spaceId)) return;
-    writingOverview.add(spaceId);
+    const writing = { stopped: false, stop: () => {} };
+    writingOverview.set(spaceId, writing);
     try {
       const space = record.space(spaceId);
       const state = await space.state();
-      if (state.overview || state.areas.length === 0) return;
-      const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
+      if (state.overview || state.areas.length === 0 || writing.stopped) return;
+      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) });
+      writing.stop = drafting.stop;
+      const draft = await drafting.result;
+      if (writing.stopped) return;
       // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
       // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
       if (await space.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();

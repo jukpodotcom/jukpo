@@ -902,3 +902,30 @@ describe("narrowing a whole discipline at entry", () => {
     expect(await w.work.startNewSpace()).not.toBeNull();
   });
 });
+
+it("forgetting a Space ends the big picture being written for it", async () => {
+  const words = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
+  const { work, record, port } = await world(() => [words]);
+  const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
+  const complete = port.models.complete.bind(port.models);
+  let open!: () => void;
+  const hold = new Promise<void>((r) => { open = r; });
+  let began!: () => void;
+  const started = new Promise<void>((r) => { began = r; });
+  let stopped = false;
+  port.models.complete = (...args) => {
+    const reply = complete(...args);
+    began();
+    return { result: hold.then(() => reply.result), stop: () => { stopped = true; reply.stop(); } };
+  };
+  const drafting = work.ensureOverview(id);
+  await started;
+  work.forgetSpace(id);
+  await record.archiveSpace(id);
+  try {
+    expect(stopped).toBe(true);
+  } finally {
+    open();
+    await drafting;
+  }
+});
