@@ -525,6 +525,21 @@ describe("a failure", () => {
     await g.flush(w.space);
     expect(seen).toEqual([true, false]);
   });
+  it("tells subscribers a batch is over only once its grades are in the record", async () => {
+    const w = await gradingWorld();
+    generous(w);
+    const g = grader(w);
+    const a = await w.answer("word word one", w.question, 1);
+    const seen: (number[] | "grading")[] = [];
+    const reads: Promise<void>[] = [];
+    g.subscribe(() => {
+      if (g.state().grading) seen.push("grading");
+      else reads.push(gradesOf(w).then((n) => void seen.push(n)));
+    });
+    await g.answered(w.space, a);
+    await Promise.all(reads);
+    expect(seen).toEqual(["grading", [1]]);
+  });
   it("stop ends the call; the answer stays waiting", async () => {
     const w = await gradingWorld();
     generous(w);
