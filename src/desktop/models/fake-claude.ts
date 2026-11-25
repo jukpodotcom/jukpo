@@ -22,9 +22,11 @@ export interface FakeClaudeConfig {
   crash?: string;
   /**
    * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything else gets
-   * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does.
+   * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does,
+   * or (`holdUntil`) stream its pieces and then end only once `release` has been called with that name: a test that looks at a
+   * reply under way chooses when it ends, however slow the machine.
    */
-  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean }[];
+  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean; holdUntil?: string }[];
   /** Thinks for this many milliseconds (thinking events, no text) before the first piece, as a reasoning model does; also per reply in `replies`. */
   thinkMs?: number;
   /** The text of each thinking event (also per reply in `replies`); "(private thought)" if absent. */
@@ -117,6 +119,7 @@ if (args[0] === "auth" && args[1] === "status") {
         out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pieces[i++] } } });
         return void setTimeout(next, delay);
       }
+      if (spec.holdUntil && !fs.existsSync(path.join(__dirname, "release-" + spec.holdUntil))) return void setTimeout(next, 30);
       if (spec.hang) { setInterval(() => {}, 1000); return; }
       out({ type: "result", is_error: !!spec.error, result: spec.error || pieces.join("") });
     };
@@ -141,6 +144,8 @@ export async function installFakeClaude(folder: string, config: FakeClaudeConfig
     script,
     configure: (next: FakeClaudeConfig) => writeFile(configFile, JSON.stringify(next)),
     config: async () => JSON.parse(await readFile(configFile, "utf8")) as FakeClaudeConfig,
+    /** Lets every reply held with this `holdUntil` name end (and any later one with it end at once). */
+    release: (name: string) => writeFile(join(folder, `release-${name}`), ""),
     /** Every call it has had, oldest first. */
     calls: async () => (await readFile(join(folder, "claude.log"), "utf8").catch(() => "")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cwd: string; args: string[]; input?: string; control?: string; system?: string }),
   };

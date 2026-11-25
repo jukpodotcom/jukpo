@@ -90,8 +90,11 @@ export interface SpaceHandle {
    * answers null (another device, or another window, opened it first). Otherwise answers the ideas' ids, in order.
    * `backlinks` (titles: an idea the Space already has, and one of these new ideas) make the existing idea build on the
    * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
+   * The area must be live *now* (not removed, split or merged away meanwhile), else this throws `not-found`. With `unique`
+   * nothing is written, and this answers null, if the Space already has an idea of one of these titles (ignoring case and
+   * spacing), checked inside the record's queue.
    */
-  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
+  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -207,6 +210,8 @@ export interface NewIdea {
   /** Titles of ideas this one builds on. */
   buildsOn?: readonly string[];
   by?: By;
+  /** Who wrote the key points, when not who named the idea (an idea the learner adds, whose key points a model drafts). */
+  keyPointsBy?: By;
 }
 
 interface Plan<T> {
@@ -346,7 +351,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const me = ids[n]!;
         drafts.push({ kind: "idea.create", idea: me, area, space: id, pos: places[at]!, title: idea.title, ideaKind: idea.kind, afterThis: idea.afterThis ?? "", ...(idea.sampleQuestion ? { sampleQuestion: idea.sampleQuestion } : {}), by });
         const slots = spread(idea.keyPoints.length);
-        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by }));
+        idea.keyPoints.forEach((text, k) => drafts.push({ kind: "keyPoint.create", keyPoint: mk("k"), idea: me, pos: slots[k]!, text, by: idea.keyPointsBy ?? by }));
         byTitle.set(idea.title, me);
         for (const on of idea.buildsOn ?? []) {
           const target = byTitle.get(on);
@@ -519,11 +524,17 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         if (contexts && contexts.length > 0) drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
         return { drafts, result: ids };
       }),
-    addIdeas: (area, ideas, { ifEmpty = false, backlinks = [] } = {}) =>
+    addIdeas: (area, ideas, { ifEmpty = false, unique = false, backlinks = [] } = {}) =>
       change((state, fold) => {
         need(fold, area);
         // The area must be there and empty now: another device may have opened it, or removed it.
         if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
+        // An area removed, split or merged away while the ideas were drafted is still known to the fold, but is not live: nothing goes into it.
+        if (!findArea(state, area)) throw new RecordError("not-found", `${area} is no longer in this Space`);
+        if (unique) {
+          const taken = new Set(ideasOf(state).map((i) => sameWords(i.title)));
+          if (ideas.some((i) => taken.has(sameWords(i.title)))) return { drafts: [], result: null };
+        }
         const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
         return { drafts, result: ids };
       }),
