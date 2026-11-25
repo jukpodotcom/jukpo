@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
-import { shot, space } from "../support/ui";
+import { shot, space, windowUp } from "../support/ui";
 import { scratchDir } from "../support/scratch";
 
 /** A Space with two ideas, the first already having a note (made by another device, say). */
@@ -151,9 +151,13 @@ test("the panel is resized by its edge, with the mouse or the keyboard; the widt
     await expect.poll(width).toBe(344);
     // Closing the app before the width is written would lose it: wait for the device file to say so.
     await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "notes.json"), "utf8").catch(() => "{}")).panelWidth).toBe(344);
-    // The app opens where it was left: on the Space, the sidebar still collapsed, the panel open.
+    // The app starts on Home with the sidebar still collapsed; on the Space, the panel is open.
     win = await (await launched.reopen()).firstWindow();
-    await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
+    await windowUp(win);
+    await win.getByRole("button", { name: "Show the sidebar" }).click();
+    await openStoicism(win);
+    await win.getByRole("button", { name: "Collapse the sidebar" }).click();
+    await expect.poll(() => panel(win).evaluate((el) => el.parentElement!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(900);
     await expect(panel(win)).toBeVisible();
     await expect.poll(width).toBe(344);
     await handle().dblclick();

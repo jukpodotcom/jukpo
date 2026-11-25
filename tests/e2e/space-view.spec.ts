@@ -51,11 +51,11 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     await expect(win.getByRole("switch", { name: "Revisits only" })).toBeChecked();
     await expect.poll(() => scrollTop(win)).toBe(400);
 
-    // A restart keeps the folds and the switch (not the scroll). It reopens where the learner left off, Alpha's page; Home
-    // is drawn only until that lands, so the window is waited for on the page it lands on, not on Home.
+    // A restart keeps the folds and the switch (not the scroll). It starts on Home.
     win = await (await launched.reopen()).firstWindow();
-    await expect(win.getByTestId("space-title")).toHaveText("Alpha");
+    await windowUp(win);
     await open(win, "Alpha");
+    await expect(win.getByTestId("space-title")).toHaveText("Alpha");
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
     await expect(win.getByRole("switch", { name: "Revisits only" })).toBeChecked();
     expect(await scrollTop(win)).toBe(0);

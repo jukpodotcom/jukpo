@@ -65,9 +65,9 @@ test("the setting is System until it is changed, is kept on this device, and say
     // The frame is made at start: this window keeps its frame, and the bar is not drawn yet.
     await expect(bar(win)).toHaveCount(0);
     await expect.poll(async () => JSON.parse(await readFile(join(home, "appearance.json"), "utf8")).windowButtons).toBe("own");
-    // The app opens where it was left, in Settings.
+    // A restart starts on Home, with the window's own buttons.
     win = await (await reopen()).firstWindow();
-    await expect(win.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+    await windowUp(win);
     expect(await win.evaluate(() => window.jukpo.window.frame())).toBe("own");
     await expect(bar(win)).toBeVisible();
   } finally {

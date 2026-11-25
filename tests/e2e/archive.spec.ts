@@ -110,7 +110,7 @@ test("Delete forever warns what it reaches, then the Space's folder is gone on d
     expect(await erasedOnDisk(home)).toEqual([`${gone}.json`]);
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
 
-    // It reopens where it was left (the Archive); the sidebar is what shows the Spaces.
+    // After a restart (which starts on Home) the sidebar still shows only what is left.
     win = await (await reopen()).firstWindow();
     await expect.poll(() => spaceRows(win)).toEqual(["Biology"]);
     expect(await spacesOnDisk(home)).toEqual(after);

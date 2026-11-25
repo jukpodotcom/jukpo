@@ -1,19 +1,67 @@
 /**
- * Jukpo opens where the learner left it: the window's size, the page (a Space's graph, an idea's card, Settings' Model section), an unanswered
- * question again with its unsent words, the sidebar as it was; and a page whose idea has gone opens on its Space.
+ * A restart is a fresh session: Jukpo starts on Home, with the window's size and the sidebar as they were. Within a session each Space
+ * remembers where the learner was in it (an idea's lesson card, a question with its unsent words), and going into the Space again from
+ * outside returns there, its own page one click away by the breadcrumb. What is progress survives a restart (how far a lesson was read,
+ * an unsent answer); where the learner was does not, so a Space then opens on its page.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
-import { bare, DAY, open, ring } from "../support/ring";
-import { seed } from "../support/seed";
-import { windowUp } from "../support/ui";
+import { DAY, open, ring } from "../support/ring";
+import { seed, type Seeder } from "../support/seed";
+import { space, windowUp } from "../support/ui";
 
 const card = (win: Page) => win.getByTestId("lesson-card");
+const home = (win: Page) => win.locator("aside").getByRole("button", { name: "Home", exact: true });
+const crumbs = (win: Page) => win.getByRole("navigation", { name: "Where this is" });
+/** A Space that is not the ring's, to go to in between. */
+const beta = async (s: Seeder) => void (await s.space("Beta", { Stars: ["Fusion"] }, Date.now() - 3600_000));
+/** The Space's own page: its title, and no idea open. */
+const onSpacePage = async (win: Page, title: string) => {
+  await expect(win.getByTestId("space-title")).toHaveText(title);
+  await expect(win.getByTestId("idea-head")).toHaveCount(0);
+  await expect(card(win)).toHaveCount(0);
+};
+/** Opens the ring's idea from its Space's page. */
+const ringFromItsPage = async (win: Page) => {
+  await win.locator("[data-area]").first().waitFor();
+  const toggle = win.getByRole("button", { name: "Show the ideas of Partitioning" });
+  if (await toggle.isVisible()) await toggle.click();
+  await win.getByRole("button", { name: "Ring", exact: true }).click();
+  await expect(win.getByTestId("idea-head")).toBeVisible();
+};
+/** Goes into a Space from the sidebar. */
+const into = (win: Page, title: string) => space(win, title).getByRole("button").first().click();
+const typed = (kp: string) => ({ keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." });
 
-test("an idea left on its second card opens on that card after a restart, and again after another", async () => {
-  const launched = await launch({ before: (home) => seed(home, (s) => ring(s)) });
+test("on a question in one Space, then Home and another Space: going back lands on the same question with its typed words; the breadcrumb is the Space's page", async () => {
+  const launched = await launch({ before: (h) => seed(h, async (s) => { await ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never }); await beta(s); }) });
+  try {
+    const win = await launched.app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Practice", exact: true }).click();
+    await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
+    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the nearby keys");
+    await home(win).click();
+    await windowUp(win);
+    await into(win, "Beta");
+    await onSpacePage(win, "Beta");
+    await into(win, "Hashing");
+    await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
+    await expect(win.getByRole("textbox", { name: "Your answer" })).toHaveValue("Only the nearby keys");
+    // The Space's own page is one click away, and is then where the learner was in it.
+    await crumbs(win).getByRole("button", { name: "Hashing", exact: true }).click();
+    await onSpacePage(win, "Hashing");
+    await home(win).click();
+    await windowUp(win);
+    await into(win, "Hashing");
+    await onSpacePage(win, "Hashing");
+  } finally {
+    await launched.close();
+  }
+});
+
+test("a lesson card is returned to in the session; after a restart Jukpo starts on Home, the Space opens on its page, and the lesson goes on from that card", async () => {
+  const launched = await launch({ before: (h) => seed(h, async (s) => { await ring(s); await beta(s); }) });
   try {
     let win = await launched.app.firstWindow();
     await open(win);
@@ -23,83 +71,41 @@ test("an idea left on its second card opens on that card after a restart, and ag
     await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(card(win)).toContainText("Card two");
+    await into(win, "Beta");
+    await onSpacePage(win, "Beta");
+    await into(win, "Hashing");
+    await expect(card(win)).toContainText("Card two");
+
     win = await (await launched.reopen()).firstWindow();
     win.setDefaultTimeout(5000);
-    await expect(card(win)).toContainText("Card two");
-    await expect(win.getByRole("navigation", { name: "Where this is" })).toContainText("Ring");
-    // One restart later it is still the same card: coming back changes nothing in the learner's record.
-    win = await (await launched.reopen()).firstWindow();
+    await windowUp(win);
+    await into(win, "Hashing");
+    await onSpacePage(win, "Hashing");
+    // How far the lesson was read is progress, and is kept.
+    await ringFromItsPage(win);
+    await win.getByRole("button", { name: "Continue the lesson" }).click();
     await expect(card(win)).toContainText("Card two");
   } finally {
     await launched.close();
   }
 });
 
-test("an unanswered question comes back as the same question, with what was typed in it", async () => {
-  const typed = (kp: string, n: number) => ({ keyPoints: [kp], type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "Taught." }, prompt: `Explain the ring (${n}).`, reference: "Only nearby keys move." });
-  const launched = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp, 1), typed(kp, 2), typed(kp, 3), typed(kp, 4)] as never })) });
+test("after a restart an unsent answer is still there: the Space opens on its page, and the question is asked again with its words", async () => {
+  const launched = await launch({ before: (h) => seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [typed(kp)] as never })) });
   try {
     let win = await launched.app.firstWindow();
     await open(win);
     await win.getByRole("button", { name: "Practice", exact: true }).click();
-    const box = win.getByRole("textbox", { name: "Your answer" });
-    await box.fill("Only the nearby keys");
-    const prompt = await win.getByText(/^Explain the ring \(\d\)\.$/).first().textContent();
+    await win.getByRole("textbox", { name: "Your answer" }).fill("Only the nearby keys");
     win = await (await launched.reopen()).firstWindow();
     win.setDefaultTimeout(5000);
-    await expect(win.getByText(prompt!, { exact: true }).first()).toBeVisible();
+    await windowUp(win);
+    await into(win, "Hashing");
+    await onSpacePage(win, "Hashing");
+    await ringFromItsPage(win);
+    await win.getByRole("button", { name: "Practice", exact: true }).click();
+    await expect(win.getByText("Explain the ring.", { exact: true }).first()).toBeVisible();
     await expect(win.getByRole("textbox", { name: "Your answer" })).toHaveValue("Only the nearby keys");
-  } finally {
-    await launched.close();
-  }
-});
-
-test("a Space's graph and Settings' Model section are found open after a restart", async () => {
-  const launched = await launch({ before: (home) => seed(home, async (s) => void (await s.space("Alpha", { Stars: ["Fusion", "Nebula"] }, Date.now() - 3600_000))) });
-  try {
-    let win = await launched.app.firstWindow();
-    await windowUp(win);
-    await win.locator('aside [data-space="Alpha"]').first().click();
-    await win.getByRole("button", { name: "Open the graph" }).click();
-    await expect(win.getByRole("textbox", { name: "Search the graph" })).toBeVisible();
-    win = await (await launched.reopen()).firstWindow();
-    await expect(win.getByTestId("space-title")).toHaveText("Alpha");
-    await expect(win.getByRole("textbox", { name: "Search the graph" })).toBeVisible();
-
-    await win.getByRole("button", { name: "Settings", exact: true }).click();
-    const rail = win.getByRole("navigation", { name: "Settings sections" });
-    await rail.getByRole("button", { name: "Model" }).click();
-    await expect(rail.getByRole("button", { name: "Model" })).toHaveAttribute("aria-current", "page");
-    win = await (await launched.reopen()).firstWindow();
-    await expect(win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" })).toHaveAttribute("aria-current", "page");
-  } finally {
-    await launched.close();
-  }
-});
-
-test("an idea that is gone when the app starts opens on its Space, not on an error", async () => {
-  const launched = await launch({ before: (home) => seed(home, (s) => bare(s)) });
-  try {
-    let win = await launched.app.firstWindow();
-    win.setDefaultTimeout(5000);
-    await windowUp(win);
-    await win.locator('[data-recent="Hashing"]').click();
-    await win.locator("[data-area]").first().waitFor();
-    const toggle = win.getByRole("button", { name: "Show the ideas of Partitioning" });
-    if (await toggle.isVisible()) await toggle.click();
-    await win.getByRole("button", { name: "Arcs", exact: true }).click();
-    await expect(win.getByTestId("idea-head")).toBeVisible();
-    // The idea is gone when the app next starts (deleted, split or merged on another device): what was kept names an idea the Space no longer has.
-    const kept = join(launched.home, "where.json");
-    win = await (await launched.reopen(async () => {
-      const where = JSON.parse(await readFile(kept, "utf8")) as { route: { idea: string } };
-      expect(where.route.idea).toMatch(/^i_/);
-      where.route.idea = "i_0000000000zz";
-      await writeFile(kept, JSON.stringify(where));
-    })).firstWindow();
-    win.setDefaultTimeout(5000);
-    await expect(win.getByTestId("space-title")).toHaveText("Hashing");
-    await expect(win.getByTestId("idea-head")).toHaveCount(0);
   } finally {
     await launched.close();
   }
