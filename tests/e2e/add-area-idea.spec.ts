@@ -85,8 +85,8 @@ test("Add an area: the learner's name and what it should cover are written, the 
     const asked = (await model.claude.calls()).map((c) => c.input ?? "").find((i) => i.includes('Area to open: "Leaf structure"'));
     expect(asked).toContain('What it covers: "Where in the leaf it all happens."');
 
-    await win.getByRole("button", { name: "View history ›" }).click();
-    const history = win.getByRole("dialog", { name: "History" });
+    await win.getByRole("button", { name: "Show all history" }).click();
+    const history = win.getByTestId("history");
     await expect(history.getByText("Added the area “Leaf structure”")).toBeVisible();
     await expect(history.getByText("Opened “Leaf structure”: 2 ideas drafted")).toBeVisible();
   });
