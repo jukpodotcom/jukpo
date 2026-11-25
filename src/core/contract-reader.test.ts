@@ -11,6 +11,7 @@ import type { TaskId } from "./models/tasks";
 import { tid } from "./testing/testkit";
 import { readSpaceReply } from "./drafting/space";
 import { readIdeasDraft, screenReplacements } from "./drafting/ideas";
+import { screenIdea } from "./drafting/idea";
 import { readOverview } from "./drafting/overview";
 import { readBridgeDrafts } from "./drafting/bridges";
 import { readAreaSplit, readIdeaSplit, readSpaceSplit } from "./drafting/splits";
@@ -143,6 +144,26 @@ const ROWS: readonly Row[] = [
     limits: [
       { says: "pass the size test", reply: ideas(idea("Half one"), idea("Too big", { keyPoints: ["1", "2", "3", "4", "5"] })), becomes: (got: { item: { title: string } }[]) => expect(got.map((r) => r.item.title)).toEqual(["Half one"]) },
       { says: 'no "backlinks"', reply: json({ ideas: [idea("Half one")], backlinks: [{ from: "Old", to: "Half one" }] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+    ],
+  },
+  {
+    task: "idea.draft",
+    // A draft the size test refuses is a refusal (the caller asks once more, then fails).
+    read: (t) => {
+      const got = screenIdea(t, { title: "Named by the learner", known: ["Known idea"] });
+      return typeof got === "string" ? got : "refused" in got ? got.refused.join("; ") : got.draft;
+    },
+    ok: json({ idea: { ...idea("ignored"), buildsOn: ["Known idea"] } }),
+    okIs: (got: { title: string; buildsOn: string[] }) => expect(got).toMatchObject({ title: "Named by the learner", buildsOn: ["Known idea"] }),
+    limits: [
+      { says: "2 to 4 key points", reply: json({ idea: idea("A", { keyPoints: ["only"] }) }), becomes: "refused" },
+      { says: "2 to 4 key points", reply: json({ idea: idea("A", { keyPoints: ["1", "2", "3", "4", "5"] }) }), becomes: "refused" },
+      { says: "exactly three", reply: json({ idea: idea("A", { kind: "viewpoint", keyPoints: ["1", "2", "3", "4"] }) }), becomes: "refused" },
+      { says: "exactly one of", reply: json({ idea: idea("A", { kind: "topic" }) }), becomes: "refused" },
+      { says: "Do not join two skills with", reply: json({ idea: idea("A", { afterThis: "Explain the rule and apply the rule to a case." }) }), becomes: "refused" },
+      { says: '"sampleQuestion"', reply: json({ idea: idea("A", { sampleQuestion: "" }) }), becomes: "refused" },
+      { says: "Do not rename it", reply: json({ idea: idea("A new name") }), becomes: (got: { title: string }) => expect(got.title).toBe("Named by the learner") },
+      { says: "the Space already has", reply: json({ idea: idea("A", { buildsOn: ["Unknown", "Named by the learner"] }) }), becomes: (got: { buildsOn: string[] }) => expect(got.buildsOn).toEqual([]) },
     ],
   },
   {

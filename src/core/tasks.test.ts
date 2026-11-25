@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { areaSplitRequest, ideaSplitRequest, spaceSplitRequest } from "./drafting/splits";
 import { bridgesRequest } from "./drafting/bridges";
 import { ideasRequest, redraftRequest } from "./drafting/ideas";
+import { ideaRequest } from "./drafting/idea";
 import { overviewRequest } from "./drafting/overview";
 import { spaceRequest } from "./drafting/space";
 import { fakePort } from "./testing/fake-port";
@@ -25,6 +26,7 @@ const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
   "space.create": () => spaceRequest("x").system,
   "area.open": () => ideasRequest(ideas).system,
   "area.redraft": () => redraftRequest(ideas, [], [{ title: "T", afterThis: "", reasons: [] }]).system,
+  "idea.draft": () => ideaRequest({ ...ideas, siblings: [], title: "T", about: "" }, ["a reason"]).system,
   "space.overview": () => overviewRequest({ space: "S", areas: [] }).system,
   "bridge.suggest": () => bridgesRequest([]).system,
   "idea.splitPlan": () => ideaSplitRequest({ title: "T", kind: "concept", afterThis: "", points: [], why: "asked" }).system,
@@ -62,7 +64,7 @@ describe("the task table", () => {
   });
 
   it("lists them in Settings' order: by group, then as a learner meets them", () => {
-    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask", "idea.compare"]);
+    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "idea.draft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask", "idea.compare"]);
   });
 
   it("the grading task sends its table prompt too", async () => {
@@ -90,6 +92,7 @@ const REQUIRED: Record<TaskId, readonly string[]> = {
   "space.create": ['"title"', '"areas"', '"afterThis"', "at least one", '"contexts"', "6 to 10", '"icon"', '"hue"', "0 to 350"],
   "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test"],
   "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", 'no "backlinks"'],
+  "idea.draft": ['"idea"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', "size test", "Do not rename it"],
   "space.overview": ["250 to 400 words", "Markdown", "No title line"],
   "bridge.suggest": ['"bridges"', '"pair"', '"sentence"', "not offered"],
   "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],

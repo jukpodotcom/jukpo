@@ -1,5 +1,5 @@
 /**
- * Drafting: asking a model for the first shape of a Space, an area's ideas and
+ * Drafting: asking a model for the first shape of a Space, an area's ideas, an idea the learner names and
  * the bridges between ideas, and getting typed drafts back.
  *
  * This directory is the one place that knows what the model is asked and how
@@ -8,7 +8,7 @@
  * idea kind can replace it without touching the
  * UI or the workspace, which see only `Drafting`, the drafts, and `ModelError`.
  *
- * Hides: tiers (Standard drafts a Space and an area; Fast judges bridges), the
+ * Hides: tiers (Standard drafts a Space, an area and an added idea; Fast judges bridges), the
  * json flag, streaming, and that a reply is never trusted: `result` resolves
  * with a validated draft or rejects with a `ModelError` (code `INVALID` and a
  * sentence for the learner when the reply was not what was asked for, the
@@ -34,6 +34,7 @@ import type { ModelRef } from "../types";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
+import { IDEA_ROWS, IDEA_TASK, ideaRequest, previewIdea, screenIdea, tooBig, type IdeaInput } from "./idea";
 import { OVERVIEW_ROWS, OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
 import type { Candidate } from "./shortlist";
 import { AREA_SPLIT_TASK, IDEA_SPLIT_TASK, SPACE_SPLIT_TASK, SPLIT_ROWS, areaSplitRequest, ideaSplitRequest, readAreaSplit, readIdeaSplit, readSpaceSplit, spaceSplitRequest, type AreaSplitInput, type AreaSplitPlan, type IdeaSplitInput, type IdeaSplitPlan, type SpaceSplitInput, type SpaceSplitPlan } from "./splits";
@@ -42,6 +43,8 @@ import { SPACE_ROWS, SPACE_TASK, previewSpace, readSpaceDraft, readSpaceReply, s
 export type { AreaDraft, SpaceAsking, SpaceDraft, SpacePreview, SpaceQuestion, SpaceReply } from "./space";
 export type { Backlink, IdeaDraft, IdeasDraft, IdeasInput } from "./ideas";
 export type { OverviewDraft, OverviewInput } from "./overview";
+export type { IdeaInput } from "./idea";
+export { IDEA_MARKER, MAX_IDEA_LINE, MAX_IDEA_NAME } from "./idea";
 export type { BridgeDraft } from "./bridges";
 export type { Candidate, IdeaRef } from "./shortlist";
 export { shortlist, MAX_PAIRS } from "./shortlist";
@@ -71,6 +74,12 @@ export interface Drafting {
    * redrafted once, in a second call; what is still refused is dropped.
    */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void, onThinking?: (thoughts: string) => void): Drafted<IdeasDraft>;
+  /**
+   * One idea the learner named, in an area (Standard tier): its key points and the rest, drafted within the Space and the area.
+   * The title stays the learner's. A draft the size test refuses is asked for once more with the reasons; refused again, it fails
+   * with `INVALID` and a sentence for the learner.
+   */
+  idea(input: IdeaInput, onPartial: (idea: IdeaDraft) => void, onThinking?: (thoughts: string) => void): Drafted<IdeaDraft>;
   /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
   /** The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading (Standard tier), asked for as the learner's own work (no rank: it is part of making the Space). */
   overview(input: OverviewInput): Drafted<OverviewDraft & { readonly by: ModelRef }>;
@@ -138,6 +147,25 @@ export function createDrafting(models: Models): Drafting {
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
+    idea(input, onPartial, onThinking) {
+      let current: { stop(): void } | null = null;
+      let stopped = false;
+      const ask = (refused: readonly string[]) => {
+        const one = run(IDEA_TASK, ideaRequest(input, refused), { name: input.title }, (t) => previewIdea(t, input.title), onPartial, (t) => screenIdea(t, input), true, onThinking);
+        current = one;
+        return one.result;
+      };
+      const result = (async () => {
+        const first = await ask([]);
+        if ("draft" in first) return first.draft;
+        // The one second ask, as an area's redraft: the reasons go back as data.
+        if (stopped) throw new ModelError("STOPPED", "Stopped.");
+        const second = await ask(first.refused);
+        if ("draft" in second) return second.draft;
+        throw new ModelError("INVALID", tooBig(input.title));
+      })();
+      return { result, stop: () => ((stopped = true), current?.stop()) };
+    },
     // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
     overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, (t, by) => { const d = readOverview(t); return typeof d === "string" ? d : { ...d, by }; }, false),
     splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
@@ -151,4 +179,4 @@ export function createDrafting(models: Models): Drafting {
 }
 
 /** Drafting's rows of the task table, in Settings' order (the core's entry assembles the table). */
-export const DRAFTING_ROWS: readonly TaskInfo[] = [...SPACE_ROWS, ...IDEAS_ROWS, ...OVERVIEW_ROWS, ...BRIDGES_ROWS, ...SPLIT_ROWS];
+export const DRAFTING_ROWS: readonly TaskInfo[] = [...SPACE_ROWS, ...IDEAS_ROWS, ...IDEA_ROWS, ...OVERVIEW_ROWS, ...BRIDGES_ROWS, ...SPLIT_ROWS];
