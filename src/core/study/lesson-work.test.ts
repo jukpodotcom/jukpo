@@ -106,3 +106,22 @@ describe("the moments that start lesson work", () => {
     await w.work.idle();
   });
 });
+
+describe("lesson work: a change arriving as a run ends", () => {
+  it("is settled again, not lost between the last check and the run being forgotten", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let runs = 0;
+    const work = createLessonWork({
+      settle: () => (++runs === 1 ? gate : Promise.resolve()),
+      show() {},
+      async prepare() {},
+      async regenerate() {},
+    });
+    work.recordChanged(A);
+    release();
+    queueMicrotask(() => queueMicrotask(() => work.recordChanged(A)));
+    await work.idle();
+    expect(runs).toBe(2);
+  });
+});

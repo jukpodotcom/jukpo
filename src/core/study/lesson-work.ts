@@ -44,7 +44,9 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "pre
         again.delete(space);
         await lessons.settle(space).catch(() => undefined);
       } while (again.has(space));
-    })().finally(() => running.delete(space));
+      // Same continuation as the check above: an ask can never fall between "no more asks" and "not running".
+      running.delete(space);
+    })();
     running.set(space, work);
   };
   /** Something may be owed in the Space: it is settled in the background, once more after a run under way at most. */
