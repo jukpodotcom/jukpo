@@ -8,17 +8,13 @@ import { openRecord } from "../record/record";
 import { createLessons, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, LESSON_TASK } from "../teaching";
-import { CONTEXTS, bankReply, firstBankReply, lessonReply, refillReply, whole } from "../teaching/fixtures";
+import { CONTEXTS, bankReply, firstBankReply, lessonReply, refillAnswer, whole } from "../teaching/fixtures";
 
 /** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
 const ON_LESSON: LessonReport = { what: "error", on: "lesson", retired: false, note: null };
 
 let refills = 0;
-const refillFor = (request: CompleteRequest): string => {
-  const text = request.messages[0]!.content;
-  const practice = Number(/Write (\d+) practice/.exec(text)?.[1] ?? 0);
-  return refillReply(1, practice, /and one transfer question/.test(text), ` #${++refills}`);
-};
+const refillFor = (request: CompleteRequest): string => refillAnswer(request.messages[0]!.content, ` #${++refills}`);
 
 interface Options {
   /** What a task is answered with; the default is a good lesson, a good bank and a passing check. */
@@ -156,6 +152,13 @@ it("forgetting a Space ends its detached upkeep", async () => {
   const w = await world({ hold: ["bank.refill"] });
   const idea = await w.idea("A");
   await w.lessons.ensure(w.sid, idea);
+  await w.lessons.idle();
+  // Practice on it about to run out: its upkeep asks for more, detached.
+  const point = (await w.view(idea)).keyPoints[0]!;
+  for (const q of point.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1)) {
+    await w.space.recordAttempt({ idea: idea as never, keyPoints: [point.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
+  }
+  void w.lessons.settle(w.sid);
   await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
   w.lessons.forgetSpace(w.sid);
   await w.record.archiveSpace(w.sid);
@@ -182,7 +185,7 @@ it("a withdrawn question stays owed a replacement when the refill fails, and is 
   failed = true;
   expect(w.lessons.answerReport(w.sid, idea, { what: "error", on: "question", question: gone, retired: true, note: "two answers are right" })).toBe("replace");
   await w.lessons.idle();
-  const marker = `A question was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`;
+  const marker = `A question on P1 was reported as wrong and withdrawn: ${JSON.stringify(gone.prompt)}`;
   expect(w.calls.some((r) => r.text.includes(marker))).toBe(true);
   const before = w.calls.length;
   w.port.time.now += RETRY_FIRST_MS;
@@ -193,7 +196,7 @@ it("a withdrawn question stays owed a replacement when the refill fails, and is 
 });
 
 
-it("preparing ahead leaves out an idea cooling down after a failure before counting the ideas to prepare", async () => {
+it("preparing ahead leaves out an idea cooling down after a failure: the one after it takes its place", async () => {
   let refuseA = true;
   const w = await world({ reply: (r) => r.task === LESSON_TASK && refuseA && r.messages[0]!.content.includes('Idea: "A"') ? new Error("TIMEOUT: A timed out") : undefined });
   const a = await w.idea("A");
@@ -207,6 +210,7 @@ it("preparing ahead leaves out an idea cooling down after a failure before count
   await w.lessons.prepare(w.sid);
   await w.lessons.idle();
   expect((await w.view(b)).lesson).not.toBeNull();
-  expect((await w.view(c)).lesson).not.toBeNull();
+  // Only the next one: an idea further on waits until the learner is nearer.
+  expect((await w.view(c)).lesson).toBeNull();
 });
 

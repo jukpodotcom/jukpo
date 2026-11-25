@@ -16,6 +16,7 @@ function world() {
       return new Promise<void>((r) => gates.push(r));
     },
     show: (space) => void asked.shown.push(space),
+    focus: () => undefined,
     prepare: async (space, from) => void asked.prepared.push(from ? [space, from] : [space]),
     regenerate: async (_space, idea) => void asked.regenerated.push(idea),
   });
@@ -65,6 +66,7 @@ describe("settling a Space", () => {
         if (fail) throw new Error("no");
       },
       show: () => undefined,
+      focus: () => undefined,
       prepare: async () => undefined,
       regenerate: async () => undefined,
     });
@@ -94,12 +96,12 @@ describe("the moments that start lesson work", () => {
     await w.work.idle();
   });
 
-  it("the app's start settles every Space; an area written prepares from it; changed ideas are each written afresh", async () => {
+  it("the app's start settles no Space; an area written prepares the Space's next idea; changed ideas are each written afresh", async () => {
     const w = world();
-    w.work.started([A, B]);
-    expect(w.runs).toEqual([A, B]);
+    // No Space is settled until the learner opens it (what an earlier run left owed waits for that).
+    expect(w.runs).toEqual([]);
     w.work.areaWritten(A, "a_aaaaaaaaaaaa" as AreaId);
-    expect(w.asked.prepared).toEqual([[A, { area: "a_aaaaaaaaaaaa" }]]);
+    expect(w.asked.prepared).toEqual([[A]]);
     w.work.ideasChanged(A, ["i_1" as IdeaId, "i_2" as IdeaId]);
     expect(w.asked.regenerated).toEqual(["i_1", "i_2"]);
     await w.open();
@@ -115,6 +117,7 @@ describe("lesson work: a change arriving as a run ends", () => {
     const work = createLessonWork({
       settle: () => (++runs === 1 ? gate : Promise.resolve()),
       show() {},
+      focus() {},
       async prepare() {},
       async regenerate() {},
     });

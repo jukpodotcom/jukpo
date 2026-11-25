@@ -3,7 +3,7 @@ import { fakePort } from "../testing/fake-port";
 import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "../notes/reads";
 import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
-import { KNOW_IT_WAITS, createStudy } from "./study";
+import { KNOW_IT_READY, KNOW_IT_WAITS, createStudy } from "./study";
 import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
 
 const DAY = 86_400_000;
@@ -422,6 +422,20 @@ describe("I already know this, before the rest of the bank is written", () => {
     expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
     await new Promise((r) => setTimeout(r, 0));
     expect(w.asked.maintain).toEqual([w.idea]);
+  });
+  it("says so when the case it waited for is written", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    const spent = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.bank.filter((x) => x.type === "transfer"));
+    for (const q of spent) await w.space.retireQuestion(q.id, "spent");
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    await w.study.recordChanged();
+    expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
+    // The rest of the bank arrives, with an unseen case.
+    const lesson = (await w.space.lesson(w.idea))!;
+    await w.space.addQuestions([{ ...spent[0]!, id: undefined, prompt: "A new place: what then?" } as never], { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
+    await w.study.recordChanged();
+    expect(w.study.state()!.notice).toBe(KNOW_IT_READY);
   });
 });
 

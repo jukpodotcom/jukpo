@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import type { Question } from "../types";
 import { tid } from "../testing/testkit";
-import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, spentTransfers } from "./bank";
+import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 
 const DAY = 86_400_000;
@@ -141,6 +141,32 @@ describe("when a bank needs more", () => {
     const ungraded = q("transfer");
     const p = point([failed, partly, passed, ungraded], [at(failed, 1, "notYet"), at(partly, 1, "partly"), at(passed, 1, "gotIt"), at(ungraded, 1)]);
     expect(spentTransfers(p)).toEqual([failed.id, partly.id]);
+  });
+});
+
+describe("when practice on a key point is about to run out", () => {
+  const card = (): Question => q("recall", { card: "c_1" });
+  it("is not, with a first bank: short of the bank's size, but two unseen practice questions and nothing practised", () => {
+    const bank = [card(), q("recall"), q("apply")];
+    expect(refillNeed(point(bank), NOW, DEFAULT_RULES)).not.toBeNull();
+    expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
+    // The card's check answered while the lesson is read: still two unseen, and no practice begun.
+    expect(runningOut(point(bank, [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
+  });
+  it("is, with fewer unseen practice questions than refillBelow", () => {
+    const bank = [card(), q("recall"), q("apply")];
+    expect(runningOut(point(bank, [at(bank[0]!, 0), at(bank[1]!, 0)]), NOW, DEFAULT_RULES)).toBe(true);
+    // Seen more than 21 days ago is unseen again (with its transfer case there).
+    expect(runningOut(point([...bank, q("transfer")], [at(bank[0]!, 30), at(bank[1]!, 30)]), NOW, DEFAULT_RULES)).toBe(false);
+  });
+  it("is, once practised, with no unused transfer case; a full bank with one is not", () => {
+    const six = () => ["recall", "apply", "tellApart", "spotError", "recall", "apply"].map((t) => q(t as Question["type"]));
+    const bank = six();
+    expect(runningOut(point(bank), NOW, DEFAULT_RULES)).toBe(false);
+    expect(runningOut(point(bank, [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(true);
+    const t = q("transfer");
+    expect(runningOut(point([...bank, t], [at(bank[0]!, 0)]), NOW, DEFAULT_RULES)).toBe(false);
+    expect(runningOut(point([...bank, t], [at(bank[0]!, 0), at(t, 0, "gotIt")]), NOW, DEFAULT_RULES)).toBe(true);
   });
 });
 

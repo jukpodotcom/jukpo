@@ -35,7 +35,7 @@ const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
   "idea.lesson": () => lessonRequest({ space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [] }).system,
   "idea.check": () => checkRequest({ idea: { title: "I", kind: "concept" }, points: [], lesson: "L" }).system,
   "idea.bank": () => bankRequest({ ...facts, points: [point], practice: 2 } as unknown as BankInput).system,
-  "bank.refill": () => refillRequest({ ...facts, point, others: [], need: { practice: 1, transfer: false }, have: { types: [], prompts: [], contexts: [] } } as unknown as RefillInput).system,
+  "bank.refill": () => refillRequest({ ...facts, points: [{ point, need: { practice: 1, transfer: false }, have: { types: [], prompts: [] } }], others: [], contexts: [] } as unknown as RefillInput).system,
   "bank.whole": () => wholeRequest({ ...facts, points: [point], have: { prompts: [], contexts: [] } } as unknown as WholeInput).system,
   "idea.explain": () => tutor.explain(context).system,
   "idea.ask": () => tutor.ask(context, "q").system,

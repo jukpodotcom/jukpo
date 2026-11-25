@@ -77,6 +77,8 @@ import { createTurns, type Ticket } from "./turns";
 
 /** What "I already know this" says when the idea has no unseen case to ask yet. */
 export const KNOW_IT_WAITS = "The new situation this asks about has not been written yet. It is asked for now; try again in a little while.";
+/** Said in KNOW_IT_WAITS's place once the case it waited for is written. */
+export const KNOW_IT_READY = "The new situation is written: I already know this can be taken now.";
 
 /** What an answer to a question would count for, said before it is given ("Practice · …"). */
 export interface Tag {
@@ -1168,7 +1170,13 @@ export function createStudy(deps: StudyDeps): Study {
 
     async recordChanged() {
       const c = current();
-      if (c) await refreshRoundEnd(c.g).catch(() => undefined);
+      if (!c) return;
+      await refreshRoundEnd(c.g).catch(() => undefined);
+      // "I already know this" waited for its unseen case: once it is written, the notice says so.
+      if (session?.notice === KNOW_IT_WAITS) {
+        const r = await read().catch(() => null);
+        if (live(c.g) && r && session?.notice === KNOW_IT_WAITS && knowRun(r.view, deps.rules(), deps.now()).to === "run") publish(c.g, { notice: KNOW_IT_READY });
+      }
     },
 
     async retag() {

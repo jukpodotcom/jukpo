@@ -1,15 +1,16 @@
 /**
- * Lesson work a Space owes is done when the app starts again: a "This wasn't taught" report whose rewrite failed (the model
- * was busy) is not lost, and the lesson is written again, told about it, after a restart, with no one opening the idea.
+ * Lesson work a Space owes is done when the learner opens the Space again after a restart, never before: a "This wasn't
+ * taught" report whose rewrite failed (the model was busy) is not lost, and the lesson is written again, told about it,
+ * with no one opening the idea.
  */
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { ring3 } from "../support/objections";
 import { seed } from "../support/seed";
-import { windowUp } from "../support/ui";
+import { space, windowUp } from "../support/ui";
 import { scratchDir } from "../support/scratch";
 
 test.setTimeout(90_000);
@@ -27,7 +28,7 @@ async function lessonFiles(home: string): Promise<number[]> {
   return out;
 }
 
-test("a not-taught report whose rewrite failed is written for after a restart, without the idea being opened", async () => {
+test("a not-taught report whose rewrite failed is written for after a restart, once its Space is opened, without the idea being opened", async () => {
   const scratch = await scratchDir("jukpo-e2e-settle-");
   const model = await fakeSpacesModel(scratch, 10);
   const config = await model.claude.config();
@@ -46,16 +47,26 @@ test("a not-taught report whose rewrite failed is written for after a restart, w
     },
   });
   const rewrites = async () => (await model.claude.calls()).filter((c) => (c.input ?? "").includes(REWRITE)).length;
+  const openSpace = async (win: Page) => {
+    await windowUp(win);
+    await space(win, "Hashing").getByRole("button").first().click();
+    await expect(win.locator("[data-area]").first()).toBeVisible();
+  };
   try {
-    await windowUp(await launched.app.firstWindow());
-    // At start the owed rewrite is asked for, in the background, and fails: the record keeps the one lesson.
+    const win = await launched.app.firstWindow();
+    await windowUp(win);
+    // At start nothing is asked: a Space not opened this session has no background work.
+    await win.waitForTimeout(2000);
+    expect(await rewrites()).toBe(0);
+    // Opened: the owed rewrite is asked for, in the background, and fails: the record keeps the one lesson.
+    await openSpace(win);
     await expect.poll(rewrites, { timeout: 30_000 }).toBe(1);
     expect(await lessonFiles(launched.home)).toEqual([1]);
 
     // The model is back; the learner closes the app and opens it again, and goes nowhere near the idea.
     await model.claude.configure(config);
     const app = await launched.reopen();
-    await windowUp(await app.firstWindow());
+    await openSpace(await app.firstWindow());
     await expect.poll(rewrites, { timeout: 30_000 }).toBe(2);
     await expect.poll(() => lessonFiles(launched.home), { timeout: 30_000 }).toEqual([2]);
     // It was told what the learner said.

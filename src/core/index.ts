@@ -120,7 +120,7 @@ export { createLessons, lessonIsReady } from "./study/lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./study/lessons";
 export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";
 export type { Teaching, LessonPreview } from "./teaching";
-export { nextQuestion, refillNeed, needOf, needsWhole, spentTransfers, MIN_TYPES } from "./learning/bank";
+export { nextQuestion, refillNeed, runningOut, needOf, needsWhole, spentTransfers, MIN_TYPES } from "./learning/bank";
 export type { Teaching as TeachingWrite, TeachingQuestion, WrongRef } from "./record/space";
 
 export { markFromTicks, overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";

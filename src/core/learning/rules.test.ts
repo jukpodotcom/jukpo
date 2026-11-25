@@ -15,7 +15,7 @@ describe("the rules", () => {
       refillBelow: 2,
       maxRefreshers: 3,
       firstBackDays: 7,
-      prepareAhead: 2,
+      prepareAhead: 1,
       selfMark: { mostly: 0.5 },
       learnedSuccesses: 3,
       dropMisses: 2,

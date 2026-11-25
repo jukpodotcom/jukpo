@@ -64,4 +64,10 @@ export function firstBankReply(practice = 2): string {
 export const refillReply = (n: number, practice: number, withTransfer: boolean, tag = ""): string =>
   JSON.stringify({ questions: [...Array.from({ length: practice }, (_, i) => question(n, i + 14, { prompt: `Refill ${n}.${i}${tag}: which is true?` })), ...(withTransfer ? [transfer(n, { context: `the moon ${n}${tag}`, prompt: `Transfer ${n}${tag}: somewhere new.` })] : [])] });
 
+/** A refill reply with what a refill request's text asks for each key point it labels (P1, P2, …), as a model would answer it. */
+export function refillAnswer(request: string, tag = ""): string {
+  const asked = [...request.matchAll(/P(\d+) needs (\d+) practice questions?( and one transfer question)?/g)];
+  return JSON.stringify({ questions: asked.flatMap((m) => (JSON.parse(refillReply(Number(m[1]), Number(m[2]), m[3] !== undefined, tag)) as { questions: unknown[] }).questions) });
+}
+
 export const points = (ids: KeyPointId[]) => ids.map((id, i) => ({ id, text: `Key point ${i + 1}` }));

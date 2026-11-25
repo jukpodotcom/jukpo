@@ -571,7 +571,7 @@ describe("lesson work a Space owes is settled in the background", () => {
     return { record, sid, space, idea };
   }
   const rewritten = (port: FakePort) => port.models.requests.filter((r) => r.task === "idea.lesson").length;
-  it("at start, in every Space: a report a restart left unanswered gets its rewrite", async () => {
+  it("a report a restart left unanswered gets its rewrite when the learner opens its Space, not at start", async () => {
     const port = fakePort();
     const o = await owed(port);
     const asked = (await o.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
@@ -579,6 +579,11 @@ describe("lesson work a Space owes is settled in the background", () => {
     expect(rewritten(port)).toBe(1);
     const w = createWorkspace(port);
     await w.start();
+    for (let i = 0; i < 10; i++) await settle();
+    await w.lessons.idle();
+    // A Space not opened this session has no background work.
+    expect(rewritten(port)).toBe(1);
+    w.go({ page: "space", space: o.sid });
     await until(() => rewritten(port) === 2);
     expect(rewritten(port)).toBe(2);
     await w.lessons.idle();
@@ -970,7 +975,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
   });
 });
 
-it("turning background work on settles the owed work of every live Space, not only the one on screen", async () => {
+it("turning background work on settles the owed work of every Space opened this session, not only the one on screen, and of no other", async () => {
   const port = fakePort();
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   port.models.script = (r) => r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
@@ -993,6 +998,18 @@ it("turning background work on settles the owed work of every live Space, not on
   await settle();
   expect(w.snapshot().route.page).toBe("home");
   const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
+  expect(count()).toBe(1);
+  // Never opened this session: turning background work on leaves it alone.
+  await models.setWorkSettings({ callsAtOnce: 4, background: true });
+  await settle();
+  await w.lessons.idle();
+  expect(count()).toBe(1);
+  // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
+  await models.setWorkSettings({ callsAtOnce: 4, background: false });
+  w.go({ page: "space", space: id });
+  await settle();
+  w.go({ page: "home" });
+  await settle();
   expect(count()).toBe(1);
   await models.setWorkSettings({ callsAtOnce: 4, background: true });
   await settle();
@@ -1017,7 +1034,8 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   await w.refresh();
   expect(w.snapshot().route).toEqual({ page: "home" });
   seen.length = 0;
+  // Not on screen: nothing of it is prepared ahead, not even a place in the queue.
   await w.lessons.prepare(id);
-  expect(seen).toEqual([4]);
+  expect(seen).toEqual([]);
 });
 

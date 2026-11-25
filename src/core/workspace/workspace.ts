@@ -553,7 +553,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       // Typed answers an earlier run left waiting for the model's reading.
       void grader.flush();
       await read();
-      lessonWork.started(all.filter((s) => s.status === "live").map((s) => s.id));
     } catch (e) {
       set({ status: "failed", problem: learnerMessage(e) });
     }

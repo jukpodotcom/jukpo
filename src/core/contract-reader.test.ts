@@ -80,7 +80,7 @@ const bankPoints = K.map((id, i) => ({ id, text: `Key point ${i + 1}`, mustHaves
 const facts = { space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." }, lesson };
 const bankIn: BankInput = { ...facts, points: bankPoints, practice: 2 };
 const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], contexts: [] } };
-const refillIn = (practice: number, transferToo: boolean): RefillInput => ({ ...facts, point: bankPoints[0]!, others: ["Key point 2"], need: { practice, transfer: transferToo }, have: { types: [], prompts: [], contexts: [] } });
+const refillIn = (practice: number, transferToo: boolean): RefillInput => ({ ...facts, points: [{ point: bankPoints[0]!, need: { practice, transfer: transferToo }, have: { types: [], prompts: [] } }], others: ["Key point 2"], contexts: [] });
 const questions = (...q: unknown[]) => json({ questions: q });
 const counts = (got: { questions: { keyPoints: unknown[]; type: string }[] }) => got.questions.map((q) => (q.type === "transfer" ? "T" : q.keyPoints.length > 1 ? "W" : "p")).join("");
 
@@ -278,7 +278,7 @@ const ROWS: readonly Row[] = [
     okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT"),
     limits: [
       { says: "Write only the questions asked for", reply: refillReply(1, 5, true), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppT") },
-      { says: "all on P1", reply: questions(question(2, 14, { points: ["P2"] })), becomes: "refused" },
+      { says: "never a question on two key points", reply: questions(whole()), becomes: "refused" },
       { says: "found nowhere in the lesson", reply: questions(transfer(1, { context: "Card 1 begins" })), becomes: "refused" },
       { says: "taught", reply: questions(question(1, 14, { taughtBy: "A sentence the lesson never says." })), becomes: "refused" },
     ],
