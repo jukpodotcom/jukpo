@@ -301,6 +301,12 @@ export const ADDING = {
     failed: "Jukpo could not add this idea",
     keyPointsSoFar: "Key points so far",
   },
+  /** A name the model tidied (spelling, capitals, spacing): said on the new row, with one click back to the learner's. */
+  tidied: {
+    saved: (name: string) => `Saved as “${name}”`,
+    keep: (name: string) => `Keep “${name}”`,
+    dismiss: "Dismiss",
+  },
   cancel: "Cancel",
   /** How long it takes and what to do meanwhile (every wait says so). */
   waiting: "Usually under a minute. You can open other ideas meanwhile; the idea appears in this area when it is ready.",

@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { IDEA_MARKER } from "../../src/core";
-import { ADDED_IDEA, LEAF_AREA } from "../support/canned/drafting";
+import { ADDED_IDEA, LEAF_AREA, TYPO_AREA, TYPO_IDEA } from "../support/canned/drafting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -80,6 +80,8 @@ test("Add an area: the learner's name and what it should cover are written, the 
     const leaf = area(win, "Leaf structure");
     await expect(leaf.getByTestId("area-status")).toHaveText("2 ideas", { timeout: patiently(15_000) });
     await expect(leaf.locator("[data-idea-chip]")).toHaveText([/Leaf layers/, /Stomata/]);
+    // The reply gave the name back as it was typed: nothing to say about it.
+    await expect(leaf.getByTestId("tidied-note")).toHaveCount(0);
     const log = await events(home, "Photosynthesis");
     expect(log.filter((e) => e.kind === "area.create" && e.title === "Leaf structure")).toEqual([expect.objectContaining({ by: "learner", afterThis: "Where in the leaf it all happens." })]);
     expect(log.filter((e) => e.kind === "idea.create" && e.by === "model").map((e) => e.title)).toEqual(["Leaf layers", "Stomata"]);
@@ -224,5 +226,45 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await model.claude.release("idea");
     await focused(win, "Why leaves are green");
     await expect(area(win, "Light reactions").locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/]);
+  });
+});
+
+test("a name typed with typos is saved tidied and says so; Keep puts the learner's own back, for an area and for an idea", async () => {
+  await withSpace(async ({ win, home }) => {
+    await win.getByRole("button", { name: "Add an area" }).click();
+    await addDialog(win, "Add an area").getByRole("textbox", { name: "Name" }).fill(TYPO_AREA.typed);
+    await addDialog(win, "Add an area").getByRole("button", { name: "Add area" }).click();
+    const leaf = area(win, TYPO_AREA.tidied);
+    await expect(leaf.getByTestId("area-status")).toHaveText("2 ideas", { timeout: patiently(15_000) });
+    await expect(leaf.getByTestId("tidied-note")).toContainText(`Saved as “${TYPO_AREA.tidied}”`);
+    await shot(win, "add-area-tidied");
+    let log = await events(home, "Photosynthesis");
+    // The seeded Space and the app write to two devices' logs, read in no fixed order: what was created is compared as a set.
+    expect(log.filter((e) => e.kind === "area.create").map((e) => e.title).sort()).toEqual(["Light reactions", TYPO_AREA.typed].sort());
+    expect(log.filter((e) => e.kind === "area.set").map((e) => (e.set as { title: string }).title)).toEqual([TYPO_AREA.tidied]);
+
+    await leaf.getByRole("button", { name: `Keep “${TYPO_AREA.typed}”` }).click();
+    await expect(area(win, TYPO_AREA.typed).locator("[data-idea-chip]")).toHaveCount(2);
+    await expect(win.getByTestId("tidied-note")).toHaveCount(0);
+    log = await events(home, "Photosynthesis");
+    expect(log.filter((e) => e.kind === "area.set").map((e) => (e.set as { title: string }).title)).toEqual([TYPO_AREA.tidied, TYPO_AREA.typed]);
+
+    const light = area(win, "Light reactions");
+    await light.getByRole("button", { name: "Actions for Light reactions" }).click();
+    await win.getByRole("menuitem", { name: "Add an idea…" }).click();
+    await addDialog(win, "Add an idea").getByRole("textbox", { name: "Name" }).fill(TYPO_IDEA.typed);
+    await addDialog(win, "Add an idea").getByRole("button", { name: "Add idea" }).click();
+    await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, new RegExp(TYPO_IDEA.tidied)], { timeout: patiently(10_000) });
+    await expect(light.getByTestId("tidied-note")).toContainText(`Saved as “${TYPO_IDEA.tidied}”`);
+    await shot(win, "add-idea-tidied");
+    log = await events(home, "Photosynthesis");
+    expect(log.filter((e) => e.kind === "idea.create").map((e) => e.title)).toContain(TYPO_IDEA.tidied);
+    expect(log.filter((e) => e.kind === "idea.create").map((e) => e.title)).not.toContain(TYPO_IDEA.typed);
+
+    await light.getByRole("button", { name: `Keep “${TYPO_IDEA.typed}”` }).click();
+    await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, new RegExp(TYPO_IDEA.typed)]);
+    await expect(light.getByTestId("tidied-note")).toHaveCount(0);
+    log = await events(home, "Photosynthesis");
+    expect(log.filter((e) => e.kind === "idea.set").map((e) => (e.set as { title: string }).title)).toEqual([TYPO_IDEA.typed]);
   });
 });
