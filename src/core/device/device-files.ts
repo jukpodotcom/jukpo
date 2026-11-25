@@ -15,7 +15,6 @@ export const DEVICE_FILES = {
   tasks: "tasks.json",
   /** The day's lesson rewrites and failed checks, so a restart does not lift their caps. */
   lessons: "lessons.json",
-  where: "where.json",
   /** One line per model call (task, tier, sizes, times; never content), for judging waits on numbers. */
   calls: "model-calls.log",
 } as const;

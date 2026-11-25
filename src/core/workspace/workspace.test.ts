@@ -21,6 +21,10 @@ const editedFolder = (w: Workspace): FolderId => {
   return editing.id;
 };
 const settle = () => new Promise((r) => setTimeout(r, 0));
+/** Waits (at most a second) for something the workspace does without being awaited. */
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+};
 
 /** A model that answers a Space's sketch with a Space titled by what was asked for and one area, so a test can make a Space by naming it. */
 const echo = (request: { messages: readonly { content: string }[] }) => {
@@ -567,10 +571,6 @@ describe("lesson work a Space owes is settled in the background", () => {
     return { record, sid, space, idea };
   }
   const rewritten = (port: FakePort) => port.models.requests.filter((r) => r.task === "idea.lesson").length;
-  const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
-  };
-
   it("at start, in every Space: a report a restart left unanswered gets its rewrite", async () => {
     const port = fakePort();
     const o = await owed(port);
@@ -662,20 +662,26 @@ describe("starting a sitting", () => {
     expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
   });
 
-  it("a sitting restored at start opens its page before its first lesson is written", async () => {
-    const { port, id, writing, release } = await heldLesson();
-    await port.device.writeText("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
-    const again = createWorkspace(port);
-    const starting = again.start();
+  it("a sitting left is started again when its Space is entered from outside, its page opened before its first lesson is written", async () => {
+    const { w, id, writing, release } = await heldLesson();
+    const start = w.startSitting({ space: id });
     await writing;
-    try {
-      expect(again.snapshot().route).toEqual({ page: "sitting", space: id });
-    } finally {
-      release();
-      await starting;
-    }
-    expect(again.snapshot().route).toEqual({ page: "sitting", space: id });
-    expect(again.sittings.state()?.space).toBe(id);
+    w.go({ page: "home" });
+    await start;
+    expect(w.sittings.state()).toBeNull();
+    // A new sitting asks for its lesson again, held as the first was.
+    w.go({ page: "space", space: id });
+    await until(() => w.snapshot().route.page === "sitting");
+    expect(w.snapshot().route).toEqual({ page: "sitting", space: id });
+    expect(w.sittings.state()?.space).toBe(id);
+    release();
+    // From inside the Space its own page is one click away, and then it is the place.
+    w.go({ page: "space", space: id });
+    expect(w.snapshot().route).toEqual({ page: "space", space: id });
+    w.go({ page: "home" });
+    w.go({ page: "space", space: id });
+    await settle();
+    expect(w.snapshot().route).toEqual({ page: "space", space: id });
   });
 
   it("a Start the learner left while it was being planned does not take them back to it", async () => {
@@ -690,40 +696,83 @@ describe("starting a sitting", () => {
   });
 });
 
-describe("reopening where the learner left", () => {
-  it("lands on the saved page before the first draw, and never takes a learner away from where they went while it was reading", async () => {
-    const port = fakePort();
-    const { w: first } = await started(port);
-    const id = await named(first, "Chemistry");
-    first.go({ page: "space", space: id });
-    await first.refresh();
+describe("where the learner was in each Space", () => {
+  /** Two Spaces, the first with two ideas; the workspace knows them. */
+  async function twoSpaces(port: FakePort = fakePort()) {
+    const { w } = await started(port);
+    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : ["invalid"]);
+    const r = await openRecord(port);
+    const a = await r.createSpace({ title: "Alpha", areas: [{ title: "First" }] });
+    const area = (await r.space(a).state()).areas[0]!.id as AreaId;
+    const one = await r.space(a).addIdea(area, { title: "One", kind: "concept" });
+    const two = await r.space(a).addIdea(area, { title: "Two", kind: "concept" });
+    const b = await r.createSpace({ title: "Beta", areas: [{ title: "Second" }] });
+    await w.refresh();
+    return { w, port, r, a, b, one, two };
+  }
+  it("going into a Space from Home or another Space returns to the idea it was on; from inside, the Space's page is one click away", async () => {
+    const { w, a, b, one } = await twoSpaces();
+    w.go({ page: "idea", space: a, idea: one });
+    w.go({ page: "home" });
+    w.go({ page: "space", space: b });
+    expect(w.snapshot().route).toEqual({ page: "space", space: b });
+    w.go({ page: "space", space: a });
+    await until(() => w.snapshot().route.page === "idea");
+    expect(w.snapshot().route).toEqual({ page: "idea", space: a, idea: one });
+    // The breadcrumb: the Space's own page, which is then where the learner was.
+    w.go({ page: "space", space: a });
+    expect(w.snapshot().route).toEqual({ page: "space", space: a });
+    w.go({ page: "home" });
+    w.open({ space: a });
     await settle();
-    // A start that finds the page kept lands on it.
-    const again = createWorkspace(port);
-    await again.start();
-    expect(again.snapshot().route).toEqual({ page: "space", space: id });
-    // A start whose file read is slow: the learner opens the New space page meanwhile and stays there.
-    const slow = createWorkspace(port);
-    const starting = slow.start();
-    slow.work.openNewSpace();
-    await starting;
-    expect(slow.work.state().newSpace.open).toBe(true);
-    expect(slow.snapshot().route.page).not.toBe("space");
+    expect(w.snapshot().route).toEqual({ page: "space", space: a });
+    await w.lessons.idle();
   });
 
-  it("a sitting being restored is not followed after the learner moved", async () => {
-    const port = fakePort();
-    const { w: first } = await started(port);
-    const id = await named(first, "Chemistry");
-    await port.device.writeText("where.json", JSON.stringify({ format: 1, route: { page: "sitting", space: id }, sitting: { revisitsOnly: false }, at: port.clock.now() }));
-    const slow = createWorkspace(port);
-    const starting = slow.start();
-    slow.work.openNewSpace();
-    await starting;
+  it("a search result that names an idea goes to it, not to where the learner was", async () => {
+    const { w, a, one, two } = await twoSpaces();
+    w.go({ page: "idea", space: a, idea: one });
+    w.go({ page: "home" });
+    w.open({ space: a, idea: two });
+    expect(w.snapshot().route).toEqual({ page: "space", space: a, idea: two });
+    await w.lessons.idle();
+  });
+
+  it("an idea that is gone by the time its Space is entered again lands on the Space's page", async () => {
+    const { w, r, a, one } = await twoSpaces();
+    w.go({ page: "idea", space: a, idea: one });
+    w.go({ page: "home" });
+    await r.space(a).remove(one);
+    await w.refresh();
+    w.go({ page: "space", space: a });
+    await until(() => w.snapshot().route.page !== "home");
+    expect(w.snapshot().route).toEqual({ page: "space", space: a });
+    await w.lessons.idle();
+  });
+
+  it("a learner who goes somewhere else while the Space is being entered stays there", async () => {
+    const { w, a, one } = await twoSpaces();
+    w.go({ page: "idea", space: a, idea: one });
+    w.go({ page: "home" });
+    w.go({ page: "space", space: a });
+    w.go({ page: "settings" });
     await settle();
-    expect(slow.work.state().newSpace.open).toBe(true);
-    expect(slow.snapshot().route.page).not.toBe("sitting");
-    expect(slow.sittings.state()).toBeNull();
+    await w.lessons.idle();
+    expect(w.snapshot().route).toEqual({ page: "settings" });
+  });
+
+  it("a restart is a fresh session: the window starts on Home, and a Space opens on its page", async () => {
+    const port = fakePort();
+    const { w, a, one } = await twoSpaces(port);
+    w.go({ page: "idea", space: a, idea: one });
+    await w.lessons.idle();
+    const again = createWorkspace(port);
+    await again.start();
+    expect(again.snapshot().route).toEqual({ page: "home" });
+    again.go({ page: "space", space: a });
+    await settle();
+    expect(again.snapshot().route).toEqual({ page: "space", space: a });
+    await again.lessons.idle();
   });
 });
 

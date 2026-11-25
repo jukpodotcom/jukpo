@@ -40,7 +40,7 @@ every folder shares stay at its root.
 | `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next and when a round ends (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand, the order they are met in, and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
-| `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), and where it reopens. The store only orchestrates: what follows from a read (an erased Space, orphaned notes, owed lesson work) is decided by the folder that owns it |
+| `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), where the learner was in each Space this session (`places.ts`), and the window's size and place at launch (`reopen.ts`). The store only orchestrates: what follows from a read (an erased Space, orphaned notes, owed lesson work) is decided by the folder that owns it |
 | `testing/` | The fake port, hand-built events and the several-device simulator; never used by the app |
 
 `src/ui/` is the screens and what they share. A folder used by one screen sits
@@ -158,6 +158,17 @@ route and the appearance. The UI subscribes to it (`src/ui/app/workspace.tsx`,
 `useSyncExternalStore`) and calls its methods; its opening comment says how state
 flows. There is no Redux and no second copy; a component's own `useState` holds
 only what no one else needs (a menu being open, what has been typed).
+
+A restart is a fresh session: the window always starts on Home. Within a session
+each Space remembers where the learner was in it (`workspace/places.ts`, the one
+owner of that memory, held in memory only): an idea's page and its step (a lesson
+card, or a question not yet answered), a sitting under way, or the Space's own
+page. Going into the Space from outside it (the sidebar, search, Home) returns
+there; going to its page from inside it (the breadcrumb) is its page, so that is
+always one click away. A search result that names an idea or area goes there as
+asked. If the idea or question is gone, the Space's page is shown instead. What is
+progress, not navigation, outlives a restart, each kept by its own owner: unsent
+typed answers (`grading/draft.ts`), how far a lesson was read (the record), notes.
 
 The rules live in the core, one module each, with a Vitest file each:
 `sidebar/order.ts` (the sort), `sidebar/folders.ts` (folders, drops, the Move to…

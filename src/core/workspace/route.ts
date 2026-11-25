@@ -3,8 +3,7 @@
  * the Space its page is in is gone (deleted forever, archived, held for Undo, or taken by sync).
  *
  * Hides the rule of route recovery: a page in a Space that is gone is replaced by Home, never by an
- * error or a page of nothing. (At launch the place to land is reopen.ts's, which goes to the nearest
- * live part instead: there the learner has not yet seen anything to lose.)
+ * error or a page of nothing. (Where going into a Space lands is places.ts's.)
  *
  * What a caller may rely on: `recovered` is pure and says null when the route may stay as it is.
  */
