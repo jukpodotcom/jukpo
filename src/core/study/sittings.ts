@@ -11,7 +11,8 @@
  * one the idea page draws and writes the same evidence (with this sitting's id);
  * that a sitting has no length: it runs until the learner stops, and when
  * everything due today is done it says so and waits for Keep going or
- * Finish; that the big picture is shown once per device and Space
+ * Finish; that what the sitting has done so far is kept as its plan (`plan`: each
+ * of its steps, the one under way last, never a count of what is to come); that the big picture is shown once per device and Space
  * when the record has it at that Space's first Start (if not, it is asked for in
  * the background, for the next Start: a sitting never waits on a model); that the
  * model's reading of typed answers is asked for at the close, in the
@@ -58,11 +59,21 @@ export type SittingStep =
   | { readonly kind: "everything"; readonly more: More; readonly note: string | null }
   | { readonly kind: "close"; readonly close: Close };
 
+/** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
+export interface SittingPart {
+  readonly kind: "overview" | "refresher" | "revisit" | "reask" | "new" | "continue" | "everything";
+  /** The idea it is on; "" for the big picture and "everything due". */
+  readonly idea: string;
+  readonly state: "done" | "here";
+}
+
 export interface SittingState {
   readonly space: SpaceId;
   readonly title: string;
   readonly revisitsOnly: boolean;
   readonly step: SittingStep;
+  /** What the sitting has done, in order, the step under way last; more always follows, as a sitting has no length. Empty at the close. */
+  readonly plan: readonly SittingPart[];
   /** Something went wrong, for the error state; null if not. */
   readonly error: string | null;
 }
@@ -154,6 +165,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
     session = { ...session, ...change };
     for (const l of listeners) l();
   };
+  /** A new step of the sitting is under way: it joins the plan, and the one before it is done. */
+  const begun = (part: Omit<SittingPart, "state"> | null): SittingState["plan"] => {
+    const before = (session?.plan ?? []).map((p) => (p.state === "here" ? { ...p, state: "done" as const } : p));
+    return part ? [...before, { ...part, state: "here" }] : [];
+  };
   const live = (g: number): boolean => run !== null && run.gen === g;
   /** Live, and not closing: nothing may replace the close, or a step after Stop. */
   const going = (g: number): boolean => live(g) && run!.closing === false;
@@ -214,7 +230,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       case "overview": {
         const markdown = (await handle.overview().catch(() => null)) ?? "";
         if (!going(g)) return;
-        publish({ step: { kind: "overview", markdown } });
+        publish({ step: { kind: "overview", markdown }, plan: begun({ kind: "overview", idea: "" }) });
         return;
       }
       case "refresher": {
@@ -223,7 +239,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
         const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
-        publish({ step: { kind: "refresher", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] } });
+        publish({ step: { kind: "refresher", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, plan: begun({ kind: "refresher", idea: title(item.idea) }) });
         return;
       }
       case "question":
@@ -238,20 +254,20 @@ export function createSittings(deps: SittingsDeps): Sittings {
           for (const p of points) (item.kind === "reask" ? r.progress.reasked : r.progress.asked).add(p);
           return advance(g);
         }
-        publish({ step: { kind: item.kind, idea: title(item.idea) }, error: null });
+        publish({ step: { kind: item.kind, idea: title(item.idea) }, error: null, plan: begun({ kind: item.kind === "question" ? "revisit" : "reask", idea: title(item.idea) }) });
         return;
       }
       case "continue":
       case "new": {
         const recap = item.kind === "continue" ? await recapOf(r, got.state, item.idea) : null;
         if (!going(g)) return;
-        publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, error: null });
+        publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, error: null, plan: begun({ kind: item.kind, idea: title(item.idea) }) });
         await deps.study.sitLesson(r.space, item.idea, r.id);
         if (!going(g)) await endedMeanwhile(g);
         return;
       }
       case "everything": {
-        publish({ step: { kind: "everything", more: item.more, note: item.more.newIdea && item.more.manyNewToday ? "You have met a few new ideas today. Each one comes back for revisits, so more can wait for another day." : null }, error: null });
+        publish({ step: { kind: "everything", more: item.more, note: item.more.newIdea && item.more.manyNewToday ? "You have met a few new ideas today. Each one comes back for revisits, so more can wait for another day." : null }, error: null, plan: begun({ kind: "everything", idea: "" }) });
         return;
       }
     }
@@ -285,7 +301,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (!live(g)) return;
     const close = await closeNow(r);
     if (!live(g)) return;
-    publish({ step: { kind: "close", close }, error: null });
+    publish({ step: { kind: "close", close }, error: null, plan: begun(null) });
     void deps.grading.flush(r.space).then(async () => {
       if (!live(g)) return;
       const later = await closeNow(r);
@@ -381,7 +397,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           item: null, lessonShown: false, closing: false,
         };
         run = r;
-        session = { space: found.id, title: found.title, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, error: null };
+        session = { space: found.id, title: found.title, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, error: null, plan: [] };
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;

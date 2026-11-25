@@ -187,6 +187,8 @@ export interface Reading {
    * read); null once nothing is being written for it.
    */
   progress(idea: IdeaId, job: LessonState | null, kept: LessonRead | null): Progress | null;
+  /** What of the lesson being read as it is written may be read now, ahead of the learner too; null when none is being written. */
+  sofar(idea: IdeaId, job: LessonState | null): Readable | null;
 }
 
 /** A lesson being read as it is written. */
@@ -398,5 +400,10 @@ export function createReading(): Reading {
     },
 
     progress: progressOf,
+
+    sofar(idea, job) {
+      const w = written.get(idea);
+      return w && job?.phase === "writing" ? readableOf(w, job) : null;
+    },
   };
 }

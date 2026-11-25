@@ -68,6 +68,23 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
 }
 
 describe("a sitting", () => {
+  it("its plan is what it has done, the step under way last, each on its idea; the idea's own steps are the session's plan", async () => {
+    const w = await world(2);
+    expect(await w.sittings.begin({ revisitsOnly: true })).toBe(true);
+    expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "here" }]);
+    expect(w.study.state()!.plan!.groups.map((g) => g.kind)).toEqual(["questions", "wrapUp"]);
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "done" }, { kind: "revisit", idea: "Idea 1", state: "here" }]);
+    // Each of the sitting's questions is a walk of its own.
+    expect(w.study.state()!.plan!.groups[0]!.dots).toHaveLength(1);
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:done", "everything:here"]);
+    await w.sittings.stop();
+    expect(w.sittings.state()!.plan).toEqual([]);
+  });
+
   it("every ready revisit is a cold answer carrying the sitting's id, then everything due today, then Finish gives the close that leads with what stuck", async () => {
     const w = await world(4);
     expect(await w.sittings.begin({ revisitsOnly: true })).toBe(true);
