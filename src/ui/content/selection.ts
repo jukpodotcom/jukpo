@@ -19,6 +19,14 @@ const ASKABLE = "data-askable";
 /** Spread on the element whose text may be asked about: `{...askable(answered)}`. */
 export const askable = (on = true): Record<string, string> => (on ? { [ASKABLE]: "" } : {});
 
+const HIGHLIGHT = "data-highlight";
+
+/** Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written beside it. */
+export function highlightPiece(id: string, first: boolean, noted: boolean): Record<string, string | number | undefined> {
+  if (!first) return { [HIGHLIGHT]: id };
+  return { [HIGHLIGHT]: id, tabIndex: 0, role: "button", "aria-haspopup": "true", "aria-description": noted ? "Your highlight, with a note" : "Your highlight" };
+}
+
 const elementOf = (node: Node | null): Element | null => (node === null ? null : node instanceof Element ? node : node.parentElement);
 
 /** A drawn formula's TeX: Prose marks its own, and KaTeX keeps it in its MathML for the notes editor's. */

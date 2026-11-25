@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Line, Prose } from "./Prose";
+import { Line, Prose, missingMarks } from "./Prose";
 import { parse } from "./parse";
 
-const html = (text: string, marks: string[] = []) => renderToStaticMarkup(createElement(Prose, { text, marks }));
+const html = (text: string, marks: string[] = []) => renderToStaticMarkup(createElement(Prose, { text, marks: marks.map((quote, i) => ({ id: `e_${i}`, quote, noted: false })) }));
 
 describe("what the renderer draws", () => {
   it("a diagram's caption: a paragraph wholly in italics right after it, and nowhere else", () => {
@@ -71,6 +71,19 @@ describe("highlights", () => {
     expect(html("```\nthe code\n```", ["the code"])).not.toContain("<mark");
     // A passage that crosses a line break of the source is still found.
     expect(html("the ring moves\nkeys on a join", ["moves keys"])).toContain("<mark");
+  });
+
+  it("cross bold words and paragraphs, each piece saying its highlight, the first reachable by the keyboard", () => {
+    const out = html("On a **ring**, each key.\n\nEvery key stays.", ["a ring, each key. Every"]);
+    expect(out.match(/<mark /g)).toHaveLength(4);
+    expect(out.match(/data-highlight="e_0"/g)).toHaveLength(4);
+    expect(out.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(out).toMatch(/<strong><mark [^>]*>ring<\/mark><\/strong>/);
+  });
+  it("show a sign after one with words beside it, and say which the text cannot show", () => {
+    const out = renderToStaticMarkup(createElement(Prose, { text: "The ring moves keys.", marks: [{ id: "e_1", quote: "ring moves", noted: true }] }));
+    expect(out).toMatch(/ring moves<\/mark><span data-testid="note-sign"/);
+    expect(missingMarks("The ring moves keys. $x$", [{ id: "a", quote: "moves keys", noted: false }, { id: "b", quote: "absent", noted: false }])).toEqual(["b"]);
   });
 });
 
