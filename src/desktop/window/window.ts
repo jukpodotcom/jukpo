@@ -2,7 +2,7 @@
  * The window/ folder is the window: this module makes it and wires to it what it
  * does once made: its remembered size and place (window-state), the buttons of a
  * frameless window (window-controls), saving before it closes (closing) and its
- * right-click menu (context-menu).
+ * right-click menu (context-menu), with its entries for asking about the selection when the page says it may be.
  *
  * Hides: how the window is made (locked down: context isolation, no Node, the
  * sandbox), that it opens as it was left within the screens there are now (and is
@@ -16,7 +16,8 @@
  * the app's own page, and whether a quit is under way.
  */
 import { app, BrowserWindow, ipcMain, Menu, screen, type IpcMainInvokeEvent } from "electron";
-import { CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs } from "../bridge";
+import { ABOUT_SELECTION } from "../../core/tutor";
+import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED, WINDOW_METHOD_NAMES, checkArgs } from "../bridge";
 import { createClosing } from "./closing";
 import { contextMenuFor } from "./context-menu";
 import { createWindowControls } from "./window-controls";
@@ -85,12 +86,14 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
   });
   win.setMenuBarVisibility(false);
   // The buttons of a window with no system frame: four fixed operations, from this window's own top frame only.
-  const controls = createWindowControls(win, frame);
+  // And whether the page's selection may be asked about, which the right-click menu reads.
+  let askable = false;
+  const controls = { ...createWindowControls(win, frame), askable: async (on: boolean) => void (askable = on) };
   for (const m of WINDOW_METHOD_NAMES) {
     ipcMain.handle(`window:${m}`, (event, ...args: unknown[]) => {
       if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
       checkArgs(`window:${m}`, args);
-      return controls[m]();
+      return m === "askable" ? controls.askable(args[0] as boolean) : controls[m]();
     });
   }
   const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());
@@ -101,13 +104,14 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
   });
   // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
   win.webContents.on("context-menu", (_event, params) => {
-    const entries = contextMenuFor(params);
+    const entries = contextMenuFor(params, askable);
     if (entries.length === 0) return;
     const menu = Menu.buildFromTemplate(
       entries.map((e): Electron.MenuItemConstructorOptions => {
         if (e.kind === "separator") return { type: "separator" };
         if (e.kind === "role") return { role: e.role, enabled: e.enabled };
         if (e.kind === "suggestion") return { label: e.word, click: () => win.webContents.replaceMisspelling(e.word) };
+        if (e.kind === "about") return { label: ABOUT_SELECTION[e.what], click: () => !win.isDestroyed() && win.webContents.send(ABOUT_SELECTION_CHOSEN, e.what) };
         return { label: "Add to dictionary", click: () => win.webContents.session.addWordToSpellCheckerDictionary(e.word) };
       }),
     );

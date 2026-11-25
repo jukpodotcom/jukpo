@@ -86,10 +86,11 @@ const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfie
 
 /**
  * The window's buttons, for a window with no system frame: four operations on the one window, none with an argument,
- * so there is nothing for a renderer to choose. (`beforeClose` and `onMaximized` are the preload's own, over the two
- * events below.) Only the app's own top frame may call them (main.ts).
+ * so there is nothing for a renderer to choose; and `askable`, one boolean saying whether the right-click menu offers
+ * its two fixed entries for asking about the selection. (`beforeClose`, `onMaximized` and `onAboutSelection` are the
+ * preload's own, over the events below.) Only the app's own top frame may call them (main.ts).
  */
-const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized">, readonly ArgType[]>;
+const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [], askable: ["boolean"] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized" | "onAboutSelection">, readonly ArgType[]>;
 
 /** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
 const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window">, readonly ArgType[]>;
@@ -119,12 +120,15 @@ export const CLOSE_ASK = "window:before-close";
 export const CLOSE_DONE = "window:close-ready";
 /** Main tells the renderer, with a boolean, that the window was maximised or restored. */
 export const MAXIMIZED = "window:maximized";
+/** Main tells the renderer which of the right-click menu's two entries for the selection was chosen: "ask" or "explain". */
+export const ABOUT_SELECTION_CHOSEN = "window:about-selection";
 
 /** The events main sends the renderer in reply, by channel name, with the arguments each carries: the preload listens through this, so what it expects is the table's. */
 export interface ReplyEvents {
   "models:text": [id: string, text: string];
   "models:status": [id: string, status: ModelStatus];
   "window:maximized": [maximized: boolean];
+  "window:about-selection": [what: "ask" | "explain"];
 }
 
 const MAX_STRING = 64 * 1024 * 1024;

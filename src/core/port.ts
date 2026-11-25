@@ -379,6 +379,10 @@ export interface UpdatesPort {
  * one window, and the state they change. `close` is the system's own close, so it
  * goes through the same save-before-close as any other. Hides: that the frame is
  * made once, at start, from the device's settings, and which window is meant.
+ *
+ * And the right-click menu's two entries for a selection the tutor may be asked
+ * about: the page says whether its selection is one (a boolean, nothing else),
+ * and is told which entry was chosen. The menu itself is the system's.
  */
 export interface WindowPort {
   beforeClose(handler: () => Promise<void>): void;
@@ -391,6 +395,10 @@ export interface WindowPort {
   isMaximized(): Promise<boolean>;
   /** Calls `handler` whenever the window becomes maximised or restored; returns how to stop. */
   onMaximized(handler: (maximized: boolean) => void): () => void;
+  /** Whether the page's selection may be asked about now: while it is, the right-click menu over selected text offers "Ask about this" and "Explain this simpler" above Copy. */
+  askable(on: boolean): Promise<void>;
+  /** Calls `handler` when one of those two entries is chosen; returns how to stop. */
+  onAboutSelection(handler: (what: "ask" | "explain") => void): () => void;
 }
 
 /** What a platform adapter provides to the core. */

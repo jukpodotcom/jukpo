@@ -40,7 +40,7 @@ it("the record has no remove and no exists (only the erasure of a Space, by id);
     "record:appendText", "record:eraseSpace", "record:list", "record:readText", "record:stat", "record:writeText",
     "shell:about", "shell:cancelRecordFolder", "shell:chooseRecordFolder", "shell:copyInstallCommand", "shell:exportNotes", "shell:openGuide", "shell:openRecordFolder", "shell:storage",
     "updates:check", "updates:restart", "updates:status",
-    "window:close", "window:frame", "window:isMaximized", "window:minimize", "window:toggleMaximize",
+    "window:askable", "window:close", "window:frame", "window:isMaximized", "window:minimize", "window:toggleMaximize",
   ]);
 });
 
@@ -156,6 +156,11 @@ describe("the window's buttons", () => {
       expect(() => checkArgs(`window:${m}`, [1])).toThrow(TypeError);
       expect(() => checkArgs(`window:${m}`, [{ bounds: 1 }])).toThrow(TypeError);
     }
+  });
+  it("askable takes one boolean and nothing else: no text, no label, no command", () => {
+    expect(() => checkArgs("window:askable", [true])).not.toThrow();
+    expect(() => checkArgs("window:askable", [false])).not.toThrow();
+    for (const bad of [[], ["Ask about this"], [1], [{ label: "x", click: "y" }], [true, "extra"]]) expect(() => checkArgs("window:askable", bad)).toThrow(TypeError);
   });
   it("have no way to move, resize or name a window", () => {
     for (const m of ["setBounds", "setSize", "destroy", "hide", "setFullScreen", "setAlwaysOnTop"]) expect(() => checkArgs(`window:${m}`, [])).toThrow(/not a method/);

@@ -348,6 +348,13 @@ export class FakeWindow implements WindowPort {
     this.handlers.add(handler);
     return () => void this.handlers.delete(handler);
   }
+  askableNow = false;
+  async askable(on: boolean) {
+    this.askableNow = on;
+  }
+  onAboutSelection() {
+    return () => undefined;
+  }
 }
 
 export interface FakeOptions {
