@@ -1,7 +1,7 @@
 import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
 import { tid } from "../testing/testkit";
-import { NOT_QUESTIONS, bankRequest, readBank, readRefill, readWhole, refillRequest, type BankInput, type RefillInput } from "./bank";
+import { NOT_QUESTIONS, bankRequest, readBank, readRefill, readWhole, refillRequest, type BankInput, type RefillInput, type RefillPoint } from "./bank";
 import { readCheck } from "./check";
 import { lessonRequest, readLesson, previewLesson, type LessonInput } from "./lesson";
 import { appearsIn } from "./shared";
@@ -167,10 +167,11 @@ describe("the bank, told what the learner said", () => {
   });
 
   it("asks a replacement for a withdrawn question not to have its problem, with the words as data", () => {
-    const user = refillRequest({ ...refillInput(), replaces: { prompt: "What is 2+2?", note: "the answer key says 5" } }).messages[0]!.content;
-    expect(user).toContain('A question was reported as wrong and withdrawn: "What is 2+2?"');
+    const replacing = (replaces: { prompt: string; note: string | null }) => refillInput({ points: [{ ...refillInput().points[0]!, replaces }] });
+    const user = refillRequest(replacing({ prompt: "What is 2+2?", note: "the answer key says 5" })).messages[0]!.content;
+    expect(user).toContain('A question on P1 was reported as wrong and withdrawn: "What is 2+2?"');
     expect(user).toContain('what was wrong with it: "the answer key says 5"');
-    expect(refillRequest({ ...refillInput(), replaces: { prompt: "p", note: null } }).messages[0]!.content).not.toContain("what was wrong with it");
+    expect(refillRequest(replacing({ prompt: "p", note: null })).messages[0]!.content).not.toContain("what was wrong with it");
     expect(refillRequest(refillInput()).messages[0]!.content).not.toContain("withdrawn");
   });
 });
@@ -194,7 +195,7 @@ const bankInput = (over: Partial<BankInput> = {}): BankInput => ({
 });
 const refillInput = (over: Partial<RefillInput> = {}): RefillInput => {
   const input = bankInput();
-  return { space: input.space, idea: input.idea, lesson: input.lesson, point: input.points[0]!, others: ["Key point 2"], need: { practice: 1, transfer: false }, have: { types: ["recall"], prompts: ["Q?"], contexts: [] }, ...over };
+  return { space: input.space, idea: input.idea, lesson: input.lesson, points: [{ point: input.points[0]!, need: { practice: 1, transfer: false }, have: { types: ["recall"], prompts: ["Q?"] } }], others: ["Key point 2"], contexts: [], ...over };
 };
 const bank = (text: string, input = bankInput()) => {
   const r = readBank(text, input);
@@ -386,11 +387,11 @@ describe("a bank reply", () => {
 
   it("counts the kinds a key point already has toward the cap when it is refilled", () => {
     const sort = (n: number) => ({ ...question(1, 0), shape: "sort", options: undefined, prompt: `Refill sort ${n}.`, groups: ["A", "B"], items: [{ text: "a", group: "A" }, { text: "b", group: "B" }, { text: "c", group: "A" }] });
-    const input = { space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "" }, lesson: bankInput().lesson, point: bankInput().points[0]!, others: [], need: { practice: 3, transfer: false }, have: { types: [], prompts: [], kinds: ["sort", "sort"], contexts: [] } };
-    const none = readRefill(JSON.stringify({ questions: [sort(1), question(1, 3, { prompt: "Plain one." })] }), input);
+    const input = (kinds: string[]): RefillInput => ({ space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "" }, lesson: bankInput().lesson, points: [{ point: bankInput().points[0]!, need: { practice: 3, transfer: false }, have: { types: [], prompts: [], kinds } }], others: [], contexts: [] });
+    const none = readRefill(JSON.stringify({ questions: [sort(1), question(1, 3, { prompt: "Plain one." })] }), input(["sort", "sort"]));
     if (typeof none === "string") throw new Error(none);
     expect(none.questions.map((q) => q.prompt)).toEqual(["Plain one."]);
-    const some = readRefill(JSON.stringify({ questions: [sort(1), sort(2)] }), { ...input, have: { ...input.have, kinds: ["sort"] } });
+    const some = readRefill(JSON.stringify({ questions: [sort(1), sort(2)] }), input(["sort"]));
     if (typeof some === "string") throw new Error(some);
     expect(some.questions).toHaveLength(1);
   });
@@ -405,7 +406,11 @@ describe("a bank reply", () => {
 });
 
 describe("a refill reply", () => {
-  const input = (over = {}) => ({ ...bankInput(), point: { id: K[0]!, text: "Key point 1", mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] }, others: [], need: { practice: 2, transfer: true }, have: { types: ["recall"], prompts: ["Practice 1.0: which is true?"], contexts: ["a bus ride"] }, ...over });
+  const point = { id: K[0]!, text: "Key point 1", mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] };
+  const input = (over: { need?: RefillPoint["need"]; have?: RefillPoint["have"]; contexts?: string[] } = {}): RefillInput => {
+    const { space, idea, lesson } = bankInput();
+    return { space, idea, lesson, points: [{ point, need: over.need ?? { practice: 2, transfer: true }, have: over.have ?? { types: ["recall"], prompts: ["Practice 1.0: which is true?"] } }], others: [], contexts: over.contexts ?? ["a bus ride"] };
+  };
   it("keeps the same rules for one key point, no more than asked for, and none that repeat a prompt it has", () => {
     const r = readRefill(refillReply(1, 4, true), input());
     if (typeof r === "string") throw new Error(r);
@@ -425,9 +430,34 @@ describe("a refill reply", () => {
     expect(used.dropped.transferContext).toBe(1);
   });
 
+  it("writes for every short key point of the idea in one reply, each held to its own need", () => {
+    const { space, idea, lesson, points: all } = bankInput();
+    const ask: RefillInput = {
+      space,
+      idea,
+      lesson,
+      points: [
+        { point: all[0]!, need: { practice: 1, transfer: false }, have: { types: [], prompts: [], kinds: [] } },
+        { point: all[1]!, need: { practice: 2, transfer: true }, have: { types: [], prompts: [] } },
+      ],
+      others: ["Key point 3"],
+      contexts: [],
+    };
+    const user = refillRequest(ask).messages[0]!.content;
+    expect(user).toContain("P1 needs 1 practice question.");
+    expect(user).toContain("P2 needs 2 practice questions and one transfer question.");
+    expect(user).toContain('"Key point 3"');
+    // A transfer case for P1 was not asked for, nor a third practice question for P2.
+    const reply = JSON.stringify({ questions: [question(1, 0), question(1, 1), transfer(1), question(2, 0), question(2, 1), question(2, 2), transfer(2)] });
+    const r = readRefill(reply, ask);
+    if (typeof r === "string") throw new Error(r);
+    expect(r.questions.filter((q) => q.keyPoints[0] === all[0]!.id).map((q) => q.type)).toEqual(["recall"]);
+    expect(r.questions.filter((q) => q.keyPoints[0] === all[1]!.id).map((q) => q.type)).toEqual(["recall", "apply", "transfer"]);
+  });
+
   it("drops a transfer case whose context is in the lesson, in another question, or in one the idea had before (retired or not), and keeps one", () => {
     const base = [0, 1, 2, 3].map((i) => question(1, i));
-    const r = readRefill(JSON.stringify({ questions: [...base, transfer(1, { context: "a bus ride", prompt: "T1." }), transfer(1, { context: "Card 2 begins", prompt: "T2." }), transfer(1, { context: "A Space Station 1", prompt: "T3." }), transfer(1, { context: "the moon", prompt: "T4." }), transfer(1, { context: "somewhere else entirely", prompt: "T5." })] }), input({ need: { practice: 4, transfer: true }, have: { types: [], prompts: [], contexts: ["a space station 1"] } }));
+    const r = readRefill(JSON.stringify({ questions: [...base, transfer(1, { context: "a bus ride", prompt: "T1." }), transfer(1, { context: "Card 2 begins", prompt: "T2." }), transfer(1, { context: "A Space Station 1", prompt: "T3." }), transfer(1, { context: "the moon", prompt: "T4." }), transfer(1, { context: "somewhere else entirely", prompt: "T5." })] }), input({ need: { practice: 4, transfer: true }, have: { types: [], prompts: [] }, contexts: ["a space station 1"] }));
     if (typeof r === "string") throw new Error(r);
     expect(r.dropped.transferContext).toBe(4);
     expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);

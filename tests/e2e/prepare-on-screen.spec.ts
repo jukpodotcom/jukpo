@@ -1,6 +1,7 @@
 /**
- * The Space on screen is prepared first: another Space's bank upkeep, slow and under way, never holds up the lesson of the
- * next idea in the Space the learner opens. The call in flight for the other Space gives up its turn, and is asked again after.
+ * The Space on screen is prepared first: another Space's bank upkeep, slow and under way (the learner was practising an idea
+ * there whose questions run low), never holds up the lesson of the next idea in the Space the learner opens. The call in
+ * flight for the other Space gives up its turn, and is asked again after.
  */
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,8 +37,24 @@ test("with another Space's refills under way, opening a Space writes its next id
           }
           return id;
         };
-        await made("Busy", ["Bone", "Brick"]);
+        const busy = await made("Busy", ["Bone", "Brick"]);
         quiet = await made("Quiet", ["Quill", "Quartz"]);
+        // Bone has its lesson and a first bank, read, and every practice question answered: practice on it is running low.
+        const handle = s.record.space(busy as never);
+        const bone = (await handle.state()).areas[0]!.ideas[0]!;
+        const kps = bone.keyPoints.map((k) => k.id);
+        const tap = (kp: (typeof kps)[number], n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "Taught." }, prompt: `Bone ${kp} (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0] });
+        await handle.setTeaching(bone.id, {
+          lesson: { opener: { kind: "problem", text: "Suppose a bone." }, cards: kps.map((kp, i) => ({ text: `Card ${i + 1} is taught.`, keyPoints: [kp] })), by: { provider: "openai", model: "m" } },
+          criteria: kps.map((kp) => ({ keyPoint: kp, mustHaves: ["it"], wrongs: [{ text: "not it", why: "No." }] })),
+          checklist: [],
+          questions: kps.flatMap((kp) => [tap(kp, 1), tap(kp, 2)]),
+          questionsBy: { provider: "openai", model: "m" },
+        });
+        await handle.set(bone.id, { opened: true });
+        for (const k of (await handle.state()).areas[0]!.ideas[0]!.keyPoints) {
+          for (const q of k.bank) await handle.recordAttempt({ idea: bone.id, keyPoints: [k.id], question: q.id, prompt: "p", form: "tap", answer: { options: [] }, counts: "practice", via: "free", grades: [] });
+        }
       });
     },
   });
@@ -48,10 +65,15 @@ test("with another Space's refills under way, opening a Space writes its next id
   try {
     const win = await launched.app.firstWindow();
     await windowUp(win);
-    // Busy is opened: its first ideas are written ahead, with first banks, and their upkeep asks for slow refills.
+    // Busy is opened, and Bone: its practice runs low, so its upkeep asks for a slow refill.
     await space(win, "Busy").getByRole("button").first().click();
+    await win.locator("[data-area]").first().waitFor();
+    const toggle = win.getByRole("button", { name: "Show the ideas of Busy basics" });
+    if (await toggle.isVisible()) await toggle.click();
+    await win.getByRole("button", { name: "Bone", exact: true }).click();
+    await expect(win.getByTestId("idea-head")).toBeVisible();
     await expect.poll(busyRefills, { timeout: 30_000 }).toBeGreaterThan(0);
-    // The learner goes Home, then opens Quiet, while Busy's refill is under way and more wait behind it.
+    // The learner goes Home, then opens Quiet, while Busy's refill is under way.
     await win.getByRole("button", { name: "Home", exact: true }).click();
     await windowUp(win);
     const before = await busyRefills();

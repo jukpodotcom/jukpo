@@ -7,10 +7,12 @@
  * the key point's answers used longest ago, ties in bank order), that a
  * transfer case is kept unseen until it is used and never comes from an
  * ordinary pick, that whole-idea questions are for when two or more of an
- * idea's key points are asked together, and when a key point is short: fewer
- * unseen practice questions than the rules' `refillBelow`, or no unseen
- * transfer case; and, before a lesson is ready, what its first practice
- * needs (`firstNeed`). It reads the replayed state and the rules and `now`; it
+ * idea's key points are asked together, when a key point is short of the
+ * bank's size (`refillNeed`: how many more), and when it is about to run out
+ * (`runningOut`: fewer unseen practice questions than the rules'
+ * `refillBelow`, or, once practised, no unused transfer case), which is the
+ * only moment a bank is topped up without the learner asking; and, before a
+ * lesson is ready, what its first practice needs (`firstNeed`). It reads the replayed state and the rules and `now`; it
  * writes nothing and asks no model.
  *
  * What a caller may rely on: every function is pure and returns the same for
@@ -96,6 +98,20 @@ export function refillNeed(point: KeyPointView, now: number, rules: Rules): { pr
     haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0),
     rules,
   );
+}
+
+/**
+ * Whether practice on a key point is about to run out, the one place that says when a bank is topped up in the background: fewer
+ * unseen practice questions than the rules' `refillBelow`, or, once the learner has answered a practice question on it (not only
+ * a card's quick check), fewer unused transfer cases than `transferUnseen`. A first bank (the rules' `firstBank` questions, a
+ * lesson's checks answered while it is read) is not running out until practice on it has begun.
+ */
+export function runningOut(point: KeyPointView, now: number, rules: Rules): boolean {
+  const have = haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0);
+  if (have.fresh < rules.refillBelow) return true;
+  const byId = new Map(point.bank.map((q) => [q.id, q]));
+  const practised = point.evidence.some((a) => !a.cancelled && byId.get(a.question)?.card === undefined);
+  return practised && have.transfers < rules.transferUnseen;
 }
 
 /** Whether an idea of two or more key points has no whole-idea question to ask when they are revisited together. */

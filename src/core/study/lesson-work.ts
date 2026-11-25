@@ -1,14 +1,16 @@
 /**
  * When lesson work is asked for, outside an idea's session: the moments the window passes through
- * (a Space opened, the record changed, the app started, an area's ideas written, ideas a split or a
- * merge changed), each one verb, and the lesson cache's work each one starts (lessons.ts does it).
+ * (a Space opened, the record changed, an area's ideas written, ideas a split or a merge changed),
+ * each one verb, and the lesson cache's work each one starts (lessons.ts does it).
  * What an idea's session asks for itself (its lesson, its upkeep, the ideas after it) is study.ts's.
  *
  * Hides: which work each moment starts: a Space opened is shown first among background work, has
- * what it owes settled and its next New ideas prepared ahead (only when it is a Space newly opened,
- * not another page of the one on screen); a changed record or the app's start settle (a report from
- * another device, a rewrite lost to a restart); an area's ideas written prepare the lessons met
- * first; ideas a split or merge made or changed are each written afresh. And the coalescing of
+ * what it owes settled and its next New idea prepared ahead (only when it is a Space newly opened,
+ * not another page of the one on screen), which is also when lesson work an earlier run left owed
+ * there (a rewrite lost to a restart) is done: the app's start does nothing for a Space until the
+ * learner opens it; a changed record settles the Space on screen (a report from another device); an
+ * area's ideas written prepare the Space's next New idea (not the area's: that may not be next); ideas
+ * a split or merge made or changed are each written afresh. And the coalescing of
  * settling, which stands in for a debounce (the core has no timer): one run per Space at a time;
  * asks made while it runs become one more run after it, never a queue of them; and a failed run is
  * forgotten (it is asked again at the next moment).
@@ -24,8 +26,6 @@ export interface LessonWork {
   opened(now: SpaceId | null, was: SpaceId | null): void;
   /** The record changed (by sync, or here) while `space` is on screen: it may owe lesson work. */
   recordChanged(space: SpaceId): void;
-  /** The app started with these Spaces live: lesson work an earlier run left owed, in every one, quietly. */
-  started(spaces: readonly SpaceId[]): void;
   /** An area's ideas were written. */
   areaWritten(space: SpaceId, area: AreaId): void;
   /** A split made these ideas, or a merge changed them; the old text stays readable until the new arrives. */
@@ -67,11 +67,8 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "pre
       }
     },
     recordChanged: settle,
-    started(spaces) {
-      for (const s of spaces) settle(s);
-    },
-    areaWritten(space, area) {
-      void lessons.prepare(space, { area }).catch(() => undefined);
+    areaWritten(space) {
+      void lessons.prepare(space).catch(() => undefined);
     },
     ideasChanged(space, ideas) {
       for (const idea of ideas) void lessons.regenerate(space, idea).catch(() => undefined);

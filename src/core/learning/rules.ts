@@ -35,13 +35,13 @@ export interface Rules {
    * rest of the bank (up to `bankMin`, and the transfer cases) is written in the background after it. At most `bankMin`.
    */
   readonly firstBank: number;
-  /** A bank with fewer fresh questions than this is refilled. */
+  /** A key point with fewer fresh practice questions than this is about to run out: the idea's bank is topped up (`runningOut`). */
   readonly refillBelow: number;
   /** The most refreshers shown in one sitting. */
   readonly maxRefreshers: number;
   /** A learner with no answer in a Space for this many days is "first back". */
   readonly firstBackDays: number;
-  /** How many new ideas are prepared ahead. */
+  /** How many new ideas are prepared ahead of the learner, from where they are, in the Space they are working in. */
   readonly prepareAhead: number;
   /** The share of must-haves ticked above which the self-mark is Mostly. */
   readonly selfMark: { readonly mostly: number };
@@ -99,7 +99,7 @@ export const DEFAULT_RULES: Rules = {
   refillBelow: 2,
   maxRefreshers: 3,
   firstBackDays: 7,
-  prepareAhead: 2,
+  prepareAhead: 1,
   selfMark: { mostly: 0.5 },
   learnedSuccesses: 3,
   dropMisses: 2,

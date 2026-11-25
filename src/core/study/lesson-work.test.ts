@@ -94,12 +94,12 @@ describe("the moments that start lesson work", () => {
     await w.work.idle();
   });
 
-  it("the app's start settles every Space; an area written prepares from it; changed ideas are each written afresh", async () => {
+  it("the app's start settles no Space; an area written prepares the Space's next idea; changed ideas are each written afresh", async () => {
     const w = world();
-    w.work.started([A, B]);
-    expect(w.runs).toEqual([A, B]);
+    // No Space is settled until the learner opens it (what an earlier run left owed waits for that).
+    expect(w.runs).toEqual([]);
     w.work.areaWritten(A, "a_aaaaaaaaaaaa" as AreaId);
-    expect(w.asked.prepared).toEqual([[A, { area: "a_aaaaaaaaaaaa" }]]);
+    expect(w.asked.prepared).toEqual([[A]]);
     w.work.ideasChanged(A, ["i_1" as IdeaId, "i_2" as IdeaId]);
     expect(w.asked.regenerated).toEqual(["i_1", "i_2"]);
     await w.open();

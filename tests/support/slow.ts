@@ -1,7 +1,7 @@
 /**
  * A fake model that writes a lesson slowly, in many small pieces, and its questions after a long pause: for reading
  * a lesson as it is written (the e2e tests and the screens). `refillMs`: the bank is the small first one, and the rest of it,
- * written in the background, is slow. `redo`: its first reply is refused for how it is set
+ * written when practice runs low or the learner asks for more, is slow. `redo`: its first reply is refused for how it is set
  * out (card 1 has no heading), so the lesson kept reads differently from what was read.
  */
 import { expect, type Page } from "@playwright/test";

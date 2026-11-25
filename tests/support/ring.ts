@@ -52,7 +52,7 @@ export async function open(win: Page, idea = "Ring") {
 
 /** An idea with three key points and no lesson (the fake model writes it): P1 to P3 are what its canned replies speak of. */
 export async function bare(s: Seeder) {
-  // The third idea: the first two New ideas are written ahead in the background, so this one is written when the learner starts it.
+  // The third idea: the next New idea is written ahead in the background, so this one is written when the learner starts it.
   const id = await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, Date.now() - 10 * DAY);
   const handle = s.record.space(id as never);
   const idea = (await handle.state()).areas[0]!.ideas[2]!;

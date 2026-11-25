@@ -13,7 +13,8 @@
  * any), the json flag, streaming, that a refused reply is `INVALID` with a
  * sentence for the learner, which model wrote (`by`), and the fallback when a
  * whole bank cannot be had (it timed out, or came back cut): the bank is then
- * written one key point at a time with the refill prompt. A lesson refused only
+ * written one key point at a time with the refill prompt (a refill asked for
+ * otherwise covers every short key point of the idea in one call). A lesson refused only
  * for how it is set out (no card heading, sentences each their own paragraph)
  * is asked for once more with what to fix (`lessonRedo`); a second refusal is final.
  *
@@ -41,7 +42,7 @@ import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankReque
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
-export type { BankInput, BankPoint, BankResult, Dropped, DropReason, LessonText, RefillInput, RefillResult, WholeInput } from "./bank";
+export type { BankInput, BankPoint, BankResult, Dropped, DropReason, LessonText, RefillInput, RefillPoint, RefillResult, WholeInput } from "./bank";
 export type { CheckInput, Verdict } from "./check";
 export type { Complaint, LessonInput, LessonPreview, LessonResult, LessonSplit, LessonWritten } from "./lesson";
 export { BANK_MARKER, BANK_TASK, REFILL_MARKER, REFILL_TASK, WHOLE_MARKER, WHOLE_TASK } from "./bank";
@@ -65,7 +66,7 @@ export interface Teaching {
   lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<LessonResult>;
   /** The whole grid of questions (Standard tier). Falls back to one refill call per key point if the whole reply cannot be had. */
   bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<BankResult>;
-  /** More questions for one key point (Standard tier). */
+  /** More questions for an idea's short key points, all of them in one call (Standard tier). */
   refill(input: RefillInput, work?: AskOptions["work"]): Taught<RefillResult>;
   /** One whole-idea question, on every key point of the idea (Standard tier). */
   whole(input: WholeInput, work?: AskOptions["work"]): Taught<RefillResult>;
@@ -76,10 +77,10 @@ export interface Teaching {
 /** What a call is for, for the model work feed: the idea's title, and its ids when the caller gave them. */
 const aboutOf = (input: { readonly idea: { readonly title: string }; readonly about?: { readonly space: SpaceId; readonly idea: IdeaId } }): About => ({ name: input.idea.title, ...(input.about ?? {}) });
 
-/** A top-up is for one key point, and an idea has several: the feed names which, so the lines for one idea do not read as a repeat. */
+/** A top-up for one key point (the bank written point by point) names it, so the lines for one idea do not read as a repeat; one for several is the idea's. */
 const refillAbout = (ask: RefillInput): About => {
-  const text = ask.point.text.trim().replace(/\s+/g, " ");
-  return { ...aboutOf(ask), name: `${ask.idea.title} · ${text.length > 32 ? `${text.slice(0, 31).trimEnd()}…` : text}` };
+  const only = ask.points.length === 1 ? ask.points[0]!.point.text.trim().replace(/\s+/g, " ") : null;
+  return only === null ? aboutOf(ask) : { ...aboutOf(ask), name: `${ask.idea.title} · ${only.length > 32 ? `${only.slice(0, 31).trimEnd()}…` : only}` };
 };
 
 export function createTeaching(models: Models): Teaching {
@@ -169,11 +170,10 @@ export function createTeaching(models: Models): Teaching {
             idea: input.idea,
             lesson: input.lesson,
             ...(input.about ? { about: input.about } : {}),
-            point,
-            others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
             // The learner waits for this: what the first bank asked for, and no transfer case (upkeep writes those).
-            need: { practice: input.practice, transfer: false },
-            have: { types: [], prompts: questions.map((q) => q.prompt), contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))] },
+            points: [{ point, need: { practice: input.practice, transfer: false }, have: { types: [], prompts: questions.map((q) => q.prompt) } }],
+            others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
+            contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))],
           };
           const one = run(REFILL_TASK, refillRequest(ask), refillAbout(ask), (t) => readRefill(t, ask), undefined, onStatus, work);
           current = one;
