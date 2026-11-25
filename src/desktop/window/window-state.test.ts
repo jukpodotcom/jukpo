@@ -63,6 +63,12 @@ describe("watching a window", () => {
     t.fire();
     expect(t.written).toHaveLength(1);
   });
+  it("writes once however many close events a close takes", () => {
+    const t = fake();
+    t.watch.closing();
+    t.watch.closing();
+    expect(t.written).toHaveLength(1);
+  });
   it("writes nothing for a window that is gone", () => {
     const t = fake();
     t.watch.changed();

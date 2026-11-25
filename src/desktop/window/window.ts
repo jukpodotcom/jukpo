@@ -66,7 +66,9 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
   if (start.maximized) win.maximize();
   if (start.fullscreen) win.setFullScreen(true);
   win.once("ready-to-show", () => win.show());
-  const watch = watchWindow(win, { write: (text) => void memory.writeText(WINDOW_FILE, text).catch(() => undefined), later: (run, ms) => void setTimeout(run, ms) }, start.maximized || start.fullscreen ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height } : null);
+  // Writes begun and not yet finished: a close waits for them, or a quit would drop the size just saved.
+  const writing = new Set<Promise<void>>();
+  const watch = watchWindow(win, { write: (text) => { const w = memory.writeText(WINDOW_FILE, text).catch(() => undefined).finally(() => writing.delete(w)); writing.add(w); }, later: (run, ms) => void setTimeout(run, ms) }, start.maximized || start.fullscreen ? { x: start.at?.x ?? 0, y: start.at?.y ?? 0, width: start.width, height: start.height } : null);
   for (const event of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "minimize", "restore"] as const) win.on(event as "resize", () => watch.changed());
   win.on("close", () => watch.closing());
   // Before the window goes, the renderer saves what was typed (closing.ts).
@@ -79,6 +81,7 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
     quitting,
     unreachable: () => win.webContents.isLoading() || win.webContents.isDestroyed(),
     later: (run, ms) => void setTimeout(run, ms),
+    settled: () => Promise.all(writing).then(() => undefined),
   });
   win.on("close", (event) => closing.onClose(event));
   ipcMain.on(CLOSE_DONE, (event) => {
