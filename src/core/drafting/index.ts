@@ -30,6 +30,7 @@
  */
 import type { ChatMessage } from "../port";
 import { ModelError, onThoughts, RANK, type Models } from "../models/models";
+import type { ModelRef } from "../types";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
 import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
@@ -71,26 +72,26 @@ export interface Drafting {
    */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void, onThinking?: (thoughts: string) => void): Drafted<IdeasDraft>;
   /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
-  /** The Space's big picture, about two minutes of reading (Standard tier), asked for as the learner's own work (no rank: it is part of making the Space). */
-  overview(input: OverviewInput): Drafted<OverviewDraft>;
+  /** The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading (Standard tier), asked for as the learner's own work (no rank: it is part of making the Space). */
+  overview(input: OverviewInput): Drafted<OverviewDraft & { readonly by: ModelRef }>;
   /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
   splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
   splitArea(input: AreaSplitInput): Drafted<AreaSplitPlan>;
   splitSpace(input: SpaceSplitInput): Drafted<SpaceSplitPlan>;
-  /** The bridges the model chooses among the shortlisted pairs (Fast tier). Asks nothing, and costs nothing, for no pairs. */
-  bridges(pairs: readonly Candidate[]): Drafted<BridgeDraft[]>;
+  /** The bridges the model chooses among the shortlisted pairs (Fast tier), as automatic work of `work`'s live rank. Asks nothing, and costs nothing, for no pairs. */
+  bridges(pairs: readonly Candidate[], work?: { readonly rank: () => number }): Drafted<BridgeDraft[]>;
 }
 
 export function createDrafting(models: Models): Drafting {
   /** One streamed, validated reply: `read` turns the whole text into a draft or a reason. */
-  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string) => T | string, json = true, onThinking?: (thoughts: string) => void, automatic = false): Drafted<T> {
+  function run<T, P>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, preview: ((text: string) => P) | null, onPartial: (partial: P) => void, read: (text: string, by: ModelRef) => T | string, json = true, onThinking?: (thoughts: string) => void, work?: { readonly rank: () => number }): Drafted<T> {
     let text = "";
     let settled = false;
     let last = "";
     const reply = models.ask(task, request.system, request.messages, {
       json,
       about,
-      ...(automatic ? { work: { rank: () => RANK.onScreen }, onRestart: () => { text = ""; last = ""; } } : {}),
+      ...(work ? { work, onRestart: () => { text = ""; last = ""; } } : {}),
       ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
         text += piece;
@@ -102,8 +103,8 @@ export function createDrafting(models: Models): Drafting {
         onPartial(partial);
       },
     });
-    const result = reply.result.then(({ text: whole }) => {
-      return models.checked(task, read(whole));
+    const result = reply.result.then(({ text: whole, by }) => {
+      return models.checked(task, read(whole, by));
     });
     void result.then(() => (settled = true), () => (settled = true));
     return { result, stop: () => reply.stop() };
@@ -138,13 +139,13 @@ export function createDrafting(models: Models): Drafting {
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
     // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
-    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, readOverview, false),
+    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, (t, by) => { const d = readOverview(t); return typeof d === "string" ? d : { ...d, by }; }, false),
     splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
     splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readAreaSplit(t, input)),
     splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), { name: input.title }, null, () => {}, (t) => readSpaceSplit(t, input)),
-    bridges(pairs) {
+    bridges(pairs, work = { rank: () => RANK.onScreen }) {
       if (pairs.length === 0) return { result: Promise.resolve([]), stop() {} };
-      return run(BRIDGES_TASK, bridgesRequest(pairs), {}, null, () => {}, (t) => readBridgeDrafts(t, pairs), true, undefined, true);
+      return run(BRIDGES_TASK, bridgesRequest(pairs), {}, null, () => {}, (t) => readBridgeDrafts(t, pairs), true, undefined, work);
     },
   };
 }

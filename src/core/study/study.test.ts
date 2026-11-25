@@ -35,13 +35,13 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
     for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
-  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], reports: [] as { idea: string; report: LessonReport }[], propose: [] as unknown[] };
+  const asked = { capped: false, busy: false, maintain: [] as string[], prepared: [] as unknown[], focused: [] as unknown[], reports: [] as { idea: string; report: LessonReport }[], propose: [] as unknown[] };
   // What work answers a report is lessons.ts's (tested there): this one only says whether the day's rewrites are used up.
   const answerReport = (_s: string, idea: string, report: LessonReport): ReportAnswer => {
     asked.reports.push({ idea, report });
     return report.on === "question" && report.what === "error" ? "replace" : asked.capped ? "capped" : "rewrite";
   };
-  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport, maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport, maintain: async (_s: string, i: string) => void asked.maintain.push(i), prepare: async (_s: string, from: unknown) => void asked.prepared.push(from), focus: (i: unknown) => void asked.focused.push(i), subscribe: () => () => undefined } as unknown as Lessons;
   let reads$: Reads = {};
   let seen = 0;
   const reads = {
@@ -63,6 +63,14 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
 }
 
 describe("studying an idea", () => {
+  it("an idea open in a sitting is the idea on screen for priority, and is not once the sitting's step is left", async () => {
+    const w = await world();
+    await w.study.sit(w.spaceId, w.idea, { sitting: "sit_1" as never, points: [] as never });
+    expect(w.asked.focused.at(-1)).toBe(w.idea);
+    w.study.leave();
+    expect(w.asked.focused.at(-1)).toBeNull();
+  });
+
   it("walks the lesson: opener, each card shown is a card read, and leaving then opening again is the same card", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

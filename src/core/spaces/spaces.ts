@@ -30,14 +30,13 @@
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
 import { SANE_IDEAS, shortlist } from "../drafting";
 import { sameKey } from "../drafting/text";
-import { OVERVIEW_TASK } from "../drafting/overview";
 import type { AreaId, SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { RecordError } from "../record/context";
 import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { ModelError, toModelError, type Models } from "../models/models";
+import { ModelError, RANK, toModelError, type Models } from "../models/models";
 import type { By } from "../types";
 
 export interface WorkError {
@@ -157,6 +156,8 @@ export interface WorkDeps {
   changed(): Promise<void>;
   /** An area's ideas were written: the learner will open one of them next (its lessons can be written ahead). Must not throw. */
   areaWritten?(space: SpaceId, area: AreaId): void;
+  /** The Space on screen (null: none). Without it, every Space's automatic work counts as on screen. */
+  shown?(): SpaceId | null;
 }
 
 const NONE: NewSpaceState = { open: false, goal: "", stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null, hasModel: null, question: null };
@@ -196,7 +197,8 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const dropped = new Set<string>();
   const areaStops = new Map<string, () => void>();
   /** The Spaces whose big picture this window is drafting. */
-  const writingOverview = new Set<SpaceId>();
+  /** A big picture being written, by Space: what ends it if the Space goes. */
+  const writingOverview = new Map<SpaceId, { stopped: boolean; stop: () => void }>();
   const draftJob = (space: string, next: AreaDraftState | null) => {
     const { [space]: _gone, ...rest } = state.areaDrafts;
     void _gone;
@@ -398,6 +400,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       }
     },
     forgetSpace(space) {
+      const writing = writingOverview.get(space);
+      if (writing) {
+        writing.stopped = true;
+        writing.stop();
+      }
       areaStops.get(space)?.();
       if (state.areaDrafts[space]) draftJob(space, null);
       for (const [area, owner] of owners) {
@@ -478,17 +485,19 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   async function ensureOverview(spaceId: SpaceId): Promise<void> {
     const record = deps.record();
     if (!record || writingOverview.has(spaceId)) return;
-    writingOverview.add(spaceId);
+    const writing = { stopped: false, stop: () => {} };
+    writingOverview.set(spaceId, writing);
     try {
       const space = record.space(spaceId);
       const state = await space.state();
-      if (state.overview || state.areas.length === 0) return;
-      const by = await deps.models.modelOf(OVERVIEW_TASK);
-      if (!by) return;
-      const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
+      if (state.overview || state.areas.length === 0 || writing.stopped) return;
+      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) });
+      writing.stop = drafting.stop;
+      const draft = await drafting.result;
+      if (writing.stopped) return;
       // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
       // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
-      if (await space.setOverview(draft.markdown, by, { ifMissing: true })) await deps.changed();
+      if (await space.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
     } finally {
@@ -504,7 +513,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const others = await Promise.all((await record.spaces()).filter((e) => e.status === "live" && e.id !== spaceId).map((e) => record.space(e.id).state()));
       if (!(await deps.models.workSettings()).background) return;
       const pairs = shortlist(current, areaId, others, await record.bridges());
-      const drafts = await deps.drafting.bridges(pairs).result;
+      const drafts = await deps.drafting.bridges(pairs, { rank: () => (!deps.shown || deps.shown() === spaceId ? RANK.onScreen : RANK.otherSpace) }).result;
       for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
       if (drafts.length > 0) await deps.changed();
     } catch {

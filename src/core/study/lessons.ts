@@ -207,6 +207,8 @@ const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map(
 interface Work {
   readonly rank: () => number;
   readonly stopped: () => boolean;
+  /** Told of each call as it is made, so the work's owner can end it. */
+  readonly onCall?: (stop: () => void) => void;
 }
 
 interface Job {
@@ -231,9 +233,9 @@ interface Job {
 export function createLessons(deps: LessonsDeps): Lessons {
   const jobs = new Map<IdeaId, Job>();
   /** Upkeep under way, one per idea: when it is over, and whether the learner waits for it (read by its calls' rank, so it can be raised while they wait or run). */
-  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean }>();
+  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean; space: SpaceId; stopped: boolean; stop: () => void }>();
   /** Withdrawn questions waiting for upkeep to write their replacements. */
-  const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null }[]>();
+  const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null; failures: number; retryAt: number }[]>();
   /** When each idea's lesson was last written again (the last day's). */
   const rewrites = new Map<IdeaId, number[]>();
   const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < 86_400_000);
@@ -255,6 +257,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const rewritesNow = Object.fromEntries([...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0));
     void deps.memory.write(JSON.stringify({ rewrites: rewritesNow, checks: Object.fromEntries(checkFailed) })).catch(() => undefined);
   };
+  /** Rewrites asked for while background work was off, by idea: settling their Space writes them. */
+  const owedRewrites = new Map<IdeaId, SpaceId>();
   const quiet = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
@@ -281,10 +285,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
     job.asked && onScreen(job.idea) ? RANK.learner : focused === job.idea ? RANK.onScreen : !spaceShown(job.space) ? RANK.otherSpace : job.again ? RANK.spaceOnScreen : RANK.firstLesson;
   const upkeepRank = (space: SpaceId, idea: IdeaId) => (onScreen(idea) && spaceShown(space) ? RANK.onScreen : spaceShown(space) ? RANK.spaceOnScreen : RANK.otherSpace);
   const pump = () => deps.models.refreshWork();
-  const workOf = (rank: () => number, stopped: () => boolean = () => false): Work => ({ rank, stopped });
+  const workOf = (rank: () => number, stopped: () => boolean = () => false, onCall?: (stop: () => void) => void): Work => ({ rank, stopped, ...(onCall ? { onCall } : {}) });
   async function turn<T>(work: Work, call: () => { result: Promise<T>; stop(): void }): Promise<T> {
     if (work.stopped()) throw new Stopped();
-    return call().result;
+    const made = call();
+    work.onCall?.(() => made.stop());
+    return made.result;
   }
 
   const setState = (job: Job, change: Partial<LessonState>) => {
@@ -479,14 +485,21 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * A withdrawn question's replacement, asked of upkeep (told the prompt and what the learner said), so the bank keeps its size.
    * Resolves when that upkeep is over; never throws.
    */
+  /** The withdrawn questions whose replacement may be asked for now (one that failed waits out a pause that doubles). */
+  const dueReplacements = (idea: IdeaId) => (replacing.get(idea) ?? []).filter((w) => deps.now() >= w.retryAt);
   async function replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void> {
-    replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
+    replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn, failures: 0, retryAt: 0 }]);
     // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
     await upkeep.get(idea)?.done.catch(() => undefined);
-    if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
+    if (dueReplacements(idea).length > 0) await maintainIdea(space, idea).catch(() => undefined);
   }
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
+  /** A lesson that failed and waits out its pause: background work leaves it alone (`start` would do nothing), so it takes no place among those prepared. */
+  const coolingDown = (idea: IdeaId): boolean => {
+    const had = jobs.get(idea);
+    return !!had && had.state.phase === "failed" && deps.now() < had.retryAt;
+  };
   function start(space: SpaceId, idea: IdeaId, again: boolean, asked: boolean): Promise<void> {
     const had = jobs.get(idea);
     if (had && had.state.phase === "writing") {
@@ -574,7 +587,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const owed = (idea: IdeaView): boolean =>
     (short(idea) && mayTopUp(idea)) ||
     idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
-    (replacing.get(idea.id)?.length ?? 0) > 0 ||
+    dueReplacements(idea.id).length > 0 ||
     (!!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && deps.now() >= (checkFailed.get(idea.id)?.retryAt ?? 0));
 
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
@@ -596,8 +609,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       }
       return running.done;
     }
-    const entry = { done: Promise.resolve(), urgent };
-    const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)));
+    const entry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {} };
+    const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)), () => entry.stopped, (stop) => (entry.stop = stop));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
@@ -620,7 +633,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text, about: { space, idea: ideaId } };
         const contexts = contextsOf(idea);
         const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
-        const withdrawn = replacing.get(ideaId)?.splice(0) ?? [];
+        // Taken now, handed back below if the replacement is not saved: a withdrawn question is only forgotten once its replacement is written.
+        const withdrawn = dueReplacements(ideaId);
+        replacing.set(ideaId, (replacing.get(ideaId) ?? []).filter((w) => !withdrawn.includes(w)));
+        const handBack = (mine: typeof withdrawn): void => {
+          for (const w of mine) replacing.set(ideaId, [...(replacing.get(ideaId) ?? []), { ...w, failures: w.failures + 1, retryAt: deps.now() + pause(w.failures + 1) }]);
+        };
         // A shortfall that the last run left as it was waits out its pause; a withdrawn question is replaced all the same.
         const topUp = mayTopUp(idea);
         for (const p of idea.keyPoints) {
@@ -640,8 +658,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
+            else handBack(mine);
           } catch {
-            // A refill that cannot be made now is asked for again at the next upkeep.
+            // A refill that cannot be made now is asked for again at the next upkeep, and so is the question it was to replace.
+            handBack(mine);
           }
         }
         if (topUp && needsWhole(idea)) {
@@ -661,7 +681,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           } else upkeepPaused.delete(ideaId);
         }
         release();
-        if (await check(space, handle, ideaId, null)) {
+        if (!entry.stopped && (await check(space, handle, ideaId, null))) {
           const after = ideaIn(await handle.state(), ideaId);
           if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
         }
@@ -706,7 +726,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
         const room = deps.rules().prepareAhead - lead;
         if (room <= 0) return;
-        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
+        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing" && !coolingDown(id)).slice(0, room);
         selected = pick.map((i) => start(space, i, false, false));
       } finally {
         release();
@@ -723,7 +743,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
-      if (view && view.keyPoints.length > 0) await start(space, idea, true, true);
+      if (!view || view.keyPoints.length === 0) return;
+      // Automatic work (a report, a split): background work, so it waits for the setting; what is owed is kept across the toggle.
+      if (!(await deps.models.workSettings()).background) {
+        owedRewrites.set(idea, space);
+        return;
+      }
+      owedRewrites.delete(idea);
+      await start(space, idea, true, false);
     },
     maintain: (space, idea, urgent) => maintainIdea(space, idea, urgent ?? false),
     answerReport(space, idea, report) {
@@ -746,6 +773,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (!handle) return;
       const state = await handle.state();
       const work: Promise<void>[] = [];
+      for (const [idea, owner] of [...owedRewrites]) {
+        if (owner !== space) continue;
+        owedRewrites.delete(idea);
+        work.push(lessons.regenerate(space, idea));
+      }
       for (const idea of ideasOf(state)) {
         if (!idea.lesson || jobs.get(idea.id)?.state.phase === "writing") continue;
         if (idea.frozen) {
@@ -767,6 +799,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     forgetSpace(space) {
       for (const [idea, job] of [...jobs]) if (job.space === space) this.stop(idea);
+      // Upkeep goes on beside a lesson, detached: it is ended too.
+      for (const entry of upkeep.values()) {
+        if (entry.space !== space) continue;
+        entry.stopped = true;
+        entry.stop();
+      }
     },
     async idle() {
       while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...[...upkeep.values()].map((u) => u.done)]);
@@ -778,10 +816,23 @@ export function createLessons(deps: LessonsDeps): Lessons {
       return () => listeners.delete(listener);
     },
   };
+  // Background work turned on (or the first word of the settings): what was skipped while it was off is settled in every live Space,
+  // the one on screen first. Any other change to the settings only looks again at the one on screen.
+  let wasOn: boolean | undefined;
   deps.models.onWorkSettings((settings) => {
-    if (!settings.background || !shown) return;
-    detach(lessons.prepare(shown, focused ? { idea: focused } : undefined));
-    detach(lessons.settle(shown));
+    const turnedOn = settings.background && wasOn !== true;
+    wasOn = settings.background;
+    if (!settings.background) return;
+    if (shown) {
+      detach(lessons.prepare(shown, focused ? { idea: focused } : undefined));
+      detach(lessons.settle(shown));
+    }
+    if (!turnedOn) return;
+    detach(
+      (async () => {
+        for (const entry of (await deps.record()?.spaces()) ?? []) if (entry.status === "live" && entry.id !== shown) detach(lessons.settle(entry.id));
+      })(),
+    );
   });
   return lessons;
 }

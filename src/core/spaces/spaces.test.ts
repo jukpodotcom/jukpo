@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
-import { createModels } from "../models/models";
+import { createModels, RANK } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
-import type { AreaId } from "../ids";
+import type { AreaId, SpaceId } from "../ids";
 import { whenIconsLoaded } from "../look/style";
 
 beforeAll(() => whenIconsLoaded());
@@ -20,7 +20,7 @@ const IDEAS = JSON.stringify({
 });
 const BRIDGES = '{"bridges":[{"pair":"p1","sentence":"Both rely on a gradient."}]}';
 
-async function world(script: (task: string) => string[] | Error, onChange?: (work: ReturnType<typeof createSpaceWork>) => void) {
+async function world(script: (task: string) => string[] | Error, onChange?: (work: ReturnType<typeof createSpaceWork>) => void, shown?: () => SpaceId | null) {
   const port = fakePort();
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   await port.models.setTier("fast", { provider: "claude", model: "haiku" });
@@ -30,13 +30,13 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
   const seen: SpaceWork[] = [];
   let changes = 0;
   const written: [string, string][] = [];
-  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]) });
+  const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => void changes++, areaWritten: (space, area) => void written.push([space, area]), ...(shown ? { shown } : {}) });
   work.subscribe(() => {
     seen.push(work.state());
     onChange?.(work);
   });
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { port, record, work, seen, settle, changes: () => changes, written };
+  return { port, record, models, work, seen, settle, changes: () => changes, written };
 }
 
 describe("making a Space from a line", () => {
@@ -229,8 +229,8 @@ describe("drafting the areas of a Space that has none", () => {
 });
 
 describe("opening an area", () => {
-  async function withSpace(script: (task: string) => string[] | Error, onChange?: (work: ReturnType<typeof createSpaceWork>) => void) {
-    const w = await world(script, onChange);
+  async function withSpace(script: (task: string) => string[] | Error, onChange?: (work: ReturnType<typeof createSpaceWork>) => void, shown?: () => SpaceId | null) {
+    const w = await world(script, onChange, shown);
     const id = await w.record.createSpace({ title: "Photosynthesis" });
     const space = w.record.space(id);
     const light = await space.addArea({ title: "Light reactions", afterThis: "Explain light capture." });
@@ -334,6 +334,25 @@ describe("opening an area", () => {
     expect(bridges[0]!.ends.filter((e) => mine.includes(e))).toHaveLength(1);
     expect(requests[0]!.messages[0]!.content).toContain('(Space: "Cell energy"');
     expect(requests[0]!.messages[0]!.content).toContain('(Space: "Photosynthesis"');
+  });
+
+  it("a bridge request ranks by whether its Space is on screen, read live", async () => {
+    let on: SpaceId | null = null;
+    const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]), undefined, () => on);
+    const ranks: (() => number)[] = [];
+    const ask = w.models.ask.bind(w.models);
+    w.models.ask = (task, system, messages, options) => {
+      if (task === "bridge.suggest" && options?.work) ranks.push(options.work.rank);
+      return ask(task, system, messages, options);
+    };
+    await otherSpace(w.record);
+    await w.work.openArea(w.id, w.light);
+    await w.settle();
+    await w.settle();
+    expect(ranks).toHaveLength(1);
+    expect(ranks[0]!()).toBe(RANK.otherSpace);
+    on = w.id;
+    expect(ranks[0]!()).toBe(RANK.onScreen);
   });
 
   it("a bridge request that fails is not shown", async () => {
@@ -803,6 +822,21 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.work.state().notice).toBeNull();
   });
 
+  it("records the model that answered the call, even if the learner changes the task meanwhile", async () => {
+    const w = await world(() => [WORDS]);
+    const id = await w.record.createSpace({ title: "A", areas: [{ title: "One" }] });
+    const tiers = w.port.models.tiers.bind(w.port.models);
+    let reads = 0;
+    w.port.models.tiers = async () => {
+      const chosen = await tiers();
+      if (++reads === 1) await w.port.models.setTier("standard", { provider: "claude", model: "opus" });
+      return chosen;
+    };
+    await w.work.ensureOverview(id);
+    const answered = w.port.models.requests.at(-1)!.model.model;
+    expect((await w.record.space(id).state()).overview?.by.model).toBe(answered);
+  });
+
   it("is asked for after the areas of a Space that had none are written", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const id = await w.record.createSpace({ title: "Photosynthesis" });
@@ -886,4 +920,31 @@ describe("narrowing a whole discipline at entry", () => {
     expect(w.work.state().newSpace.stage).toBe("failed");
     expect(await w.work.startNewSpace()).not.toBeNull();
   });
+});
+
+it("forgetting a Space ends the big picture being written for it", async () => {
+  const words = Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
+  const { work, record, port } = await world(() => [words]);
+  const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
+  const complete = port.models.complete.bind(port.models);
+  let open!: () => void;
+  const hold = new Promise<void>((r) => { open = r; });
+  let began!: () => void;
+  const started = new Promise<void>((r) => { began = r; });
+  let stopped = false;
+  port.models.complete = (...args) => {
+    const reply = complete(...args);
+    began();
+    return { result: hold.then(() => reply.result), stop: () => { stopped = true; reply.stop(); } };
+  };
+  const drafting = work.ensureOverview(id);
+  await started;
+  work.forgetSpace(id);
+  await record.archiveSpace(id);
+  try {
+    expect(stopped).toBe(true);
+  } finally {
+    open();
+    await drafting;
+  }
 });
