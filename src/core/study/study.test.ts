@@ -295,6 +295,22 @@ describe("the 30-minute rule, in one module", () => {
     expect(tag().counts).toBe(true);
   });
 
+  it("the words beside a highlight are saved after the idea is left, and a highlight taken off says the save failed", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    const card = w.study.state()!.step;
+    if (card.kind !== "card") throw new Error("not a card");
+    const h = (await w.study.highlight(card.id!, "c1"))!;
+    await w.study.leave();
+    expect(w.study.state()).toBeNull();
+    expect(await w.study.margin(w.spaceId, h, "after leaving")).toBe(true);
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights[0]!.note).toBe("after leaving");
+    await w.space.unhighlight(h);
+    expect(await w.study.margin(w.spaceId, h, "too late")).toBe(false);
+  });
+
   it("Explain it, marked, starts the idea's note from the words typed, once; and highlighting wants a card on screen and does not repeat itself", async () => {
     const w = await world({ typedFirst: true });
     await w.study.open(w.spaceId, w.idea);
@@ -310,13 +326,17 @@ describe("the 30-minute rule, in one module", () => {
     expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
     // The words beside it, written later and changed; the same words again write nothing.
     const noteOf = async () => (await w.space.state()).areas[0]!.ideas[0]!.highlights.find((h) => h.id === first)!.note;
-    await w.study.margin(first!, "  later  ");
+    expect(await w.study.margin(w.spaceId, first!, "  later  ")).toBe(true);
     expect(await noteOf()).toBe("later");
+    // Highlighting the same words again, with no note, is that highlight, note and all: no second one.
+    expect(await w.study.highlight(card.id!, "c1")).toBe(first);
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights).toHaveLength(2);
     const before = JSON.stringify(await w.space.state());
-    await w.study.margin(first!, "later");
+    expect(await w.study.margin(w.spaceId, first!, "later")).toBe(true);
     expect(JSON.stringify(await w.space.state())).toBe(before);
-    await w.study.margin(first!, " ");
+    await w.study.margin(w.spaceId, first!, " ");
     expect(await noteOf()).toBeNull();
+
     for (let i = 0; i < 3; i++) {
       await w.right();
       await w.study.next();
