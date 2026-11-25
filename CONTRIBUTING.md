@@ -202,12 +202,22 @@ folder per suite, and every suite's helpers in `tests/support/`.
 it must answer: every prompt, every reply's schema, the preview of a reply still
 streaming (`json.ts` reads a JSON prefix) and the checks a finished reply passes.
 The workspace and the UI see only typed drafts (`Drafting` in `index.ts`), so drafting by
-idea kind can replace that directory and nothing else. Standard drafts a Space's title and areas and an area's ideas;
+idea kind can replace that directory and nothing else. Standard drafts a Space's title and areas, an area's ideas and an idea the learner adds;
 Fast judges bridges, from a shortlist the core computed first (`shortlist.ts`,
 free: no pair, no call). `src/core/spaces/spaces.ts` is the work in progress the window
 shows (the New space form, the areas being opened): **a reply never reaches the
 record until it has been validated whole, and only if the area is still empty**; a
-stopped or failed draft writes nothing. A Space's **big picture** (`drafting/overview.ts`) is part of
+stopped or failed draft writes nothing. The learner may add an area or an idea of their own
+(`addArea`, `addIdea`; "Add an area" at the foot of the Space page's areas, "Add an idea…" in an
+opened area's ⋯ menu). An added area (a name and, if they like, what it should cover) is written at
+once as the learner's and then opened as any area is. An added idea (a name and, if they like, a line
+on what it is) has its key points drafted within the Space and the area (`drafting/idea.ts`, task
+`idea.draft`), judged by the same size test as an area's ideas (refused once, it is asked for again
+with the reasons; refused twice, it fails), and only then written, last in its area, in one change: the
+idea the learner's, its key points the model's. The model never renames it. A name the Space already
+has is refused before anything is asked (`newAreaProblem`, `newIdeaProblem`). Both are the record's
+`area.create` and `idea.create` with `by: "learner"`, so History reads "Added the area …" and "Added
+the idea … to …" with no event of their own. A Space's **big picture** (`drafting/overview.ts`) is part of
 making it: it is asked for the moment the Space (or a Space's first areas) is written, as the learner's own
 work (it runs with background work off and waits behind no other Space's), and the Space never waits for it.
 It is written once; a failure is silent, and opening the Space's page or its next Start asks again. The
