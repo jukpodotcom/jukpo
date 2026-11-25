@@ -94,6 +94,23 @@ async function seeded(home: string) {
     await s.space(E, {}, t + 4 * DAY);
     await s.space(E2, {}, t + 5 * DAY);
     for (const [id, days] of [[a, 18], [b, 9], [c, 6], [d, 4]] as const) for (let i = 0; i < days; i++) await s.answer(id, t + (6 + i * 3) * DAY);
+    // A day of answers History shows as rows: typed words, graded, one partly right and one disputed.
+    {
+      const handle = s.record.space(a);
+      const idea = (await handle.state()).areas[0]!.ideas[0]!;
+      const kp = idea.keyPoints[0]!.id;
+      const model = { kind: "model", provider: "claude-code", model: "m" } as const;
+      const typed = async (hour: number, text: string, mine: "gotIt" | "partly", theirs: "gotIt" | "partly" | "notYet", counts: "cold" | "practice", quote?: string) => {
+        s.clock.now = t + 49 * DAY + hour * 3_600_000;
+        const e = await handle.recordAttempt({ idea: idea.id, keyPoints: [kp], question: "q_000000000001", prompt: "What does the leader do?", form: "typed", answer: { text }, counts, via: "sitting", grades: [{ by: { kind: "learner" }, points: { [kp]: { mark: mine } } }] } as never);
+        await handle.addGrade(e, { by: model, points: { [kp]: { mark: theirs, ...(quote ? { quote } : {}) } } });
+        return e;
+      };
+      await typed(9, "The leader takes every write and sends it to the followers in order.\nFollowers apply the log in the same order, so they all end up the same.", "gotIt", "gotIt", "cold", "The leader takes every write and sends it to the followers");
+      await typed(10, "Followers can take writes too when the leader is slow.", "partly", "partly", "practice");
+      const disputed = await typed(11, "It keeps one order of writes for everyone.", "gotIt", "notYet", "practice");
+      await handle.dispute(disputed);
+    }
     // Two bridges between ideas of different Spaces.
     const ideaOf = async (id: SpaceId, title: string) => (await s.record.space(id).state()).areas.flatMap((x) => x.ideas).find((i) => i.title === title)!.id as IdeaId;
     await s.record.addBridge([await ideaOf(a, "Split brain"), await ideaOf(b, "Sampling error")], "Both are about deciding on partial information.", "model");
@@ -298,10 +315,16 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "14-home-graph-inspector-suggested-bridge", theme);
       await win.locator("header h1 button").click();
-      await win.getByRole("button", { name: "View history ›" }).click();
+      await win.getByRole("button", { name: "Show all history" }).click();
       await expect(win.getByTestId("history")).toBeVisible();
+      await rest(win);
       await snap(win, "15-home-history-all-spaces", theme);
-      await win.keyboard.press("Escape");
+      // A picked day: the newest one on the grid, shown alone.
+      await win.getByTestId("activity").locator("button[data-day]").last().click();
+      await expect(win.getByTestId("history-day")).toBeVisible();
+      await rest(win);
+      await snap(win, "16-home-history-day", theme);
+      await win.getByTestId("history-title").getByRole("button").click();
 
       // Sidebar (Home at the top again)
       await scroll(win, 0);
@@ -411,10 +434,24 @@ for (const [scheme, theme] of THEMES) {
       await scroll(win, 0);
       await rest(win);
       await snap(win, "55-space-selected-idea-from-graph", theme);
-      await win.getByRole("button", { name: "View history ›" }).click();
+      await win.getByRole("button", { name: "Show all history" }).click();
       await expect(win.getByTestId("history")).toBeVisible();
+      await rest(win);
       await snap(win, "60-space-history", theme);
-      await win.keyboard.press("Escape");
+      await win.getByRole("radio", { name: "Answers" }).click();
+      await expect(win.locator("[data-answer]").first()).toBeVisible();
+      await rest(win);
+      await snap(win, "60-space-history-answers", theme);
+      await win.locator("[data-answer]").filter({ hasText: "Correct" }).first().getByRole("button", { name: "more" }).click();
+      await rest(win);
+      await snap(win, "60-space-history-answer-more", theme);
+      await win.getByTestId("activity").locator("button[data-day]").last().hover();
+      await expect(win.getByRole("tooltip")).toBeVisible();
+      await snap(win, "60-space-history-day-hover", theme);
+      await win.getByTestId("activity").locator("button[data-day]").last().click();
+      await expect(win.getByTestId("history-day")).toBeVisible();
+      await rest(win);
+      await snap(win, "60-space-history-picked-day", theme);
       await openSpace(win, E);
       await expect(win.getByRole("button", { name: "Draft its areas" })).toBeVisible();
       await rest(win);
