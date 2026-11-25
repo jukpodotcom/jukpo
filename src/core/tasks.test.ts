@@ -90,9 +90,9 @@ describe("the task table", () => {
  */
 const REQUIRED: Record<TaskId, readonly string[]> = {
   "space.create": ['"title"', '"areas"', '"afterThis"', "at least one", '"contexts"', "6 to 10", '"icon"', '"hue"', "0 to 350"],
-  "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test"],
-  "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", 'no "backlinks"'],
-  "idea.draft": ['"idea"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', "size test", "Do not rename it"],
+  "area.open": ['"ideas"', '"title"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', '"backlinks"', "size test", '"name"', "never reworded"],
+  "area.redraft": ['"ideas"', '"title"', '"kind"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", '"buildsOn"', "only the replacements", 'no "backlinks"', 'no "name"'],
+  "idea.draft": ['"idea"', '"kind"', '"fact"', '"concept"', '"procedure"', '"viewpoint"', '"afterThis"', '"sampleQuestion"', '"keyPoints"', "2 to 4", "exactly three", '"buildsOn"', "size test", '"name"', "never reworded"],
   "space.overview": ["250 to 400 words", "Markdown", "No title line"],
   "bridge.suggest": ['"bridges"', '"pair"', '"sentence"', "not offered"],
   "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],

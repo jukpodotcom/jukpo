@@ -33,7 +33,7 @@ import { ModelError, onThoughts, RANK, type Models } from "../models/models";
 import type { ModelRef } from "../types";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
-import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
+import { IDEAS_ROWS, IDEAS_TASK, REDRAFT_TASK, finishIdeas, ideasRequest, keptOf, tidiedArea, previewIdeas, redraftRequest, refusedOf, screenIdeas, screenReplacements, type IdeaDraft, type IdeasDraft, type IdeasInput, type Replacements } from "./ideas";
 import { IDEA_ROWS, IDEA_TASK, ideaRequest, previewIdea, screenIdea, tooBig, type IdeaInput } from "./idea";
 import { OVERVIEW_ROWS, OVERVIEW_TASK, overviewRequest, readOverview, type OverviewDraft, type OverviewInput } from "./overview";
 import type { Candidate } from "./shortlist";
@@ -53,7 +53,7 @@ export { SANE_IDEAS } from "./ideas";
 export type { AreaSplitInput, AreaSplitPlan, IdeaSplitInput, IdeaSplitPlan, SpaceSplitInput, SpaceSplitPlan } from "./splits";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "./splits";
 export { OVERVIEW_MARKER } from "./overview";
-export { REDRAFT_MARKER } from "./ideas";
+export { AREA_NAMED, REDRAFT_MARKER } from "./ideas";
 
 /** A draft under way. */
 export interface Drafted<T> {
@@ -71,12 +71,13 @@ export interface Drafting {
   spaceOrAsk(goal: string, asking: SpaceAsking, onPartial: (draft: SpacePreview) => void, onThinking?: (thoughts: string) => void): Drafted<SpaceReply>;
   /**
    * The ideas of one area (Standard tier). `known` are the titles of ideas the Space already has. Ideas that fail the size test are
-   * redrafted once, in a second call; what is still refused is dropped.
+   * redrafted once, in a second call; what is still refused is dropped. For an area the learner named (`named`), the draft also
+   * carries its name tidied, if the reply fixed it.
    */
   ideas(input: IdeasInput, onPartial: (ideas: readonly IdeaDraft[]) => void, onThinking?: (thoughts: string) => void): Drafted<IdeasDraft>;
   /**
    * One idea the learner named, in an area (Standard tier): its key points and the rest, drafted within the Space and the area.
-   * The title stays the learner's. A draft the size test refuses is asked for once more with the reasons; refused again, it fails
+   * The title is the learner's, or their name with its spelling, capitals and spacing fixed (`tidy.ts`). A draft the size test refuses is asked for once more with the reasons; refused again, it fails
    * with `INVALID` and a sentence for the learner.
    */
   idea(input: IdeaInput, onPartial: (idea: IdeaDraft) => void, onThinking?: (thoughts: string) => void): Drafted<IdeaDraft>;
@@ -143,7 +144,7 @@ export function createDrafting(models: Models): Drafting {
         }
         const done = finishIdeas(screened, replacements, input.known, input.links);
         if (typeof done === "string") throw new ModelError("INVALID", done);
-        return done;
+        return { ...done, tidied: tidiedArea(input, screened) };
       })();
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },

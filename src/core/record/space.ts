@@ -92,9 +92,10 @@ export interface SpaceHandle {
    * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
    * The area must be live *now* (not removed, split or merged away meanwhile), else this throws `not-found`. With `unique`
    * nothing is written, and this answers null, if the Space already has an idea of one of these titles (ignoring case and
-   * spacing), checked inside the record's queue.
+   * spacing), checked inside the record's queue. `areaTitle` renames the area in the same change (before its ideas): an
+   * added area taking the name its draft tidied.
    */
-  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[] }): Promise<IdeaId[] | null>;
+  addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
   addMustHave(keyPoint: KeyPointId, text: string, at?: Placement): Promise<MustHaveId>;
   addWrong(keyPoint: KeyPointId, wrong: { text: string; why: string }, at?: Placement): Promise<WrongId>;
@@ -524,7 +525,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         if (contexts && contexts.length > 0) drafts.push({ kind: "space.set", space: id, set: { contexts: [...contexts] } });
         return { drafts, result: ids };
       }),
-    addIdeas: (area, ideas, { ifEmpty = false, unique = false, backlinks = [] } = {}) =>
+    addIdeas: (area, ideas, { ifEmpty = false, unique = false, backlinks = [], areaTitle } = {}) =>
       change((state, fold) => {
         need(fold, area);
         // The area must be there and empty now: another device may have opened it, or removed it.
@@ -536,7 +537,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
           if (ideas.some((i) => taken.has(sameWords(i.title)))) return { drafts: [], result: null };
         }
         const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
-        return { drafts, result: ids };
+        const rename: Draft[] = areaTitle !== undefined ? [{ kind: "area.set", area, set: { title: areaTitle } }] : [];
+        return { drafts: [...rename, ...drafts], result: ids };
       }),
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
     splitIdea: (idea, parts, opts) => {

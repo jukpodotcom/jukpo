@@ -146,6 +146,7 @@ describe("drafting an area's ideas", () => {
       ],
       cut: false,
       backlinks: [],
+      tidied: null,
     });
   });
 

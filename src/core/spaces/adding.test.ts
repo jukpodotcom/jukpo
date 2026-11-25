@@ -9,6 +9,7 @@ import { ADD_LIMITS, createSpaceWork, newAreaProblem, newIdeaProblem, type Space
 import type { AreaId } from "../ids";
 import type { CompleteRequest } from "../port";
 import { readEvents } from "../record/log";
+import { AREA_NAMED } from "../drafting";
 
 const IDEAS = JSON.stringify({
   ideas: [
@@ -284,5 +285,98 @@ describe("adding an idea", () => {
     expect(await second).toMatch(/^i_/);
     expect((await areaOf(w, w.light)).ideas.map((i) => i.title)).toEqual(["Photosystem II", "Second"]);
     expect(w.work.state().adding).toEqual({});
+  });
+});
+
+describe("a name the learner typed, tidied by the reply that drafts it", () => {
+  const AREA_TIDIED = (name: string) => JSON.stringify({ ...JSON.parse(IDEAS), name });
+
+  it("an added area takes the tidied name in the change that writes its ideas; Keep puts the learner's back, as theirs", async () => {
+    const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED("Leaf structure")] : ['{"bridges":[]}']));
+    const { area } = (await w.work.addArea(w.id, { title: "leaf strucure", covers: "" })) as { area: AreaId };
+    await new Promise((r) => setTimeout(r, 20));
+    // The open-area request said the learner named it, so the reply tidies it.
+    expect(w.port.models.requests.find((r) => r.task === "area.open")!.messages[0]!.content).toContain(AREA_NAMED);
+    expect(await areaOf(w, area)).toMatchObject({ title: "Leaf structure", by: "learner" });
+    expect(w.work.state().tidied[area]).toEqual({ space: w.id, saved: "Leaf structure", learner: "leaf strucure" });
+    const events = await readEvents(w.port, [`spaces/${w.id}`]);
+    const rename = events.findIndex((e) => e.kind === "area.set");
+    expect(events[rename]).toMatchObject({ area, set: { title: "Leaf structure" } });
+    // One change: the rename, then the ideas.
+    expect(events[rename + 1]?.kind).toBe("idea.create");
+
+    await w.work.keepName(area);
+    expect((await areaOf(w, area)).title).toBe("leaf strucure");
+    expect(w.work.state().tidied).toEqual({});
+    expect((await w.space.history()).map((h) => h.text)).toContain("Area renamed from “Leaf structure” to “leaf strucure”");
+  });
+
+  it("an area drafted for any other reason is not asked to tidy its name, and a reply's name is ignored", async () => {
+    const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED("Leaf structure")] : ['{"bridges":[]}']));
+    const area = await w.space.addArea({ title: "leaf strucure", by: "learner" });
+    await w.work.openArea(w.id, area);
+    expect(w.port.models.requests.find((r) => r.task === "area.open")!.messages[0]!.content).not.toContain(AREA_NAMED);
+    expect((await areaOf(w, area)).title).toBe("leaf strucure");
+    expect(w.work.state().tidied).toEqual({});
+  });
+
+  it("an area's name reworded by the reply, or tidied into one the Space has, keeps the learner's and shows nothing", async () => {
+    let name = "Leaf anatomy";
+    const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED(name)] : ['{"bridges":[]}']));
+    const one = ((await w.work.addArea(w.id, { title: "Leaf stuff", covers: "" })) as { area: AreaId }).area;
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await areaOf(w, one)).title).toBe("Leaf stuff");
+    name = "Light reactions";
+    const two = ((await w.work.addArea(w.id, { title: "Ligth reactoins", covers: "" })) as { area: AreaId }).area;
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await areaOf(w, two)).title).toBe("Ligth reactoins");
+    expect((await areaOf(w, two)).ideas).toHaveLength(2);
+    expect(w.work.state().tidied).toEqual({});
+  });
+
+  it("an added idea is written under the tidied name and says so; an unchanged name shows nothing", async () => {
+    let name = "Why leaves are green";
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name })] : ["?"]));
+    const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
+    const idea = (await areaOf(w, w.light)).ideas.find((i) => i.id === id)!;
+    expect(idea).toMatchObject({ title: "Why leaves are green", by: "learner" });
+    expect(w.work.state().tidied[id]).toEqual({ space: w.id, saved: "Why leaves are green", learner: "why leafs are grene" });
+    const events = await readEvents(w.port, [`spaces/${w.id}`]);
+    expect(events.filter((e) => e.kind === "idea.create" && e.idea === id).map((e) => (e as { title?: string }).title)).toEqual(["Why leaves are green"]);
+    expect((await w.space.history()).map((h) => h.text)).toContain("Added the idea “Why leaves are green” to “Light reactions”");
+
+    name = "Leaf colour in autumn";
+    const other = (await w.work.addIdea(w.id, w.light, { title: "Leaf colour in autumn", about: "" }))!;
+    expect(w.work.state().tidied[other]).toBeUndefined();
+  });
+
+  it("Keep puts the learner's name back on an idea, unless the Space has another of that name now", async () => {
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name: "Why leaves are green" })] : ["?"]));
+    const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
+    // Another idea took the learner's name meanwhile: nothing is renamed, and the notice says why.
+    const clash = await w.space.addIdea(w.light, { title: "Why leafs are grene", kind: "fact" });
+    await w.work.keepName(id);
+    expect(w.work.state().tidied[id]).toMatchObject({ problem: "This Space already has an idea called “Why leafs are grene”." });
+    expect((await areaOf(w, w.light)).ideas.find((i) => i.id === id)!.title).toBe("Why leaves are green");
+    await w.space.remove(clash);
+    await w.work.keepName(id);
+    expect((await areaOf(w, w.light)).ideas.find((i) => i.id === id)!.title).toBe("why leafs are grene");
+    expect(w.work.state().tidied).toEqual({});
+    w.work.dismissTidied(id);
+    expect(w.work.state().tidied).toEqual({});
+  });
+
+  it("an idea whose tidied name the Space already has is refused as a duplicate, and nothing is written", async () => {
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name: "Photosystem II" })] : ["?"]));
+    expect(await w.work.addIdea(w.id, w.light, { title: "Photosystme II", about: "" })).toBeNull();
+    expect(w.work.state().adding[w.light]).toMatchObject({ phase: "failed", title: "Photosystme II", error: { code: "RECORD", message: "This Space already has an idea called “Photosystem II”." } });
+    expect((await areaOf(w, w.light)).ideas).toHaveLength(1);
+  });
+
+  it("a reworded idea name is ignored: the learner's is kept, and nothing is shown", async () => {
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name: "Chlorophyll and the colour of leaves" })] : ["?"]));
+    const id = (await w.work.addIdea(w.id, w.light, { title: "Leaf stuff", about: "" }))!;
+    expect((await areaOf(w, w.light)).ideas.find((i) => i.id === id)!.title).toBe("Leaf stuff");
+    expect(w.work.state().tidied).toEqual({});
   });
 });

@@ -26,6 +26,10 @@
  * new idea, that repeats an earlier one, or that would close a cycle in the map as it would be saved is
  * dropped, and the rest are kept in reply order (so the same reply always keeps the same links).
  *
+ * An area the learner named themselves (`named`): the reply also gives "name", the learner's name tidied (`tidy.ts`
+ * says what may change and checks it); `tidiedArea` reads it, so the area can take it in the change that writes its ideas.
+ * Only the first reply carries it; the redraft does not.
+ *
  * What a caller may rely on: `finishIdeas` returns 1 or more ideas (as many as the area has, up to a
  * sanity cap) with distinct titles, each passing the size test, or says why not. It repairs what
  * cannot mislead (a `buildsOn` that names nothing known is dropped, one that names the idea itself or a
@@ -37,6 +41,8 @@ import type { IdeaKind } from "../types";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
+import { MAX_TITLE } from "./space";
+import { tidied, TIDY_RULE } from "./tidy";
 
 export interface IdeaDraft {
   readonly title: string;
@@ -61,6 +67,8 @@ export interface IdeasDraft {
   readonly cut: boolean;
   /** Kept in the reply's order; empty when the Space had no ideas or none was valid. */
   readonly backlinks: readonly Backlink[];
+  /** The area's name tidied, when the learner named it (`named`) and the reply fixed its spelling, capitals or spacing; else null. */
+  readonly tidied: string | null;
 }
 
 /** An area has as many ideas as it has; these two only refuse an empty reply and a runaway one (a sanity cap, not a design limit). */
@@ -80,6 +88,8 @@ declare module "../models/tasks" {
     [REDRAFT_TASK]: true;
   }
 }
+/** The line of the request that says the learner named the area: what asks for its name tidied. */
+export const AREA_NAMED = "The learner named this area themselves.";
 /** Words only the redraft's prompt has: what a fake model matches on. */
 export const REDRAFT_MARKER = "This is a redraft.";
 
@@ -108,6 +118,8 @@ export interface IdeasInput {
   readonly known: readonly string[];
   /** The builds-on links among those ideas, as [the idea, what it builds on] by title: what a backlink must not close a cycle with. */
   readonly links?: readonly (readonly [string, string])[];
+  /** The learner named the area themselves (just added it): the reply also gives its name tidied. */
+  readonly named?: boolean;
 }
 
 /** What the learner may change: the role, and what an idea is and how the ideas are ordered. */
@@ -139,17 +151,19 @@ For each idea give:
 - "keyPoints": 2 to 4 short, plain sentences: what must be known to hold the idea. A viewpoint has exactly three: the position, an objection to it, and what follows from it.
 - "buildsOn": the titles of ideas it cannot be learned without: earlier ones in your list, or ones the Space already has (listed in the message). Most ideas build on none or one. Use [] when there is none.
 
+When the message says the learner named the area themselves, also give "name": ${TIDY_RULE}. Leave "name" out otherwise.
+
 When the message lists ideas the Space already has, you may also give "backlinks": an existing idea that cannot be learned without one of your new ideas, as {"from": "<the existing idea's title, as listed>", "to": "<the title of one of your new ideas>"}. Give few or none, at most 8, and only where the existing idea really needs the new one. Leave "backlinks" out when there are none.
 
 Reply with one JSON object and nothing else, no code fence:
-{"ideas": [{"title": "...", "kind": "concept", "afterThis": "...", "sampleQuestion": "...", "keyPoints": ["..."], "buildsOn": []}], "backlinks": [{"from": "...", "to": "..."}]}`;
+{"name": "...", "ideas": [{"title": "...", "kind": "concept", "afterThis": "...", "sampleQuestion": "...", "keyPoints": ["..."], "buildsOn": []}], "backlinks": [{"from": "...", "to": "..."}]}`;
 
 export const IDEAS_PROMPT: SystemPrompt = { instructions: IDEAS_INSTRUCTIONS, contract: IDEAS_CONTRACT };
 
 /** The redraft's prompt: the same instructions by default, and the ideas' contract with what a redraft must reply. Fixed text, so it is the same for every redraft. */
 export const REDRAFT_PROMPT: SystemPrompt = {
   instructions: IDEAS_INSTRUCTIONS,
-  contract: `${IDEAS_CONTRACT}\n\n${REDRAFT_MARKER} Code refused some of the ideas you drafted. Replace only those: write ideas that pass the size test and fix every reason given. Split an idea that is too big into ideas, and drop one that is too small. Reply with {"ideas": [...]} holding only the replacements, at most two for each refused idea, and no "areas" and no "backlinks".`,
+  contract: `${IDEAS_CONTRACT}\n\n${REDRAFT_MARKER} Code refused some of the ideas you drafted. Replace only those: write ideas that pass the size test and fix every reason given. Split an idea that is too big into ideas, and drop one that is too small. Reply with {"ideas": [...]} holding only the replacements, at most two for each refused idea, and no "name", no "areas" and no "backlinks".`,
 };
 
 /** This module's rows of the task table (the core's entry assembles it). */
@@ -164,7 +178,8 @@ function ideasContent(input: IdeasInput): string {
   const j = (text: string) => JSON.stringify(text);
   const others = input.otherAreas.length > 0 ? `\nThe Space's other areas (drafted on their own, so leave what belongs to them): ${input.otherAreas.map(j).join("; ")}` : "";
   const known = input.known.length > 0 ? `\nIdeas the Space already has (an idea may build on one only if it cannot be learned without it):\n${input.known.map((t) => `- ${j(t)}`).join("\n")}` : "";
-  return `Space: ${j(input.space)}\nArea to open: ${j(input.area.title)}\nWhat it covers: ${j(input.area.afterThis || "not said")}${others}${known}`;
+  const named = input.named ? `\n${AREA_NAMED}` : "";
+  return `Space: ${j(input.space)}\nArea to open: ${j(input.area.title)}${named}\nWhat it covers: ${j(input.area.afterThis || "not said")}${others}${known}`;
 }
 
 export function ideasRequest(input: IdeasInput): Request {
@@ -205,6 +220,8 @@ export interface Item {
 export interface Screened {
   readonly items: readonly { readonly item: Item; readonly reasons: readonly string[] }[];
   readonly backlinks: unknown;
+  /** The reply's "name", as given: read by `tidiedArea` only. */
+  readonly name?: unknown;
 }
 
 export function readItem(item: Record<string, unknown>): Item {
@@ -244,7 +261,7 @@ export function screenIdeas(text: string): Screened | string {
     taken.add(sameKey(item.title));
     items.push({ item, reasons: reasonsFor(item) });
   }
-  return { items, backlinks: value["backlinks"] };
+  return { items, backlinks: value["backlinks"], name: value["name"] };
 }
 
 /** The ideas to redraft, with the reasons. */
@@ -286,8 +303,11 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
   const ideas = cleanIdeas(items.slice(0, SANE_IDEAS), known, true);
   const cut = items.length > SANE_IDEAS;
   if (ideas.length < MIN_IDEAS) return "The model gave no usable ideas.";
-  return { ideas, cut, backlinks: readBacklinks(screened.backlinks, ideas, known, links) };
+  return { ideas, cut, backlinks: readBacklinks(screened.backlinks, ideas, known, links), tidied: null };
 }
+
+/** The area's name tidied by the first reply, for an area the learner named; null: it keeps theirs. */
+export const tidiedArea = (input: IdeasInput, screened: Screened): string | null => (input.named ? tidied(input.area.title, screened.name, MAX_TITLE) : null);
 
 /** The finished reply as a draft, or why it is not one, with no redraft: a refused idea is dropped. `known` are the titles the Space already has, which `buildsOn` may name. */
 export function readIdeasDraft(text: string, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
