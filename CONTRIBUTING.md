@@ -345,14 +345,17 @@ Everything that can be done with words on the idea page is offered by **one** sm
   highlight's (so taking it back is one press). Note highlights the words and opens the note under them.
 - **A highlight pressed** (or reached with Tab and opened with Enter or Space): **Add note** or **Edit note**, and **Remove**.
 - **The note** (`NoteBeside.tsx`) is a small box under the highlighted words (over them when there is no room under).
-  It saves as it is typed (after the notes' pause), when the focus leaves it and when it closes; Escape closes it and
-  gives the focus back to the highlight. A highlight with words beside it has a small sign after it, and its note is
+  It saves as it is typed (after the notes' pause), when the focus leaves it and when it closes, into the Space it was
+  opened in (so a close as the learner leaves still saves); "Saved" shows only after a save succeeded, and a failed one
+  says "Not saved yet" and is tried again at the next of those (`noteSaver.ts`). Escape closes it and gives the focus
+  back to the highlight; Escape from the toolbar gives the focus back where it was before Tab took it there. A highlight with words beside it has a small sign after it, and its note is
   gathered with it under the idea's note in the notes panel, as before.
 - **The keyboard:** from selected words Tab goes into the toolbar (not from the note's editor, where Tab is the text's);
   the arrows move along it; Escape puts it away. Chromium selects text from the keyboard only in caret browsing (F7);
   a highlight already made is reached with Tab either way.
 - **Kept:** a highlight is the `highlight` event, as before; the words beside it are changed later by a `margin`
-  event (`""`: none), the latest winning. It has no `map`, so a reader that predates it ignores it and shows the words
+  event (`""`: none), the latest winning; the same words again write nothing (decided in the write's own step), and a
+  highlight taken off refuses one. Highlighting words already highlighted, with no note, is that highlight. It has no `map`, so a reader that predates it ignores it and shows the words
   the highlight was made with; nothing kept before is changed. A highlight the card's text cannot show (its words
   drawn differently since, or the same words as another) is listed under its card, so none is ever out of reach.
 
