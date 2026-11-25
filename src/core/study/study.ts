@@ -530,8 +530,9 @@ export function createStudy(deps: StudyDeps): Study {
   /** The head's one action (Start, Continue or Practice) and what is offered besides. */
   const headOf = (r: NonNullable<Awaited<ReturnType<typeof read>>>): Head => {
     const standing = r.learning.ideas.get(r.view.id);
-    // A first lesson's quick checks are not a bank to practise from: Practice waits for the first bank being written.
-    const hasBank = !firstBankComing(r.view.id) && r.view.keyPoints.some((k) => k.bank.length > 0);
+    // A lesson's quick checks are not a bank to practise from: Practice waits for a question that is not a card's own, as the
+    // record has it (a first bank still being written here, lost to a restart, or written on another device).
+    const hasBank = r.view.keyPoints.some((k) => k.bank.some((q) => q.card === undefined));
     const readSome = r.view.lesson ? r.view.cardReads.some((c) => c.lesson === r.view.lesson!.file) : false;
     const lessonFirst = !readSome || !!standing?.lesson || !hasBank;
     const level = standing?.level ?? "new";

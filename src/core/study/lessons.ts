@@ -420,9 +420,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
       file = await teaching(lesson.checks, kept.by);
       job.kept = null;
       if (file === null) return "elsewhere";
+      // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
+      setState(job, { phase: "ready", step: "questions", preview: null, status: null });
       await deps.changed();
       live();
-      setState(job, { phase: "ready", step: "questions", preview: null, status: null });
     } else setState(job, { step: "questions", status: null });
 
     const criteria = new Map(lesson.criteria.map((c) => [c.keyPoint, c]));
@@ -456,7 +457,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const bank = questions.slice(lesson.checks.length);
       const now = ideaIn(await handle.state(), ideaId)?.lesson;
       // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
-      if (bank.length > 0 && now?.file === file) await handle.addQuestions(bank, { file, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
+      try {
+        if (bank.length > 0 && now?.file === file) await handle.addQuestions(bank, { file, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
+      } catch {
+        // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
+      }
       return "written";
     }
 
@@ -657,8 +662,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
       if (!(await deps.models.workSettings()).background && !entry.urgent) return;
-      // A first lesson's own bank is still being written: upkeep follows it, never beside it.
-      if (jobs.get(ideaId)?.state.step === "questions") return;
+      // A first lesson's job is still at work (being kept, or writing its first bank): upkeep follows it, never beside it.
+      // A rewrite under way leaves upkeep of the lesson it replaces alone, as before.
+      const job = jobs.get(ideaId);
+      if (job && !job.again && busy(job.state)) return;
       const handle = handleOf(space);
       if (!handle) return;
       try {

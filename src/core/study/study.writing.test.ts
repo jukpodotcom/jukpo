@@ -378,4 +378,21 @@ describe("a first lesson kept before its bank", () => {
     await w.bankIn();
     expect(w.study.state()!.head).toMatchObject({ knowIt: true });
   });
+
+  it("a lesson with only its quick checks in the record, and no job writing its bank, offers no Practice", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.keepFirst();
+    // The job is gone (a restart, a failed bank, the lesson written on another device): the record alone says.
+    w.gone();
+    await w.settled();
+    await w.study.toHead();
+    expect(w.study.state()!.head).toMatchObject({ alsoPractice: false, knowIt: false });
+    await w.bankIn();
+    await w.study.toHead();
+    expect(w.study.state()!.head).toMatchObject({ knowIt: true });
+  });
 });

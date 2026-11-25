@@ -83,7 +83,12 @@ async function world(options: Options = {}) {
   const models = createModels(port.models, TASKS);
   await models.setWorkSettings({ callsAtOnce: 2, background: true });
   let changes = 0;
-  const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => void changes++ });
+  /** What reading the record again sets off, besides counting it (the workspace's settle, a screen's ensure). */
+  let onChange: (() => Promise<void>) | null = null;
+  const make = (): Lessons => createLessons({ models, teaching: createTeaching(models), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {
+    changes++;
+    await onChange?.();
+  } });
   const lessons = make();
   const sid = await record.createSpace({ title: "Photosynthesis", kind: "knowledge", areas: [{ title: "Light" }] });
   const space = record.space(sid);
@@ -120,7 +125,7 @@ async function world(options: Options = {}) {
     };
     return { id, handle, add };
   };
-  return { port, record, space, sid, models, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes };
+  return { port, record, space, sid, models, lessons, make, idea, other, view, calls, stops, most: () => most, tick, release, releaseOnce, changes: () => changes, onChange: (f: (() => Promise<void>) | null) => void (onChange = f) };
 }
 
 const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
@@ -266,6 +271,22 @@ describe("a first lesson is kept before its bank is written", () => {
     await w.release();
     await done;
     expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(1);
+  });
+
+  it("no upkeep starts beside the first bank from the record being read again as the lesson is kept", async () => {
+    const w = await world({ hold: ["idea.bank"] });
+    const id = await w.idea("A");
+    w.onChange(async () => {
+      await w.lessons.ensure(w.sid, id);
+      await w.lessons.settle(w.sid);
+    });
+    const done = w.lessons.ensure(w.sid, id);
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)?.step).toBe("questions"));
+    for (let i = 0; i < 20; i++) await w.tick();
+    expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank"]);
+    w.onChange(null);
+    await w.release();
+    await done;
   });
 
   it("stopped while its bank is written, the lesson stays kept", async () => {

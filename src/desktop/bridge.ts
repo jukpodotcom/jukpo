@@ -20,7 +20,7 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelStatus, typ
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
  * "provider", "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and for the call log its tier); the shell's: "guided" (a provider that has an
+ * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call log only, never used to choose the model); the shell's: "guided" (a provider that has an
  * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */

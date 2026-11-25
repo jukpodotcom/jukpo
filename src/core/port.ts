@@ -181,7 +181,7 @@ export interface CompleteRequest {
   readonly json?: boolean;
   /** An opaque label for the workload, from the section that asks; never sent to a provider. */
   readonly task: string;
-  /** The tier whose model answers, or "own" for a task's own model: for the call log only, never sent to a provider. */
+  /** The tier whose model answers, or "own" for a task's own model: a label for the call log only, never sent to a provider and never used to choose the model (`model` is that). */
   readonly tier?: Tier | "own";
 }
 
