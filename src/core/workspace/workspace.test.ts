@@ -920,3 +920,34 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     for (const f of files) expect(port.device.text(f)).not.toBeNull();
   });
 });
+
+it("turning background work on settles the owed work of every live Space, not only the one on screen", async () => {
+  const port = fakePort();
+  await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+  port.models.script = (r) => r.task === "idea.lesson" ? [lessonReply()] : r.task === "idea.bank" ? [bankReply()] : ['{"ok": true}'];
+  const record = await openRecord(port);
+  const id = await record.createSpace({ title: "A", areas: [{ title: "One" }] });
+  const h = record.space(id);
+  const i = await h.addIdea((await h.state()).areas[0]!.id as AreaId, { title: "An idea", kind: "concept" });
+  for (const n of [1,2,3]) await h.addKeyPoint(i, `Key point ${n}`);
+  const models = createModels(port.models, TASKS, port.device);
+  // Its own models, so it takes no part in the settings changes below.
+  const earlier = createModels(port.models, TASKS);
+  const seed = createLessons({ models: earlier, teaching: createTeaching(earlier), record: () => record, rules: () => DEFAULT_RULES, now: () => port.clock.now(), changed: async () => {} });
+  await seed.ensure(id, i);
+  await seed.idle();
+  const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
+  await h.report({ what: "notTaught", idea: i, question: q.id });
+  await models.setWorkSettings({ callsAtOnce: 4, background: false });
+  const w = createWorkspace(port, models);
+  await w.start();
+  await settle();
+  expect(w.snapshot().route.page).toBe("home");
+  const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
+  expect(count()).toBe(1);
+  await models.setWorkSettings({ callsAtOnce: 4, background: true });
+  await settle();
+  await w.lessons.idle();
+  expect(count()).toBe(2);
+});
+

@@ -792,10 +792,23 @@ export function createLessons(deps: LessonsDeps): Lessons {
       return () => listeners.delete(listener);
     },
   };
+  // Background work turned on (or the first word of the settings): what was skipped while it was off is settled in every live Space,
+  // the one on screen first. Any other change to the settings only looks again at the one on screen.
+  let wasOn: boolean | undefined;
   deps.models.onWorkSettings((settings) => {
-    if (!settings.background || !shown) return;
-    detach(lessons.prepare(shown, focused ? { idea: focused } : undefined));
-    detach(lessons.settle(shown));
+    const turnedOn = settings.background && wasOn !== true;
+    wasOn = settings.background;
+    if (!settings.background) return;
+    if (shown) {
+      detach(lessons.prepare(shown, focused ? { idea: focused } : undefined));
+      detach(lessons.settle(shown));
+    }
+    if (!turnedOn) return;
+    detach(
+      (async () => {
+        for (const entry of (await deps.record()?.spaces()) ?? []) if (entry.status === "live" && entry.id !== shown) detach(lessons.settle(entry.id));
+      })(),
+    );
   });
   return lessons;
 }
