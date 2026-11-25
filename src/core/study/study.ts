@@ -227,10 +227,10 @@ export interface Study {
   readLesson(): Promise<void>;
   practice(): Promise<void>;
   /**
-   * Reopening: shows the question the learner was left at, the same one and not a new one, with its unsent draft. Nothing is asked,
-   * answered or written. A question that is gone or was answered leaves the idea at its head.
+   * Coming back to the idea: shows the question the learner was left at, the same one and not a new one, with its unsent draft.
+   * Nothing is asked, answered or written. True if it is shown; a question that is gone or was answered leaves the idea at its head.
    */
-  resume(question: QuestionId): Promise<void>;
+  resume(question: QuestionId): Promise<boolean>;
   knowIt(): Promise<void>;
   /** From the opener on to the first card (from "guessed", the lesson itself). */
   startCards(): Promise<void>;
@@ -897,18 +897,21 @@ export function createStudy(deps: StudyDeps): Study {
 
     async resume(question) {
       const c = current();
-      if (!c) return;
+      if (!c) return false;
       try {
         const r = await read();
-        if (!live(c.g) || !r) return;
+        if (!live(c.g) || !r) return false;
         const q = bankOf(r.view).find((b) => b.id === question);
-        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled))) return;
+        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled))) return false;
         c.w.lesson ??= await lessonOf();
         c.w.asked.add(q.id);
         const ask = await asking(r.state, c.s.idea, q, false);
-        if (live(c.g)) setStep(c.g, { kind: "practice", ask });
+        if (!live(c.g)) return false;
+        setStep(c.g, { kind: "practice", ask });
+        return true;
       } catch (e) {
         fail(c.g, e);
+        return false;
       }
     },
 
