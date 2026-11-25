@@ -581,3 +581,33 @@ describe("a reason given with a pick", () => {
     expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
   });
 });
+
+it("automatic grading of a Space that is not on screen is another Space's work, and ranks as such", async () => {
+  const w = await gradingWorld();
+  generous(w);
+  await w.answer("old old answer", w.question, 1);
+  await w.port.models.setTier("deep", { provider: "codex", model: "gpt" });
+  const base = w.port.models.complete.bind(w.port.models);
+  let open!: () => void;
+  let began!: () => void;
+  const held = new Promise<void>((r) => { open = r; });
+  const reached = new Promise<void>((r) => { began = r; });
+  w.port.models.complete = (...args) => {
+    const reply = base(...args);
+    if (!args[0].messages[0]!.content.includes("old old answer")) return reply;
+    began();
+    return { result: held.then(() => reply.result), stop: reply.stop };
+  };
+  const flush = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES, shown: () => null }).flush();
+  await reached;
+  const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { rank: () => 4 } });
+  try {
+    await new Promise((r) => setTimeout(r, 0));
+    const view = w.models.activity.view();
+    expect(view.queued.some((c) => c.behindSpaceOnScreen)).toBe(false);
+    expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);
+  } finally {
+    open();
+    await Promise.allSettled([flush, aside.result]);
+  }
+});

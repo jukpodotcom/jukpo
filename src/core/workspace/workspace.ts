@@ -276,7 +276,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     (gone) => (record ? removeAll([notesDevice.forgetSpaces(gone), forgetSpaceDrafts(port.device, gone), record.forgetKeptAside(gone)]) : Promise.resolve()),
     (e) => fail(e),
   );
-  const grader = createGrader({ record: () => record, models, rules: () => rules });
+  const grader = createGrader({ record: () => record, models, rules: () => rules, shown: () => spaceIn(state.route) });
   const drafting = createDrafting(models);
   const splits = createSplits({
     drafting,

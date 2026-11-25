@@ -42,7 +42,7 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { toModelError, type Models } from "../models/models";
+import { RANK, toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -70,6 +70,8 @@ export interface GraderDeps {
   record(): LearningRecord | null;
   models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
   rules(): Rules;
+  /** The Space on screen (null: none, as at Home). Without it, every Space's automatic grading counts as on screen. */
+  shown?(): SpaceId | null;
 }
 
 export interface Waiting {
@@ -158,7 +160,7 @@ export function createGrader(deps: GraderDeps): Grader {
     try {
       if (mine !== generation) return "stopped";
       if (automatic && !(await deps.models.workSettings()).background) return "stopped";
-      const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic);
+      const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { rank: () => (!deps.shown || deps.shown() === space ? RANK.onScreen : RANK.otherSpace) } : undefined);
       call = asked;
       calls.set(asked, automatic);
       set({ ...state, grading: true });
