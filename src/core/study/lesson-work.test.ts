@@ -16,6 +16,7 @@ function world() {
       return new Promise<void>((r) => gates.push(r));
     },
     show: (space) => void asked.shown.push(space),
+    focus: () => undefined,
     prepare: async (space, from) => void asked.prepared.push(from ? [space, from] : [space]),
     regenerate: async (_space, idea) => void asked.regenerated.push(idea),
   });
@@ -65,6 +66,7 @@ describe("settling a Space", () => {
         if (fail) throw new Error("no");
       },
       show: () => undefined,
+      focus: () => undefined,
       prepare: async () => undefined,
       regenerate: async () => undefined,
     });
@@ -115,6 +117,7 @@ describe("lesson work: a change arriving as a run ends", () => {
     const work = createLessonWork({
       settle: () => (++runs === 1 ? gate : Promise.resolve()),
       show() {},
+      focus() {},
       async prepare() {},
       async regenerate() {},
     });

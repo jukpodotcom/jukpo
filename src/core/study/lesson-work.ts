@@ -34,7 +34,7 @@ export interface LessonWork {
   idle(): Promise<void>;
 }
 
-export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "prepare" | "regenerate">): LessonWork {
+export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "focus" | "prepare" | "regenerate">): LessonWork {
   const running = new Map<SpaceId, Promise<void>>();
   const again = new Set<SpaceId>();
 
@@ -55,8 +55,10 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "pre
     else run(space);
   };
 
-  // The app opens on Home: no Space is on screen until the learner goes to one.
+  // The app opens on Home: no Space is on screen until the learner goes to one, and no idea until they open one (an idea's
+  // session says which), so opening a Space tops up no idea's bank.
   lessons.show(null);
+  lessons.focus(null);
   return {
     opened(now, was) {
       lessons.show(now);
