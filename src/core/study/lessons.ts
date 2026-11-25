@@ -250,10 +250,23 @@ interface Job {
   retryAt: number;
 }
 
+/** Upkeep under way for an idea. */
+interface UpkeepEntry {
+  done: Promise<void>;
+  urgent: boolean;
+  space: SpaceId;
+  stopped: boolean;
+  stop: () => void;
+  /** Whether it has decided to top the bank up (null until it has decided): an ask that comes after a "no" is not lost. */
+  toppingUp: boolean | null;
+  /** Asked for again after it decided not to top up: once more when it is over (urgent if any such ask was). */
+  again: { urgent: boolean } | null;
+}
+
 export function createLessons(deps: LessonsDeps): Lessons {
   const jobs = new Map<IdeaId, Job>();
   /** Upkeep under way, one per idea: when it is over, and whether the learner waits for it (read by its calls' rank, so it can be raised while they wait or run). */
-  const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean; space: SpaceId; stopped: boolean; stop: () => void }>();
+  const upkeep = new Map<IdeaId, UpkeepEntry>();
   /** Withdrawn questions waiting for upkeep to write their replacements. */
   const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null; failures: number; retryAt: number }[]>();
   /** When each idea's lesson was last written again (the last day's). */
@@ -657,7 +670,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
   /**
    * Spent transfer cases retired, withdrawn questions replaced, the bank topped up when it is due (or the learner asked: `urgent`), and
    * the check asked for if it was never made. Every key point's questions come in one call. One at a time per idea: asked for again while it runs, the same upkeep is returned, raised to the learner's turn if `urgent` (its
-   * calls waiting, or paused with background work off, go next), never a second one beside it.
+   * calls waiting, or paused with background work off, go next), never a second one beside it. Asked for again after it decided not
+   * to top the bank up (practice ran low, or the learner asked for more, while it ran), it goes once more when it is over (asks made
+   * meanwhile coalesce into that one), and the promise returned covers that too.
    */
   function maintainIdea(space: SpaceId, ideaId: IdeaId, urgent = false): Promise<void> {
     const running = upkeep.get(ideaId);
@@ -666,14 +681,18 @@ export function createLessons(deps: LessonsDeps): Lessons {
         running.urgent = true;
         pump();
       }
+      if (running.toppingUp === false && !running.stopped) running.again = { urgent: urgent || (running.again?.urgent ?? false) };
       return running.done;
     }
-    const entry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {} };
+    const entry: UpkeepEntry = { done: Promise.resolve(), urgent, space, stopped: false, stop: () => {}, toppingUp: null, again: null };
     const calls = workOf(() => (entry.urgent ? RANK.learner : upkeepRank(space, ideaId)), () => entry.stopped, (stop) => (entry.stop = stop));
     const release = deps.models.reserveWork(calls);
     const work = (async () => {
       // Urgency is read after the settings: upkeep raised while they were read goes on.
-      if (!(await deps.models.workSettings()).background && !entry.urgent) return;
+      if (!(await deps.models.workSettings()).background && !entry.urgent) {
+        entry.toppingUp = false;
+        return;
+      }
       // A first lesson's job is still at work (being kept, or writing its first bank): upkeep follows it, never beside it.
       // A rewrite under way leaves upkeep of the lesson it replaces alone, as before.
       const job = jobs.get(ideaId);
@@ -705,6 +724,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // Topped up only when the learner asked for more, or is on the idea and its practice is about to run out (read now, after
         // the spent cases went); a shortfall that the last run left as it was waits out its pause. A withdrawn question is replaced all the same.
         const topUp = (entry.urgent || dueTopUp(idea)) && mayTopUp(idea);
+        entry.toppingUp = topUp;
         const asks: RefillPoint[] = [];
         const replaced: (typeof withdrawn)[] = [];
         for (const p of idea.keyPoints) {
@@ -762,7 +782,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // Upkeep is quiet: the record is as it was, and it is tried again.
       }
     })();
-    entry.done = work.finally(() => { release(); upkeep.delete(ideaId); });
+    entry.done = work
+      .finally(() => { release(); upkeep.delete(ideaId); })
+      .then(() => (entry.again && !entry.stopped ? maintainIdea(space, ideaId, entry.again.urgent) : undefined));
     upkeep.set(ideaId, entry);
     return entry.done;
   }
