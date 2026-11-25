@@ -333,6 +333,29 @@ italic line after a diagram as its caption and the key-idea quote as a callout. 
 this reads as prose too: `parseLesson` joins runs of one-sentence paragraphs (`grouped`, next to
 `listed` in `src/core/content/steps.ts`); its headings cannot be invented, so it has none.
 
+## Asking about a selection
+
+Words selected on the idea page can be asked about: **Ask about this** (the tutor panel opens with them quoted
+above an empty, focused ask box) or **Explain this simpler** (asked at once). Three ways in, one handler
+(`src/ui/screens/idea/AskSelection.tsx`, mounted by the tutor panel, so it is offered exactly where the panel is): a
+small floating action by the selection, the right-click menu (our two entries above Copy, above Cut in the note's
+editor) and Ctrl/Cmd+Shift+A. A selection made with the keyboard or a screen reader counts the same (it is one
+`selectionchange`), and the first askable selection is announced politely.
+
+- **Where** is said by the page, in one place (`src/ui/content/selection.ts`): an element whose words may be asked
+  about is spread with `askable()` (a lesson card, the opener in the reading view, a question once answered with its
+  feedback, the page idea's own note). A question still being answered is never marked, so it cannot be asked about
+  by any of the three; marking it is a leak. A selection must begin and end in one marked element. Not offered in a
+  sitting, on the Space page (a note there would take the learner away from where they are) or at the opening
+  problem before the guess: the tutor panel is not there.
+- **What** is sent: the selected text, a formula as `$TeX$` (Prose puts its TeX on `data-tex`), code with its lines.
+  `passageOf` in `src/core/tutor/prompt.ts` tidies and caps it (`MAX_PASSAGE_CHARS`), and the panel quotes what it
+  returns, so what is shown is what is sent. It travels as the `passage` field of the user message's JSON, never in
+  the instructions; with none, the request is exactly as before.
+- **The menu** is the system's (`src/desktop/window/context-menu.ts`): the page tells the window one boolean,
+  `window.askable`, when its selection becomes askable or stops being, and the window sends back which entry was
+  chosen (`window:about-selection`). Nothing else crosses. Asking counts as the tutor does (for nothing).
+
 ## Question kinds
 
 A question is one of three **forms**, by how its answer is checked: a **tap** (options, checked by
