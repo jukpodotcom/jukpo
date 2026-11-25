@@ -44,7 +44,7 @@ export interface WatchedWindow {
 export interface Watch {
   /** The window moved, resized, or changed state. */
   changed(): void;
-  /** The window is closing: written now. */
+  /** The window is closing: written now (once, however many close events a close takes). */
   closing(): void;
 }
 
@@ -52,6 +52,7 @@ export function watchWindow(win: WatchedWindow, host: { write(text: string): voi
   // The window as it is when it is neither maximised nor full screen: what a state change must not overwrite.
   let normal: Rect | null = start;
   let pending = 0;
+  let closed = false;
   const save = () => {
     if (win.isDestroyed()) return;
     const bounds = win.getBounds();
@@ -70,6 +71,8 @@ export function watchWindow(win: WatchedWindow, host: { write(text: string): voi
       }, SETTLE_MS);
     },
     closing() {
+      if (closed) return;
+      closed = true;
       pending++;
       save();
     },
