@@ -1,16 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
 import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
-import { createLessons, lessonIsReady, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
-import { nextNewIdeas } from "../learning";
+import { createLessons, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { DEFAULT_RULES } from "../learning/rules";
-import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
-import { nextQuestion } from "../learning/bank";
-import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillReply, transfer, whole } from "../teaching/fixtures";
+import { createTeaching, LESSON_TASK } from "../teaching";
+import { CONTEXTS, bankReply, firstBankReply, lessonReply, refillReply, whole } from "../teaching/fixtures";
 
 /** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
 const ON_LESSON: LessonReport = { what: "error", on: "lesson", retired: false, note: null };
@@ -124,7 +122,6 @@ async function world(options: Options = {}) {
 }
 
 const tasks = (calls: { task: string }[]) => calls.map((c) => c.task);
-const DAY = 86_400_000;
 
 
 it("a lesson rewritten for a split does not run with Background work off, and is written once it is on", async () => {
