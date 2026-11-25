@@ -1026,7 +1026,7 @@ for (const [scheme, theme] of THEMES) {
       await win.getByTestId("notes-rail").getByRole("button").click();
       await expect(win.getByTestId("notes-panel").locator(".cm-content").first()).toBeVisible();
       await win.getByRole("button", { name: "Read the lesson" }).click();
-      // The note's editor settling can clear a selection: select again until the bar stays.
+      // The note's editor settling can clear a selection: select again until the toolbar stays.
       await expect(async () => {
         await win.evaluate(() => {
           const p = document.querySelector('[data-testid="card-text"] p')!;
@@ -1037,11 +1037,11 @@ for (const [scheme, theme] of THEMES) {
           window.getSelection()!.removeAllRanges();
           window.getSelection()!.addRange(range);
         });
-        await expect(win.getByTestId("highlight-bar")).toBeVisible({ timeout: 700 });
+        await expect(win.getByTestId("selection-toolbar")).toBeVisible({ timeout: 700 });
       }).toPass();
-      await win.getByRole("button", { name: "Write beside it" }).click();
-      await win.getByRole("textbox", { name: "Beside it" }).fill("Why only the neighbour?");
-      await win.getByRole("button", { name: "Keep" }).click();
+      await win.getByTestId("selection-toolbar").getByRole("button", { name: "Note", exact: true }).click();
+      await win.getByRole("textbox", { name: "Your note on the highlight" }).fill("Why only the neighbour?");
+      await win.keyboard.press("Escape");
       await win.getByRole("button", { name: "Ask about this idea" }).click();
     await win.getByRole("button", { name: "Explain it simpler" }).click();
       await expect(win.getByTestId("tutor-reply")).toContainText("lockers");
