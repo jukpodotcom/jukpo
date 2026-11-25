@@ -48,7 +48,7 @@ export { IDEA_MARKER, MAX_IDEA_LINE, MAX_IDEA_NAME } from "./idea";
 export type { BridgeDraft } from "./bridges";
 export type { Candidate, IdeaRef } from "./shortlist";
 export { shortlist, MAX_PAIRS } from "./shortlist";
-export { MAX_TITLE, SPACE_MARKER } from "./space";
+export { MAX_AREA_LINE, MAX_TITLE, SPACE_MARKER } from "./space";
 export { SANE_IDEAS } from "./ideas";
 export type { AreaSplitInput, AreaSplitPlan, IdeaSplitInput, IdeaSplitPlan, SpaceSplitInput, SpaceSplitPlan } from "./splits";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "./splits";

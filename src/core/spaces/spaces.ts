@@ -31,7 +31,7 @@
  * being added (adding another while one drafts does nothing).
  */
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
-import { MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE, SANE_IDEAS, shortlist } from "../drafting";
+import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE, SANE_IDEAS, shortlist } from "../drafting";
 import { line, sameKey, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
@@ -113,7 +113,7 @@ export interface AddingState {
 }
 
 /** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
-export const ADD_LIMITS = { area: { name: MAX_TITLE, line: 300 }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
+export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
 
 /** Why a name cannot be an added area's (none: it can). Names are told apart ignoring case and spacing, as drafts are. */
 export function newAreaProblem(state: SpaceState, title: string): string | null {
@@ -252,10 +252,20 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   /** The Spaces whose big picture this window is drafting. */
   /** A big picture being written, by Space: what ends it if the Space goes. */
   const writingOverview = new Map<SpaceId, { stopped: boolean; stop: () => void }>();
-  /** Ideas being added: which Space each area is in, what ends each draft, and those ended (nothing they do may write or report). */
+  /**
+   * Ideas being added: which Space each area is in, what ends each draft, and each area's generation. Only the draft of the
+   * area's current generation may change its state or write; ending one (Stop, Cancel, its Space going) moves the generation
+   * on, so an ended draft that settles later, even after a new Add, does nothing.
+   */
   const addOwners = new Map<string, SpaceId>();
   const addStops = new Map<string, () => void>();
-  const addDropped = new Set<string>();
+  const addGen = new Map<string, number>();
+  const endAdding = (area: string) => {
+    addGen.set(area, (addGen.get(area) ?? 0) + 1);
+    addStops.get(area)?.();
+    addStops.delete(area);
+    if (state.adding[area]) addJob(area, null);
+  };
   const addJob = (area: string, next: AddingState | null) => {
     const { [area]: _gone, ...rest } = state.adding;
     void _gone;
@@ -492,19 +502,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (had?.phase !== "failed" || !space) return Promise.resolve(null);
       return addNow(space, area, had.title, had.about);
     },
-    stopIdea(area) {
-      const stop = addStops.get(area);
-      if (stop) return stop();
-      // Not asked yet (the Space is being read), or failed: ended here, and `addNow` writes nothing.
-      addDropped.add(area);
-      addJob(area, null);
-    },
+    stopIdea: endAdding,
     forgetSpace(space) {
       for (const [area, owner] of addOwners) {
         if (owner !== space) continue;
-        addDropped.add(area);
-        addStops.get(area)?.();
-        if (state.adding[area]) addJob(area, null);
+        endAdding(area);
         addOwners.delete(area);
       }
       const writing = writingOverview.get(space);
@@ -593,7 +595,9 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     const record = deps.record();
     if (!record || title === "") return null;
     addOwners.set(areaId, spaceId);
-    addDropped.delete(areaId);
+    const mine = (addGen.get(areaId) ?? 0) + 1;
+    addGen.set(areaId, mine);
+    const live = () => addGen.get(areaId) === mine;
     let thoughts = "";
     const drafting = (keyPoints: readonly string[]): AddingState => ({ phase: "drafting", title, about, keyPoints, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
     const failed = (error: WorkError): AddingState => ({ phase: "failed", title, about, keyPoints: [], error });
@@ -601,7 +605,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     try {
       const space = record.space(spaceId);
       const before = await space.state();
-      if (addDropped.has(areaId)) return null;
+      if (!live()) return null;
       const area = before.areas.find((a) => a.id === areaId);
       if (!area) return (addJob(areaId, failed(saveError(new RecordError("not-found", "")))), null);
       const problem = newIdeaProblem(before, title);
@@ -610,27 +614,33 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const draft = deps.drafting.idea(
         { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
         (idea) => {
-          if (!addDropped.has(areaId) && state.adding[areaId]?.phase === "drafting") addJob(areaId, drafting(idea.keyPoints));
+          if (live() && state.adding[areaId]?.phase === "drafting") addJob(areaId, drafting(idea.keyPoints));
         },
         (said) => {
           thoughts = said;
           const now = state.adding[areaId];
-          if (!addDropped.has(areaId) && now?.phase === "drafting") addJob(areaId, drafting(now.keyPoints));
+          if (live() && now?.phase === "drafting") addJob(areaId, drafting(now.keyPoints));
         },
       );
       addStops.set(areaId, draft.stop);
-      const done = await draft.result.finally(() => addStops.delete(areaId));
-      if (addDropped.has(areaId)) return (addJob(areaId, null), null);
+      const done = await draft.result.finally(() => addStops.get(areaId) === draft.stop && addStops.delete(areaId));
+      if (!live()) return null;
       addJob(areaId, { phase: "writing", title, about, keyPoints: done.keyPoints, error: null });
-      // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's last idea.
-      const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }]);
+      // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
+      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's queue).
+      const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
+      if (!live()) return null;
+      if (!ids) {
+        addJob(areaId, failed({ code: "RECORD", message: newIdeaProblem(await space.state(), title) ?? `This Space already has an idea called “${title}”.` }));
+        return null;
+      }
       addJob(areaId, null);
       await deps.changed();
-      return ids?.[0] ?? null;
+      return ids[0] ?? null;
     } catch (e) {
-      // A stop is the learner's, and a Space that went away has nothing left to say.
+      // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.
       const error = e instanceof ModelError ? errorOf(e) : saveError(e);
-      addJob(areaId, error.code === "STOPPED" || addDropped.has(areaId) ? null : failed(error));
+      if (live()) addJob(areaId, error.code === "STOPPED" ? null : failed(error));
       return null;
     }
   }

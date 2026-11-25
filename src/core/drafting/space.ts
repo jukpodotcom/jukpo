@@ -48,6 +48,8 @@ export interface SpaceQuestion {
 export type SpaceReply = { readonly kind: "plan"; readonly draft: SpaceDraft } | { readonly kind: "ask"; readonly ask: SpaceQuestion };
 
 export const MAX_TITLE = 80;
+/** The longest line on what an area covers, drafted or the learner's. */
+export const MAX_AREA_LINE = 300;
 export const MIN_CHOICES = 2;
 export const MAX_CHOICES = 4;
 export const MAX_QUESTION = 200;
@@ -124,7 +126,7 @@ export function previewSpace(text: string): SpacePreview {
   const areas: AreaDraft[] = [];
   for (const area of objects(part?.["areas"])) {
     const title = line(area["title"], MAX_TITLE);
-    if (title !== "") areas.push({ title, afterThis: sentence(area["afterThis"], 300) });
+    if (title !== "") areas.push({ title, afterThis: sentence(area["afterThis"], MAX_AREA_LINE) });
   }
   return { title: line(part?.["title"], MAX_TITLE), areas };
 }
@@ -142,7 +144,7 @@ export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
     // An area that repeats another, or the title, adds nothing.
     if (name === "" || seen.has(sameKey(name))) continue;
     seen.add(sameKey(name));
-    areas.push({ title: name, afterThis: sentence(area["afterThis"], 300) });
+    areas.push({ title: name, afterThis: sentence(area["afterThis"], MAX_AREA_LINE) });
     if (areas.length === SANE_AREAS) break;
   }
   if (areas.length === 0) return "The model gave no areas.";

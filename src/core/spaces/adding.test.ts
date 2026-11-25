@@ -215,4 +215,74 @@ describe("adding an idea", () => {
     expect(await w.work.addIdea(w.id, w.light, { title: "Why leaves are green", about: "" })).toBeNull();
     expect(w.work.state().adding[w.light]).toMatchObject({ phase: "failed", error: { message: "That Space or area is no longer there, so nothing was saved." } });
   });
+
+  /** The draft waits for `go()` before it answers, so a test can change the record while it is in flight. */
+  const held = () => {
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    return { go, gate };
+  };
+
+  it("an area removed, split or merged away while the idea drafts takes nothing: the save fails and says so", async () => {
+    for (const change of ["remove", "split", "merge"] as const) {
+      const { go, gate } = held();
+      const w = await world(() => [IDEA()]);
+      const other = await w.space.addArea({ title: "Calvin cycle" });
+      const real = w.port.models.complete.bind(w.port.models);
+      w.port.models.complete = (request, onText, onStatus) => {
+        const inner = real(request, onText, onStatus);
+        return { ...inner, result: gate.then(() => inner.result) };
+      };
+      const going = w.work.addIdea(w.id, w.light, { title: "Why leaves are green", about: "" });
+      while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+      const ideas = (await areaOf(w, w.light)).ideas.map((i) => i.id);
+      if (change === "remove") await w.space.remove(w.light);
+      else if (change === "split") await w.space.splitArea(w.light, [{ title: "A", ideas }, { title: "B", ideas: [] }]);
+      else await w.space.mergeAreas([w.light], other);
+      go();
+      expect(await going, change).toBeNull();
+      expect(w.work.state().adding[w.light], change).toMatchObject({ phase: "failed", error: { code: "RECORD", message: "That Space or area is no longer there, so nothing was saved." } });
+      const titles = (await w.space.state()).areas.flatMap((a) => a.ideas.map((i) => i.title));
+      expect(titles, change).not.toContain("Why leaves are green");
+    }
+  });
+
+  it("an idea of the same name that came while it drafted (another device, another area) is not written twice", async () => {
+    const { go, gate } = held();
+    const w = await world(() => [IDEA()]);
+    const real = w.port.models.complete.bind(w.port.models);
+    w.port.models.complete = (request, onText, onStatus) => {
+      const inner = real(request, onText, onStatus);
+      return { ...inner, result: gate.then(() => inner.result) };
+    };
+    const going = w.work.addIdea(w.id, w.light, { title: "Why leaves are green", about: "" });
+    while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+    const other = await w.space.addArea({ title: "Pigments" });
+    await w.space.addIdea(other, { title: "why leaves  are GREEN", kind: "concept" });
+    go();
+    expect(await going).toBeNull();
+    expect(w.work.state().adding[w.light]).toMatchObject({ phase: "failed", error: { message: "This Space already has an idea called “why leaves  are GREEN”." } });
+    expect((await areaOf(w, w.light)).ideas).toHaveLength(1);
+  });
+
+  it("Stop then an immediate second Add leaves one draft: the first, settling late, neither writes nor clears the second", async () => {
+    const { go, gate } = held();
+    const w = await world((r) => [r.messages[0]!.content.includes('"First"') ? IDEA({ afterThis: "Explain the first." }) : IDEA()]);
+    const real = w.port.models.complete.bind(w.port.models);
+    let n = 0;
+    w.port.models.complete = (request, onText, onStatus) => {
+      const inner = real(request, onText, onStatus);
+      // The first draft ignores Stop until let go: as a slow provider might.
+      return n++ === 0 ? { ...inner, result: gate.then(() => inner.result) } : inner;
+    };
+    const first = w.work.addIdea(w.id, w.light, { title: "First", about: "" });
+    while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+    w.work.stopIdea(w.light);
+    const second = w.work.addIdea(w.id, w.light, { title: "Second", about: "" });
+    go();
+    expect(await first).toBeNull();
+    expect(await second).toMatch(/^i_/);
+    expect((await areaOf(w, w.light)).ideas.map((i) => i.title)).toEqual(["Photosystem II", "Second"]);
+    expect(w.work.state().adding).toEqual({});
+  });
 });
