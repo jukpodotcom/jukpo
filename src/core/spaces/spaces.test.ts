@@ -803,6 +803,21 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.work.state().notice).toBeNull();
   });
 
+  it("records the model that answered the call, even if the learner changes the task meanwhile", async () => {
+    const w = await world(() => [WORDS]);
+    const id = await w.record.createSpace({ title: "A", areas: [{ title: "One" }] });
+    const tiers = w.port.models.tiers.bind(w.port.models);
+    let reads = 0;
+    w.port.models.tiers = async () => {
+      const chosen = await tiers();
+      if (++reads === 1) await w.port.models.setTier("standard", { provider: "claude", model: "opus" });
+      return chosen;
+    };
+    await w.work.ensureOverview(id);
+    const answered = w.port.models.requests.at(-1)!.model.model;
+    expect((await w.record.space(id).state()).overview?.by.model).toBe(answered);
+  });
+
   it("is asked for after the areas of a Space that had none are written", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const id = await w.record.createSpace({ title: "Photosynthesis" });

@@ -30,7 +30,6 @@
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
 import { SANE_IDEAS, shortlist } from "../drafting";
 import { sameKey } from "../drafting/text";
-import { OVERVIEW_TASK } from "../drafting/overview";
 import type { AreaId, SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
@@ -483,12 +482,10 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;
-      const by = await deps.models.modelOf(OVERVIEW_TASK);
-      if (!by) return;
       const draft = await deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }).result;
       // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
       // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
-      if (await space.setOverview(draft.markdown, by, { ifMissing: true })) await deps.changed();
+      if (await space.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
     } catch {
       // Not shown: nobody asked, and the next Start asks again.
     } finally {
