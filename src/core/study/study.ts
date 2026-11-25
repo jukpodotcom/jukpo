@@ -496,6 +496,8 @@ export function createStudy(deps: StudyDeps): Study {
     const tag = tagOf(state, idea, question, inLesson);
     if (isTap(question)) return blank(question, tag, layoutTap(question, deps.random), "");
     if (isFill(question)) return blank(question, tag, null, "");
+    // After the drafts still being written: a learner who leaves as they type and comes straight back finds every word.
+    await drafts;
     return blank(question, tag, null, await readDraft(deps.device, idea, question.id));
   };
 
