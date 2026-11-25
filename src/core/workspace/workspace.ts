@@ -526,6 +526,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     lastToken = token;
     // Asked of the route as it is now: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
     const to = recovered(state.route, (s) => !live.has(s) || s === state.pendingArchive?.id);
+    if (to) publishShown(to);
     if (to && sittings.state()) void sittings.leave();
     if (to && study.state()) void study.leave();
     set({ ...(to ? { route: to } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
@@ -629,6 +630,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
   }
 
+  /** Whatever moves the window (a visit, or sync recovering it to Home) tells the lesson work which Space is now on screen. */
+  function publishShown(to: Route): void {
+    lessonWork.opened(spaceIn(to), spaceIn(state.route));
+  }
+
   /** The idea session being opened by the last `go`, for a reopen that goes on from it. */
   let opening: Promise<void> = Promise.resolve();
 
@@ -638,7 +644,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A Space made before it had a big picture (or whose model was away, or whose first try failed) is given one, once, without the learner waiting.
     if (route.page === "space") void spaceWork.ensureOverview(route.space);
     const opened = spaceIn(route);
-    lessonWork.opened(opened, spaceIn(state.route));
+    publishShown(route);
     const revealed = opened ? reveal(folders(), opened) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();

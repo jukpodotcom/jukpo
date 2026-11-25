@@ -951,3 +951,24 @@ it("turning background work on settles the owed work of every live Space, not on
   expect(count()).toBe(2);
 });
 
+
+it("sync recovering the window to Home leaves no Space on screen for lesson work", async () => {
+  const port = fakePort();
+  const r = await openRecord(port);
+  const id = await r.createSpace({ title: "Archived" });
+  const models = createModels(port.models, TASKS);
+  const reserve = models.reserveWork;
+  const seen: number[] = [];
+  models.reserveWork = (job) => { seen.push(job.rank()); return reserve(job); };
+  const w = createWorkspace(port, models);
+  await w.start();
+  w.go({ page: "space", space: id });
+  await settle();
+  await r.archiveSpace(id);
+  await w.refresh();
+  expect(w.snapshot().route).toEqual({ page: "home" });
+  seen.length = 0;
+  await w.lessons.prepare(id);
+  expect(seen).toEqual([4]);
+});
+
