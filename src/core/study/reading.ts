@@ -60,7 +60,10 @@ export interface At {
   readonly guess: string;
 }
 
-/** How far the lesson being read has got while it is written, for the quiet line above the step. */
+/**
+ * How far the lesson being read has got while it is written, for the quiet line above the step; `done` once it is whole,
+ * which a first lesson still is after it is kept, while its first bank is written.
+ */
 export interface Progress {
   readonly cards: number;
   readonly of: number;
@@ -178,6 +181,12 @@ export interface Reading {
   midway(idea: IdeaId): boolean;
   /** The idea is gone: its reading and its owed checks with it. */
   drop(idea: IdeaId): void;
+  /**
+   * What the quiet line above a lesson step says of the writing: how far the lesson has got while it is written, and
+   * whole (its questions still coming) while a first lesson's first bank is written after it is kept (`kept`, being
+   * read); null once nothing is being written for it.
+   */
+  progress(idea: IdeaId, job: LessonState | null, kept: LessonRead | null): Progress | null;
 }
 
 /** A lesson being read as it is written. */
@@ -217,7 +226,9 @@ export function createReading(): Reading {
     return o && kept?.file === o.file ? o : null;
   };
 
-  const progressOf = (idea: IdeaId, job: LessonState | null): Progress | null => {
+  const progressOf = (idea: IdeaId, job: LessonState | null, kept: LessonRead | null = null): Progress | null => {
+    // A first lesson is kept before its first bank is written: whole, and the learner reads on while the questions come.
+    if (job?.phase === "ready" && job.step === "questions") return kept ? { cards: kept.cards.length, of: kept.cards.length, done: true } : null;
     const w = written.get(idea);
     if (!w || job?.phase !== "writing") return null;
     const r = readableOf(w, job);
@@ -324,11 +335,11 @@ export function createReading(): Reading {
     },
 
     moved(idea, at) {
-      if (!written.has(idea)) return { to: "news", job: at.job, progress: null };
+      if (!written.has(idea)) return { to: "news", job: at.job, progress: progressOf(idea, at.job, at.kept) };
       if (at.job?.phase === "ready" && (onDraft(at.step) || at.step.kind === "guessed")) return { to: "settle" };
       if (at.job === null && onDraft(at.step)) return { to: "gone" };
       if (onDraft(at.step)) return draw(idea, at.job);
-      return { to: "news", job: at.job, progress: progressOf(idea, at.job) };
+      return { to: "news", job: at.job, progress: progressOf(idea, at.job, at.kept) };
     },
 
     settle(idea, step, kept) {
@@ -378,5 +389,7 @@ export function createReading(): Reading {
       written.delete(idea);
       owing.delete(idea);
     },
+
+    progress: progressOf,
   };
 }

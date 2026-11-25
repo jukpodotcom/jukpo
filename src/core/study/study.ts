@@ -180,7 +180,8 @@ export interface IdeaSession {
   readonly lesson: LessonState | null;
   /**
    * While the learner reads a lesson that is still being written: how far it has got, for the quiet line above the
-   * step ("card 3 of about 4", then "lesson complete, getting your questions ready"). Null otherwise.
+   * step ("card 3 of about 4", then "lesson complete, getting your questions ready", which a first lesson still is once
+   * it is kept, until its first bank is written). Null otherwise.
    */
   readonly writing: { readonly cards: number; readonly of: number; readonly done: boolean } | null;
   readonly head: Head | null;
@@ -644,12 +645,14 @@ export function createStudy(deps: StudyDeps): Study {
     work!.lesson = kept;
     if (!r.view.opened) await spaceOf()!.set(idea, { opened: true }).catch(() => undefined);
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
+    const job = lessonStateOf();
+    const writing = lessonReading.progress(idea, job, kept);
     if (m.to === "card") {
-      publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem });
+      publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem, writing });
       return showCard(g, m);
     }
     shownCards(g, r);
-    showOpener(g, kept, { lesson: lessonStateOf(), guess: await readGuess(deps.device, idea, kept.file), problem });
+    showOpener(g, kept, { lesson: job, guess: await readGuess(deps.device, idea, kept.file), problem, writing });
     void settle();
   };
 
@@ -670,7 +673,8 @@ export function createStudy(deps: StudyDeps): Study {
     for (const i of s.read) await handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }).catch(() => undefined);
     if (s.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, s.guess, space);
     if (!live(g)) return;
-    publish(g, { guess: s.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: null, lesson: lessonStateOf() });
+    const job = lessonStateOf();
+    publish(g, { guess: s.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: lessonReading.progress(idea, job, lesson), lesson: job });
     const m = s.owe((i) => checkOf(r.view, lesson.cards[i]!.card) !== null);
     const notice = s.changed ? { notice: SET_OUT_AGAIN } : {};
     if (m.to === "stay") {

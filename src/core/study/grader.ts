@@ -57,6 +57,10 @@ export interface GraderState {
 
 export interface Grader {
   state(): GraderState;
+  /**
+   * Told when a batch goes to the model and when it is over: by then its grades are in the record (or it wrote none),
+   * so a subscriber that reads the record finds them.
+   */
   subscribe(listener: () => void): () => void;
   /** A typed answer was marked in `space`: grades that answer alone, now. If it cannot be graded it waits for a `flush`. */
   answered(space: SpaceId, attempt: EventId): Promise<void>;
@@ -158,35 +162,39 @@ export function createGrader(deps: GraderDeps): Grader {
     let replied: Graded[];
     let by: ModelRef;
     try {
-      if (mine !== generation) return "stopped";
-      if (automatic && !(await deps.models.workSettings()).background) return "stopped";
-      const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { rank: () => (!deps.shown || deps.shown() === space ? RANK.onScreen : RANK.otherSpace) } : undefined);
-      call = asked;
-      calls.set(asked, automatic);
-      set({ ...state, grading: true });
-      ({ graded: replied, by } = await asked.result);
-      if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
-    } catch (e) {
-      const m = toModelError(e);
-      if (m.code === "STOPPED") return "stopped";
-      run.failure = { code: m.code, message: m.message };
-      return DOWN.includes(m.code) ? "down" : "bad";
-    } finally {
-      if (call) calls.delete(call);
-      if (calls.size === 0 && state.grading) set({ ...state, grading: false });
-    }
-    // Writing is not grading: a grade that was written stays, and the ones that were not wait.
-    try {
-      for (const [i, w] of batch.entries()) {
-        const { points, summary } = replied[i]!;
-        await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points, ...(summary ? { summary } : {}) });
-        graded.add(w.attempt);
+      try {
+        if (mine !== generation) return "stopped";
+        if (automatic && !(await deps.models.workSettings()).background) return "stopped";
+        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { rank: () => (!deps.shown || deps.shown() === space ? RANK.onScreen : RANK.otherSpace) } : undefined);
+        call = asked;
+        calls.set(asked, automatic);
+        set({ ...state, grading: true });
+        ({ graded: replied, by } = await asked.result);
+        if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
+      } catch (e) {
+        const m = toModelError(e);
+        if (m.code === "STOPPED") return "stopped";
+        run.failure = { code: m.code, message: m.message };
+        return DOWN.includes(m.code) ? "down" : "bad";
+      } finally {
+        if (call) calls.delete(call);
       }
-    } catch {
-      run.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
-      return "save";
+      // Writing is not grading: a grade that was written stays, and the ones that were not wait.
+      try {
+        for (const [i, w] of batch.entries()) {
+          const { points, summary } = replied[i]!;
+          await handle.addGrade(w.attempt, { by: { kind: "model", ...by }, points, ...(summary ? { summary } : {}) });
+          graded.add(w.attempt);
+        }
+      } catch {
+        run.failure = { code: "RECORD", message: "Your answers could not be saved just now. They will be graded again." };
+        return "save";
+      }
+      return "graded";
+    } finally {
+      // The batch is over only once what it graded is written: a subscriber that reads the record now finds its grades.
+      if (call) set({ ...state, grading: calls.size > 0 });
     }
-    return "graded";
   }
 
   /** Grades `waiting` of one Space in batches of `size`; false if nothing more should be tried in this flush. */
