@@ -235,7 +235,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   /** Upkeep under way, one per idea: when it is over, and whether the learner waits for it (read by its calls' rank, so it can be raised while they wait or run). */
   const upkeep = new Map<IdeaId, { done: Promise<void>; urgent: boolean; space: SpaceId; stopped: boolean; stop: () => void }>();
   /** Withdrawn questions waiting for upkeep to write their replacements. */
-  const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null }[]>();
+  const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null; failures: number; retryAt: number }[]>();
   /** When each idea's lesson was last written again (the last day's). */
   const rewrites = new Map<IdeaId, number[]>();
   const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < 86_400_000);
@@ -485,11 +485,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * A withdrawn question's replacement, asked of upkeep (told the prompt and what the learner said), so the bank keeps its size.
    * Resolves when that upkeep is over; never throws.
    */
+  /** The withdrawn questions whose replacement may be asked for now (one that failed waits out a pause that doubles). */
+  const dueReplacements = (idea: IdeaId) => (replacing.get(idea) ?? []).filter((w) => deps.now() >= w.retryAt);
   async function replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void> {
-    replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn }]);
+    replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn, failures: 0, retryAt: 0 }]);
     // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
     await upkeep.get(idea)?.done.catch(() => undefined);
-    if ((replacing.get(idea)?.length ?? 0) > 0) await maintainIdea(space, idea).catch(() => undefined);
+    if (dueReplacements(idea).length > 0) await maintainIdea(space, idea).catch(() => undefined);
   }
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
@@ -580,7 +582,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const owed = (idea: IdeaView): boolean =>
     (short(idea) && mayTopUp(idea)) ||
     idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
-    (replacing.get(idea.id)?.length ?? 0) > 0 ||
+    dueReplacements(idea.id).length > 0 ||
     (!!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && deps.now() >= (checkFailed.get(idea.id)?.retryAt ?? 0));
 
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
@@ -626,7 +628,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text, about: { space, idea: ideaId } };
         const contexts = contextsOf(idea);
         const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
-        const withdrawn = replacing.get(ideaId)?.splice(0) ?? [];
+        // Taken now, handed back below if the replacement is not saved: a withdrawn question is only forgotten once its replacement is written.
+        const withdrawn = dueReplacements(ideaId);
+        replacing.set(ideaId, (replacing.get(ideaId) ?? []).filter((w) => !withdrawn.includes(w)));
+        const handBack = (mine: typeof withdrawn): void => {
+          for (const w of mine) replacing.set(ideaId, [...(replacing.get(ideaId) ?? []), { ...w, failures: w.failures + 1, retryAt: deps.now() + pause(w.failures + 1) }]);
+        };
         // A shortfall that the last run left as it was waits out its pause; a withdrawn question is replaced all the same.
         const topUp = mayTopUp(idea);
         for (const p of idea.keyPoints) {
@@ -646,8 +653,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
+            else handBack(mine);
           } catch {
-            // A refill that cannot be made now is asked for again at the next upkeep.
+            // A refill that cannot be made now is asked for again at the next upkeep, and so is the question it was to replace.
+            handBack(mine);
           }
         }
         if (topUp && needsWhole(idea)) {
