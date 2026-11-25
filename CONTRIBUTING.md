@@ -140,6 +140,33 @@ provider's state and a one-shot prompt box. `JUKPO_LIVE=status|ask npx vitest
 run src/desktop/models/live.test.ts` is the live check against the CLIs on
 this machine (`ask` spends a few tokens of each signed-in plan).
 
+### Background work: what is asked for without the learner
+
+A call costs about the same whatever its prompt's size (a provider adds its own
+instructions), so background work is counted in calls, and kept to what the
+learner is about to need (`study/lessons.ts` decides it, `study/lesson-work.ts`
+says when it is asked for):
+
+- **The next idea only.** Opening a Space prepares its next New idea's lesson
+  and first bank; opening an idea prepares the one after it (`prepareAhead` in
+  `learning/rules.ts`, 1). Only in the Space on screen: one the learner left is
+  never prepared ahead.
+- **Top-ups when practice is about to run out.** A first bank is what a first
+  practice needs. The rest of the bank (up to `bankMin`, and the transfer
+  cases) is written when a key point of the idea the learner is on is running
+  out (`runningOut` in `learning/bank.ts`: fewer unseen practice questions than
+  `refillBelow`, or, once practised, no unused transfer case), or when the
+  learner asks for more (a round's Keep practising, I already know this). One
+  `bank.refill` call covers every short key point of the idea; a withdrawn
+  question's replacement goes in the same call.
+- **Only Spaces opened this session.** The app's start does nothing for a
+  Space; what an earlier run left owed (a rewrite lost to a restart) is done
+  when the learner opens it, and turning Background work on settles only the
+  Spaces opened since the app started.
+
+`src/core/study/background-calls.test.ts` runs a short session with the fake
+model and pins its calls by task; change it only with the reason.
+
 ## The window
 
 On Linux, Settings › Appearance has **Window buttons**: *System* (the default; the
