@@ -203,12 +203,21 @@ describe("writing a lesson", () => {
     await w.lessons.idle();
     expect((await w.view(id)).keyPoints[1]!.bank.some((q) => q.type === "transfer")).toBe(true);
 
+    // A first lesson is kept already when its bank stays short: the short key point is left to upkeep, never the lesson unkept.
     const none = bankReply({ drop: (q) => (q["points"] as string[]).includes("P2") });
-    const failing = await world({ reply: (r) => (r.task === "idea.bank" ? none : r.task === "bank.refill" ? "nonsense" : undefined) });
+    let refusing = true;
+    const failing = await world({ reply: (r) => (r.task === "idea.bank" ? none : r.task === "bank.refill" && refusing ? "nonsense" : undefined) });
     const other = await failing.idea("Light capture");
     await failing.lessons.ensure(failing.sid, other);
-    expect(failing.lessons.lessonState(other)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
-    expect((await failing.view(other)).lesson).toBeNull();
+    expect(failing.lessons.lessonState(other)).toMatchObject({ phase: "ready", step: null, error: null });
+    expect((await failing.view(other)).lesson).not.toBeNull();
+    const practiceOf = async (n: number) => (await failing.view(other)).keyPoints[n]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !q.card).length;
+    expect(await practiceOf(1)).toBe(0);
+    await failing.lessons.idle();
+    refusing = false;
+    failing.port.time.now += DAY;
+    await failing.lessons.maintain(failing.sid, other);
+    expect(await practiceOf(1)).toBeGreaterThanOrEqual(DEFAULT_RULES.refillBelow);
   });
 
   it("falls back to one refill call per key point when the whole bank comes back cut", async () => {
@@ -218,6 +227,56 @@ describe("writing a lesson", () => {
     // The whole bank was cut: one call per key point; then the whole-idea question, which they cannot give.
     expect(tasks(w.calls)).toEqual([LESSON_TASK, "idea.bank", "bank.refill", "bank.refill", "bank.refill", "bank.whole"]);
     expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+  });
+});
+
+describe("a first lesson is kept before its bank is written", () => {
+  it("is in the record with its cards' quick checks while its first bank is written, and the bank is added when it is", async () => {
+    const w = await world({ hold: ["idea.bank"] });
+    const id = await w.idea("A");
+    const done = w.lessons.ensure(w.sid, id);
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", step: "questions" }));
+    const kept = await w.view(id);
+    expect(kept.lesson).not.toBeNull();
+    // Only the quick checks, one per card, all written by the lesson's model; no practice question and no whole-idea question yet.
+    const bank = kept.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
+    expect(bank.length).toBe(kept.lesson!.cards.length);
+    expect(bank.every((q) => q.card !== undefined)).toBe(true);
+    expect(lessonIsReady(w.lessons.lessonState(id))).toBe(true);
+    await w.release();
+    await done;
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", step: null });
+    const after = await w.view(id);
+    expect(after.lesson!.file).toBe(kept.lesson!.file);
+    for (const k of after.keyPoints) expect(k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !q.card).length).toBeGreaterThanOrEqual(DEFAULT_RULES.firstBank);
+    expect(after.keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(true);
+  });
+
+  it("upkeep waits for the first bank rather than writing beside it, and Start pressed meanwhile joins the work", async () => {
+    const w = await world({ hold: ["idea.bank"] });
+    const id = await w.idea("A");
+    const done = w.lessons.ensure(w.sid, id);
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)?.step).toBe("questions"));
+    const before = w.calls.length;
+    await w.lessons.maintain(w.sid, id, true);
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.settle(w.sid);
+    expect(w.calls.length).toBe(before);
+    expect(w.lessons.lessonState(id)?.step).toBe("questions");
+    await w.release();
+    await done;
+    expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(1);
+  });
+
+  it("stopped while its bank is written, the lesson stays kept", async () => {
+    const w = await world({ hold: ["idea.bank"] });
+    const id = await w.idea("A");
+    const done = w.lessons.ensure(w.sid, id);
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)?.step).toBe("questions"));
+    w.lessons.stop(id);
+    await done;
+    expect(w.lessons.lessonState(id)).toBeNull();
+    expect((await w.view(id)).lesson).not.toBeNull();
   });
 });
 
@@ -1182,14 +1241,19 @@ describe("a thin bank is topped up, never kept as complete", () => {
     expect(w.calls.length).toBe(calls);
   });
 
-  it("is not written at all if a key point has fewer than the rules' refill threshold even after the top-up", async () => {
+  it("is not written at all, for a lesson written again, if a key point has fewer than the rules' refill threshold even after the top-up", async () => {
+    let thin = false;
     const bare = bankReply({ questions: [1, 2, 3].flatMap((n) => (n === 2 ? [transfer(n)] : [0, 1, 2, 3, 4, 5].map((i) => question(n, i)).concat([transfer(n)]))) });
-    const w = await world({ reply: (r) => (r.task === "idea.bank" ? bare : r.task === "bank.refill" ? "nonsense" : undefined) });
+    const w = await world({ reply: (r) => (!thin ? undefined : r.task === "idea.bank" ? bare : r.task === "bank.refill" ? "nonsense" : undefined) });
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
-    // The card's own check counts as one practice question: one more is still too few.
+    await w.lessons.idle();
+    const before = (await w.view(id)).lesson!.file;
+    thin = true;
+    await w.lessons.regenerate(w.sid, id);
+    // The card's own check counts as one practice question: one more is still too few. The lesson before it stays.
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
-    expect((await w.view(id)).lesson).toBeNull();
+    expect((await w.view(id)).lesson!.file).toBe(before);
   });
 });
 
@@ -1261,35 +1325,53 @@ describe("a replacement transfer case", () => {
 });
 
 describe("trying again", () => {
-  it("keeps a lesson that passed when its bank fails, and Retry asks for the bank alone", async () => {
-    let bad = true;
+  it("keeps a rewritten lesson that passed when its bank fails, and the next try asks for the bank alone", async () => {
+    let bad = false;
     const w = await world({ reply: (r) => (r.task === "idea.bank" && bad ? bankReply({ questions: [question(9, 0)] }) : undefined) });
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    bad = true;
+    await w.lessons.regenerate(w.sid, id);
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
     bad = false;
-    await w.lessons.ensure(w.sid, id);
+    // Background work that failed waits out its pause first.
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.regenerate(w.sid, id);
     expect(w.lessons.lessonState(id)?.phase).toBe("ready");
-    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(1);
-    expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(2);
-    expect((await w.view(id)).lesson).not.toBeNull();
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
+    expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(3);
   });
 
-  it("asks for the lesson again when the key points changed after a bank failure", async () => {
-    let bad = true;
+  it("asks for the rewritten lesson again when the key points changed after its bank failed", async () => {
+    let bad = false;
     const w = await world({ reply: (r) => (r.task === "idea.bank" && bad ? bankReply({ questions: [question(9, 0)] }) : undefined) });
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    bad = true;
+    await w.lessons.regenerate(w.sid, id);
     expect(w.lessons.lessonState(id)?.phase).toBe("failed");
     const [first] = (await w.view(id)).keyPoints;
     await w.space.remove(first!.id);
     bad = false;
-    await w.lessons.ensure(w.sid, id);
-    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(2);
-    expect(w.lessons.lessonState(id)?.phase).toMatch(/ready|failed/);
-    // The lesson written the second time is for the two key points that are left.
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.regenerate(w.sid, id);
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(3);
+    // The lesson written the third time is for the two key points that are left.
     const idea = await w.view(id);
     expect(idea.keyPoints).toHaveLength(2);
+  });
+
+  it("a first lesson whose bank fails is kept, its bank written by the top-up or later by upkeep, and never asked for twice", async () => {
+    const w = await world({ reply: (r) => (r.task === "idea.bank" ? bankReply({ questions: [question(9, 0)] }) : undefined) });
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", error: null });
+    expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(1);
+    expect(tasks(w.calls).filter((t) => t === "idea.bank")).toHaveLength(1);
+    // The top-up wrote what the bank did not: a first practice's worth for each key point.
+    for (const k of (await w.view(id)).keyPoints) expect(k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !q.card).length).toBeGreaterThanOrEqual(DEFAULT_RULES.firstBank);
   });
 
   it("leaves background work that failed alone until a pause that doubles has passed, but never makes the learner wait", async () => {

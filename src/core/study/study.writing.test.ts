@@ -55,6 +55,24 @@ async function world() {
     tell();
     if (!quiet) await settled();
   };
+  /** A first lesson is kept with its cards' quick checks alone, and the job says its first bank is being written. */
+  const keepFirst = async (cards = CARDS, opener = "A leaf uses some light.") => {
+    await space.setTeaching(idea, {
+      lesson: { opener: { kind: "hook", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
+      criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [], questions: cards.map((_, i) => tap(i)), questionsBy: MODEL,
+    });
+    state = { phase: "ready", step: "questions", preview: null, status: null, checking: false, error: null };
+    tell();
+    await settled();
+  };
+  /** The first bank is added, and the job is over. */
+  const bankIn = async () => {
+    const kept = (await space.lesson(idea))!;
+    await space.addQuestions([tap(7), tap(8), tap(9), typed], { file: kept.file, cards: kept.cards.map((c) => c.card) }, MODEL);
+    state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
+    tell();
+    await settled();
+  };
   /** The job ends with nothing kept (the idea was split, or the work stopped). */
   const gone = () => {
     state = null;
@@ -77,7 +95,7 @@ async function world() {
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
   const lesson = async () => (await space.lesson(idea))!;
-  return { study, step, stream, keep, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
+  return { study, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
 }
 
 describe("reading the lesson as it is written", () => {
@@ -325,5 +343,39 @@ describe("reading the lesson as it is written", () => {
     await w.settled();
     expect(w.step()).toMatchObject({ kind: "card", draft: true });
     expect(w.study.state()!.error).toBeNull();
+  });
+});
+
+describe("a first lesson kept before its bank", () => {
+  it("asks its quick checks while the bank is written; Explain it waits for the bank, and comes when it does", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    for (let i = 0; i < 3; i++) await w.study.next();
+    await w.keepFirst();
+    // The checks owed by the cards read are asked now, with the bank still being written.
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
+    expect((w.step() as { ask: unknown }).ask).not.toBeNull();
+    for (let i = 0; i < 3; i++) await w.study.next();
+    // Explain it asks the whole-idea question the bank brings: the learner waits for it, in place.
+    expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "questions" } });
+    expect(w.study.state()!.lesson).toMatchObject({ phase: "ready", step: "questions" });
+    await w.bankIn();
+    expect(w.step().kind).toBe("explain");
+  });
+
+  it("the head offers Practice and I already know this only once the first bank is in", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.keepFirst();
+    await w.study.toHead();
+    expect(w.study.state()!.head).toMatchObject({ alsoPractice: false, knowIt: false });
+    await w.bankIn();
+    expect(w.study.state()!.head).toMatchObject({ knowIt: true });
   });
 });
