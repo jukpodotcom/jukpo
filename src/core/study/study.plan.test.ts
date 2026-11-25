@@ -106,6 +106,7 @@ describe("the plan on the idea page", () => {
     const level = await w.level();
 
     w.study.visit(`q:${first.question.id}`);
+    expect(dots(w.study.state()!.plan)).toEqual(["questions:1:done*", "questions:2:here+", "wrapUp:1:ahead"]);
     expect(w.study.state()!.look).toMatchObject({ kind: "question", n: 1, again: null, answered: { stage: "answered", attempt: first.attempt } });
     await w.study.again();
     expect(w.shown()).toMatchObject({ stage: "asking", question: { id: first.question.id }, tag: { counts: false, why: "reAsk" } });

@@ -60,7 +60,7 @@ describe("the plan of a walk", () => {
     expect(dots(plan)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:here*", "wrapUp:1:ahead"]);
     expect(plan!.groups[0]!.more).toBe(true);
     expect(plan!.groups[0]!.dots.map((d) => d.what)).toEqual([{ kind: "question", asked: "Recall" }, { kind: "question", asked: "Transfer" }, { kind: "question", asked: "Recall" }]);
-    expect(lookAt(trail, "q:q2", null)).toMatchObject({ kind: "question", n: 2, answered: a2, again: null });
+    expect(lookAt(trail, "q:q2", null)).toMatchObject({ kind: "question", n: 2, answered: { ...a2, thatsToday: false }, again: null });
     // A question not yet answered has nothing to show back.
     expect(lookAt(trail, "q:q3", null)).toBeNull();
     const end = practice(null, true);

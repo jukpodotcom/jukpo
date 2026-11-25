@@ -212,7 +212,8 @@ export function lookAt(trail: Trail, key: string, lesson: LessonShape | null): L
   }
   const n = trail.asked.findIndex((a) => questionKey(a.question.id) === key);
   const answered = trail.asked[n];
-  return answered?.stage === "answered" ? { kind: "question", key, n: n + 1, answered, again: null } : null;
+  // "That's everything due today" was said of that moment, not of now.
+  return answered?.stage === "answered" ? { kind: "question", key, n: n + 1, answered: { ...answered, thatsToday: false }, again: null } : null;
 }
 
 /** The step Alt+↑ (-1) or Alt+↓ (1) shows from the one on screen: the next that can be shown that way, or the one here; null at the end. */
