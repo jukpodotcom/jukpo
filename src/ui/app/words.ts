@@ -274,3 +274,34 @@ export const HISTORY = {
   back: "Back to History",
   drafted: "drafted",
 } as const;
+
+/** Adding the learner's own area or idea to a Space: the dialogs, and the idea's row while its key points are drafted. */
+export const ADDING = {
+  area: {
+    open: "Add an area",
+    title: "Add an area",
+    name: "Name",
+    namePlaceholder: "e.g. Leaf structure",
+    line: "What it should cover (optional)",
+    linePlaceholder: "A line on what this area is about",
+    hint: "Jukpo opens it at once: its ideas are drafted, as for any area.",
+    submit: "Add area",
+  },
+  idea: {
+    open: "Add an idea…",
+    title: "Add an idea",
+    name: "Name",
+    namePlaceholder: "e.g. Why leaves are green",
+    line: "What it is (optional)",
+    linePlaceholder: "A line on what this idea is",
+    hint: "Jukpo drafts its key points within this Space and area. It joins the area as a New idea.",
+    submit: "Add idea",
+    drafting: (title: string) => `Drafting the key points of “${title}”…`,
+    saving: (title: string) => `Saving “${title}”…`,
+    failed: "Jukpo could not add this idea",
+    keyPointsSoFar: "Key points so far",
+  },
+  cancel: "Cancel",
+  /** How long it takes and what to do meanwhile (every wait says so). */
+  waiting: "Usually under a minute. You can open other ideas meanwhile; the idea appears in this area when it is ready.",
+} as const;
