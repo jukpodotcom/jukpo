@@ -164,13 +164,13 @@ function Lines({ timeline, spaces, onOpen }: { timeline: NonNullable<ReturnType<
 
 type Look = { readonly title: string; readonly icon: string | null; readonly colour: string | null } | undefined;
 
-/** The Space a line is in, across Spaces: its tile and name. */
+/** The Space a line is in, across Spaces: its tile and name, narrow, and the first thing on the row to give up room (the idea is what the row is about). */
 function Where({ space }: { space: Look }) {
   if (!space) return null;
   return (
-    <span data-testid="history-space" className="flex min-w-20 max-w-[200px] shrink-[4] items-center gap-1.5 text-small text-soft">
+    <span data-testid="history-space" className="flex min-w-[18px] max-w-[140px] shrink-[100] items-center gap-1.5 text-small text-soft">
       <SpaceTile space={space} size="sm" />
-      <span className="truncate">{space.title}</span>
+      <span className="min-w-0 truncate">{space.title}</span>
     </span>
   );
 }
