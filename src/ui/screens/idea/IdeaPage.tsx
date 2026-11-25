@@ -159,7 +159,8 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
 /**
  * The quiet line above a lesson still being read as it is written: how far it has got ("Writing the lesson · 2 of
  * about 4 cards written", then "Lesson complete · getting your questions ready"), and what the model is doing when
- * it is not writing (thinking, with the seconds). It goes when the lesson is kept: the screen under it never swaps.
+ * it is not writing (thinking, with the seconds). A first lesson is kept before its questions are written: the line
+ * stays, "Lesson complete", until they are, and the screen under it never swaps.
  */
 function WritingLine({ session }: { session: IdeaSession }) {
   const w = session.writing;

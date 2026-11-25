@@ -366,6 +366,23 @@ describe("a first lesson kept before its bank", () => {
     expect(w.step().kind).toBe("explain");
   });
 
+  it("the line above the lesson says it is complete and its questions are coming until the bank is in, and goes then", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    await w.keepFirst();
+    expect(w.step()).toMatchObject({ kind: "card", draft: false });
+    expect(w.study.state()!.writing).toEqual({ cards: 3, of: 3, done: true });
+    // Back on the head and in again, the kept lesson is read from the record: the line still says so.
+    await w.study.toHead();
+    await w.study.continueLesson();
+    expect(w.study.state()!.writing).toMatchObject({ done: true });
+    await w.bankIn();
+    expect(w.study.state()!.writing).toBeNull();
+  });
+
   it("the head offers Practice and I already know this only once the first bank is in", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
