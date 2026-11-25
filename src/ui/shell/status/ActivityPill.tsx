@@ -103,7 +103,7 @@ export function ActivityPill() {
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content side="top" align="center" sideOffset={8} collisionPadding={8} data-testid="activity-list" aria-label="Model activity" className="z-50 flex max-h-[70vh] w-[460px] flex-col overflow-y-auto rounded-panel border border-line bg-card p-1.5 text-small shadow-float">
-                <ActivityList view={view} onScreen={onScreen} spaceOnScreen={"space" in route ? route.space : undefined} />
+                <ActivityList view={view} onScreen={onScreen} spaceOnScreen={("space" in route ? route.space : null) ?? undefined} />
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>

@@ -33,8 +33,10 @@ export function createCore(port: Port): Core {
 
 export { RecordError } from "./record/record";
 export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceBridge, SpaceHandle } from "./record/record";
-export type { HistoryEntry, HistoryDay, HistoryKind } from "./record/history";
-export { groupByDay, activityGrid } from "./record/history";
+export type { HistoryEntry, HistoryDay, HistoryKind, AnswerLine, ActivityDay, ActivityCell } from "./record/history";
+export { groupByDay, activityGrid, activityOf, activityWords } from "./record/history";
+export type { HistoryShow, Timeline, TimelineMonth } from "./record/timeline";
+export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
 export { dayOf } from "./record/calendar";
 export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef, CheckView, CardRead } from "./record/replay";
 export { ideaIn } from "./record/replay";
@@ -57,8 +59,9 @@ export type { Models, AskOptions } from "./models/models";
 export type { TaskCalls } from "./models/call-log";
 
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, Editing, SpaceView, HomeView, ArchivedSpace } from "./workspace/workspace";
-export type { Route, SettingsSection } from "./workspace/route";
+export type { Workspace, Snapshot, Editing, SpaceView, HomeView, HistoryRead, ArchivedSpace } from "./workspace/workspace";
+export type { Route, HistoryRoute, SettingsSection } from "./workspace/route";
+export { historyRoute } from "./workspace/route";
 export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, DraftArea, WorkError } from "./spaces/spaces";
 export type { IdeaDraft } from "./drafting";
 export { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER, SPACE_MARKER, SPACE_SPLIT_MARKER } from "./drafting";

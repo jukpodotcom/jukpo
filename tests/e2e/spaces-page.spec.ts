@@ -201,14 +201,14 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.getByTestId("selected-idea")).toContainText("Proton gradient");
     await expect(win.locator('[data-area][data-focused] h3')).toHaveText(areaOfIdea!);
 
-    // History is a dialog: the Space's events as lines, today at the top.
-    await win.getByRole("button", { name: "View history ›" }).click();
+    // History is a page: the Space's events as lines, today at the top.
+    await win.getByRole("button", { name: "Show all history" }).click();
     const lines = win.getByTestId("history").locator("li");
     await expect(lines.first()).toContainText("Opened “Calvin cycle”: 3 ideas drafted");
     await expect(win.getByTestId("history")).toContainText("Space created: “Photosynthesis”");
     await expect(win.getByTestId("history")).toContainText("Added 4 areas: “Light reactions”, “Calvin cycle”, “Chloroplast structure”, “Limiting factors”");
     await expect(win.getByTestId("history")).toContainText("Opened “Light reactions”: 4 ideas drafted");
-    await expect(win.getByTestId("history").locator("section")).toHaveCount(1);
+    await expect(win.getByTestId("history").locator("section[data-day]")).toHaveCount(1);
     await shot(win, "spaces-history");
   }, 70, async (home) => {
     await seed(home, async (sd) => {

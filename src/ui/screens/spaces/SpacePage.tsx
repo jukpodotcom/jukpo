@@ -1,7 +1,7 @@
 /**
  * A Space's page: its title bar (the name and the "…" menu, which renames it), its head (tile, name,
  * the next idea, and "The big picture" once it is written), a graph banner whose expand button opens the graph at full size, the card
- * of areas, and this Space's activity with "View history ›" (a dialog). A page sent to an
+ * of areas, and this Space's activity: a day with something in it, or "Show all history", opens History. A page sent to an
  * idea from the graph shows a strip with that idea on top and its area unfolded. A Space with
  * no areas offers "Draft its areas". The full graph is a whole-window view with a breadcrumb;
  * which view is shown, and which idea or area is chosen, is the route's, so a search result
@@ -9,7 +9,7 @@
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ideaIn, type Camera, type IdeaId, type SpaceId } from "../../../core";
+import { historyRoute, ideaIn, type Camera, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -21,7 +21,7 @@ import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { layoutGraph } from "./graph/layout";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
-import { cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
+import { cardsLeft, HISTORY, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
 import { InlineRename } from "../../components/InlineRename";
 import { StyleDialog } from "../../style/StyleDialog";
@@ -29,12 +29,11 @@ import { SpaceTile, colourVar } from "../../style/SpaceTile";
 import { useSnapshot, useWork, useWorkspace } from "../../app/workspace";
 import { Offers } from "../../splits/Offers";
 import { AreasList } from "./AreasList";
-import { HistoryDialog } from "./HistoryDialog";
 import { BigPictureLink } from "./BigPicture";
 import { ConnectModel, useHasModel } from "./ConnectModel";
 import { Start } from "../sitting/Start";
 import { ModelLink } from "../../components/ModelLink";
-import { useHistory, useSpaceView } from "../../app/useRead";
+import { useActivity, useSpaceView } from "../../app/useRead";
 
 export function SpacePage() {
   const snap = useSnapshot();
@@ -50,7 +49,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const ws = useWorkspace();
   const route = snap.route.page === "space" ? snap.route : null;
   const view = useSpaceView(id);
-  const history = useHistory(id);
+  const activity = useActivity(id);
   const notice = useWork((w) => w.notice);
   const hasModel = useHasModel();
   const drafting = useWork((w) => w.areaDrafts[id] !== undefined);
@@ -62,7 +61,6 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
-  const [historic, setHistoric] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
   useEffect(() => {
@@ -110,16 +108,10 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   };
   const next = view ? nextOf(view.state, view.learning) : null;
   const tint = colourVar(colour);
-  const counts = (() => {
-    const by = new Map<string, number>();
-    for (const e of history ?? []) by.set(e.day, (by.get(e.day) ?? 0) + 1);
-    return [...by].map(([day, count]) => ({ day, count }));
-  })();
 
   const dialogs = (
     <>
       <StyleDialog space={styling ? id : null} onClose={() => setStyling(false)} returnFocus={() => document.getElementById("space-tile")} />
-      <HistoryDialog space={id} title={title} colour={colour} open={historic} onClose={() => setHistoric(false)} />
     </>
   );
 
@@ -247,14 +239,14 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
             <Eyebrow
               colour={tint}
               action={
-                <Button variant="quiet" onClick={() => setHistoric(true)}>
-                  View history ›
+                <Button variant="quiet" onClick={() => ws.go(historyRoute(id))}>
+                  {HISTORY.showAll}
                 </Button>
               }
             >
               Activity · this space
             </Eyebrow>
-            <ActivityGrid counts={counts} today={localToday()} colour={tint} label="Events in this Space over the last 52 weeks" />
+            <ActivityGrid days={activity ?? []} today={localToday()} colour={tint} label="This Space's answers and changes over the last 52 weeks: pick a day to see it in History" onPick={(day) => ws.go(historyRoute(id, day))} />
           </section>
         </>
       )}

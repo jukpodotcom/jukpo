@@ -73,6 +73,14 @@ describe("the place file", () => {
     const w = parseWhere(JSON.stringify({ route: { page: "idea", space: S, idea: I }, settings: "nope", area: "x", step: { kind: "question", question: "bad" }, at: "yesterday" }));
     expect(w).toEqual({ ...NOWHERE, route: { page: "idea", space: S, idea: I } });
   });
+  it("History is not reopened: it lands on the page it was opened from, and an idea opened from it forgets the way back", () => {
+    const history = (space: string | null) => ({ route: { page: "history", space, day: "2026-11-24", show: "answers" } });
+    expect(parseWhere(JSON.stringify(history(S))).route).toEqual({ page: "space", space: S });
+    expect(parseWhere(JSON.stringify(history(null))).route).toEqual({ page: "home" });
+    expect(parseWhere(JSON.stringify({ route: { page: "idea", space: S, idea: I, back: history(S).route } })).route).toEqual({ page: "idea", space: S, idea: I });
+    const known: Known = () => ({ areas: [] });
+    expect(landing({ ...NOWHERE, route: { page: "history", space: S, day: null, show: "all" } }, known, 0, 1)).toMatchObject({ kind: "go", route: { page: "space", space: S } });
+  });
   it("an idea route without its idea is its Space", () => {
     expect(parseWhere(JSON.stringify({ route: { page: "idea", space: S } })).route).toEqual({ page: "space", space: S });
   });

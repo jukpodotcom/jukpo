@@ -31,6 +31,7 @@ import { TapHarness } from "../screens/diagnostics/TapHarness";
 import { CodeHarness, TypedHarness } from "../screens/diagnostics/TypedHarness";
 import { Home } from "../screens/spaces/Home";
 import { SpacePage } from "../screens/spaces/SpacePage";
+import { HistoryPage } from "../screens/spaces/HistoryPage";
 import { IdeaPage } from "../screens/idea/IdeaPage";
 import { SittingPage } from "../screens/sitting/SittingPage";
 import { NewSpacePage } from "../screens/spaces/NewSpacePage";
@@ -144,6 +145,7 @@ function Window() {
         {!writing && snap.route.page === "sitting" && <SittingPage />}
         {!writing && snap.route.page === "settings" && <Settings />}
         {!writing && snap.route.page === "archive" && <ArchivePage />}
+        {!writing && snap.route.page === "history" && <HistoryPage />}
         {snap.notice && (
           <div role="alert" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>

@@ -3,7 +3,8 @@
  * one component per step (steps/, which a sitting's lesson draws too), the
  * highlights on a lesson's cards (Highlights) and the tutor (Tutor).
  *
- * An idea's page (the route `{ page: "idea" }`): breadcrumbs, the head (the
+ * An idea's page (the route `{ page: "idea" }`): breadcrumbs (led by "Back to History" when
+ * the idea was opened from a History row, which goes back to History as it was), the head (the
  * mark, the level, where it stands, the one action; `Head.tsx`) and, under it,
  * whatever step the study session is at (`steps/`, one component per step
  * kind), or the error. It draws what `useStudy()` and the Space's learning say
@@ -11,16 +12,16 @@
  * page's own: which of the head or a step shows, the writing line above a
  * step, and where the focus goes when the step changes by itself.
  */
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { IdeaSession, IdeaView, SpaceView, Study } from "../../../core";
+import type { HistoryRoute, IdeaSession, IdeaView, SpaceView, Study } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { Notes } from "../../notes/Notes";
 import { Offers } from "../../splits/Offers";
 import { useSpaceView } from "../../app/useRead";
-import { WAITING } from "../../app/words";
+import { HISTORY, WAITING } from "../../app/words";
 import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
 import { Waiting } from "./steps/parts";
@@ -30,10 +31,10 @@ import { Tutor } from "./Tutor";
 export function IdeaPage() {
   const route = useSnapshot().route;
   if (route.page !== "idea") return null;
-  return <Body key={route.idea} space={route.space} idea={route.idea} />;
+  return <Body key={route.idea} space={route.space} idea={route.idea} back={route.back ?? null} />;
 }
 
-function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession["idea"] }) {
+function Body({ space, idea, back: history }: { space: IdeaSession["space"]; idea: IdeaSession["idea"]; back: HistoryRoute | null }) {
   const ws = useWorkspace();
   const view = useSpaceView(space);
   const session = useStudy();
@@ -62,6 +63,15 @@ function Body({ space, idea }: { space: IdeaSession["space"]; idea: IdeaSession[
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           {view && found && (
             <nav aria-label="Where this is" className="flex flex-wrap items-center gap-2 text-small text-faint">
+              {history && (
+                <>
+                  <button type="button" className="inline-flex items-center gap-1 font-medium text-soft hover:text-ink" onClick={() => ws.go(history)}>
+                    <ArrowLeft className="size-3.5" aria-hidden="true" />
+                    {HISTORY.back}
+                  </button>
+                  <span aria-hidden className="px-1 text-line">|</span>
+                </>
+              )}
               <button type="button" className="hover:text-ink" onClick={back}>{view.state.title}</button>
               <span aria-hidden>›</span>
               <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.a.id })}>{found.a.title}</button>

@@ -447,7 +447,12 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   return {
     id,
     state: () => read((state) => state),
-    history: () => read(async () => historyOf(await readEvents(ctx.port, homes()))),
+    // An answer's idea is offered to open only while this Space is live and holds it.
+    history: () =>
+      read(async (state) => {
+        const live = new Set(state.status === "live" ? ideasOf(state).map((i) => i.id as string) : []);
+        return historyOf(await readEvents(ctx.port, homes()), { space: id, opens: (idea) => live.has(idea) });
+      }),
 
     set: ((target: string, changes: Record<string, unknown>) => setThing(target, changes)) as SpaceHandle["set"],
     remove: (target) => {
