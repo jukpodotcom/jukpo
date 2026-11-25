@@ -8,7 +8,7 @@
  * the idea was opened from a History row, which goes back to History as it was), the head (the
  * mark, the level, where it stands, the one action; `Head.tsx`) and, under it,
  * whatever step the study session is at (`steps/`, one component per step
- * kind), or the error. It draws what `useStudy()` and the Space's learning say
+ * kind) beside the plan rail of its walk (`PlanRail`), or the error. It draws what `useStudy()` and the Space's learning say
  * and calls the session's intents; it decides nothing. What it keeps is the
  * page's own: which of the head or a step shows, the writing line above a
  * step, and where the focus goes when the step changes by itself.
@@ -27,6 +27,7 @@ import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
 import { Waiting } from "./steps/parts";
 import { StepBody } from "./steps/StepBody";
+import { PlanRail } from "./PlanRail";
 import { SelectionTools } from "./SelectionToolbar";
 import { Tutor } from "./Tutor";
 
@@ -159,11 +160,13 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
       {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
-      <div ref={box} className="contents">
-      <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
-      </div>
+      <PlanRail plan={session.plan} study={study}>
+        <div ref={box} className="contents">
+        <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+        </div>
+      </PlanRail>
       {/* The tutor works from the kept lesson: none while it is still being written. */}
-      {((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
+      {!session.look && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }
