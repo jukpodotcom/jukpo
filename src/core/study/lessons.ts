@@ -495,6 +495,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
   }
 
   // ---- the jobs ---------------------------------------------------------------------------------------------------
+  /** A lesson that failed and waits out its pause: background work leaves it alone (`start` would do nothing), so it takes no place among those prepared. */
+  const coolingDown = (idea: IdeaId): boolean => {
+    const had = jobs.get(idea);
+    return !!had && had.state.phase === "failed" && deps.now() < had.retryAt;
+  };
   function start(space: SpaceId, idea: IdeaId, again: boolean, asked: boolean): Promise<void> {
     const had = jobs.get(idea);
     if (had && had.state.phase === "writing") {
@@ -721,7 +726,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const lead = ideas.filter((i) => !i.opened && !here.has(i.id) && (i.lesson !== null || writingAhead(i.id))).length;
         const room = deps.rules().prepareAhead - lead;
         if (room <= 0) return;
-        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing").slice(0, room);
+        const pick = ideasFrom(state, from ?? null, deps.rules(), deps.now()).filter((id) => ideaIn(state, id)?.lesson === null && jobs.get(id)?.state.phase !== "writing" && !coolingDown(id)).slice(0, room);
         selected = pick.map((i) => start(space, i, false, false));
       } finally {
         release();

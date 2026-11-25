@@ -195,3 +195,21 @@ it("a withdrawn question stays owed a replacement when the refill fails, and is 
   expect(w.calls.slice(before).map((r) => r.text)).toEqual(expect.arrayContaining([expect.stringContaining(marker)]));
 });
 
+
+it("preparing ahead leaves out an idea cooling down after a failure before counting the ideas to prepare", async () => {
+  let refuseA = true;
+  const w = await world({ reply: (r) => r.task === LESSON_TASK && refuseA && r.messages[0]!.content.includes('Idea: "A"') ? new Error("TIMEOUT: A timed out") : undefined });
+  const a = await w.idea("A");
+  const b = await w.idea("B");
+  const c = await w.idea("C");
+  await w.lessons.ensure(w.sid, a);
+  expect(w.lessons.lessonState(a)?.phase).toBe("failed");
+  refuseA = false;
+  w.lessons.show(w.sid);
+  w.lessons.focus(null);
+  await w.lessons.prepare(w.sid);
+  await w.lessons.idle();
+  expect((await w.view(b)).lesson).not.toBeNull();
+  expect((await w.view(c)).lesson).not.toBeNull();
+});
+
