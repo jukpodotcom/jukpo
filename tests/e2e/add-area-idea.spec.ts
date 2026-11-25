@@ -165,7 +165,8 @@ test("an added idea: Stop writes nothing; a draft the size test refuses says why
     await model.claude.configure({ ...config, replies: [{ when: "The learner's name for the idea", reply: [JSON.stringify({ idea: { kind: "concept", afterThis: "Describe a leaf.", sampleQuestion: "What is in a leaf?", keyPoints: ["Cells", "Veins"], buildsOn: [] } })] }, ...(config.replies ?? [])] });
     await light.getByRole("button", { name: "Retry Everything about leaves" }).click();
     await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Everything about leaves/], { timeout: patiently(10_000) });
-    expect((await events(home, "Photosynthesis")).filter((e) => e.kind === "idea.create").map((e) => e.title)).toEqual(["Photosystem II", "Everything about leaves"]);
+    // The record holds both ideas (the order of events across the record's files is not the area's order: the chips above say that).
+    expect((await events(home, "Photosynthesis")).filter((e) => e.kind === "idea.create").map((e) => e.title).sort()).toEqual(["Everything about leaves", "Photosystem II"]);
 
     // Cancel puts a failure away.
     await model.claude.configure({ ...config, replies: [{ when: "The learner's name for the idea", reply: ["no"] }, ...(config.replies ?? [])] });
