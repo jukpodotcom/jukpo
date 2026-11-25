@@ -3,45 +3,42 @@
  * the learner writes what the words made them think.
  *
  * Hides when it saves: as it is typed (after the notes' pause, `SAVE_AFTER_MS`), when the focus leaves it, and when it
- * closes, so nothing typed is lost however it is put away. What a save writes (and that the same words twice write
- * nothing) is the caller's. Escape closes it and asks for the focus to go back to the highlight; a press elsewhere
+ * closes, so nothing typed is lost however it is put away; "Saved" shows only once the words in the box were written,
+ * and a save that failed says so and is tried again at the next of those (`noteSaver`). What a save writes (and that
+ * the same words twice write nothing) is the caller's. Escape closes it and asks for the focus to go back to the highlight; a press elsewhere
  * closes it by the caller's doing (it unmounts, and saves as it goes).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SAVE_AFTER_MS } from "../../notes/NoteView";
+import { noteSaver, type SaveState } from "./noteSaver";
 import { useSize } from "./SelectionToolbar";
 
 const GAP = 6;
 const WIDTH = 320;
 
-export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DOMRect; quote: string; initial: string; onSave(text: string): Promise<void>; onClose(refocus: boolean): void }) {
+export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DOMRect; quote: string; initial: string; onSave(text: string): Promise<boolean>; onClose(refocus: boolean): void }) {
   const [text, setText] = useState(initial);
-  // Typed and not written yet: "Saved" shows only once what is in the box is what was written.
-  const [pending, setPending] = useState(false);
-  const latest = useRef(text);
-  const written = useRef(initial);
+  const [state, setState] = useState<SaveState>("saved");
   const save = useRef(onSave);
+  useLayoutEffect(() => {
+    save.current = onSave;
+  });
+  // One saver for the box's life; it outlives the box only to finish what it was given.
+  const [saver] = useState(() => {
+    const made = noteSaver(initial, () => setState(made.state()));
+    return made;
+  });
+  const flush = () => void saver.flush(save.current);
   const box = useRef<HTMLDivElement>(null);
   const { h: height } = useSize(box, { w: WIDTH, h: 120 });
 
-  const flush = () => {
-    if (latest.current === written.current) return setPending(false);
-    const now = (written.current = latest.current);
-    void save.current(now).then(() => latest.current === now && setPending(false));
-  };
-  const flushRef = useRef(flush);
-  useLayoutEffect(() => {
-    save.current = onSave;
-    flushRef.current = flush;
-  });
-
   useEffect(() => {
-    if (text === written.current) return;
-    const t = setTimeout(() => flushRef.current(), SAVE_AFTER_MS);
+    if (saver.state() === "saved") return;
+    const t = setTimeout(() => void saver.flush(save.current), SAVE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [text]);
+  }, [text, saver]);
   // Put away however it is: what was typed is kept.
-  useEffect(() => () => flushRef.current(), []);
+  useEffect(() => () => void saver.flush(save.current), [saver]);
 
   const below = rect.bottom + GAP;
   const top = below + height <= window.innerHeight - GAP ? below : Math.max(GAP, rect.top - height - GAP);
@@ -66,8 +63,7 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
         placeholder="What do these words make you think?"
         onChange={(e) => {
           setText(e.target.value);
-          latest.current = e.target.value;
-          setPending(true);
+          saver.type(e.target.value);
         }}
         onBlur={flush}
         onKeyDown={(e) => {
@@ -81,7 +77,7 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
         className="w-full resize-none rounded-control border border-line bg-card p-2 text-body text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ring"
       />
       <p data-testid="note-beside-status" className="flex justify-between px-0.5 text-small text-faint">
-        <span>{!pending && text.trim() !== "" ? "Saved" : ""}</span>
+        <span className={state === "failed" ? "text-danger" : undefined}>{state === "failed" ? "Not saved yet" : state === "saved" && text.trim() !== "" ? "Saved" : ""}</span>
         <span>Esc to close</span>
       </p>
     </div>

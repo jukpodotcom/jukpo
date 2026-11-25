@@ -81,7 +81,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               <span className="font-medium text-ink">{found.i.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} /></SelectionTools>}
+          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} /></SelectionTools>}
         </div>
       </div>
     </Frame>

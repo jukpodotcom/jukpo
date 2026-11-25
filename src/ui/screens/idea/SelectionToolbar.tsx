@@ -21,7 +21,7 @@
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type IdeaView, type Study } from "../../../core";
+import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type IdeaView, type SpaceId, type Study } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow } from "../../content/selection";
 import { NoteBeside } from "./NoteBeside";
@@ -35,7 +35,7 @@ type Ask = (what: AboutSelection, passage: string) => void;
 type Showing =
   | { kind: "selection"; rect: DOMRect; passage: string | null; highlight: { card: string; quote: string } | null }
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
-  | { kind: "note"; id: EventId; at: DOMRect | null };
+  | { kind: "note"; id: EventId; at: DOMRect | null; /** Taken as the box opens: what it saves goes here, whatever is shown by then. */ space: SpaceId };
 
 /** Where Tab and the arrows are the text's own (the note's editor, a box): the toolbar is not reached by Tab from there. */
 const editing = () => !!document.activeElement?.closest("[contenteditable='true'], textarea, input");
@@ -55,18 +55,19 @@ export function useOfferAsk(ask: Ask) {
   }, [offer]);
 }
 
-export function SelectionTools({ study, highlights, children }: { study: Study; highlights: IdeaView["highlights"]; children: ReactNode }) {
+/** `space` is the Space the page shows: a note box saves into it even if it closes as the learner leaves. */
+export function SelectionTools({ space, study, highlights, children }: { space: SpaceId; study: Study; highlights: IdeaView["highlights"]; children: ReactNode }) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const offer = useCallback((a: Ask | null) => setAsk(() => a), []);
   return (
     <Offer.Provider value={offer}>
       {children}
-      <Toolbar study={study} highlights={highlights} ask={ask} />
+      <Toolbar space={space} study={study} highlights={highlights} ask={ask} />
     </Offer.Provider>
   );
 }
 
-function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaView["highlights"]; ask: Ask | null }) {
+function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Study; highlights: IdeaView["highlights"]; ask: Ask | null }) {
   const [showing, setShowing] = useState<Showing | null>(null);
   const [pointerDown, setPointerDown] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -82,6 +83,8 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
     asking.current = ask;
   });
   const told = useRef(false);
+  // Where the focus was before Tab took it into the toolbar.
+  const before = useRef<HTMLElement | null>(null);
   const mac = usePlatform() === "macos";
   const keys = mac ? "Command+Shift+A" : "Ctrl+Shift+A";
 
@@ -164,7 +167,11 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
     const key = (e: KeyboardEvent) => {
       const s = now.current;
       if (e.key === "Escape" && s && s.kind !== "note") {
-        close(inside(document.activeElement) || s.kind === "highlight");
+        // Put away from inside the toolbar, the focus goes back where it was before Tab took it there.
+        const back = s.kind === "selection" && inside(document.activeElement) ? before.current : null;
+        close(s.kind === "highlight" || (inside(document.activeElement) && back === null));
+        if (back?.isConnected) back.focus({ preventScroll: true });
+        before.current = null;
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && s?.kind === "selection" && s.passage !== null) {
@@ -182,6 +189,7 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
       // From the selected words, Tab goes into the toolbar.
       if (e.key === "Tab" && !e.shiftKey && s?.kind === "selection" && !inside(document.activeElement) && !editing() && bar.current) {
         e.preventDefault();
+        before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         bar.current.querySelector("button")?.focus();
       }
     };
@@ -224,7 +232,7 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");
-    setShowing(note ? { kind: "note", id, at: s.rect } : { kind: "highlight", id, at: s.rect, focus: keyboard });
+    setShowing(note ? { kind: "note", id, at: s.rect, space } : { kind: "highlight", id, at: s.rect, focus: keyboard });
   };
 
   const remove = (id: EventId) => {
@@ -264,7 +272,7 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
     if (rect)
       content = (
         <Bar ref={bar} rect={rect} label="Your highlight">
-          <Tool icon={StickyNote} label={noted ? "Edit note" : "Add note"} onClick={() => setShowing({ kind: "note", id: showing.id, at: showing.at })} />
+          <Tool icon={StickyNote} label={noted ? "Edit note" : "Add note"} onClick={() => setShowing({ kind: "note", id: showing.id, at: showing.at, space })} />
           <Tool icon={Trash2} label="Remove" onClick={() => remove(showing.id)} />
         </Bar>
       );
@@ -278,7 +286,7 @@ function Toolbar({ study, highlights, ask }: { study: Study; highlights: IdeaVie
           rect={rect}
           quote={was?.quote ?? ""}
           initial={was?.note ?? ""}
-          onSave={(text) => study.margin(showing.id, text)}
+          onSave={(text) => study.margin(showing.space, showing.id, text)}
           onClose={(refocus) => {
             setShowing(null);
             if (refocus) highlightOnPage(showing.id)?.first.focus();

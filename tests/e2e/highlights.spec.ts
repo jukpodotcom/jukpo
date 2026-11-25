@@ -172,6 +172,15 @@ test("by the keyboard alone: from selected words Tab reaches the toolbar, a high
     const win = await app.firstWindow();
     const lesson = await reading(win);
     // Words selected as a screen reader or caret browsing would; from here on, only keys.
+    // Escape from the toolbar gives the focus back where it was before Tab took it there.
+    const practice = lesson.getByRole("button", { name: "Practice", exact: true });
+    await practice.focus();
+    await select(win, 0, 8);
+    await win.keyboard.press("Tab");
+    await expect((await toolbar(win)).getByRole("button", { name: "Highlight", exact: true })).toBeFocused();
+    await win.keyboard.press("Escape");
+    await expect(win.getByRole("toolbar")).toHaveCount(0);
+    await expect(practice).toBeFocused();
     await select(win, 0, 8);
     await expect(win.getByTestId("selection-status")).toContainText("Tab goes to the toolbar");
     await win.keyboard.press("Tab");
