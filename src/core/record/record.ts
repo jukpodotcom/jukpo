@@ -34,7 +34,7 @@
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
  *   await record.bridges() / bridgesOf(state) / addBridge / setBridge / deleteBridge
- *   await record.activity()                            // { day, count }[]: the days any live Space had events
+ *   await record.activity(space?)                      // { day, answers, changes }[]: History's lines by day
  *
  * What it hides (each is one decision in one place):
  * - the event log: that every change is an event appended to this device's own
@@ -103,7 +103,7 @@ import { Identity } from "../device/device";
 import { compareEvents } from "./events";
 import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
-import { activityOf } from "./history";
+import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
 import { linesAfter, readEvents, readLines, spaceHome } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
@@ -228,10 +228,11 @@ export interface LearningRecord {
   changeToken(): Promise<string>;
 
   /**
-   * How many events each day had across the live Spaces and the archived ones (they can come back), oldest first: what
-   * Home's activity grid draws. An erased Space's days are gone with it. A day is the writer's own (their offset from UTC).
+   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can come
+   * back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with it. A day is
+   * the writer's own (their offset from UTC).
    */
-  activity(): Promise<{ day: string; count: number }[]>;
+  activity(space?: SpaceId): Promise<ActivityDay[]>;
 
   /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
   bridges(): Promise<BridgeView[]>;
@@ -304,7 +305,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   const scopes = makeScopes(port, identity, discover);
   const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), scope: scopes.scope, bridgeScope: scopes.bridgeScope, refreshAll: scopes.refreshAll };
   const handles = new Map<SpaceId, SpaceHandle>();
-  const activityKept = new Map<SpaceId, { version: number; days: { day: string; count: number }[] }>();
+  const activityKept = new Map<SpaceId, { version: number; days: ActivityDay[] }>();
   const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
 
   const space = (sid: SpaceId): SpaceHandle => {
@@ -624,22 +625,22 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       });
     },
 
-    async activity() {
+    async activity(only) {
       // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
-      const days = new Map<string, number>();
-      for (const e of (await spaces()).filter((s) => s.status === "live" || s.status === "archived" || s.status === "deleted")) {
+      const lists: ActivityDay[][] = [];
+      for (const e of (await spaces()).filter((s) => (only === undefined || s.id === only) && (s.status === "live" || s.status === "archived" || s.status === "deleted"))) {
         const mine = await ctx.serial(async () => {
           const scope = ctx.scope(e.id);
           await scope.refresh();
           const had = activityKept.get(e.id);
           if (had && had.version === scope.fold.version) return had.days;
-          const fresh = activityOf(await readEvents(port, scope.homes));
+          const fresh = activityOf(historyOf(await readEvents(port, scope.homes), { space: e.id }));
           activityKept.set(e.id, { version: scope.fold.version, days: fresh });
           return fresh;
         });
-        for (const d of mine) days.set(d.day, (days.get(d.day) ?? 0) + d.count);
+        lists.push(mine);
       }
-      return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+      return addActivity(lists);
     },
 
     bridges: async () => bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string)))),

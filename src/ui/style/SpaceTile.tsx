@@ -17,7 +17,7 @@ import { styleOf } from "../../core";
 import { cx } from "../components/cx";
 import { Lucide } from "./Lucide";
 
-const SIDES = { md: 34, lg: 40, xl: 64 } as const;
+const SIDES = { sm: 18, md: 34, lg: 40, xl: 64 } as const;
 
 /** The CSS colour of a hue (degrees). */
 export const hueCss = (degrees: number): string => `oklch(var(--hue-l) var(--hue-c) ${degrees})`;
@@ -43,7 +43,7 @@ export function SpaceTile({ space, size = "md", className }: { space: { readonly
     <span
       {...data}
       className={cx("flex shrink-0 items-center justify-center font-semibold", className)}
-      style={{ width: side, height: side, borderRadius: Math.round(side * 0.22), color: colour, background: `color-mix(in srgb, ${colour} 8%, transparent)`, fontSize: Math.round(side * 0.41) }}
+      style={{ width: side, height: side, borderRadius: Math.round(side * 0.22), color: colour, background: `color-mix(in srgb, ${colour} 8%, transparent)`, fontSize: Math.round(side * (side < 24 ? 0.6 : 0.41)) }}
     >
       {style.icon === null ? (space.title ?? "").trim().charAt(0).toUpperCase() : <Lucide name={style.icon} style={{ width: side * 0.55, height: side * 0.55 }} />}
     </span>

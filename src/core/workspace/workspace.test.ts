@@ -154,7 +154,7 @@ describe("Spaces", () => {
     const home = await w.readHome();
     expect(home.spaces.map((s) => s.entry.title)).toEqual(["B", "A"]);
     expect(home.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(home.activity.reduce((n, d) => n + d.count, 0)).toBeGreaterThan(0);
+    expect(home.activity.reduce((n, d) => n + d.changes, 0)).toBeGreaterThan(0);
     void b;
   });
   it("renaming changes the title in the record; a blank name changes nothing", async () => {

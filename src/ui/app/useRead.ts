@@ -5,7 +5,7 @@
  * dropped, so a slow read never shows an old Space.
  */
 import { useEffect, useState } from "react";
-import type { HistoryEntry, HomeView, SpaceId, SpaceView } from "../../core";
+import type { ActivityDay, HistoryRead, HomeView, SpaceId, SpaceView } from "../../core";
 import { useSnapshot, useWorkspace } from "./workspace";
 
 function useRead<T>(key: string, read: () => Promise<T>): T | null {
@@ -33,9 +33,16 @@ export function useSpaceView(id: SpaceId | null): SpaceView | null {
   return useRead(`space:${id}`, () => (id ? ws.readSpace(id) : Promise.resolve(null))) as SpaceView | null;
 }
 
-export function useHistory(id: SpaceId): HistoryEntry[] | null {
+/** History's lines: one Space's, or every Space's (null). Only History's page reads them. */
+export function useHistory(id: SpaceId | null): HistoryRead | null {
   const ws = useWorkspace();
-  return useRead(`history:${id}`, () => ws.readHistory(id));
+  return useRead(`history:${id ?? "all"}`, () => ws.readHistory(id));
+}
+
+/** A Space's answers and changes by day, for its page's grid. */
+export function useActivity(id: SpaceId): readonly ActivityDay[] | null {
+  const ws = useWorkspace();
+  return useRead(`activity:${id}`, () => ws.readActivity(id));
 }
 
 /** The Space's big picture; null while it is read, or if it has none. */

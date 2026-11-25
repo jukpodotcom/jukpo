@@ -1,30 +1,74 @@
 /**
  * History: a Space's events as a readable timeline, and the days they happened
- * on (for the activity grid on Home).
+ * on (for the activity grids).
  *
  * Hides: which events a learner cares to read about (made, areas and ideas
- * added, opened, renamed, removed, merged, split, restyled; not each key point
- * or attempt), how a run of the same thing becomes one line ("Opened Light
- * reactions: 5 ideas drafted"), and how a line names things: by the title they
- * had when the event happened, from the events themselves, so a rename later
- * does not rewrite what was said then.
+ * added, opened, renamed, removed, merged, split, restyled, and each answer;
+ * not each key point), how a run of the same thing becomes one line ("Opened
+ * Light reactions: 5 ideas drafted"), and how a line names things: by the
+ * title they had when the event happened, from the events themselves, so a
+ * rename later does not rewrite what was said then. For an answer it hides the
+ * words a learner reads about it: what kind of question it was (`ASKED_WORDS`:
+ * Recall, Check, Problem, Practice, Transfer, Prove it) and how it went
+ * (`RESULT_WORDS`: Correct, Partly right, Not yet, Disputed, Not graded yet),
+ * read from the attempt, the grades that came after it and any dispute, by
+ * the same rule a level is (evidence.ts). There is no score and no count of
+ * right answers: a row says how one answer went, nothing more.
  *
  * What a caller may rely on: `historyOf` is a pure function of the events it
  * is given, which are in the order of events; its entries are oldest first; an
  * entry's day is the calendar day for whoever wrote the event (its own offset
- * from UTC). `groupByDay` gives the newest day first, and the newest entry
- * first within it.
+ * from UTC). An answer's `idea` is set only when `opens` says the idea can be
+ * opened now, so a row that offers to open it never leads nowhere. `activityOf`
+ * counts the lines History shows (answers and changes), so a day the grid
+ * colours is a day History has lines for. `groupByDay` gives the newest day
+ * first, and the newest entry first within it.
  */
 import { dayOf } from "./calendar";
-import type { Event } from "./events";
-import type { EventId } from "../ids";
-import type { By } from "../types";
-import { MARK_WORDS } from "../learning/marks";
+import type { Event, EventOf } from "./events";
+import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
+import type { By, Grade, Question } from "../types";
+import { readAnswer, succeeded, wordsOf } from "../learning/evidence";
 
 export type HistoryKind = "created" | "renamed" | "style" | "area" | "opened" | "idea" | "removed" | "merged" | "split" | "deleted" | "archived" | "unarchived" | "answer";
 
+/** What kind of question an answer was to, in the learner's words. */
+export const ASKED_WORDS = {
+  check: "Check",
+  prove: "Prove it",
+  transfer: "Transfer",
+  problem: "Problem",
+  recall: "Recall",
+  practice: "Practice",
+} as const;
+/** How an answer went, in the learner's words; never a score. */
+export const RESULT_WORDS = {
+  correct: "Correct",
+  partly: "Partly right",
+  notYet: "Not yet",
+  disputed: "Disputed",
+  pending: "Not graded yet",
+} as const;
+export type AskedWord = (typeof ASKED_WORDS)[keyof typeof ASKED_WORDS];
+export type ResultWord = (typeof RESULT_WORDS)[keyof typeof RESULT_WORDS];
+
+/** One answer, as its row shows it. */
+export interface AnswerLine {
+  /** The idea to open from the row; null when it cannot be opened now (removed, merged away, or its Space archived). */
+  readonly idea: IdeaId | null;
+  /** The idea's title when the answer was given. */
+  readonly title: string;
+  readonly asked: AskedWord;
+  /** Null when every grade left the answer's points out: nothing to say. */
+  readonly result: ResultWord | null;
+  /** What the learner typed (the answer, a choice's reason, the gaps filled); "" for an answer that was only picked. */
+  readonly words: string;
+}
+
 export interface HistoryEntry {
   readonly id: EventId;
+  /** The Space whose History this line is in. */
+  readonly space: SpaceId;
   readonly at: number;
   /** The writer's offset from UTC, minutes east. */
   readonly tz: number;
@@ -33,6 +77,8 @@ export interface HistoryEntry {
   readonly kind: HistoryKind;
   readonly text: string;
   readonly by: By | null;
+  /** Set on an answer (kind "answer") and on nothing else. */
+  readonly answer?: AnswerLine;
 }
 
 export interface HistoryDay {
@@ -47,13 +93,21 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 type Run = { area: string; by: By; count: number; titles: string[] } | { areas: number; by: By; titles: string[] };
 type Line = { -readonly [K in keyof HistoryEntry]: HistoryEntry[K] };
 
-export function historyOf(events: readonly Event[]): HistoryEntry[] {
+/** Where the lines are read for: the Space, and which ideas can be opened now (none, if not said). */
+export interface HistoryOf {
+  readonly space: SpaceId;
+  opens?(idea: IdeaId): boolean;
+}
+
+export function historyOf(events: readonly Event[], where: HistoryOf): HistoryEntry[] {
+  const { space, opens = () => false } = where;
   const names = new Map<string, string>(); // id -> the title it has had, so far
   const out: Line[] = [];
   const runs = new Map<Line, Run>();
+  const later = afterAttempts(events);
 
-  const push = (e: Event, kind: HistoryKind, text: string, by: By | null = null, run?: Run) => {
-    const line: Line = { id: e.id, at: e.at, tz: e.tz, day: dayOf(e.at, e.tz), kind, text, by };
+  const push = (e: Event, kind: HistoryKind, text: string, by: By | null = null, run?: Run, answer?: AnswerLine) => {
+    const line: Line = { id: e.id, space, at: e.at, tz: e.tz, day: dayOf(e.at, e.tz), kind, text, by, ...(answer ? { answer } : {}) };
     out.push(line);
     if (run) runs.set(line, run);
   };
@@ -139,11 +193,9 @@ export function historyOf(events: readonly Event[]): HistoryEntry[] {
         push(e, "merged", `Merged ${e.from.filter((s) => s !== e.into).map((s) => quoted(names.get(s))).join(", ") || "other Spaces"} into ${quoted(names.get(e.into))}`);
         break;
       case "attempt": {
-        // What was asked, what it earned, and whether the device counted it (replay may correct that: this is the line as it was given).
-        const marks = e.grades.flatMap((g) => Object.values(g.points).flatMap((p) => (!p || p.mark === "untested" ? [] : [p.mark])));
-        const worst = (["notYet", "partly", "mostly", "gotIt"] as const).find((m) => marks.includes(m));
-        const prompt = e.prompt.length > 80 ? `${e.prompt.slice(0, 79)}…` : e.prompt;
-        push(e, "answer", `Answered ${quoted(prompt)}${worst ? ` · ${MARK_WORDS[worst]}` : ""} · ${e.counts === "cold" ? "recall" : "practice"}`);
+        const title = names.get(e.idea) ?? "An idea";
+        const answer: AnswerLine = { idea: opens(e.idea) ? e.idea : null, title, asked: askedOf(e, later.questions.get(e.question)), result: resultOf(e, later), words: answerWords(e) };
+        push(e, "answer", `${answer.asked}: ${quoted(title)}${answer.result ? ` · ${answer.result}` : ""}`, null, undefined, answer);
         break;
       }
       case "space.delete":
@@ -162,6 +214,46 @@ export function historyOf(events: readonly Event[]): HistoryEntry[] {
   return out;
 }
 
+/** What came after the attempts, or beside them, that a row needs: each attempt's later grades and disputes, and each question's type. */
+interface Later {
+  readonly grades: Map<EventId, Grade[]>;
+  readonly disputed: Set<EventId>;
+  readonly questions: Map<QuestionId, Pick<Question, "type">>;
+}
+function afterAttempts(events: readonly Event[]): Later {
+  const later: Later = { grades: new Map(), disputed: new Set(), questions: new Map() };
+  for (const e of events) {
+    if (e.kind === "grade") later.grades.set(e.attempt, [...(later.grades.get(e.attempt) ?? []), e.grade]);
+    else if (e.kind === "dispute") later.disputed.add(e.attempt);
+    else if (e.kind === "question.add") later.questions.set(e.question.id, e.question);
+  }
+  return later;
+}
+
+/** The kind of question, in the learner's words: where it was asked first (a lesson's check, an "I already know this" run), then what it asked for, then whether it was a recall. */
+function askedOf(a: EventOf<"attempt">, question: Pick<Question, "type"> | undefined): AskedWord {
+  if (a.via === "lesson" || a.why === "inLesson") return ASKED_WORDS.check;
+  if (a.via === "knowIt") return ASKED_WORDS.prove;
+  if (question?.type === "transfer") return ASKED_WORDS.transfer;
+  if (question?.type === "apply") return ASKED_WORDS.problem;
+  return a.counts === "cold" ? ASKED_WORDS.recall : ASKED_WORDS.practice;
+}
+
+/** How the answer went, over its key points, by evidence.ts's rule: disputed, else waiting for a grade, else all succeeded, none did, or some. */
+function resultOf(a: EventOf<"attempt">, later: Later): ResultWord | null {
+  if (later.disputed.has(a.id)) return RESULT_WORDS.disputed;
+  const grades = [...a.grades, ...(later.grades.get(a.id) ?? [])];
+  const read = [...new Set(a.keyPoints)].map((kp) => readAnswer({ form: a.form, answer: a.answer, grades, disputed: false }, kp));
+  if (read.some((r) => r.outcome?.pending || (r.outcome === null && !r.leftOut))) return RESULT_WORDS.pending;
+  const marks = read.flatMap((r) => (r.outcome ? [r.outcome.mark] : []));
+  if (marks.length === 0) return null;
+  if (marks.every(succeeded)) return RESULT_WORDS.correct;
+  return marks.every((m) => m === "notYet") ? RESULT_WORDS.notYet : RESULT_WORDS.partly;
+}
+
+/** The learner's own words in an answer: what they typed, a choice's reason, or the gaps they filled. */
+const answerWords = (a: EventOf<"attempt">): string => ("gaps" in a.answer ? a.answer.gaps.filter((g) => g.trim() !== "").join(" · ") : wordsOf(a.answer)).trim();
+
 /** Entries grouped by day, the newest day first and the newest entry first within it. */
 export function groupByDay(entries: readonly HistoryEntry[]): HistoryDay[] {
   const days = new Map<string, HistoryEntry[]>();
@@ -169,14 +261,45 @@ export function groupByDay(entries: readonly HistoryEntry[]): HistoryDay[] {
   return [...days].sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0)).map(([day, list]) => ({ day, entries: list }));
 }
 
-/** How many events there were on each day, oldest first. Every event counts: an answer is activity too. */
-export function activityOf(events: readonly Pick<Event, "at" | "tz">[]): { day: string; count: number }[] {
-  const days = new Map<string, number>();
-  for (const e of events) {
-    const day = dayOf(e.at, e.tz);
-    days.set(day, (days.get(day) ?? 0) + 1);
+/** One day of activity: how many of History's lines were answers and how many were changes. */
+export interface ActivityDay {
+  readonly day: string;
+  readonly answers: number;
+  readonly changes: number;
+}
+
+/** History's lines counted by day, oldest first. */
+export function activityOf(entries: readonly Pick<HistoryEntry, "day" | "kind">[]): ActivityDay[] {
+  const days = new Map<string, { answers: number; changes: number }>();
+  for (const e of entries) {
+    const d = days.get(e.day) ?? { answers: 0, changes: 0 };
+    if (e.kind === "answer") d.answers += 1;
+    else d.changes += 1;
+    days.set(e.day, d);
   }
-  return [...days].map(([day, count]) => ({ day, count })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return [...days].map(([day, d]) => ({ day, ...d })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+/** Several lists of activity added up by day, oldest first (Home's grid: every Space's). */
+export function addActivity(lists: readonly (readonly ActivityDay[])[]): ActivityDay[] {
+  const days = new Map<string, { answers: number; changes: number }>();
+  for (const d of lists.flat()) {
+    const had = days.get(d.day) ?? { answers: 0, changes: 0 };
+    days.set(d.day, { answers: had.answers + d.answers, changes: had.changes + d.changes });
+  }
+  return [...days].map(([day, d]) => ({ day, ...d })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+/** What happened on a day, in words: "12 answers, 3 changes", "1 answer", "Nothing". */
+export function activityWords(d: Pick<ActivityDay, "answers" | "changes">): string {
+  const parts = [d.answers > 0 ? plural(d.answers, "answer") : "", d.changes > 0 ? plural(d.changes, "change") : ""].filter(Boolean);
+  return parts.length ? parts.join(", ") : "Nothing";
+}
+
+export interface ActivityCell extends ActivityDay {
+  /** Answers and changes together: how strongly the cell is coloured. */
+  readonly count: number;
+  readonly future: boolean;
 }
 
 /**
@@ -184,15 +307,18 @@ export function activityOf(events: readonly Pick<Event, "at" | "tz">[]): { day: 
  * oldest first, in columns of seven (Sunday first), ending with the week that
  * holds `today`. Days after `today` are `future` and have no count.
  */
-export function activityGrid(counts: readonly { day: string; count: number }[], today: string, weeks: number): { day: string; count: number; future: boolean }[] {
-  const byDay = new Map(counts.map((c) => [c.day, c.count]));
+export function activityGrid(days: readonly ActivityDay[], today: string, weeks: number): ActivityCell[] {
+  const byDay = new Map(days.map((c) => [c.day, c]));
   const todayNumber = dayNumber(today);
   const weekday = (todayNumber + 4) % 7; // 1970-01-01 was a Thursday: Sunday is 0
   const start = todayNumber - weekday - (weeks - 1) * 7;
-  const out: { day: string; count: number; future: boolean }[] = [];
+  const out: ActivityCell[] = [];
   for (let n = start; n < start + weeks * 7; n++) {
     const day = dayOf(n * 86_400_000);
-    out.push({ day, count: byDay.get(day) ?? 0, future: n > todayNumber });
+    const d = n > todayNumber ? undefined : byDay.get(day);
+    const answers = d?.answers ?? 0;
+    const changes = d?.changes ?? 0;
+    out.push({ day, answers, changes, count: answers + changes, future: n > todayNumber });
   }
   return out;
 }

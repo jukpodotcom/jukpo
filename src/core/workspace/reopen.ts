@@ -146,6 +146,9 @@ function parseRoute(raw: unknown): Route {
       return space && idea ? { page: "idea", space, idea } : space ? { page: "space", space } : { page: "home" };
     case "sitting":
       return space ? { page: "sitting", space } : { page: "home" };
+    // History is not reopened: the page it was opened from is (its filter was for that visit).
+    case "history":
+      return space ? { page: "space", space } : { page: "home" };
     default:
       return { page: "home" };
   }
@@ -208,7 +211,8 @@ export type Landing =
 export function landing(where: Where, known: Known, now: number, hours: number): Landing {
   const recent = now - where.at <= hours * 3_600_000;
   const home: Landing = { kind: "go", route: { page: "home" }, settings: where.settings, step: null };
-  const r = where.route;
+  // History lands on the page it was opened from (parseRoute already says so; a route given here directly is read alike).
+  const r: Route = where.route.page === "history" ? (where.route.space ? { page: "space", space: where.route.space } : { page: "home" }) : where.route;
   if (r.page === "home") return home;
   if (r.page === "settings" || r.page === "archive") return { kind: "go", route: r, settings: where.settings, step: null };
   const space = known(r.space);

@@ -1,18 +1,18 @@
 /**
  * The screens/spaces/ folder is the pages about Spaces: Home (this module) with
- * its full graph and History (HomeGraph, HomeHistory), a Space's page
- * (SpacePage, AreasList, HistoryDialog, HistoryView), the New space page
- * (NewSpacePage, ConnectModel) and graph/, the picture both draw.
+ * its full graph (HomeGraph), a Space's page (SpacePage, AreasList), History,
+ * one Space's or every Space's (HistoryPage), the New space page (NewSpacePage,
+ * ConnectModel) and graph/, the picture both draw, with the activity grid.
  *
  * Home: a greeting and the date, the graph banner (every Space as a cluster,
  * with the bridges between them), one card of Space rows (the Spaces worked in
  * most recently first, each with its next idea and its counts), and 52 weeks of
- * activity. A fresh record has none of these and says how to begin. The
- * banner opens the full graph (`HomeGraph.tsx`).
+ * activity, whose days open History at that day. A fresh record has none of
+ * these and says how to begin. The banner opens the full graph (`HomeGraph.tsx`).
  */
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { ideaIn } from "../../../core";
+import { activityWords, historyRoute, ideaIn } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { EmptyState } from "../../components/Marks";
@@ -22,10 +22,9 @@ import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { nextOf } from "../../components/Standing";
 import { SpaceTile, colourVar } from "../../style/SpaceTile";
-import { cardsLeft, WORDS } from "../../app/words";
+import { cardsLeft, HISTORY, WORDS } from "../../app/words";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 import { Start } from "../sitting/Start";
-import { HomeHistory } from "./HomeHistory";
 import { useHome } from "../../app/useRead";
 import { FullGraph, useHomeGraph } from "./HomeGraph";
 
@@ -92,13 +91,12 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
   const ws = useWorkspace();
   // Read through the subscription, so a folder renamed or a Space moved redraws its row whatever redraws (or does not redraw) this component's parent.
   const { folders } = useSnapshot().sidebar;
-  const [history, setHistory] = useState(false);
   const [all, setAll] = useState(false);
   const rows = all ? home.spaces : home.spaces.slice(0, SHOWN);
 
   const { layout, byId, standings } = useHomeGraph(home, 2.6);
-  const total = home.activity.reduce((n, c) => n + c.count, 0);
-  const days = home.activity.filter((c) => c.count > 0).length;
+  const answers = home.activity.reduce((n, c) => n + c.answers, 0);
+  const changes = home.activity.reduce((n, c) => n + c.changes, 0);
 
   return (
     <>
@@ -192,16 +190,15 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
       <section aria-label="Activity" className="flex flex-col gap-2.5">
         <Eyebrow
           action={
-            <Button variant="quiet" onClick={() => setHistory(true)}>
-              View history ›
+            <Button variant="quiet" onClick={() => ws.go(historyRoute(null))}>
+              {HISTORY.showAll}
             </Button>
           }
         >
           Activity · all spaces
         </Eyebrow>
-        <ActivityGrid counts={home.activity} today={home.today} label={`${total} ${total === 1 ? "event" : "events"} on ${days} ${days === 1 ? "day" : "days"} in the last 52 weeks`} />
+        <ActivityGrid days={home.activity} today={home.today} label={`${activityWords({ answers, changes })} on ${home.activity.length} ${home.activity.length === 1 ? "day" : "days"}: pick a day to see it in History`} onPick={(day) => ws.go(historyRoute(null, day))} />
       </section>
-      <HomeHistory open={history} onClose={() => setHistory(false)} spaces={home.historySpaces} today={home.today} />
     </>
   );
 }

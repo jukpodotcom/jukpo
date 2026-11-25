@@ -61,7 +61,7 @@ import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { landing, NOWHERE, parseWhere, serializeWhere, stepOf, type Where } from "./reopen";
 import { dayOf } from "../record/calendar";
-import type { HistoryEntry } from "../record/history";
+import type { ActivityDay, HistoryEntry } from "../record/history";
 import { createSpaceWork, type SpaceWorkApi } from "../spaces/spaces";
 import { createLessonWork } from "../study/lesson-work";
 import { createLessons, type Lessons } from "../study/lessons";
@@ -113,13 +113,19 @@ export interface SpaceView {
   readonly offers: readonly Offer[];
 }
 
-/** Home: every live Space, the one most recently worked in first, with the bridges and the days that had events. */
+/** Home: every live Space, the one most recently worked in first, with the bridges and the days that had answers or changes. */
 export interface HomeView {
   readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
   readonly bridges: readonly BridgeView[];
-  readonly activity: readonly { day: string; count: number }[];
-  /** The Spaces whose events Home's History lists: the live ones and the archived ones (an erased Space's history goes with it). */
-  readonly historySpaces: readonly { readonly id: SpaceId; readonly title: string }[];
+  readonly activity: readonly ActivityDay[];
+  /** Today, for the person using it: "2026-11-22". */
+  readonly today: string;
+}
+
+/** History as its page reads it: the lines (oldest first) and how each line's Space looks, by id. */
+export interface HistoryRead {
+  readonly entries: readonly HistoryEntry[];
+  readonly spaces: ReadonlyMap<SpaceId, { readonly title: string; readonly icon: string | null; readonly colour: string | null }>;
   /** Today, for the person using it: "2026-11-22". */
   readonly today: string;
 }
@@ -186,7 +192,13 @@ export interface Workspace {
   readonly tutor: Tutor;
   /** A Space as its page shows it, and its History, read now. */
   readSpace(id: SpaceId): Promise<SpaceView>;
-  readHistory(id: SpaceId): Promise<HistoryEntry[]>;
+  /**
+   * History, read now: one Space's, or (null) every Space's that has not been erased, archived ones included (they can come
+   * back). Read only when History is opened: nothing else reads every line.
+   */
+  readHistory(id: SpaceId | null): Promise<HistoryRead>;
+  /** A Space's answers and changes by day, for its page's grid (kept until its logs change, so a page read reads no log). */
+  readActivity(id: SpaceId): Promise<readonly ActivityDay[]>;
   /** The Space's big picture, as the model wrote it (Markdown for the prose renderer), or null while it has none or it cannot be read. */
   readOverview(id: SpaceId): Promise<string | null>;
   readHome(): Promise<HomeView>;
@@ -421,7 +433,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const saved = parseWhere(await port.device.readText(WHERE).catch(() => null));
       const route = saved.route;
       const live = route.page === "space" || route.page === "idea" || route.page === "sitting" ? (await rec.spaces()).some((e) => e.status === "live" && e.id === route.space) : false;
-      const st = live && route.page !== "home" && route.page !== "settings" && route.page !== "archive" ? await rec.space(route.space).state() : null;
+      const st = live && (route.page === "space" || route.page === "idea" || route.page === "sitting") ? await rec.space(route.space).state() : null;
       const known = (id: SpaceId) => (st && st.id === id && st.status === "live" ? { areas: st.areas.map((a) => ({ id: a.id, ideas: a.ideas.map((i) => i.id) })) } : null);
       const to = landing(saved, known, port.clock.now(), rules.reopenHours);
       if (moved()) {
@@ -764,7 +776,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     recentRead: (space, idea) => readNow(space, idea),
     readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
-      return record ? record.space(id).history() : [];
+      const now = port.clock.now();
+      const today = dayOf(now, port.clock.utcOffset(now));
+      const shown = [...all.filter((s) => s.status === "live"), ...state.archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
+      const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
+      if (!record) return { entries: [], spaces, today };
+      const r = record;
+      const lists = await Promise.all((id === null ? [...spaces.keys()] : [id]).map((s) => r.space(s).history().catch(() => [])));
+      return { entries: lists.flat(), spaces, today };
+    },
+    async readActivity(id) {
+      return record ? record.activity(id) : [];
     },
     async readOverview(id) {
       return record ? record.space(id).overview().catch(() => null) : null;
@@ -772,7 +794,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readHome() {
       const now = port.clock.now();
       const today = dayOf(now, port.clock.utcOffset(now));
-      if (!record) return { spaces: [], bridges: [], activity: [], historySpaces: [], today };
+      if (!record) return { spaces: [], bridges: [], activity: [], today };
       const live = all.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id);
       const states = await Promise.all(
         live.map(async (entry) => {
@@ -782,11 +804,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       );
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
-      const historySpaces = [...states.map((s) => s.entry), ...state.archive.map((t) => t.entry)].map((e) => ({ id: e.id, title: e.title }));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
       const shown = new Set(states.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => i.id as string))));
       const bridges = (await record.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
-      return { spaces: states, bridges, activity: await record.activity(), historySpaces, today };
+      return { spaces: states, bridges, activity: await record.activity(), today };
     },
     async setBridge(bridge, change) {
       await act((r) => r.setBridge(bridge, change));

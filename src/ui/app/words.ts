@@ -255,3 +255,22 @@ export const ROUND_END = {
   ready: (n: number) => `${n} new question${n === 1 ? "" : "s"} ready`,
   readAgain: "Read the lesson again",
 } as const;
+
+/** History's own words: the page, its switch and its controls. What a line says is the core's (history.ts). */
+export const HISTORY = {
+  title: "History",
+  allSpaces: "All spaces",
+  showAll: "Show all history",
+  showEarlier: "Show earlier",
+  switchLabel: "Show",
+  shows: { all: "All", answers: "Answers", changes: "Changes" },
+  showEveryDay: "Show every day",
+  reading: "Reading the History…",
+  empty: "Nothing has happened here yet.",
+  emptyDay: "Nothing of this kind on this day.",
+  emptyShow: "Nothing of this kind yet.",
+  more: "more",
+  less: "less",
+  back: "Back to History",
+  drafted: "drafted",
+} as const;
