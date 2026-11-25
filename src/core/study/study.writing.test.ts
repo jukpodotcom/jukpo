@@ -330,6 +330,19 @@ describe("reading the lesson as it is written", () => {
     expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
   });
 
+  it("the opening passed once the lesson is kept, before the reading is settled, is not lost: the learner lands on the first card", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    expect(w.step()).toMatchObject({ kind: "opener", whole: true });
+    // Pressed the moment the job says the lesson is kept, before the reading is settled against it.
+    await w.keep(CARDS, "A leaf uses some light.", [0, 1, 2], true);
+    await w.study.startCards();
+    await w.settled();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
+  });
+
   it("an idea split while its lesson was being read: its reading is dropped, and nothing is drawn for it", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

@@ -662,7 +662,13 @@ export function createStudy(deps: StudyDeps): Study {
    * The lesson is kept while it was read as it was written: reading.ts says which cards count as read, whether it
    * was set out again, and where the learner goes on (never pulled back); here the reads and the guess are written.
    */
-  const settleReading = async (g: number, lesson: LessonRead): Promise<void> => {
+  let settling: Promise<void> = Promise.resolve();
+  const settleReading = (g: number, lesson: LessonRead): Promise<void> => {
+    const now = settleNow(g, lesson);
+    settling = now.catch(() => undefined);
+    return now;
+  };
+  const settleNow = async (g: number, lesson: LessonRead): Promise<void> => {
     if (!session || !work) return;
     const { idea, space } = session;
     const s = lessonReading.settle(idea, session.step, lesson);
@@ -963,6 +969,9 @@ export function createStudy(deps: StudyDeps): Study {
     },
 
     async startCards() {
+      // A settling under way has already let go of the reading as written but not yet put the kept lesson on screen:
+      // the press waits for it, so it is not lost between the two.
+      await settling;
       const c = current();
       if (!c) return;
       try {
