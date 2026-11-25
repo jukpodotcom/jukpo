@@ -150,8 +150,13 @@ export function createDrafting(models: Models): Drafting {
     idea(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;
+      // The second ask is the last: a draft it brings that the size test refuses is a failed call (so the work feed says so), not a draft.
       const ask = (refused: readonly string[]) => {
-        const one = run(IDEA_TASK, ideaRequest(input, refused), { name: input.title }, (t) => previewIdea(t, input.title), onPartial, (t) => screenIdea(t, input), true, onThinking);
+        const read = (t: string) => {
+          const got = screenIdea(t, input);
+          return refused.length > 0 && typeof got !== "string" && "refused" in got ? tooBig(input.title) : got;
+        };
+        const one = run(IDEA_TASK, ideaRequest(input, refused), { name: input.title }, (t) => previewIdea(t, input.title), onPartial, read, true, onThinking);
         current = one;
         return one.result;
       };
