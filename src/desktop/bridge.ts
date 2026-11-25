@@ -20,7 +20,7 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type ModelStatus, typ
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
  * "provider", "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task); the shell's: "guided" (a provider that has an
+ * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call log only, never used to choose the model); the shell's: "guided" (a provider that has an
  * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: flat names ending in .md, and their text).
  */
@@ -174,9 +174,10 @@ const isPatch = (x: unknown): boolean =>
   isObject(x) && onlyKeys(x, ["enabled", "baseUrl", "apiKey"]) && (x["enabled"] === undefined || typeof x["enabled"] === "boolean") && (x["baseUrl"] === undefined || isText(x["baseUrl"], 0, 2048)) && (x["apiKey"] === undefined || isText(x["apiKey"], 0, MAX_KEY));
 const isChoice = (x: unknown): boolean => x === null || (isObject(x) && onlyKeys(x, ["provider", "model"]) && isProvider(x["provider"]) && isModelId(x["model"]));
 const isCompletion = (x: unknown): boolean => {
-  if (!isObject(x) || !onlyKeys(x, ["model", "system", "messages", "json", "task"])) return false;
+  if (!isObject(x) || !onlyKeys(x, ["model", "system", "messages", "json", "task", "tier"])) return false;
   if (x["model"] === null || !isChoice(x["model"]) || !isText(x["system"], 0, MAX_SYSTEM) || !isText(x["task"], 1, 100)) return false;
   if (x["json"] !== undefined && typeof x["json"] !== "boolean") return false;
+  if (x["tier"] !== undefined && x["tier"] !== "own" && !(TIERS as readonly unknown[]).includes(x["tier"])) return false;
   const messages = x["messages"];
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > MAX_MESSAGES) return false;
   let total = 0;

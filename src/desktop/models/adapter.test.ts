@@ -6,6 +6,7 @@ import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
 import { Fault } from "./fault";
+import { formatCall, type CallLine } from "../../core/models/call-log";
 import { fakeLauncher } from "./fakes";
 import type { Job, Provider, Standing } from "./provider";
 
@@ -376,7 +377,7 @@ describe("a reply", () => {
 
       it("is not logged, and a thought is not the reply", async () => {
         const lines: string[] = [];
-        const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(l) });
+        const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(formatCall(l)) });
         const pieces: string[] = [];
         expect(await models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result).toBe("ok");
         expect(pieces).toEqual(["ok"]);
@@ -395,16 +396,23 @@ describe("a reply", () => {
 
     it("logs one timing line per call, with sizes and times and never the prompt or the reply", async () => {
       const lines: string[] = [];
-      const models = adapter(all(thinker(10, 2, ["secret reply"])), { log: (l) => lines.push(l) });
+      const models = adapter(all(thinker(10, 2, ["secret reply"])), { log: (l) => lines.push(formatCall(l)) });
       await models.complete({ ...request("claude", "m1"), system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result;
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^model call task=t provider=claude model=m1 prompt=26 first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
+      expect(lines[0]).toMatch(/^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
       expect(lines[0]).not.toMatch(/secret/i);
+    });
+
+    it("logs the tier the request names and the tokens the provider counted", async () => {
+      const calls: CallLine[] = [];
+      const counting = scripted({ stream: async (_job, onText) => { onText("ok"); return { prompt: 1500, cached: 1200, output: 40 }; } });
+      await adapter(all(counting), { log: (c) => calls.push(c) }).complete({ ...request("claude", "m1"), tier: "deep" }, () => undefined).result;
+      expect(calls).toEqual([expect.objectContaining({ tier: "deep", promptTokens: 1500, cachedTokens: 1200, outputTokens: 40, outcome: "ok" })]);
     });
 
     it("logs the outcome of a call that timed out, was stopped or failed", async () => {
       const lines: string[] = [];
-      const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(l), limits: { reply: 60 } });
+      const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(formatCall(l)), limits: { reply: 60 } });
       await models.complete(request("claude", "m"), () => undefined).result.catch(() => undefined);
       const stopping = models.complete(request("claude", "m"), () => undefined);
       await new Promise((r) => setTimeout(r, 30));

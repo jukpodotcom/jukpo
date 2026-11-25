@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activityOf, thoughtOf, createAntigravity, modelsOf, newSession } from "./antigravity";
+import { activityOf, thoughtOf, tokensOf, createAntigravity, modelsOf, newSession } from "./antigravity";
 import { fakeLauncher, peer, testEnvironment, type FakeChild } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -206,4 +206,9 @@ describe("an Antigravity reply that thinks first", () => {
     expect(thoughtOf({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hm" } })).toBe("hm");
     expect([thoughtOf({ sessionUpdate: "agent_message_chunk", content: { text: "reply" } }), thoughtOf({ sessionUpdate: "agent_thought_chunk", content: {} })]).toEqual([null, null]);
   });
+});
+
+it("reads the tokens a prompt's result counted, where the agent says them, for the call log", () => {
+  expect(tokensOf({ inputTokens: 2000, outputTokens: 300, cachedReadTokens: 1800, totalTokens: 2300 })).toEqual({ prompt: 2000, cached: 1800, output: 300 });
+  expect(tokensOf(undefined)).toEqual({ prompt: null, cached: null, output: null });
 });

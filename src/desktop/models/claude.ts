@@ -27,7 +27,8 @@ import { createInterface } from "node:readline";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
-import { cleanWindow, cleanWord, systemPrompt, transcript, type Activity, type Environment, type Job, type PlanReading, type Provider, type Standing } from "./provider";
+import { cleanWindow, cleanWord, systemPrompt, tokenCount, transcript, type Activity, type Environment, type Job, type PlanReading, type Provider, type Standing } from "./provider";
+import { NO_TOKENS, type Tokens } from "./timing";
 
 /** The models Claude Code takes by alias; it picks the latest of each. */
 const ALIASES = ["sonnet", "opus", "haiku"] as const;
@@ -110,7 +111,16 @@ export function readingOf(output: string): PlanReading | null {
 /** The limits alone (`readingOf`'s windows). */
 export const usageOf = (output: string): UsageWindow[] | null => (readingOf(output)?.windows as UsageWindow[] | undefined) ?? null;
 
-type Line = { text: string } | { activity: Activity; thought?: string } | { end: true } | { error: string } | null;
+type Line = { text: string } | { activity: Activity; thought?: string } | { end: true; tokens: Tokens } | { error: string } | null;
+
+/** What a result's `usage` counted: the prompt is its three parts (sent fresh, written to the cache, read from it). */
+export function tokensOf(usage: unknown): Tokens {
+  const u = typeof usage === "object" && usage !== null ? (usage as Record<string, unknown>) : {};
+  const fresh = tokenCount(u["input_tokens"]);
+  const written = tokenCount(u["cache_creation_input_tokens"]) ?? 0;
+  const cached = tokenCount(u["cache_read_input_tokens"]);
+  return { prompt: fresh === null ? null : fresh + written + (cached ?? 0), cached, output: tokenCount(u["output_tokens"]) };
+}
 
 /**
  * One line of `--output-format stream-json`: a piece of text, a sign of life that is not text (a thinking delta or the start of
@@ -123,7 +133,7 @@ export function parseLine(line: string): Line {
   } catch {
     return null;
   }
-  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; thinking?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown };
+  const e = event as { type?: string; event?: { type?: string; delta?: { type?: string; text?: unknown; thinking?: unknown }; content_block?: { type?: string } }; is_error?: boolean; result?: unknown; usage?: unknown };
   if (e.type === "stream_event" && e.event?.type === "content_block_delta") {
     const delta = e.event.delta;
     if (delta?.type === "thinking_delta") return typeof delta.thinking === "string" && delta.thinking !== "" ? { activity: "thinking", thought: delta.thinking } : { activity: "thinking" };
@@ -138,7 +148,7 @@ export function parseLine(line: string): Line {
     return block === "tool_use" || block === "server_tool_use" ? { activity: "working" } : null;
   }
   if (e.type === "result") {
-    if (e.is_error !== true) return { end: true };
+    if (e.is_error !== true) return { end: true, tokens: tokensOf(e.usage) };
     return { error: typeof e.result === "string" && e.result !== "" ? e.result : "it gave no reason" };
   }
   return null;
@@ -222,7 +232,7 @@ export function createClaude(env: Environment): Provider {
     async stream(job: Job, onText, signal, onActivity) {
       const claude = env.find("claude");
       if (!claude) throw NOT_INSTALLED;
-      await withPrompt(systemPrompt(job.system, { json: job.json, textOnly: false }), async (file) => {
+      const tokens = await withPrompt(systemPrompt(job.system, { json: job.json, textOnly: false }), async (file) => {
         const proc = await env.launcher.start(claude, replyArguments(job.model, file), await env.workFolder());
         const stop = killOnAbort(proc, signal);
         let said = "";
@@ -230,24 +240,26 @@ export function createClaude(env: Environment): Provider {
         try {
           // Closing its input tells Claude Code the prompt is complete.
           proc.stdin.end(transcript(job.messages));
-          let ended = false;
+          let ended: Tokens | null = null;
           for await (const line of createInterface({ input: proc.stdout })) {
             const parsed = parseLine(line);
             if (parsed === null) continue;
             if ("text" in parsed) onText(parsed.text);
             else if ("activity" in parsed) onActivity?.(parsed.activity, parsed.thought);
-            else if ("end" in parsed) ended = true;
+            else if ("end" in parsed) ended = parsed.tokens;
             else throw new Fault("FAILED", `Claude Code could not answer: ${excerpt(parsed.error)}`);
           }
           signal.throwIfAborted();
           const code = await proc.exited;
           if (!ended && code !== 0) throw new Fault("FAILED", said.trim() ? `Claude Code stopped without a reply: ${excerpt(said)}` : "Claude Code stopped without a reply.");
+          return ended ?? NO_TOKENS;
         } finally {
           stop();
           proc.kill();
         }
       });
       signal.throwIfAborted();
+      return tokens;
     },
   };
   return provider;

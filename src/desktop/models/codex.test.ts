@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activityOf, thoughtOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel, readingOf, usageOf } from "./codex";
+import { activityOf, thoughtOf, tokensOf, createCodex, disableMcp, modelsOf, SERVER_ARGS, splitModel, readingOf, usageOf } from "./codex";
 import { fakeLauncher, peer, testEnvironment, type FakeChild, type Spawned } from "./fakes";
 import { Fault } from "./fault";
 import type { Job } from "./provider";
@@ -367,4 +367,11 @@ describe("Codex's plan usage", () => {
     await expect(codex((m, io) => (m.method === "account/read" ? io.reply(m.id, { account: { type: "chatgpt" } }) : io.fail(m.id, -1, "no"))).provider.usage!(live())).rejects.toThrow();
     expect(await codex(() => undefined, false).provider.usage!(live())).toBeNull();
   });
+});
+
+it("reads the tokens a turn counted from its token usage, for the call log", () => {
+  expect(tokensOf({ last: { inputTokens: 1800, cachedInputTokens: 1536, outputTokens: 420, reasoningOutputTokens: 300, totalTokens: 2220 }, total: { inputTokens: 1 } })).toEqual({ prompt: 1800, cached: 1536, output: 420 });
+  expect(tokensOf({ total: { inputTokens: 5, outputTokens: 2 } })).toEqual({ prompt: 5, cached: null, output: 2 });
+  expect(tokensOf(null)).toEqual({ prompt: null, cached: null, output: null });
+  expect(tokensOf({ last: { inputTokens: -1, outputTokens: "3" } })).toEqual({ prompt: null, cached: null, output: null });
 });

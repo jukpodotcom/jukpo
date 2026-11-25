@@ -191,7 +191,9 @@ export const WAITING = {
     nextCard: (n: number, doing: string | null = null) => (doing ? `Card ${n} is being written · ${doing}` : `Card ${n} is being written…`),
     nextCardHint: "Usually a few seconds. It appears here on its own as soon as it’s whole; meanwhile you can look back at what you’ve read.",
     questionsWait: "Getting your questions ready",
-    questionsHint: "Each card’s quick check and your practice questions are written from this lesson. Usually about a minute the first time; they appear here on their own. Look back at the lesson meanwhile, or go back to the Space: it carries on.",
+    questionsHint: "Your questions are written from this lesson, usually in a minute or two the first time; they appear here on their own. Look back at the lesson meanwhile, or go back to the Space: it carries on.",
+    /** On the idea's head while its first lesson's questions are written: Practice comes when they do. */
+    questionsHead: "Practice is offered here as soon as they’re written, usually in a minute or two. The lesson is ready to read meanwhile.",
     readSoFar: "What you’ve read so far",
     doneReading: "Done reading",
     openerStill: "Still being written… the rest of it appears here in a moment.",

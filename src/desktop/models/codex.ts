@@ -32,7 +32,8 @@ import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { cleanWindow, cleanWord, systemPrompt, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
+import { cleanWindow, cleanWord, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
+import { NO_TOKENS, type Tokens } from "./timing";
 
 const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed. Install it from https://developers.openai.com/codex/cli, then check again.");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
@@ -154,6 +155,13 @@ function accountOf(account: Json): string | null {
   return [email, plan].filter((x): x is string => x !== null).join(" · ") || null;
 }
 
+/** What a `thread/tokenUsage/updated` counted: the last turn's (the thread has only one), else the thread's whole. */
+export function tokensOf(usage: unknown): Tokens {
+  const u = obj(usage);
+  const turn = obj(u["last"] ?? u["total"]);
+  return { prompt: tokenCount(turn["inputTokens"]), cached: tokenCount(turn["cachedInputTokens"]), output: tokenCount(turn["outputTokens"]) };
+}
+
 export function createCodex(env: Environment): Provider {
   /** The server's arguments: the fixed ones, and every configured MCP server disabled. If the list cannot be read, it throws: nothing runs with servers on. */
   async function serverArgs(codex: string, folder: string, signal: AbortSignal): Promise<string[]> {
@@ -269,6 +277,7 @@ export function createCodex(env: Environment): Provider {
         let turn: unknown;
         // Items that are not the answer: an agent message's commentary ("let me look at...") and anything that is not an agent message.
         const notAnswer = new Set<unknown>();
+        let tokens: Tokens = NO_TOKENS;
         rpc.onNotification = (method, params) => {
           const p = obj(params);
           // The account's limits as this turn spends them: a sparse snapshot, so only the windows it names are said.
@@ -278,6 +287,7 @@ export function createCodex(env: Environment): Provider {
             return;
           }
           if (p["threadId"] !== thread) return;
+          if (method === "thread/tokenUsage/updated") tokens = tokensOf(p["tokenUsage"]);
           const activity = activityOf(method, p);
           if (activity) onActivity?.(activity, thoughtOf(method, p) ?? undefined);
           if (method === "item/started") {
@@ -311,6 +321,7 @@ export function createCodex(env: Environment): Provider {
           if (signal.aborted && turn !== undefined) void rpc.request("turn/interrupt", { threadId: thread, turnId: turn }, new AbortController().signal).catch(() => undefined);
           throw e;
         }
+        return tokens;
       });
     },
   };

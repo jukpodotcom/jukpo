@@ -1,6 +1,8 @@
 /**
  * The models diagnostics page: each provider's state and models, a choice of
- * model for the Standard tier, and a one-shot prompt box. For developers and
+ * model for the Standard tier, a one-shot prompt box, and this device's model
+ * calls summed up per task (the call log: medians of time and tokens), so a
+ * change to the learner's waits is judged on numbers. For developers and
  * the live check; the window shows it only when the app was started
  * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models`
  * and nothing else.
@@ -10,9 +12,37 @@
  * ever in a normal window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type Models, type ProviderId, type ProviderStatus, type Tier } from "../../../core";
+import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type Models, type ProviderId, type ProviderStatus, type TaskCalls, type Tier } from "../../../core";
 
 const label = (p: ProviderStatus) => [p.state, p.account].filter(Boolean).join(" · ");
+const shown = (n: number | null, unit = "") => (n === null ? "–" : `${n}${unit}`);
+
+/** This device's calls per task: how many, and the medians of those that ended with a reply. */
+function Calls({ models }: { models: Models }) {
+  const [calls, setCalls] = useState<TaskCalls[] | null>(null);
+  const load = useCallback(() => void models.calls().then(setCalls, () => setCalls([])), [models]);
+  useEffect(load, [load]);
+  return (
+    <>
+      <h2>Calls on this device</h2>
+      <button type="button" onClick={load}>Refresh</button>
+      <table data-testid="calls">
+        <thead>
+          <tr><th>Task</th><th>Calls</th><th>OK</th><th>Seconds</th><th>First text</th><th>Prompt tokens</th><th>Cached</th><th>Output tokens</th><th>Output chars</th></tr>
+        </thead>
+        <tbody>
+          {(calls ?? []).map((c) => (
+            <tr key={c.task} data-task={c.task}>
+              <td>{c.task}</td><td>{c.calls}</td><td>{c.ok}</td><td>{shown(c.seconds, " s")}</td><td>{shown(c.firstTextSeconds, " s")}</td>
+              <td>{shown(c.promptTokens)}</td><td>{shown(c.cachedTokens)}</td><td>{shown(c.outputTokens)}</td><td>{shown(c.outputChars)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {calls?.length === 0 && <p>No calls logged yet.</p>}
+    </>
+  );
+}
 
 export function Diagnostics({ models }: { models: Models }) {
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
@@ -109,6 +139,7 @@ export function Diagnostics({ models }: { models: Models }) {
       <button type="button" onClick={() => running.current?.stop()}>Stop</button>
       <pre data-testid="reply">{reply}</pre>
       {problem && <p role="alert">{problem}</p>}
+      <Calls models={models} />
     </section>
   );
 }

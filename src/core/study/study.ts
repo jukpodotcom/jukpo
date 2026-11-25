@@ -517,6 +517,8 @@ export function createStudy(deps: StudyDeps): Study {
   // ---- the head ---------------------------------------------------------------------------------
 
   const lessonStateOf = () => (session ? deps.lessons.lessonState(session.idea) : null);
+  /** The idea's first lesson is kept and its first bank is still being written. */
+  const firstBankComing = (idea: IdeaId): boolean => deps.lessons.lessonState(idea)?.step === "questions";
 
   /** Where the lesson stands as the record has it: the lesson to show, if there is one for this idea. */
   const lessonOf = async (): Promise<LessonRead | null> => {
@@ -528,7 +530,9 @@ export function createStudy(deps: StudyDeps): Study {
   /** The head's one action (Start, Continue or Practice) and what is offered besides. */
   const headOf = (r: NonNullable<Awaited<ReturnType<typeof read>>>): Head => {
     const standing = r.learning.ideas.get(r.view.id);
-    const hasBank = r.view.keyPoints.some((k) => k.bank.length > 0);
+    // A lesson's quick checks are not a bank to practise from: Practice waits for a question that is not a card's own, as the
+    // record has it (a first bank still being written here, lost to a restart, or written on another device).
+    const hasBank = r.view.keyPoints.some((k) => k.bank.some((q) => q.card === undefined));
     const readSome = r.view.lesson ? r.view.cardReads.some((c) => c.lesson === r.view.lesson!.file) : false;
     const lessonFirst = !readSome || !!standing?.lesson || !hasBank;
     const level = standing?.level ?? "new";
@@ -604,12 +608,16 @@ export function createStudy(deps: StudyDeps): Study {
     }
   };
 
-  /** Explain it, with the idea's whole-idea typed question if it has one; the head if there is none. */
+  /**
+   * Explain it, with the idea's whole-idea typed question if it has one; the head if there is none. Before the first bank that
+   * brings it is written, the wait for the questions, which the news of the bank turns into Explain it.
+   */
   const toExplain = async (g: number): Promise<void> => {
     const r = await read();
     if (!live(g) || !r || !session) return;
     const typed = bankOf(r.view).filter((q) => isTyped(q) && q.type !== "transfer");
     const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
+    if (!q && firstBankComing(session.idea)) return setStep(g, { kind: "writing", waiting: { for: "questions" }, read: [] }, { lesson: lessonStateOf(), writing: null });
     if (!q) return toHeadNow(g);
     const ask = await asking(r.state, session.idea, q, true);
     if (!live(g)) return;
@@ -1392,7 +1400,17 @@ export function createStudy(deps: StudyDeps): Study {
       return;
     }
     if (m.to === "draft") return showDraft(c.g, m);
-    if (m.to === "news") publish(c.g, { lesson: m.job, writing: m.progress });
+    if (m.to !== "news") return;
+    publish(c.g, { lesson: m.job, writing: m.progress });
+    const step = c.s.step;
+    // The first bank is in (or its job is over): the wait for it after the last card becomes Explain it, and the head offers Practice.
+    if (firstBankComing(c.s.idea)) return;
+    if (step.kind === "writing" && step.waiting.for === "questions" && c.w.lesson) void toExplain(c.g).catch((e) => fail(c.g, e));
+    else if (step.kind === "head") {
+      void read().then((r) => {
+        if (r && live(c.g) && session?.step.kind === "head") publish(c.g, { head: headOf(r) });
+      }).catch(() => undefined);
+    }
   });
 
   return study;

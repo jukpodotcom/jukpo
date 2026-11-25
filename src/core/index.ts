@@ -54,6 +54,7 @@ export type { UpdateLine } from "./device/updates";
 export { ModelError, providersInUse, toModelError } from "./models/models";
 export { learnerMessage } from "./learner-message";
 export type { Models, AskOptions } from "./models/models";
+export type { TaskCalls } from "./models/call-log";
 
 export { createWorkspace } from "./workspace/workspace";
 export type { Workspace, Snapshot, Editing, SpaceView, HomeView, ArchivedSpace } from "./workspace/workspace";

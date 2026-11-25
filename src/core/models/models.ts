@@ -41,6 +41,7 @@ import type { ModelRef } from "../types";
 import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
+import { createCallLog, summarize, type TaskCalls } from "./call-log";
 import { ModelError, toModelError } from "./model-error";
 import { createActivity, type Activity, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
@@ -142,6 +143,8 @@ export interface Models {
   setShowThinking(on: boolean): Promise<void>;
   /** What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt); `refresh` is read again now. */
   usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
+  /** The device's call log summed up per task (call-log.ts): for the diagnostics page, never the learner's. Empty without a device folder. */
+  calls(): Promise<TaskCalls[]>;
 }
 
 const guard = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -305,7 +308,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     purposes.set(request, track.purpose);
     const inner = scheduler.schedule(request, () => {
       track.chose(choice, tier);
-      return port.complete({ model: choice, system, messages, task, ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
+      return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
         options.onStatus?.(status);
       });
@@ -453,5 +456,6 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         const inUse = providersInUse(await port.tiers(), await settings());
         return refresh === undefined ? port.usage(inUse) : port.usage(inUse, refresh);
       }),
+    calls: async () => (files ? summarize(await createCallLog(files).read()) : []),
   };
 }

@@ -20,6 +20,7 @@ import { machine } from "./machine";
 import { homedir } from "node:os";
 import type { CompleteRequest } from "../core/port";
 import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
+import { createCallLog, formatCall, type CallLine } from "../core/models/call-log";
 import { createReplies } from "./models/replies";
 import { createModelsAdapter, type ModelsAdapter } from "./models/adapter";
 import { frameFor } from "./window/window-controls";
@@ -74,7 +75,13 @@ async function registerPort(): Promise<string> {
   for (const m of DEVICE_METHOD_NAMES) handlers[`device:${m}`] = device[m] as (...args: never[]) => unknown;
   const own: Record<(typeof PORT_METHOD_NAMES)[number], () => Promise<string>> = { machine };
   for (const m of PORT_METHOD_NAMES) handlers[`port:${m}`] = own[m];
-  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env, log: (line) => console.info(line) });
+  // Each call's entry goes to the device's call log, and to the terminal for a developer watching.
+  const calls = createCallLog(device);
+  const log = (call: CallLine) => {
+    console.info(formatCall(call));
+    void calls.add(call);
+  };
+  const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env, log });
   models = adapter;
   for (const m of MODELS_METHOD_NAMES.filter((name) => name !== "complete")) handlers[`models:${m}`] = adapter[m] as (...args: never[]) => unknown;
   const theShell = createShell({
