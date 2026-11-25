@@ -903,6 +903,7 @@ describe("a bank kept up", () => {
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.regenerate(w.sid, id);
+    await w.lessons.idle(); // the upkeep that follows the rewrite is over before what is asked while syncing is counted
     const idea = await w.view(id);
     expect(idea.earlierLessons).toHaveLength(1);
     for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 6)) {

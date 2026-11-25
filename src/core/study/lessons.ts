@@ -255,6 +255,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const rewritesNow = Object.fromEntries([...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0));
     void deps.memory.write(JSON.stringify({ rewrites: rewritesNow, checks: Object.fromEntries(checkFailed) })).catch(() => undefined);
   };
+  /** Rewrites asked for while background work was off, by idea: settling their Space writes them. */
+  const owedRewrites = new Map<IdeaId, SpaceId>();
   const quiet = new Set<Promise<void>>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
@@ -723,7 +725,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     async regenerate(space, idea) {
       const view = await lessonOf(space, idea);
-      if (view && view.keyPoints.length > 0) await start(space, idea, true, true);
+      if (!view || view.keyPoints.length === 0) return;
+      // Automatic work (a report, a split): background work, so it waits for the setting; what is owed is kept across the toggle.
+      if (!(await deps.models.workSettings()).background) {
+        owedRewrites.set(idea, space);
+        return;
+      }
+      owedRewrites.delete(idea);
+      await start(space, idea, true, false);
     },
     maintain: (space, idea, urgent) => maintainIdea(space, idea, urgent ?? false),
     answerReport(space, idea, report) {
@@ -746,6 +755,11 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (!handle) return;
       const state = await handle.state();
       const work: Promise<void>[] = [];
+      for (const [idea, owner] of [...owedRewrites]) {
+        if (owner !== space) continue;
+        owedRewrites.delete(idea);
+        work.push(lessons.regenerate(space, idea));
+      }
       for (const idea of ideasOf(state)) {
         if (!idea.lesson || jobs.get(idea.id)?.state.phase === "writing") continue;
         if (idea.frozen) {
