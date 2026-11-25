@@ -31,6 +31,12 @@ test("the diagnostics page lists the four providers' states and gets a reply thr
     await win.getByRole("button", { name: "Ask" }).click();
     await expect(win.getByTestId("reply")).toHaveText("Hi there");
     await win.screenshot({ path: "test-results/models-diagnostics.png" });
+    // The call is in the device's call log, summed up for the task, with none of the prompt or the reply in the log.
+    await win.getByRole("button", { name: "Refresh" }).click();
+    await expect(win.getByTestId("calls").locator('[data-task="diagnostics"] td').nth(1)).toHaveText("1");
+    const log = await win.evaluate(() => window.jukpo.device.readText("model-calls.log"));
+    expect(log).toMatch(/^model call task=diagnostics tier=standard provider=claude model=\S+ .* outcome=ok\n$/);
+    expect(log).not.toMatch(/hello|Hi there/i);
 
     // The API key goes in and only "has a key" comes back; it is not in anything the renderer can read.
     const seen = await win.evaluate(async () => {
