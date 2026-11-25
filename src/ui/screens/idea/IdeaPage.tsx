@@ -1,7 +1,8 @@
 /**
  * The screens/idea/ folder is the idea page: this module, its head (Head),
  * one component per step (steps/, which a sitting's lesson draws too), the
- * highlights on a lesson's cards (Highlights) and the tutor (Tutor).
+ * highlights on a lesson's cards (Highlights), the one toolbar by selected words or a highlight (SelectionToolbar) and the
+ * tutor (Tutor).
  *
  * An idea's page (the route `{ page: "idea" }`): breadcrumbs (led by "Back to History" when
  * the idea was opened from a History row, which goes back to History as it was), the head (the
@@ -26,6 +27,7 @@ import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
 import { Waiting } from "./steps/parts";
 import { StepBody } from "./steps/StepBody";
+import { SelectionTools } from "./SelectionToolbar";
 import { Tutor } from "./Tutor";
 
 export function IdeaPage() {
@@ -79,7 +81,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               <span className="font-medium text-ink">{found.i.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} />}
+          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} /></SelectionTools>}
         </div>
       </div>
     </Frame>

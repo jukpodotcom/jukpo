@@ -164,6 +164,50 @@ describe("the API's edits", () => {
     await space.unhighlight(h);
     expect(ideas(await space.state())[0]?.highlights).toEqual([]);
   });
+
+  it("the words beside a highlight are the latest margin, else what it was made with; blank is none", async () => {
+    const record = await openRecord(fakePort());
+    const { space, idea } = await oneSpace(record);
+    const made = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line", note: "first" });
+    const bare = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "another" });
+    const notes = async () => ideas(await space.state())[0]?.highlights.map((x) => [x.quote, x.note]);
+    expect(await notes()).toEqual([["a line", "first"], ["another", null]]);
+    await space.margin(bare, "why?");
+    await space.margin(made, "second");
+    expect(await notes()).toEqual([["a line", "second"], ["another", "why?"]]);
+    await space.margin(made, "");
+    expect(await notes()).toEqual([["a line", null], ["another", "why?"]]);
+    // Only a highlight of this Space can have words beside it.
+    await expect(space.margin(tid("e", 999) as never, "x")).rejects.toMatchObject({ code: "not-found" });
+  });
+
+  it("the same words beside a highlight again write nothing, and a highlight taken off cannot be written beside", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { space, idea } = await oneSpace(record);
+    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line", note: "made" });
+    const before = port.record.calls.length;
+    await space.margin(h, "made");
+    expect(port.record.calls.length).toBe(before);
+    await space.unhighlight(h);
+    await expect(space.margin(h, "later")).rejects.toMatchObject({ code: "not-found" });
+    expect(ideas(await space.state())[0]?.highlights).toEqual([]);
+  });
+
+  it("a margin line carries no map: a reader that does not know it ignores it, and the Space stays editable", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space, idea } = await oneSpace(record);
+    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line" });
+    await space.margin(h, "beside");
+    const lines = logPaths(port.record).flatMap((p) => port.record.text(p)!.trim().split("\n")).map((l) => JSON.parse(l) as Record<string, unknown>);
+    const margin = lines.find((l) => l["kind"] === "margin")!;
+    expect(margin["map"]).toBeUndefined();
+    // What an older reader sees: a valid envelope of a kind it lacks.
+    expect(parseLine(JSON.stringify({ ...margin, kind: "notYetKnown" }))).toEqual({ kind: "unknown", structural: false });
+    expect((await space.state()).readOnly).toBe(false);
+    expect(id).toBeTruthy();
+  });
 });
 
 describe("no record file is ever rewritten", () => {
@@ -208,6 +252,29 @@ describe("two devices", () => {
     expect(logPaths(a.record).filter((p) => p.includes(rb.device))).toHaveLength(1);
     expect(await space.state()).toEqual(await sb.state());
     expect(ideas(await sb.state()).map((i) => i.title).sort()).toEqual(["From a", "From b"]);
+  });
+
+  it("of margins written on two devices, the later in the order wins on both, even with one device's clock behind", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const { id, space, idea } = await oneSpace(await a.open());
+    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line" });
+    sim.syncAll();
+    const sb = (await b.open()).space(id);
+    await sb.state();
+    // b's clock is a day behind: its margin, written first, is earlier in the order; a's, written after, wins.
+    b.skew = -86_400_000;
+    await sb.margin(h, "from b");
+    sim.advance(1000);
+    await space.margin(h, "from a");
+    sim.syncAll();
+    expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("from a");
+    expect(ideas(await sb.state())[0]?.highlights[0]?.note).toBe("from a");
+    // b, having seen a's, writes after it: its clock is moved past what it saw, so its newer words win.
+    await sb.margin(h, "b again");
+    sim.syncAll();
+    expect(ideas(await space.state())[0]?.highlights[0]?.note).toBe("b again");
+    expect(await space.state()).toEqual(await sb.state());
   });
 
   it("a delete on one device wins over an edit on another, whichever arrives first", async () => {

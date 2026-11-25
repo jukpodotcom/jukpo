@@ -316,7 +316,9 @@ shows until they arrive and stays if drawing fails. Mermaid runs in `securityLev
 no HTML labels, its colours from the theme tokens, one render at a time; its SVG goes through
 `svg.ts`, a DOMPurify allow-list, before it is put in the page, and a diagram that does not parse
 shows its source with "This diagram couldn't be drawn." Highlights are marked in running text
-(paragraphs, list items, quotes, headings, table cells), not in code, maths or diagrams.
+(paragraphs, list items, quotes, headings, table cells, inline code), not in code blocks, maths or diagrams;
+`prose/spans.ts` finds each across bold words and from one paragraph into the next, whitespace runs
+counted as one space, and each drawn piece carries its highlight's id.
 
 What the app can show is said once, in `src/core/content/rich.ts`: the "what you can use" block every prompt
 carries (`CAPABILITIES`), the repairs a validator applies (`repairMarkdown`: tags, comments and images
@@ -333,18 +335,43 @@ italic line after a diagram as its caption and the key-idea quote as a callout. 
 this reads as prose too: `parseLesson` joins runs of one-sentence paragraphs (`grouped`, next to
 `listed` in `src/core/content/steps.ts`); its headings cannot be invented, so it has none.
 
-## Asking about a selection
+## Selected words and highlights
 
-Words selected on the idea page can be asked about: **Ask about this** (the tutor panel opens with them quoted
-above an empty, focused ask box) or **Explain this simpler** (asked at once). Three ways in, one handler
-(`src/ui/screens/idea/AskSelection.tsx`, mounted by the tutor panel, so it is offered exactly where the panel is): a
-small floating action by the selection, the right-click menu (our two entries above Copy, above Cut in the note's
-editor) and Ctrl/Cmd+Shift+A. A selection made with the keyboard or a screen reader counts the same (it is one
-`selectionchange`), and the first askable selection is announced politely.
+Everything that can be done with words on the idea page is offered by **one** small toolbar by them
+(`src/ui/screens/idea/SelectionToolbar.tsx`, mounted once by the idea page around its steps); never two bars at once.
+
+- **Words selected:** **Highlight** and **Note** (in a kept lesson's card), **Ask about this** and **Explain this
+  simpler** (wherever the tutor may be asked). Highlight applies at once, says so politely, and the toolbar becomes that
+  highlight's (so taking it back is one press). Note highlights the words and opens the note under them.
+- **A highlight pressed** (or reached with Tab and opened with Enter or Space): **Add note** or **Edit note**, and **Remove**.
+- **The note** (`NoteBeside.tsx`) is a small box under the highlighted words (over them when there is no room under).
+  It saves as it is typed (after the notes' pause), when the focus leaves it and when it closes, into the Space it was
+  opened in (so a close as the learner leaves still saves); "Saved" shows only after a save succeeded, and a failed one
+  says "Not saved yet" and is tried again at the next of those (`noteSaver.ts`). Escape closes it and gives the focus
+  back to the highlight; Escape from the toolbar gives the focus back where it was before Tab took it there. A highlight with words beside it has a small sign after it, and its note is
+  gathered with it under the idea's note in the notes panel, as before.
+- **The keyboard:** from selected words Tab goes into the toolbar (not from the note's editor, where Tab is the text's);
+  the arrows move along it; Escape puts it away. Chromium selects text from the keyboard only in caret browsing (F7);
+  a highlight already made is reached with Tab either way.
+- **Kept:** a highlight is the `highlight` event, as before; the words beside it are changed later by a `margin`
+  event (`""`: none), the latest winning; the same words again write nothing (decided in the write's own step), and a
+  highlight taken off refuses one. Highlighting words already highlighted, with no note, is that highlight. It has no `map`, so a reader that predates it ignores it and shows the words
+  the highlight was made with; nothing kept before is changed. A highlight the card's text cannot show (its words
+  drawn differently since, or the same words as another) is listed under its card, so none is ever out of reach.
+
+### Asking about a selection
+
+Selected words can be asked about: **Ask about this** (the tutor panel opens with them quoted
+above an empty, focused ask box) or **Explain this simpler** (asked at once). Three ways in, one handler: the
+toolbar, the right-click menu (our two entries above Copy, above Cut in the note's editor) and Ctrl/Cmd+Shift+A. The
+tutor panel offers asking to the toolbar while it is mounted (`useOfferAsk`), so it is offered exactly where the
+panel is. A selection made with the keyboard or a screen reader counts the same (it is one `selectionchange`), and
+the first usable selection is announced politely.
 
 - **Where** is said by the page, in one place (`src/ui/content/selection.ts`): an element whose words may be asked
   about is spread with `askable()` (a lesson card, the opener in the reading view, a question once answered with its
-  feedback, the page idea's own note). A question still being answered is never marked, so it cannot be asked about
+  feedback, the page idea's own note), and a kept lesson's card with `highlightable(card)` too (a highlight may not
+  touch a formula, a code block or a diagram, so each can be drawn where it was made). A question still being answered is never marked, so it cannot be asked about
   by any of the three; marking it is a leak. A selection must begin and end in one marked element. Not offered in a
   sitting, on the Space page (a note there would take the learner away from where they are) or at the opening
   problem before the guess: the tutor panel is not there.

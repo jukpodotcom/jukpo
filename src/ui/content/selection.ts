@@ -1,23 +1,61 @@
 /**
- * The page's selection as words the tutor can be asked about: where it may be
- * asked about, and what text it is.
+ * The page's selection and the learner's highlights, as the one toolbar by the selection needs them: where words may
+ * be asked about or highlighted, what text they are, and which highlight a drawn mark is.
  *
- * Where: a selection is askable only if it begins and ends inside one element
- * marked `askable()` (a lesson card, the reading view, the opener there, the
- * feedback on an answered question, the idea's note). A part of the page that
- * must not be asked about (a question still being answered) is simply never
- * marked, so nothing has to remember to refuse it.
+ * Where: a selection is askable only if it begins and ends inside one element marked `askable()` (a lesson card, the
+ * reading view, the opener there, the feedback on an answered question, the idea's note). A part of the page that
+ * must not be asked about (a question still being answered) is simply never marked, so nothing has to remember to
+ * refuse it. It may be highlighted only if it begins and ends inside one element marked `highlightable(card)` (a kept
+ * lesson's card) and touches nothing drawn (a formula, a code block, a diagram), so every highlight made can be drawn
+ * where it was made.
  *
- * What: the selected text, with each formula touched given as its TeX source
- * between dollars (what is drawn is glyphs a model reads badly, and the copy a
- * screen reader gets would say it twice) and code as its lines. How long it may
- * be and how it is tidied are the tutor's (`passageOf`), not this module's.
+ * What: to ask, the selected text, with each formula touched given as its TeX source between dollars (what is drawn
+ * is glyphs a model reads badly, and the copy a screen reader gets would say it twice) and code as its lines. How long
+ * it may be and how it is tidied are the tutor's (`passageOf`), not this module's. To highlight, the words as seen,
+ * their whitespace run together (what `content/prose/spans.ts` finds again).
+ *
+ * Which: each drawn piece of a highlight carries its id (`highlightPiece`); its first piece is the one the keyboard
+ * reaches, as a button.
  */
 
 const ASKABLE = "data-askable";
 
 /** Spread on the element whose text may be asked about: `{...askable(answered)}`. */
 export const askable = (on = true): Record<string, string> => (on ? { [ASKABLE]: "" } : {});
+
+const CARD = "data-highlight-card";
+const HIGHLIGHT = "data-highlight";
+
+/** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's. */
+export const highlightable = (card: string): Record<string, string> => ({ [CARD]: card });
+
+/** Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written beside it. */
+export function highlightPiece(id: string, first: boolean, noted: boolean): Record<string, string | number | undefined> {
+  if (!first) return { [HIGHLIGHT]: id };
+  return { [HIGHLIGHT]: id, tabIndex: 0, role: "button", "aria-haspopup": "true", "aria-description": noted ? "Your highlight, with a note" : "Your highlight" };
+}
+
+/** The highlight a drawn piece (or anything inside one) belongs to. */
+export const highlightOf = (target: EventTarget | null): string | null => (target instanceof Element ? (target.closest(`[${HIGHLIGHT}]`)?.getAttribute(HIGHLIGHT) ?? null) : null);
+
+/** Shows a highlight as the one being acted on (its toolbar or note open); the returned function stops. */
+export function activate(id: string): () => void {
+  const pieces = [...document.querySelectorAll<HTMLElement>(`mark[${HIGHLIGHT}="${CSS.escape(id)}"]`)];
+  for (const p of pieces) p.setAttribute("data-active", "");
+  return () => pieces.forEach((p) => p.removeAttribute("data-active"));
+}
+
+/** Where a highlight is drawn on the page now: its pieces' bounds, its first piece (to give the focus back to), or null if it is not drawn. */
+export function highlightOnPage(id: string): { rect: DOMRect; first: HTMLElement } | null {
+  const pieces = [...document.querySelectorAll<HTMLElement>(`mark[${HIGHLIGHT}="${CSS.escape(id)}"]`)];
+  if (pieces.length === 0) return null;
+  const rects = pieces.flatMap((p) => [...p.getClientRects()]);
+  const top = Math.min(...rects.map((r) => r.top));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  const left = Math.min(...rects.map((r) => r.left));
+  const right = Math.max(...rects.map((r) => r.right));
+  return { rect: new DOMRect(left, top, right - left, bottom - top), first: pieces.find((p) => p.tabIndex === 0) ?? pieces[0]! };
+}
 
 const elementOf = (node: Node | null): Element | null => (node === null ? null : node instanceof Element ? node : node.parentElement);
 
@@ -70,16 +108,33 @@ function textEnds(range: Range): [Text, Text] | null {
   return first && last ? [first, last] : null;
 }
 
-/** The selection, if it may be asked about: its text and where it is drawn (for the floating action). */
-export function askableSelection(): { text: string; rect: DOMRect } | null {
+/** What is drawn rather than written: a highlight may not touch it. */
+const DRAWN = "pre, [data-tex], .katex, [data-testid='diagram'], [data-testid='diagram-loading'], [data-testid='diagram-failed']";
+
+/** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in. */
+function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: string; quote: string } | null {
+  const home = ends[0].parentElement?.closest(`[${CARD}]`);
+  if (!home || ends[1].parentElement?.closest(`[${CARD}]`) !== home) return null;
+  if (ends.some((t) => t.parentElement?.closest(DRAWN)) || range.cloneContents().querySelector(DRAWN)) return null;
+  // The selection's own text, not the range's: it puts a break between blocks, so two paragraphs' words do not run together.
+  const quote = sel.toString().replace(/\s+/g, " ").trim();
+  return quote === "" ? null : { card: home.getAttribute(CARD)!, quote };
+}
+
+/**
+ * The selection, if anything may be done with it: where it is drawn (for the toolbar), its text if it may be asked
+ * about, and its card and words if it may be highlighted.
+ */
+export function selectionNow(): { rect: DOMRect; ask: string | null; highlight: { card: string; quote: string } | null } | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);
   const ends = textEnds(range);
   if (!ends) return null;
   const home = ends[0].parentElement?.closest(`[${ASKABLE}]`);
-  if (!home || ends[1].parentElement?.closest(`[${ASKABLE}]`) !== home) return null;
-  const text = textOfRange(range);
-  if (text.trim() === "") return null;
-  return { text, rect: range.getBoundingClientRect() };
+  const text = home && ends[1].parentElement?.closest(`[${ASKABLE}]`) === home ? textOfRange(range) : "";
+  const ask = text.trim() === "" ? null : text;
+  const highlight = toHighlight(sel, range, ends);
+  if (ask === null && highlight === null) return null;
+  return { rect: range.getBoundingClientRect(), ask, highlight };
 }

@@ -9,41 +9,113 @@
  * source shows meanwhile, and stays if drawing fails).
  *
  * Highlights (`marks`): the learner's highlighted passages are marked where they sit in
- * plain running text: paragraphs, list items, quotes, headings and table cells. They are
- * not marked in code, maths or diagrams (those are drawn, not text), and a passage that
- * spans markup (a bold word in the middle) is found only in the list below the card.
+ * running text: paragraphs, list items, quotes, headings, table cells and inline code, across
+ * bold words and from one paragraph into the next (`spans.ts` finds them). They are not marked
+ * in code blocks, maths or diagrams (those are drawn, not text). Each marked piece carries its
+ * highlight's id (`content/selection.ts` says how), so pressing it can offer that highlight;
+ * one with words beside it has a small sign after it. `missingMarks` says which highlights
+ * the text cannot show, so the caller can show them another way.
  */
+import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MAX_TEX, loadKatex, renderMath } from "../katex";
-import { markSpans } from "./spans";
+import { highlightPiece } from "../selection";
+import { UNMATCHED, placeQuotes, type Piece } from "./spans";
 import { parse, type Block, type Inline } from "./parse";
 
-/** A plain run with each highlighted passage in it marked. */
-function marked(text: string, marks: readonly string[], key: string): ReactNode {
-  const spans = markSpans(text, marks);
-  if (spans.length === 0) return text;
+/** A highlight as the text draws it: its id, the words kept, and whether words are written beside it. */
+export interface ProseMark {
+  readonly id: string;
+  readonly quote: string;
+  readonly noted: boolean;
+}
+
+/** How the highlights fall in one text: each leaf node's marked pieces. Null when there are none to draw. */
+type Drawing = { readonly at: ReadonlyMap<Inline, number>; readonly pieces: readonly (readonly Piece[])[]; readonly noted: ReadonlySet<string> } | null;
+
+/** The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a stand-in for each formula. */
+function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, number> } {
+  const leaves: string[] = [];
+  const at = new Map<Inline, number>();
+  const runs = (nodes: readonly Inline[]) => {
+    for (const n of nodes) {
+      if (n.t === "text" || n.t === "code") {
+        at.set(n, leaves.length);
+        leaves.push(n.v);
+      } else if (n.t === "math") leaves.push(UNMATCHED);
+      else if (n.t === "br") leaves.push("\n");
+      else runs(n.c);
+    }
+  };
+  const walk = (list: readonly Block[]) => {
+    for (const b of list) {
+      leaves.push("\n");
+      if (b.t === "p" || b.t === "h") runs(b.c);
+      else if (b.t === "ul" || b.t === "ol") b.items.forEach(walk);
+      else if (b.t === "quote" || b.t === "key") walk(b.c);
+      else if (b.t === "table")
+        for (const row of [b.head, ...b.rows])
+          for (const cell of row) {
+            leaves.push("\n");
+            runs(cell);
+          }
+      else if (b.t === "diagram") {
+        leaves.push(UNMATCHED);
+        if (b.caption) runs(b.caption);
+      } else leaves.push(UNMATCHED);
+    }
+  };
+  walk(tree);
+  return { leaves, at };
+}
+
+function drawing(tree: readonly Block[], marks: readonly ProseMark[]): { drawing: Drawing; missing: string[] } {
+  if (marks.length === 0) return { drawing: null, missing: [] };
+  const { leaves, at } = leavesOf(tree);
+  const { pieces, missing } = placeQuotes(leaves, marks);
+  return { drawing: { at, pieces, noted: new Set(marks.filter((m) => m.noted).map((m) => m.id)) }, missing };
+}
+
+/** Which of `marks` the text cannot show (not found in its running text, or the same words as another). */
+export function missingMarks(text: string, marks: readonly ProseMark[]): string[] {
+  return drawing(parse(text), marks).missing;
+}
+
+/** A leaf's text with its marked pieces drawn as marks. */
+function marked(node: Inline, text: string, d: Drawing, key: string): ReactNode {
+  const leaf = d?.at.get(node);
+  const pieces = leaf === undefined ? [] : d!.pieces[leaf]!;
+  if (pieces.length === 0) return text;
   const out: ReactNode[] = [];
   let last = 0;
-  for (const [from, to] of spans) {
+  for (const { from, to, id, first, last: end } of pieces) {
     if (from > last) out.push(text.slice(last, from));
-    out.push(<mark key={`${key}-${from}`} data-testid="highlight" className="rounded-chip bg-amber/25 text-ink">{text.slice(from, to)}</mark>);
+    const noted = d!.noted.has(id);
+    out.push(
+      // One highlight in several pieces reads as one: only its ends are rounded.
+      <mark key={`${key}-${from}`} data-testid="highlight" {...highlightPiece(id, first, noted)} className={`cursor-pointer bg-amber/25 text-ink hover:bg-amber/40 focus-visible:outline-2 focus-visible:outline-ring data-[active]:bg-amber/45 ${first ? "rounded-l-chip" : ""} ${end ? "rounded-r-chip" : ""}`}>
+        {text.slice(from, to)}
+      </mark>,
+    );
+    // Words beside it: a small sign after its last piece, which offers the highlight too.
+    if (end && noted) out.push(<span key={`${key}-${from}-n`} data-testid="note-sign" {...highlightPiece(id, false, false)} aria-hidden className="mx-0.5 inline-flex cursor-pointer align-super text-amber"><StickyNote className="size-3" /></span>);
     last = to;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
 
-function inline(nodes: readonly Inline[], marks: readonly string[], key: string): ReactNode[] {
+function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] {
   return nodes.map((n, i) => {
     const k = `${key}.${i}`;
     switch (n.t) {
-      case "text": return <Fragment key={k}>{marked(n.v, marks, k)}</Fragment>;
-      case "code": return <code key={k} className="rounded-chip bg-hover px-1 font-mono text-small">{n.v}</code>;
+      case "text": return <Fragment key={k}>{marked(n, n.v, d, k)}</Fragment>;
+      case "code": return <code key={k} className="rounded-chip bg-hover px-1 font-mono text-small">{marked(n, n.v, d, k)}</code>;
       case "math": return <Maths key={k} tex={n.tex} display={false} />;
       case "br": return <br key={k} />;
-      case "strong": return <strong key={k}>{inline(n.c, marks, k)}</strong>;
-      case "em": return <em key={k}>{inline(n.c, marks, k)}</em>;
-      case "del": return <del key={k} className="text-soft">{inline(n.c, marks, k)}</del>;
+      case "strong": return <strong key={k}>{inline(n.c, d, k)}</strong>;
+      case "em": return <em key={k}>{inline(n.c, d, k)}</em>;
+      case "del": return <del key={k} className="text-soft">{inline(n.c, d, k)}</del>;
     }
   });
 }
@@ -136,7 +208,7 @@ function useTheme(): string {
   );
 }
 
-function blocks(list: readonly Block[], marks: readonly string[], key: string, tight = false): ReactNode[] {
+function blocks(list: readonly Block[], marks: Drawing, key: string, tight = false): ReactNode[] {
   return list.map((b, i) => {
     const k = `${key}.${i}`;
     switch (b.t) {
@@ -170,20 +242,22 @@ function blocks(list: readonly Block[], marks: readonly string[], key: string, t
 }
 
 /**
- * `marks` are passages the learner highlighted: shown marked where they sit in plain text.
+ * `marks` are passages the learner highlighted: shown marked where they sit in running text.
  * `lead` sets the text as an introduction: a size up and quieter (a lesson's opener read through).
  */
-export function Prose({ text, marks = [], lead = false }: { text: string; marks?: readonly string[]; lead?: boolean }) {
-  return <div className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(parse(text), marks, "p")}</div>;
+export function Prose({ text, marks = NONE, lead = false }: { text: string; marks?: readonly ProseMark[]; lead?: boolean }) {
+  const tree = parse(text);
+  return <div className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(tree, drawing(tree, marks).drawing, "p")}</div>;
 }
+const NONE: readonly ProseMark[] = [];
 
 /**
  * One line of model-written text (a question, an option, a tip) as running text inside
  * something that takes only text (a button, a list item): `code`, **bold**, *italic* and $maths$ are drawn;
  * anything that is more than a paragraph is shown as the plain text it was.
  */
-export function Line({ text, marks = [] }: { text: string; marks?: readonly string[] }) {
+export function Line({ text }: { text: string }) {
   const tree = parse(text);
   const only = tree.length === 1 && tree[0]!.t === "p" ? tree[0] : null;
-  return <>{only ? inline(only.c, marks, "l") : text}</>;
+  return <>{only ? inline(only.c, null, "l") : text}</>;
 }

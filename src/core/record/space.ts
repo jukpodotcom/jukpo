@@ -145,6 +145,12 @@ export interface SpaceHandle {
   recordCheck(check: CheckInput): Promise<void>;
   highlight(highlight: HighlightInput): Promise<EventId>;
   unhighlight(highlight: EventId): Promise<void>;
+  /**
+   * Sets what is written beside a highlight of this Space (`""`: nothing). Words the same as those beside it now write
+   * nothing, decided in the same step as the write, so two saves racing cannot lose an edit. Refuses (`not-found`) a
+   * highlight taken off.
+   */
+  margin(highlight: EventId, note: string): Promise<void>;
 
   /** A note as it is on disk, with what to hand back to write it. */
   readNote(ref: NoteRef): Promise<Note>;
@@ -472,6 +478,13 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       change((_state, fold) => {
         needEvent(fold, highlight, "highlight");
         return { drafts: [{ kind: "unhighlight", highlight }], result: undefined };
+      }),
+    margin: (highlight, note) =>
+      change((_state, fold) => {
+        needEvent(fold, highlight, "highlight");
+        if (fold.unhighlighted.has(highlight)) throw new RecordError("not-found", `${highlight} was taken off`);
+        const now = fold.margins.get(highlight)?.note ?? fold.highlights.get(highlight)?.note ?? "";
+        return { drafts: now === note ? [] : [{ kind: "margin", highlight, note }], result: undefined };
       }),
 
     addArea: ({ title, afterThis = "", by = "learner", at }) => {

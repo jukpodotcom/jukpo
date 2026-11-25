@@ -267,10 +267,20 @@ export interface Study {
   report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string): Promise<void>;
   /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
-  /** Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it was made on. */
-  highlight(card: CardId, quote: string, note?: string): Promise<void>;
+  /**
+   * Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it
+   * was made on. Says which highlight holds the words (the one already there, if the same words are highlighted with nothing beside
+   * them), or null if nothing was kept (no card on screen, no words, or the write failed: the page's error says so).
+   */
+  highlight(card: CardId, quote: string, note?: string): Promise<EventId | null>;
   /** Takes a highlight (or margin note) off. */
   unhighlight(highlight: EventId): Promise<void>;
+  /**
+   * Sets the words beside a highlight of `space` (blank: none), whichever idea is on screen by then (a note box closing
+   * as the learner leaves saves too). Longer is cut, like a margin note made with the highlight. True once written (or
+   * nothing needed writing); false if it could not be, so the caller keeps the words and tries again.
+   */
+  margin(space: SpaceId, highlight: EventId, note: string): Promise<boolean>;
   /** After an error: begins the page again. */
   retry(): Promise<void>;
   /** A minute has passed: material on screen is still on screen (the rule's heartbeat), and the tag of the question being asked is worked out again. */
@@ -1185,16 +1195,33 @@ export function createStudy(deps: StudyDeps): Study {
       const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
       // The Space it is made in, taken now: another idea may be open by the time it is written.
       const handle = spaceOf();
-      if (!c || !handle || !file || !there || words === "") return;
+      if (!c || !handle || !file || !there || words === "") return null;
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
-        // The same words, with nothing beside them, are already highlighted.
+        // The same words are already highlighted: with nothing new to write beside them, that highlight is the one.
         const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
-        if (!margin && had.some((h) => h.card === card && h.lesson === file && h.quote === words && h.note === null)) return;
-        await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
+        const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === file && h.quote === words);
+        if (same) return same.id;
+        const id = await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
         await deps.changed();
+        return id;
       } catch (e) {
         fail(c.g, e);
+        return null;
+      }
+    },
+
+    async margin(space, highlight, note) {
+      const handle = deps.record()?.space(space);
+      if (!handle) return false;
+      try {
+        // Nothing changed is nothing written (the record decides, in one step with the write).
+        await handle.margin(highlight, note.trim().slice(0, MAX_MARGIN_NOTE));
+        await deps.changed();
+        return true;
+      } catch {
+        // The box keeps the words and says they are not saved; its next save tries again.
+        return false;
       }
     },
 

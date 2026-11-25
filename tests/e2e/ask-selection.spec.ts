@@ -54,13 +54,13 @@ test("words selected in a card: the floating action asks about them, and the req
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     const card = win.getByTestId("card-text").locator("p").first();
     await expect(card).toHaveText("Card one says keys move.");
-    await expect(win.getByTestId("ask-selection")).toHaveCount(0);
+    await expect(win.getByTestId("selection-toolbar")).toHaveCount(0);
 
     // Selected with the mouse: the action is by the words, and says nothing on its own until the pointer is up.
     await card.click({ clickCount: 3 });
-    const action = win.getByTestId("ask-selection");
+    const action = win.getByTestId("selection-toolbar");
     await expect(action).toBeVisible();
-    await expect(win.getByTestId("ask-selection-status")).toContainText("Ask about this");
+    await expect(win.getByTestId("selection-status")).toContainText("ask about this");
     await action.getByRole("button", { name: "Ask about this" }).click();
     // The panel opens with the words quoted above an empty, focused ask box.
     await expect(win.getByTestId("tutor-quote")).toContainText("Card one says keys move.");
@@ -76,7 +76,7 @@ test("words selected in a card: the floating action asks about them, and the req
 
     // Explain this simpler asks at once.
     await card.click({ clickCount: 3 });
-    await win.getByTestId("ask-selection").getByRole("button", { name: "Explain this simpler" }).click();
+    await win.getByTestId("selection-toolbar").getByRole("button", { name: "Explain this simpler" }).click();
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_EXPLAIN);
     await expect.poll(async () => (await sent(scratch, EXPLAIN_MARKER)).at(-1)).toMatchObject({ task: "explain this passage simpler", passage: "Card one says keys move." });
     // The idea asked about without a selection is today's request: no passage.
@@ -105,16 +105,16 @@ test("a question being answered is not offered, by the action, the right-click m
     // The menu over it is Copy alone, and nothing else offers to ask.
     await expect.poll(menus.entries).toEqual([["copy"]]);
     await win.keyboard.press("Control+Shift+A");
-    await expect(win.getByTestId("ask-selection")).toHaveCount(0);
+    await expect(win.getByTestId("selection-toolbar")).toHaveCount(0);
     await expect(win.getByTestId("tutor-quote")).toHaveCount(0);
-    await expect(win.getByTestId("ask-selection-status")).toHaveText("");
+    await expect(win.getByTestId("selection-status")).toHaveText("");
 
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
     // Answered: the question and its feedback may be asked about, our entries above Copy.
     await selectAll(prompt);
-    await expect(win.getByTestId("ask-selection")).toBeVisible();
+    await expect(win.getByTestId("selection-toolbar")).toBeVisible();
     await expect(async () => {
       await prompt.click({ button: "right" });
       expect((await menus.entries()).at(-1)).toEqual(["Ask about this", "Explain this simpler", "-", "copy"]);
@@ -125,7 +125,7 @@ test("a question being answered is not offered, by the action, the right-click m
 
     // And the shortcut.
     await selectAll(prompt);
-    await expect(win.getByTestId("ask-selection")).toBeVisible();
+    await expect(win.getByTestId("selection-toolbar")).toBeVisible();
     await win.keyboard.press("Control+Shift+A");
     await expect(win.getByTestId("tutor-quote")).toContainText("Which moves when a node joins");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
@@ -159,7 +159,7 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     await expect(editor).toBeFocused();
     await win.keyboard.press("Control+End");
     await win.keyboard.press("Shift+Home");
-    await expect(win.getByTestId("ask-selection-status")).toContainText("Ctrl+Shift+A");
+    await expect(win.getByTestId("selection-status")).toContainText("Ctrl+Shift+A");
     // In the note's editor the menu keeps its editing entries, ours above them.
     await expect(async () => {
       await editor.locator(".cm-line").last().click({ button: "right" });
