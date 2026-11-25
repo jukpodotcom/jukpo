@@ -6,6 +6,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { IDEA_MARKER } from "../../src/core";
+import { ADDED_IDEA, LEAF_AREA } from "../support/canned/drafting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -29,10 +31,10 @@ async function events(home: string, title: string): Promise<Event[]> {
 
 type Model = Awaited<ReturnType<typeof fakeSpacesModel>>;
 
-/** `delay` is the fake model's pause between pieces of a reply: long enough, where a test looks at the focus while it drafts, to be seen. */
-async function withSpace(run: (ctx: { win: Page; home: string; model: Model }) => Promise<void>, delay = 40) {
+/** A test that looks at a draft under way holds its reply open (`holdUntil`) and lets it go (`release`): no timing is relied on. */
+async function withSpace(run: (ctx: { win: Page; home: string; model: Model }) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-add-");
-  const model = await fakeSpacesModel(scratch, delay);
+  const model = await fakeSpacesModel(scratch, 40);
   const { app, home, close } = await launch({
     env: model.env,
     before: async (h) => {
@@ -93,7 +95,11 @@ test("Add an area: the learner's name and what it should cover are written, the 
 });
 
 test("Add an idea from an area's menu: its key points are drafted as they stream, and it lands last in the area as a New idea", async () => {
-  await withSpace(async ({ win, home }) => {
+  await withSpace(async ({ win, home, model }) => {
+    // The reply streams its first key point, then is held until the test has seen the draft under way.
+    const config = await model.claude.config();
+    const half = ADDED_IDEA.indexOf("Green light");
+    await model.claude.configure({ ...config, replies: [{ when: IDEA_MARKER, reply: [ADDED_IDEA.slice(0, half), ADDED_IDEA.slice(half)], holdUntil: "idea" }, ...(config.replies ?? [])] });
     const light = area(win, "Light reactions");
     await light.getByRole("button", { name: "Actions for Light reactions" }).click();
     await win.getByRole("menuitem", { name: "Add an idea…" }).click();
@@ -110,6 +116,7 @@ test("Add an idea from an area's menu: its key points are drafted as they stream
     await expect(light.getByTestId("adding-status")).toHaveText("Drafting the key points of “Why leaves are green”…");
     await expect(light.locator("[data-arriving-point]").first()).toBeVisible({ timeout: patiently(10_000) });
     await shot(win, "add-idea-drafting");
+    await model.claude.release("idea");
     await expect(light.locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/], { timeout: patiently(10_000) });
     await expect(light.getByRole("button", { name: "Why leaves are green", exact: true })).toHaveAttribute("aria-description", /^New/);
     await expect(light.locator("[data-adding-idea]")).toHaveCount(0);
@@ -178,8 +185,11 @@ test("an added idea: Stop writes nothing; a draft the size test refuses says why
 });
 
 test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel, and the focus on what was added", async () => {
-  await withSpace(async ({ win, home }) => {
+  await withSpace(async ({ win, home, model }) => {
     const key = (k: string) => win.keyboard.press(k);
+    // Both drafts are held open until the test has seen the focus on their Stop, then let go.
+    const config = await model.claude.config();
+    await model.claude.configure({ ...config, replies: [{ when: 'Area to open: "Leaf structure"', reply: [LEAF_AREA], holdUntil: "area" }, { when: IDEA_MARKER, reply: [ADDED_IDEA], holdUntil: "idea" }, ...(config.replies ?? [])] });
 
     // Escape closes the dialog, writes nothing, and the focus is back on the button.
     await tabTo(win, "Add an area");
@@ -198,6 +208,7 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await win.keyboard.type("Where it happens.");
     await key("Enter");
     await focused(win, "Stop drafting Leaf structure");
+    await model.claude.release("area");
     await expect(area(win, "Leaf structure").getByTestId("area-status")).toHaveText("2 ideas", { timeout: patiently(15_000) });
     await focused(win, "Leaf layers");
 
@@ -210,7 +221,8 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await win.keyboard.type("Why leaves are green");
     await key("Enter");
     await focused(win, "Stop drafting Why leaves are green");
+    await model.claude.release("idea");
     await focused(win, "Why leaves are green");
     await expect(area(win, "Light reactions").locator("[data-idea-chip]")).toHaveText([/Photosystem II/, /Why leaves are green/]);
-  }, 250);
+  });
 });
