@@ -4,8 +4,9 @@
  * shows. Pure and synchronous: study.ts tells it each step put on screen (`note`) and asks for the plan (`planOf`),
  * the step a press on the rail shows (`lookAt`) and where Alt+↑/↓ goes (`along`).
  *
- * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up, one step
- * per card, its wrap-up, Explain it), a practice round (the questions asked so far, the one on screen, then "…", since
+ * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up when its
+ * opener asks for something, one step per card, its wrap-up: Explain it, the quick questions on what it missed, the
+ * lesson's end), a practice round (the questions asked so far, the one on screen, then "…", since
  * a round has no length; its wrap-up is the round's end), or a run of "I already know this" (its questions, whose
  * number is known). The groups always come in one order: Warm-up · Lesson · Questions · Wrap-up, each only where the
  * walk has it. Back at the head, the walk is over and the trail starts again.
@@ -28,6 +29,7 @@ import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";
 import type { Hash } from "../record/sha256";
 import type { Opener } from "../types";
+import { openerAsks } from "./reading";
 import type { Ask, Step } from "./study";
 
 /** What the learner set out on from the head. */
@@ -103,7 +105,7 @@ const questionKey = (id: QuestionId): string => `q:${id}`;
 
 const walkOf = (step: Step): WalkKind | null => {
   switch (step.kind) {
-    case "opener": case "guessed": case "card": case "compare": case "explain": case "writing": return "lesson";
+    case "opener": case "card": case "explain": case "recall": case "end": case "writing": return "lesson";
     case "practice": case "stopped": return "practice";
     case "know": return "know";
     case "head": case "reading": return null;
@@ -147,10 +149,10 @@ function askedOf(ask: Ask, walk: WalkKind): AskedWord {
 /** Where the step on screen is in its walk, as a dot's key; null where no dot is (a round's end is the wrap-up's). */
 function hereOf(step: Step): string | null {
   switch (step.kind) {
-    case "opener": case "guessed": return WARM;
+    case "opener": return WARM;
     case "card": return cardKey(step.index);
     case "writing": return step.waiting.for === "opener" ? WARM : step.waiting.for === "card" ? cardKey(step.waiting.index) : WRAP;
-    case "compare": case "explain": case "stopped": return WRAP;
+    case "explain": case "recall": case "end": case "stopped": return WRAP;
     case "practice": return step.ask ? questionKey(step.ask.question.id) : step.done ? WRAP : null;
     case "know": return step.result === null && step.ask ? questionKey(step.ask.question.id) : null;
     case "head": case "reading": return null;
@@ -170,7 +172,8 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
   if (walk === "lesson") {
     const cardHere = step.kind === "card" ? step.index : step.kind === "writing" && step.waiting.for === "card" ? step.waiting.index : -1;
     const past = here === WRAP;
-    groups.push({ kind: "warmUp", more: false, dots: [dot(WARM, 1, { kind: "opener", opener: lesson?.opener?.kind ?? null }, here === WARM ? "here" : "done", lesson?.opener != null)] });
+    // A hook or worked example tops the first card: only an opener that asks for something is a step of its own.
+    if (!lesson?.opener || openerAsks(lesson.opener.kind) || here === WARM) groups.push({ kind: "warmUp", more: false, dots: [dot(WARM, 1, { kind: "opener", opener: lesson?.opener?.kind ?? null }, here === WARM ? "here" : "done", lesson?.opener != null)] });
     const count = Math.max(lesson?.cards.length ?? 0, trail.reached + 1, cardHere + 1);
     const cards = Array.from({ length: count }, (_, i) => {
       const card = lesson?.cards[i];

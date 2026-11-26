@@ -63,7 +63,7 @@ async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt
   return { ...w, ws };
 }
 
-/** The learner opens the idea, is asked the typed question and sends this answer: the next thing is for them to mark it. */
+/** The learner opens the idea, is asked the typed question and sends this answer: it is graded at once. */
 async function sends(w: Awaited<ReturnType<typeof started>>, text: string) {
   await w.ws.study.open(w.space, w.idea);
   await w.ws.study.practice();
@@ -79,12 +79,9 @@ describe("the workspace's grading triggers", () => {
     await settle();
     expect(await w.graded()).toEqual([true]);
   });
-  it("marking an answer grades that answer alone, and not the others waiting", async () => {
+  it("sending an answer grades that answer alone, at once, and not the others waiting", async () => {
     const two = await started(2);
     await sends(two, "words now");
-    expect(await two.graded()).toEqual([false, false, false]);
-    await two.ws.study.marked({ by: { kind: "learner" }, points: { [two.k]: { mark: "gotIt" } } });
-    await settle();
     expect(await two.graded()).toEqual([false, false, true]);
   });
   it("leaving an idea grades what is short of a batch", async () => {
@@ -121,11 +118,9 @@ describe("the workspace's grading triggers", () => {
     await settle();
     expect(await left.graded()).toEqual([true]);
   });
-  it("with Prepare ahead off, marking an answer grades it at once", async () => {
+  it("with Prepare ahead off, sending an answer grades it at once", async () => {
     const now = await started(0, "gotIt", false);
     await sends(now, "words now");
-    await now.ws.study.marked({ by: { kind: "learner" }, points: { [now.k]: { mark: "gotIt" } } });
-    await settle();
     expect(await now.graded()).toEqual([true]);
   });
   it("with Prepare ahead off, what an earlier run left waiting is graded when the app starts", async () => {

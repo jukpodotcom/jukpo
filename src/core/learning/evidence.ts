@@ -5,13 +5,20 @@
  * whether an "I already know this" run passed.
  *
  * Hides how the marks of an answer are combined: a tap is graded by code and
- * is confirmed at once; a typed answer is confirmed only when the learner's
- * mark and the model's agree (same class: Got it or Mostly / Partly / Not
- * yet), and then the lower of the two stands. A model's Got it or Mostly
+ * is confirmed at once. A typed answer is graded by the model first: with no
+ * learner mark, the model's mark (after the quote check) is confirmed, whatever
+ * it is, unless the learner disputed it ("I did say that"): then nothing is
+ * confirmed and the point is timed as Got it, the learner's claim. Where the
+ * learner marked it too (the self-marking used when no model could grade, and
+ * every answer before model-first grading), it is confirmed only when the
+ * learner's mark and the model's agree (same class: Got it or Mostly / Partly /
+ * Not yet), and then the lower of the two stands. A model's Got it or Mostly
  * that does not quote the learner's words reads as Partly (the quote check).
  * A model that says "untested" about a point the learner marked leaves the
  * learner's mark unconfirmed, and final: nothing waits for a grade that will
  * not come. A point every grade leaves out is left out: not an attempt at it.
+ * A typed answer no one has graded yet has no outcome: it is pending (the model
+ * is still to read it), and nothing times the point until a grade lands.
  *
  * The quote check is loose about case, spacing, punctuation and about one typo
  * in eight letters (a swap of two letters is one typo). It refuses a quote of
@@ -30,19 +37,22 @@ import type { AttemptAnswer, Grade, Mark } from "../types";
 /** The words a grader reads in an answer: what was typed, or the reason given with a pick; "" if there are none. */
 export const wordsOf = (answer: AttemptAnswer): string => ("text" in answer ? answer.text : "reason" in answer ? (answer.reason ?? "") : "");
 
+/** Whether an answer has words a model is still to read: typed (or a pick's reason) and no model grade yet. Its outcome is pending, or none yet. */
+export const waitsForModel = (a: { readonly answer: AttemptAnswer; readonly grades: readonly Grade[] }): boolean => wordsOf(a.answer).trim() !== "" && !a.grades.some((g) => g.by.kind === "model");
+
 /** What `readAnswer` needs of an answer. */
 export interface Answered {
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
   readonly grades: readonly Grade[];
-  /** The learner said "I did say that": for timing, their own mark stands. */
+  /** The learner said "I did say that" (of this point, or of the whole answer): for timing, their own mark (or claim) stands. */
   readonly disputed: boolean;
 }
 
 export interface Outcome {
   /** The mark that counts toward a level: the confirmed one (the lower of the two), else the lowest known. */
   readonly mark: Mark;
-  /** Settled: code graded it, or the learner and the model agree. Only a confirmed outcome moves a level. */
+  /** Settled: code graded it, the model graded it alone and it was not disputed, or the learner and the model agree. Only a confirmed outcome moves a level. */
   readonly confirmed: boolean;
   /** A typed answer still waiting for a model's grade. */
   readonly pending: boolean;
@@ -161,6 +171,9 @@ export function readAnswer(a: Answered, point: KeyPointId): { outcome: Outcome |
       const low = lower(learner, model);
       return { mark: low, confirmed: classOf(learner) === classOf(model), pending: false, timing: a.disputed ? learner : low, error };
     }
+    // Graded by the model first, with no mark of the learner's: the model's stands, unless the learner disputed it, which
+    // settles nothing and times the point by their claim that they said it.
+    if (model !== null && learner === null) return a.disputed ? { mark: model, confirmed: false, pending: false, timing: "gotIt", error } : { mark: model, confirmed: true, pending: false, timing: model, error };
     const only = learner ?? model;
     if (only === null) return null;
     return { mark: only, confirmed: false, pending: model === null && !modelSilent, timing: only, error };

@@ -56,7 +56,7 @@ export function SittingPage() {
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
           {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
-          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "recall", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
             {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
           </PlanRail>
         </div>
@@ -74,7 +74,6 @@ function Bar({ sitting }: { sitting: SittingState }) {
     step.kind === "overview" ? "The big picture"
     : step.kind === "reteach" ? `${SITTING.reteach} · ${step.idea}`
     : step.kind === "question" ? `Revisit · ${step.idea}`
-    : step.kind === "recall" ? `${SITTING.recall} · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
     : step.kind === "everything" ? SITTING.everything
@@ -135,7 +134,6 @@ function StepView({ sitting }: { sitting: SittingState }) {
         </StepCard>
       );
     case "question":
-    case "recall":
     case "reask": {
       const practice = session?.step.kind === "practice" ? session.step : null;
       if (!session || !practice) return <Wait text={WAITING.sittingChoosing} />;
@@ -147,8 +145,8 @@ function StepView({ sitting }: { sitting: SittingState }) {
               study={ws.study}
               rules={session.rules}
               showTag
-              activity={step.kind === "question" && practice.ask.tag.counts ? "recall" : "practice"}
-              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : step.kind === "recall" ? <p className="text-small text-faint">Once more, now the lesson is read.</p> : undefined}
+              activity="practice"
+              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
               next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
             />
           ) : (
@@ -175,7 +173,7 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
     <>
       {step.recap && <p data-testid="sitting-recap" className="text-body text-soft">Last time: {step.recap}</p>}
       {session && session.step.kind !== "head" ? (
-        session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} leave={stop} onBack={() => void ws.sittings.stop()} />
+        session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} title={step.idea} sitting leave={stop} onBack={() => void ws.sittings.stop()} />
       ) : (
         <Wait text={WAITING.sittingOpening} />
       )}

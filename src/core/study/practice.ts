@@ -30,7 +30,7 @@
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";
 import { nextQuestion, type Choice } from "../learning/bank";
-import { succeeded } from "../learning/evidence";
+import { succeeded, waitsForModel } from "../learning/evidence";
 import type { Rules } from "../learning/rules";
 import type { IdeaView } from "../record/replay";
 import type { Question } from "../types";
@@ -121,9 +121,12 @@ export function ask(at: PracticeAt): Asked {
   return at.asked.size === 0 ? { to: "nothing" } : { to: "end", fresh: fresh(at) };
 }
 
-/** The tally after an answer, right or not: the rules' misses in a row stop free study. */
-export function tally(t: Tally, right: boolean, rules: Rules): Tally {
-  const misses = right ? 0 : t.misses + 1;
+/**
+ * The tally after an answer, right or not: the rules' misses in a row stop free study. `null`: not known yet (a typed
+ * answer the model is still to read): it is counted as answered, neither right nor a miss.
+ */
+export function tally(t: Tally, right: boolean | null, rules: Rules): Tally {
+  const misses = right === null ? t.misses : right ? 0 : t.misses + 1;
   return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses, stop: misses >= rules.stopAfterMisses };
 }
 
@@ -151,7 +154,7 @@ export function knowNext(questions: readonly Question[], index: number): KnowNex
 export function runResult(view: Pick<IdeaView, "id" | "keyPoints">, learning: Pick<SpaceLearning, "ideas">, attempts: readonly EventId[]): RunResult {
   const level = learning.ideas.get(view.id)?.level;
   if (level === "holding" || level === "mastered") return { result: "passed" };
-  if (view.keyPoints.some((k) => k.evidence.some((a) => attempts.includes(a.id) && a.outcome?.pending))) return { result: "reading" };
+  if (view.keyPoints.some((k) => k.evidence.some((a) => attempts.includes(a.id) && (a.outcome?.pending || (a.outcome === null && waitsForModel(a)))))) return { result: "reading" };
   // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
   let first: KeyPointId | null = null;
   for (const id of attempts) {

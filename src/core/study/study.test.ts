@@ -62,6 +62,11 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean } = {
   return { port, space, idea, kp, study, spaceId, right, deps, asked, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen };
 }
 
+/** Lets work started without being awaited (the grader's answer, a redraw) finish. */
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
 describe("studying an idea", () => {
   it("an idea open in a sitting is the idea on screen for priority, and is not once the sitting's step is left", async () => {
     const w = await world();
@@ -110,7 +115,7 @@ describe("studying an idea", () => {
     expect(w.study.state()!.guess).toBe("a part failed");
   });
 
-  it("a guess is shown back before the lesson, kept through the cards, compared after the last card, and then Explain it", async () => {
+  it("a guess sent goes straight to the first card, stays held through the cards and Explain it, and is no step of its own", async () => {
     const w = await world({ typedFirst: true });
     await w.study.open(w.spaceId, w.idea);
     await w.study.continueLesson();
@@ -118,19 +123,14 @@ describe("studying an idea", () => {
     expect(w.study.state()!.step.kind).toBe("opener");
     w.study.guess("a part failed");
     await w.study.submitGuess();
-    expect(w.study.state()!.step).toMatchObject({ kind: "guessed" });
-    expect(w.study.state()!.guess).toBe("a part failed");
-    await w.study.startCards();
     expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    expect(w.study.state()!.guess).toBe("a part failed");
     for (;;) {
       await w.right();
       const step = w.study.state()!.step;
       await w.study.next();
       if (step.kind === "card" && step.index + 1 === step.of) break;
     }
-    expect(w.study.state()!.step.kind).toBe("compare");
-    expect(w.study.state()!.guess).toBe("a part failed");
-    await w.study.next();
     expect(w.study.state()!.step.kind).toBe("explain");
     expect(w.study.state()!.guess).toBe("a part failed");
   });
@@ -361,7 +361,7 @@ describe("the 30-minute rule, in one module", () => {
 });
 
 describe("a typed answer", () => {
-  it("is written as an attempt the moment it is sent, kept when the learner leaves, and marked when they come back", async () => {
+  it("is written as an attempt the moment it is sent and answered at once; with no model to grade it now, the learner marks it", async () => {
     const w = await world({ readDaysAgo: 2, typedFirst: true });
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice();
@@ -369,12 +369,12 @@ describe("a typed answer", () => {
     const evidence = async () => (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(await evidence()).toHaveLength(1);
     expect((await evidence())[0]!.grades).toEqual([]);
-    await w.study.leave();
-    await w.study.open(w.spaceId, w.idea);
-    await w.study.practice();
-    const ask = (w.study.state()!.step as unknown as { ask: { stage: string; sent: string } }).ask;
-    expect(ask).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
-    await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[(await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.id, { mark: "gotIt" }]]) } as never);
+    const ask = () => (w.study.state()!.step as unknown as { ask: { stage: string; sent: string } }).ask;
+    // The grader could not grade it (no model here): the learner marks it, as before.
+    await settle();
+    expect(ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
+    await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[w.kp, { mark: "gotIt" }]]) } as never);
+    expect(ask()).toMatchObject({ stage: "answered" });
     expect((await evidence())[0]!.grades).toHaveLength(1);
     expect(await evidence()).toHaveLength(1);
   });
@@ -392,7 +392,12 @@ describe("I already know this", () => {
       kinds.push(step.ask.question.form);
       if (step.ask.question.form === "tap") await w.study.answerTap([step.ask.layout.options.find((o) => o.text === "wrong")!.id], false);
       else await w.study.sendTyped("I do not know", false);
-      if (step.ask.question.form === "typed") await w.study.marked({ by: { kind: "learner" }, points: {} } as never);
+      if (step.ask.question.form === "typed") {
+        // The model reads it as Not yet.
+        const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
+        await w.space.addGrade(attempt, { by: { kind: "model", ...MODEL }, points: { [w.kp]: { mark: "notYet" } } });
+        await settle();
+      }
       await w.study.next();
     }
     const step = w.study.state()!.step as { kind: string; result: string | null; missed: string | null };
@@ -811,14 +816,15 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, q)).toHaveLength(1);
   });
 
-  it("a typed answer sent whose screen could not be read after still opens its marking, and cannot be sent again", async () => {
+  it("a typed answer sent whose screen could not be read after still shows it answered, and cannot be sent again", async () => {
     const w = await world({ typedFirst: true });
     const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
     await w.study.open(w.spaceId, w.idea);
     await w.study.resume(typed.id);
     failReadAfter(w, "recordAttempt");
     await w.study.sendTyped("only nearby keys move", false);
-    expect(askOn(w)).toMatchObject({ question: { id: typed.id }, stage: "marking" });
+    expect(askOn(w)).toMatchObject({ question: { id: typed.id } });
+    expect(askOn(w)!.stage).not.toBe("asking");
     await w.study.sendTyped("only nearby keys move", false);
     expect(await attemptsOn(w, typed.id)).toHaveLength(1);
   });
@@ -829,6 +835,7 @@ describe("work that finishes after the screen has moved on", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.resume(typed.id);
     await w.study.sendTyped("only nearby keys move", false);
+    await settle();
     failReadAfter(w, "addGrade");
     const before = w.port.record.calls.filter((c) => c.op === "append").length;
     const grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never;

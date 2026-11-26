@@ -63,7 +63,7 @@ export function Writing({ step, lesson: l, of, study, onBack, leave }: { step: S
     return (
       <StepCard label={WAITING.writing.questionsWait} testId="questions-waiting">
         <Part>
-          <ActivityHeader kind="quickCheck" />
+          <ActivityHeader kind="explain" />
           <Waiting what={[WAITING.writing.questionsWait, WAITING.writing.modelDoing(l?.status ?? null)].filter(Boolean).join(" · ")} hint={WAITING.writing.questionsHint} clock />
         </Part>
         <ReadSoFar read={step.read} />

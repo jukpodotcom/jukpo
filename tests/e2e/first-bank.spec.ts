@@ -39,10 +39,10 @@ test("Practice comes with the small first bank, and the rest of the bank is writ
     await win.getByRole("button", { name: "On to the quick checks" }).click();
     for (let i = 0; i < 3; i++) {
       await win.getByText(/^Right answer \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: i < 2 ? "Next check" : "Explain it" }).click();
     }
-    await expect(win.getByTestId("explain")).toContainText("Whole: use all three together.");
+    // Explain it asks in words made for the kind of idea (its id and good answer are the whole-idea question's).
+    await expect(win.getByTestId("explain")).toContainText("in your own words");
     // None of this asked for the rest of the bank: practice on the first bank has not begun.
     expect(await refills()).toBe(0);
     await win.getByRole("button", { name: "Back to this idea" }).click();

@@ -52,8 +52,6 @@ export type SittingStep =
   | { readonly kind: "reteach"; readonly idea: string; readonly point: string; readonly cards: readonly string[] }
   /** A review question on an idea: see `Study.state()`. */
   | { readonly kind: "question"; readonly idea: string }
-  /** After a lesson, a question on one of its key points: practice. */
-  | { readonly kind: "recall"; readonly idea: string }
   /** A question asked again, in a new form (after a miss, or Keep going's practice): practice. */
   | { readonly kind: "reask"; readonly idea: string }
   /** A half-read lesson or a new idea's: see `Study.state()`. `recap` is a line of where it was left. */
@@ -64,7 +62,7 @@ export type SittingStep =
 
 /** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
 export interface SittingPart {
-  readonly kind: "overview" | "reteach" | "revisit" | "recall" | "reask" | "new" | "continue" | "everything";
+  readonly kind: "overview" | "reteach" | "revisit" | "reask" | "new" | "continue" | "everything";
   /** The idea it is on; "" for the big picture and "a full visit". */
   readonly idea: string;
   readonly state: "done" | "here";
@@ -256,12 +254,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
         return;
       }
       case "question":
-      case "recall":
       case "reask":
       case "practice": {
         const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
-        // A sitting's own reason the answer is practice: asked again in a new form, or right after the lesson.
-        const practice = item.kind === "question" ? undefined : item.kind === "recall" ? ("inLesson" as const) : ("reAsk" as const);
+        // A sitting's own reason the answer is practice: asked again in a new form.
+        const practice = item.kind === "question" ? undefined : ("reAsk" as const);
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
@@ -270,7 +267,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           itemDone(r.progress, item, null);
           return advance(g);
         }
-        const kind = item.kind === "question" ? "question" : item.kind === "recall" ? "recall" : "reask";
+        const kind = item.kind === "question" ? "question" : "reask";
         publish({ step: { kind, idea: title(item.idea) }, error: null, plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }) });
         return;
       }
@@ -335,7 +332,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (!r || r.closing || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
     const step = s.step;
     if (step.kind === "head") {
-      // The lesson is over (read through, or reported): its recall round follows, and the idea is not offered again in this visit.
+      // The lesson is over (its wrap-up done, or reported): the visit goes on, and the idea is not offered again in it.
       if (r.lessonShown) {
         itemDone(r.progress, item);
         r.lessonShown = false;
@@ -450,7 +447,6 @@ export function createSittings(deps: SittingsDeps): Sittings {
             itemDone(r.progress, item);
             return advance(g);
           case "question":
-          case "recall":
           case "reask":
           case "practice": {
             const step = deps.study.state()?.step;

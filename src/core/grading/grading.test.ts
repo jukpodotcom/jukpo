@@ -31,6 +31,13 @@ describe("the grading prompt", () => {
     expect(msg.answers[1]).not.toHaveProperty("language");
     expect(GRADE_PROMPT.contract).toMatch(/cannot run it/);
   });
+  it("gives an Explain it's first guess as data, never graded, and asks the summary to say how it compares", () => {
+    const msg = JSON.parse(gradeMessage([{ ...ask(1, "1"), guess: "  about a fifth  " }, { ...ask(2, "1"), guess: " " }, ask(3, "1")]));
+    expect(msg.answers[0].firstGuess).toBe("about a fifth");
+    expect(msg.answers[1]).not.toHaveProperty("firstGuess");
+    expect(msg.answers[2]).not.toHaveProperty("firstGuess");
+    expect(GRADE_PROMPT.contract).toMatch(/"firstGuess"[^\n]*never grade it[^\n]*"summary"/);
+  });
   it("is asked on the Standard tier as JSON under its task id, with the marker phrase", async () => {
     const w = await gradingWorld();
     w.script(() => reply({ P1: { mark: "untested" } }));

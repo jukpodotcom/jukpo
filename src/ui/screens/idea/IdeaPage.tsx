@@ -22,7 +22,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { Notes } from "../../notes/Notes";
 import { Offers } from "../../splits/Offers";
 import { useSpaceView } from "../../app/useRead";
-import { HISTORY, WAITING } from "../../app/words";
+import { HISTORY, PLAN, WAITING, WHERE } from "../../app/words";
 import { useWorkSettings } from "../../app/useWorkSettings";
 import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
@@ -121,6 +121,23 @@ function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   }, [key, box]);
 }
 
+/** Where the learner is, for the head's line during a walk: three names (Lesson, Question, How you did), not one per activity. */
+function whereOf(step: IdeaSession["step"], looking: boolean): string {
+  if (looking) return PLAN.looking;
+  switch (step.kind) {
+    case "opener": return WHERE.before;
+    case "writing": return step.waiting.for === "card" ? WHERE.cardAt(step.waiting.index + 1) : step.waiting.for === "opener" ? WHERE.before : WHERE.wrapUp;
+    case "card": return WHERE.card(step.index + 1, step.of, step.about);
+    case "explain": return step.ask.stage === "asking" ? WHERE.wrapUp : WHERE.howYouDid;
+    case "recall": case "end": return WHERE.wrapUp;
+    case "practice": return step.ask && step.ask.stage !== "asking" && step.ask.question.form === "typed" ? WHERE.howYouDid : WHERE.question;
+    case "stopped": return WHERE.question;
+    case "know": return WHERE.prove(step.index + 1, step.of);
+    case "reading": return WHERE.reading;
+    case "head": return "";
+  }
+}
+
 const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
 function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
@@ -168,13 +185,14 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
 
   return (
     <>
-      <Head view={view} idea={idea} session={session} />
+      {/* During a walk the head is one line: the title, the level, and where the learner is. */}
+      <Head view={view} idea={idea} session={session} where={whereOf(step, session.look !== null)} />
       {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
       {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
       <PlanRail plan={session.plan} study={study}>
         <div ref={box} className="contents">
-        <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+        <StepBody step={step} session={session} study={study} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} leave={leave} onBack={onBack} />
         </div>
       </PlanRail>
       {/* The tutor works from the kept lesson: none while it is still being written. */}

@@ -36,19 +36,50 @@ export const WARM_UP = {
   line: "Before the lesson, have a go at this. It isn't marked \u2014 a first guess helps the lesson stick.",
 } as const;
 
-/** What the warm-up says back once a guess is given, and beside the lesson after the last card. */
+/** The first guess: sending it, and the quiet line that keeps it above the cards and Explain it. */
 export const GUESS = {
-  label: "Your guess",
-  held: "Good \u2014 hold on to that. The lesson answers this; you\u2019ll compare at the end.",
-  start: "Start the lesson",
-  problem: "The problem",
-  comparing: "Comparing\u2026",
-  next: "Continue",
+  label: "Your first guess",
+  send: "Read the lesson",
+  skip: "Skip",
+} as const;
+
+/**
+ * Where the learner is, in the idea's head while they walk: three names, not one per activity. "Lesson" for the
+ * lesson's steps, "Question" for a question asked outside it, "How you did" once a typed answer is in.
+ */
+export const WHERE = {
+  before: "Lesson \u00b7 before you read",
+  card: (n: number, of: number, about: boolean) => `Lesson \u00b7 ${n} of ${about ? "about " : ""}${of}`,
+  cardAt: (n: number) => `Lesson \u00b7 ${n}`,
+  wrapUp: "Lesson \u00b7 wrap-up",
+  question: "Question",
+  howYouDid: "How you did",
+  done: "Lesson \u00b7 done",
+  reading: "The lesson",
+  prove: (n: number, of: number) => `I already know this \u00b7 ${n} of ${of}`,
+} as const;
+
+/** Explain it: the line over its box, by the kind of idea (the prompt itself is the core's). */
+export const EXPLAIN_HINT = {
+  concept: "Two or three sentences, in your own words.",
+  fact: "Everything you remember, in any order.",
+  procedure: "Each step in order, and why it is needed.",
+  viewpoint: "The position, its strongest objection, and what follows.",
+} as const;
+
+/** The lesson's end: one small card. */
+export const LESSON_END = {
+  title: "That\u2019s the lesson",
+  standing: (title: string) => `${title} is`,
+  when: "It is worth checking any time from tomorrow; the longer you leave it and still have it, the more that counts.",
+  next: (title: string) => `Next: ${title}`,
+  done: "Done",
+  back: "Back to this idea",
 } as const;
 
 /** The self-marking step after a typed answer: what the learner is asked to do, in the order they do it. */
 export const SELF_MARK = {
-  instruction: "Compare your answer with a good one. Tick each idea your answer included.",
+  instruction: "No grader can read it just now, so compare your answer with a good one and tick each idea it included.",
   yours: "Your answer",
   good: "A good answer",
   change: "Change",
@@ -65,16 +96,15 @@ export const markResult = (word: string): string => `→ ${word}`;
  * Each explanation is one to three plain sentences, true to what the app does.
  */
 export const ACTIVITIES = {
-  warmUp: { title: "Warm-up", why: "Trying before you\u2019re taught primes your mind for the answer, even when the guess is wrong. It isn\u2019t marked." },
+  warmUp: { title: "Before you read", why: "Trying before you\u2019re taught primes your mind for the answer, even when the guess is wrong. It isn\u2019t marked." },
   hook: { title: "A way in", why: "A short start that shows why the idea matters before the detail. Facts stick better when they have something to hang on." },
   worked: { title: "A worked example", why: "Watching a problem solved step by step shows how the pieces fit before you try it yourself. Follow each step and ask why it was taken." },
   take: { title: "Your take", why: "Some ideas are a point of view, not a fact. Saying where you stand first lets you notice where the lesson agrees or differs. It\u2019s kept for you and never graded." },
   lessonCard: { title: "Lesson", why: "The lesson comes in short cards so you take in one thing at a time. Read a card, then check yourself before moving on." },
-  quickCheck: { title: "Quick check", why: "Answering right after reading makes you pull the idea back at once, which helps it stick more than reading it again. It\u2019s practice: it strengthens the idea, and the level moves later, at a recall after a gap." },
-  explain: { title: "Explain it in your words", why: "Putting an idea into your own words shows you what you really understand and what is still vague. Explaining is one of the best ways to learn." },
-  guessCompare: { title: "Your guess vs the lesson", why: "Setting your first guess beside what the lesson says shows you the gap, or the match, while it matters. A wrong guess isn\u2019t a failure: it\u2019s what makes the answer stay." },
+  quickCheck: { title: "Check", why: "Answering right after reading makes you pull the idea back at once, which helps it stick more than reading it again. It\u2019s practice: it strengthens the idea, and the level moves later, at a recall after a gap." },
+  explain: { title: "Explain it", why: "Putting an idea into your own words shows you what you really understand and what is still vague. Explaining is one of the best ways to learn." },
   reading: { title: "The lesson", why: "The whole lesson to read through again, with no questions. It works best as a refresh before you try to recall it." },
-  practice: { title: "Practice", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
+  practice: { title: "Question", why: "Answering from memory, rather than re-reading, is one of the strongest ways to keep an idea. A note by the question says when it\u2019s extra practice, which strengthens the idea; the level moves at a recall after a gap." },
   cloze: { title: "Fill the gap", why: "Pulling the missing word from memory, with the rest of the sentence as a cue, is recall, not recognition: it tells you whether you know the idea or only recognise it. Type the word or a short phrase; case and small words like \u201cthe\u201d don\u2019t matter. The app checks it, and it strengthens the idea like any question." },
   number: { title: "Give a number", why: "Putting a number on an idea, even roughly, shows whether you have a feel for it. Where the answer is an estimate the app accepts a small range around the right value. Type the number; the unit, if there is one, is shown beside the box." },
   reason: { title: "Choose, then say why", why: "Picking the right answer can be luck; saying why shows whether you understand it. Choose an option and write one line: the choice is checked at once, and a grader reads your reason afterwards. A right choice with no good reason may count as less." },
@@ -86,8 +116,9 @@ export const ACTIVITIES = {
   sort: { title: "Sort into groups", why: "Deciding which group each thing belongs to makes you use the idea's rule, not just recognise a word. Drag an item into a group, or choose it and then the group. Like any question, it strengthens the idea; the level moves at a recall after a gap." },
   label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   recall: { title: "Recall", why: "Pulling an idea back from memory, after a gap, is what makes it last. That\u2019s why this question waited until now." },
-  selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
-  typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
+  selfMark: { title: "Your marks", why: "No grader could read your answer just now, so you check it against a good one: a second round of learning, while it\u2019s fresh. A grader reads it later; if you two differ, the lower mark counts." },
+  missed: { title: "One you missed", why: "Your explanation stood in for a round of questions: only the key points it got partly, wrong or left out are asked again, once each, while the lesson is fresh. It\u2019s practice." },
+  typedFeedback: { title: "How you did", why: "A grader reads your answer and says, for each key point, what it covered and what it missed. Going on is agreeing with it; if it missed something you did say, say so. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
   prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it becomes Holding; if not, the lesson opens where you slipped." },
   reteach: { title: "Where this is taught", why: "Missing a question, then reading the explanation and trying again a little later, is one of the surest ways to make an idea stick. Read it through; the question comes back after a few others." },
   everything: { title: "A full visit", why: "Learning sticks better in short visits spread over days. This visit has done what it came for. Anything more is welcome and strengthens ideas; levels move at the next recall." },
@@ -155,6 +186,14 @@ export const ANSWERED = {
   /** The re-teach under a typed answer's points, and its list of what to include. */
   reteach: "Once more, short",
   include: "A full answer also says",
+  /** A typed answer, beside a good one; and per key point what was missing, left out, or still being read. */
+  yourAnswer: "Your answer",
+  goodAnswer: "A good answer",
+  missing: (what: readonly string[]) => `Missing: ${what.join("; ")}.`,
+  leftOut: "Left out",
+  leftOutLine: "Your answer did not get to this one.",
+  disputeSay: "I did say that",
+  readingPoint: "Reading\u2026",
   /** The quiet actions at the foot. */
   notTaught: "This wasn't taught",
   report: "Report an error",
@@ -204,8 +243,7 @@ export const WAITING = {
     owedCard: (n: number) => `Card ${n}, as you read it`,
   },
 
-  compare: "Comparing your guess with the lesson… a few seconds. You can go on without waiting; the comment is not graded.",
-  grading: "Usually a few seconds. Your own marks stand for now; you can go on.",
+  grading: "Usually a few seconds. You can go on meanwhile.",
   gradingLater: "When a model is connected. Your own marks stand until then.",
   knowReading: "Reading your answers… usually under a minute. You can go on: the result will show on this idea’s page.",
   noQuestion: "There is no question to ask yet: the questions are still being written, or none is due. Read the lesson again meanwhile, or come back later.",
@@ -247,8 +285,7 @@ export const SITTING = {
   learn: (title: string, continued: boolean) => `${continued ? "Continue" : "Learn next"}: ${title}`,
   review: "Review",
   both: "Both",
-  /** The step after a lesson, and the one after a miss. */
-  recall: "Recall round",
+  /** The step after a miss. */
   reteach: "Where this is taught",
 } as const;
 
@@ -362,5 +399,5 @@ export const PLAN = {
   yourAnswer: "Your answer",
   firstAnswer: "Your first answer",
   againNote: "Trying again is practice: it never changes the level or the answer you gave before.",
-  sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", recall: "Recall round", reask: "Asked again", new: "New idea", continue: "Continue", everything: "A full visit" },
+  sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", reask: "Asked again", new: "New idea", continue: "Continue", everything: "A full visit" },
 } as const;

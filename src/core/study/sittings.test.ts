@@ -39,7 +39,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const overviews: string[] = [];
   const study = createStudy({
     record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
-    grading: { answered: async () => undefined, flush: async () => { closed.push("left"); }, subscribe: () => () => undefined },
+    grading: { answered: async () => false, flush: async () => { closed.push("left"); }, subscribe: () => () => undefined },
     reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, noteStarted: () => undefined, changed: async () => undefined,
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
@@ -283,23 +283,18 @@ describe("stopping in a lesson", () => {
 });
 
 describe("after a lesson", () => {
-  it("a recall round asks each key point once more, in a form other than the cards' checks, as practice", async () => {
+  it("has no recall round of its own: the lesson's wrap-up is the idea session's, and the visit goes on from its end", async () => {
     const w = await world(1, { unread: true });
     await w.sittings.begin({ intent: "learn" });
     expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
     await w.study.startCards();
-    // The sitting sees the lesson end as the idea session goes back to its head, and the recall round follows from there.
-    const recalled = new Promise<void>((done) => w.sittings.subscribe(() => w.sittings.state()?.step.kind === "recall" && done()));
-    for (let i = 0; i < 10 && w.study.state()!.step.kind !== "head"; i++) await w.sittings.next();
-    await recalled;
-    expect(w.sittings.state()!.step).toMatchObject({ kind: "recall", idea: "Idea 0" });
-    const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; why: string | null } } }).ask;
-    expect(ask.tag).toMatchObject({ counts: false, why: "inLesson" });
-    await w.right();
-    await w.sittings.next();
-    expect(w.sittings.state()!.step.kind).toBe("everything");
-    const attempt = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.at(-1)!;
-    expect(attempt).toMatchObject({ via: "sitting", counts: "practice", why: "inLesson" });
+    const after = new Promise<void>((done) => w.sittings.subscribe(() => w.sittings.state()?.step.kind === "everything" && done()));
+    for (let i = 0; i < 12 && w.study.state()!.step.kind !== "head"; i++) {
+      if (w.study.state()!.step.kind === "card" && (w.study.state()!.step as { ask: unknown }).ask) await w.right();
+      await w.sittings.next();
+    }
+    await after;
+    expect(w.sittings.state()!.plan.map((p) => p.kind)).not.toContain("recall");
   });
 });
 

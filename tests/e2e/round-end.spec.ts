@@ -30,7 +30,6 @@ test("a round that has asked everything ends on a card; Keep practising opens wh
     await win.getByRole("button", { name: "On to the quick checks" }).click();
     for (let i = 0; i < 3; i++) {
       await win.getByText(/^Right answer \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: i < 2 ? "Next check" : "Explain it" }).click();
     }
     await win.getByRole("button", { name: "Back to this idea" }).click();
@@ -47,16 +46,20 @@ test("a round that has asked everything ends on a card; Keep practising opens wh
       if (await box.isVisible()) {
         await box.fill("Only the keys near it move.");
         await win.keyboard.press("ControlOrMeta+Enter");
-        for (const tick of await win.getByRole("checkbox").all()) if (!(await tick.isChecked())) await tick.check();
-        await win.getByRole("button", { name: "Save my marks" }).click();
+        // Graded by the model at once; marked by the learner only if it could not be.
+        const save = win.getByRole("button", { name: "Save my marks" });
+        await expect(win.getByTestId("typed-feedback").or(save).first()).toBeVisible();
+        if (await save.isVisible()) {
+          for (const tick of await win.getByRole("checkbox").all()) if (!(await tick.isChecked())) await tick.check();
+          await save.click();
+        }
       } else {
         await option.click();
-        await win.getByRole("button", { name: "Submit answer" }).click();
       }
       const next = win.getByRole("button", { name: "Next question" });
       await next.click();
-      // The answered question goes before the next is looked for.
-      await expect(next).toBeHidden();
+      // The answered question goes before the next is looked for (a pick's Next is there, not live, from the start).
+      await expect(win.getByRole("button", { name: "Next question", disabled: false })).toHaveCount(0);
     }
     await expect(end).toContainText("Round done");
     await expect(end).toContainText(new RegExp(`${asked} questions? · \\d+ right`));

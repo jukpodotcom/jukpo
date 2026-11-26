@@ -135,7 +135,7 @@ export type { Outcome } from "./learning/evidence";
 export type { Offer, Proposable, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./spaces/splits";
 export { offerKey } from "./learning/size";
 export { createStudy } from "./study/study";
-export { createTutor, ABOUT_SELECTION, ASK_MARKER, COMPARE_MARKER, EXPLAIN_MARKER, ASK_TASK, COMPARE_TASK, EXPLAIN_TASK, MAX_PASSAGE_CHARS, passageOf } from "./tutor";
+export { createTutor, ABOUT_SELECTION, ASK_MARKER, EXPLAIN_MARKER, ASK_TASK, EXPLAIN_TASK, MAX_PASSAGE_CHARS, passageOf } from "./tutor";
 export type { AboutSelection, Tutor, TutorState, TutorContext } from "./tutor";
 export type { Study, IdeaSession, RoundEnd, Step as StudyStep, Ask, Tag } from "./study/study";
 export type { Plan, PlanDot, PlanGroup, PlanGroupKind, PlanWhat, Look } from "./study/plan";

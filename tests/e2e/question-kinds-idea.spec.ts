@@ -90,8 +90,7 @@ test("write code: the code is written, marked and read by the model, and shown b
     await win.keyboard.press("Enter");
     await win.keyboard.type("return min(n for n in ring if n >= key)");
     await win.keyboard.press("ControlOrMeta+Enter");
-    await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Save my marks" }).click();
+    // Graded by the model at once: no marking of the learner's.
     const feedback = win.getByTestId("typed-feedback");
     await expect(feedback.getByTestId("feedback-summary")).toHaveText("You said which keys move.");
     const compare = feedback.getByTestId("code-compare");

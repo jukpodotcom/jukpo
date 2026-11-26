@@ -14,12 +14,10 @@ async function openSpace(win: Page) {
 
 const right = async (win: Page) => {
   await win.getByText(/^Right \d$/).click();
-  await win.getByRole("button", { name: "Submit answer" }).click();
 };
 
 const wrong = async (win: Page) => {
   await win.getByText(/^Wrong \d$/).first().click();
-  await win.getByRole("button", { name: "Submit answer" }).click();
 };
 
 test("Review: a miss is taught again at once, asked again in a new form after other questions, and the close counts what stuck", async () => {
@@ -99,23 +97,24 @@ test("Both: what is ready first, then the half-read idea with its recap, and the
   }
 });
 
-/** The lesson of a new idea read through: the problem skipped, each card's tap answered, Explain it marked, and Done. */
-async function readLesson(win: Page) {
+/** The lesson of a new idea read through: the problem skipped, each card's tap answered, Explain it marked (this model cannot grade it), and its end. */
+async function readLesson(win: Page, covered = true) {
   await win.getByRole("button", { name: "Skip", exact: true }).click();
   for (const n of [1, 2]) {
     await win.getByText(`Right ${n}`, { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
   }
   await win.getByRole("button", { name: "Explain it", exact: true }).click();
   await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
   await win.keyboard.press("ControlOrMeta+Enter");
-  await win.getByRole("checkbox", { name: "only nearby keys" }).check();
+  if (covered) await win.getByRole("checkbox", { name: "only nearby keys" }).check();
   await win.getByRole("button", { name: "Save my marks" }).click();
-  await win.getByRole("button", { name: "Done", exact: true }).click();
+  await win.getByRole("button", { name: "Next", exact: true }).click();
+  // Every point covered: no question follows; the lesson's end, and the sitting goes on.
+  if (covered) await win.getByTestId("lesson-end").getByRole("button", { name: "Next", exact: true }).click();
 }
 
-test("a visit has no length: review, a new idea and its recall round, a full visit, Keep going with another idea, Stop, and the close", async () => {
+test("a visit has no length: review, a new idea and a question on what its explanation missed, a full visit, Keep going with another idea, Stop, and the close", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [
       { title: "Due", readDaysAgo: 8 },
@@ -137,13 +136,16 @@ test("a visit has no length: review, a new idea and its recall round, a full vis
     await win.getByRole("button", { name: "Next" }).click();
     await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh one");
     await expect(win.getByText(/min left|time is up/i)).toHaveCount(0);
-    await readLesson(win);
-    // The lesson ends with a recall round: its key point once more, not a card's own check, and practice.
-    await expect(win.getByTestId("sitting-kind")).toContainText("Recall round · Fresh one");
-    await expect(win.getByTestId("sitting-question")).not.toContainText(/which is right \([12]\)/);
+    await readLesson(win, false);
+    // The explanation missed its key point: one quick question on it, in the lesson's wrap-up, not a card's own check, and practice.
+    const recall = win.getByTestId("recall");
+    await expect(recall).toBeVisible();
+    await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh one");
+    await expect(recall).not.toContainText(/which is right \([12]\)/);
     await expect(win.getByTestId("practice-tag")).toContainText("Extra practice");
-    await right(win);
-    await win.getByRole("button", { name: "Next" }).click();
+    await recall.getByText(/^Right \d$/).click();
+    await recall.getByRole("button", { name: "Done" }).click();
+    await win.getByTestId("lesson-end").getByRole("button", { name: "Next", exact: true }).click();
     const everything = win.getByTestId("sitting-everything");
     await expect(everything).toContainText("That\u2019s a full visit.");
     await win.getByTestId("keep-going-new").click();
@@ -216,14 +218,13 @@ test("Home offers Start for the Space with the most at risk, and the path is key
       // The first question is reached by Tab from Start's press; a later one starts from the page's top, so the focus is put on its first option.
       if (n === 0) for (let i = 0; i < 8 && !(await win.evaluate(() => document.activeElement?.getAttribute("type") === "radio")); i++) await win.keyboard.press("Tab");
       else await win.getByTestId("sitting-question").getByRole("radio").first().focus();
+      // Space on an option is the answer: no Submit.
       await win.keyboard.press("Space");
-      for (let i = 0; i < 4 && !(await focused()).includes("Submit answer"); i++) await win.keyboard.press("Tab");
-      await win.keyboard.press("Enter");
       // Answered: the focus is on Next.
       await expect.poll(focused).toContain("Next");
       await win.keyboard.press("Enter");
-      // The answered question is gone: the next one, a miss taught again, or a full visit has replaced it.
-      await expect(win.getByTestId("sitting-question").getByRole("button", { name: "Next" })).toHaveCount(0);
+      // The answered question is gone: the next one (its Next not live yet), a miss taught again, or a full visit has replaced it.
+      await expect(win.getByTestId("sitting-question").getByRole("button", { name: "Next", disabled: false })).toHaveCount(0);
       await expect(win.getByTestId("sitting-question").or(win.getByTestId("sitting-reteach")).or(win.getByTestId("sitting-everything"))).toBeVisible();
       if (await win.getByTestId("sitting-reteach").isVisible()) {
         // A miss is taught again: its Next has the focus too.

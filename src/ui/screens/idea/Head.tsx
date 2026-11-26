@@ -1,6 +1,7 @@
 /**
  * The idea's head, the idea page's "head" step: where the idea stands (the mark, the level, what was last shown of
- * each key point, the learner's take) and the way on from it.
+ * each key point, the learner's take) and the way on from it. During a walk (a lesson, a practice round, "I already
+ * know this") it is one line: the title, the level, and where the learner is (`where`) at the right.
  */
 import { MoreHorizontal } from "lucide-react";
 import { useRef, useState } from "react";
@@ -15,8 +16,16 @@ import { Mark, standingFor, STANDING_COLOUR } from "../../components/Standing";
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 
 /** The head: where the idea stands. */
-export function Head({ view, idea, session }: { view: SpaceView; idea: IdeaView; session: IdeaSession }) {
+export function Head({ view, idea, session, where }: { view: SpaceView; idea: IdeaView; session: IdeaSession; /** During a walk: where the learner is ("Lesson · 2 of 4"); the head is then one line. */ where?: string }) {
   const standing = standingFor(view.learning, idea.id);
+  if (where !== undefined)
+    return (
+      <section aria-label="Where it stands" data-testid="idea-head" data-state="walk" className="flex items-center gap-2.5 rounded-panel border border-line bg-card px-4 py-2 shadow-card">
+        <span className="truncate font-semibold text-ink">{idea.title}</span>
+        <Chip colour={STANDING_COLOUR[standing.level]}>{LEVEL_WORDS[standing.level]}</Chip>
+        <span data-testid="idea-where" className="ml-auto shrink-0 text-small text-faint">{where}</span>
+      </section>
+    );
   const mine = view.learning.ideas.get(idea.id);
   const buildsOn = session.head?.buildsOn ?? [];
   const line =

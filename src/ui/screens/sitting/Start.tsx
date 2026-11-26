@@ -27,6 +27,9 @@ export function Start({ space }: { space?: SpaceId }) {
     };
   }, [ws, space, revision]);
 
+  // On a Space's page, the row keeps its place while what it offers is read, so the page under it (and a scroll being
+  // restored) does not jump when it arrives; it goes only once the Space is known to have nothing to do.
+  if (chosen === undefined && space) return <div aria-hidden data-testid="start-placeholder" className="invisible rounded-panel border border-line px-4 py-3"><Button>&nbsp;</Button></div>;
   if (!chosen) return null;
   const start = (intent: Intent) => void ws.startSitting({ space: chosen.space, intent });
   return (

@@ -9,18 +9,19 @@ import { createReading, type At, type Begin, type OnScreen } from "./reading";
 const IDEA = "i1" as IdeaId;
 const TEXTS = ["One.", "Two.", "Three."];
 
-const writing = (opener: string, cards: string[], done = false): LessonState => ({
-  phase: "writing", step: "lesson", preview: { openerKind: "hook", opener, cards, done }, status: null, checking: false, error: null,
+/** A lesson that opens with a problem (a step of its own), unless `kind` says otherwise. */
+const writing = (opener: string, cards: string[], done = false, kind: "problem" | "hook" = "problem"): LessonState => ({
+  phase: "writing", step: "lesson", preview: { openerKind: kind, opener, cards, done }, status: null, checking: false, error: null,
 });
 const READY: LessonState = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
 const FAILED: LessonState = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "x" } };
 
-const kept = (cards = TEXTS, file = "f1"): LessonRead => ({
-  file: file as Hash, markdown: "", opener: { kind: "hook", text: "Open." }, stale: false, syncing: false,
+const kept = (cards = TEXTS, file = "f1", kind: "problem" | "hook" = "problem"): LessonRead => ({
+  file: file as Hash, markdown: "", opener: { kind, text: "Open." }, stale: false, syncing: false,
   cards: cards.map((text, i) => ({ card: `c${i}` as CardId, text, keyPoints: [`k${i}` as KeyPointId] })),
 });
 
-const begin = (over: Partial<Begin> = {}): Begin => ({ kept: null, job: null, progress: null, kind: "fact", points: 3, ready: false, ...over });
+const begin = (over: Partial<Begin> = {}): Begin => ({ kept: null, job: null, progress: null, kind: "concept", points: 3, ready: false, ...over });
 const at = (step: OnScreen, over: Partial<At> = {}): At => ({ step, kept: null, job: null, guess: "", ...over });
 const draftCard = (index: number, of = 3): OnScreen => ({ kind: "card", index, of, draft: true, owed: null });
 const keptCard = (index: number, owed: "folded" | "open" | null = null, of = 3): OnScreen => ({ kind: "card", index, of, draft: false, owed });
@@ -44,6 +45,23 @@ describe("reading a lesson as it is written", () => {
     expect(r.moved(IDEA, at({ kind: "writing" }, { job: writing("Open.", ["One.", "Tw"]) }))).toMatchObject({ to: "draft", step: { kind: "card", index: 0, text: "One.", then: "card" } });
   });
 
+  it("a hook is the top of the first card: shown alone while the card is to come, Next waits for it, then the card under it", () => {
+    const r = createReading();
+    const hookBegin = begin({ kind: "fact" });
+    expect(r.begin(IDEA, hookBegin)).toMatchObject({ to: "write", show: { to: "draft", step: { kind: "writing", waiting: { for: "opener" } } } });
+    const opening = writing("Open.", ["On"], false, "hook");
+    const shown = r.moved(IDEA, at({ kind: "writing" }, { job: opening }));
+    expect(shown).toMatchObject({ to: "draft", step: { kind: "card", index: 0, text: "", coming: true, opener: { kind: "hook", text: "Open." } } });
+    expect(r.next(IDEA, at({ ...draftCard(0), coming: true } as OnScreen, { job: opening }))).toEqual({ to: "stay" });
+    expect(r.midway(IDEA)).toBe(false);
+    const whole = writing("Open.", ["One.", "Tw"], false, "hook");
+    expect(r.moved(IDEA, at({ ...draftCard(0), coming: true } as OnScreen, { job: whole }))).toMatchObject({ step: { kind: "card", index: 0, text: "One.", coming: false, opener: { kind: "hook" } } });
+    expect(r.midway(IDEA)).toBe(true);
+    // Kept with the same opener: nothing was set out again.
+    const s = r.settle(IDEA, draftCard(0), kept(["One.", "Two.", "Three."], "f1", "hook"))!;
+    expect(s.changed).toBe(false);
+  });
+
   it("the head says Continue once the reading is past the opener, and a failed writing starts it again", () => {
     const r = createReading();
     r.begin(IDEA, begin());
@@ -61,7 +79,7 @@ describe("reading a lesson as it is written", () => {
     expect(r.guess(IDEA, "g")).toBe(false);
     r.begin(IDEA, begin());
     expect(r.guess(IDEA, "g")).toBe(true);
-    expect(r.settle(IDEA, { kind: "guessed" }, kept())?.guess).toBe("g");
+    expect(r.settle(IDEA, { kind: "writing" }, kept())?.guess).toBe("g");
   });
 
   it("news of the writing: settles a reading on screen once kept, says when the writing is gone, and otherwise only redraws the line", () => {
@@ -69,7 +87,6 @@ describe("reading a lesson as it is written", () => {
     expect(r.moved(IDEA, at(draftCard(0), { job: READY }))).toEqual({ to: "news", job: READY, progress: null });
     r.begin(IDEA, begin());
     expect(r.moved(IDEA, at(draftCard(0), { job: READY }))).toEqual({ to: "settle" });
-    expect(r.moved(IDEA, at({ kind: "guessed" }, { job: READY }))).toEqual({ to: "settle" });
     expect(r.moved(IDEA, at(draftCard(0), { job: null }))).toEqual({ to: "gone" });
     expect(r.moved(IDEA, at({ kind: "head" }, { job: writing("Open.", ["One.", "Tw"]) }))).toMatchObject({ to: "news", progress: { cards: 1, done: false } });
   });
@@ -130,7 +147,7 @@ describe("settling, at each place the learner can be", () => {
     expect(r.settle(IDEA, { kind: "opener", whole: true, draft: true }, lesson)!.owe(() => true)).toEqual({ to: "opener", kept: lesson });
   });
 
-  it("past the last card: the owed checks first, then the held guess beside the problem, then Explain it", () => {
+  it("past the last card: the owed checks first, then Explain it", () => {
     const r = readTo(2);
     const job = writing("Open.", TEXTS, true);
     r.guess(IDEA, "my guess");
@@ -140,18 +157,12 @@ describe("settling, at each place the learner can be", () => {
     expect(s.read).toEqual([0, 1, 2]);
     expect(s.owe((i) => i !== 1)).toMatchObject({ to: "card", index: 0, owed: "folded", then: "check" });
     expect(r.next(IDEA, at(keptCard(0, "folded"), { kept: lesson, guess: "my guess" }))).toMatchObject({ to: "card", index: 2, owed: "folded", then: "end" });
-    expect(r.next(IDEA, at(keptCard(2, "folded"), { kept: lesson, guess: "my guess" }))).toEqual({ to: "compare", opener: "Open." });
+    expect(r.next(IDEA, at(keptCard(2, "folded"), { kept: lesson, guess: "my guess" }))).toEqual({ to: "explain" });
     const none = readTo(2);
     none.next(IDEA, at(draftCard(2), { job }));
     expect(none.settle(IDEA, { kind: "writing" }, lesson)!.owe(() => false)).toEqual({ to: "explain" });
   });
 
-  it("on the guess shown back, nothing moves, but the checks are owed", () => {
-    const r = readTo(1);
-    const lesson = kept();
-    expect(r.settle(IDEA, { kind: "guessed" }, lesson)!.owe(() => true)).toEqual({ to: "stay" });
-    expect(r.next(IDEA, at(keptCard(0), { kept: lesson }))).toMatchObject({ to: "card", index: 0, owed: "folded" });
-  });
 });
 
 describe("the kept lesson", () => {
@@ -172,12 +183,16 @@ describe("the kept lesson", () => {
     expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.file, card: "c2" as CardId } }))).toMatchObject({ to: "card", index: 2, then: "end", read: true });
   });
 
-  it("after the last card: the guess beside the problem when one was given, then Explain it", () => {
+  it("after the last card: Explain it, a first guess given or not", () => {
     const r = createReading();
     const lesson = kept();
-    expect(r.next(IDEA, at(keptCard(2), { kept: lesson, guess: "my guess" }))).toEqual({ to: "compare", opener: "Open." });
-    expect(r.next(IDEA, at({ kind: "compare" }, { kept: lesson }))).toEqual({ to: "explain" });
+    expect(r.next(IDEA, at(keptCard(2), { kept: lesson, guess: "my guess" }))).toEqual({ to: "explain" });
     expect(r.next(IDEA, at(keptCard(2), { kept: lesson, guess: " " }))).toEqual({ to: "explain" });
+  });
+
+  it("a hook asks nothing: the kept lesson opens at its first card, which it tops", () => {
+    const lesson = kept(TEXTS, "f1", "hook");
+    expect(createReading().begin(IDEA, begin({ kept: lesson }))).toMatchObject({ to: "card", index: 0, check: true, read: true });
   });
 
   it("an opening still being written cannot be passed, and a missed key point opens at the card that teaches it", () => {

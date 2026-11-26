@@ -16,7 +16,7 @@ async function world() {
   const spaceId = await record.createSpace({ title: "S" });
   const space = record.space(spaceId);
   const area = await space.addArea({ title: "A" });
-  const idea = await space.addIdea(area, { title: "Ring", kind: "fact" });
+  const idea = await space.addIdea(area, { title: "Ring", kind: "concept" });
   const kp = await space.addKeyPoint(idea, "Only nearby keys move");
   let state: LessonState | null = null;
   const listeners = new Set<() => void>();
@@ -36,7 +36,7 @@ async function world() {
   };
   /** The model has written this much (cards begun), or ended its reply. */
   const stream = (opener: string, cards: string[], done = false) => {
-    state = { phase: "writing", step: "lesson", preview: { openerKind: "hook", opener, cards, done }, status: null, checking: false, error: null };
+    state = { phase: "writing", step: "lesson", preview: { openerKind: "problem", opener, cards, done }, status: null, checking: false, error: null };
     tell();
   };
   const tap = (n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, card: n, prompt: `q${n}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] });
@@ -47,7 +47,7 @@ async function world() {
     state = { ...state!, step: "questions" };
     tell();
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "hook", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
+      lesson: { opener: { kind: "problem", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
       questions: [...checks.map((i) => tap(i)), tap(7), tap(8), tap(9), typed], questionsBy: MODEL,
     });
@@ -58,7 +58,7 @@ async function world() {
   /** A first lesson is kept with its cards' quick checks alone, and the job says its first bank is being written. */
   const keepFirst = async (cards = CARDS, opener = "A leaf uses some light.") => {
     await space.setTeaching(idea, {
-      lesson: { opener: { kind: "hook", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
+      lesson: { opener: { kind: "problem", text: opener }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [], questions: cards.map((_, i) => tap(i)), questionsBy: MODEL,
     });
     state = { phase: "ready", step: "questions", preview: null, status: null, checking: false, error: null };
@@ -93,9 +93,15 @@ async function world() {
   const settled = async () => {
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
   };
+  /** Next, as the learner presses it: a check on screen is answered first (Next is for once it is). */
+  const next = async () => {
+    const st = study.state()!.step;
+    if ("ask" in st && st.ask && st.ask.stage === "asking" && st.ask.layout && "options" in st.ask.layout) await study.answerTap([st.ask.layout.options[0]!.id], false);
+    await study.next();
+  };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
   const lesson = async () => (await space.lesson(idea))!;
-  return { study, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
+  return { study, next, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
 }
 
 describe("reading the lesson as it is written", () => {
@@ -125,7 +131,7 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 1, draft: true, about: false, of: 3 });
     await w.keep();
     const lesson = await w.lesson();
@@ -135,12 +141,12 @@ describe("reading the lesson as it is written", () => {
     expect(w.study.state()!.writing).toBeNull();
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);
     // Next: the checks of the cards read without one, each with its card folded away, then card three.
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
     expect((w.step() as { ask: unknown }).ask).not.toBeNull();
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "folded" });
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 2, owed: null });
     expect((w.step() as { ask: unknown }).ask).not.toBeNull();
     // Showing an owed card again does not move where the lesson was left.
@@ -153,7 +159,7 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
+    await w.next();
     const redone = [CARDS[0]!, "### Two\nThe second card,\n\nset out again.", CARDS[2]!];
     await w.keep(redone);
     const lesson = await w.lesson();
@@ -162,9 +168,9 @@ describe("reading the lesson as it is written", () => {
     // Card one was read in these words; card two is the kept one, now on screen, so it counts from now.
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);
     // Its kept words are on screen now: its check comes back folded, as card one's does.
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "folded" });
   });
 
@@ -174,16 +180,16 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
-    await w.study.next();
-    await w.study.next();
+    await w.next();
+    await w.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "questions" } });
     expect(w.study.state()!.writing).toMatchObject({ done: true, cards: 3 });
     await w.keep();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
-    await w.study.next();
-    await w.study.next();
-    await w.study.next();
+    await w.next();
+    await w.next();
+    await w.next();
     expect(w.step().kind).toBe("explain");
   });
 
@@ -193,7 +199,7 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", [CARDS[0]!, CARDS[1]!, "###"]);
     await w.study.startCards();
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 1 });
     await w.study.leave();
     await w.study.open(w.spaceId, w.idea);
@@ -208,7 +214,7 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
+    await w.next();
     await w.study.leave();
     await w.keep();
     await w.study.open(w.spaceId, w.idea);
@@ -217,7 +223,7 @@ describe("reading the lesson as it is written", () => {
     expect(w.step()).toMatchObject({ kind: "card", index: 1, draft: false, owed: null });
     expect((w.step() as { ask: unknown }).ask).not.toBeNull();
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
   });
 
@@ -250,18 +256,18 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    for (let i = 0; i < 3; i++) await w.study.next();
+    for (let i = 0; i < 3; i++) await w.next();
     expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "questions" } });
     const four = [CARDS[0]!, CARDS[1]!, CARDS[2]!, "### Four\nThe fourth card."];
     await w.keep(four);
     expect(w.step()).toMatchObject({ kind: "card", index: 3, owed: null, of: 4, then: "check" });
     // Then the checks of the three read as it was written, then the end.
     for (const i of [0, 1, 2]) {
-      await w.study.next();
+      await w.next();
       expect(w.step()).toMatchObject({ kind: "card", index: i, owed: "folded" });
     }
     expect(w.step()).toMatchObject({ then: "end" });
-    await w.study.next();
+    await w.next();
     expect(w.step().kind).toBe("explain");
   });
 
@@ -271,15 +277,15 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
-    await w.study.next();
+    await w.next();
+    await w.next();
     const changed = [CARDS[0]!, "### Two\nThe second card, said again.", CARDS[2]!];
     await w.keep(changed, "A leaf uses some light.", [0, 2]);
     const lesson = await w.lesson();
     expect(w.step()).toMatchObject({ kind: "card", index: 2, then: "check" });
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 1, owed: "open", ask: null, text: changed[1] });
     // Shown in its kept words, it counts as read now.
     expect(await w.cardReads()).toContain(lesson.cards[1]!.card);
@@ -291,13 +297,13 @@ describe("reading the lesson as it is written", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    await w.study.next();
+    await w.next();
     await w.keep();
     await w.study.leave();
     await w.study.open(w.spaceId, w.idea);
     await w.study.continueLesson();
     expect(w.step()).toMatchObject({ kind: "card", index: 1, then: "check" });
-    await w.study.next();
+    await w.next();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
   });
 
@@ -313,8 +319,10 @@ describe("reading the lesson as it is written", () => {
     expect(w.step()).toMatchObject({ kind: "opener", whole: false });
     w.stream("Suppose a leaf.", ["### O"]);
     expect(w.step()).toMatchObject({ kind: "opener", whole: true });
+    // Sent, the guess goes straight on to the first card (here still being written: the wait for it), and stays held.
     await w.study.submitGuess();
-    expect(w.step()).toMatchObject({ kind: "guessed", opener: "Suppose a leaf." });
+    expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "card", index: 0 } });
+    expect(w.study.state()!.guess).toBe("Some of it.");
   });
 
   it("Next pressed once the lesson is kept, before the reading is settled, does not walk into a wait for a card that is not coming", async () => {
@@ -324,7 +332,7 @@ describe("reading the lesson as it is written", () => {
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
     await w.keep(CARDS, "A leaf uses some light.", [0, 1, 2], true);
-    await w.study.next();
+    await w.next();
     expect(w.step().kind).not.toBe("writing");
     await w.settled();
     expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
@@ -366,12 +374,12 @@ describe("a first lesson kept before its bank", () => {
     await w.study.continueLesson();
     w.stream("A leaf uses some light.", CARDS, true);
     await w.study.startCards();
-    for (let i = 0; i < 3; i++) await w.study.next();
+    for (let i = 0; i < 3; i++) await w.next();
     await w.keepFirst();
     // The checks owed by the cards read are asked now, with the bank still being written.
     expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded" });
     expect((w.step() as { ask: unknown }).ask).not.toBeNull();
-    for (let i = 0; i < 3; i++) await w.study.next();
+    for (let i = 0; i < 3; i++) await w.next();
     // Explain it asks the whole-idea question the bank brings: the learner waits for it, in place.
     expect(w.step()).toMatchObject({ kind: "writing", waiting: { for: "questions" } });
     expect(w.study.state()!.lesson).toMatchObject({ phase: "ready", step: "questions" });

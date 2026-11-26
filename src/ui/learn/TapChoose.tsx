@@ -5,6 +5,10 @@
  * where it was not picked, the misconception under a wrong pick. It only
  * presents: the question and its layout come in, the chosen option id goes out
  * through `onChange`, and the verdicts come from the core (`result.marks`).
+ *
+ * Where a pick is the answer (`onPick`: a single choice with no reason asked),
+ * a click, Enter or Space on an option answers with it; the arrow keys only move
+ * the choice, so a keyboard learner is never answered for by passing over an option.
  */
 import type { DraftAnswer, OptionId, TapLayout, TapQuestion, TapResult } from "../../core";
 import { ANSWERED } from "../app/words";
@@ -19,6 +23,8 @@ export interface TapProps {
   onChange(value: DraftAnswer): void;
   /** Once answered: the options can no longer be changed, and each is marked. */
   result?: TapResult | null;
+  /** The pick is the answer: given the option picked. */
+  onPick?(value: DraftAnswer): void;
 }
 
 /** A choice's or a spot's row state: picked or not while asking; the core's verdict once answered. */
@@ -29,7 +35,7 @@ export function pickState(id: OptionId, value: DraftAnswer, result: TapResult | 
 
 const TAG: Partial<Record<OptionState, string>> = { right: ANSWERED.yours, wrong: ANSWERED.yours, missed: ANSWERED.theRight };
 
-export function TapChoose({ question, layout, value, onChange, result }: TapProps) {
+export function TapChoose({ question, layout, value, onChange, result, onPick }: TapProps) {
   if (!("options" in layout)) return null;
   const done = !!result;
   return (
@@ -37,8 +43,22 @@ export function TapChoose({ question, layout, value, onChange, result }: TapProp
       {layout.options.map((o) => {
         const state = pickState(o.id, value, result);
         return (
-          <label key={o.id} className={optionClass(state)}>
-            <input type="radio" name={question.id} className="sr-only" checked={value.includes(o.id)} disabled={done} onChange={() => onChange([o.id])} />
+          // A click from the pointer has a count (`detail`); one the arrow keys make has none.
+          <label key={o.id} className={optionClass(state)} onClick={(e) => { if (onPick && !done && e.detail > 0) onPick([o.id]); }}>
+            <input
+              type="radio"
+              name={question.id}
+              className="sr-only"
+              checked={value.includes(o.id)}
+              disabled={done}
+              onChange={() => onChange([o.id])}
+              onKeyDown={(e) => {
+                if (onPick && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onPick([o.id]);
+                }
+              }}
+            />
             <OptionContent state={state} indicator={<Radio on={state === "picked"} />} feedback={result?.marks.get(o.id)?.feedback} tag={TAG[state]}>
               <Line text={o.text} />
             </OptionContent>

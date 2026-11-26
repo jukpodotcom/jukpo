@@ -10,7 +10,7 @@
  */
 import type { TaskId } from "./models/tasks";
 
-export const THINKING_TASKS: readonly TaskId[] = ["idea.lesson", "idea.explain", "idea.ask", "idea.compare", "space.create", "area.open", "area.redraft", "space.overview", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "answer.grade", "idea.check"];
+export const THINKING_TASKS: readonly TaskId[] = ["idea.lesson", "idea.explain", "idea.ask", "space.create", "area.open", "area.redraft", "space.overview", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "answer.grade", "idea.check"];
 
 /** Whether the thoughts of a reply for `task` (as a request names it, so any text) may be shown. */
 export const mayShowThoughts = (task: string): boolean => (THINKING_TASKS as readonly string[]).includes(task);

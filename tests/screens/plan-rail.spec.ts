@@ -46,7 +46,6 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await win.getByRole("button", { name: "Skip", exact: true }).click();
       await win.getByText("Right 1", { exact: true }).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next card" }).click();
       await expect(win.getByTestId("lesson-card")).toContainText("Why so few keys move");
       await win.mouse.move(1400, 880);
@@ -76,7 +75,6 @@ for (const [scheme, theme] of THEMES) {
       await toIdea(win);
       await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Wrong \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next question" }).click();
       await rail(win).getByRole("link", { name: /Question 1 ·/ }).click();
       await expect(win.getByTestId("looked-question")).toBeVisible();
@@ -106,7 +104,6 @@ for (const [scheme, theme] of THEMES) {
       await win.locator("[data-area]").first().waitFor();
       await win.getByTestId("start-sitting").click();
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
       await expect(win.getByTestId("sitting-kind")).toContainText("Half");
       await expect(win.getByTestId("lesson-card")).toBeVisible();

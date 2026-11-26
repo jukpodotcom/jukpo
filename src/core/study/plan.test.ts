@@ -12,7 +12,7 @@ const kept: LessonShape = {
   done: true,
 };
 
-const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, file: null, ask: null, draft: false, owed: null, then: "card" });
+const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, file: null, ask: null, answered: [], more: 0, opener: null, coming: false, draft: false, owed: null, then: "card" });
 const ask = (id: string, stage: Ask["stage"], counts = true, type: "recall" | "transfer" = "recall"): Ask =>
   ({ question: { id, type, form: "tap" }, stage, tag: { counts }, counted: stage === "answered" ? { counts, why: null } : null }) as unknown as Ask;
 const practice = (a: Ask | null, done = false): Step => ({ kind: "practice", ask: a, ...(done ? { done: { answered: 1, right: 1, fresh: 0, next: null } } : {}) });

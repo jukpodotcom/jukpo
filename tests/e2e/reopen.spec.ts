@@ -68,7 +68,6 @@ test("a lesson card is returned to in the session; after a restart Jukpo starts 
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(card(win)).toContainText("Card two");
     await into(win, "Beta");

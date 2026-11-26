@@ -1,28 +1,25 @@
 /**
- * What a typed answer earned, as the grader read it: its one sentence on the
- * whole answer, and per key point the mark, the learner's own words that earned
- * it, what was missing and what to look at, with a quiet line where the
- * learner's own mark differs, and on a Partly or Not yet the short re-teach
- * (the point's lesson card or cards, passed in: no model is asked). Until the
- * grader's reading is in, the learner's own marks stand, said to be provisional:
- * "Reading your answer…" while it works, and "The grader will read it later."
- * when it is not going to now (no model, a failure). It is never a wait for the
- * learner.
+ * What a typed answer earned, each thing said once: the whole answer's word and
+ * the grader's one sentence at the top; the learner's words beside a good answer;
+ * one row per key point (its mark, the point, the learner's own words that earned
+ * it; for a point not Got it, what was missing, said from the lesson's must-haves
+ * the answer was not credited with; "Left out" for one it did not get to); one
+ * re-teach, folded, for every point that needs it; and the foot.
  *
- * It only presents. Whether the two marks agree is the host's (from evidence:
+ * Model-first: it is drawn the moment the answer is sent, each point "Reading…"
+ * until the grader's mark lands, and going on (the host's Next, live all along)
+ * is agreeing with it. Where something is held against the learner (a point not
+ * credited) the row offers "I did say that". Where the learner marked the answer
+ * themselves (no model could read it then, or an older answer), their marks show
+ * until the grader's, said to be provisional, and a mark of theirs the grader
+ * read lower says so ("the lower counts"): that line exists only there.
+ *
+ * It only presents. Whether marks agree is the host's (from evidence:
  * `confirmed`); this draws what it is told, plus the whole answer's word from
- * the marks shown (the core's `overallWord`). The three buttons are the host's
- * to handle; one with no handler is not shown.
- *
- * It draws the parts of a step card, each thing said once: the head (How you
- * did, the whole answer's word, the grader's state and the practice note),
- * one row per key point (its mark, the learner's words or what was missing,
- * what to look at), the grader's sentence, the short re-teach once for every
- * point that needs it (its cards and what a full answer also says, each said
- * once however many points share them), and the foot.
+ * the marks shown (the core's `overallWord`). A button with no handler is not shown.
  */
 import { Loader2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
@@ -42,13 +39,13 @@ export interface PointFeedback {
   model: { mark: Mark | "untested"; quote?: string; error?: string; missing?: string; tip?: string } | null;
   /** The quote is in the learner's text (the core's `quoteHolds`); a quote that is not is never shown as theirs. */
   quoteOk: boolean;
-  /** The two marks agree, or code graded it (from evidence). */
+  /** The two marks agree, the model's stands alone, or code graded it (from evidence). */
   confirmed: boolean;
-  /** The mark the point counts as now (from evidence: the lowest known). */
+  /** The mark the point counts as now (from evidence). */
   mark: Mark | null;
-  /** The must-haves the answer missed. */
+  /** The lesson's must-haves the answer was not credited with. */
   missed: string[];
-  /** The point's lesson card text or texts, shown again for a Partly or Not yet. */
+  /** The point's lesson card text or texts, shown again for a point that needs it. */
   reteach: string[];
 }
 
@@ -56,40 +53,51 @@ const TONE: Record<Mark, Tone> = { gotIt: "right", mostly: "right", partly: "par
 const WORD_TONE: Record<OverallWord, Tone> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
 const credited = (m: Mark | "untested" | null): boolean => m !== null && m !== "untested" && succeeded(m);
 
-/** What a point is shown as now: the grader's mark once it has read it, else the learner's. */
-function shownMark(p: PointFeedback): Mark | null {
-  const model = p.model && p.model.mark !== "untested" ? p.model : null;
-  return model ? (p.mark ?? (model.mark as Mark)) : (p.mark ?? p.learner);
+/** What a point is shown as now: the grader's mark once it has read it (Left out when it says the answer did not get to it), else the learner's; null while neither is in. */
+function shownMark(p: PointFeedback): Mark | "untested" | null {
+  if (p.model?.mark === "untested") return p.learner ?? "untested";
+  if (p.model) return p.mark ?? p.model.mark;
+  return p.mark ?? p.learner;
 }
-const needsReteach = (p: PointFeedback) => { const m = shownMark(p); return m === "partly" || m === "notYet"; };
+const needsReteach = (p: PointFeedback) => { const m = shownMark(p); return m === "partly" || m === "notYet" || m === "untested"; };
 
-function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointId): void }) {
+function Point({ p, waiting, onDispute }: { p: PointFeedback; /** The grader is still to read it. */ waiting: boolean; onDispute?(point: KeyPointId): void }) {
+  const [disputed, setDisputed] = useState(false);
   const model = p.model && p.model.mark !== "untested" ? p.model : null;
-  const disagrees = p.learner !== null && model !== null && !p.confirmed;
-  const differs = p.learner !== null && model !== null && p.learner !== model.mark;
   const shown = shownMark(p);
   const showsQuote = model !== null && p.quoteOk && !!model.quote && model.mark !== "notYet";
-  const missing = model && !credited(model.mark) ? (model.missing ?? model.error) : model?.missing;
+  // Held against the learner: a point not credited, or credited without their own words.
+  const held = shown !== null && shown !== "untested" && (!succeeded(shown) || (credited(model?.mark ?? null) && !p.quoteOk));
+  const differs = p.learner !== null && model !== null && p.learner !== model.mark;
+  const disagrees = differs && !p.confirmed;
+  if (shown === null)
+    return (
+      <li data-testid="typed-point" data-state="reading" className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 pt-px text-small text-faint">{waiting && <Loader2 className="size-3 animate-spin" aria-hidden />}{waiting ? ANSWERED.readingPoint : ""}</span>
+        <p className="text-body font-medium text-faint"><Line text={p.text} /></p>
+      </li>
+    );
   return (
-    <li data-testid="typed-point" className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1">
-      <span className="pt-px">{showsQuote && credited(model.mark) ? <Verdict tone="right">You did this</Verdict> : shown && <Verdict tone={TONE[shown]}>{MARK_WORDS[shown]}</Verdict>}</span>
+    <li data-testid="typed-point" className="grid grid-cols-[6.5rem_1fr_auto] items-start gap-x-3 gap-y-1">
+      <span className="pt-px">{shown === "untested" ? <Verdict tone="partly">{ANSWERED.leftOut}</Verdict> : <Verdict tone={TONE[shown]}>{MARK_WORDS[shown]}</Verdict>}</span>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-body font-medium text-ink"><Line text={p.text} /></p>
         <div className="flex flex-col gap-1 text-small text-soft">
           {showsQuote && <q className="text-soft">{p.model!.quote}</q>}
+          {shown === "untested" && <p>{ANSWERED.leftOutLine}</p>}
           {model === null && p.learner !== null && <p className="text-faint">Your mark, for now.</p>}
           {credited(model?.mark ?? null) && !p.quoteOk && <p>The grader did not show your own words for this, so it counts as Partly.</p>}
-          {missing && <p><Line text={missing} /></p>}
-          {model?.tip && <p data-testid="point-tip" className="text-ink"><Line text={model.tip} /></p>}
-          {model === null && p.missed.length > 0 && <p>Missed: {p.missed.join("; ")}</p>}
+          {shown !== "untested" && shown !== "gotIt" && p.missed.length > 0 && <p data-testid="point-missing">{ANSWERED.missing(p.missed)}</p>}
           {differs && (
             <p data-testid="differs" className="text-faint">
-              You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[model.mark as Mark]} {"\u2014"} the lower counts.{disagrees && " We\u2019ll look at this again soon."}{" "}
-              {disagrees && onDispute && <Button variant="quiet" onClick={() => onDispute(p.id)}>I did say that</Button>}
+              You said {MARK_WORDS[p.learner!]}; the grader read {MARK_WORDS[model.mark as Mark]} {"\u2014"} the lower counts.{disagrees && " We\u2019ll look at this again soon."}
             </p>
           )}
+          {disputed && <p data-testid="disputed" className="text-faint">Noted. It won&rsquo;t move your level until it is looked at again.</p>}
         </div>
       </div>
+      {/* "I did say that" where something is held against the learner: by the grader alone, or where the two disagree. */}
+      <span>{onDispute && !disputed && ((p.learner === null && held) || disagrees) && <Button variant="quiet" onClick={() => { setDisputed(true); onDispute(p.id); }}>{ANSWERED.disputeSay}</Button>}</span>
     </li>
   );
 }
@@ -97,19 +105,23 @@ function Point({ p, onDispute }: { p: PointFeedback; onDispute?(point: KeyPointI
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-/** An answer in code: what the learner wrote and the reference, side by side, both highlighted. */
-export interface CodeFeedback {
-  language: string;
+/** The learner's words and a good answer, side by side; both highlighted as code when the answer is code. */
+export interface CompareAnswers {
   yours: string;
   reference: string;
+  language?: string;
 }
 
-export function TypedFeedback({ points, summary, reading, code, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; /** The answer was code: it is shown beside the reference. */ code?: CodeFeedback; onDispute?(point: KeyPointId): void; onNotTaught?(note: string): void; onReport?(note: string): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
-  const word = overallWord(points.map((p) => p.mark ?? p.learner ?? "untested"));
+export function TypedFeedback({ points, summary, reading, compare, onDispute, onNotTaught, onReport, note, after, next, leave }: { points: readonly PointFeedback[]; summary: string | null; reading: boolean; /** The learner's words beside a good answer. */ compare?: CompareAnswers; onDispute?(point: KeyPointId): void; onNotTaught?(note: string): void; onReport?(note: string): void; /** The head's note (the practice note). */ note?: ReactNode; /** A part the host adds after the feedback ("That's what counts for today"). */ after?: ReactNode; /** The way on (the primary) and the way out, at the foot. */ next?: ReactNode; leave?: ReactNode }) {
+  const marks = points.map((p) => shownMark(p));
+  const known = marks.every((m) => m !== null);
+  const word = known ? overallWord(points.map((p) => p.mark ?? p.learner ?? "untested")) : null;
+  // The grader has read it once any point has its mark; until then it is still to read (`reading`: reading it now).
   const read = points.some((p) => p.model !== null);
   const again = points.filter(needsReteach);
   const cards = once(again.flatMap((p) => p.reteach));
   const include = once(again.flatMap((p) => p.missed));
+  const code = compare?.language !== undefined;
   return (
     <section data-testid="typed-feedback" aria-label="How you did" className="divide-y divide-line">
       <Part>
@@ -129,39 +141,41 @@ export function TypedFeedback({ points, summary, reading, code, onDispute, onNot
             </div>
           )}
         />
-        <ul className="flex flex-col gap-3">
-          {points.map((p) => (
-            <Point key={p.id} p={p} {...(onDispute ? { onDispute } : {})} />
-          ))}
-        </ul>
+        {summary && read && <p data-testid="feedback-summary" className="text-body text-soft"><Line text={summary} /></p>}
       </Part>
-      {summary && read && (
-        <Part>
-          <p data-testid="feedback-summary" className="text-body text-ink"><Line text={summary} /></p>
-        </Part>
-      )}
-      {code && (
-        <div data-testid="code-compare" className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
+      {compare && (
+        <div data-testid={code ? "code-compare" : "answer-compare"} className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
           <div className="flex min-w-0 flex-col gap-1.5 bg-recessed px-5 py-4">
-            <Eyebrow>{ANSWERED.yourCode}</Eyebrow>
-            <Prose text={fenced(code.yours, code.language)} />
+            <Eyebrow>{code ? ANSWERED.yourCode : ANSWERED.yourAnswer}</Eyebrow>
+            {code ? <Prose text={fenced(compare.yours, compare.language!)} /> : <p data-testid="your-answer" className="whitespace-pre-wrap text-body">{compare.yours}</p>}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
-            <Eyebrow>{ANSWERED.referenceCode}</Eyebrow>
-            <Prose text={fenced(code.reference, code.language)} />
+            <Eyebrow>{code ? ANSWERED.referenceCode : ANSWERED.goodAnswer}</Eyebrow>
+            {code ? <Prose text={fenced(compare.reference, compare.language!)} /> : <div data-testid="good-answer" className="text-body"><Prose text={compare.reference} /></div>}
           </div>
         </div>
       )}
+      <Part>
+        <ul className="flex flex-col gap-3 divide-line">
+          {points.map((p) => (
+            <Point key={p.id} p={p} waiting={reading} {...(onDispute ? { onDispute } : {})} />
+          ))}
+        </ul>
+      </Part>
       {cards.length + include.length > 0 && (
         <Part recessed testId="reteach">
-          <Eyebrow>{ANSWERED.reteach}</Eyebrow>
-          {cards.map((t) => <Prose key={t} text={t} />)}
-          {include.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <p className="text-small text-faint">{ANSWERED.include}</p>
-              <ul className="list-disc pl-5 text-body text-ink">{include.map((m) => <li key={m}>{m}</li>)}</ul>
+          <details className="text-small">
+            <summary className="cursor-pointer select-none text-soft">{ANSWERED.reteach}</summary>
+            <div className="mt-3 flex flex-col gap-3 text-body">
+              {cards.map((t) => <Prose key={t} text={t} />)}
+              {include.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-small text-faint">{ANSWERED.include}</p>
+                  <ul className="list-disc pl-5 text-body text-ink">{include.map((m) => <li key={m}>{m}</li>)}</ul>
+                </div>
+              )}
             </div>
-          )}
+          </details>
         </Part>
       )}
       {after && <Part>{after}</Part>}

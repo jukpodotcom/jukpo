@@ -113,7 +113,7 @@ async function visit(w: Awaited<ReturnType<typeof world>>, intent: Intent, mark:
     const point = item.kind === "question" ? item.points[0]! : "point" in item ? item.point : null;
     if (point && item.kind !== "reteach") {
       const k = state.areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints).find((x) => x.id === point)!;
-      const why = item.kind === "question" ? {} : { why: item.kind === "recall" ? ("inLesson" as const) : ("reAsk" as const) };
+      const why = item.kind === "question" ? {} : { why: "reAsk" as const };
       await w.space.recordAttempt({ idea: ideaOf(item)!, keyPoints: [point], question: k.bank[n % k.bank.length]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: item.kind === "question" ? "cold" : "practice", ...why, via: "sitting", grades: [{ by: { kind: "code" }, points: { [point]: { mark: mark(item, n) } } }] });
       itemDone(progress, item, [point]);
     } else itemDone(progress, item);
@@ -174,14 +174,13 @@ describe("a visit for both", () => {
     { title: "Next", readDaysAgo: null, buildsOn: ["Pre"], points: 2 },
   ];
 
-  it("asks what the next lesson builds on first, then `reviewBlock` other ready points, riskiest first; then the lesson and its recall round", async () => {
+  it("asks what the next lesson builds on first, then `reviewBlock` other ready points, riskiest first; then the lesson (whose wrap-up is the idea session's)", async () => {
     const w = await world(wide);
     const items = run(ctx(w, "both"));
-    expect(kinds(items)).toEqual(["question", ...Array(R.reviewBlock).fill("question"), "new", "recall", "recall", "everything"]);
+    expect(kinds(items)).toEqual(["question", ...Array(R.reviewBlock).fill("question"), "new", "everything"]);
     // The prerequisite, though the least at risk, is first; then the riskiest others.
     expect(ideaOf(items[0]!)).toBe(w.ideas[0]!.id);
     expect(items.slice(1, 1 + R.reviewBlock).map(ideaOf)).toEqual([7, 6, 5, 4, 3].map((i) => w.ideas[i]!.id));
-    expect(items.filter((i) => i.kind === "recall")).toEqual(w.ideas[8]!.points.map((point) => ({ kind: "recall", idea: w.ideas[8]!.id, point })));
     // Two ready points were left: Keep going offers more review.
     expect(items.at(-1)).toMatchObject({ more: { review: true } });
   });
@@ -206,23 +205,23 @@ describe("a visit for both", () => {
   it("with nothing ready, goes straight to the half-finished idea", async () => {
     const w = await world([{ title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }]);
     const items = run(ctx(w, "both"));
-    expect(kinds(items)).toEqual(["continue", "recall", "everything"]);
+    expect(kinds(items)).toEqual(["continue", "everything"]);
     expect(items[0]).toMatchObject({ idea: w.ideas[0]!.id });
   });
 });
 
 describe("a visit to learn", () => {
-  it("warms up only on what the lesson builds on, then gives the lesson and its recall round", async () => {
+  it("warms up only on what the lesson builds on, then gives the lesson", async () => {
     const w = await world([{ title: "Pre", readDaysAgo: 3 }, { title: "Other", readDaysAgo: 9 }, { title: "Next", readDaysAgo: null, buildsOn: ["Pre"] }]);
     const items = run(ctx(w, "learn"));
-    expect(kinds(items)).toEqual(["question", "new", "recall", "everything"]);
+    expect(kinds(items)).toEqual(["question", "new", "everything"]);
     expect(ideaOf(items[0]!)).toBe(w.ideas[0]!.id);
     expect(items.at(-1)).toMatchObject({ more: { review: true } });
   });
 
   it("is not held back by a long time away: the intent decides", async () => {
     const w = await world([{ title: "Due", readDaysAgo: 30 }, { title: "Unread", readDaysAgo: null }]);
-    expect(kinds(run(ctx(w, "learn")))).toEqual(["new", "recall", "everything"]);
+    expect(kinds(run(ctx(w, "learn")))).toEqual(["new", "everything"]);
   });
 });
 
@@ -247,12 +246,6 @@ describe("a miss", () => {
     expect(seen).toEqual(["question:A", "reteach:A", "question:B", "question:C", "reask:A", "question:D", "reask:A", "reask:A", "everything"]);
   });
 
-  it("in a recall round is taught again and asked again too", async () => {
-    const w = await world([{ title: "Unread", readDaysAgo: null }]);
-    const seen = await visit(w, "learn", (item, n) => (item.kind === "recall" && n < 3 ? "notYet" : "gotIt"));
-    expect(seen).toEqual(["new:Unread", "recall:Unread", "reteach:Unread", "reask:Unread", "everything"]);
-  });
-
   it("left by an earlier visit today is asked again without a lesson first, unless it was itself a re-ask", async () => {
     const w = await world([{ title: "A", readDaysAgo: 3 }, { title: "B", readDaysAgo: 0.1 }]);
     const [a, b] = w.state.areas[0]!.ideas;
@@ -265,14 +258,14 @@ describe("a miss", () => {
 });
 
 describe("everything, and Keep going", () => {
-  it("Keep going with a new idea gives one (the half-finished first) and its recall round, then says everything again", async () => {
+  it("Keep going with a new idea gives one (the half-finished first), then says everything again", async () => {
     const w = await world([{ title: "Half", readDaysAgo: 0.1, half: true }, { title: "Unread", readDaysAgo: null }, { title: "Later", readDaysAgo: null }]);
     const c = ctx(w, "both");
     const progress = newProgress();
-    expect(kinds(run(c, progress))).toEqual(["continue", "recall", "everything"]);
+    expect(kinds(run(c, progress))).toEqual(["continue", "everything"]);
     progress.more = "new";
     // The half-finished one is over; the next new one is given, once.
-    expect(kinds(run(c, progress))).toEqual(["new", "recall", "everything"]);
+    expect(kinds(run(c, progress))).toEqual(["new", "everything"]);
   });
 
   it("the offer says whether more review, a new idea, practice, or a quiet note about several new ideas today is there", async () => {
@@ -398,7 +391,7 @@ describe("the next new idea", () => {
     expect(nextItem(ctx(w, "learn"), progress)).toMatchObject({ kind: "new", idea: w.ideas[1]!.id });
     progress.done.add(w.ideas[1]!.id);
     progress.more = "new";
-    // No new idea is left: the recall round on what was read comes next.
-    expect(nextItem(ctx(w, "learn"), progress)).toMatchObject({ kind: "recall", idea: w.ideas[0]!.id });
+    // No new idea is left: the visit is full (each lesson's wrap-up was its own).
+    expect(nextItem(ctx(w, "learn"), progress)).toMatchObject({ kind: "everything" });
   });
 });

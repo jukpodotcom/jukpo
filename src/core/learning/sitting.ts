@@ -22,8 +22,8 @@
  *   them; `learn` asks only those the next lesson builds on, as a warm-up;
  * - for `learn` and `both`, the half-finished idea, else the next new idea,
  *   once (no time budget: a visit runs until the learner stops);
- * - after a lesson, a recall round: one question on each of its key points, in
- *   a form other than the cards' checks, practice (`inLesson`);
+ * - (a lesson ends with its own wrap-up, in the idea session: Explain it, and one
+ *   question on each key point it missed; the visit has no recall round of its own);
  * - then the misses still owed a re-ask, whatever the spacing;
  * - then "that's a full visit", which offers Keep going: more review, the
  *   next new idea (with a quiet note once several are new today) or practice
@@ -43,7 +43,7 @@
  */
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
 import { ideaIn, type AttemptView, type IdeaView, type SpaceState } from "../record/replay";
-import { succeeded } from "./evidence";
+import { succeeded, waitsForModel } from "./evidence";
 import type { Level } from "./levels";
 import { nextNewIdea, type SpaceLearning } from "./index";
 import type { Rules } from "./rules";
@@ -68,8 +68,6 @@ export type Item =
   | { readonly kind: "continue"; readonly idea: IdeaId }
   /** An idea not started: its lesson. */
   | { readonly kind: "new"; readonly idea: IdeaId }
-  /** After a lesson read in this visit: one question on one of its key points, not a card's check; practice (`inLesson`). */
-  | { readonly kind: "recall"; readonly idea: IdeaId; readonly point: KeyPointId }
   /** A key point missed today, asked again in a new form: practice (`reAsk`). */
   | { readonly kind: "reask"; readonly idea: IdeaId; readonly point: KeyPointId }
   /** Keep going's practice on a point of today's ideas, in a new form: practice (`reAsk`). */
@@ -101,8 +99,6 @@ export interface Progress {
   readonly retaught: Set<KeyPointId>;
   /** How many times each key point has been asked again after a miss. */
   readonly reasked: Map<KeyPointId, number>;
-  /** Key points a lesson's recall round has asked. */
-  readonly recalled: Set<KeyPointId>;
   /** Key points Keep going's practice has asked. */
   readonly practiced: Set<KeyPointId>;
   /** Ideas whose lesson was worked on in this visit and is over. */
@@ -114,7 +110,7 @@ export interface Progress {
 }
 
 export const newProgress = (): Progress => ({
-  asks: 0, lastAsked: new Map(), reviewed: new Set(), retaught: new Set(), reasked: new Map(), recalled: new Set(), practiced: new Set(), done: new Set(), overviewShown: false, more: null,
+  asks: 0, lastAsked: new Map(), reviewed: new Set(), retaught: new Set(), reasked: new Map(), practiced: new Set(), done: new Set(), overviewShown: false, more: null,
 });
 
 /**
@@ -140,9 +136,6 @@ export function itemDone(progress: Progress, item: Item, spoke: readonly KeyPoin
     case "reask":
       // Passed over: no question is left to ask it with, so it is owed nothing more this visit.
       progress.reasked.set(item.point, spoke === null ? Infinity : (progress.reasked.get(item.point) ?? 0) + 1);
-      return asked(item.point);
-    case "recall":
-      progress.recalled.add(item.point);
       return asked(item.point);
     case "practice":
       progress.practiced.add(item.point);
@@ -297,14 +290,6 @@ export function nextItem(c: Context, progress: Progress): Item {
   // The lesson, once, or again when Keep going chose a new idea.
   if (lesson && ((learns && progress.more === null && progress.done.size === 0) || progress.more === "new")) return lesson;
 
-  // A recall round on each lesson read in this visit, a question on each of its key points.
-  for (const id of progress.done) {
-    const view = ideaIn(state, id);
-    if (!view || view.frozen) continue;
-    const point = view.keyPoints.find((k) => !progress.recalled.has(k.id));
-    if (point) return { kind: "recall", idea: id, point: point.id };
-  }
-
   // The misses still owed, whatever the spacing.
   if (owed[0]) return { kind: "reask", idea: owed[0].idea, point: owed[0].point };
 
@@ -400,8 +385,9 @@ export function closeOf(input: {
   const cold = new Map<KeyPointId, { ok: boolean; confirmed: boolean; pending: boolean }>();
   for (const idea of state.areas.flatMap((a) => a.ideas)) {
     for (const k of idea.keyPoints) {
-      const last = [...k.evidence].reverse().find((a) => a.sitting === input.id && a.counts === "cold" && !a.cancelled && a.outcome !== null);
-      if (last) cold.set(k.id, { ok: succeeded(last.outcome!.mark), confirmed: last.outcome!.confirmed, pending: last.outcome!.pending });
+      const last = [...k.evidence].reverse().find((a) => a.sitting === input.id && a.counts === "cold" && !a.cancelled && (a.outcome !== null || waitsForModel(a)));
+      // Words no one has graded yet have no outcome: they wait for the model.
+      if (last) cold.set(k.id, last.outcome ? { ok: succeeded(last.outcome.mark), confirmed: last.outcome.confirmed, pending: last.outcome.pending } : { ok: false, confirmed: false, pending: true });
     }
   }
   const settled = [...cold.values()].filter((v) => v.confirmed);

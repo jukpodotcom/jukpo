@@ -14,15 +14,21 @@
  * an answer counts for and what to say about it are all here.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn
- * with its one tap, Explain it; or the question practice.ts says is next, and
+ * with its checks, none to two, asked in order under it, Explain it, one quick
+ * question on each key point the explanation missed (wrap-up.ts), and the
+ * lesson's end; or the question practice.ts says is next, and
  * its end-of-round card; or a run of questions that could make the idea
  * Holding, drawn as practice.ts says; with no unseen case yet it asks nothing
  * and says so, while the rest of the bank is written); the tag before an answer
  * (`claim`) and the claim in it (`answer`); that the lesson remembers its card
  * (`progress`, written as each card is shown) and the unsent draft is kept in
- * the device folder, and so is the learner's first guess at the opening problem (never graded, never in the record; given, it is shown back at once, and again beside the lesson after the last card); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
+ * the device folder, and so is the learner's first guess at the opening problem (never in the record; sending it goes
+ * straight to the first card, it is pinned above the cards and Explain it, and the grader reads it as data beside the
+ * explanation); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the two
  * misses in a row that end free study kindly (kept here, counted and judged by practice.ts); that an Explain it's words start
- * the idea's note when it has none; and how the model's late grade
+ * the idea's note when it has none; that a typed answer is the model's to grade: sent, it is answered at once (the
+ * learner's words beside a good answer, Next live) and the grade is drawn in as it lands; the learner marks it
+ * themselves only when no model can grade it now (none, or the call failed); and how the model's late grade
  * reaches an answer already on screen. Nothing is computed here that a
  * learning/ module decides: levels, readiness, cold, marks and grading are
  * asked of them, and a grader failure is never the learner's wait.
@@ -51,12 +57,14 @@
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import { answer, claim, feedback, type AnswerOptions, type Answered, markPointsOf, unmarked, type MarkPoint, type PointResult } from "./answers";
+import { answer, claim, feedback, type AnswerOptions, type Answered, markPointsOf, type MarkPoint, type PointResult } from "./answers";
 import { clearDraft, dispute, readDraft, readGuess, report, writeDraft, writeGuess, type Objection } from "../grading";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { startNoteFrom } from "../notes/idea-note";
-import { createReading, type At, type CardMove, type DraftMove, type Walk } from "./reading";
+import { createReading, openerAsks, type At, type CardMove, type DraftMove, type Walk } from "./reading";
+import { explainPrompt, recallPoints, recallQuestion } from "./wrap-up";
+import type { Level } from "../learning/levels";
 import { ask as askOn, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
 import type { Waiting } from "./draft";
 import { learningOf, type SpaceLearning } from "../learning";
@@ -106,7 +114,7 @@ export interface Ask {
   readonly tag: Tag;
   /** A typed question's unsent text. */
   readonly draft: string;
-  /** "asking"; "marking" (typed, sent, the learner ticks what it said); "answered". */
+  /** "asking"; "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); "marking" (typed, sent, no model could grade it now: the learner ticks what it said). */
   readonly stage: "asking" | "marking" | "answered";
   readonly sent: string | null;
   readonly markPoints: readonly MarkPoint[];
@@ -147,20 +155,30 @@ export type Step =
    * "failed"): `read` is what the learner read of it, in order, kept on screen.
    */
   | { readonly kind: "writing"; readonly waiting: Waiting; readonly read: readonly string[] }
-  /** `draft`: the opener of a lesson still being written; until it is `whole` its text may still grow, and nothing can be answered or passed. */
+  /**
+   * An opener that asks for something: the opening problem (the learner's first guess) or a viewpoint (their take). A hook
+   * or a worked example asks nothing and is no step: it tops the first card. `draft`: of a lesson still being written;
+   * until it is `whole` its text may still grow, and nothing can be answered or passed.
+   */
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number; readonly draft: boolean; readonly whole: boolean }
   /**
    * A card. `draft`: of a lesson still being written, so it has no id, no file and no check yet, and `of` is a guess
    * when `about`. `owed`: the card comes back after it was read while being written, for the quick check it did not
    * have then: "folded" when the learner read these very words (the page tucks the text away), "open" when the
-   * lesson was set out again since.
+   * lesson was set out again since. `opener`: the hook or worked example the first card begins with; `coming`: only
+   * that is written yet (the card's text is "" and Next waits for it).
+   *
+   * Its checks (none to two) are asked in order under it: `ask` is the one on screen, `answered` those answered before
+   * it in this showing, `more` how many are still to come after it. Next is for once `ask` is answered (at once with
+   * none), and goes to the next check while `more`, then where `then` says.
    */
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly file: Hash | null; readonly ask: Ask | null; readonly draft: boolean; readonly owed: "folded" | "open" | null; /** Where Next goes: the next card, an owed check, or the end of the cards (Explain it, or the wait for the questions). */ readonly then: "card" | "check" | "end" }
-  /** The first guess was just given: it is shown back and the lesson waits for "Start the lesson". No model is asked. */
-  | { readonly kind: "guessed"; readonly opener: string }
-  /** After the last card, before Explain it: the guess beside the problem it was about, while the tutor comments (the page asks it; nothing here is graded or kept). */
-  | { readonly kind: "compare"; readonly opener: string }
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly file: Hash | null; readonly ask: Ask | null; readonly answered: readonly Ask[]; readonly more: number; readonly opener: { readonly kind: Opener; readonly text: string } | null; readonly coming: boolean; readonly draft: boolean; readonly owed: "folded" | "open" | null; /** Where Next goes after the card's checks: the next card, an owed check, or the end of the cards (Explain it, or the wait for the questions). */ readonly then: "card" | "check" | "end" }
+  /** Explain it, the lesson's wrap-up: its prompt is made for the kind of idea, and the model grades it on every key point. */
   | { readonly kind: "explain"; readonly ask: Ask }
+  /** After Explain it: one quick question on a key point it got Partly or Not yet, or left out (`n` of `of`); practice. */
+  | { readonly kind: "recall"; readonly ask: Ask; readonly n: number; readonly of: number }
+  /** The lesson is over: where the idea stands, and the next idea. */
+  | { readonly kind: "end"; readonly level: Level; readonly next: { readonly idea: IdeaId; readonly title: string } | null }
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
   /** `ask` is null when there is nothing to give; `done` then says the round has asked all it has (rather than that nothing is written or due yet). */
@@ -244,9 +262,9 @@ export interface Study {
    */
   resume(question: QuestionId): Promise<boolean>;
   knowIt(): Promise<void>;
-  /** From the opener on to the first card (from "guessed", the lesson itself). */
+  /** From the opener on to the first card. */
   startCards(): Promise<void>;
-  /** The guess is given: it is shown back before the lesson starts. Nothing if there is no guess. */
+  /** The guess is given: the first card is shown, the guess pinned above it. Nothing if there is no guess. */
   submitGuess(): Promise<void>;
   saveTake(text: string): Promise<void>;
   /** The guess at the opening problem changed (kept on this device, not in the record). */
@@ -257,11 +275,11 @@ export interface Study {
   answerTap(options: readonly OptionId[], guessing: boolean, reason?: string): Promise<void>;
   /** The step's current fill question is answered: the entries, one per gap. */
   answerFill(entries: readonly string[], guessing: boolean): Promise<void>;
-  /** A typed answer is sent: the learner marks it next. */
+  /** A typed answer is sent: it is answered at once and the model grades it (the learner marks it only if no model can now). */
   sendTyped(text: string, guessing: boolean): Promise<void>;
   /** The typed draft changed. */
   draft(text: string): void;
-  /** The learner's marks are in. */
+  /** The learner's marks are in (only where no model could grade the answer). */
   marked(grade: Grade): Promise<void>;
   /** On to the next card, the next question, or the end of the lesson. */
   next(): Promise<void>;
@@ -389,6 +407,8 @@ interface Work {
   reporting: boolean;
   /** What the walk on screen has kept of its steps, for its plan. */
   trail: Trail;
+  /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
+  recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
 }
 
 /**
@@ -622,12 +642,9 @@ export function createStudy(deps: StudyDeps): Study {
   /** What reading is told: the step on screen, the lesson being read, the writing, the guess. */
   const atOf = (s: IdeaSession, w: Work): At => ({ step: s.step, kept: w.lesson, job: deps.lessons.lessonState(s.idea), guess: s.guess });
 
-  /** A card's quick check, if it has one the learner has not answered. */
-  const checkOf = (view: IdeaView, card: CardId): TapQuestion | null => {
-    const q = bankOf(view).find((b) => b.card === card && isTap(b));
-    const answered = q ? view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)) : false;
-    return q && !answered && isTap(q) ? q : null;
-  };
+  /** A card's checks (none to two, a tap or a fill of any shape) that the learner has not answered, in order. */
+  const checksOf = (view: IdeaView, card: CardId): Question[] =>
+    bankOf(view).filter((q) => q.card === card && !isTyped(q) && !view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)));
 
   /** A card of the kept lesson: a card shown is a card read (unless reading says it counts nothing more), with its quick check. */
   const showCard = async (g: number, m: CardMove): Promise<void> => {
@@ -640,10 +657,12 @@ export function createStudy(deps: StudyDeps): Study {
     // The lesson remembers it, and the notes rule sees it on screen.
     if (m.read) await handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } }).catch(() => undefined);
     shownCards(g, r);
-    const q = m.check ? checkOf(r.view, card.card) : null;
-    const ask = q ? await asking(r.state, session.idea, q, true) : null;
+    const checks = m.check ? checksOf(r.view, card.card) : [];
+    const ask = checks[0] ? await asking(r.state, session.idea, checks[0], true) : null;
     if (!live(g)) return;
-    setStep(g, { kind: "card", index: m.index, of: lesson.cards.length, about: false, text: card.text, id: card.card, file: lesson.file, ask, draft: false, owed: m.owed, then: m.then });
+    // A hook or worked example is no step of its own: it tops the first card.
+    const opener = m.index === 0 && !openerAsks(lesson.opener.kind) ? lesson.opener : null;
+    setStep(g, { kind: "card", index: m.index, of: lesson.cards.length, about: false, text: card.text, id: card.card, file: lesson.file, ask, answered: [], more: Math.max(0, checks.length - 1), opener, coming: false, draft: false, owed: m.owed, then: m.then });
     void settle();
   };
 
@@ -658,7 +677,7 @@ export function createStudy(deps: StudyDeps): Study {
     const hint = m.shown ? { hint: deps.reads.show(session.idea, m.shown.ready) } : {};
     const opener = m.opener ? { guess: m.opener.guess, problem: m.opener.problem } : {};
     const d = m.step;
-    const step: Step = d.kind === "writing" ? d : d.kind === "opener" ? { ...d, draft: true } : { ...d, id: null, file: null, ask: null, draft: true, owed: null };
+    const step: Step = d.kind === "writing" ? d : d.kind === "opener" ? { ...d, draft: true } : { ...d, id: null, file: null, ask: null, answered: [], more: 0, draft: true, owed: null };
     setStep(g, step, { lesson: m.job, writing: m.progress, ...hint, ...opener });
   };
 
@@ -667,7 +686,6 @@ export function createStudy(deps: StudyDeps): Study {
     switch (m.to) {
       case "card": return showCard(g, m);
       case "draft": return showDraft(g, m);
-      case "compare": return setStep(g, { kind: "compare", opener: m.opener });
       case "explain": return toExplain(g);
       case "stay": return;
       default: {
@@ -684,11 +702,13 @@ export function createStudy(deps: StudyDeps): Study {
   const toExplain = async (g: number): Promise<void> => {
     const r = await read();
     if (!live(g) || !r || !session) return;
-    const typed = bankOf(r.view).filter((q) => isTyped(q) && q.type !== "transfer");
+    const typed = bankOf(r.view).filter(isTyped).filter((q) => q.type !== "transfer");
     const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
     if (!q && firstBankComing(session.idea)) return setStep(g, { kind: "writing", waiting: { for: "questions" }, read: [] }, { lesson: lessonStateOf(), writing: null });
     if (!q) return toHeadNow(g);
-    const ask = await asking(r.state, session.idea, q, true);
+    // Asked in words made here for the kind of idea, on every key point of it: the bank's question gives its id and its good answer.
+    const explain: TypedQuestion = { ...q, prompt: explainPrompt(r.view.kind, r.view.title), keyPoints: r.view.keyPoints.map((k) => k.id) };
+    const ask = await asking(r.state, session.idea, explain, true);
     if (!live(g)) return;
     setStep(g, { kind: "explain", ask });
   };
@@ -711,6 +731,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (m.to === "settle") return settleReading(g, m.kept);
     const kept = m.kept;
     work!.lesson = kept;
+    work!.recall = null;
     if (!r.view.opened) await spaceOf()!.set(idea, { opened: true }).catch(() => undefined);
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = lessonStateOf();
@@ -751,7 +772,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (!live(g)) return;
     const job = lessonStateOf();
     publish(g, { guess: s.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: lessonReading.progress(idea, job, lesson), lesson: job });
-    const m = s.owe((i) => checkOf(r.view, lesson.cards[i]!.card) !== null);
+    const m = s.owe((i) => checksOf(r.view, lesson.cards[i]!.card).length > 0);
     const notice = s.changed ? { notice: SET_OUT_AGAIN } : {};
     if (m.to === "stay") {
       publish(g, notice);
@@ -817,6 +838,7 @@ export function createStudy(deps: StudyDeps): Study {
     switch (step.kind) {
       case "card": return { ...step, ask };
       case "explain": return { ...step, ask };
+      case "recall": return { ...step, ask };
       case "practice": return { ...step, ask };
       case "know": return { ...step, ask };
       default: return null;
@@ -833,7 +855,7 @@ export function createStudy(deps: StudyDeps): Study {
   };
   /** The question on screen: the one looked at, while a past step is. */
   const askOf = (): Ask | null => (session?.look ? lookAsk() : stepAsk());
-  const inLessonStep = (): boolean => session?.step.kind === "card" || session?.step.kind === "explain";
+  const inLessonStep = (): boolean => session?.step.kind === "card" || session?.step.kind === "explain" || session?.step.kind === "recall";
   /** Changes the question on screen, if `t` is still its turn: `change` is given the Ask as it is now and returns it unchanged to change nothing. */
   const setAsk = (t: Ticket, change: (now: Ask) => Ask, where: Where = "step"): void => {
     const now = where === "look" ? lookAsk() : stepAsk();
@@ -873,24 +895,16 @@ export function createStudy(deps: StudyDeps): Study {
       return r ? { r, done: await answer(on.handle, r.state, deps.rules(), deps.now(), on.idea, question, given, { ...on.how, guessing, grades }) } : null;
     })());
 
-  /** A typed answer this device sent and has not yet marked (the learner left before ticking): marking goes on where it stopped. */
-  const unmarkedAsk = (view: IdeaView, device: string): Ask | null => {
-    const u = unmarked(view, device);
-    if (!u) return null;
-    const counted = { counts: u.counts === "cold", why: u.why };
-    return { ...blank(u.question, { ...counted, again: null, minutes: null, inMinutes: null }, null, ""), stage: "marking", sent: u.sent, markPoints: markPointsOf(view, u.question), attempt: u.attempt, counted };
-  };
-
   /** The answer on screen's feedback, as the record has it now (the model's grade may have come since). */
   const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, work?.lesson?.cards ?? []);
 
-  /** After an answer: what it counted for, whether it used up today, and the next miss count; shown only while its question is. */
-  const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean): Promise<void> => {
+  /** After an answer: what it counted for, whether it used up today, and the next miss count (`missed` null: not known yet); shown only while its question is. */
+  const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean | null): Promise<void> => {
     // A read that fails after the answer is written still shows it answered, from what was written: the question is claimed for
     // good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the read.
     const r = await read(on).catch(() => null);
     // A question asked again is outside the round: it neither ends it nor counts in it.
-    if (on.where === "step") on.w.round = tally(on.w.round, !missed, deps.rules());
+    if (on.where === "step") on.w.round = tally(on.w.round, missed === null ? null : !missed, deps.rules());
     const standing = r?.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.w.sitting;
     setAsk(t, (now) => ({ ...now, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }), on.where);
@@ -976,15 +990,6 @@ export function createStudy(deps: StudyDeps): Study {
         c.w.run = null;
         c.w.round = NEW_TALLY;
         c.w.lesson ??= await lessonOf();
-        // An answer sent and left unmarked is marked first.
-        const r = await read();
-        const device = deps.record()?.device;
-        const left = r && device ? unmarkedAsk(r.view, device) : null;
-        if (left && live(c.g)) {
-          c.w.asked.add(left.question.id);
-          setStep(c.g, { kind: "practice", ask: left });
-          return;
-        }
         await askNext(c.g);
       } catch (e) {
         fail(c.g, e);
@@ -1055,7 +1060,8 @@ export function createStudy(deps: StudyDeps): Study {
     async submitGuess() {
       const c = current();
       if (!c || c.s.step.kind !== "opener" || !c.s.step.whole || c.s.guess.trim() === "") return;
-      setStep(c.g, { kind: "guessed", opener: c.s.step.opener.text });
+      // Kept as it was typed (`guess`): sending it is going on to the first card, where it stays pinned.
+      await study.startCards();
     },
 
     async startCards() {
@@ -1161,18 +1167,31 @@ export function createStudy(deps: StudyDeps): Study {
       const ask = askOf();
       if (!on || !ask || ask.stage !== "asking" || !isTyped(ask.question)) return;
       const question = ask.question;
+      // The first guess goes to the grader beside an Explain it, as data; taken now, before Next forgets it.
+      const guess = on.explain ? (session?.guess ?? "") : "";
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turnsOf(on.where).answer("asking", async (t) => {
         try {
-          // The answer is written the moment it is sent, before its reference is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference). The learner's marks are added next.
+          // The answer is written the moment it is sent, before its good answer is shown: leaving keeps it, and the question has been answered (a cold one cannot follow a look at the reference).
           const given = await give(on, question, { text }, [], guessing);
           if (!given) return;
           const { r, done } = given;
           t.wrote();
           if (on.where === "step") await clearDraft(deps.device, on.idea);
-          // The state read before the write stands in if the read after it fails: the answer is written, so marking must open.
+          // The state read before the write stands in if the read after it fails: the answer is written, so it must show.
           const after = (await read(on).catch(() => null)) ?? r;
-          setAsk(t, (now) => ({ ...now, stage: "marking", sent: text, markPoints: markPointsOf(after.view, question), attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why } }), on.where);
+          // An Explain it's words start the idea's note when it has none.
+          if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false))) deps.noteStarted(on.space);
+          const fb = feedback(after.view, question, done.attempt, text, on.w.lesson?.cards ?? []);
+          // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's grade lands.
+          await settleAnswer(on, t, done, { sent: text, markPoints: markPointsOf(after.view, question), typed: fb.typed, pending: true, reading: true, summary: null, word: null }, null);
+          void deps.grading.answered(on.space, done.attempt, guess.trim() ? { guess } : undefined).then(async (graded) => {
+            const now = await read(on).catch(() => null);
+            const still = now ? feedback(now.view, question, done.attempt, text, on.w.lesson?.cards ?? []) : null;
+            // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
+            if (!graded && still?.pending) setAsk(t, (a) => (a.attempt === done.attempt && a.stage === "answered" ? { ...a, stage: "marking", reading: false } : a), on.where);
+            else await redraw(done.attempt, false);
+          }).catch(() => undefined);
         } catch (e) {
           failOn(t, e);
         }
@@ -1192,8 +1211,8 @@ export function createStudy(deps: StudyDeps): Study {
     async marked(grade) {
       const on = given();
       const ask = askOf();
-      if (!on || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt || !ask.counted) return;
-      const { question, sent, attempt, counted } = ask;
+      if (!on || !ask || ask.stage !== "marking" || ask.sent === null || !ask.attempt) return;
+      const { question, sent, attempt } = ask;
       // Claimed before the first await: a second press while this one is under way does nothing.
       await turnsOf(on.where).answer("marking", async (t) => {
         try {
@@ -1202,12 +1221,9 @@ export function createStudy(deps: StudyDeps): Study {
           const after = await read(on);
           if (!after) return;
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
-          // An Explain it is practice that no model reads (the answer is the learner's to mark); every other typed answer is graded at once, alone, once the learner has marked it.
-          if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, sent))) deps.noteStarted(on.space);
-          const reading = !on.explain && fb.pending;
-          await settleAnswer(on, t, { attempt, counts: counted.counts ? "cold" : "practice", why: counted.why }, { typed: fb.typed, pending: reading, reading, summary: fb.summary, word: fb.word }, fb.word === "Incorrect");
-          // Started after the screen shows the learner's marks, so a grader that gives up at once cannot be seen before it.
-          if (reading) void deps.grading.answered(on.space, attempt).then(() => redraw(attempt, false)).catch(() => undefined);
+          // The model could not read it just now: the learner's marks stand, and the next flush has it graded.
+          setAsk(t, (now) => ({ ...now, stage: "answered", typed: fb.typed, pending: fb.pending, reading: false, summary: fb.summary, word: fb.word }), on.where);
+          void settle();
         } catch (e) {
           failOn(t, e);
         }
@@ -1219,15 +1235,26 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c) return;
       try {
         const step = c.s.step;
+        if (step.kind === "card") {
+          // A check on screen is answered before Next (none: at once); the card's next check comes before the next card.
+          if (step.ask && step.ask.stage !== "answered") return;
+          if (step.ask && step.more > 0) return nextCheck(c.g, step);
+        }
         // In the lesson, reading says where Next goes: the next card, an owed check, the end of the cards, or a wait.
-        if (step.kind === "opener" || step.kind === "card" || step.kind === "compare") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
+        if (step.kind === "opener" || step.kind === "card") return go(c.g, lessonReading.next(c.s.idea, atOf(c.s, c.w)));
         if (step.kind === "explain") {
+          if (step.ask.stage !== "answered") return;
           deps.reads.hide(c.s.idea);
           const lesson = c.w.lesson;
           if (lesson) await writeGuess(deps.device, c.s.idea, lesson.file, "");
           publish(c.g, { guess: "" });
-          return toHeadNow(c.g);
+          // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
+          // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
+          c.w.recall = { points: recallPoints(step.ask.typed ?? []), at: 0, explained: step.ask.question.id };
+          return recallNext(c.g);
         }
+        if (step.kind === "recall") return recallNext(c.g);
+        if (step.kind === "end") return toHeadNow(c.g);
         if (step.kind === "practice") {
           if (c.w.round.stop) {
             const r = await read();
@@ -1345,6 +1372,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         await dispute(spaceOf()!, ask.attempt, point);
         publish(c.g, { notice: "Noted. We'll look at this again." });
+        void redraw(ask.attempt, null).catch(() => undefined);
         void settle();
       } catch (e) {
         fail(c.g, e);
@@ -1484,7 +1512,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     close();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false, trail: NO_TRAIL };
+    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false, trail: NO_TRAIL, recall: null };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, look: null };
     for (const l of listeners) l();
     // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is
@@ -1498,6 +1526,38 @@ export function createStudy(deps: StudyDeps): Study {
       fail(g, e);
     }
     return g;
+  }
+
+  /** The card's next check, under it, the one answered kept above. */
+  async function nextCheck(g: number, step: Extract<Step, { kind: "card" }>): Promise<void> {
+    const r = await read();
+    if (!live(g) || !r || !session || !step.id) return;
+    const checks = checksOf(r.view, step.id).filter((q) => q.id !== step.ask?.question.id);
+    if (!checks[0]) return go(g, lessonReading.next(session.idea, atOf(session, work!)));
+    const ask = await asking(r.state, session.idea, checks[0], true);
+    if (!live(g)) return;
+    setStep(g, { ...step, answered: [...step.answered, step.ask!], ask, more: Math.max(0, checks.length - 1) });
+  }
+
+  /** After Explain it: the next quick question on a point it missed, or, with none left, the lesson's end. */
+  async function recallNext(g: number): Promise<void> {
+    const r = await read();
+    const w = work;
+    if (!live(g) || !r || !session || !w) return;
+    const rc = w.recall;
+    while (rc && rc.at < rc.points.length) {
+      const point = rc.points[rc.at++]!;
+      const q = recallQuestion(r.view, point, deps.now(), deps.rules(), [...w.asked, rc.explained]);
+      if (!q) continue;
+      w.asked.add(q.id);
+      const ask = await asking(r.state, session.idea, q, true);
+      if (!live(g)) return;
+      setStep(g, { kind: "recall", ask, n: rc.at, of: rc.points.length });
+      return;
+    }
+    w.recall = null;
+    setStep(g, { kind: "end", level: r.learning.ideas.get(r.view.id)?.level ?? "learning", next: nextTitle(r.state, r.learning, r.view.id) });
+    void settle();
   }
 
   /** A run of "I already know this": the next of its questions, or its end. */

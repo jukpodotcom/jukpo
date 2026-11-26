@@ -6,8 +6,11 @@
  * draw what they are given and report what the learner did.
  *
  * One question on the idea page or in a sitting, as the parts of the host's
- * step card: the question as the tap or typed components draw it, the
- * self-marking, and what the answer earned, each with its head and its foot.
+ * step card: the question as the tap or typed components draw it, what the
+ * answer earned (a typed one from the moment it is sent: the learner's words
+ * beside a good answer, the grader's marks drawn in as they land), and the
+ * self-marking used only when no model can grade it now, each with its head
+ * and its foot.
  * It keeps only what no one else needs (the tap in progress, the ticks); every
  * rule is the study session's, which hands in the stage and the feedback.
  *
@@ -36,8 +39,10 @@ export interface AskProps {
   rules: IdeaSession["rules"];
   /** Say whether the answer counts (practice and a sitting's questions). */
   showTag: boolean;
-  /** The head's title. */
-  activity: ActivityKind;
+  /** The head's title; null for none (a card's check, under the card). */
+  activity: ActivityKind | null;
+  /** The line over a typed answer's box, in place of its kind's ("Two or three sentences, in your own words."). */
+  hint?: string;
   /** After the title: "1 of 2". */
   detail?: string;
   /** A line under the head (what was said before, "In a new form"). */
@@ -55,12 +60,12 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.question.id} {...props} />;
 }
 
-function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail, context, next, leave, quiet }: AskProps) {
+function Body({ ask, study, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet }: AskProps) {
   const q = ask.question;
   // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.
   const kind = kindOf(q);
-  const activity: ActivityKind = kind ?? given;
-  const detail = kind ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;
+  const activity: ActivityKind | null = kind ?? given;
+  const detail = kind && given ? [ACTIVITIES[given].title, givenDetail].filter(Boolean).join(" \u00b7 ") : givenDetail;
   const [value, setValue] = useState<DraftAnswer>(() => (ask.layout ? startingAnswer(ask.layout) : []));
   const [entries, setEntries] = useState<string[]>(() => (q.form === "fill" ? q.gaps.map(() => "") : []));
   const [reason, setReason] = useState("");
@@ -92,7 +97,7 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
           result={ask.tap}
           guessing={guessing}
           onGuessing={setGuessing}
-          onSubmit={() => void study.answerTap(answerOf(value) ?? [], guessing, q.reason === undefined ? undefined : reason)}
+          onSubmit={(picked) => void study.answerTap(answerOf(picked ?? value) ?? [], guessing, q.reason === undefined ? undefined : reason)}
           head={{ kind: activity, ...(detail ? { detail } : {}), note, context }}
           after={reasonPart || today ? <>{reasonPart}{today}</> : null}
           next={next}
@@ -121,13 +126,13 @@ function Body({ ask, study, rules, showTag, activity: given, detail: givenDetail
         />
       )}
       {q.form === "typed" && ask.stage === "asking" && (
-        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})} {...(q.language !== undefined ? { language: q.language } : {})} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
+        <TypedQuestion prompt={q.prompt} maxLength={rules.answerMaxChars} value={ask.draft} onChange={(t) => study.draft(t)} onSubmit={(a) => void study.sendTyped(a.text, a.guessing)} {...(hint ? { hint } : kind && KIND_HINT[kind] ? { hint: KIND_HINT[kind] } : {})} {...(q.language !== undefined ? { language: q.language } : {})} head={{ kind: activity, ...(detail ? { detail } : {}), note, context }} leave={leave} />
       )}
       {q.form === "typed" && ask.stage === "marking" && (
         <SelfMark answer={ask.sent} reference={q.reference} {...(q.language !== undefined ? { language: q.language } : {})} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} />
       )}
       {q.form === "typed" && answered && ask.typed && (
-        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} {...(q.language !== undefined && ask.sent !== null ? { code: { language: q.language, yours: ask.sent, reference: q.reference } } : {})} onDispute={(k) => void study.dispute(k)} onNotTaught={notTaught} onReport={report} note={note} after={today} next={next} leave={leave} />
+        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} {...(ask.sent !== null ? { compare: { yours: ask.sent, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) } } : {})} onDispute={(k) => void study.dispute(k)} onNotTaught={notTaught} onReport={report} note={note} after={today} next={next} leave={leave} />
       )}
     </div>
   );

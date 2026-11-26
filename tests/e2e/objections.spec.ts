@@ -10,7 +10,6 @@ import { shot } from "../support/ui";
 const answerFirst = async (win: Page) => {
   await win.getByRole("button", { name: "Practice" }).first().click();
   await win.getByText(/^Right \d$/).click();
-  await win.getByRole("button", { name: "Submit answer" }).click();
   await expect(win.getByRole("button", { name: "Report an error" })).toBeVisible();
 };
 

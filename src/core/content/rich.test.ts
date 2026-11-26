@@ -82,7 +82,6 @@ describe("what every prompt is told the app can show", () => {
     const context = { space: input.space, idea: input.idea, points: ["t"], lesson: ["x"], note: null, highlights: [] };
     expect(tutorRequest.ask(context, "why?").system.contract).toContain(CAPABILITIES);
     expect(tutorRequest.explain(context).system.contract).toContain(CAPABILITIES);
-    expect(tutorRequest.compare(context, "g").system.contract).toContain(CAPABILITIES);
   });
 });
 

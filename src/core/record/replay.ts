@@ -537,7 +537,9 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const frozen = frozenAt(a.idea, a);
     const mine = new Map<KeyPointId, Raw>();
     for (const kp of new Set(a.keyPoints)) {
-      const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed }, kp);
+      // A dispute names one key point, or (older ones) none: the whole answer.
+      const disputedHere = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === undefined || d.keyPoint === kp);
+      const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed: disputedHere }, kp);
       const entry: Raw = { a, ord, seenAt, grades, disputed, frozen, outcome, leftOut };
       mine.set(kp, entry);
       const list = raw.get(kp) ?? [];

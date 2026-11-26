@@ -10,7 +10,7 @@ import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
 import { AskView } from "../../../learn/AskView";
-import { PLAN } from "../../../app/words";
+import { PLAN, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
 import { marksOn } from "./parts";
@@ -37,10 +37,10 @@ export function Looked({ look, rules, highlights, study }: { look: Look; rules: 
     case "card": {
       const of = look.about ? `about ${look.of}` : `${look.of}`;
       return (
-        <StepCard label={`Card ${look.index + 1} of ${of}`} testId="looked-card" state="looked">
+        <StepCard label={WHERE.card(look.index + 1, look.of, look.about)} testId="looked-card" state="looked">
           <Part>
             {eyebrow}
-            <ActivityHeader kind="lessonCard" detail={`card ${look.index + 1} of ${of}`} />
+            <ActivityHeader kind="lessonCard" detail={`${look.index + 1} of ${of}`} />
             {look.id && look.file ? <Highlightable study={study} card={look.id} text={look.text} highlights={marksOn(highlights, look.file, look.id)} /> : <Prose text={look.text} />}
           </Part>
           <Foot>{back}</Foot>

@@ -41,9 +41,8 @@ describe("which steps cover the notes", () => {
     for (const step of Object.values(steps)) expect(coverOf("idea", session(step), null)).toBeNull();
   });
 
-  it("covers a sitting's question, recall and re-ask, from the first moment", () => {
+  it("covers a sitting's question and re-ask, from the first moment", () => {
     expect(coverOf("sitting", null, sitting("question"))).toBe("sitting");
-    expect(coverOf("sitting", null, sitting("recall"))).toBe("sitting");
     expect(coverOf("sitting", session({ kind: "practice", ask: ask("q9") }), sitting("reask"))).toBe("practice:q9");
   });
 

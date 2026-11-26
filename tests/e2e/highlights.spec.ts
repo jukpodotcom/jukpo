@@ -258,7 +258,6 @@ test("the rail, opening the panel, and the note the page shows beside the idea a
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("thats-today")).toBeVisible();
   } finally {
     await close();
@@ -279,7 +278,6 @@ test("a question asked while the learner has the note open is practice, with the
     // Closing the panel before answering does not change this.
     await win.getByRole("button", { name: "Close the notes" }).click();
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("practice-note")).toContainText("Nicely done");
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(win.getByTestId("practice-tag")).toContainText("You read this");
@@ -304,7 +302,6 @@ test("a note read 31 minutes back no longer makes an answer practice", async () 
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("thats-today")).toBeVisible();
   } finally {
     await close();
@@ -344,19 +341,16 @@ test("the answer to Explain it starts the idea's note", async () => {
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await win.getByText("Right 2", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
     // The words are the learner's own: no tutor beside the box whose text starts the note.
     await expect(win.getByTestId("tutor")).toHaveCount(0);
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("ControlOrMeta+Enter");
+    // Sent, it is the note's start at once: no marking first.
     await openNotes(win);
-    await win.getByRole("checkbox", { name: "only nearby keys" }).check();
-    await win.getByRole("button", { name: "Save my marks" }).click();
     await expect(win.getByTestId("notes-panel")).toContainText("Only the keys next to the new node move.");
   } finally {
     await close();

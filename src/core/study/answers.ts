@@ -13,9 +13,8 @@
  * returns its id with the claim and, for practice, the reason when the rule
  * has one. `counts` is "cold" when at least one of the question's key points
  * would take it as cold evidence. `feedback` is the answer as the record has
- * it now, so drawing it again after the model's late grade shows that grade;
- * `unmarked` is a typed answer of this device that the learner has not yet
- * ticked (the newest such answer of the first key point that has one).
+ * it now, so drawing it again after the model's late grade shows that grade,
+ * and `pending` until a model has read it.
  *
  * Also hidden: how an answer's grades come to its feedback (the learner's mark
  * beside the model's, the model's quote checked against the learner's words,
@@ -25,11 +24,11 @@
  */
 import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
-import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
+import type { AttemptAnswer, Grade, LessonRead, Mark, Question } from "../types";
 import type { SpaceHandle } from "../record/space";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
-import { quoted } from "../learning/evidence";
+import { quoted, waitsForModel } from "../learning/evidence";
 import { overallWord, type OverallWord } from "../learning/marks";
 
 interface AnswerBase {
@@ -174,8 +173,8 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
     const m = modelGrade?.points[k.id];
     summary ??= modelGrade?.summary ?? null;
     const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
-    // A reason given with a pick is read by the grader though code has settled the pick.
-    if (e.outcome?.pending || ("reason" in e.answer && !!e.answer.reason && !modelGrade)) pending = true;
+    // Typed words (or a reason given with a pick, though code has settled the pick) wait for the model until it has read them.
+    if (waitsForModel(e)) pending = true;
     const given = sent ?? "";
     const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
     typed.push({
@@ -188,16 +187,4 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
     });
   }
   return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
-}
-
-/** A typed answer this device sent and the learner has not marked (they left before ticking), with what it was claimed to count for; null if none. Key points are looked at in order, and within the first that has one, its newest such answer is taken. */
-export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: "cold" | "practice"; readonly why: ColdWhy | null } | null {
-  for (const k of view.keyPoints)
-    for (const e of [...k.evidence].reverse()) {
-      if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.grades.some((g) => g.by.kind === "learner")) continue;
-      const q = k.bank.find((b) => b.id === e.question);
-      if (!q || q.form !== "typed") continue;
-      return { question: q, attempt: e.id, sent: e.answer.text, counts: e.counts, why: e.why };
-    }
-  return null;
 }

@@ -4,6 +4,10 @@
  *   "Not quite"), with the host's note (whether it counts) at the right;
  * - the question: the prompt and the options, which once answered carry their
  *   own marks (see `Option`), and the "Mostly guessing" tick while asking;
+ * - a single choice that asks no reason is answered by the pick itself: no
+ *   Submit; its tick comes before the options, so it can be set first, and the
+ *   way on is in the foot from the start, not live until the pick (it never
+ *   moves). Every other shape keeps its Submit;
  * - `after`: what the host adds under it ("That's what counts for today");
  * - the foot: Submit while asking, then the host's way on; the quiet "This
  *   wasn't taught · Report an error" at the right once answered.
@@ -12,7 +16,7 @@
  * host's. Nothing about the answer is said twice: the verdict is in the head,
  * the right answer and the misconception are on the options.
  */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { answerOf, numberedDiagram, type DraftAnswer, type TapLayout, type TapQuestion, type TapResult } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
@@ -36,7 +40,8 @@ const REASON_MAX = 200;
 const SHAPES = { choose: TapChoose, spot: TapSpot, order: TapOrder, match: TapMatch, sort: TapSort, label: TapMatch };
 
 export interface StepHead {
-  kind: ActivityKind;
+  /** Null: no title (a card's check, under the card). */
+  kind: ActivityKind | null;
   /** After the title: "1 of 2". */
   detail?: string;
   /** The muted note at the head's right (the practice note). */
@@ -70,7 +75,8 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
   result: TapResult | null;
   guessing: boolean;
   onGuessing(guessing: boolean): void;
-  onSubmit(): void;
+  /** Submit, or a pick that is the answer (`value` given: the pick itself). */
+  onSubmit(value?: DraftAnswer): void;
   head: StepHead;
   /** Under the question once answered. */
   after?: ReactNode;
@@ -86,6 +92,13 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
   const Shape = SHAPES[question.shape];
   const asksReason = question.reason !== undefined;
   const ready = answerOf(value) !== null && (!asksReason || reason.trim() !== "");
+  // A single choice with no reason asked: picking is answering.
+  const picks = question.shape === "choose" && !asksReason;
+  // Picked: the focus goes on to the way on, which was there all along but not live.
+  const way = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (picks && result) way.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [picks, result]);
   return (
     <>
       <Part>
@@ -99,7 +112,8 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
             <p className="sr-only">{ANSWERED.diagramSource(numberedDiagram(question.diagram))}</p>
           </div>
         )}
-        <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} />
+        {picks && !result && <TapGuessing checked={guessing} onChange={onGuessing} />}
+        <Shape question={question} layout={layout} value={result ? result.given : value} onChange={onChange} result={result} {...(picks ? { onPick: (v: DraftAnswer) => { onChange(v); onSubmit(v); } } : {})} />
         {asksReason && !result && (
           <label className="flex flex-col gap-1.5">
             <span className="text-small text-faint">{ANSWERED.whyPrompt}</span>
@@ -114,12 +128,13 @@ export function TapAsk({ question, layout, value, onChange, reason = "", onReaso
             />
           </label>
         )}
-        {!result && <TapGuessing checked={guessing} onChange={onGuessing} />}
+        {!result && !picks && <TapGuessing checked={guessing} onChange={onGuessing} />}
       </Part>
       {result && after && <Part>{after}</Part>}
       <Foot quiet={result ? <QuietActions onNotTaught={onNotTaught} onReport={onReport} more={quiet} /> : quiet}>
-        {!result && <Button variant="primary" disabled={!ready} onClick={onSubmit}>Submit answer</Button>}
-        {result && next}
+        {!result && !picks && <Button variant="primary" disabled={!ready} onClick={() => onSubmit()}>Submit answer</Button>}
+        {/* A pick's way on is there from the start, not live until the pick. */}
+        {(result || picks) && next && <fieldset ref={way} disabled={!result} className="contents">{next}</fieldset>}
         {leave}
       </Foot>
     </>
