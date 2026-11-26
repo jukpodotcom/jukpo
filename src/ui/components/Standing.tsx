@@ -2,7 +2,7 @@
  * An idea's mark: a filled centre inside a ring of four quarter bars with round
  * ends, drawn in a 32-unit box. The lit bars (none for New, up to four for Mastered) take the level's colour (sage from Learned; learning ink), amber
  * when the idea is worth revisiting; unlit bars are `soft` at 27% and a neutral centre is `soft`
- * at 60%. "Next", the one idea to work on, has a peach dot at the ring's edge.
+ * at 60%. "Next", the one idea to work on, has an ink dot at the ring's edge (never a warm colour: it read as wrong).
  *
  * What an idea's level is, and which idea is next, is the core's (learning/); here are
  * only the words and colours that go with it, so the mark and the lists that carry its words
@@ -50,12 +50,12 @@ export function MarkAt({ x, y, r, standing, ring, centre, scale = 1 }: { x: numb
   const w = Math.max(1.3, r * scale * 0.24) / scale;
   return (
     <g data-level={standing.level} data-worth={standing.worth || undefined}>
-      {ring && <circle cx={x} cy={y} r={r + w + (ring === "selected" ? 2.2 : 1.6) / scale} fill="none" stroke={ring === "selected" ? "var(--ink)" : "var(--peach)"} strokeWidth={(ring === "selected" ? 1.3 : 0.6) / scale * 2} strokeDasharray={ring === "selected" ? undefined : `${1.5 / scale} ${2 / scale}`} />}
+      {ring && <circle cx={x} cy={y} r={r + w + (ring === "selected" ? 2.2 : 1.6) / scale} fill="none" stroke="var(--ink)" strokeWidth={(ring === "selected" ? 1.3 : 0.6) / scale * 2} strokeDasharray={ring === "selected" ? undefined : `${1.5 / scale} ${2 / scale}`} />}
       {[-90, 0, 90, 180].map((d, i) => (
         <path key={d} d={quarter(x, y, r, d)} fill="none" stroke={i < lit ? colour : "var(--soft)"} strokeOpacity={i < lit ? 1 : 0.27} strokeWidth={w} strokeLinecap="round" />
       ))}
       <circle cx={x} cy={y} r={r * 0.34} fill={centre ?? "var(--soft)"} fillOpacity={centre ? 1 : 0.6} />
-      {standing.next && <circle cx={x + r * Math.cos(Math.PI / 4)} cy={y - r * Math.sin(Math.PI / 4)} r={Math.max(1.8 / scale, r * 0.26)} fill="var(--peach)" />}
+      {standing.next && <circle cx={x + r * Math.cos(Math.PI / 4)} cy={y - r * Math.sin(Math.PI / 4)} r={Math.max(1.8 / scale, r * 0.26)} fill="var(--ink)" />}
     </g>
   );
 }
