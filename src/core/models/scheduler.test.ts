@@ -71,14 +71,14 @@ describe("the scheduler", () => {
 
   it("never stops a running call to make room: what the learner asks for waits for one to end", async () => {
     const h = harness({ callsAtOnce: 2, prepareAhead: true });
-    const first = h.ask("first");
     const ahead1 = h.ask("ahead", "claude", ahead());
+    const first = h.ask("first");
     await tick();
-    expect(h.running()).toEqual(["first", "ahead"]);
+    expect(h.running()).toEqual(["ahead", "first"]);
     const second = h.ask("second");
     await tick();
     // Both slots are taken: the learner's second call waits, and nothing running is stopped for it.
-    expect(h.running()).toEqual(["first", "ahead"]);
+    expect(h.running()).toEqual(["ahead", "first"]);
     expect(h.stoppedAny()).toBe(false);
     h.end("ahead");
     expect(await ahead1.result).toBe("ahead");
@@ -156,8 +156,47 @@ describe("the scheduler", () => {
     await tick();
     expect(h.running()).toEqual(["learner", "asked-elsewhere"]);
     h.end("learner");
+    h.end("asked-elsewhere");
     await tick();
-    expect(h.running()).toEqual(["asked-elsewhere", "moving"]);
+    expect(h.running()).toEqual(["moving"]);
+  });
+
+  it("work prepared ahead never takes the last slot, nor the last place on a provider: at two at once it runs only alone", async () => {
+    const h = harness({ callsAtOnce: 2, prepareAhead: true });
+    const learner = h.ask("learner");
+    h.ask("ahead", "codex", ahead());
+    await tick();
+    expect(h.running()).toEqual(["learner"]);
+    h.end("learner");
+    await learner.result;
+    await tick();
+    // Idle, it runs: one slot is still free for the learner.
+    expect(h.running()).toEqual(["ahead"]);
+    h.ask("next");
+    await tick();
+    expect(h.running()).toEqual(["ahead", "next"]);
+  });
+
+  it("at four at once, a second call the learner asks for never waits behind work prepared ahead", async () => {
+    const h = harness({ callsAtOnce: 4, prepareAhead: true });
+    h.ask("first", "claude");
+    for (const name of ["a1", "a2", "a3"]) h.ask(name, "codex", ahead());
+    await tick();
+    expect(h.running()).toEqual(["first", "a1", "a2"]);
+    h.ask("second", "claude");
+    await tick();
+    expect(h.running()).toEqual(["first", "a1", "a2", "second"]);
+    expect(h.stoppedAny()).toBe(false);
+    // On one provider: prepared-ahead work leaves its last place to the learner's.
+    const p = harness({ callsAtOnce: 6, prepareAhead: true });
+    p.ask("mine", "claude");
+    p.ask("b1", "claude", ahead());
+    p.ask("b2", "claude", ahead());
+    await tick();
+    expect(p.running()).toEqual(["mine", "b1"]);
+    p.ask("again", "claude");
+    await tick();
+    expect(p.running()).toEqual(["mine", "b1", "again"]);
   });
 
   it("work prepared ahead that the learner asks for becomes theirs: it goes first, takes the learner's slot, and a running call goes on as it is", async () => {

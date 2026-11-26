@@ -5,10 +5,10 @@
  * Owns:
  * - how many calls run at once (the learner's `callsAtOnce`), and at most
  *   `CALLS_PER_PROVIDER` on one provider;
- * - the learner's slot: work prepared ahead starts only while it holds fewer
- *   than `callsAtOnce - 1` slots, and fewer than `CALLS_PER_PROVIDER - 1` on its
- *   provider, so work asked for finds one free unless other work asked for
- *   holds it;
+ * - the learner's slot: work prepared ahead starts only if, once it runs, a
+ *   slot is still free, and a place on its provider, so the next thing the
+ *   learner asks for never waits behind it (at two calls at once, prepared-ahead
+ *   work runs only alone);
  * - Prepare ahead off: work prepared ahead does not start (what runs finishes);
  * - the waiting line's order: asked for before prepared ahead; then nearest to
  *   where the learner is (`Work.distance`, read at each turn); then the oldest
@@ -125,9 +125,8 @@ export function createScheduler(settings: () => WorkSettings): Scheduler {
     if (running.size + first.length >= callsAtOnce || onProvider >= CALLS_PER_PROVIDER) return false;
     if (!ahead(call)) return true;
     if (!prepareAhead) return false;
-    // One slot is the learner's: work prepared ahead, running or owed, takes the others, and leaves one on its provider.
-    const aheadRunning = count(running, ahead) + count(first, (work) => !work.asked());
-    return aheadRunning < callsAtOnce - 1 && count(running, (c) => ahead(c) && c.request.provider === provider) < CALLS_PER_PROVIDER - 1;
+    // One slot is the learner's: work prepared ahead starts only if one is still free after it, and one on its provider.
+    return running.size + first.length + 1 < callsAtOnce && onProvider + 1 < CALLS_PER_PROVIDER;
   };
 
   const run = (call: Call) => {

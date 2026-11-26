@@ -165,9 +165,11 @@ The rules (`models/scheduler.ts` admits, `study/lessons.ts` says the kinds):
 3. Where the learner is only orders the waiting line: asked for first, then
    the nearest (the idea on screen, the Space on screen, elsewhere), then the
    oldest.
-4. One slot is the learner's: prepared-ahead work starts only while it holds
-   fewer than calls-at-once − 1 slots, and fewer than `CALLS_PER_PROVIDER` − 1
-   on its provider.
+4. One slot is the learner's: prepared-ahead work starts only if a slot is
+   still free once it runs, and a place on its provider, so the next thing the
+   learner asks for never waits behind it (at two calls at once it runs only
+   alone). Lowering calls-at-once stops nothing: new work waits until enough
+   running calls have finished.
 5. **Prepare ahead** (Settings › Model › Model work, and the activity pill's
    switch; stored as `background` in `rules.json`) off: no new prepared-ahead
    work starts; a prepared-ahead call already running finishes (its tokens are
