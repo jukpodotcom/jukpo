@@ -3,20 +3,23 @@
  * device that is answering (its claim) and for replay (the claim corrected),
  * so every device agrees on every answer.
  *
- * Hides the rule. An answer is the first attempt at a key point in a day, and
- * only that is evidence. It is practice when any of these holds:
+ * Hides the rule. The first answer on a key point in a day is evidence, for the
+ * gap it survived (schedule.ts), however early it comes: the gap table decides
+ * only what the app suggests (what is ready, how it ranks, what is worth
+ * revisiting), never what counts, so practising more never costs progress. An
+ * answer is practice when any of these holds:
  * - the device says so for a reason only it knows (notes were open, it is a
  *   re-ask, it was in the lesson; older records also say a refresher came just
  *   before, and are read the same). A claim of practice
- *   for a reason the record can work out (not ready, not the first today, seen
- *   recently, guessing) is not kept: it is worked out again;
+ *   for a reason the record can work out (not the first today, seen recently,
+ *   guessing; and, in older records, "not ready", which no longer makes an answer
+ *   practice) is not kept: it is worked out again;
  * - the answer was cancelled by a reported error, or the idea's lesson it
  *   was given on is blamed (frozen);
  * - it was a guessed tap, or a tap whose question was answered in the last
  *   21 days (`seenDays`);
  * - the point was answered cold within the last 16 hours (`coldWindowHours`):
  *   answers at 23:50 and 00:10 are one day;
- * - the point is not ready yet (its gap has not passed: see schedule.ts);
  * - a grade says the answer left the point out (untested).
  *
  * What a caller may rely on: `judge`, `wouldCount` and `foldPoint` are pure.
@@ -29,7 +32,7 @@
 import type { AttemptInput } from "../types";
 import type { Outcome } from "./evidence";
 import type { Rules } from "./rules";
-import { advance, expose, isReady, knownAt, start, survivedAt, type Track } from "./schedule";
+import { advance, expose, knownAt, start, survivedAt, type Track } from "./schedule";
 
 export type ColdWhy = NonNullable<AttemptInput["why"]>;
 
@@ -68,11 +71,10 @@ export function judge(f: ColdFacts, track: Track, rules: Rules): Verdict {
   if (f.guessing) return PRACTICE("guessing");
   if (f.form === "tap" && f.seenAt !== null && f.at - f.seenAt <= rules.seenDays * 86_400_000) return PRACTICE("seenRecently");
   if (track.lastColdAt !== null && Math.abs(f.at - track.lastColdAt) <= rules.coldWindowHours * 3_600_000) return PRACTICE("notFirstToday");
-  if (track.readyAt !== null && !isReady(track, f.at)) return PRACTICE("notReady");
   return { counts: "cold" };
 }
 
-/** Whether the point would take a cold answer at `now` (an unseen tap or a typed answer, not guessed). */
+/** Whether the point would take a cold answer at `now` (an unseen tap or a typed answer, not guessed): it has not had one today. */
 export const wouldCount = (track: Track, now: number, rules: Rules): boolean =>
   judge({ at: now, form: "typed", claimed: "cold", cancelled: false, frozen: false, guessing: false, seenAt: null, speaksTo: true }, track, rules).counts === "cold";
 

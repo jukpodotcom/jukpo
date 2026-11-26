@@ -10,8 +10,9 @@
  * from when it is ready. The gaps are minimums, never deadlines: a point is
  * ready once its gap has passed and stays ready.
  * - A "day" is the cold window (16 hours), so a gap of N days has passed after
- *   N × 24 h less the 8 h the window leaves (a 1-day gap is 16 h). This is the
- *   one day-rule: `cold.ts` asks it whether an answer is early.
+ *   N × 24 h less the 8 h the window leaves (a 1-day gap is 16 h). Readiness is
+ *   only what the app suggests: an answer before it counts all the same (cold.ts),
+ *   for the gap it survived.
  * - An exposure is a first read of a card that teaches the point, or any
  *   answer on it that was not cancelled (cold or practice, frozen or not). A
  *   recall survived the time since the point's last exposure before it (a card
@@ -23,9 +24,12 @@
  *   it, so a late return is credited with the gaps it survived. Before
  *   `learnedSuccesses` successes the step is at most the successes, so one
  *   recall never lands a point at the long gap. A success that survived less
- *   than its step's gap keeps the step and comes back after the same gap.
- * - Partly holds the step; Not yet steps back one. Either brings the point back
- *   after `retryDays`.
+ *   than its step's gap (an early one, or one after practice) keeps the step and
+ *   does not move the suggested return later: it stays when it is still ahead,
+ *   and only one already past starts the step's gap again from this answer. An
+ *   early success never postpones a point.
+ * - Partly holds the step; Not yet steps back one, early or not. Either brings
+ *   the point back after `retryDays`.
  * - The next return is measured from the cold answer.
  * - A passed "I already know this" run takes a point with fewer successes than Learned needs to Holding's step.
  * - A point never read and never answered has no readiness (`readyAt` null):
@@ -111,6 +115,8 @@ function move(t: Track, a: Answer, rules: Rules): Track {
   if (succeeded(a.timing)) {
     const successes = t.successes + 1;
     const step = stepAfter(t, survivedAt(t, a.at), successes, rules);
+    // The step kept and its return still ahead: the return stays where it was (an early success never postpones it).
+    if (step === t.step && t.readyAt !== null && t.readyAt > a.at) return { ...t, successes, lastColdAt: a.at };
     return { ...t, step, successes, lastColdAt: a.at, readyAt: a.at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
   }
   return retry({ ...t, step: a.timing === "notYet" ? Math.max(0, t.step - 1) : t.step, lastColdAt: a.at }, a.at, rules);

@@ -2,7 +2,7 @@
  * Whatever step an idea's study session is at, below the idea's head (or a past step looked at again from the plan
  * rail, over it: `Looked`): the waiting screen, an opener that asks for something, a card and its checks, the
  * wrap-up (Explain it, the quick questions on what it missed, the lesson's end), the lesson read through, practice
- * and its round's end, "I already know this", or the kind stop. Drawn the same on the idea page and in a sitting's
+ * (and the lesson offered again after misses in a row), "I already know this". Drawn the same on the idea page and in a sitting's
  * lesson; the host gives the way out (`leave`), where Back goes (`onBack`), the idea's title and kind, and a sitting
  * hands in its own `study` (so Next is the sitting's) and says it is one (`sitting`).
  *
@@ -21,7 +21,7 @@ import { Looked } from "./Looked";
 import { Opener } from "./Opener";
 import { Practice } from "./Practice";
 import { Reading } from "./Reading";
-import { Stopped } from "./Stopped";
+import { Offer } from "./Offer";
 import { Writing } from "./Writing";
 
 export function StepBody({ step, session, study, title, kind = null, sitting = false, highlights = [], leave, onBack }: { step: IdeaSession["step"]; session: IdeaSession; study: Study; /** The idea's title and kind (for the lesson's end and Explain it). */ title: string; kind?: IdeaKind | null; /** Drawn in a sitting: the lesson's end goes on with the sitting. */ sitting?: boolean; /** The idea's highlights, for the cards (the sitting has none to show). */ highlights?: IdeaView["highlights"]; leave: ReactNode; onBack(): void }) {
@@ -49,10 +49,10 @@ export function StepBody({ step, session, study, title, kind = null, sitting = f
     case "reading":
       return <Reading step={step} hint={session.hint} head={session.head} highlights={highlights} study={study} />;
     case "practice":
-      return <Practice step={step} space={session.space} rules={session.rules} study={study} upNext={upNext} onBack={onBack} leave={leave} />;
+      return <Practice step={step} rules={session.rules} study={study} upNext={upNext} leave={leave} />;
     case "know":
       return <Know step={step} rules={session.rules} study={study} leave={leave} />;
-    case "stopped":
-      return <Stopped step={step} space={session.space} study={study} onBack={onBack} />;
+    case "offer":
+      return <Offer step={step} study={study} leave={leave} />;
   }
 }

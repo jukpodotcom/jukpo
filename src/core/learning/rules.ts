@@ -77,6 +77,14 @@ export interface Rules {
   readonly notesHintShows: number;
   /** Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. A late return's credit stops at this step. */
   readonly holdingGapIndex: number;
+  /**
+   * Holding's second route, for a learner who practises often: a key point with this many confirmed cold successes in a run
+   * (each on a day of its own, no confirmed Not yet among or after them), the first and the last at least `holdingSpanDays` apart.
+   */
+  readonly holdingDays: number;
+  /** Learned's second route, for a learner who practises daily and so never leaves the gap before Learned open: a key point with this many confirmed cold successes (each on a day of its own), one typed. */
+  readonly learnedDays: number;
+  readonly holdingSpanDays: number;
   /** A visit for both: the most review questions asked before the new idea, beyond those on the new idea's prerequisites. */
   readonly reviewBlock: number;
   /** A key point missed in a visit is re-taught and asked again until right once, at most this many times in the visit. */
@@ -97,8 +105,8 @@ export interface Rules {
   readonly mergeWords: number;
   /** A dismissed offer comes back after this many days. */
   readonly offerSnoozeDays: number;
-  /** Free study on one idea stops, kindly, after this many misses in a row. */
-  readonly stopAfterMisses: number;
+  /** Free study on one idea offers the lesson again after this many misses in a row (and again after as many more). */
+  readonly lessonOfferMisses: number;
   /** Archiving a Space can be undone for this many seconds before it is written. */
   readonly undoSeconds: number;
 }
@@ -129,6 +137,9 @@ export const DEFAULT_RULES: Rules = {
   transferUnseen: 1,
   notesHintShows: 3,
   holdingGapIndex: 2,
+  holdingDays: 5,
+  learnedDays: 3,
+  holdingSpanDays: 21,
   reviewBlock: 5,
   relearnTries: 3,
   relearnSpacing: 2,
@@ -140,7 +151,7 @@ export const DEFAULT_RULES: Rules = {
   mergeSuccesses: 3,
   mergeWords: 3,
   offerSnoozeDays: 30,
-  stopAfterMisses: 2,
+  lessonOfferMisses: 2,
   undoSeconds: 10,
 };
 
@@ -206,12 +217,16 @@ export function parseRules(text: string | null): Rules {
     mergeWords: pick(raw["mergeWords"], atLeastOne, d.mergeWords),
     offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
+    holdingDays: pick(raw["holdingDays"], atLeastOne, d.holdingDays),
+    learnedDays: pick(raw["learnedDays"], atLeastOne, d.learnedDays),
+    holdingSpanDays: pick(raw["holdingSpanDays"], nonNegative, d.holdingSpanDays),
     reviewBlock: pick(raw["reviewBlock"], whole, d.reviewBlock),
     relearnTries: pick(raw["relearnTries"], whole, d.relearnTries),
     relearnSpacing: pick(raw["relearnSpacing"], whole, d.relearnSpacing),
     partlyRevisit: pick(raw["partlyRevisit"], atLeastOne, d.partlyRevisit),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
-    stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
+    // Read under its old name too ("stopAfterMisses", when two misses stopped free study), so a learner's file keeps its say.
+    lessonOfferMisses: pick(raw["lessonOfferMisses"], atLeastOne, pick(raw["stopAfterMisses"], atLeastOne, d.lessonOfferMisses)),
     undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),
   };
 }

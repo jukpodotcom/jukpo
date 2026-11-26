@@ -29,6 +29,9 @@ describe("the rules", () => {
       transferUnseen: 1,
       notesHintShows: 3,
       holdingGapIndex: 2,
+      holdingDays: 5,
+      learnedDays: 3,
+      holdingSpanDays: 21,
       reviewBlock: 5,
       relearnTries: 3,
       relearnSpacing: 2,
@@ -40,7 +43,7 @@ describe("the rules", () => {
       mergeSuccesses: 3,
       mergeWords: 3,
       offerSnoozeDays: 30,
-      stopAfterMisses: 2,
+      lessonOfferMisses: 2,
       undoSeconds: 10,
     });
   });
@@ -100,6 +103,10 @@ describe("the rules", () => {
       reviewBlock: 8,
     });
     expect(parseRules('{"holdingGapIndex": 5}').holdingGapIndex).toBe(2);
+    // The lesson offer after misses in a row reads its old name ("stopAfterMisses") too; the new name wins.
+    expect(parseRules('{"stopAfterMisses": 3}').lessonOfferMisses).toBe(3);
+    expect(parseRules('{"stopAfterMisses": 3, "lessonOfferMisses": 4}').lessonOfferMisses).toBe(4);
+    expect(parseRules('{"holdingDays": 0, "holdingSpanDays": 30}')).toMatchObject({ holdingDays: 5, holdingSpanDays: 30 });
     expect(parseRules('{"answerMaxChars": 500}').answerMaxChars).toBe(500);
     expect(parseRules('{"answerMaxChars": 0}').answerMaxChars).toBe(4000);
     expect(parseRules('{"gradeBatch": 2.5, "retireDisputes": "2", "notesHintShows": 0}')).toEqual({ ...DEFAULT_RULES, notesHintShows: 0 });

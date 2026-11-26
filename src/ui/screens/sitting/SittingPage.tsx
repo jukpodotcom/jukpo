@@ -56,7 +56,7 @@ export function SittingPage() {
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
           {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
-          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "practice", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
             {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
           </PlanRail>
         </div>
@@ -75,6 +75,7 @@ function Bar({ sitting }: { sitting: SittingState }) {
     : step.kind === "reteach" ? `${SITTING.reteach} · ${step.idea}`
     : step.kind === "question" ? `Revisit · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
+    : step.kind === "practice" ? `Practice · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
     : step.kind === "everything" ? SITTING.everything
     : "Getting ready";
@@ -134,7 +135,8 @@ function StepView({ sitting }: { sitting: SittingState }) {
         </StepCard>
       );
     case "question":
-    case "reask": {
+    case "reask":
+    case "practice": {
       const practice = session?.step.kind === "practice" ? session.step : null;
       if (!session || !practice) return <Wait text={WAITING.sittingChoosing} />;
       return (
@@ -200,7 +202,7 @@ function Everything({ more, note }: { more: Extract<SittingState["step"], { kind
       <Foot>
         {more.review && way("review", "Keep going: more review", "More review")}
         {more.newIdea && way("new", "Keep going: another new idea", "Another new idea")}
-        {more.practice && way("practice", "Keep going: practice today\u2019s ideas", "Practice today\u2019s ideas")}
+        {more.practice && way("practice", "Keep going: practise", "Practise")}
         <Button variant={first ? "quiet" : "primary"} autoFocus={!first} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
       </Foot>
     </StepCard>

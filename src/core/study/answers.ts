@@ -95,7 +95,6 @@ export function claim(
       why = verdict.why ?? null;
       again =
         why === "notFirstToday" && k.track.lastColdAt !== null ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
-        : why === "notReady" ? k.track.readyAt
         : why === "seenRecently" && seen !== null ? seen + rules.seenDays * DAY
         : null;
     }

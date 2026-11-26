@@ -54,7 +54,7 @@ test("Review: a miss is taught again at once, asked again in a new form after ot
     }
     await expect(win.getByTestId("sitting-kind")).toContainText(`Asked again · ${missed}`);
     await expect(win.getByTestId("sitting-question")).toContainText("In a new form.");
-    await expect(win.getByTestId("practice-tag")).toContainText("Extra practice");
+    await expect(win.getByTestId("practice-tag")).toContainText("This is practice");
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
     // Review gives no lesson: the half-read idea waits for Keep going.
@@ -142,7 +142,7 @@ test("a visit has no length: review, a new idea and a question on what its expla
     await expect(recall).toBeVisible();
     await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh one");
     await expect(recall).not.toContainText(/which is right \([12]\)/);
-    await expect(win.getByTestId("practice-tag")).toContainText("Extra practice");
+    await expect(win.getByTestId("practice-tag")).toContainText("This is practice");
     await recall.getByText(/^Right \d$/).click();
     await recall.getByRole("button", { name: "Done" }).click();
     await win.getByTestId("lesson-end").getByRole("button", { name: "Next", exact: true }).click();
@@ -175,7 +175,7 @@ test("Learn goes straight to the next lesson when it builds on nothing ready", a
   }
 });
 
-test("Keep going with practice asks today's ideas again, labelled as practice, and Finish closes", async () => {
+test("Keep going with Practise asks what is begun, labelled as practice, round and round until Stop", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }]).then(() => undefined)),
   });
@@ -188,11 +188,16 @@ test("Keep going with practice asks today's ideas again, labelled as practice, a
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
     await win.getByTestId("keep-going-practice").click();
-    await expect(win.getByTestId("sitting-question")).toContainText("Extra practice");
-    await right(win);
-    await win.getByRole("button", { name: "Next" }).click();
-    await expect(win.getByTestId("sitting-everything")).toBeVisible();
-    await win.getByTestId("sitting-finish").click();
+    // Practice on what is begun, round and round: the same day as the review answer, so practice, and said so.
+    await expect(win.getByTestId("sitting-kind")).toContainText("Practice · Due");
+    await expect(win.getByTestId("sitting-question")).toContainText("This is practice");
+    for (let i = 0; i < 2; i++) {
+      await right(win);
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-question")).toBeVisible();
+    }
+    await expect(win.getByTestId("sitting-everything")).toHaveCount(0);
+    await win.getByTestId("sitting-stop").click();
     await expect(win.getByTestId("sitting-close")).toBeVisible();
   } finally {
     await close();

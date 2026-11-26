@@ -7,7 +7,7 @@
  * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up when its
  * opener asks for something, one step per card, its wrap-up: Explain it, the quick questions on what it missed, the
  * lesson's end), a practice round (the questions asked so far, the one on screen, then "…", since
- * a round has no length; its wrap-up is the round's end), or a run of "I already know this" (its questions, whose
+ * a round has no length and no end; the lesson offered after misses in a row has no dot), or a run of "I already know this" (its questions, whose
  * number is known). The groups always come in one order: Warm-up · Lesson · Questions · Wrap-up, each only where the
  * walk has it. Back at the head, the walk is over and the trail starts again.
  *
@@ -19,7 +19,7 @@
  * - a dot says done, here or ahead, never right or wrong;
  * - a done step can be looked at again when what it showed is still to hand (a card's words, a question's answer);
  *   a step ahead cannot, except a card of the lesson that is already written;
- * - exactly one dot is `here` while the walk is on a step (none at a round's or a run's end but its wrap-up's), and
+ * - exactly one dot is `here` while the walk is on a step (none at a run's end, nor at the lesson offered in a round), and
  *   at most one is `shown`: the one looked at, else the one here;
  * - there is no total that is not real: the questions of a round end in "…" (`more`), as do the cards of a lesson
  *   still being written;
@@ -106,7 +106,7 @@ const questionKey = (id: QuestionId): string => `q:${id}`;
 const walkOf = (step: Step): WalkKind | null => {
   switch (step.kind) {
     case "opener": case "card": case "explain": case "recall": case "end": case "writing": return "lesson";
-    case "practice": case "stopped": return "practice";
+    case "practice": case "offer": return "practice";
     case "know": return "know";
     case "head": case "reading": return null;
   }
@@ -152,8 +152,9 @@ function hereOf(step: Step): string | null {
     case "opener": return WARM;
     case "card": return cardKey(step.index);
     case "writing": return step.waiting.for === "opener" ? WARM : step.waiting.for === "card" ? cardKey(step.waiting.index) : WRAP;
-    case "explain": case "recall": case "end": case "stopped": return WRAP;
-    case "practice": return step.ask ? questionKey(step.ask.question.id) : step.done ? WRAP : null;
+    case "explain": case "recall": case "end": return WRAP;
+    case "practice": return step.ask ? questionKey(step.ask.question.id) : null;
+    case "offer": return null;
     case "know": return step.result === null && step.ask ? questionKey(step.ask.question.id) : null;
     case "head": case "reading": return null;
   }
@@ -183,14 +184,13 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
     groups.push({ kind: "lesson", more: !(lesson?.done ?? false), dots: cards });
     groups.push({ kind: "wrapUp", more: false, dots: [dot(WRAP, 1, { kind: "explain" }, past ? "here" : "ahead", false)] });
   } else if (walk === "practice") {
-    const ended = here === WRAP;
+    // A round has no end: its questions, then "…" for as long as the learner goes on.
     const dots = trail.asked.map((a, i) => {
       const key = questionKey(a.question.id);
       return dot(key, i + 1, { kind: "question", asked: askedOf(a, walk) }, key === here ? "here" : "done", a.stage === "answered");
     });
-    if (dots.length === 0 && !ended) return null;
-    groups.push({ kind: "questions", more: !ended, dots });
-    groups.push({ kind: "wrapUp", more: false, dots: [dot(WRAP, 1, { kind: "end" }, ended ? "here" : "ahead", false)] });
+    if (dots.length === 0) return null;
+    groups.push({ kind: "questions", more: true, dots });
   } else {
     if (step.kind !== "know") return null;
     const dots = Array.from({ length: step.of }, (_, i) => {

@@ -11,7 +11,7 @@ const steps: Record<string, StudyStep> = {
   writing: { kind: "writing", waiting: { for: "opener" }, read: [] },
   card: { kind: "card", ask: ask("t1") } as unknown as StudyStep,
   reading: { kind: "reading" } as unknown as StudyStep,
-  stopped: { kind: "stopped", next: null },
+  offer: { kind: "offer", missed: null, next: null },
 };
 
 describe("which steps cover the notes", () => {

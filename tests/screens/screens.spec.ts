@@ -810,8 +810,8 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("thats-today")).toBeVisible();
       await rest(win);
       await snap(win, "idea-77-answered", theme);
-      // Misses in a row stop it kindly. A typed answer is a miss once it is marked (a model's reading, or here the learner's own marks), a tap at once: answer each question as it comes until it stops.
-      const stopped = win.getByTestId("stopped");
+      // Misses in a row offer the lesson again. A typed answer is a miss once it is marked (a model's reading, or here the learner's own marks), a tap at once: answer each question as it comes until it is offered.
+      const stopped = win.getByTestId("lesson-offer");
       for (let i = 0; i < 8; i++) {
         await win.getByRole("button", { name: "Next question" }).click();
         // The next question is on screen once the ask group is; a typed one has its answer box, a choose is answered by picking.
@@ -832,8 +832,8 @@ for (const [scheme, theme] of THEMES) {
       }
       await expect(stopped).toBeVisible();
       await rest(win);
-      await snap(win, "idea-88-stopped", theme);
-      await win.getByRole("button", { name: "This idea" }).click();
+      await snap(win, "idea-88-lesson-offer", theme);
+      await win.getByRole("button", { name: "Back to this idea" }).click();
       await win.getByRole("button", { name: "Read the lesson" }).click();
       await expect(win.getByTestId("lesson-reading")).toBeVisible();
       await rest(win);

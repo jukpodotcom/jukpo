@@ -37,7 +37,7 @@ every folder shares stay at its root.
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
 | `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering, export |
-| `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next and when a round ends (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), the plan of the walk on screen for the rail (`plan.ts`), the lesson's wrap-up (`wrap-up.ts`: Explain it's prompt by kind of idea, and which key points it missed get a quick question), answers, the lesson cache, when lesson work is asked for, grading, sittings |
+| `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next, round and round, and when to offer the lesson again (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), the plan of the walk on screen for the rail (`plan.ts`), the lesson's wrap-up (`wrap-up.ts`: Explain it's prompt by kind of idea, and which key points it missed get a quick question), answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand, the order they are met in, and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
 | `workspace/` | The one store the window draws, its route (and where it goes when its Space is gone), where the learner was in each Space this session (`places.ts`), and the window's size and place at launch (`reopen.ts`). The store only orchestrates: what follows from a read (an erased Space, orphaned notes, owed lesson work) is decided by the folder that owns it |
@@ -153,7 +153,7 @@ never changed by where the learner goes:
   across its calls: a lesson asked for includes its first bank.
 - **Prepared ahead:** Jukpo's guess at what the learner needs next (below).
   If the learner then asks for it (opens the idea whose lesson is being
-  prepared and presses Start; Keep practising on a top-up under way), it
+  prepared and presses Start; a practice round gone round the bank on a top-up under way), it
   becomes asked for, as it is: nothing starts again. Never the other way.
 
 The rules (`models/scheduler.ts` admits, `study/lessons.ts` says the kinds):
@@ -192,11 +192,11 @@ says when it is asked for):
   `learning/rules.ts`, 1). Only in the Space on screen: one the learner left is
   never prepared ahead.
 - **Top-ups when practice is about to run out.** A first bank is what a first
-  practice needs. The rest of the bank (up to `bankMin`, and the transfer
+  practice needs. The rest of the bank (up to the point's size in `bankRange`, and the transfer
   cases) is written when a key point of the idea the learner is on is running
   out (`runningOut` in `learning/bank.ts`: fewer unseen practice questions than
   `refillBelow`, or, once practised, no unused transfer case), or when the
-  learner asks for more (a round's Keep practising, I already know this). One
+  learner asks for more (a practice round that has gone round the bank once, I already know this). One
   `bank.refill` call covers every short key point of the idea; a withdrawn
   question's replacement goes in the same call.
 - **Only Spaces opened this session.** The app's start does nothing for a
@@ -456,7 +456,7 @@ Beside the step on the idea page, and in a sitting, a rail of dots says where th
 (the walk): **Warm-up · Lesson · Questions · Wrap-up**, each where the walk has it. A lesson is its warm-up (an opener that asks
 for something: the first guess or a take; a hook or worked example tops the first card instead), one step per card
 and its wrap-up (Explain it, a quick question on each key point it missed, the lesson's end); a practice round is the questions asked so far, the one on screen and
-"…" (a round has no length, so there is never a total), then its wrap-up (the round's end); "I already know this" is its
+"…" (a round has no length and no end: past the bank it goes round again); "I already know this" is its
 questions, whose number is known. Back at the head the walk is over. A dot is done, here or ahead, never right or wrong.
 
 - **One decision, in the core:** `study/plan.ts` says which steps there are, which is here, and which can be shown again

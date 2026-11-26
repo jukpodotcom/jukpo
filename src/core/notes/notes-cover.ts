@@ -26,7 +26,7 @@ export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: Sit
   if (page === "sitting") {
     if (!sitting) return null;
     // The sitting's own question is the study session's practice step; before it arrives the question is already on its way.
-    if (sitting.step.kind === "question" || sitting.step.kind === "reask") return fromStep(study) ?? "sitting";
+    if (sitting.step.kind === "question" || sitting.step.kind === "reask" || sitting.step.kind === "practice") return fromStep(study) ?? "sitting";
     // Its lesson is the idea page's steps (an Explain it in it, and the quick questions after it, are questions); everything else about a sitting is not a question.
     return sitting.step.kind === "lesson" ? fromStep(study) : null;
   }

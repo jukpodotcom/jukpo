@@ -113,8 +113,10 @@ async function visit(w: Awaited<ReturnType<typeof world>>, intent: Intent, mark:
     const point = item.kind === "question" ? item.points[0]! : "point" in item ? item.point : null;
     if (point && item.kind !== "reteach") {
       const k = state.areas.flatMap((a) => a.ideas).flatMap((i) => i.keyPoints).find((x) => x.id === point)!;
-      const why = item.kind === "question" ? {} : { why: "reAsk" as const };
-      await w.space.recordAttempt({ idea: ideaOf(item)!, keyPoints: [point], question: k.bank[n % k.bank.length]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: item.kind === "question" ? "cold" : "practice", ...why, via: "sitting", grades: [{ by: { kind: "code" }, points: { [point]: { mark: mark(item, n) } } }] });
+      // A re-ask is practice; a review question and practice count as any answer does.
+      const reask = item.kind === "reask";
+      const why = reask ? { why: "reAsk" as const } : {};
+      await w.space.recordAttempt({ idea: ideaOf(item)!, keyPoints: [point], question: k.bank[n % k.bank.length]!.id, prompt: "p", form: "tap", answer: { options: [] }, counts: reask ? "practice" : "cold", ...why, via: "sitting", grades: [{ by: { kind: "code" }, points: { [point]: { mark: mark(item, n) } } }] });
       itemDone(progress, item, [point]);
     } else itemDone(progress, item);
   }
@@ -136,13 +138,17 @@ describe("choosing the Space", () => {
     expect(chooseSpace([{ id: "empty", ...empty }], "both")).toBeNull();
   });
 
-  it("review needs a ready point, learn a lesson to go on with or begin, both either", async () => {
+  it("review needs a ready point, learn a lesson to go on with or begin, both either, practice a begun idea with questions", async () => {
     const calm = await world([{ title: "A", readDaysAgo: 3 }]);
     const fresh = await world([{ title: "C", readDaysAgo: null }]);
+    const today = await world([{ title: "T", readDaysAgo: 0.1 }]);
     const empty = await world([]);
-    expect([canSit(calm.learning, "review"), canSit(calm.learning, "learn"), canSit(calm.learning, "both")]).toEqual([true, false, true]);
-    expect([canSit(fresh.learning, "review"), canSit(fresh.learning, "learn"), canSit(fresh.learning, "both")]).toEqual([false, true, true]);
-    for (const intent of ["review", "learn", "both"] as const) expect(canSit(empty.learning, intent)).toBe(false);
+    const can = (w: Awaited<ReturnType<typeof world>>) => (["review", "learn", "both", "practice"] as const).map((i) => canSit(w.learning, i, w.state));
+    expect(can(calm)).toEqual([true, false, true, true]);
+    expect(can(fresh)).toEqual([false, true, true, false]);
+    // Read today: nothing ready, no lesson left, but it can be practised.
+    expect(can(today)).toEqual([false, false, false, true]);
+    for (const intent of ["review", "learn", "both", "practice"] as const) expect(canSit(empty.learning, intent, empty.state)).toBe(false);
   });
 
   it("the lesson Learn gives is the half-finished idea, else the next new one", async () => {
@@ -276,15 +282,38 @@ describe("everything, and Keep going", () => {
     expect(run(ctx(one, "review")).at(-1)).toMatchObject({ more: { newIdea: true, manyNewToday: false, practice: true } });
   });
 
-  it("Keep going with practice asks today's ideas' points again, each once, then everything", async () => {
+  it("Keep going with practice practises what is begun, round and round, as a practice visit does", async () => {
     const w = await world([{ title: "One", points: 2, readDaysAgo: 0.2 }, { title: "Old", readDaysAgo: 9 }]);
     const c = ctx(w, "review");
     const progress = newProgress();
     expect(kinds(run(c, progress))).toEqual(["question", "everything"]);
+    expect(nextItem(c, newProgress())).toMatchObject({ kind: "question" });
     progress.more = "practice";
-    const items = run(c, progress);
-    expect(kinds(items)).toEqual(["practice", "practice", "everything"]);
-    expect(items.slice(0, 2).map(ideaOf)).toEqual([w.ideas[0]!.id, w.ideas[0]!.id]);
+    expect(kinds(run(c, progress, 7))).toEqual(Array(7).fill("practice"));
+  });
+});
+
+describe("a practice visit", () => {
+  it("asks the begun ideas' points, the weakest first, mixed across ideas, round and round; an idea not begun is not asked", async () => {
+    // Old: read 9 days ago, at step 0. Strong: two successes, a step up. One: read today, two points. New: never read.
+    const w = await world([{ title: "One", points: 2, readDaysAgo: 0.2 }, { title: "Old", readDaysAgo: 9 }, { title: "Strong", readDaysAgo: 12, successesDaysAgo: [11, 8] }, { title: "New", readDaysAgo: null }]);
+    const items = run(ctx(w, "practice"), newProgress(), 8);
+    expect(kinds(items)).toEqual(Array(8).fill("practice"));
+    const title = (i: Item) => ["One", "Old", "Strong", "New"][w.ideas.findIndex((x) => x.id === ideaOf(i))];
+    // Step 0 before the stronger point, the longest unseen first; then the next idea, never the same one twice running while
+    // another of the least asked is there; every point once before any twice.
+    expect(items.slice(0, 4).map(title)).toEqual(["Old", "One", "Strong", "One"]);
+    expect(new Set(items.slice(0, 4).map((i) => (i as { point: string }).point)).size).toBe(4);
+    expect(items.map(title)).not.toContain("New");
+  });
+
+  it("a miss in a practice visit is re-taught and asked again, as in any visit", async () => {
+    const w = await world([{ title: "A", readDaysAgo: 0.2 }, { title: "B", readDaysAgo: 0.2 }]);
+    const seen = await visit(w, "practice", (item, n) => (n === 0 ? "notYet" : "gotIt"));
+    expect(seen.slice(0, 3)).toEqual(["practice:A", "reteach:A", "practice:B"]);
+    // Asked again once others came between (the round reaches it first here), and the visit goes round and round.
+    expect(seen.slice(3).some((s) => s.endsWith(":A"))).toBe(true);
+    expect(seen).not.toContain("everything");
   });
 
   it("the planner never closes a visit: only the learner stops it", async () => {

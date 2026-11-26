@@ -1,5 +1,5 @@
 /**
- * Practice: what to ask next on an idea and when a round ends, for free study,
+ * Practice: what to ask next on an idea, and when to offer the lesson again, for free study,
  * a sitting's question and "I already know this". Pure and synchronous, the
  * counterpart of reading.ts: study.ts says what the record and the round say
  * (`PracticeAt`, a `Tally`), this says what comes next (`Asked`, `Tally`,
@@ -10,12 +10,15 @@
  * - which points are asked: a sitting's own, else the idea's ready points
  *   (most at risk first), else every point; the most at risk point decides
  *   whether the answer must be typed or is the transfer case it is owed;
- * - that a question asked once in a session is not asked again in it, a
+ * - that a round never runs out: a question not yet asked this session comes
+ *   first (so what the top-up brings is taken as it lands), and once the bank
+ *   has all been asked the round goes round it again, the question asked
+ *   longest ago first, never the one just asked while another can be; a
  *   sitting's re-ask is never the question the point was last answered with,
  *   and its recall after a lesson is never one of the lesson's card checks;
- * - when a round ends: the bank has nothing left this session has not asked
- *   (and how many it holds that it has not, which grows as the top-up lands),
- *   or the misses in a row the rules stop free study after;
+ * - that misses in a row (`lessonOfferMisses`) offer the lesson again, never
+ *   end anything: "Keep practising" goes on, and the offer comes back only
+ *   after as many misses again;
  * - what "I already know this" asks (a question for each key point, then one
  *   unseen transfer case, without which it asks nothing) and how its run ends
  *   (passed when the idea is Holding or Mastered, still read while one of its
@@ -24,8 +27,9 @@
  * What a caller may rely on:
  * - the same arguments give the same answer; nothing here reads the record or
  *   the clock, writes, waits, or keeps anything between calls;
- * - `ask` never gives a question in `asked`, and says `nothing` only while
- *   `asked` is empty (nothing is written or due yet), `end` after that.
+ * - `ask` says `nothing` only when the points have no question to give at all
+ *   (nothing is written or due yet); otherwise it gives one, `again` when it was
+ *   asked before in this session. A round ends only when the learner leaves.
  */
 import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";
@@ -49,18 +53,17 @@ export interface PracticeAt {
 
 /** What to put to the learner next. */
 export type Asked =
-  | { readonly to: "question"; readonly question: Question }
-  /** This session has asked nothing and has nothing to ask: nothing is written or due yet. */
-  | { readonly to: "nothing" }
-  /** The round has asked all it has; `fresh` is how many not yet asked the bank holds now (0: more are being written). */
-  | { readonly to: "end"; readonly fresh: number };
+  /** `again`: it was asked before in this session (the bank has all been asked; the top-up is worth asking for). */
+  | { readonly to: "question"; readonly question: Question; readonly again: boolean }
+  /** There is no question to give: nothing is written or due yet. */
+  | { readonly to: "nothing" };
 
-/** A round's answers so far: how many, how many right, the misses in a row, and whether they end free study (Next stops kindly). */
+/** A round's answers so far: how many, how many right, the misses in a row, and whether they offer the lesson again (at Next). */
 export interface Tally {
   readonly answered: number;
   readonly right: number;
   readonly misses: number;
-  readonly stop: boolean;
+  readonly offer: boolean;
 }
 
 /** "I already know this": the run's questions, or a wait while its unseen case is written. */
@@ -73,7 +76,7 @@ export type KnowNext = { readonly to: "question"; readonly index: number; readon
 export type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
 
 /** A round not yet begun. */
-export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0, stop: false };
+export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0, offer: false };
 
 /** The points to ask about now, and what the most at risk of them asks of the question. */
 function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
@@ -90,45 +93,50 @@ function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { point
   return { points, choice };
 }
 
-/** How many questions the bank holds now for these points that this session has not asked. */
-export function fresh(at: PracticeAt): number {
-  const { points, choice } = pointsToAsk(at);
-  const exclude = [...at.asked];
-  let count = 0;
-  for (let q = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude }); q; q = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude })) {
-    exclude.push(q.id);
-    count++;
-  }
-  return count;
-}
-
 /** The next question, or why there is none. */
 export function ask(at: PracticeAt): Asked {
   const { points, choice } = pointsToAsk(at);
-  const exclude = [...at.asked];
-  // Asked again: in a new form, so not the question the point was last answered with.
+  // Never asked here, whatever the round: the question the point was last answered with, for a re-ask (a new form); the
+  // lesson's own checks, for a recall right after the lesson.
+  const never: QuestionId[] = [];
   if (at.sit?.practice === "reAsk") {
     const last = at.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
-    if (last) exclude.push(last.question);
+    if (last) never.push(last.question);
   }
-  // Recalled right after the lesson: in a form other than the checks its cards just asked.
   if (at.sit?.practice === "inLesson") {
-    for (const k of at.view.keyPoints) for (const q of k.bank) if (q.card !== undefined) exclude.push(q.id);
+    for (const k of at.view.keyPoints) for (const q of k.bank) if (q.card !== undefined) never.push(q.id);
   }
-  // Never a question this session already asked: when the bank is used up the round ends (the top-up is written meanwhile).
-  const question = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude });
-  if (question) return { to: "question", question };
-  return at.asked.size === 0 ? { to: "nothing" } : { to: "end", fresh: fresh(at) };
+  // A question not yet asked this round first: new ones the top-up brings are taken as they land.
+  const fresh = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...at.asked] });
+  if (fresh) return { to: "question", question: fresh, again: false };
+  if (at.asked.size === 0) return { to: "nothing" };
+  // Round the bank again: the question asked longest ago that may be asked, never the one just asked while another can be.
+  const order = [...at.asked];
+  const last = order.at(-1);
+  const only = (q: QuestionId) => nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude: [...never, ...order.filter((o) => o !== q)] });
+  for (const q of order) {
+    if (q === last) continue;
+    const again = only(q);
+    if (again) return { to: "question", question: again, again: true };
+  }
+  const same = last !== undefined ? only(last) : null;
+  return same ? { to: "question", question: same, again: true } : { to: "nothing" };
 }
 
-/**
- * The tally after an answer, right or not: the rules' misses in a row stop free study. `null`: not known yet (a typed
- * answer the model is still to read): it is counted as answered, neither right nor a miss.
- */
+/** The tally after an answer, right or not (`null`: not known yet, a typed answer the model is still to read: answered, neither right nor a miss). */
 export function tally(t: Tally, right: boolean | null, rules: Rules): Tally {
   const misses = right === null ? t.misses : right ? 0 : t.misses + 1;
-  return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses, stop: misses >= rules.stopAfterMisses };
+  return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses, offer: misses >= rules.lessonOfferMisses };
 }
+
+/** A typed answer tallied as not known yet (`null`) is marked after all: right, or a miss in the row, as if known then. */
+export function marked(t: Tally, right: boolean, rules: Rules): Tally {
+  const misses = right ? 0 : t.misses + 1;
+  return { ...t, right: t.right + (right ? 1 : 0), misses, offer: misses >= rules.lessonOfferMisses };
+}
+
+/** "Keep practising" at the offer: the round goes on, and the offer comes again only after as many misses in a row again. */
+export const keepOn = (t: Tally): Tally => ({ ...t, misses: 0, offer: false });
 
 /** "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one unseen transfer case. */
 export function knowRun(view: Pick<IdeaView, "keyPoints">, rules: Rules, now: number): KnowRun {

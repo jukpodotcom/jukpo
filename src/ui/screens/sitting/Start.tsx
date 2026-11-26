@@ -1,7 +1,9 @@
 /**
  * Start: three ways into a visit, with no counts. "Learn next" (or "Continue")
  * names the lesson it gives and is there only when there is one; "Review" only
- * when something is ready; "Both" is the default. A visit has no length: it
+ * when something is ready, and "Practise" in its place when nothing is but a
+ * begun idea has questions (so there is always a way to practise more); "Both"
+ * is the default when it has something to do, else Practise is. A visit has no length: it
  * runs until the learner stops. It calls `startSitting` with the intent; what
  * each way offers, which Space it sits in and what is asked are the core's
  * (`sittings.chosen`). With no Space given (Home) it says which Space Start will
@@ -42,7 +44,8 @@ export function Start({ space }: { space?: SpaceId }) {
         </Button>
       )}
       {chosen.review && <Button data-testid="start-review" onClick={() => start("review")}>{SITTING.review}</Button>}
-      <Button variant="primary" data-testid="start-sitting" onClick={() => start("both")}>{SITTING.both}</Button>
+      {chosen.practice && <Button variant={chosen.both ? "secondary" : "primary"} data-testid="start-practise" onClick={() => start("practice")}>{SITTING.practise}</Button>}
+      {chosen.both && <Button variant="primary" data-testid="start-sitting" onClick={() => start("both")}>{SITTING.both}</Button>}
     </section>
   );
 }

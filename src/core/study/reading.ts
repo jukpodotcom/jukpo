@@ -50,7 +50,7 @@ import type { IdeaKind, LessonRead, Opener } from "../types";
 export type OnScreen =
   | { readonly kind: "opener"; readonly whole: boolean; readonly draft: boolean }
   | { readonly kind: "card"; readonly index: number; readonly of: number; readonly draft: boolean; readonly owed: "folded" | "open" | null; /** Only the opener that tops it is written yet. */ readonly coming?: boolean }
-  | { readonly kind: "writing" | "head" | "explain" | "recall" | "end" | "reading" | "practice" | "know" | "stopped" };
+  | { readonly kind: "writing" | "head" | "explain" | "recall" | "end" | "reading" | "practice" | "know" | "offer" };
 
 /** What reading is told at each press or piece of news. */
 export interface At {

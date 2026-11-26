@@ -128,18 +128,19 @@ export type ActivityKind = keyof typeof ACTIVITIES;
 export const WHY_THIS = "Why this?";
 
 /**
- * The practice note in a question's head, before and after the answer. Practice is never dismissed: it strengthens
- * the idea, and the level moves at the next recall, after a gap. `next` is when that is, if known ("24 Nov", "15:40").
+ * The practice note in a question's head, before and after the answer. Practice is never dismissed and never
+ * discouraged: it strengthens the idea. The first answer on a point each day is a recall whenever it comes; a second
+ * that day, a question seen lately or a guess is practice. `on` is when an answer here is a recall again, if known.
  */
 export const PRACTICE = {
-  extra: (on: string | null) => `Extra practice \u2014 it strengthens the idea. Your level moves at your next recall${on ? `, from ${on}` : ""}.`,
+  extra: (on: string | null) => `This is practice \u2014 it strengthens the idea.${on ? ` From ${on} an answer here is a recall again.` : ""}`,
+  today: "That\u2019s each key point answered for today. Keep going if you like: practice strengthens it, and tomorrow\u2019s first answers are recalls again.",
   read: (ago: number | null, at: string | null) => `You read this ${ago ? `${ago} minute${ago === 1 ? "" : "s"} ago` : "just now"}, so this is practice.${at ? ` From ${at} it\u2019s a recall again.` : ""}`,
   reminded: "You were just reminded of this, so this is practice \u2014 it strengthens the idea.",
   guess: "Marked as a guess, so this is practice \u2014 it still strengthens the idea.",
-  right: (on: string | null) => `Nicely done. Your level moves at your next recall${on ? `, from ${on}` : ""}.`,
+  right: (on: string | null) => `Nicely done${on ? `. From ${on} an answer here is a recall again` : " \u2014 it strengthens the idea"}.`,
   rightAfterReading: (at: string | null) => `Nicely done. ${at ? `From ${at} it\u2019s a recall again.` : "Your level moves at your next recall."}`,
   wrong: "Good to catch this now \u2014 it\u2019ll come back to you sooner.",
-  today: "That\u2019s everything due today. Extra practice is welcome; levels move at the next recall.",
 } as const;
 
 /** What an answered question says, in one place: the verdict, the word beside each option, and the lines at the head and foot. */
@@ -276,14 +277,15 @@ export const SITTING = {
   everythingDone: "That\u2019s a full visit.",
   /** What Keep going offers, as one line; null when it offers nothing. */
   offer: (more: { readonly review: boolean; readonly newIdea: boolean; readonly practice: boolean }): string | null => {
-    const ways = [more.review ? "review a little more" : null, more.newIdea ? "go on with another new idea" : null, more.practice ? "practice today\u2019s ideas" : null].filter((w): w is string => w !== null);
+    const ways = [more.review ? "review a little more" : null, more.newIdea ? "go on with another new idea" : null, more.practice ? "practise what you have begun" : null].filter((w): w is string => w !== null);
     if (ways.length === 0) return null;
     const said = ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)!}`;
-    return `You can stop here, or ${said}.${more.practice ? " Extra practice is welcome; levels move at the next recall." : ""}`;
+    return `You can stop here, or ${said}.`;
   },
   /** Start's three ways in. */
   learn: (title: string, continued: boolean) => `${continued ? "Continue" : "Learn next"}: ${title}`,
   review: "Review",
+  practise: "Practise",
   both: "Both",
   /** The step after a miss. */
   reteach: "Where this is taught",
@@ -304,17 +306,12 @@ export const CODE_HELP = "Tab indents. To leave the box with the keyboard, press
 
 export const TYPED_HELP = "\u201cMostly guessing\u201d is optional: a right answer then becomes practice, which still strengthens the idea. To dictate, use your system\u2019s dictation in this box.";
 
-/** The card that ends a practice round: what happened, what to do now, what is happening. */
-export const ROUND_END = {
-  title: "Round done",
-  tally: (answered: number, right: number) => `${answered} question${answered === 1 ? "" : "s"} \u00b7 ${right} right`,
-  said: "You have been through every question there is for this idea so far. Each one you answered strengthens it.",
-  nextIdea: (title: string) => `Next idea: ${title}`,
-  backToSpace: "Back to Space",
+/** The offer after misses in a row in free study: the lesson again, never a stop. */
+export const OFFER = {
+  title: "Want the lesson on this again?",
+  said: "A couple of misses in a row. The card that teaches it is a click away; or keep going, whichever helps.",
+  read: "Read the lesson",
   keep: "Keep practising",
-  writing: "More questions are being written\u2026",
-  ready: (n: number) => `${n} new question${n === 1 ? "" : "s"} ready`,
-  readAgain: "Read the lesson again",
 } as const;
 
 /** History's own words: the page, its switch and its controls. What a line says is the core's (history.ts). */
@@ -399,5 +396,5 @@ export const PLAN = {
   yourAnswer: "Your answer",
   firstAnswer: "Your first answer",
   againNote: "Trying again is practice: it never changes the level or the answer you gave before.",
-  sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", reask: "Asked again", new: "New idea", continue: "Continue", everything: "A full visit" },
+  sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", reask: "Asked again", practice: "Practice", new: "New idea", continue: "Continue", everything: "A full visit" },
 } as const;

@@ -71,7 +71,7 @@ test("practice a day after the lesson: a cold tap, then what counts for today, t
     await win.getByRole("button", { name: "Practice" }).first().click();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
-    await expect(win.getByTestId("thats-today")).toContainText("That’s everything due today");
+    await expect(win.getByTestId("thats-today")).toContainText("That’s each key point answered for today");
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(win.getByTestId("practice-tag")).toContainText("practice");
     const box = win.getByRole("textbox", { name: "Your answer" });
@@ -432,6 +432,38 @@ test("the head offers one primary, at most one more beside it, and the rest in i
     await win.keyboard.press("Enter");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
     await expect(win.getByRole("button", { name: "Explain it simpler" })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test("two misses in a row offer the lesson again: Keep practising goes on, Read the lesson opens the card that teaches it", async () => {
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Practice" }).first().click();
+    const miss = async () => {
+      const box = win.getByRole("textbox", { name: "Your answer" });
+      await expect(win.getByText(/^Wrong \d$/).or(box).first()).toBeVisible();
+      if (await box.isVisible()) {
+        await box.fill("No idea.");
+        await win.keyboard.press("ControlOrMeta+Enter");
+        await win.getByRole("button", { name: "Save my marks" }).click();
+      } else await win.getByText(/^Wrong \d$/).click();
+      await win.getByRole("button", { name: "Next question" }).click();
+    };
+    await miss();
+    await miss();
+    const offer = win.getByTestId("lesson-offer");
+    await expect(offer).toContainText("Want the lesson on this again?");
+    await expect(offer.getByRole("button", { name: "Read the lesson" })).toBeFocused();
+    await offer.getByRole("button", { name: "Keep practising" }).click();
+    await expect(win.getByTestId("ask")).toBeVisible();
+    await miss();
+    await miss();
+    await win.getByTestId("lesson-offer").getByRole("button", { name: "Read the lesson" }).click();
+    await expect(win.getByTestId("lesson-card")).toContainText("Card one");
   } finally {
     await close();
   }

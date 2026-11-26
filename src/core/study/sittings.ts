@@ -1,5 +1,5 @@
 /**
- * Sittings: Start (Learn, Review or Both), and the visit that follows, as one session
+ * Sittings: Start (Learn, Review or Practise, and Both), and the visit that follows, as one session
  * the sitting page draws (`state()`) and drives with intents. The page decides
  * nothing: which Space, what Start offers, what comes next, what stuck and what "that's a full visit" offers
  * are all here (and in `learning/sitting.ts`, which this runs).
@@ -52,8 +52,10 @@ export type SittingStep =
   | { readonly kind: "reteach"; readonly idea: string; readonly point: string; readonly cards: readonly string[] }
   /** A review question on an idea: see `Study.state()`. */
   | { readonly kind: "question"; readonly idea: string }
-  /** A question asked again, in a new form (after a miss, or Keep going's practice): practice. */
+  /** A question asked again, in a new form, after a miss: practice. */
   | { readonly kind: "reask"; readonly idea: string }
+  /** Practice on a begun idea (a practice visit, or Keep going's Practise): it counts as any answer does. */
+  | { readonly kind: "practice"; readonly idea: string }
   /** A half-read lesson or a new idea's: see `Study.state()`. `recap` is a line of where it was left. */
   | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
   /** A full visit is done: Keep going (what `more` offers) or Finish (Stop). */
@@ -62,7 +64,7 @@ export type SittingStep =
 
 /** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
 export interface SittingPart {
-  readonly kind: "overview" | "reteach" | "revisit" | "reask" | "new" | "continue" | "everything";
+  readonly kind: "overview" | "reteach" | "revisit" | "reask" | "practice" | "new" | "continue" | "everything";
   /** The idea it is on; "" for the big picture and "a full visit". */
   readonly idea: string;
   readonly state: "done" | "here";
@@ -94,6 +96,10 @@ export interface Chosen {
   readonly learn: { readonly idea: IdeaId; readonly title: string; readonly continued: boolean } | null;
   /** Something is ready to review. */
   readonly review: boolean;
+  /** Nothing is ready, and a begun idea has questions to practise: Start offers Practise in Review's place. */
+  readonly practice: boolean;
+  /** Both has something to do (a lesson or something ready); when not, Practise is the way in. */
+  readonly both: boolean;
 }
 
 export interface Sittings {
@@ -257,8 +263,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
       case "reask":
       case "practice": {
         const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
-        // A sitting's own reason the answer is practice: asked again in a new form.
-        const practice = item.kind === "question" ? undefined : ("reAsk" as const);
+        // A sitting's own reason the answer is practice: asked again in a new form. Practice counts as any answer does.
+        const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
@@ -267,7 +273,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           itemDone(r.progress, item, null);
           return advance(g);
         }
-        const kind = item.kind === "question" ? "question" : "reask";
+        const kind = item.kind;
         publish({ step: { kind, idea: title(item.idea) }, error: null, plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }) });
         return;
       }
@@ -381,11 +387,13 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async chosen(space) {
       try {
         const all = await candidates();
-        const found = all.find((c) => c.id === (space ?? chooseSpace(all, "both")));
-        if (!found || !canSit(found.learning, "both")) return null;
+        const found = all.find((c) => c.id === (space ?? chooseSpace(all, "both") ?? chooseSpace(all, "practice")));
+        const both = !!found && canSit(found.learning, "both", found.state);
+        if (!found || !(both || canSit(found.learning, "practice", found.state))) return null;
         const lesson = lessonNext(found.state, found.learning);
         const learn = lesson ? { idea: lesson.idea, title: ideaIn(found.state, lesson.idea)?.title ?? "", continued: lesson.kind === "continue" } : null;
-        return { space: found.id, title: found.title, learn, review: canSit(found.learning, "review") };
+        const review = canSit(found.learning, "review", found.state);
+        return { space: found.id, title: found.title, learn, review, practice: !review && canSit(found.learning, "practice", found.state), both };
       } catch {
         return null;
       }
@@ -403,7 +411,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const intent = options.intent ?? "both";
         const id = options.space ?? chooseSpace(all, intent);
         const found = all.find((c) => c.id === id);
-        if (!found || !canSit(found.learning, intent)) return false;
+        if (!found || !canSit(found.learning, intent, found.state)) return false;
         const rules = deps.rules();
         const now = deps.now();
         r = {

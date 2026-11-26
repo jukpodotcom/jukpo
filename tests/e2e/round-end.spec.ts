@@ -1,7 +1,6 @@
 /**
- * A practice round ends when it has asked every question the bank holds, and says so on a card: what the round did, the
- * way on, and "Keep practising", which waits (disabled, with the reason) until the background top-up lands and then
- * continues with only the new questions.
+ * A practice round never runs out: when it has asked every question the bank holds it goes round again, and the top-up
+ * asked for in the background brings new questions, which come first as they land.
  */
 import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
@@ -13,7 +12,7 @@ import { scratchDir } from "../support/scratch";
 
 test.describe.configure({ timeout: 240_000 });
 
-test("a round that has asked everything ends on a card; Keep practising opens when the top-up lands and asks only new questions", async () => {
+test("a round that has asked everything goes on round the bank, and takes the top-up's new questions as they land", async () => {
   const scratch = await scratchDir("jukpo-e2e-round-end-");
   const fake = await slowModel(scratch, { pieceMs: 20, bankMs: 200, refillMs: 20_000 });
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
@@ -36,13 +35,18 @@ test("a round that has asked everything ends on a card; Keep practising opens wh
     await win.getByRole("button", { name: "Practice" }).click();
     const option = win.getByText(/^Right answer \d$/);
     const box = win.getByRole("textbox", { name: "Your answer" });
-    const end = win.getByTestId("round-end");
-    let asked = 0;
-    for (let i = 0; i < 12; i++) {
-      // Either the next question or the card that ends the round.
-      await expect(option.or(box).or(end)).toBeVisible();
-      if (await end.isVisible()) break;
-      asked++;
+    const prompt = () => win.getByTestId("ask").locator("div.font-medium").first().innerText();
+    const seen = new Set<string>();
+    let repeated = false;
+    let newAfterRepeat = false;
+    // Never a card that ends the round: past the bank it asks again, and a question the top-up brings comes as it lands.
+    for (let i = 0; i < 200 && !newAfterRepeat; i++) {
+      await expect(option.or(box)).toBeVisible();
+      await expect(win.getByTestId("round-end")).toHaveCount(0);
+      const text = await prompt();
+      if (seen.has(text)) repeated = true;
+      else if (repeated) newAfterRepeat = true;
+      seen.add(text);
       if (await box.isVisible()) {
         await box.fill("Only the keys near it move.");
         await win.keyboard.press("ControlOrMeta+Enter");
@@ -56,25 +60,14 @@ test("a round that has asked everything ends on a card; Keep practising opens wh
       } else {
         await option.click();
       }
-      const next = win.getByRole("button", { name: "Next question" });
-      await next.click();
+      await win.getByRole("button", { name: "Next question" }).click();
       // The answered question goes before the next is looked for (a pick's Next is there, not live, from the start).
       await expect(win.getByRole("button", { name: "Next question", disabled: false })).toHaveCount(0);
+      // Once round again, give the top-up (which takes a while here) time to land.
+      if (repeated) await win.waitForTimeout(500);
     }
-    await expect(end).toContainText("Round done");
-    await expect(end).toContainText(new RegExp(`${asked} questions? · \\d+ right`));
-    const keep = win.getByRole("button", { name: "Keep practising" });
-    await expect(keep).toBeDisabled();
-    await expect(win.getByTestId("round-more")).toHaveText("More questions are being written…");
-    // The primary holds the focus, and stays there when the top-up lands.
-    const primary = win.getByRole("button", { name: /^(Back to Space|Next idea: .*)$/ });
-    await expect(primary).toBeFocused();
-    await expect(keep).toBeEnabled({ timeout: 120_000 });
-    await expect(win.getByTestId("round-more")).toHaveText(/^\d+ new questions? ready$/);
-    await expect(primary).toBeFocused();
-    await keep.click();
-    await expect(end).toHaveCount(0);
-    await expect(option.or(box)).toBeVisible();
+    expect(repeated).toBe(true);
+    expect(newAfterRepeat).toBe(true);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });

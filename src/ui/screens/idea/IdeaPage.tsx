@@ -131,7 +131,7 @@ function whereOf(step: IdeaSession["step"], looking: boolean): string {
     case "explain": return step.ask.stage === "asking" ? WHERE.wrapUp : WHERE.howYouDid;
     case "recall": case "end": return WHERE.wrapUp;
     case "practice": return step.ask && step.ask.stage !== "asking" && step.ask.question.form === "typed" ? WHERE.howYouDid : WHERE.question;
-    case "stopped": return WHERE.question;
+    case "offer": return WHERE.question;
     case "know": return WHERE.prove(step.index + 1, step.of);
     case "reading": return WHERE.reading;
     case "head": return "";

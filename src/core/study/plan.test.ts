@@ -15,7 +15,7 @@ const kept: LessonShape = {
 const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, file: null, ask: null, answered: [], more: 0, opener: null, coming: false, draft: false, owed: null, then: "card" });
 const ask = (id: string, stage: Ask["stage"], counts = true, type: "recall" | "transfer" = "recall"): Ask =>
   ({ question: { id, type, form: "tap" }, stage, tag: { counts }, counted: stage === "answered" ? { counts, why: null } : null }) as unknown as Ask;
-const practice = (a: Ask | null, done = false): Step => ({ kind: "practice", ask: a, ...(done ? { done: { answered: 1, right: 1, fresh: 0, next: null } } : {}) });
+const practice = (a: Ask | null): Step => ({ kind: "practice", ask: a });
 
 const walk = (steps: Step[]): Trail => steps.reduce(note, NO_TRAIL);
 const dots = (p: Plan | null) => p!.groups.flatMap((g) => g.dots.map((d) => `${g.kind}:${d.n}:${d.state}${d.visitable ? "+" : ""}${d.shown ? "*" : ""}`));
@@ -50,23 +50,24 @@ describe("the plan of a walk", () => {
     expect(lookAt(walk([draft]), "card:2", sofar)).toBeNull();
   });
 
-  it("practice: the questions answered so far, the one here and then more, never a total; the round's end is its wrap-up", () => {
+  it("practice: the questions answered so far, the one here and then more, never a total and never an end", () => {
     const a1 = ask("q1", "answered");
     const a2 = ask("q2", "answered", false, "transfer");
     const a3 = ask("q3", "asking");
     const trail = walk([practice(ask("q1", "asking")), practice(a1), practice(a2), practice(a3)]);
     const plan = planOf(trail, practice(a3), null, null);
-    expect(plan!.groups.map((g) => g.kind)).toEqual(["questions", "wrapUp"]);
-    expect(dots(plan)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:here*", "wrapUp:1:ahead"]);
+    expect(plan!.groups.map((g) => g.kind)).toEqual(["questions"]);
+    expect(dots(plan)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:here*"]);
     expect(plan!.groups[0]!.more).toBe(true);
     expect(plan!.groups[0]!.dots.map((d) => d.what)).toEqual([{ kind: "question", asked: "Recall" }, { kind: "question", asked: "Transfer" }, { kind: "question", asked: "Recall" }]);
     expect(lookAt(trail, "q:q2", null)).toMatchObject({ kind: "question", n: 2, answered: { ...a2, thatsToday: false }, again: null });
     // A question not yet answered has nothing to show back.
     expect(lookAt(trail, "q:q3", null)).toBeNull();
-    const end = practice(null, true);
-    const ended = planOf(note(trail, end), end, null, null);
-    expect(dots(ended)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:done", "wrapUp:1:here*"]);
-    expect(ended!.groups[0]!.more).toBe(false);
+    // The lesson offered after misses in a row: the round's walk, no dot here, more to come.
+    const offer: Step = { kind: "offer", missed: null, next: null };
+    const offered = planOf(note(trail, offer), offer, null, null);
+    expect(dots(offered)).toEqual(["questions:1:done+", "questions:2:done+", "questions:3:done"]);
+    expect(offered!.groups[0]!.more).toBe(true);
   });
 
   it("I already know this: its questions are known in number; those ahead cannot be shown", () => {

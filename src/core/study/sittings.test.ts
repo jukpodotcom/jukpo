@@ -11,7 +11,7 @@ const NOW = 1_000 * DAY;
 const MODEL = { provider: "openai", model: "m" } as const;
 
 /** A Space of `n` ideas, each read three days ago (so ready), with a bank of taps; the real record, study and sittings. */
-async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean; planGate?: Promise<void> } = {}) {
+async function world(n: number, options: { ensureOverview?: (space: string) => Promise<void>; gate?: Promise<void>; unread?: boolean; planGate?: Promise<void>; /** The lessons were read just now: begun, nothing ready yet. */ readNow?: boolean } = {}) {
   const port = fakePort({}, { now: NOW });
   const record = await openRecord(port);
   const spaceId = await record.createSpace({ title: "S" });
@@ -27,7 +27,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       questionsBy: MODEL,
     });
     if (!options.unread) {
-      port.time.now = NOW - 3 * DAY;
+      port.time.now = options.readNow ? NOW : NOW - 3 * DAY;
       await space.set(idea, { opened: true });
       const lesson = (await space.lesson(idea))!;
       await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
@@ -72,7 +72,7 @@ describe("a sitting", () => {
     const w = await world(2);
     expect(await w.sittings.begin({ intent: "review" })).toBe(true);
     expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "here" }]);
-    expect(w.study.state()!.plan!.groups.map((g) => g.kind)).toEqual(["questions", "wrapUp"]);
+    expect(w.study.state()!.plan!.groups.map((g) => g.kind)).toEqual(["questions"]);
     await w.right();
     await w.sittings.next();
     expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "done" }, { kind: "revisit", idea: "Idea 1", state: "here" }]);
@@ -230,20 +230,24 @@ describe("Keep going", () => {
     expect(w.sittings.state()!.step).toMatchObject({ kind: "close", close: { answered: 2 } });
   });
 
-  it("practice on today's ideas: each point asked again, labelled practice, then everything again", async () => {
+  it("Practise: what is begun, labelled practice, round and round until the learner stops; its answers count by the usual rule", async () => {
     const w = await world(2);
     await w.sittings.begin({ intent: "review" });
     for (let i = 0; i < 2; i++) {
       await w.right();
       await w.sittings.next();
     }
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "everything", more: { practice: true } });
     await w.sittings.keepGoing("practice");
-    for (let i = 0; i < 2; i++) {
-      expect(w.sittings.state()!.step.kind).toBe("reask");
+    for (let i = 0; i < 5; i++) {
+      expect(w.sittings.state()!.step.kind).toBe("practice");
+      // The same day as the review answer: practice for that reason, never for being a re-ask.
+      expect((w.study.state()!.step as unknown as { ask: { tag: { why: string | null } } }).ask.tag.why).toBe("notFirstToday");
       await w.right();
       await w.sittings.next();
     }
-    expect(w.sittings.state()!.step.kind).toBe("everything");
+    // Five done, and the sixth under way: it never says "a full visit".
+    expect(w.sittings.state()!.plan.filter((p) => p.kind === "practice")).toHaveLength(6);
   });
 
   it("does nothing outside everything due today", async () => {
@@ -325,11 +329,22 @@ describe("misses", () => {
 describe("what Start offers", () => {
   it("in a Space: the lesson Learn would give and whether anything is ready; with no Space, the one Both would sit in", async () => {
     const w = await world(2);
-    expect(await w.sittings.chosen(w.spaceId)).toEqual({ space: w.spaceId, title: "S", learn: { idea: expect.any(String), title: "Idea 0", continued: true }, review: true });
+    expect(await w.sittings.chosen(w.spaceId)).toEqual({ space: w.spaceId, title: "S", learn: { idea: expect.any(String), title: "Idea 0", continued: true }, review: true, practice: false, both: true });
     expect(await w.sittings.chosen()).toMatchObject({ space: w.spaceId });
     const fresh = await world(1, { unread: true });
     expect(await fresh.sittings.chosen()).toMatchObject({ learn: { title: "Idea 0", continued: false }, review: false });
     expect(await fresh.sittings.begin({ intent: "review" })).toBe(false);
     expect(await (await world(0)).sittings.chosen()).toBeNull();
+  });
+
+  it("Practise in Review's place when nothing is ready but a begun idea has questions; a practice visit's first answer of the day counts", async () => {
+    const w = await world(2, { readNow: true });
+    // The lessons read just now, half of one left: Learn, no Review, Practise.
+    const chosen = await w.sittings.chosen(w.spaceId);
+    expect(chosen).toMatchObject({ review: false, practice: true, both: true });
+    expect(await w.sittings.begin({ intent: "review" })).toBe(false);
+    expect(await w.sittings.begin({ intent: "practice" })).toBe(true);
+    expect(w.sittings.state()).toMatchObject({ intent: "practice", step: { kind: "practice" } });
+    expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
   });
 });

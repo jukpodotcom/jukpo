@@ -173,27 +173,25 @@ describe("studying an idea", () => {
     expect(ask.counted).toEqual({ counts: false, why: "inLesson" });
   });
 
-  it("a practice round never repeats a question: when the bank is used up the round ends", async () => {
+  it("a practice round does not run out: past the bank it goes round again, the oldest first, and asks for the rest of the bank once", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice();
     const seen: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null; done?: object };
-      if (step.ask === null) {
-        expect(step.done).toBeTruthy();
-        break;
-      }
-      seen.push(step.ask.question.id);
+    for (let i = 0; i < 9; i++) {
+      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { id: string } } | null };
+      expect(step.ask).not.toBeNull();
+      seen.push(step.ask!.question.id);
       await w.right();
       await w.study.next();
     }
-    expect(seen).toHaveLength(6);
-    expect(new Set(seen).size).toBe(6);
-    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, fresh: 0 } });
+    // Six questions, each once; then round again, in the order first asked.
+    expect(new Set(seen.slice(0, 6)).size).toBe(6);
+    expect(seen.slice(6)).toEqual(seen.slice(0, 3));
+    expect(w.asked.maintain.filter((i) => i === w.idea)).toHaveLength(1);
   });
 
-  it("the end-of-round card says what the round did, and opens Keep practising when the bank grows", async () => {
+  it("a question the top-up brings is asked before any asked again", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice();
@@ -201,18 +199,12 @@ describe("studying an idea", () => {
       await w.right();
       await w.study.next();
     }
-    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, right: 6, fresh: 0, next: null } });
-    expect(w.asked.maintain).toContain(w.idea);
-    // The top-up lands: the card is drawn again with what is new, and the round goes on with only that.
+    // The seventh is a repeat; then the top-up lands, and its question comes next.
     const lesson = (await w.space.lesson(w.idea))!;
     await w.space.addQuestions([{ keyPoints: [w.kp], type: "recall", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] }] as never, { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, MODEL as never);
-    await w.study.recordChanged();
-    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 6, right: 6, fresh: 1 } });
-    await w.study.next();
-    expect((w.study.state()!.step as unknown as { ask: { question: { prompt: string } } }).ask.question.prompt).toBe("q7");
     await w.right();
     await w.study.next();
-    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: null, done: { answered: 7, fresh: 0 } });
+    expect((w.study.state()!.step as unknown as { ask: { question: { prompt: string } } }).ask.question.prompt).toBe("q7");
   });
 
   it("practice a day on: the first answer counts and says what counts for today; the next is practice with its tag", async () => {
@@ -229,16 +221,29 @@ describe("studying an idea", () => {
     expect(second.tag).toMatchObject({ counts: false, why: "notFirstToday" });
   });
 
-  it("two misses in a row stop free study kindly", async () => {
+  it("two misses in a row offer the lesson again: Read the lesson opens the card that teaches the point; Keep practising goes on", async () => {
     const w = await world({ readDaysAgo: 2 });
     await w.study.open(w.spaceId, w.idea);
     await w.study.practice();
-    for (let i = 0; i < 2; i++) {
+    const wrong = async () => {
       const ask = (w.study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
       await w.study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
       await w.study.next();
-    }
-    expect(w.study.state()!.step.kind).toBe("stopped");
+    };
+    await wrong();
+    expect(w.study.state()!.step.kind).toBe("practice");
+    await wrong();
+    expect(w.study.state()!.step).toMatchObject({ kind: "offer", missed: w.kp });
+    // Keep practising: the round goes on, and one more miss does not offer it again.
+    await w.study.next();
+    expect(w.study.state()!.step.kind).toBe("practice");
+    await wrong();
+    expect(w.study.state()!.step.kind).toBe("practice");
+    await wrong();
+    expect(w.study.state()!.step.kind).toBe("offer");
+    // Read the lesson: the card that teaches the point missed.
+    await w.study.lessonAtMissed();
+    expect(w.study.state()!.step).toMatchObject({ kind: "card", index: 0 });
   });
 
   it("an intent for an idea that is no longer open does nothing", async () => {

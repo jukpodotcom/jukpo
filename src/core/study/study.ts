@@ -65,7 +65,7 @@ import { startNoteFrom } from "../notes/idea-note";
 import { createReading, openerAsks, type At, type CardMove, type DraftMove, type Walk } from "./reading";
 import { explainPrompt, recallPoints, recallQuestion } from "./wrap-up";
 import type { Level } from "../learning/levels";
-import { ask as askOn, knowNext, knowRun, NEW_TALLY, fresh, runResult, tally, type PracticeAt, type Tally } from "./practice";
+import { ask as askOn, keepOn, marked as markedLate, knowNext, knowRun, NEW_TALLY, runResult, tally, type PracticeAt, type Tally } from "./practice";
 import type { Waiting } from "./draft";
 import { learningOf, type SpaceLearning } from "../learning";
 import type { ColdWhy } from "../learning/cold";
@@ -136,17 +136,6 @@ export interface Ask {
   readonly word: OverallWord | null;
 }
 
-/**
- * How a practice round ended, as the end-of-round card draws it. `fresh` is how many questions not yet asked this round the
- * bank holds now (it grows when the top-up lands, and the card is drawn again then); 0 means more are still being written.
- */
-export interface RoundEnd {
-  readonly answered: number;
-  readonly right: number;
-  readonly fresh: number;
-  readonly next: { readonly idea: IdeaId; readonly title: string } | null;
-}
-
 export type Step =
   | { readonly kind: "head" }
   /**
@@ -181,11 +170,15 @@ export type Step =
   | { readonly kind: "end"; readonly level: Level; readonly next: { readonly idea: IdeaId; readonly title: string } | null }
   /** The lesson read through again, with no questions. */
   | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
-  /** `ask` is null when there is nothing to give; `done` then says the round has asked all it has (rather than that nothing is written or due yet). */
-  | { readonly kind: "practice"; readonly ask: Ask | null; readonly done?: RoundEnd }
+  /** `ask` is null when there is nothing to give: nothing is written or due yet. A round never runs out: it goes round the bank again. */
+  | { readonly kind: "practice"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
   | { readonly kind: "know"; readonly index: number; readonly of: number; readonly ask: Ask | null; readonly result: "passed" | "reading" | "missed" | null; /** For "missed": the first key point the run missed, where the lesson opens. */ readonly missed: KeyPointId | null }
-  | { readonly kind: "stopped"; readonly next: { readonly idea: IdeaId; readonly title: string } | null };
+  /**
+   * After misses in a row in free study: the lesson is offered again, never forced. `missed` is the key point last missed,
+   * whose card "Read the lesson" opens at; "Keep practising" goes on.
+   */
+  | { readonly kind: "offer"; readonly missed: KeyPointId | null; readonly next: { readonly idea: IdeaId; readonly title: string } | null };
 
 /** What the head offers, decided here: the one action, what else is offered, and what the idea builds on that is not Learned yet. */
 export interface Head {
@@ -285,7 +278,7 @@ export interface Study {
   next(): Promise<void>;
   /** Back to the idea's head. */
   toHead(): Promise<void>;
-  /** After a run that was not passed: the lesson, opened at the card that teaches the first key point it missed. */
+  /** After a run that was not passed, or at the offer after misses in a row: the lesson, opened at the card that teaches the key point missed. */
   lessonAtMissed(): Promise<void>;
   /** "I did say that" on one key point. */
   dispute(point: KeyPointId): Promise<void>;
@@ -409,6 +402,12 @@ interface Work {
   trail: Trail;
   /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
   recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
+  /** The key point of the last question missed in this round, for the offer's "Read the lesson". */
+  lastMissed: KeyPointId | null;
+  /** This round has gone round the bank and asked for the rest of it once. */
+  toppedUp: boolean;
+  /** Typed answers of this round tallied as not known yet: their grade, when it lands, counts toward the misses in a row. */
+  untallied: Set<EventId>;
 }
 
 /**
@@ -793,20 +792,6 @@ export function createStudy(deps: StudyDeps): Study {
   /** What practice.ts is told: the idea and the Space as they stand, what this session asked, and the sitting's ask. */
   const practiceAt = (r: NonNullable<Awaited<ReturnType<typeof read>>>): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: work!.asked, sit: work!.sit });
 
-  /** The end-of-round card: what the round did, what is left to ask, and where to go on. */
-  const roundEnd = (r: NonNullable<Awaited<ReturnType<typeof read>>>, left: number): RoundEnd =>
-    ({ answered: work!.round.answered, right: work!.round.right, fresh: left, next: nextTitle(r.state, r.learning, r.view.id) });
-
-  /** The bank may have grown while the end-of-round card is up: draw it again, so "Keep practising" opens the moment there is more. */
-  const refreshRoundEnd = async (g: number): Promise<void> => {
-    const step = session?.step;
-    if (step?.kind !== "practice" || !step.done) return;
-    const r = await read();
-    if (!live(g) || !r || session?.step !== step) return;
-    const done = roundEnd(r, fresh(practiceAt(r)));
-    if (done.fresh !== step.done.fresh) setStep(g, { kind: "practice", ask: null, done });
-  };
-
   const askNext = async (g: number): Promise<void> => {
     const r = await read();
     if (!live(g) || !r || !session) return;
@@ -815,15 +800,16 @@ export function createStudy(deps: StudyDeps): Study {
       setStep(g, { kind: "practice", ask: null });
       return;
     }
-    if (next.to === "end") {
-      setStep(g, { kind: "practice", ask: null, done: roundEnd(r, next.fresh) });
-      // The rest of the bank is asked for now: the card says so, and opens when it lands.
+    if (next.again && !work!.toppedUp) {
+      // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land.
+      work!.toppedUp = true;
       const space = session.space;
       const idea = session.idea;
       void Promise.resolve().then(() => deps.lessons.maintain(space, idea, true)).catch(() => undefined);
-      return;
     }
     const q = next.question;
+    // Last in the round's order: the next time round, it comes after the others.
+    work!.asked.delete(q.id);
     work!.asked.add(q.id);
     deps.reads.hide(session.idea);
     const ask = await asking(r.state, session.idea, q, false);
@@ -899,12 +885,13 @@ export function createStudy(deps: StudyDeps): Study {
   const feedbackOf = (view: IdeaView, ask: Ask, attempt: EventId) => feedback(view, ask.question, attempt, ask.sent, work?.lesson?.cards ?? []);
 
   /** After an answer: what it counted for, whether it used up today, and the next miss count (`missed` null: not known yet); shown only while its question is. */
-  const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean | null): Promise<void> => {
+  const settleAnswer = async (on: Given, t: Ticket, done: Answered, extra: Partial<Ask>, missed: boolean | null, question: Question): Promise<void> => {
     // A read that fails after the answer is written still shows it answered, from what was written: the question is claimed for
     // good by then, and the learner must have a way on (Next). Only "that's everything due today" needs the read.
     const r = await read(on).catch(() => null);
     // A question asked again is outside the round: it neither ends it nor counts in it.
     if (on.where === "step") on.w.round = tally(on.w.round, missed === null ? null : !missed, deps.rules());
+    if (on.where === "step" && missed) on.w.lastMissed = question.keyPoints[0] ?? null;
     const standing = r?.learning.ideas.get(r.view.id);
     const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.w.sitting;
     setAsk(t, (now) => ({ ...now, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }), on.where);
@@ -989,6 +976,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         c.w.run = null;
         c.w.round = NEW_TALLY;
+        c.w.toppedUp = false;
         c.w.lesson ??= await lessonOf();
         await askNext(c.g);
       } catch (e) {
@@ -1041,9 +1029,9 @@ export function createStudy(deps: StudyDeps): Study {
     async lessonAtMissed() {
       const c = current();
       const step = c?.s.step;
-      if (!c || step?.kind !== "know" || step.missed === null) return;
+      const missed = step?.kind === "know" || step?.kind === "offer" ? step.missed : null;
+      if (!c || missed === null) return;
       try {
-        const missed = step.missed;
         c.w.run = null;
         const lesson = await lessonOf();
         const r = await read();
@@ -1131,7 +1119,7 @@ export function createStudy(deps: StudyDeps): Study {
           if (!given) return;
           const { done } = given;
           t.wrote();
-          await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right);
+          await settleAnswer(on, t, done, said === "" ? { tap: result } : { tap: result, sent: said, typed: [], pending: true, reading: true }, !result.right, question);
           // Started after the screen shows the result, so a grader that gives up at once cannot be seen before it.
           if (said !== "") void deps.grading.answered(on.space, done.attempt).then(() => redraw(done.attempt, false)).catch(() => undefined);
         } catch (e) {
@@ -1155,7 +1143,7 @@ export function createStudy(deps: StudyDeps): Study {
           if (!given) return;
           const { done } = given;
           t.wrote();
-          await settleAnswer(on, t, done, { fill: result }, !result.right);
+          await settleAnswer(on, t, done, { fill: result }, !result.right, question);
         } catch (e) {
           failOn(t, e);
         }
@@ -1184,7 +1172,8 @@ export function createStudy(deps: StudyDeps): Study {
           if (on.explain && (await startNoteFrom(on.handle, on.idea, after.view.title, text).catch(() => false))) deps.noteStarted(on.space);
           const fb = feedback(after.view, question, done.attempt, text, on.w.lesson?.cards ?? []);
           // Answered at once: the learner's words beside a good answer, Next live, the marks drawn in as the model's grade lands.
-          await settleAnswer(on, t, done, { sent: text, markPoints: markPointsOf(after.view, question), typed: fb.typed, pending: true, reading: true, summary: null, word: null }, null);
+          await settleAnswer(on, t, done, { sent: text, markPoints: markPointsOf(after.view, question), typed: fb.typed, pending: true, reading: true, summary: null, word: null }, null, question);
+          if (on.where === "step") on.w.untallied.add(done.attempt);
           void deps.grading.answered(on.space, done.attempt, guess.trim() ? { guess } : undefined).then(async (graded) => {
             const now = await read(on).catch(() => null);
             const still = now ? feedback(now.view, question, done.attempt, text, on.w.lesson?.cards ?? []) : null;
@@ -1221,7 +1210,12 @@ export function createStudy(deps: StudyDeps): Study {
           const after = await read(on);
           if (!after) return;
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
-          // The model could not read it just now: the learner's marks stand, and the next flush has it graded.
+          // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
+          // counts them now (it took the answer as not known yet when it was sent).
+          if (on.where === "step" && on.w.untallied.delete(attempt)) {
+            on.w.round = markedLate(on.w.round, fb.word !== "Incorrect", deps.rules());
+            if (fb.word === "Incorrect") on.w.lastMissed = question.keyPoints[0] ?? null;
+          }
           setAsk(t, (now) => ({ ...now, stage: "answered", typed: fb.typed, pending: fb.pending, reading: false, summary: fb.summary, word: fb.word }), on.where);
           void settle();
         } catch (e) {
@@ -1256,10 +1250,11 @@ export function createStudy(deps: StudyDeps): Study {
         if (step.kind === "recall") return recallNext(c.g);
         if (step.kind === "end") return toHeadNow(c.g);
         if (step.kind === "practice") {
-          if (c.w.round.stop) {
+          // Misses in a row: the lesson is offered, not forced (a sitting has its own re-teach, and offers nothing here).
+          if (c.w.round.offer && !c.w.sitting) {
             const r = await read();
             if (!live(c.g) || !r) return;
-            setStep(c.g, { kind: "stopped", next: nextTitle(r.state, r.learning, c.s.idea) });
+            setStep(c.g, { kind: "offer", missed: c.w.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
             return;
           }
           return askNext(c.g);
@@ -1269,7 +1264,11 @@ export function createStudy(deps: StudyDeps): Study {
           deps.reads.hide(c.s.idea);
           return toHeadNow(c.g);
         }
-        if (step.kind === "stopped") return toHeadNow(c.g);
+        // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
+        if (step.kind === "offer") {
+          c.w.round = keepOn(c.w.round);
+          return askNext(c.g);
+        }
       } catch (e) {
         fail(c.g, e);
       }
@@ -1278,7 +1277,6 @@ export function createStudy(deps: StudyDeps): Study {
     async recordChanged() {
       const c = current();
       if (!c) return;
-      await refreshRoundEnd(c.g).catch(() => undefined);
       // "I already know this" waited for its unseen case: once it is written, the notice says so.
       if (session?.notice === KNOW_IT_WAITS) {
         const r = await read().catch(() => null);
@@ -1512,7 +1510,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (session && session.space === space && session.idea === idea && (work?.sitting ?? null) === sitting) return work!.gen;
     close();
     const g = ++gen;
-    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false, trail: NO_TRAIL, recall: null };
+    work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false, trail: NO_TRAIL, recall: null, lastMissed: null, toppedUp: false, untallied: new Set() };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, look: null };
     for (const l of listeners) l();
     // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is
@@ -1598,6 +1596,16 @@ export function createStudy(deps: StudyDeps): Study {
     const lt = lookTurns.here();
     const r = await read();
     if (!r) return;
+    // A typed answer of the round, graded now: it counts toward the misses in a row, once.
+    const step = stepAsk();
+    if (work && step?.attempt === attempt && work.untallied.has(attempt)) {
+      const fb = feedbackOf(r.view, step, attempt);
+      if (!fb.pending && fb.word !== null) {
+        work.untallied.delete(attempt);
+        work.round = markedLate(work.round, fb.word !== "Incorrect", deps.rules());
+        if (fb.word === "Incorrect") work.lastMissed = step.question.keyPoints[0] ?? null;
+      }
+    }
     const again = (ask: Ask): Ask => {
       if (ask.attempt !== attempt || ask.stage !== "answered" || !ask.typed) return ask;
       const fb = feedbackOf(r.view, ask, attempt);
@@ -1623,7 +1631,6 @@ export function createStudy(deps: StudyDeps): Study {
   deps.lessons.subscribe(() => {
     const c = current();
     if (!c) return;
-    void refreshRoundEnd(c.g).catch(() => undefined);
     const m = lessonReading.moved(c.s.idea, atOf(c.s, c.w));
     if (m.to === "settle") {
       void (async () => {
