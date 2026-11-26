@@ -64,7 +64,7 @@ import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type Op
 import { learnerMessage } from "../learner-message";
 import { startNoteFrom } from "../notes/idea-note";
 import { createReading, openerAsks, type At, type CardMove, type DraftMove, type Walk } from "./reading";
-import { explainPrompt, recallPoints, recallQuestion } from "./wrap-up";
+import { recallPoints, recallQuestion } from "./wrap-up";
 import type { Level } from "../learning/levels";
 import { ask as askOn, keepOn, marked as markedLate, knowNext, knowRun, NEW_TALLY, runResult, tally, type PracticeAt, type Tally } from "./practice";
 import type { Waiting } from "./draft";
@@ -753,9 +753,8 @@ export function createStudy(deps: StudyDeps): Study {
     const q = typed.find((x) => x.keyPoints.length > 1) ?? typed[0];
     if (!q && firstBankComing(session.idea)) return setStep(g, { kind: "writing", waiting: { for: "questions" }, read: [] }, { lesson: lessonStateOf(), writing: null });
     if (!q) return toHeadNow(g);
-    // Asked in words made here for the kind of idea, on every key point of it: the bank's question gives its id and its good answer.
-    const explain: TypedQuestion = { ...q, prompt: explainPrompt(r.view.kind, r.view.title), keyPoints: r.view.keyPoints.map((k) => k.id) };
-    const ask = await asking(r.state, session.idea, explain, true);
+    // The bank wrote this prompt and its reference as one contract: keep them together so the answer is graded only on what was asked.
+    const ask = await asking(r.state, session.idea, q, true);
     if (!live(g)) return;
     setStep(g, { kind: "explain", ask });
   };

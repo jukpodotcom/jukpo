@@ -6,7 +6,7 @@ import { openRecord } from "../record/record";
 import type { EventId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
 import { createStudy, type Ask, type Step } from "./study";
-import { explainPrompt, recallPoints } from "./wrap-up";
+import { recallPoints } from "./wrap-up";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -171,11 +171,10 @@ describe("a lesson's cards", () => {
 });
 
 describe("Explain it", () => {
-  it("asks in words made for the kind of idea, on every key point, and is answered the moment it is sent, the model's marks drawn in", async () => {
+  it("asks the authored question whose prompt and reference cover every key point, and is answered the moment it is sent", async () => {
     const w = await world(() => ({ [w.k1]: "gotIt", [w.k2]: "gotIt" }));
     await w.toExplain();
-    expect(w.ask().question.prompt).toBe(explainPrompt("fact", "Ring"));
-    expect(w.ask().question.keyPoints).toEqual([w.k1, w.k2]);
+    expect(w.ask().question).toMatchObject({ prompt: "Bank's own prompt", reference: "A good answer.", keyPoints: [w.k1, w.k2] });
     await w.study.sendTyped("Only the keys next to it move, and virtual nodes even the load.", false);
     // At once: answered, the learner's words kept beside a good answer, the grader at work.
     expect(w.ask()).toMatchObject({ stage: "answered", sent: "Only the keys next to it move, and virtual nodes even the load.", reading: true });

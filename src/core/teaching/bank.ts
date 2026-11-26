@@ -180,6 +180,8 @@ export const BANK_CONTRACT = `${DATA} Key points are labelled P1, P2, ...; a key
 
 Write the first questions of the bank: the ones the learner practises with right after the lesson. The rest of the bank (more practice and a transfer question for each key point) is written later, so write no more than is asked. For EACH key point write exactly the number of practice questions the message asks for under it (a heavier key point is asked for more), each of a different type where it can be, set in the Space's contexts (listed in the message; use a context from the list, varied); at least one of each key point's questions is in the form its idea's kind calls for (see the kinds below), at least one is typed, and when it has two or more, at least one is a tap. Write no transfer question here. Then, when the idea has two key points or more, write 1 typed "whole-idea" question whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer).
 
+The whole-idea prompt must explicitly ask for every part its reference answer expects, without giving those answers away. The reference must not require a fact, reason or distinction the prompt did not ask for.
+
 ${QUESTION_SHAPE}
 
 ${TAP_FORMS}
@@ -213,6 +215,8 @@ export const WHOLE_INSTRUCTIONS = `${WHOLE_MARKER}.`;
 export const WHOLE_CONTRACT = `${DATA} Key points are labelled P1, P2, ...
 
 Write one typed question whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer), in a context from the Space's list.
+
+The prompt must explicitly ask for every part its reference answer expects, without giving those answers away. The reference must not require a fact, reason or distinction the prompt did not ask for.
 
 ${QUESTION_SHAPE}
 

@@ -25,7 +25,7 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys next to the new node move.");
     await win.keyboard.press("ControlOrMeta+Enter");
     // Answered at once, with its question still above the learner's answer and a good one; this model cannot grade it, so the learner marks it.
-    await expect(win.getByTestId("answered-question")).toContainText("Explain Ring");
+    await expect(win.getByTestId("answered-question")).toContainText("Explain the ring.");
     await expect(win.getByTestId("answer-compare").or(win.getByTestId("self-mark")).first()).toBeVisible();
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
