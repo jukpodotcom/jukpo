@@ -1,8 +1,10 @@
 /**
  * Property tests of the derived learning: whatever the answers, on whatever
  * devices, in whatever order they arrive, every device derives the same
- * levels; moving a key point between ideas loses no evidence; nothing lowers
- * a level but a confirmed miss; and deriving writes nothing.
+ * levels; moving a key point between ideas loses no evidence; for answers
+ * added in the order they happened, nothing lowers a level but a confirmed
+ * miss (an earlier exposure arriving late may: it shortens the gap a later
+ * recall survived); and deriving writes nothing.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -91,6 +93,21 @@ describe("derived learning, as properties", () => {
     );
   });
 
+  it("is the same whether the events arrive in time order, in reverse, or one device's after the other's", () => {
+    run(
+      fc.property(fc.array(stepArb(["gotIt", "mostly", "partly", "notYet"]), { minLength: 1, maxLength: 25 }), fc.integer({ min: 0, max: 200 }), (steps, nowDays) => {
+        const events = attempts(steps);
+        const when = (e: Event) => e.at;
+        const byTime = [...events].sort((a, b) => when(a) - when(b));
+        const byDevice = [...events.filter((e) => e.dev === tid("d", "a")), ...events.filter((e) => e.dev !== tid("d", "a"))];
+        const now = D0 + nowDays * DAY;
+        const a = plain(replay(parsedOf([...base(), ...byTime]), S), now);
+        expect(plain(replay(parsedOf([...base(), ...[...byTime].reverse()]), S), now)).toBe(a);
+        expect(plain(replay(parsedOf([...base(), ...byDevice]), S), now)).toBe(a);
+      }),
+    );
+  });
+
   it("a split or merge never changes the count of confirmed cold successes across the moved points", () => {
     const count = (s: SpaceState) =>
       s.areas
@@ -116,7 +133,7 @@ describe("derived learning, as properties", () => {
     );
   });
 
-  it("without a confirmed miss, an idea's level never goes down as answers are added", () => {
+  it("without a confirmed miss, an idea's level never goes down as answers are added in the order they happened", () => {
     const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
     run(
       fc.property(fc.array(stepArb(["gotIt", "mostly", "partly"]), { minLength: 1, maxLength: 25 }), (steps) => {

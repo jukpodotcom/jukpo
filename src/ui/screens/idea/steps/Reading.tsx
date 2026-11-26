@@ -28,7 +28,7 @@ export function Reading({ step, hint, head, highlights, study }: { step: StepOf<
       </Part>
       {/* After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice. */}
       <Foot quiet={<Objections objections={[{ what: "error", label: "Report an error in this lesson", onSend: (note) => void study.report("error", "lesson", note) }]} />}>
-        {head && (head.action === "practice" || head.alsoPractice) ? (
+        {head?.practise ? (
           <>
             <Button variant="primary" autoFocus onClick={() => void study.practice()}>Practice</Button>
             <Button variant="quiet" onClick={() => void study.next()}>Back to this idea</Button>

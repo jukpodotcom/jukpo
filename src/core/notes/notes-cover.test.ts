@@ -11,7 +11,7 @@ const steps: Record<string, StudyStep> = {
   writing: { kind: "writing", waiting: { for: "opener" }, read: [] },
   card: { kind: "card", ask: ask("t1") } as unknown as StudyStep,
   reading: { kind: "reading" } as unknown as StudyStep,
-  stopped: { kind: "stopped", next: null },
+  offer: { kind: "offer", missed: null, next: null },
 };
 
 describe("which steps cover the notes", () => {
@@ -50,7 +50,7 @@ describe("which steps cover the notes", () => {
     expect(coverOf("sitting", session({ kind: "explain", ask: ask("q2") }), sitting("lesson"))).toBe("explain:q2");
     expect(coverOf("sitting", session(steps.card), sitting("lesson"))).toBeNull();
     // A left-over question of the idea session is not the sitting's.
-    for (const kind of ["planning", "overview", "refresher", "everything", "close"]) expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
+    for (const kind of ["planning", "overview", "reteach", "everything", "close"]) expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
   });
 
   it("covers nothing on the Space page or any other page, whatever the session was left at", () => {

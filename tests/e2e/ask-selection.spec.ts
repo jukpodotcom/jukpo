@@ -110,7 +110,6 @@ test("a question being answered is not offered, by the action, the right-click m
     await expect(win.getByTestId("selection-status")).toHaveText("");
 
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
     // Answered: the question and its feedback may be asked about, our entries above Copy.
     await selectAll(prompt);

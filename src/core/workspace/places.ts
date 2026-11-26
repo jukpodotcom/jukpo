@@ -21,6 +21,7 @@
  * - nothing here reads or writes the record: landing on a place asks and answers nothing.
  */
 import type { IdeaId, QuestionId, SpaceId } from "../ids";
+import type { Intent } from "../learning/sitting";
 import { spaceIn, type Route } from "./route";
 
 /** What an idea's page was showing: the lesson at its card, or one question. Anything else is the head. */
@@ -29,7 +30,7 @@ export type Step = { readonly kind: "card" } | { readonly kind: "question"; read
 /** A place deeper than the Space's own page. */
 export type Place =
   | { readonly kind: "idea"; readonly idea: IdeaId; readonly step: Step | null }
-  | { readonly kind: "sitting"; readonly revisitsOnly: boolean };
+  | { readonly kind: "sitting"; readonly intent: Intent };
 
 /** What the idea session shows: only what decides a step. */
 export interface Showing {
@@ -37,9 +38,9 @@ export interface Showing {
   readonly step: { readonly kind: string; readonly ask?: { readonly stage: string; readonly question: { readonly id: QuestionId } } | null };
 }
 
-/** What the sitting shows: whether it is "Revisits only", and whether it has come to its close. */
+/** What the sitting shows: what it was started for (Learn, Review or Both), and whether it has come to its close. */
 export interface SittingShowing {
-  readonly revisitsOnly: boolean;
+  readonly intent: Intent;
   readonly step: { readonly kind: string };
 }
 
@@ -60,11 +61,11 @@ export function stepOf(step: Showing["step"] | null): Step | null {
 /** Where entering a Space goes: a page, and on an idea's page the step to return to; or a sitting to start again. */
 export type Landing =
   | { readonly kind: "go"; readonly route: Route; readonly step: Step | null }
-  | { readonly kind: "sitting"; readonly space: SpaceId; readonly revisitsOnly: boolean };
+  | { readonly kind: "sitting"; readonly space: SpaceId; readonly intent: Intent };
 
 /** Where a place in `space` lands, given whether the Space still has an idea. An idea that is gone (removed, split, merged) is the Space's page. */
 export function landing(space: SpaceId, place: Place, has: (idea: IdeaId) => boolean): Landing {
-  if (place.kind === "sitting") return { kind: "sitting", space, revisitsOnly: place.revisitsOnly };
+  if (place.kind === "sitting") return { kind: "sitting", space, intent: place.intent };
   if (!has(place.idea)) return { kind: "go", route: { page: "space", space }, step: null };
   return { kind: "go", route: { page: "idea", space, idea: place.idea }, step: place.step };
 }
@@ -92,7 +93,7 @@ export function createPlaces(): Places {
         // No sitting on its page: it ended as the page is left, and the place stays what it was.
         if (!sitting) return;
         if (sitting.step.kind === "close") places.delete(space);
-        else places.set(space, { kind: "sitting", revisitsOnly: sitting.revisitsOnly });
+        else places.set(space, { kind: "sitting", intent: sitting.intent });
       } else places.delete(space);
     },
     entering(route, from) {

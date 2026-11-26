@@ -22,6 +22,9 @@
  *   reads it as Partly later, and the answer is still graded. The feedback
  *   (`missing`, `tip`, `summary`) is optional: an answer without it is graded
  *   all the same.
+ * - an Explain it may carry the learner's first guess before the lesson
+ *   (`guess`, data like the answer, never graded): the summary then also says,
+ *   in a clause, how that guess compares; nothing else of the reply changes.
  * - quotes and errors are kept at most `MAX_TEXT` characters, a `missing`
  *   `MAX_MISSING`, a `tip` `MAX_TIP` and a `summary` `MAX_SUMMARY`; text that
  *   is empty is left out.
@@ -48,6 +51,8 @@ export const MAX_TEXT = 600;
 export const MAX_MISSING = 300;
 export const MAX_TIP = 160;
 export const MAX_SUMMARY = 240;
+/** The most of a first guess sent with an Explain it. */
+export const MAX_GUESS = 2_000;
 
 /** What the model is shown of one answer. */
 export interface GradeAsk {
@@ -63,6 +68,8 @@ export interface GradeAsk {
   readonly language?: string;
   /** For a reason: the option the learner picked (the answer is then why they picked it). */
   readonly picked?: string;
+  /** For an Explain it: the learner's first guess at the lesson's opening problem, kept on their device and never graded; the summary says how it compares. */
+  readonly guess?: string;
   /** The key points the question asked, each with the criteria the learner should meet. */
   readonly points: readonly { readonly id: KeyPointId; readonly text: string; readonly mustHaves: readonly string[] }[];
 }
@@ -87,6 +94,7 @@ For each answer, for each key point listed with it, give a mark for what the lea
 - "untested": the answer gives no way to tell.
 If an answer has "language", the learner wrote code in that language and "reference" is a solution in it: judge what the code does (by reading it; you cannot run it) against the must-haves, so that any correct solution counts and a different style or names are no fault, and never give credit for what the reference does but the learner's code does not. A "quote" is a piece of the learner's code, copied exactly.
 If an answer has "audience", the learner was asked to explain the idea to a complete beginner: besides the must-haves, clarity counts. An answer that is right but leans on jargon it does not explain, or skips what a beginner would need to follow, is "mostly" at best; say so in "missing" and give a tip on making it plainer.
+If an answer has "firstGuess", it is what the learner guessed before reading the lesson: never grade it, but end that answer's "summary" sentence with a short clause on how the first guess compares with what they know now.
 If an answer has "chose", the learner picked that option of a multiple-choice question and "learner" is their one-line reason for picking it: grade the reason only (the reference is the reason a good answer gives). A reason that only repeats the option, or says nothing about why, is "notYet" or "partly"; a plain reason that fits the must-haves is "gotIt" or "mostly".
 
 For every mark but "untested" where the learner said something that counts toward the point, give "quote": the learner's own words that show it, copied exactly from "learner" (a few words to a sentence), never reworded; "gotIt" and "mostly" always need one.
@@ -130,6 +138,7 @@ export function gradeMessage(asks: readonly GradeAsk[]): string {
       ...(a.picked !== undefined ? { chose: a.picked } : {}),
       ...(a.language !== undefined ? { language: a.language } : {}),
       ...(a.audience !== undefined ? { audience: a.audience } : {}),
+      ...(a.guess !== undefined && a.guess.trim() !== "" ? { firstGuess: a.guess.trim().slice(0, MAX_GUESS) } : {}),
       points: a.points.map((p) => ({ point: points.get(p.id), text: p.text, mustHaves: p.mustHaves })),
     })),
   });

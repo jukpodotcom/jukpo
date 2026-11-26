@@ -61,7 +61,7 @@ describe("a lesson reply", () => {
     expect(refused(readLesson(lessonReply({ cards: other }), lessonInput()))).toMatch(/wrong answer/);
   });
 
-  it("gives each card exactly one tap check taught by a sentence in that card", () => {
+  it("holds each check to a sentence of its own card", () => {
     const cards = JSON.parse(lessonReply()).cards;
     cards[0].check.taughtBy = "Something the card never said at all.";
     expect(refused(readLesson(lessonReply({ cards }), lessonInput()))).toMatch(/does not say/);
@@ -189,8 +189,7 @@ const bankInput = (over: Partial<BankInput> = {}): BankInput => ({
   space: { title: "S", contexts: CONTEXTS },
   idea: { title: "Idea", kind: "concept", afterThis: "Do it." },
   lesson: { opener: "Opener.", cards: [1, 2, 3].map((n) => `Card ${n} begins. ${sentenceOf(n)} It ends.`) },
-  points: K.map((id, i) => ({ id, text: `Key point ${i + 1}`, mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] })),
-  practice: 6,
+  points: K.map((id, i) => ({ id, text: `Key point ${i + 1}`, mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }], practice: 6 })),
   ...over,
 });
 const refillInput = (over: Partial<RefillInput> = {}): RefillInput => {
@@ -204,7 +203,10 @@ const bank = (text: string, input = bankInput()) => {
 };
 
 describe("a first bank reply is held to what the first bank asks for", () => {
-  const first = (text: string, practice = 2, over: Partial<BankInput> = {}) => bank(text, bankInput({ practice, ...over }));
+  const first = (text: string, practice = 2, over: Partial<BankInput> = {}) => {
+    const input = bankInput(over);
+    return bank(text, { ...input, points: input.points.map((p) => ({ ...p, practice })) });
+  };
   it("keeps only the practice asked for per key point, in the order written, and the whole-idea question", () => {
     const r = first(bankReply(), 2);
     expect(r.questions).toHaveLength(3 * 2 + 1);
@@ -280,7 +282,7 @@ describe("a bank reply", () => {
     expect(spot!.options[1]).toMatchObject({ wrong: { keyPoint: K[0], index: 1 }, feedback: "y2" });
   });
 
-  it("reads a sort: the items are spread over the groups and the key names each item's group; a lesson's check may not be one", () => {
+  it("reads a sort: the items are spread over the groups and the key names each item's group; a lesson's check may be one", () => {
     const sort = { ...question(1, 0), shape: "sort", options: undefined, prompt: "Sort.", groups: ["Fast", "Slow"], items: [{ text: "a", group: "Fast" }, { text: "b", group: "Fast" }, { text: "c", group: "Slow" }, { text: "d", group: "Slow" }] };
     const r = bank(JSON.stringify({ questions: [sort] }), bankInput({ points: bankInput().points.slice(0, 1) }));
     const q = r.questions[0] as unknown as { shape: string; options: { text: string; side?: string }[]; key: number[] };
@@ -294,7 +296,9 @@ describe("a bank reply", () => {
     expect(bad({ items: [{ text: "a", group: "Fast" }, { text: "a", group: "Slow" }, { text: "c", group: "Slow" }] })).toBe(1);
     const lesson = JSON.parse(lessonReply());
     lesson.cards[0].check = { ...lesson.cards[0].check, ...sort, options: undefined };
-    refused(readLesson(JSON.stringify(lesson), lessonInput()));
+    const read = readLesson(JSON.stringify(lesson), lessonInput());
+    expect(typeof read).not.toBe("string");
+    expect((read as unknown as { checks: unknown[] }).checks[0]).toMatchObject({ form: "tap", shape: "sort", card: 0, keyPoints: [K[0]] });
   });
 
   it("reads a labelled diagram: the blanks are the words in order, with spare words in the bank; it must be drawable and show every blank", () => {

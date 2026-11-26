@@ -9,13 +9,11 @@ import type { IdeaSession, IdeaView, Look, Study } from "../../../../core";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
-import { AskView } from "../../../learn/AskView";
-import { PLAN } from "../../../app/words";
+import { AskView, reportsOf } from "../../../learn/AskView";
+import { OPENER_ACTIVITY, PLAN, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
 import { marksOn } from "./parts";
-
-const OPENER_ACTIVITY = { problem: "warmUp", hook: "hook", worked: "worked", take: "take" } as const;
 
 export function Looked({ look, rules, highlights, study }: { look: Look; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"]; study: Study }) {
   // Each Try again is a showing of its own: the question starts fresh.
@@ -35,12 +33,11 @@ export function Looked({ look, rules, highlights, study }: { look: Look; rules: 
         </StepCard>
       );
     case "card": {
-      const of = look.about ? `about ${look.of}` : `${look.of}`;
+      // The card's place is the step card's label, said once; the card starts with its own text, as on the page.
       return (
-        <StepCard label={`Card ${look.index + 1} of ${of}`} testId="looked-card" state="looked">
+        <StepCard label={WHERE.card(look.index + 1, look.of, look.about)} testId="looked-card" state="looked">
           <Part>
             {eyebrow}
-            <ActivityHeader kind="lessonCard" detail={`card ${look.index + 1} of ${of}`} />
             {look.id && look.file ? <Highlightable study={study} card={look.id} text={look.text} highlights={marksOn(highlights, look.file, look.id)} /> : <Prose text={look.text} />}
           </Part>
           <Foot>{back}</Foot>
@@ -67,16 +64,17 @@ export function Looked({ look, rules, highlights, study }: { look: Look; rules: 
                 <summary className="cursor-pointer select-none text-faint">{PLAN.firstAnswer}</summary>
                 <div className="mt-2 overflow-hidden rounded-control border border-line">
                   {typedWords}
+                  {/* The first answer is a past one: the session reports on the question asked again below it, so it carries no reports. */}
                   <AskView ask={answered} study={study} rules={rules} showTag activity="practice" />
                 </div>
               </details>
               <Part><p data-testid="again-note" className="text-small text-faint">{PLAN.againNote}</p></Part>
-              <AskView key={tries} ask={again} study={study} rules={rules} showTag activity="practice" next={back} leave={canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button>} />
+              <AskView key={tries} ask={again} study={study} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button>} />
             </>
           ) : (
             <>
               {typedWords}
-              <AskView ask={answered} study={study} rules={rules} showTag activity="practice" next={back} leave={tryAgain} />
+              <AskView ask={answered} study={study} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={tryAgain} />
             </>
           )}
         </StepCard>

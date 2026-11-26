@@ -37,7 +37,6 @@ async function toThirdCard(win: Page) {
   await win.getByRole("button", { name: "Skip", exact: true }).click();
   for (const n of [1, 2]) {
     await win.getByText(`Right ${n}`, { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
   }
   await expect(win.getByTestId("lesson-card")).toContainText("Card three");
@@ -89,7 +88,6 @@ test("reading the first card again from the second leaves the lesson left at the
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await win.getByRole("button", { name: "Skip", exact: true }).click();
     await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Card two");
     await dot(win, /Card 1 ·/).click();
@@ -112,7 +110,6 @@ test("an answered question is shown back with its feedback; Try again is practic
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
     await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(dot(win, /^Step 2 of practice, you are here: Question 2/)).toBeVisible();
     await expect(rail(win).getByRole("img", { name: "More to come" })).toBeVisible();
@@ -129,7 +126,6 @@ test("an answered question is shown back with its feedback; Try again is practic
     await looked.getByRole("button", { name: "Try again" }).click();
     await expect(looked.getByTestId("practice-tag")).toContainText(/practice/i);
     await looked.getByText(/^Wrong \d$/).last().click();
-    await looked.getByRole("button", { name: "Submit answer" }).click();
     await expect(looked.getByTestId("again-note")).toBeVisible();
     await expect(looked.getByRole("button", { name: "Try again" })).toBeVisible();
 
@@ -140,7 +136,9 @@ test("an answered question is shown back with its feedback; Try again is practic
 
     await looked.getByRole("button", { name: "Back to where you were" }).click();
     await expect(win.getByTestId("looked-question")).toHaveCount(0);
-    await expect(win.getByRole("button", { name: "Submit answer" })).toBeVisible();
+    // The question there is as it was left: not answered, its Next not live.
+    await expect(win.getByTestId("ask")).toBeVisible();
+    await expect(win.getByRole("button", { name: "Next question", disabled: false })).toHaveCount(0);
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
   } finally {
@@ -181,7 +179,7 @@ test("the keyboard: the rail is one Tab stop, ↑/↓ move inside it, and Alt+�
 
 test("in a sitting the rail is one level up: each of its steps a group, the idea under way with its own steps", async () => {
   const { app, close } = await launch({
-    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
   });
   try {
     const win = await app.firstWindow();
@@ -189,12 +187,12 @@ test("in a sitting the rail is one level up: each of its steps a group, the idea
     await windowUp(win);
     await win.locator('[data-recent="Hashing"]').click();
     await win.locator("[data-area]").first().waitFor();
+    // Both: what is ready first, then the half-read lesson.
     await win.getByTestId("start-sitting").click();
     await expect(win.getByTestId("sitting-kind")).toContainText("Due");
     await expect(dot(win, /^Step 1 of practice, you are here: Question 1/)).toBeVisible();
     await expect(rail(win).getByText("Revisit · Due")).toBeAttached();
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next" }).click();
     await expect(win.getByTestId("sitting-kind")).toContainText("Half");
     await expect(dot(win, /^Step 1 of the sitting, done: Revisit · Due$/)).toBeVisible();

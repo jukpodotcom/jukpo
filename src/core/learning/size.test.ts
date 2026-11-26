@@ -179,10 +179,10 @@ describe("what a change would do to the levels", () => {
     const w = await world();
     const target = await idea(w, 1, "target");
     await read(w, target.i, target.kps);
-    // Three successes as the gap table asks (1, 2 and 2 days), the last typed: Learned.
-    for (let n = 0; n < 3; n++) {
+    // Two successes as the gap table asks (1 and 2 days), the last typed: Learned.
+    for (let n = 0; n < 2; n++) {
       w.port.time.now += (n === 0 ? 1 : 2) * DAY;
-      await answer(w, target.i, target.kps[0]!, "gotIt", n === 2 ? "typed words here" : "");
+      await answer(w, target.i, target.kps[0]!, "gotIt", n === 1 ? "typed words here" : "");
     }
     const small = await idea(w, 1, "small");
     const s = await w.state();

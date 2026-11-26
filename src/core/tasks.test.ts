@@ -34,12 +34,11 @@ const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
   "space.splitPlan": () => spaceSplitRequest({ title: "T", areas: [] }).system,
   "idea.lesson": () => lessonRequest({ space: { title: "S", kind: "knowledge" }, idea: { title: "I", kind: "concept", afterThis: "" }, points: [] }).system,
   "idea.check": () => checkRequest({ idea: { title: "I", kind: "concept" }, points: [], lesson: "L" }).system,
-  "idea.bank": () => bankRequest({ ...facts, points: [point], practice: 2 } as unknown as BankInput).system,
+  "idea.bank": () => bankRequest({ ...facts, points: [{ ...point, practice: 2 }] } as unknown as BankInput).system,
   "bank.refill": () => refillRequest({ ...facts, points: [{ point, need: { practice: 1, transfer: false }, have: { types: [], prompts: [] } }], others: [], contexts: [] } as unknown as RefillInput).system,
   "bank.whole": () => wholeRequest({ ...facts, points: [point], have: { prompts: [], contexts: [] } } as unknown as WholeInput).system,
   "idea.explain": () => tutor.explain(context).system,
   "idea.ask": () => tutor.ask(context, "q").system,
-  "idea.compare": () => tutor.compare(context, "g").system,
 };
 
 describe("the task table", () => {
@@ -64,7 +63,7 @@ describe("the task table", () => {
   });
 
   it("lists them in Settings' order: by group, then as a learner meets them", () => {
-    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "idea.draft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask", "idea.compare"]);
+    expect(TASKS.rows.map((t) => t.id)).toEqual(["space.create", "area.open", "area.redraft", "idea.draft", "space.overview", "bridge.suggest", "idea.splitPlan", "area.splitPlan", "space.splitPlan", "idea.lesson", "idea.check", "idea.bank", "bank.refill", "bank.whole", "answer.grade", "idea.explain", "idea.ask"]);
   });
 
   it("the grading task sends its table prompt too", async () => {
@@ -98,7 +97,7 @@ const REQUIRED: Record<TaskId, readonly string[]> = {
   "idea.splitPlan": ["2 or 3 ideas", '"title"', '"kind"', '"afterThis"', '"points"', "exactly one idea", "(P1, P2, ...)"],
   "area.splitPlan": ["at least 2 areas", '"title"', '"afterThis"', '"ideas"', "exactly one area", "(I1, I2, ...)"],
   "space.splitPlan": ["at least 2 Spaces", '"title"', '"areas"', "exactly one Space", "(A1, A2, ...)"],
-  "idea.lesson": ['a fact opens with "hook"', 'a concept opens with "problem"', 'a procedure opens with "worked"', 'a viewpoint opens with "take"', "no question mark", '"### "', "short paragraphs of 2 to 4", "2 to 6 cards", "40 to 120 words", "exactly one tap check", '"taughtBy"', '"mustHaves"', '"wrongs"', '"checklist"', '"several"', "every key point in exactly one"],
+  "idea.lesson": ['a fact opens with "hook"', 'a concept opens with "problem"', 'a procedure opens with "worked"', 'a viewpoint opens with "take"', "no question mark", '"### "', "short paragraphs of 2 to 4", "2 to 6 cards", "40 to 120 words", "0, 1 or 2 checks", '"taughtBy"', '"mustHaves"', '"wrongs"', '"checklist"', '"several"', "every key point in exactly one"],
   "idea.check": ['{"ok": true}', '"points"', '"why"'],
   "idea.bank": ['"questions"', '"points"', '"type"', '"context"', '"form"', '"taughtBy"', '"reference"', "Write no transfer question", '"whole-idea"', "exactly the number", "each of a different type", "Never more than two of one kind"],
   "bank.refill": ['"questions"', '"points": ["P1"]', '"taughtBy"', '"reference"', "Never more than two of one kind"],
@@ -106,7 +105,6 @@ const REQUIRED: Record<TaskId, readonly string[]> = {
   "answer.grade": ['"gotIt"', '"mostly"', '"partly"', '"notYet"', '"untested"', '"quote"', '"missing"', '"tip"', '"summary"', "every answer and every key point"],
   "idea.explain": ["no JSON", "never grade"],
   "idea.ask": ["no JSON", "never grade"],
-  "idea.compare": ["no JSON", "never grade"],
 };
 
 describe("the contract", () => {

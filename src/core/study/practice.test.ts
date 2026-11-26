@@ -6,7 +6,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import { tid } from "../testing/testkit";
 import type { Mark, Question } from "../types";
-import { ask, fresh, knowNext, knowRun, NEW_TALLY, runResult, tally, type PracticeAt } from "./practice";
+import { ask, keepOn, knowNext, knowRun, marked, NEW_TALLY, runResult, tally, type PracticeAt } from "./practice";
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -63,16 +63,24 @@ describe("which points are asked", () => {
 });
 
 describe("what is asked next, and when a round ends", () => {
-  it("never a question this session asked; nothing to ask before anything was asked is `nothing`, after it the round's end", () => {
-    const [a, b] = [q(K1), q(K1, { type: "apply" })];
+  it("asks what this session has not asked first; past the bank it goes round again, the one asked longest ago first, never the one just asked", () => {
+    const [a, b, c] = [q(K1), q(K1, { type: "apply" }), q(K1, { type: "tellApart" })];
     const points = [point(K1, [a, b])];
     const first = ask(at(points));
-    expect(first.to).toBe("question");
+    expect(first).toMatchObject({ to: "question", again: false });
     const asked = first.to === "question" ? first.question.id : null!;
     const second = ask(at(points, { asked: [asked] }));
     expect(second.to === "question" && second.question.id).not.toBe(asked);
-    expect(ask(at(points, { asked: [a.id, b.id] }))).toEqual({ to: "end", fresh: 0 });
+    // The bank all asked: round again, never ending; the one asked longest ago (a), not the one just asked (b).
+    expect(ask(at(points, { asked: [a.id, b.id] }))).toEqual({ to: "question", question: a, again: true });
+    expect(ask(at(points, { asked: [b.id, a.id] }))).toEqual({ to: "question", question: b, again: true });
+    // A question the top-up brings comes before any asked again.
+    expect(ask(at([point(K1, [a, b, c])], { asked: [a.id, b.id] }))).toEqual({ to: "question", question: c, again: false });
+    // One question only: it is asked again.
+    expect(ask(at([point(K1, [a])], { asked: [a.id] }))).toEqual({ to: "question", question: a, again: true });
+    // No question at all: nothing, asked or not.
     expect(ask(at([point(K1, [])]))).toEqual({ to: "nothing" });
+    expect(ask(at([point(K1, [])], { asked: [a.id] }))).toEqual({ to: "nothing" });
   });
 
   it("a sitting's re-ask is not the question the point was last answered with, though no other was asked", () => {
@@ -87,20 +95,39 @@ describe("what is asked next, and when a round ends", () => {
     expect(fresher.to === "question" && fresher.question.id).toBe(b.id);
   });
 
-  it("counts what the bank holds that the session has not asked, as it grows", () => {
-    const bank = [q(K1), q(K1), q(K1)];
-    expect(fresh(at([point(K1, bank)], { asked: [bank[0]!.id] }))).toBe(2);
-    expect(fresh(at([point(K1, [...bank, q(K1)])], { asked: bank.map((x) => x.id) }))).toBe(1);
-  });
-
-  it("free study stops after the rules' misses in a row; a right answer starts the count again", () => {
+  it("offers the lesson after the rules' misses in a row; a right answer starts the count again, and Keep practising waits for as many more", () => {
     let t = NEW_TALLY;
     const R = DEFAULT_RULES;
-    for (let i = 0; i < R.stopAfterMisses - 1; i++) t = tally(t, false, R);
-    expect(t.stop).toBe(false);
-    expect(tally(tally(t, true, R), false, R).stop).toBe(false);
+    for (let i = 0; i < R.lessonOfferMisses - 1; i++) t = tally(t, false, R);
+    expect(t.offer).toBe(false);
+    expect(tally(tally(t, true, R), false, R).offer).toBe(false);
     t = tally(t, false, R);
-    expect(t).toEqual({ answered: R.stopAfterMisses, right: 0, misses: R.stopAfterMisses, stop: true });
+    expect(t).toEqual({ answered: R.lessonOfferMisses, right: 0, misses: R.lessonOfferMisses, offer: true });
+    t = keepOn(t);
+    expect(t.offer).toBe(false);
+    for (let i = 0; i < R.lessonOfferMisses - 1; i++) t = tally(t, false, R);
+    expect(t.offer).toBe(false);
+    expect(tally(t, false, R).offer).toBe(true);
+  });
+
+  it("a typed answer not read yet is answered and neither right nor a miss; its grade, when it lands, is marked into the row as if known then", () => {
+    const R = DEFAULT_RULES;
+    // Not known: the row is as it was, the answer counted.
+    let t = tally(tally(NEW_TALLY, false, R), null, R);
+    expect(t).toEqual({ answered: 2, right: 0, misses: 1, offer: false });
+    // Known to be a miss: the second in a row, which offers the lesson.
+    t = marked(t, false, R);
+    expect(t).toEqual({ answered: 2, right: 0, misses: 2, offer: true });
+    // Known to be right: the row starts again, and the answer is a right one.
+    expect(marked(tally(tally(NEW_TALLY, false, R), null, R), true, R)).toEqual({ answered: 2, right: 1, misses: 0, offer: false });
+  });
+});
+
+describe("what practice can ask", () => {
+  it("never a card's check: the bank's one practice question is chosen instead", () => {
+    const [check, practice] = [q(K1, { card: tid("c", 1) } as Partial<Question>), q(K1)];
+    expect(ask(at([point(K1, [check])]))).toEqual({ to: "nothing" });
+    expect(ask(at([point(K1, [check, practice])]))).toMatchObject({ to: "question", question: { id: practice.id } });
   });
 });
 
@@ -111,6 +138,17 @@ describe("I already know this", () => {
     expect(run).toEqual({ to: "run", questions: [a, b, t] });
     // A transfer case already answered is not unseen.
     expect(knowRun({ keyPoints: [point(K1, [a]), point(K2, [b, t], [attempt(t)])] }, DEFAULT_RULES, NOW)).toEqual({ to: "wait" });
+  });
+
+  it("only a question its key point never answered, however long ago: a run's answer to one answered before could not pass it", () => {
+    const [old, other, t] = [q(K1), q(K1), q(K1, { type: "transfer" })];
+    const answeredLongAgo = [attempt(old, { daysAgo: 25 })];
+    // Past `seenDays` the question is fresh to practice, but not to a run: the unanswered one is chosen.
+    expect(knowRun({ keyPoints: [point(K1, [old, other, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({ to: "run", questions: [other, t] });
+    // With no other, the run waits for the rest of the bank rather than offering a run that cannot be passed.
+    expect(knowRun({ keyPoints: [point(K1, [old, t], answeredLongAgo)] }, DEFAULT_RULES, NOW)).toEqual({ to: "wait" });
+    // A cancelled answer never happened: its question is still unanswered.
+    expect(knowRun({ keyPoints: [point(K1, [old, t], [attempt(old, { daysAgo: 25, cancelled: true })])] }, DEFAULT_RULES, NOW)).toEqual({ to: "run", questions: [old, t] });
   });
 
   it("goes through its questions in order, then ends", () => {

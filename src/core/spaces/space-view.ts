@@ -1,11 +1,11 @@
 /**
- * How a learner left each Space's page: which areas they unfolded or folded, the
- * "Revisits only" switch, whether the full graph was open and which idea was chosen in it
+ * How a learner left each Space's page: which areas they unfolded or folded,
+ * whether the full graph was open and which idea was chosen in it
  * (all kept on this device, so a restart finds the Space as it was left), and, for as long as the
  * window lives, where the page was scrolled and where the graph's camera was.
  * Per Space, so one Space's state never shows in another.
  *
- * Hides: that the first four are kept on this device (in the notes' device file, whose shape and
+ * Hides: that the first three are kept on this device (in the notes' device file, whose shape and
  * reading are notes-device.ts's) and the rest only in memory (a scroll or a pan is too often changed to write each time); that a Space or area that is gone is dropped from both
  * (stale ids are never an error, they are forgotten); and that a Space never seen reads as
  * `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and
@@ -28,7 +28,7 @@ export interface SessionView {
 
 export type SpaceViewState = KeptView & SessionView;
 
-export const FRESH: SpaceViewState = { areas: {}, revisitsOnly: false, graph: false, idea: null, scroll: 0, camera: null };
+export const FRESH: SpaceViewState = { areas: {}, graph: false, idea: null, scroll: 0, camera: null };
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
@@ -45,7 +45,7 @@ export interface SpaceViews {
 export function createSpaceViews(notes: NotesDevice): SpaceViews {
   const session = new Map<string, SessionView>();
   const get = (space: string): SpaceViewState => ({ ...FRESH, ...(notes.get().spaces[space] ?? {}), ...(session.get(space) ?? {}) });
-  const kept = (state: SpaceViewState): KeptView => ({ areas: state.areas, revisitsOnly: state.revisitsOnly, graph: state.graph, idea: state.idea });
+  const kept = (state: SpaceViewState): KeptView => ({ areas: state.areas, graph: state.graph, idea: state.idea });
   const keep = (space: string, kept: KeptView) =>
     notes.update((d) => {
       const rest = Object.fromEntries(Object.entries(d.spaces).filter(([s]) => s !== space));
@@ -57,7 +57,7 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
       const now = get(space);
       const next = { ...now, ...change };
       session.set(space, { scroll: next.scroll, camera: next.camera });
-      if (next.revisitsOnly !== now.revisitsOnly || next.graph !== now.graph || next.idea !== now.idea) keep(space, kept(next));
+      if (next.graph !== now.graph || next.idea !== now.idea) keep(space, kept(next));
     },
     setAreaOpen(space, area, open) {
       const now = get(space);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { answer } from "./answers";
+import { answer, feedback } from "./answers";
+import { ideaIn } from "../record/replay";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import { DEFAULT_RULES } from "../learning/rules";
@@ -51,5 +52,17 @@ describe("answer", () => {
     // @ts-expect-error a knowIt answer without a sitting can never be part of a run
     const missing: Parameters<typeof answer>[7] = { via: "knowIt", grades: [] };
     expect(missing.via).toBe("knowIt");
+  });
+
+  it("a dispute names one key point: only that one is noted, the other keeps its I did say that", async () => {
+    const w = await world();
+    const k2 = await w.space.addKeyPoint(w.idea, "P2");
+    const q = { ...w.question(7), keyPoints: [w.kp, k2], form: "typed", reference: "r" } as unknown as Parameters<typeof answer>[5];
+    const learner: Grade = { by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" }, [k2]: { mark: "gotIt" } } };
+    const model: Grade = { by: { kind: "model", provider: "openai", model: "m" }, points: { [w.kp]: { mark: "notYet" }, [k2]: { mark: "notYet" } } };
+    const { attempt } = await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, q, { text: "x" }, { via: "free", grades: [learner, model] });
+    await w.space.dispute(attempt, w.kp);
+    const got = feedback(ideaIn(await w.state(), w.idea)!, q, attempt, "x", []);
+    expect(got.typed.map((p) => [p.id === w.kp ? "P1" : "P2", p.disputed])).toEqual([["P1", true], ["P2", false]]);
   });
 });

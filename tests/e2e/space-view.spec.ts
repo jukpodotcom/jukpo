@@ -1,6 +1,6 @@
 /**
- * A Space's page is found as it was left: the areas unfolded, the scroll, the full graph, the "Revisits only" switch, each
- * Space's own; folds and the switch survive a restart; a search result that names an idea or area still wins.
+ * A Space's page is found as it was left: the areas unfolded, the scroll, the full graph, each Space's own; folds survive a
+ * restart; a search result that names an idea or area still wins.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
@@ -31,7 +31,6 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     await expect(win.getByTestId("space-title")).toHaveText("Alpha");
     for (const n of [1, 2, 3, 4, 5]) if ((await toggle(win, `A area ${n}`).getAttribute("aria-expanded")) === "false") await toggle(win, `A area ${n}`).click();
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
-    await win.getByRole("switch", { name: "Revisits only" }).click();
     await (await scroller(win)).evaluate((el) => (el.scrollTop = 400));
     await expect.poll(() => scrollTop(win)).toBe(400);
 
@@ -41,23 +40,20 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     await expect(win.getByTestId("space-title")).toHaveText("Beta");
     // Beta has nothing of Alpha's.
     await expect(toggle(win, "B area 5")).toHaveAttribute("aria-expanded", "false");
-    await expect(win.getByRole("switch", { name: "Revisits only" })).not.toBeChecked();
     expect(await scrollTop(win)).toBe(0);
     await toggle(win, "B area 2").click();
 
     await open(win, "Alpha");
     await expect(win.getByTestId("space-title")).toHaveText("Alpha");
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
-    await expect(win.getByRole("switch", { name: "Revisits only" })).toBeChecked();
     await expect.poll(() => scrollTop(win)).toBe(400);
 
-    // A restart keeps the folds and the switch (not the scroll). It starts on Home.
+    // A restart keeps the folds (not the scroll). It starts on Home.
     win = await (await launched.reopen()).firstWindow();
     await windowUp(win);
     await open(win, "Alpha");
     await expect(win.getByTestId("space-title")).toHaveText("Alpha");
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
-    await expect(win.getByRole("switch", { name: "Revisits only" })).toBeChecked();
     expect(await scrollTop(win)).toBe(0);
     await open(win, "Beta");
     await expect(toggle(win, "B area 2")).toHaveAttribute("aria-expanded", "true");

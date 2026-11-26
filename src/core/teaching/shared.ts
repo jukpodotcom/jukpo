@@ -1,12 +1,12 @@
 /**
  * What the lesson, the bank and the check share: how a model's labels become
  * ids, how a sentence is found loosely in a lesson, and how a tap question is
- * read (its four shapes) into the form the record stores.
+ * read (its six shapes) into the form the record stores, how a fill question is read, and which framings suit which kind of question.
  *
  * Hides: the label scheme (key points are P1, P2, …; a key point's wrong
  * answers P1.W1, P1.W2, …; cards C1, C2, …), the loose match (case, spacing,
  * punctuation and Markdown ignored; a few changed words tolerated), and the
- * tap shapes and what each needs (`choose` has one right option,
+ * tap shapes and what each needs (`sort` and `label` as the bank's own kinds, and `choose` has one right option,
  * `order` stores its options in a scrambled order with `key` as the right
  * order, `match` stores the left column then the right column with `key`
  * naming each left option's partner, `spot` stores the steps with `key` naming
@@ -20,7 +20,7 @@ import type { KeyPointId, OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
 import type { FillGap, TapQuestion } from "../types";
-import type { WrongRef } from "../record/space";
+import type { TeachingQuestion, WrongRef } from "../record/space";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
 
@@ -125,9 +125,8 @@ export interface TapParts {
   readonly reason?: string;
 }
 
-/** The shapes a lesson's one-tap check may take, and the bank's: a sort and a labelled diagram are practice questions only. */
-const CHECK_SHAPES: readonly TapQuestion["shape"][] = ["choose", "order", "match", "spot"];
-const BANK_SHAPES: readonly TapQuestion["shape"][] = [...CHECK_SHAPES, "sort", "label"];
+/** The tap shapes a lesson's check and the bank's questions may take. */
+const SHAPES: readonly TapQuestion["shape"][] = ["choose", "order", "match", "spot", "sort", "label"];
 
 /** How a model is to write a tap question: said once, shown in both the lesson's and the bank's prompts. */
 export const TAP_FORMS = `A tap question has a "shape". Each shape is written like this:
@@ -137,15 +136,29 @@ export const TAP_FORMS = `A tap question has a "shape". Each shape is written li
 - "spot": "items" lists 3 to 5 steps or statements as {"text": "...", "wrong": "P1.W2"} for the wrong one or ones (naming the wrong answer of the key point that the step expresses, or true if none fits) and {"text": "..."} for the rest. At least one is wrong and at least one is right.
 A question's "prompt" may use any of what the app can show; an option, item or pair is one short line and takes only inline \`code\`, **bold**, *italic* and $maths$ (no diagram, table or code fence).`;
 
+/** The three more ways of asking that the app checks by itself, said once for the lesson's checks and the bank. */
+export const SORT_FORM = `- sort: {"form": "tap", "shape": "sort", "groups": ["...", "..."], "items": [{"text": "...", "group": "..."}]} for an idea that is a classification (a concept with two to four categories): 2 to 4 groups, 3 to 8 items, each group with at least one item; the items are things a learner can place by what the idea says, never by the item's wording.`;
+export const FILL_FORM = `- fill: {"form": "fill", "prompt": "...", "gaps": [...]} is a question the learner answers by typing into one or two gaps, which the app checks by itself, so it must have only answers that can be matched. A cloze: the prompt is one or two sentences with [[1]] (and [[2]]) where the gap is, and each gap is {"accepted": ["...", ...]}, every wording you would accept (up to 6, words or a short phrase, never a long answer), best for a fact: a term, a name, a rule's missing word. A number: the prompt asks for a value, and the gap is {"number": 4, "tolerance": 1, "unit": "keys"} (or {"min": 3, "max": 5, "unit": "keys"} for a range), for an idea whose answer is a quantity (an estimate, a calculation); with no [[1]] the box is drawn after the prompt. An answer that has to be said in words, or has many right wordings, is a typed question instead, which a grader reads (write an open cloze that way: a typed question whose prompt has a blank in it).`;
+export const LABEL_FORM = `- label: {"form": "tap", "shape": "label", "diagram": "...", "words": ["...", "..."], "extra": ["..."]} for a procedure or a structure that a diagram shows: a Mermaid flowchart, sequenceDiagram, stateDiagram-v2 or classDiagram source (no fence), with @1, @2, ... in the text of the nodes (for example A["@1"] --> B["@2"]) where a label is missing; "words" are the words that belong at @1, @2, ... in that order (2 to 6, short), "extra" up to 3 more words that fit nowhere.`;
+
+export const FRAMES = ["predict", "teach", "cue"] as const;
+
+/** Whether a framing suits the mechanic it is put on: predicting suits a choice, a fill or a typed answer; teaching and cueing a recall are typed. */
+export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQuestion): boolean {
+  if (question.form === "fill") return frame === "predict";
+  if (question.form === "tap") return frame === "predict" && question.shape === "choose" && question.reason === undefined;
+  return question.language === undefined;
+}
+
 /**
  * A tap question's parts from `raw` (its `shape` and what that shape needs), or why it is not one. `among` are the key points
  * whose wrong answers a "choose" option may name (the question's own).
  */
 export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[], allow: "check" | "bank" = "check"): TapParts | string {
-  if (!(allow === "bank" ? BANK_SHAPES : CHECK_SHAPES).some((s) => s === raw["shape"])) return "no known shape";
+  if (!SHAPES.some((s) => s === raw["shape"])) return "no known shape";
   const read = readShape(raw, among);
   if (typeof read === "string") return read;
-  // Only the bank asks for a reason: a lesson's one-tap check is one tap.
+  // Only the bank asks for a reason: a lesson's check is code-checked, one tap.
   const { reason, ...plain } = read;
   const tap: TapParts = allow === "bank" && reason !== undefined ? read : plain;
   // The one rule for "does the key fit the shape" is the taps module's; options get stand-in ids only to be asked.

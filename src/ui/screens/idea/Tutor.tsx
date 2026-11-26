@@ -24,7 +24,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const { tutor } = useWorkspace();
   const reply = useTutor();
   // The comment on a first guess has its own step; it is not this panel's reply.
-  const mine = reply && reply.idea === idea && reply.kind !== "compare" ? reply : null;
+  const mine = reply && reply.idea === idea ? reply : null;
   const [question, setQuestion] = useState("");
   const [quote, setQuote] = useState<string | null>(null);
   const streaming = mine?.status === "streaming";

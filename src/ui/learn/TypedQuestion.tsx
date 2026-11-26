@@ -20,7 +20,7 @@ import { Prose } from "../content/prose/Prose";
 
 const CodeEditor = lazy(() => import("../content/code/CodeEditor"));
 
-export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmit, disabled, maxLength, head, leave }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; /** Set when the answer is code in this language: a code editor instead of the box for sentences. */ language?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode }) {
+export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmit, disabled, maxLength, head, leave, quiet }: { prompt: string; /** The most characters the box takes (the rules' `answerMaxChars`); a count shows as it nears. */ maxLength: number; /** A line over the box ("Say which keys, and where they go"). */ hint?: string; /** Set when the answer is code in this language: a code editor instead of the box for sentences. */ language?: string; value: string; onChange(text: string): void; onSubmit(answer: { text: string; guessing: boolean }): void; disabled?: boolean; /** The head over the prompt; none when the host draws its own. */ head?: StepHead | null; /** The way out, at the foot. */ leave?: ReactNode; /** Quiet words at the foot's right. */ quiet?: ReactNode }) {
   const [guessing, setGuessing] = useState(false);
   const form = useId();
   const help = `${useId()}-help`;
@@ -70,7 +70,7 @@ export function TypedQuestion({ prompt, hint, language, value, onChange, onSubmi
         </div>
         <p id={help} className="text-small text-faint">{language !== undefined ? CODE_HELP : TYPED_HELP}</p>
       </form>
-      <Foot>
+      <Foot quiet={quiet}>
         <Button type="submit" form={form} variant="primary" disabled={!ready}>Submit answer</Button>
         {leave}
       </Foot>

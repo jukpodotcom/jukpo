@@ -4,9 +4,10 @@
  * shows. Pure and synchronous: study.ts tells it each step put on screen (`note`) and asks for the plan (`planOf`),
  * the step a press on the rail shows (`lookAt`) and where Alt+↑/↓ goes (`along`).
  *
- * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up, one step
- * per card, its wrap-up, Explain it), a practice round (the questions asked so far, the one on screen, then "…", since
- * a round has no length; its wrap-up is the round's end), or a run of "I already know this" (its questions, whose
+ * A walk is what the learner set out on from the idea's head (or a sitting gave): the lesson (its warm-up when its
+ * opener asks for something, one step per card, its wrap-up: Explain it, the quick questions on what it missed, the
+ * lesson's end), a practice round (the questions asked so far, the one on screen, then "…", since
+ * a round has no length and no end; the lesson offered after misses in a row has no dot), or a run of "I already know this" (its questions, whose
  * number is known). The groups always come in one order: Warm-up · Lesson · Questions · Wrap-up, each only where the
  * walk has it. Back at the head, the walk is over and the trail starts again.
  *
@@ -18,16 +19,20 @@
  * - a dot says done, here or ahead, never right or wrong;
  * - a done step can be looked at again when what it showed is still to hand (a card's words, a question's answer);
  *   a step ahead cannot, except a card of the lesson that is already written;
- * - exactly one dot is `here` while the walk is on a step (none at a round's or a run's end but its wrap-up's), and
+ * - exactly one dot is `here` while the walk is on a step (none at a run's end, nor at the lesson offered in a round), and
  *   at most one is `shown`: the one looked at, else the one here;
  * - there is no total that is not real: the questions of a round end in "…" (`more`), as do the cards of a lesson
  *   still being written;
- * - nothing here reads the record or the clock, writes, or waits.
+ * - nothing here reads the record or the clock, writes, or waits;
+ * - `placeOf` says where the learner is for the head's one line during a walk, as facts (a group, a number, whether the
+ *   answer on screen is in), never as words: the page maps it to words and decides nothing. It covers what the plan has no
+ *   dot for (an answer given to Explain it or a typed question, the reading step, the lesson's end).
  */
 import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";
 import type { Hash } from "../record/sha256";
 import type { Opener } from "../types";
+import { openerAsks } from "./reading";
 import type { Ask, Step } from "./study";
 
 /** What the learner set out on from the head. */
@@ -103,8 +108,8 @@ const questionKey = (id: QuestionId): string => `q:${id}`;
 
 const walkOf = (step: Step): WalkKind | null => {
   switch (step.kind) {
-    case "opener": case "guessed": case "card": case "compare": case "explain": case "writing": return "lesson";
-    case "practice": case "stopped": return "practice";
+    case "opener": case "card": case "explain": case "recall": case "end": case "writing": return "lesson";
+    case "practice": case "offer": return "practice";
     case "know": return "know";
     case "head": case "reading": return null;
   }
@@ -144,14 +149,15 @@ function askedOf(ask: Ask, walk: WalkKind): AskedWord {
   return (ask.counted ?? ask.tag).counts ? ASKED_WORDS.recall : ASKED_WORDS.practice;
 }
 
-/** Where the step on screen is in its walk, as a dot's key; null where no dot is (a round's end is the wrap-up's). */
+/** Where the step on screen is in its walk, as a dot's key; null where no dot is (the lesson offered after misses in a row, a run's end). */
 function hereOf(step: Step): string | null {
   switch (step.kind) {
-    case "opener": case "guessed": return WARM;
+    case "opener": return WARM;
     case "card": return cardKey(step.index);
     case "writing": return step.waiting.for === "opener" ? WARM : step.waiting.for === "card" ? cardKey(step.waiting.index) : WRAP;
-    case "compare": case "explain": case "stopped": return WRAP;
-    case "practice": return step.ask ? questionKey(step.ask.question.id) : step.done ? WRAP : null;
+    case "explain": case "recall": case "end": return WRAP;
+    case "practice": return step.ask ? questionKey(step.ask.question.id) : null;
+    case "offer": return null;
     case "know": return step.result === null && step.ask ? questionKey(step.ask.question.id) : null;
     case "head": case "reading": return null;
   }
@@ -170,7 +176,8 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
   if (walk === "lesson") {
     const cardHere = step.kind === "card" ? step.index : step.kind === "writing" && step.waiting.for === "card" ? step.waiting.index : -1;
     const past = here === WRAP;
-    groups.push({ kind: "warmUp", more: false, dots: [dot(WARM, 1, { kind: "opener", opener: lesson?.opener?.kind ?? null }, here === WARM ? "here" : "done", lesson?.opener != null)] });
+    // A hook or worked example tops the first card: only an opener that asks for something is a step of its own.
+    if (!lesson?.opener || openerAsks(lesson.opener.kind) || here === WARM) groups.push({ kind: "warmUp", more: false, dots: [dot(WARM, 1, { kind: "opener", opener: lesson?.opener?.kind ?? null }, here === WARM ? "here" : "done", lesson?.opener != null)] });
     const count = Math.max(lesson?.cards.length ?? 0, trail.reached + 1, cardHere + 1);
     const cards = Array.from({ length: count }, (_, i) => {
       const card = lesson?.cards[i];
@@ -180,14 +187,13 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
     groups.push({ kind: "lesson", more: !(lesson?.done ?? false), dots: cards });
     groups.push({ kind: "wrapUp", more: false, dots: [dot(WRAP, 1, { kind: "explain" }, past ? "here" : "ahead", false)] });
   } else if (walk === "practice") {
-    const ended = here === WRAP;
+    // A round has no end: its questions, then "…" for as long as the learner goes on.
     const dots = trail.asked.map((a, i) => {
       const key = questionKey(a.question.id);
       return dot(key, i + 1, { kind: "question", asked: askedOf(a, walk) }, key === here ? "here" : "done", a.stage === "answered");
     });
-    if (dots.length === 0 && !ended) return null;
-    groups.push({ kind: "questions", more: !ended, dots });
-    groups.push({ kind: "wrapUp", more: false, dots: [dot(WRAP, 1, { kind: "end" }, ended ? "here" : "ahead", false)] });
+    if (dots.length === 0) return null;
+    groups.push({ kind: "questions", more: true, dots });
   } else {
     if (step.kind !== "know") return null;
     const dots = Array.from({ length: step.of }, (_, i) => {
@@ -199,6 +205,42 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
     groups.push({ kind: "questions", more: false, dots });
   }
   return { walk, groups, looking: looking !== null };
+}
+
+/**
+ * Where the learner is, for the head's line during a walk. `group` names the stretch: the warm-up, a card of the lesson
+ * (`n` of `of`; `of` is 0 while that card is still being waited for, and `about` when the total is a guess), the lesson's
+ * wrap-up, the lesson's end, a question of a round (`questions`) or of "I already know this" (`know`, `n` of `of`), or the
+ * lesson read on its own (`reading`). `answered`: the answer to Explain it, or to a typed question, is given (a tap's
+ * feedback does not count), so the line says how the learner did, not what is asked.
+ */
+export interface Place {
+  readonly group: PlanGroupKind | "reading" | "know" | "end";
+  readonly n: number;
+  readonly of: number;
+  readonly about: boolean;
+  readonly answered: boolean;
+}
+
+const place = (group: Place["group"], extra: Partial<Place> = {}): Place => ({ group, n: 0, of: 0, about: false, answered: false, ...extra });
+
+/** Where the step on screen is; null at the head, where no walk is. */
+export function placeOf(step: Step): Place | null {
+  switch (step.kind) {
+    case "head": return null;
+    case "opener": return place("warmUp");
+    case "writing":
+      return step.waiting.for === "opener" ? place("warmUp") : step.waiting.for === "card" ? place("lesson", { n: step.waiting.index + 1 }) : place("wrapUp");
+    case "card": return place("lesson", { n: step.index + 1, of: step.of, about: step.about });
+    case "explain": return place("wrapUp", { answered: step.ask.stage !== "asking" });
+    case "recall": return place("wrapUp");
+    case "end": return place("end");
+    // A tap's feedback is "Question" still; only a typed answer is "How you did".
+    case "practice": return place("questions", { answered: step.ask !== null && step.ask.stage !== "asking" && step.ask.question.form === "typed" });
+    case "offer": return place("questions");
+    case "know": return place("know", { n: step.index + 1, of: step.of });
+    case "reading": return place("reading");
+  }
 }
 
 /** The past step a press on `key` shows; null when it cannot be shown (the step here, a step ahead, a question not answered). */

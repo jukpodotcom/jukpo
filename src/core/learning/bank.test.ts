@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import type { Question } from "../types";
 import { tid } from "../testing/testkit";
-import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
+import { MIN_TYPES, bankShort, bankSizeOf, checksFor, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 
 const DAY = 86_400_000;
@@ -13,7 +13,7 @@ const q = (type: Question["type"], over: Record<string, unknown> = {}): Question
   ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
 const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
-const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [1, 2, 3], wrongs: [1, 2], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
 
 describe("which question next", () => {
@@ -85,6 +85,14 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([a], [cancelled])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
+  it("with none unseen, prefers the typed one answered longest ago, since a seen tap can only be practice; a tap only with no typed one", () => {
+    const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
+    const typed = q("apply");
+    expect(nextQuestion(idea(point([tap, typed], [at(tap, 9), at(typed, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(typed.id);
+    const tap2 = q("apply", { form: "tap", shape: "choose", options: [], key: [] });
+    expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
+  });
+
   it("gives an unseen transfer case when asked for one, only if it was never used", () => {
     const t1 = q("transfer");
     const t2 = q("transfer");
@@ -122,10 +130,10 @@ describe("when a bank needs more", () => {
     const bank = [...six(), q("transfer")];
     expect(refillNeed(point(bank, bank.slice(0, 4).map((x) => at(x, 3))), NOW, DEFAULT_RULES)).toBeNull();
   });
-  it("is short with fewer than 2 unseen, asking for enough to bring them back to the bank's size", () => {
+  it("is short with fewer than 2 unseen, asking for enough to bring them back to the bank's size, as far as the cap allows", () => {
     const bank = [...six(), q("transfer")];
     const seen = bank.slice(0, 5).map((x) => at(x, 3));
-    expect(refillNeed(point(bank, seen), NOW, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
+    expect(refillNeed(point(bank, seen), NOW, DEFAULT_RULES)).toEqual({ practice: 2, transfer: false });
     // Three weeks on they are unseen again.
     expect(refillNeed(point(bank, seen.map((a) => ({ ...a, at: NOW - 22 * DAY }))), NOW, DEFAULT_RULES)).toBeNull();
   });
@@ -170,6 +178,15 @@ describe("when practice on a key point is about to run out", () => {
   });
 });
 
+describe("a bank at its cap", () => {
+  it("is not running out when every one of its questions was seen: nothing more can be written, so nothing is owed", () => {
+    const full = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) => q((["recall", "apply", "tellApart"] as const)[i % 3]!));
+    const p = point([...full, q("transfer")], full.map((x) => at(x, 0)));
+    expect(refillNeed(p, NOW, DEFAULT_RULES)).toBeNull();
+    expect(runningOut(p, NOW, DEFAULT_RULES)).toBe(false);
+  });
+});
+
 describe("how many a key point needs, decided once", () => {
   const types = ["recall", "apply", "tellApart", "spotError", "recall", "apply"] as const;
   const ofTypes = (n: number) => Array.from({ length: n }, (_, i) => q(types[i % 3]!));
@@ -180,12 +197,35 @@ describe("how many a key point needs, decided once", () => {
   it("asks for another type when the practice questions use fewer than three", () => {
     const same = Array.from({ length: 6 }, () => q("recall"));
     expect(refillNeed(point([...same, q("transfer")]), NOW, DEFAULT_RULES)).toEqual({ practice: MIN_TYPES - 1, transfer: false });
-    expect(needOf({ practice: 6, fresh: 6, types: 3, transfers: 1 }, DEFAULT_RULES)).toBeNull();
+    expect(needOf({ practice: 6, fresh: 6, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toBeNull();
   });
   it("is the larger of the three shortfalls", () => {
-    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
-    expect(needOf({ practice: 7, fresh: 1, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
-    expect(needOf({ practice: 6, fresh: 6, types: 1, transfers: 0 }, DEFAULT_RULES)).toEqual({ practice: 2, transfer: true });
+    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 5, fresh: 1, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 6, fresh: 6, types: 1, transfers: 0 }, 5, DEFAULT_RULES)).toEqual({ practice: 2, transfer: true });
+  });
+  it("sizes a key point's bank and checks by its weight, within the rules' ranges", () => {
+    // Weight is must-haves plus wrong answers: 2 to 7.
+    expect([2, 3, 4, 5, 6, 7].map((w) => bankSizeOf(w, DEFAULT_RULES))).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(bankSizeOf(1, DEFAULT_RULES)).toBe(3);
+    expect(bankSizeOf(20, DEFAULT_RULES)).toBe(8);
+    expect([2, 3, 4, 6, 7].map((w) => checksFor(w, DEFAULT_RULES))).toEqual([1, 1, 2, 2, 3]);
+    expect(checksFor(30, DEFAULT_RULES)).toBe(3);
+    expect(checksFor(0, DEFAULT_RULES)).toBe(1);
+  });
+  it("never tops a bank up past the greatest of `bankRange`, however many of its questions were seen", () => {
+    const most = DEFAULT_RULES.bankRange[1];
+    expect(needOf({ practice: most, fresh: 0, types: 3, transfers: 1 }, 7, DEFAULT_RULES)).toBeNull();
+    expect(needOf({ practice: 3 * most, fresh: 0, types: 3, transfers: 1 }, 7, DEFAULT_RULES)).toBeNull();
+    // Room for one more under the cap asks for one, not for a whole bank's worth.
+    expect(needOf({ practice: most - 1, fresh: 0, types: 3, transfers: 1 }, 7, DEFAULT_RULES)).toEqual({ practice: 1, transfer: false });
+    // A key point with too few types is still asked for them: variety is worth a question over the cap.
+    expect(needOf({ practice: most, fresh: 0, types: 1, transfers: 1 }, 7, DEFAULT_RULES)).toEqual({ practice: MIN_TYPES - 1, transfer: false });
+  });
+  it("asks a light key point for fewer, a heavy one for more", () => {
+    expect(needOf({ practice: 0, fresh: 0, types: 0, transfers: 1 }, 2, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 0, fresh: 0, types: 0, transfers: 1 }, 7, DEFAULT_RULES)).toEqual({ practice: 8, transfer: false });
+    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, 2, DEFAULT_RULES)).toBeNull();
   });
   it("wants a whole-idea question when the idea has two or more key points and none", () => {
     const k2 = tid("k", 2);
@@ -195,5 +235,17 @@ describe("how many a key point needs, decided once", () => {
     expect(needsWhole({ keyPoints: [a, b] })).toBe(true);
     expect(needsWhole({ keyPoints: [point([whole]), { ...b, bank: [whole] }] })).toBe(false);
     expect(needsWhole({ keyPoints: [a] })).toBe(false);
+  });
+  it("is short of a whole-idea question even with every key point's bank at the cap and all seen", () => {
+    const k2 = tid("k", 2);
+    const full = (id: typeof K) => {
+      const bank = Array.from({ length: DEFAULT_RULES.bankRange[1] }, (_, i) => q(["recall", "apply", "tellApart"][i % 3] as Question["type"], { keyPoints: [id] }));
+      return { ...point([...bank, q("transfer", { keyPoints: [id] })], bank.map((x) => at(x, 1))), id };
+    };
+    const two = { keyPoints: [full(K), full(k2)] };
+    expect(two.keyPoints.some((k) => refillNeed(k, NOW, DEFAULT_RULES) !== null)).toBe(false);
+    expect(needsWhole(two)).toBe(true);
+    expect(bankShort(two, NOW, DEFAULT_RULES)).toBe(true);
+    expect(bankShort({ keyPoints: [full(K)] }, NOW, DEFAULT_RULES)).toBe(false);
   });
 });

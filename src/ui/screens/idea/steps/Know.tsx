@@ -8,7 +8,7 @@ import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Verdict } from "../../../components/Marks";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
-import { AskView } from "../../../learn/AskView";
+import { AskView, reportsOf } from "../../../learn/AskView";
 import { WAITING } from "../../../app/words";
 import { Waiting, type StepOf } from "./parts";
 
@@ -22,6 +22,7 @@ export function Know({ step, rules, study, leave }: { step: StepOf<"know">; rule
           rules={rules}
           showTag={false}
           activity="prove"
+          reports={reportsOf(study)}
           detail={`${step.index + 1} of ${step.of}`}
           next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>}
           leave={leave}

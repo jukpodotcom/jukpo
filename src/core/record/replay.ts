@@ -28,7 +28,8 @@
  *   learning/cold.ts, from every fact the record holds (readiness, the cold
  *   window, a tap seen in 21 days, guessing, a frozen idea), in the order of
  *   events, whichever device's answers arrive first; a reported error cancels
- *   only that answer;
+ *   only that answer; its `survived` (the gap since the point's last read or
+ *   answer) is worked out in the same pass;
  * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
  *
  * What a caller may rely on: every live idea is in a live area or Unsorted,
@@ -47,7 +48,7 @@ import type { Hash } from "./sha256";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
-import { start, type Track } from "../learning/schedule";
+import type { Track } from "../learning/schedule";
 
 
 const MAX_STEPS = 16;
@@ -80,7 +81,10 @@ export interface AttemptView {
   readonly type: Question["type"] | null;
   /** A reported error: the answer counts for nothing. */
   readonly cancelled: boolean;
+  /** The learner said "I did say that" of this key point's part of the answer (a dispute naming no key point, an older one, is of every key point it names); a disputed point is never graded again, so it stays noted. */
   readonly disputed: boolean;
+  /** The gap this recall survived (learning/schedule.ts): ms since the key point's last exposure before it, or null if it had none. */
+  readonly survived: number | null;
   /** The attempt's own grades, then later model grades, in the order of events. */
   readonly grades: Grade[];
   /** The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or null if it names none. */
@@ -496,9 +500,9 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     return by !== undefined && compareEvents(by, at) < 0;
   };
 
-  // When each key point was first read: the earliest read of a card that teaches it, in the lesson the read names (its own, or the
-  // one a split idea inherited).
-  const readAt = new Map<string, number>();
+  // When each key point was exposed by a read: the first read of each card that teaches it, in the lesson the read names (its own,
+  // or the one a split idea inherited), sorted by time. The earliest is when it was first read.
+  const firstReads = new Map<string, Map<string, number>>();
   const lessonFile = (idea: string, file: Hash): EventOf<"lesson.set"> | undefined => {
     const seen = new Set<string>();
     for (let cur: string | null = idea, step = 0; cur !== null && step < MAX_STEPS && !seen.has(cur); step++) {
@@ -511,25 +515,34 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   };
   for (const r of fold.reads) {
     const card = lessonFile(r.idea, r.lesson)?.cards.find((c) => c.card === r.card);
-    for (const kp of card?.keyPoints ?? []) readAt.set(kp, Math.min(readAt.get(kp) ?? Infinity, r.at));
+    for (const kp of card?.keyPoints ?? []) {
+      const cards = firstReads.get(kp) ?? new Map<string, number>();
+      const key = `${r.lesson}/${r.card}`;
+      cards.set(key, Math.min(cards.get(key) ?? Infinity, r.at));
+      firstReads.set(kp, cards);
+    }
   }
+  const readsOf = (kp: string): number[] => [...(firstReads.get(kp)?.values() ?? [])].sort((x, y) => x - y);
 
   type Attempt = EventOf<"attempt">;
   interface Raw { a: Attempt; ord: number; seenAt: number | null; grades: Grade[]; disputed: boolean; frozen: boolean; outcome: Outcome | null; leftOut: boolean }
   const raw = new Map<string, (Raw | (RunPassed & { ord: number }))[]>();
   const rawOf = new Map<EventId, Map<KeyPointId, Raw>>();
   const answered = new Map<QuestionId, number>();
+  const seenAtOf = new Map<EventId, number | null>();
   const sortedAttempts = [...fold.attempts.values()].sort(compareEvents);
   sortedAttempts.forEach((a, ord) => {
     const seenAt = answered.get(a.question) ?? null;
+    seenAtOf.set(a.id, seenAt);
     if (!cancelled.has(a.id)) answered.set(a.question, a.at);
     const grades = [...a.grades, ...(fold.grades.get(a.id) ?? []).sort(compareEvents).map((g) => g.grade)];
-    const disputed = (fold.disputes.get(a.id)?.length ?? 0) > 0;
     const frozen = frozenAt(a.idea, a);
     const mine = new Map<KeyPointId, Raw>();
     for (const kp of new Set(a.keyPoints)) {
-      const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed }, kp);
-      const entry: Raw = { a, ord, seenAt, grades, disputed, frozen, outcome, leftOut };
+      // A dispute names one key point, or (older ones) none: the whole answer.
+      const disputedHere = (fold.disputes.get(a.id) ?? []).some((d) => d.keyPoint === undefined || d.keyPoint === kp);
+      const { outcome, leftOut } = readAnswer({ form: a.form, answer: a.answer, grades, disputed: disputedHere }, kp);
+      const entry: Raw = { a, ord, seenAt, grades, disputed: disputedHere, frozen, outcome, leftOut };
       mine.set(kp, entry);
       const list = raw.get(kp) ?? [];
       list.push(entry);
@@ -546,7 +559,10 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const points = idea === null ? [] : (kpsIn.get(idea) ?? []).map((k) => k.id as KeyPointId);
     const answersOf: RunAnswer[] = members.map((a) => ({
       transfer: types.get(a.question) === "transfer",
-      counts: !cancelled.has(a.id) && a.guessing !== true && !frozenAt(a.idea, a),
+      cancelled: cancelled.has(a.id),
+      frozen: frozenAt(a.idea, a),
+      guessing: a.guessing === true,
+      seenBefore: seenAtOf.get(a.id) !== null,
       outcomes: new Map([...rawOf.get(a.id)!].map(([kp, r]) => [kp, r.outcome])),
     }));
     if (idea === null || !passedRun(answersOf, points)) continue;
@@ -568,7 +584,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
         ? r
         : { at: r.a.at, form: r.a.form, claimed: r.a.counts, ...(r.a.why ? { claimedWhy: r.a.why } : {}), cancelled: cancelled.has(r.a.id), frozen: r.frozen, guessing: r.a.guessing === true, seenAt: r.seenAt, outcome: r.outcome, leftOut: r.leftOut },
     );
-    const { verdicts, track } = foldPoint(items, readAt.get(kp) ?? null, rules);
+    const { verdicts, survived, track } = foldPoint(items, readsOf(kp), rules);
     tracks.set(kp, track);
     const views: AttemptView[] = [];
     list.forEach((r, i) => {
@@ -577,6 +593,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       views.push({
         id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
         counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), frozen: r.frozen, disputed: r.disputed, grades: r.grades, outcome: r.outcome,
+        survived: survived[i]!,
         questionLesson: (fold.questions.get(a.question)?.lesson as Hash | undefined) ?? null,
       });
     });
@@ -696,8 +713,8 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       held: (banks.get(id) ?? []).filter((b) => active(b.lesson) && held.has(b.question.id)).map((b) => b.question.id),
       contextsSeen: contexts.get(id) ?? [],
       evidence: evidence.get(id) ?? [],
-      readAt: readAt.get(id) ?? null,
-      track: tracks.get(id) ?? start(readAt.get(id) ?? null, rules),
+      readAt: readsOf(id)[0] ?? null,
+      track: tracks.get(id) ?? foldPoint([], readsOf(id), rules).track,
     };
   };
   /** Opened by the learner, or made by a split of an idea that was: a part of something begun has begun, so it is not New. */

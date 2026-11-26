@@ -14,8 +14,8 @@
  * until then (a failure or a stop leaves the record as it was); that the first
  * bank is only what a first practice
  * needs (the rules' `firstBank` per key point and the whole-idea question), so
- * the learner's wait is one short reply, and the rest of the bank (up to
- * `bankMin`, and the transfer cases) is upkeep's, written ahead
+ * the learner's wait is one short reply, and the rest of the bank (up to the
+ * size its key point's weight gives, `bankSizeOf`, and the transfer cases) is upkeep's, written ahead
  * when practice on the idea the learner is on is about to run out
  * (`runningOut` in learning/), or when they ask for more (Keep practising, I
  * already know this), never in Practice's way, and in one call for all the
@@ -75,7 +75,7 @@ import { kindOf } from "../learning/kinds";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ModelError, NEAR, toModelError, type Models, type Work as Calls } from "../models/models";
 import { RecordError } from "../record/context";
-import { firstNeed, haveOf, needsWhole, refillNeed, runningOut, spentTransfers } from "../learning/bank";
+import { bankShort, firstNeed, firstSizeOf, haveOf, needsWhole, refillNeed, runningOut, spentTransfers, weightOf } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
 import type { Rules } from "../learning/rules";
 import type { ModelErrorCode, ModelStatus } from "../port";
@@ -360,7 +360,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const rules = deps.rules();
     const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
     const short: RefillPoint[] = points.flatMap((point) => {
-      const need = firstNeed(point.id, questions, rules);
+      const need = firstNeed(point.id, weightOf(point), questions, rules);
       if (!need) return [];
       const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === point.id);
       return [{ point, need, have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), kinds: mine.flatMap((q) => kindOf(q) ?? []) } }];
@@ -416,7 +416,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         ? told.map((c) => ({ what: c.what, note: c.note, ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}), ...(c.question ? { question: c.question.prompt } : {}) }))
         : [];
       const { value, by } = await turn(job.work, () => {
-        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
+        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, rules, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
           if (!job.stopped) setState(job, { preview });
         }, (status) => {
           if (!job.stopped) setState(job, { status });
@@ -461,7 +461,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       const bank = await turn(job.work, () => {
         const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
         // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it is written.
-        const making = deps.teaching.bank({ ...facts, points, practice: rules.firstBank, used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
+        const making = deps.teaching.bank({ ...facts, points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })), used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
           if (!job.stopped) setState(job, { status });
         }, job.work);
         job.stop = () => making.stop();
@@ -661,10 +661,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   /** Whether an idea's bank is short of its size. */
-  const short = (idea: IdeaView): boolean => needsWhole(idea) || idea.keyPoints.some((k) => refillNeed(k, deps.now(), deps.rules()) !== null);
+  const short = (idea: IdeaView): boolean => bankShort(idea, deps.now(), deps.rules());
 
-  /** Whether the idea's bank is topped up ahead now: the learner is on it and practice on a key point is about to run out. */
-  const dueTopUp = (idea: IdeaView): boolean => onScreen(idea.id) && idea.keyPoints.some((k) => runningOut(k, deps.now(), deps.rules()));
+  /** Whether the idea's bank is topped up ahead now: the learner is on it and it lacks its whole-idea question, or practice on a key point is about to run out. */
+  const dueTopUp = (idea: IdeaView): boolean => onScreen(idea.id) && (needsWhole(idea) || idea.keyPoints.some((k) => runningOut(k, deps.now(), deps.rules())));
 
   /**
    * Whether upkeep has anything to do for an idea, read from the state alone (no file is read): a top-up due, a spent transfer

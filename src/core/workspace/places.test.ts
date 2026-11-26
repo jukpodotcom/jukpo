@@ -80,10 +80,10 @@ describe("the places kept", () => {
   it("a sitting under way is the place; one at its close, or ended as its page is left, is not taken further", () => {
     const p = createPlaces();
     const sitting = { page: "sitting", space: S } as const;
-    p.keep(sitting, null, { revisitsOnly: true, step: { kind: "question" } });
+    p.keep(sitting, null, { intent: "review", step: { kind: "question" } });
     p.keep(sitting, null, null);
-    expect(p.entering(space(S), home)).toEqual({ kind: "sitting", revisitsOnly: true });
-    p.keep(sitting, null, { revisitsOnly: true, step: { kind: "close" } });
+    expect(p.entering(space(S), home)).toEqual({ kind: "sitting", intent: "review" });
+    p.keep(sitting, null, { intent: "review", step: { kind: "close" } });
     p.keep(sitting, null, null);
     expect(p.entering(space(S), home)).toBeNull();
   });
@@ -98,6 +98,6 @@ describe("where an entry lands", () => {
     expect(landing(S, { kind: "idea", idea: J, step: { kind: "card" } }, has)).toEqual({ kind: "go", route: space(S), step: null });
   });
   it("a sitting starts again as it was", () => {
-    expect(landing(S, { kind: "sitting", revisitsOnly: true }, has)).toEqual({ kind: "sitting", space: S, revisitsOnly: true });
+    expect(landing(S, { kind: "sitting", intent: "learn" }, has)).toEqual({ kind: "sitting", space: S, intent: "learn" });
   });
 });

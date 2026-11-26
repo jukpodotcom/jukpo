@@ -57,7 +57,6 @@ test("on a question the open panel keeps its width and its picker, and its note 
 
     // Revealed for this question; the next one covers the notes again.
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("practice-note")).toBeVisible();
     await expect(cover(win)).toHaveCount(0);
     await win.getByRole("button", { name: "Next question" }).click();
@@ -77,7 +76,6 @@ test("hidden notes are not read: the answer stays cold; and the panel is never c
     await expect(cover(win)).toBeVisible();
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
     await win.getByText(/^Right \d$/).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await expect(win.getByTestId("thats-today")).toBeVisible();
     await expect(panel(win)).toBeVisible();
   } finally {
@@ -98,10 +96,8 @@ test("lesson cards, their taps and the head do not hide the notes; Explain it do
     await expect(cover(win)).toHaveCount(0);
     await win.getByText("Right 1", { exact: true }).click();
     await expect(cover(win)).toHaveCount(0);
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await win.getByText("Right 2", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await expect(cover(win)).toHaveCount(0);
