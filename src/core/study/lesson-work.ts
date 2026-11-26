@@ -4,7 +4,7 @@
  * each one verb, and the lesson cache's work each one starts (lessons.ts does it).
  * What an idea's session asks for itself (its lesson, its upkeep, the ideas after it) is study.ts's.
  *
- * Hides: which work each moment starts: a Space opened is shown first among background work, has
+ * Hides: which work each moment starts (all of it prepared ahead): a Space opened goes first in the waiting line, has
  * what it owes settled and its next New idea prepared ahead (only when it is a Space newly opened,
  * not another page of the one on screen), which is also when lesson work an earlier run left owed
  * there (a rewrite lost to a restart) is done: the app's start does nothing for a Space until the
@@ -49,7 +49,7 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "foc
     })();
     running.set(space, work);
   };
-  /** Something may be owed in the Space: it is settled in the background, once more after a run under way at most. */
+  /** Something may be owed in the Space: it is settled, once more after a run under way at most. */
   const settle = (space: SpaceId): void => {
     if (running.has(space)) again.add(space);
     else run(space);
@@ -62,7 +62,7 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "foc
   return {
     opened(now, was) {
       lessons.show(now);
-      // Its work before every other Space's, in the background.
+      // Its work before every other Space's in the waiting line.
       if (now && now !== was) {
         settle(now);
         void lessons.prepare(now).catch(() => undefined);

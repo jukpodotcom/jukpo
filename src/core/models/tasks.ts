@@ -71,8 +71,6 @@ export interface CallWords {
   doing(about: About): string;
   /** What a call that went well brought, in two or three words: "Lesson ready". */
   readonly done: string;
-  /** A task the learner starts by asking (a Space, an area's ideas, a split, the tutor): work they wait for, wherever they are. */
-  readonly asked?: true;
   /** Part of an idea's lesson work, started again from where it stands (`Lessons.ensure`): a failure Try again answers. */
   readonly retried?: true;
 }

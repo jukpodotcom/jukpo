@@ -714,6 +714,8 @@ export function createStudy(deps: StudyDeps): Study {
     if (!r.view.opened) await spaceOf()!.set(idea, { opened: true }).catch(() => undefined);
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = lessonStateOf();
+    // Started while its first questions are still being written (prepared ahead): they are the learner's now.
+    if (job?.step === "questions" && session) void deps.lessons.ensure(session.space, idea);
     const writing = lessonReading.progress(idea, job, kept);
     if (m.to === "card") {
       publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem, writing });
@@ -1485,7 +1487,7 @@ export function createStudy(deps: StudyDeps): Study {
     work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, reporting: false, trail: NO_TRAIL };
     session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, look: null };
     for (const l of listeners) l();
-    // The idea on screen goes first among the background work; the ideas after it are written ahead, quietly, so the next one is
+    // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is
     // ready when the learner gets there.
     deps.lessons.focus(idea);
     void Promise.resolve().then(() => deps.lessons.prepare(space, { idea })).catch(() => undefined);

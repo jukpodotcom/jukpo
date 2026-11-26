@@ -246,7 +246,7 @@ test("model work settings persist across restart", async () => {
     const win = await app.firstWindow();
     await openSettings(win, "Model");
     const calls = win.getByRole("combobox", { name: "Model calls at once" });
-    const background = win.getByRole("switch", { name: "Background work" });
+    const background = win.getByRole("switch", { name: "Prepare ahead" });
     await expect(calls).toBeEnabled();
     await expect(calls).toHaveValue("4");
     await expect(background).toHaveAttribute("aria-checked", "true");
@@ -258,7 +258,7 @@ test("model work settings persist across restart", async () => {
     const restarted = await (await reopen()).firstWindow();
     await openSettings(restarted, "Model");
     await expect(restarted.getByRole("combobox", { name: "Model calls at once" })).toHaveValue("6");
-    await expect(restarted.getByRole("switch", { name: "Background work" })).toHaveAttribute("aria-checked", "false");
+    await expect(restarted.getByRole("switch", { name: "Prepare ahead" })).toHaveAttribute("aria-checked", "false");
   } finally {
     await close();
   }

@@ -26,11 +26,13 @@
  *   the bridge (the port's errors name their code first: "SIGNED_OUT: ...").
  *
  * Every call, once its model is chosen, waits for its turn at the scheduler
- * (scheduler.ts: how many at once, per provider, in what order, and pausing).
+ * (scheduler.ts: how many at once, per provider, and in what order); once it
+ * starts it runs to its end unless its caller stops it.
  *
  * Also the one place every call is seen, so it feeds the model work feed
- * (`activity`, activity.ts): each call's task, what it is for (`about`), the
- * model and tier chosen, its status and how it ended. No content goes there.
+ * (`activity`, activity.ts): each call's task, what it is for (`about`),
+ * whether it was asked for or prepared ahead, the model and tier chosen, its
+ * status and how it ended. No content goes there.
  *
  * A caller may rely on: `ask` never throws, it returns a reply whose `result`
  * rejects; `stop()` is safe at any moment, including before the reply has
@@ -46,10 +48,11 @@ import { ModelError, toModelError } from "./model-error";
 import { createActivity, type Activity, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
-import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
-import { createScheduler, RANK, type CallRequest, type Work } from "./scheduler";
+import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, storedWorkSettings, type WorkSettings } from "./model-work-settings";
+import { createScheduler, NEAR, type CallRequest, type Work } from "./scheduler";
 
-export { ModelError, toModelError, RANK };
+export { ModelError, toModelError, NEAR };
+export type { Work };
 
 export interface AskOptions {
   /** Ask for one JSON value and nothing else. The text comes back as written; parsing it is the caller's. */
@@ -60,10 +63,8 @@ export interface AskOptions {
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
   readonly about?: About;
-  /** The automatic work it belongs to, and so its rank at the scheduler, one of `RANK`'s (none: the learner asked for it). */
+  /** The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked for it, on what is on screen. */
   readonly work?: Work;
-  /** Called before restarting a suspended streaming call. */
-  readonly onRestart?: () => void;
 }
 
 /**
@@ -97,9 +98,9 @@ export interface Models {
   workSettings(): Promise<WorkSettings>;
   setWorkSettings(settings: WorkSettings): Promise<void>;
   onWorkSettings(listener: (settings: WorkSettings) => void): () => void;
-  /** Re-evaluate dynamic work priorities after the learner changes focus. */
+  /** Order the waiting line again: the learner moved, or work turned from prepared ahead to asked for. */
   refreshWork(): void;
-  /** Keep a multi-call job's priority between calls, without taking a model slot. */
+  /** Keep a multi-call job's place in the waiting line between its calls, without taking a model slot. */
   reserveWork(work: Work): () => void;
   queuedWork(): number;
   onWorkQueue(listener: () => void): () => void;
@@ -205,7 +206,7 @@ function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting |
 }
 
 /** A reply that waits for `start` and can be stopped before it has begun; `track` hears how it ended. */
-function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
+function deferred<T>(track: Pick<CallTrack, "end">, start: (isStopped: () => boolean, began: (inner: { stop(): void }) => void) => Promise<T>): { result: Promise<T>; stop(): void } {
   let stopped = false;
   let inner: { stop(): void } | null = null;
   const result = guard(() => start(() => stopped, (i) => {
@@ -230,11 +231,11 @@ function deferred<T>(track: CallTrack, start: (isStopped: () => boolean, began: 
   };
 }
 
-/** One call as the feed hears of it: what it is for (told while it waits), then its start, status and end (`CallTrack`), and a pause. */
-type Track = CallTrack & { readonly purpose: Omit<Waiting, "behindSpaceOnScreen">; pause(): void };
+/** One call as the feed hears of it: what it is for (told while it waits), then its start, status and end, and when it is asked for. */
+type Track = Omit<CallTrack, "chose"> & { readonly purpose: Omit<Waiting, "asked">; chose(model: ModelChoice, tier: Tier | null, asked: boolean): void };
 
 /** What the feed says of the diagnostics page's calls, which are no task's. */
-const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered", asked: true };
+const DIAGNOSTICS: CallWords = { doing: () => "Trying a model", done: "Answered" };
 
 /**
  * `tasks` is the task table (the core's entry assembles it from the prompt folders). `files` is the device folder, where
@@ -252,34 +253,43 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   const workLoaded = (async () => {
     if (files) workSettings = parseWorkSettings(await files.readText(DEVICE_FILES.rules));
   })();
-  const tracking = (task: TaskId | "diagnostics", about?: About): Track => {
+  const tracking = (task: TaskId | "diagnostics", about?: About, work?: Work): Track => {
     let current: CallTrack | null = null;
     const words = task === "diagnostics" ? DIAGNOSTICS : tasks.info(task).activity;
     return {
       purpose: { task, words, about: about ?? {} },
-      chose(choice, tier) {
-        current ??= activity.begin(task, words, about);
+      chose(choice, tier, asked) {
+        current ??= activity.begin(task, words, about, asked);
         current.chose(choice, tier);
       },
       status(status) { current?.status(status); },
+      asked() { current?.asked(); },
       end(outcome) {
-        if (!current && outcome.kind === "failed") current = activity.begin(task, words, about);
+        if (!current && outcome.kind === "failed") current = activity.begin(task, words, about, !work || work.asked());
         current?.end(outcome);
         current = null;
       },
-      pause() { current?.end({ kind: "stopped" }); current = null; },
     };
   };
   const scheduler = createScheduler(() => workSettings);
   /** What each call at the scheduler is for, by the request it was scheduled with: the feed words the ones that wait. */
-  const purposes = new WeakMap<CallRequest, Omit<Waiting, "behindSpaceOnScreen">>();
+  const purposes = new WeakMap<CallRequest, Omit<Waiting, "asked">>();
   activity.watchQueue(
     () => scheduler.waiting().flatMap((w) => {
       const purpose = purposes.get(w.request);
-      return purpose ? [{ ...purpose, behindSpaceOnScreen: w.behindSpaceOnScreen }] : [];
+      return purpose ? [{ ...purpose, asked: w.asked }] : [];
     }),
     scheduler.onQueue,
   );
+  /** Calls running that were prepared ahead: the feed hears when the learner asks for their work (every turn is a chance to). */
+  const aheadRunning = new Map<Track, Work>();
+  scheduler.onQueue(() => {
+    for (const [track, work] of [...aheadRunning]) {
+      if (!work.asked()) continue;
+      aheadRunning.delete(track);
+      track.asked();
+    }
+  });
 
   const settings = async (): Promise<TaskSettings> => {
     await writing;
@@ -304,15 +314,18 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
   const send = async (track: Track, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
     await workLoaded;
-    const request: CallRequest = { provider: choice.provider, ...(options.work ? { work: options.work } : {}), ...(options.onRestart ? { onRestart: options.onRestart } : {}) };
+    const work = options.work;
+    const request: CallRequest = { provider: choice.provider, ...(work ? { work } : {}) };
     purposes.set(request, track.purpose);
     const inner = scheduler.schedule(request, () => {
-      track.chose(choice, tier);
+      const asked = !work || work.asked();
+      track.chose(choice, tier, asked);
+      if (!asked) aheadRunning.set(track, work);
       return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
         track.status(status);
         options.onStatus?.(status);
       });
-    }, () => track.pause());
+    });
     began(inner);
     try {
       return await inner.result;
@@ -320,6 +333,8 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const error = toModelError(e);
       if (!own || !UNREACHABLE.includes(error.code)) throw error;
       throw new ModelError(error.code, `${error.message} This task is set to run on its own model in ${WHERE}.`);
+    } finally {
+      aheadRunning.delete(track);
     }
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
@@ -327,7 +342,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
-    const track = tracking(task, options.about);
+    const track = tracking(task, options.about, options.work);
     return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
       const choice = resolveTask(tasks, tiers, s, task);
@@ -358,7 +373,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
           let existing: unknown;
           try { existing = JSON.parse(text ?? "{}"); } catch { existing = {}; }
           const object = typeof existing === "object" && existing !== null && !Array.isArray(existing) ? existing : {};
-          await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...next }, null, 2)}\n`);
+          await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...storedWorkSettings(next) }, null, 2)}\n`);
         }
         workSettings = next;
         scheduler.refresh();
@@ -374,7 +389,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     refreshWork: scheduler.refresh,
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
-      const track = tracking(task, options.about);
+      const track = tracking(task, options.about, options.work);
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tasks, tiers, s, task);
@@ -404,7 +419,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       return () => void listeners.delete(listener);
     },
     askTier(tier, system, messages, options = {}) {
-      const track = tracking("diagnostics", options.about);
+      const track = tracking("diagnostics", options.about, options.work);
       return deferred(track, async (stopped, began) => {
         const tiers = await port.tiers();
         const choice = tierChoice(tiers, tier);

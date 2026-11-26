@@ -59,12 +59,12 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     await expect(win.getByTestId("activity-announce")).toContainText("Started: Writing the lesson for Vnodes.");
     await expect(win.getByTestId("activity-announce")).not.toHaveText(/\d+ s\b/);
 
-    // Opened from the keyboard: what runs for the learner, and what runs behind.
+    // Opened from the keyboard: what runs, each asked for or prepared ahead.
     await pill.focus();
     await win.keyboard.press("Enter");
     const list = win.getByTestId("activity-list");
     await expect(list).toBeVisible();
-    await expect(list.locator('[data-testid="activity-call"][data-outcome="running"]', { hasText: "Vnodes" })).toContainText("for you · thinking");
+    await expect(list.locator('[data-testid="activity-call"][data-outcome="running"]', { hasText: "Vnodes" })).toContainText("asked for · thinking");
     await win.keyboard.press("Escape");
     await expect(list).toHaveCount(0);
     await expect(pill).toBeFocused();
@@ -136,11 +136,11 @@ test("the Usage button opens a card per provider in use, each limit with its use
   }
 });
 
-test("the pill names each call waiting for a turn, with its Space and why it waits, and turns background work off and on with Settings", async () => {
+test("the pill names each call waiting for a turn, prepared ahead, with its Space, and turns Prepare ahead off and on with Settings", async () => {
   test.setTimeout(120_000);
   const scratch = await scratchDir("jukpo-e2e-pill-queue-");
-  // A model that thinks for seconds, and two calls at once: one slot is the learner's, so the lessons written ahead wait in line.
-  const model = await fakeSpacesModel(scratch, 10, 4000);
+  // A model that thinks for a while, and two calls at once: one slot is the learner's, so the lessons prepared ahead wait in line.
+  const model = await fakeSpacesModel(scratch, 10, 15_000);
   const launched = await launch({
     env: model.env,
     before: async (h) => {
@@ -156,9 +156,12 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
   try {
     const win = await launched.app.firstWindow();
     const pill = win.getByTestId("activity-pill");
-    // Hashing's page asks for its first lessons ahead; then Optics's page, whose work goes first.
+    // Optics's page prepares its next lesson ahead, in the one slot such work has; Hashing's then waits for it. Back on Optics.
+    await win.locator('aside [data-space="Optics"]').click();
+    await expect(win.getByTestId("space-title")).toHaveText("Optics");
+    await expect(pill).toContainText("Refraction", { timeout: 15_000 });
     await win.locator('aside [data-space="Hashing"]').click();
-    await expect(pill).toBeVisible({ timeout: 15_000 });
+    await expect(win.getByTestId("space-title")).toHaveText("Hashing");
     await win.locator('aside [data-space="Optics"]').click();
     await expect(win.getByTestId("space-title")).toHaveText("Optics");
     await pill.click();
@@ -171,15 +174,15 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     await waiting.focus();
     await win.keyboard.press("Enter");
     await expect(waiting).toHaveAttribute("aria-expanded", "true");
-    // Another Space's call: in the feed's words, its Space named, and why it waits.
+    // Another Space's call: in the feed's words, prepared ahead, its Space named (it waits behind the Space on screen's).
     const hashing = list.getByTestId("activity-queued").filter({ hasText: "in Hashing" }).first();
-    await expect(hashing).toContainText(/Writing the lesson for (Arcs|Spread)/, { timeout: 20_000 });
-    await expect(hashing).toContainText("the Space on screen goes first");
+    await expect(hashing).toContainText("Writing the lesson for Arcs", { timeout: 20_000 });
+    await expect(hashing).toContainText("prepared ahead · in Hashing");
     // The Space on screen's own calls do not name it.
     await expect(list.getByTestId("activity-queued").filter({ hasText: "in Optics" })).toHaveCount(0);
 
-    // The switch at the list's foot is Settings' own: off, the waiting background work is no longer in line.
-    const background = list.getByRole("switch", { name: "Background work" });
+    // The switch at the list's foot is Settings' own: off, the work prepared ahead that waits is no longer in line.
+    const background = list.getByRole("switch", { name: "Prepare ahead" });
     await expect(background).toHaveAttribute("aria-checked", "true");
     await background.click();
     await expect(background).toHaveAttribute("aria-checked", "false");
@@ -190,7 +193,7 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     // Settings shows it at once, and turning it on there shows in the pill.
     await win.getByRole("button", { name: "Settings", exact: true }).click();
     await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" }).click();
-    const inSettings = win.getByRole("switch", { name: "Background work" });
+    const inSettings = win.getByRole("switch", { name: "Prepare ahead" });
     await expect(inSettings).toHaveAttribute("aria-checked", "false");
     await inSettings.click();
     await expect(inSettings).toHaveAttribute("aria-checked", "true");
@@ -198,7 +201,7 @@ test("the pill names each call waiting for a turn, with its Space and why it wai
     await win.locator('aside [data-space="Hashing"]').click();
     await expect(pill).toBeVisible({ timeout: 15_000 });
     await pill.click();
-    await expect(list.getByRole("switch", { name: "Background work" })).toHaveAttribute("aria-checked", "true");
+    await expect(list.getByRole("switch", { name: "Prepare ahead" })).toHaveAttribute("aria-checked", "true");
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });

@@ -37,7 +37,7 @@ it("a session (open a Space, read and practise its first idea, go to the next) f
   port.models.script = reply;
   const record = await openRecord(port);
   const models = createModels(port.models, TASKS);
-  await models.setWorkSettings({ callsAtOnce: 2, background: true });
+  await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
   const add = async (title: string, ideas: string[]) => {
     const id = await record.createSpace({ title, kind: "knowledge", areas: [{ title: "One" }] });
     const space = record.space(id);

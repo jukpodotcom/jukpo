@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT, type Activity, type Waiting } from "./activity";
+import { canRetry, waitedFor, createActivity, doneLine, endedBetween, RECENT_KEPT, type Activity, type Waiting } from "./activity";
 import { fakePort } from "../testing/fake-port";
 import { createCore } from "../index";
 import type { IdeaId, SpaceId } from "../ids";
@@ -8,7 +8,7 @@ import { TASKS } from "../tasks";
 
 const prompt: SystemPrompt = { instructions: "Be brief.", contract: "Reply with JSON." };
 /** A call of `task` starts, with the words its row gives, as models.ts begins one. */
-const begin = (activity: Activity, task: TaskId, about?: About) => activity.begin(task, TASKS.info(task).activity, about);
+const begin = (activity: Activity, task: TaskId, about?: About, asked = true) => activity.begin(task, TASKS.info(task).activity, about, asked);
 const user = [{ role: "user", content: "The learner's own words, never shown in the feed" }] as const;
 
 describe("the model work feed", () => {
@@ -83,24 +83,24 @@ describe("the model work feed", () => {
     expect(activity.view()).toBe(first);
     const words = TASKS.info("bank.refill").activity;
     waiting = [
-      { task: "bank.refill", words, about: { name: "Slow pushing a wave", space: "s1" as SpaceId, idea: "i1" as IdeaId }, behindSpaceOnScreen: true },
-      { task: "bank.refill", words, about: { name: "Vnodes" }, behindSpaceOnScreen: false },
+      { task: "bank.refill", words, about: { name: "Slow pushing a wave", space: "s1" as SpaceId, idea: "i1" as IdeaId }, asked: false },
+      { task: "bank.refill", words, about: { name: "Vnodes" }, asked: true },
     ];
     // Unheard, the view stands (no tearing): it changes only with the news.
     expect(activity.view()).toBe(first);
     queueListeners.forEach((l) => l());
     expect(heard).toBe(1);
-    // Each waiting call in the words it will have once it runs, what it is for, and why it waits.
+    // Each waiting call in the words it will have once it runs, what it is for, and who asked for it.
     expect(activity.view().queued).toEqual([
-      { task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s1", idea: "i1" }, behindSpaceOnScreen: true },
-      { task: "bank.refill", line: "Topping up questions for Vnodes", about: { name: "Vnodes" }, behindSpaceOnScreen: false },
+      { task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s1", idea: "i1" }, asked: false },
+      { task: "bank.refill", line: "Topping up questions for Vnodes", about: { name: "Vnodes" }, asked: true },
     ]);
     // News that changed nothing is not passed on (a new list of the same calls included).
     waiting = [...waiting];
     queueListeners.forEach((l) => l());
     expect(heard).toBe(1);
-    // A call that stops waiting for the Space on screen is news.
-    waiting = [{ ...waiting[0]!, behindSpaceOnScreen: false }, waiting[1]!];
+    // Work prepared ahead that the learner asked for is news.
+    waiting = [{ ...waiting[0]!, asked: true }, waiting[1]!];
     queueListeners.forEach((l) => l());
     expect(heard).toBe(2);
     // A queue that cannot be read is an empty one.
@@ -147,13 +147,17 @@ describe("the model work feed", () => {
     expect(canRetry(after.recent[3]!, after)).toBe(false);
   });
 
-  it("knows the calls the learner asked for: the tasks they start, and work on the idea on screen; not background work", () => {
+  it("says of each call whether it was asked for or is prepared ahead, and turns it asked for when the learner asks for its work", () => {
     const activity = createActivity({ now: () => 0 });
     begin(activity, "idea.explain", { name: "A" });
-    begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId });
-    begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId });
-    expect(activity.view().running.map((c) => askedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
-    expect(activity.view().running.map((c) => askedFor(c, undefined))).toEqual([true, false, false]);
+    const lesson = begin(activity, "idea.lesson", { name: "B", idea: "b" as IdeaId }, false);
+    begin(activity, "bank.refill", { name: "C", idea: "c" as IdeaId }, false);
+    expect(activity.view().running.map((c) => c.asked)).toEqual([true, false, false]);
+    // The learner waits for what they asked for, and for work on the idea on screen.
+    expect(activity.view().running.map((c) => waitedFor(c, "b" as IdeaId))).toEqual([true, true, false]);
+    expect(activity.view().running.map((c) => waitedFor(c, undefined))).toEqual([true, false, false]);
+    lesson.asked();
+    expect(activity.view().running.map((c) => c.asked)).toEqual([true, true, false]);
   });
 
   it("has a line for every task, falling back to plain words when the caller gave no name", async () => {
@@ -169,7 +173,7 @@ describe("the model work feed", () => {
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
     const { models } = createCore(port);
     await models.askTier("standard", "x", user).result;
-    expect(models.activity.view().recent[0]).toMatchObject({ task: "diagnostics", line: "Trying a model", done: "Answered", asked: true });
+    expect(models.activity.view().recent[0]).toMatchObject({ task: "diagnostics", line: "Trying a model", done: "Answered" });
     const activity = createActivity({ now: () => 0 });
     begin(activity, "idea.lesson", { name: "Vnodes" }).end({ kind: "done" });
     begin(activity, "answer.grade", { count: 2 }).end({ kind: "done" });

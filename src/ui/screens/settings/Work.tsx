@@ -1,6 +1,6 @@
 /**
- * Model work, in Settings › Model: how many calls run at once on this device and whether background
- * work runs at all. What a valid setting is, and the defaults, are the core's (model-work-settings);
+ * Model work, in Settings › Model: how many calls run at once on this device and whether Jukpo
+ * prepares ahead (`PREPARE_AHEAD`'s words, which the activity pill's switch uses too). What a valid setting is, and the defaults, are the core's (model-work-settings);
  * reading it and hearing changes made elsewhere (the activity pill's switch) is `useWorkSettings`.
  * This is disabled until the device's settings are read, and a failed change keeps the old one and says why.
  */
@@ -8,6 +8,7 @@ import { DEFAULT_WORK_SETTINGS } from "../../../core";
 import { Card, SettingRow } from "../../components/Card";
 import { Switch } from "../../components/Controls";
 import { useWorkSettings } from "../../app/useWorkSettings";
+import { PREPARE_AHEAD } from "../../app/words";
 
 const choices = [2, 3, 4, 5, 6];
 
@@ -24,8 +25,8 @@ export function WorkCard() {
           {choices.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </SettingRow>
-      <SettingRow title="Background work" help="When on, Jukpo prepares learning material automatically. Turning it off stops queued and in-flight automatic work; calls you request directly continue.">
-        <fieldset disabled={busy}><Switch label="Background work" checked={settings.background} onCheckedChange={(background) => change({ ...settings, background })} /></fieldset>
+      <SettingRow title={PREPARE_AHEAD.title} help={PREPARE_AHEAD.help}>
+        <fieldset disabled={busy}><Switch label={PREPARE_AHEAD.title} checked={settings.prepareAhead} onCheckedChange={(prepareAhead) => change({ ...settings, prepareAhead })} /></fieldset>
       </SettingRow>
       {work.error && <p role="alert" className="px-4 pb-3 text-small text-danger">{work.error}</p>}
     </Card>

@@ -110,7 +110,7 @@ export function ask(at: PracticeAt): Asked {
     const last = at.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
     if (last) exclude.push(last.question);
   }
-  // Never a question this session already asked: when the bank is used up the round ends (the top-up is written in the background).
+  // Never a question this session already asked: when the bank is used up the round ends (the top-up is written meanwhile).
   const question = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude });
   if (question) return { to: "question", question };
   return at.asked.size === 0 ? { to: "nothing" } : { to: "end", fresh: fresh(at) };
@@ -131,7 +131,7 @@ export function knowRun(view: Pick<IdeaView, "keyPoints">, rules: Rules, now: nu
   }
   const transfer = view.keyPoints.map((k) => nextQuestion(view, [k.id], now, rules, { transfer: true })).find((q) => q !== null) ?? null;
   // A run with no unseen case could never be passed: right after the lesson is written, the rest of the bank (the unseen
-  // cases with it) is still being written in the background.
+  // cases with it) is still being written.
   if (!transfer) return { to: "wait" };
   return { to: "run", questions: [...questions, transfer] };
 }

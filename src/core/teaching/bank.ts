@@ -9,7 +9,7 @@
  * ready, is only what a first practice needs: per key point a few practice
  * questions of different types (recall, apply, tell apart, spot the error) in
  * the Space's contexts, tap and typed, and one typed whole-idea question (the
- * lesson's Explain it asks it). Refills write the rest in the background: more
+ * lesson's Explain it asks it). Refills write the rest later (upkeep): more
  * practice up to the bank's size, and each key point's typed transfer case in
  * a context found nowhere else. The prompt asks for no more than that, since
  * the length of the reply is the learner's wait, so the reader holds a first

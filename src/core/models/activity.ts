@@ -1,13 +1,14 @@
 /**
  * The model work feed: every call the app makes to a language model, as the
  * learner may see it (what it is for, which model, what it is doing, for how
- * long, how it ended), and the calls that wait for a turn (what each is for,
- * and whether it waits because the Space on screen goes first). One source for
+ * long, how it ended), and the calls that wait for a turn (what each is for),
+ * each asked for by the learner or prepared ahead. One source for
  * the status bar and its list, and the one place a call is put in words.
  *
  * Fed from one place: `models.ts` tells it of each call as it starts (with the
- * words its task's row gives, `CallWords`), the model chosen, each status the
- * provider sends, and the end. The callers only say what a call is for
+ * words its task's row gives, `CallWords`, and whether it was asked for), the
+ * model chosen, each status the provider sends, the moment work prepared ahead
+ * is asked for, and the end. The callers only say what a call is for
  * (`About`: a name, and the idea it belongs to if any); the queue is read from
  * whoever keeps one (`watchQueue`: models.ts, over the scheduler), with the
  * same words. It knows no task: each task's words are in its row (tasks.ts),
@@ -16,8 +17,8 @@
  * Hides: how many finished calls are kept (`RECENT_KEPT`), the clock (one
  * start time per call, from the port's clock: the seconds shown are counted
  * from it, so they go on while a reply is written and no status comes), that
- * a stop is not a failure, and which calls the learner asked for
- * (`askedFor`).
+ * a stop is not a failure, and which calls the learner waits for
+ * (`waitedFor`).
  *
  * An outcome is the call's, not the task's: "done" means the model answered.
  * A reply the task then refuses (a lesson that fails its checks) is the
@@ -32,7 +33,7 @@ import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
 import type { About, CallWords, TaskId } from "./tasks";
 
-/** How a call ended. A stop (the learner left, the work was no longer wanted) is not a failure. */
+/** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
 export type CallOutcome = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
 export interface ModelCall {
@@ -43,7 +44,7 @@ export interface ModelCall {
   readonly line: string;
   /** What it brought, said once it went well: "Lesson ready". */
   readonly done: string;
-  /** Whether the learner started it by asking (`CallWords.asked`). */
+  /** The learner asked for it (true), or it is prepared ahead (false); it may turn true while it runs, never back. */
   readonly asked: boolean;
   /** Whether Try again may answer its failure (`CallWords.retried`). */
   readonly retried: boolean;
@@ -64,16 +65,16 @@ export interface QueuedCall {
   /** "Topping up questions for Slow pushing a wave". */
   readonly line: string;
   readonly about: About;
-  /** It is another Space's work, and waits because the Space on screen has work and goes first. */
-  readonly behindSpaceOnScreen: boolean;
+  /** The learner asked for it (true), or it is prepared ahead (false). */
+  readonly asked: boolean;
 }
 
-/** What `watchQueue`'s source tells of one waiting call: its task, that task's words, what it is for, and why it waits. */
+/** What `watchQueue`'s source tells of one waiting call: its task, that task's words, what it is for, and who asked. */
 export interface Waiting {
   readonly task: TaskId | "diagnostics";
   readonly words: CallWords;
   readonly about: About;
-  readonly behindSpaceOnScreen: boolean;
+  readonly asked: boolean;
 }
 
 export interface ActivityView {
@@ -89,14 +90,16 @@ export interface ActivityView {
 export interface CallTrack {
   chose(model: ModelChoice, tier: Tier | null): void;
   status(status: ModelStatus): void;
+  /** The learner asked for the work this call, prepared ahead, belongs to. */
+  asked(): void;
   end(outcome: CallOutcome): void;
 }
 
 export interface Activity {
   view(): ActivityView;
   subscribe(listener: () => void): () => void;
-  /** A call starts; `words` are its task's. */
-  begin(task: TaskId | "diagnostics", words: CallWords, about?: About): CallTrack;
+  /** A call starts; `words` are its task's; `asked`: the learner asked for it (false: prepared ahead). */
+  begin(task: TaskId | "diagnostics", words: CallWords, about: About | undefined, asked: boolean): CallTrack;
   /** Where the calls waiting for a turn are read, and how to hear that they may have changed. */
   watchQueue(waiting: () => readonly Waiting[], subscribe: (changed: () => void) => () => void): void;
 }
@@ -116,8 +119,8 @@ export function canRetry(call: ModelCall, view: ActivityView): boolean {
   return ![...view.running, ...view.recent].some((c) => c.id > call.id && c.task === call.task && c.about.idea === call.about.idea);
 }
 
-/** Whether the learner asked for a call: a task they start by asking, or work on the idea on screen (`onScreen`). Background work is not. */
-export const askedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean => call.asked || (onScreen !== undefined && call.about.idea === onScreen);
+/** Whether the learner waits for a call: they asked for it, or it is work on the idea on screen (`onScreen`). */
+export const waitedFor = (call: ModelCall, onScreen: IdeaId | undefined): boolean => call.asked || (onScreen !== undefined && call.about.idea === onScreen);
 
 /** The calls that ended between two views, in the order they ended (ids are given at the start, so an id says nothing of the end). */
 export function endedBetween(before: ActivityView, after: ActivityView): ModelCall[] {
@@ -141,14 +144,14 @@ export function createActivity(clock: { now(): number }): Activity {
     try {
       return queue().map((w) => {
         const about = keep(w.about);
-        return { task: w.task, line: w.words.doing(about), about, behindSpaceOnScreen: w.behindSpaceOnScreen };
+        return { task: w.task, line: w.words.doing(about), about, asked: w.asked };
       });
     } catch {
       return [];
     }
   };
   /** What tells one queue from another on screen. */
-  const queueKey = (list: readonly QueuedCall[]): string => JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.behindSpaceOnScreen]));
+  const queueKey = (list: readonly QueuedCall[]): string => JSON.stringify(list.map((c) => [c.line, c.about.space ?? "", c.asked]));
   const changed = () => {
     cached = null;
     for (const listener of [...listeners]) {
@@ -177,10 +180,10 @@ export function createActivity(clock: { now(): number }): Activity {
       });
       changed();
     },
-    begin(task, words, about = {}) {
+    begin(task, words, about = {}, asked) {
       const id = next++;
       const kept = keep(about);
-      running.set(id, { id, task, line: words.doing(kept), done: words.done, asked: words.asked === true, retried: words.retried === true, about: kept, model: null, phase: "starting", startedAt: clock.now(), endedAt: null, outcome: null });
+      running.set(id, { id, task, line: words.doing(kept), done: words.done, asked, retried: words.retried === true, about: kept, model: null, phase: "starting", startedAt: clock.now(), endedAt: null, outcome: null });
       changed();
       const update = (change: Partial<ModelCall>) => {
         const call = running.get(id);
@@ -193,6 +196,7 @@ export function createActivity(clock: { now(): number }): Activity {
         status: (status) => {
           if (running.get(id)?.phase !== status.phase) update({ phase: status.phase });
         },
+        asked: () => update({ asked: true }),
         end(outcome) {
           const call = running.get(id);
           if (!call) return;

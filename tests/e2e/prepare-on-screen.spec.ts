@@ -1,7 +1,7 @@
 /**
  * The Space on screen is prepared first: another Space's bank upkeep, slow and under way (the learner was practising an idea
  * there whose questions run low), never holds up the lesson of the next idea in the Space the learner opens. The call in
- * flight for the other Space gives up its turn, and is asked again after.
+ * flight for the other Space goes on (nothing running is stopped to make room); the lesson takes another slot.
  */
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";

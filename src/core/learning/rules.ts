@@ -32,7 +32,7 @@ export interface Rules {
   /**
    * The practice questions per key point the first bank asks for: what a first practice needs (one or two questions on each
    * key point, and a re-ask after a miss can use the lesson's own check). The lesson is ready once they are written; the
-   * rest of the bank (up to `bankMin`, and the transfer cases) is written in the background after it. At most `bankMin`.
+   * rest of the bank (up to `bankMin`, and the transfer cases) is prepared ahead after it. At most `bankMin`.
    */
   readonly firstBank: number;
   /** A key point with fewer fresh practice questions than this is about to run out: the idea's bank is topped up (`runningOut`). */
