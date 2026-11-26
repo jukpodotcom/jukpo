@@ -2,7 +2,7 @@
  * The activity pill and plan usage, both themes, into test-results/screens/13x-<name>-<graphite|paper>.png: the
  * pill while a lesson is written (on the idea's page, and away from it with its clock), its list opened upwards,
  * "✓ Lesson ready", a failure with its reason and Try again, the list with the calls waiting unfolded and its
- * Background work switch, and the Usage popover from the sidebar's foot. Three
+ * Prepare ahead switch, and the Usage popover from the sidebar's foot. Three
  * providers in use: Claude (a session at 100%, a week, a model's week, extra usage off), Codex (a session and a week,
  * its credits) and Antigravity, which reports nothing.
  */
@@ -70,7 +70,7 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "137-pill-idle", theme);
       // No work ahead, so nothing starts again and takes the leaves away.
       await pill.click();
-      const background = win.getByTestId("activity-background").getByRole("switch", { name: "Background work" });
+      const background = win.getByTestId("activity-background").getByRole("switch", { name: "Prepare ahead" });
       await background.click();
       await expect(background).toHaveAttribute("aria-checked", "false");
       await win.keyboard.press("Escape");
@@ -112,13 +112,13 @@ for (const [scheme, theme] of THEMES) {
     });
   });
 
-  test(`the pill's list with the calls waiting unfolded (another Space's, and why it waits) and the Background work switch, in ${theme}`, async () => {
+  test(`the pill's list with the calls waiting unfolded (prepared ahead, the Space on screen's) and the Prepare ahead switch, in ${theme}`, async () => {
     const days = Date.now() - 10 * 86_400_000;
     const seeded: Parameters<typeof seed>[1] = async (s) => {
       await s.space("Hashing", { Partitioning: ["Arcs", "Spread", "Vnodes"] }, days);
       await s.space("Optics", { Light: ["Refraction", "Reflection", "Lenses"] }, days);
     };
-    await withModel(scheme, { think: 60_000, seeded, rules: { callsAtOnce: 2, background: true } }, async (win) => {
+    await withModel(scheme, { think: 60_000, seeded, rules: { callsAtOnce: 2, background: true }  }, async (win) => {
       const pill = win.getByTestId("activity-pill");
       await win.locator('aside [data-space="Hashing"]').click();
       await expect(pill).toBeVisible({ timeout: 20_000 });
@@ -126,7 +126,10 @@ for (const [scheme, theme] of THEMES) {
       await pill.click();
       const list = win.getByTestId("activity-list");
       await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
-      await expect(list.getByTestId("activity-queued").filter({ hasText: "in Hashing" }).first()).toBeVisible({ timeout: 20_000 });
+      // Hashing's lesson runs, prepared ahead, in its one slot; Optics's, the Space on screen's, waits first in line.
+      await expect(list.getByTestId("activity-queued").first()).toContainText("Writing the lesson for Refraction", { timeout: 20_000 });
+      await expect(list.getByTestId("activity-queued").first()).toContainText("prepared ahead");
+      await expect(list.getByTestId("activity-call").filter({ hasText: "Arcs" })).toContainText("prepared ahead");
       await win.mouse.move(1400, 300);
       await snap(win, "136-pill-list-waiting-unfolded", theme);
     });

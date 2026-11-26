@@ -1,5 +1,5 @@
 /**
- * This device's model work settings (how many calls at once, and whether background work runs), for
+ * This device's model work settings (how many calls at once, and Prepare ahead), for
  * every screen that shows them: Settings › Model › Model work and the activity pill's switch. The
  * core owns the setting and its file; this hook reads it once and then hears every change, so a
  * change made in one place shows in the other at once.

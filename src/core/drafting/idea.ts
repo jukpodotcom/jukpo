@@ -70,7 +70,7 @@ Reply with one JSON object and nothing else, no code fence:
 export const IDEA_PROMPT: SystemPrompt = { instructions: IDEA_INSTRUCTIONS, contract: IDEA_CONTRACT };
 
 export const IDEA_ROWS: readonly TaskInfo[] = [
-  { id: IDEA_TASK, group: "planning", tier: "standard", prompt: IDEA_PROMPT, name: "Draft an idea you add", line: "Writes the key points of an idea you add to an area.", activity: { doing: (about) => `Drafting the key points of ${nameOr(about, "an idea")}`, done: "Draft received", asked: true } },
+  { id: IDEA_TASK, group: "planning", tier: "standard", prompt: IDEA_PROMPT, name: "Draft an idea you add", line: "Writes the key points of an idea you add to an area.", activity: { doing: (about) => `Drafting the key points of ${nameOr(about, "an idea")}`, done: "Draft received" } },
 ];
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };

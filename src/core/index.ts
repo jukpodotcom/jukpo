@@ -114,7 +114,7 @@ export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learni
 export { DEFAULT_RULES } from "./learning/rules";
 export type { Rules } from "./learning/rules";
 export { resetsIn, tone, usedText, windowName, windowUse } from "./models/usage";
-export { askedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
+export { waitedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
 export type { Activity, ActivityView, CallOutcome, CallTrack, ModelCall, QueuedCall } from "./models/activity";
 export { createLessons, lessonIsReady } from "./study/lessons";
 export type { Lessons, LessonState, LessonError, LessonsDeps } from "./study/lessons";

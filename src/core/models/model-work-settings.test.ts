@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, serializeWorkSettings } from "./model-work-settings";
+import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, serializeWorkSettings, storedWorkSettings } from "./model-work-settings";
 
 describe("per-device model work settings", () => {
   it("uses defaults for missing, malformed and non-object files", () => {
@@ -8,17 +8,23 @@ describe("per-device model work settings", () => {
 
   it("validates each field independently", () => {
     for (const callsAtOnce of [1, 7, 2.5, "4", null]) {
-      expect(parseWorkSettings(JSON.stringify({ callsAtOnce, background: false }))).toEqual({ callsAtOnce: 4, background: false });
+      expect(parseWorkSettings(JSON.stringify({ callsAtOnce, background: false }))).toEqual({ callsAtOnce: 4, prepareAhead: false });
     }
-    expect(parseWorkSettings('{"callsAtOnce":2,"background":"false"}')).toEqual({ callsAtOnce: 2, background: true });
-    expect(parseWorkSettings('{"callsAtOnce":6,"background":false}')).toEqual({ callsAtOnce: 6, background: false });
+    expect(parseWorkSettings('{"callsAtOnce":2,"background":"false"}')).toEqual({ callsAtOnce: 2, prepareAhead: true });
+    expect(parseWorkSettings('{"callsAtOnce":6,"background":false}')).toEqual({ callsAtOnce: 6, prepareAhead: false });
+  });
+
+  it("keeps Prepare ahead under the file's earlier key, apart from the learning rules' count of the same name", () => {
+    // A file written before the rename keeps its meaning; the rules' `prepareAhead` (a number) is not this setting.
+    expect(parseWorkSettings('{"background":false,"prepareAhead":2}')).toEqual({ callsAtOnce: 4, prepareAhead: false });
+    expect(storedWorkSettings({ callsAtOnce: 3, prepareAhead: false })).toEqual({ callsAtOnce: 3, background: false });
   });
 
   it("validates writes and reads back serialized settings", () => {
-    const settings = { callsAtOnce: 3, background: false };
+    const settings = { callsAtOnce: 3, prepareAhead: false };
     expect(isWorkSettings(settings)).toBe(true);
-    expect(isWorkSettings({ callsAtOnce: 3, background: 0 })).toBe(false);
-    expect(isWorkSettings({ callsAtOnce: 7, background: true })).toBe(false);
+    expect(isWorkSettings({ callsAtOnce: 3, prepareAhead: 0 })).toBe(false);
+    expect(isWorkSettings({ callsAtOnce: 7, prepareAhead: true })).toBe(false);
     expect(parseWorkSettings(serializeWorkSettings(settings))).toEqual(settings);
   });
 });

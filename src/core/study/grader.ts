@@ -42,7 +42,7 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { RANK, toModelError, type Models } from "../models/models";
+import { NEAR, toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -74,7 +74,7 @@ export interface GraderDeps {
   record(): LearningRecord | null;
   models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
   rules(): Rules;
-  /** The Space on screen (null: none, as at Home). Without it, every Space's automatic grading counts as on screen. */
+  /** The Space on screen (null: none, as at Home): its automatic grading goes first in the waiting line. Without it, every Space's counts as on screen. */
   shown?(): SpaceId | null;
 }
 
@@ -164,13 +164,14 @@ export function createGrader(deps: GraderDeps): Grader {
     try {
       try {
         if (mine !== generation) return "stopped";
-        if (automatic && !(await deps.models.workSettings()).background) return "stopped";
-        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { rank: () => (!deps.shown || deps.shown() === space ? RANK.onScreen : RANK.otherSpace) } : undefined);
+        if (automatic && !(await deps.models.workSettings()).prepareAhead) return "stopped";
+        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => false, distance: () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere) } : undefined);
         call = asked;
         calls.set(asked, automatic);
         set({ ...state, grading: true });
         ({ graded: replied, by } = await asked.result);
-        if (mine !== generation || (automatic && !(await deps.models.workSettings()).background)) return "stopped";
+        // A reply that came is written, even if Prepare ahead was turned off while it ran (its tokens are spent).
+        if (mine !== generation) return "stopped";
       } catch (e) {
         const m = toModelError(e);
         if (m.code === "STOPPED") return "stopped";
@@ -250,8 +251,8 @@ export function createGrader(deps: GraderDeps): Grader {
   async function job(space: SpaceId | undefined, only: EventId | undefined): Promise<void> {
     const record = deps.record();
     if (!record || record.readOnly) return;
-    if (!only && !(await deps.models.workSettings()).background) {
-      backgroundStopped = true;
+    if (!only && !(await deps.models.workSettings()).prepareAhead) {
+      skipped = true;
       return;
     }
     if (only && held) return;
@@ -261,7 +262,7 @@ export function createGrader(deps: GraderDeps): Grader {
     for (const id of spaces) {
       let waiting = await waitingOf(record, id, only);
       // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, failed,
-      // background work turned off), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
+      // Prepare ahead turned off), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
       for (let e = only && claimed.get(only); e; e = only && claimed.get(only)) {
         await e;
         if (graded.has(only!)) return;
@@ -280,13 +281,13 @@ export function createGrader(deps: GraderDeps): Grader {
     chain = chain.then(start);
     return chain;
   }
-  let backgroundStopped = false;
+  /** A flush found Prepare ahead off and graded nothing: turning it on flushes again. A batch already with the model finishes. */
+  let skipped = false;
   deps.models.onWorkSettings((settings) => {
-    if (!settings.background) {
-      backgroundStopped = true;
-      for (const [call, automatic] of calls) if (automatic) call.stop();
-    } else if (backgroundStopped) {
-      backgroundStopped = false;
+    if (!settings.prepareAhead) {
+      skipped = true;
+    } else if (skipped) {
+      skipped = false;
       void flushOf(undefined);
     }
   });

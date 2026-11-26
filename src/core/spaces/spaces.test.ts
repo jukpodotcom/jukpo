@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
-import { createModels, RANK } from "../models/models";
+import { createModels, NEAR, type Work } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
@@ -336,23 +336,24 @@ describe("opening an area", () => {
     expect(requests[0]!.messages[0]!.content).toContain('(Space: "Photosynthesis"');
   });
 
-  it("a bridge request ranks by whether its Space is on screen, read live", async () => {
+  it("a bridge request is prepared ahead, nearer when its Space is on screen, read live", async () => {
     let on: SpaceId | null = null;
     const w = await withSpace((task) => (task === "area.open" ? [IDEAS] : [BRIDGES]), undefined, () => on);
-    const ranks: (() => number)[] = [];
+    const works: Work[] = [];
     const ask = w.models.ask.bind(w.models);
     w.models.ask = (task, system, messages, options) => {
-      if (task === "bridge.suggest" && options?.work) ranks.push(options.work.rank);
+      if (task === "bridge.suggest" && options?.work) works.push(options.work);
       return ask(task, system, messages, options);
     };
     await otherSpace(w.record);
     await w.work.openArea(w.id, w.light);
     await w.settle();
     await w.settle();
-    expect(ranks).toHaveLength(1);
-    expect(ranks[0]!()).toBe(RANK.otherSpace);
+    expect(works).toHaveLength(1);
+    expect(works[0]!.asked()).toBe(false);
+    expect(works[0]!.distance()).toBe(NEAR.elsewhere);
     on = w.id;
-    expect(ranks[0]!()).toBe(RANK.onScreen);
+    expect(works[0]!.distance()).toBe(NEAR.space);
   });
 
   it("a bridge request that fails is not shown", async () => {
@@ -785,7 +786,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
   it("starts the big picture the moment the Space is written, as the learner's work: it runs with background work off, and the Space does not wait for it", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const models = createModels(w.port.models, TASKS);
-    await models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
     const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
     work.openNewSpace();
     await w.settle();

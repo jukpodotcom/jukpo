@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "../testing/fake-port";
-import type { AreaId, FolderId, SpaceId } from "../ids";
+import type { AreaId, FolderId, IdeaId, SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
 import { whenIconsLoaded } from "../look/style";
@@ -9,7 +9,7 @@ import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
 import { createTeaching } from "../teaching";
 import { DEFAULT_RULES } from "../learning/rules";
-import { CONTEXTS, bankReply, lessonReply, refillReply } from "../teaching/fixtures";
+import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -374,6 +374,101 @@ describe("going somewhere", () => {
     off();
     w.setSort("name-asc");
     expect(n).toBe(1);
+  });
+});
+
+describe("a lesson the learner started finishes wherever they go", () => {
+  /** A Space with two ideas to learn; every model call is held until `release`. */
+  async function held(prepareAhead: boolean) {
+    const port = fakePort();
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const models = createModels(port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead });
+    const w = createWorkspace(port, models);
+    await w.start();
+    const r = await openRecord(port);
+    const id = await r.createSpace({ title: "Physics", areas: [{ title: "Waves" }] });
+    const other = await r.createSpace({ title: "Cooking", areas: [{ title: "Heat" }] });
+    const h = r.space(id);
+    const area = (await h.state()).areas[0]!.id as AreaId;
+    const ideas: IdeaId[] = [];
+    for (const title of ["One", "Two"]) {
+      const idea = await h.addIdea(area, { title, kind: "concept" });
+      for (const n of [1, 2, 3]) await h.addKeyPoint(idea, `${title} point ${n}`);
+      ideas.push(idea);
+    }
+    port.models.script = (request) => (request.task === "idea.lesson" ? [lessonReply()] : request.task === "idea.bank" ? [bankReply()] : request.task === "bank.refill" ? [refillAnswer(request.messages[0]!.content)] : ["invalid"]);
+    const underlying = port.models.complete.bind(port.models);
+    const gates: (() => void)[] = [];
+    const stops: string[] = [];
+    port.models.complete = (...args) => {
+      const reply = underlying(...args);
+      const gate = new Promise<void>((done) => gates.push(done));
+      return { stop: () => { stops.push(args[0].task); reply.stop(); }, result: gate.then(() => reply.result) };
+    };
+    const release = async () => {
+      for (let i = 0; i < 40; i++) {
+        while (gates.length) gates.shift()!();
+        await settle();
+      }
+    };
+    await w.refresh();
+    return { w, port, r, id, other, h, ideas: ideas as [IdeaId, IdeaId], release, stops };
+  }
+  const lessonsOf = (port: FakePort, title: string) => port.models.requests.filter((q) => q.task === "idea.lesson" && q.messages[0]!.content.includes(`Idea: "${title}"`)).length;
+  const banksOf = (port: FakePort, title: string) => port.models.requests.filter((q) => q.task === "idea.bank" && q.messages[0]!.content.includes(`${title} point 1`)).length;
+
+  const PLACES = {
+    "the Space's page": (t: Awaited<ReturnType<typeof held>>) => ({ page: "space", space: t.id }) as const,
+    Home: () => ({ page: "home" }) as const,
+    "another Space": (t: Awaited<ReturnType<typeof held>>) => ({ page: "space", space: t.other }) as const,
+    "another idea": (t: Awaited<ReturnType<typeof held>>) => ({ page: "idea", space: t.id, idea: t.ideas[1] }) as const,
+  };
+  for (const [place, to] of Object.entries(PLACES)) {
+    for (const prepareAhead of [true, false]) {
+      it(`Start the lesson, then ${place}, Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are there on return, written once`, async () => {
+        const t = await held(prepareAhead);
+        const [one] = t.ideas;
+        t.w.go({ page: "idea", space: t.id, idea: one });
+        await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
+        void t.w.study.continueLesson();
+        await until(() => lessonsOf(t.port, "One") === 1);
+        expect(lessonsOf(t.port, "One")).toBe(1);
+        t.w.go(to(t) as never);
+        await settle();
+        await t.release();
+        await t.w.lessons.idle();
+        const view = (await t.h.state()).areas[0]!.ideas.find((i) => i.id === one)!;
+        expect(view.lesson).not.toBeNull();
+        expect(view.keyPoints.every((k) => k.bank.length > 0)).toBe(true);
+        expect(lessonsOf(t.port, "One")).toBe(1);
+        expect(banksOf(t.port, "One")).toBe(1);
+        expect(t.stops).toEqual([]);
+        // Back on it: the lesson is there to read, and nothing is asked again.
+        t.w.go({ page: "idea", space: t.id, idea: one });
+        await until(() => t.w.study.state()?.idea === one && t.w.study.state()?.step.kind === "head");
+        expect(t.w.lessons.lessonState(one)?.phase ?? "ready").toBe("ready");
+        expect(lessonsOf(t.port, "One")).toBe(1);
+      });
+    }
+  }
+
+  it("archiving the Space stops the lesson it was writing, and nothing is written", async () => {
+    const t = await held(true);
+    const [one] = t.ideas;
+    t.w.go({ page: "idea", space: t.id, idea: one });
+    await until(() => t.w.study.state()?.step.kind === "head");
+    void t.w.study.continueLesson();
+    await until(() => lessonsOf(t.port, "One") === 1);
+    t.w.go({ page: "home" });
+    await t.r.archiveSpace(t.id);
+    await t.w.refresh();
+    await until(() => t.stops.includes("idea.lesson"));
+    expect(t.stops).toContain("idea.lesson");
+    await t.release();
+    // Nothing of it was kept: its first bank, which follows a kept lesson, was never asked for.
+    expect(banksOf(t.port, "One")).toBe(0);
+    expect(t.w.lessons.lessonState(one)).toBeNull();
   });
 });
 
@@ -992,7 +1087,7 @@ it("turning background work on settles the owed work of every Space opened this 
   await seed.idle();
   const q = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!;
   await h.report({ what: "notTaught", idea: i, question: q.id });
-  await models.setWorkSettings({ callsAtOnce: 4, background: false });
+  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
   const w = createWorkspace(port, models);
   await w.start();
   await settle();
@@ -1000,18 +1095,18 @@ it("turning background work on settles the owed work of every Space opened this 
   const count = () => port.models.requests.filter((r) => r.task === "idea.lesson").length;
   expect(count()).toBe(1);
   // Never opened this session: turning background work on leaves it alone.
-  await models.setWorkSettings({ callsAtOnce: 4, background: true });
+  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
   await settle();
   await w.lessons.idle();
   expect(count()).toBe(1);
   // Opened (with background work off), then left: turning it on again settles it, though it is not on screen.
-  await models.setWorkSettings({ callsAtOnce: 4, background: false });
+  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
   w.go({ page: "space", space: id });
   await settle();
   w.go({ page: "home" });
   await settle();
   expect(count()).toBe(1);
-  await models.setWorkSettings({ callsAtOnce: 4, background: true });
+  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
   await settle();
   await w.lessons.idle();
   expect(count()).toBe(2);
@@ -1023,9 +1118,9 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   const r = await openRecord(port);
   const id = await r.createSpace({ title: "Archived" });
   const models = createModels(port.models, TASKS);
-  const reserve = models.reserveWork;
-  const seen: number[] = [];
-  models.reserveWork = (job) => { seen.push(job.rank()); return reserve(job); };
+  const read = models.workSettings.bind(models);
+  let seen = 0;
+  models.workSettings = () => { seen++; return read(); };
   const w = createWorkspace(port, models);
   await w.start();
   w.go({ page: "space", space: id });
@@ -1033,9 +1128,9 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   await r.archiveSpace(id);
   await w.refresh();
   expect(w.snapshot().route).toEqual({ page: "home" });
-  seen.length = 0;
-  // Not on screen: nothing of it is prepared ahead, not even a place in the queue.
+  seen = 0;
+  // Not on screen: nothing of it is prepared ahead; it does not even look whether Prepare ahead is on.
   await w.lessons.prepare(id);
-  expect(seen).toEqual([]);
+  expect(seen).toBe(0);
 });
 

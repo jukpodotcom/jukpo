@@ -183,8 +183,8 @@ export const WAITING = {
     cardsSoFar: (n: number, about: number) => (n === 0 ? "the first card is on its way" : `card ${n} of about ${Math.max(n, about)}`),
     lesson: "The opening appears here as soon as it’s written; then read on, card by card, as each one comes.",
     questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",
-    meanwhile: "You can go back to the Space: it keeps going in the background, and the lesson will be here, where you left it, when you come back.",
-    background: "This idea’s lesson is being written in the background, usually within a minute. Start now to read it as it arrives, or open another idea meanwhile.",
+    meanwhile: "You can go back to the Space: it keeps going, and the lesson will be here, where you left it, when you come back.",
+    ahead: "This idea’s lesson is being prepared ahead, usually within a minute. Start now to read it as it arrives, or open another idea meanwhile.",
     /** The quiet line above a lesson still being written. */
     status: (cards: number, of: number, done: boolean) => (done ? "Lesson complete · getting your questions ready" : `Writing the lesson · ${cards === 0 ? "the first card is on its way" : `${cards} of about ${of} cards written`}`),
     /** The wait for a card still being written, with what the model is doing if it is not writing yet. */
@@ -213,6 +213,17 @@ export const WAITING = {
   sittingPlanning: "Getting ready… choosing what to look at today, a few seconds.",
   sittingChoosing: "Choosing a question… a moment.",
   sittingOpening: "Opening the lesson… a moment.",
+} as const;
+
+/**
+ * Prepare ahead, the one switch for model work the learner did not ask for (Settings › Model › Model work, and the foot of the
+ * activity pill's list), and the two kinds of work that list names: what the learner asked for, and what Jukpo prepares ahead.
+ */
+export const PREPARE_AHEAD = {
+  title: "Prepare ahead",
+  help: "Jukpo writes the next idea’s lesson and questions before you get there. Off: nothing is written until you ask.",
+  asked: "asked for",
+  ahead: "prepared ahead",
 } as const;
 
 /** The heading of the activity pill's list: what runs and what waits, said apart ("1 running · 4 waiting"), never added up. */

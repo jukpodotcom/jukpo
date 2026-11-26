@@ -562,6 +562,10 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Settings", exact: true }).click();
       await settings(win, "Model");
       await checked(win);
+      // Model work: calls at once, and Prepare ahead with what it does.
+      await win.getByRole("switch", { name: "Prepare ahead" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await rest(win);
+      await snap(win, "96a-settings-model-work", theme);
       await win.getByRole("button", { name: "Codex details" }).click();
       await rest(win);
       await snap(win, "93-settings-model-codex-not-installed-steps", theme);

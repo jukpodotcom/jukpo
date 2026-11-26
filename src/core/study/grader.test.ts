@@ -6,6 +6,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import type { EventId } from "../ids";
+import { NEAR } from "../models/models";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
@@ -107,14 +108,14 @@ describe("the flush triggers (a sitting's close, leaving an idea, app start)", (
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
-    await w.models.setWorkSettings({ callsAtOnce: 4, background: false });
+    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
     await w.answer("word word one", w.question, 1);
     const second = await w.answer("word word two", w.question, 2);
     await g.flush(w.space);
     expect(w.port.models.requests).toHaveLength(0);
     await g.answered(w.space, second);
     expect(await gradesOf(w)).toEqual([0, 1]);
-    await w.models.setWorkSettings({ callsAtOnce: 4, background: true });
+    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
     await g.flush(w.space);
     expect(await gradesOf(w)).toEqual([1, 1]);
     expect(w.port.models.requests).toHaveLength(2);
@@ -211,7 +212,7 @@ describe("an answer and a flush at the same time", () => {
     expect(learnersAsked(w)).toEqual(["old old answer"]);
   });
 
-  it("an answer whose flush batch ends without grading it (background work turned off) is graded alone", async () => {
+  it("Prepare ahead turned off while a flush's batch is with the model: the batch finishes and is written, and the answer waiting on it is not graded again", async () => {
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
@@ -220,10 +221,10 @@ describe("an answer and a flush at the same time", () => {
     const flush = g.flush();
     await hold.reached;
     const answered = g.answered(w.space, attempt);
-    await w.models.setWorkSettings({ callsAtOnce: 2, background: false });
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
     hold.release();
     await Promise.all([flush, answered]);
-    expect(learnersAsked(w)).toEqual(["old old answer", "old old answer"]);
+    expect(learnersAsked(w)).toEqual(["old old answer"]);
     expect(await gradesOf(w)).toEqual([1]);
   });
 
@@ -597,7 +598,7 @@ describe("a reason given with a pick", () => {
   });
 });
 
-it("automatic grading of a Space that is not on screen is another Space's work, and ranks as such", async () => {
+it("automatic grading is prepared ahead, and holds back no other Space's work", async () => {
   const w = await gradingWorld();
   generous(w);
   await w.answer("old old answer", w.question, 1);
@@ -615,11 +616,12 @@ it("automatic grading of a Space that is not on screen is another Space's work, 
   };
   const flush = createGrader({ record: () => w.record, models: w.models, rules: () => DEFAULT_RULES, shown: () => null }).flush();
   await reached;
-  const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { rank: () => 4 } });
+  const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
   try {
     await new Promise((r) => setTimeout(r, 0));
     const view = w.models.activity.view();
-    expect(view.queued.some((c) => c.behindSpaceOnScreen)).toBe(false);
+    expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(false);
+    expect(view.queued).toEqual([]);
     expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);
   } finally {
     open();

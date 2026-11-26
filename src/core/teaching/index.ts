@@ -92,7 +92,6 @@ export function createTeaching(models: Models): Teaching {
       json: true,
       about,
       work,
-      onRestart: () => { text = ""; },
       onText: (piece) => {
         text += piece;
         if (!settled) onText?.(text);

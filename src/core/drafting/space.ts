@@ -97,7 +97,7 @@ export const SPACE_PROMPT: SystemPrompt = { instructions: SPACE_INSTRUCTIONS, co
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const SPACE_ROWS: readonly TaskInfo[] = [
-  { id: SPACE_TASK, group: "planning", tier: "standard", prompt: SPACE_PROMPT, name: "Start a Space", line: "Turns what you typed into a Space's title and its areas.", activity: { doing: () => "Planning a new Space", done: "Space planned", asked: true } },
+  { id: SPACE_TASK, group: "planning", tier: "standard", prompt: SPACE_PROMPT, name: "Start a Space", line: "Turns what you typed into a Space's title and its areas.", activity: { doing: () => "Planning a new Space", done: "Space planned" } },
 ];
 
 /** What a request may add to the line: the line it was picked from, and whether the reply may be a question (default: no). */

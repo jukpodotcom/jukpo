@@ -46,7 +46,7 @@ import type { SpaceState } from "../record/replay";
 import { RecordError } from "../record/context";
 import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { ModelError, RANK, toModelError, type Models } from "../models/models";
+import { ModelError, NEAR, toModelError, type Models } from "../models/models";
 import type { By } from "../types";
 
 export interface WorkError {
@@ -182,7 +182,7 @@ export interface SpaceWorkApi {
   /**
    * Writes the Space's big picture if it has none: drafts it, and saves it only if the Space still has none then (two windows asking
    * write one). It is part of making the Space, so it is started the moment a Space (or a Space's first areas) is written, as the
-   * learner's own work: it runs with background work off and waits behind no other Space's work, but the Space never waits for it.
+   * learner's own work (asked for): it runs with Prepare ahead off and finishes wherever they go, but the Space never waits for it.
    * Nothing is shown on the page and a failure is not reported: opening the Space's page or its next Start asks again.
    */
   ensureOverview(space: SpaceId): Promise<void>;
@@ -701,7 +701,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     }
   }
 
-  /** The Space's big picture, drafted and written once (the learner's work: `drafting.overview` gives it no rank of its own). */
+  /** The Space's big picture, drafted and written once (asked for: part of making the Space, `drafting.overview` gives it no work of its own). */
   async function ensureOverview(spaceId: SpaceId): Promise<void> {
     const record = deps.record();
     if (!record || writingOverview.has(spaceId)) return;
@@ -729,11 +729,11 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   async function proposeBridges(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
     try {
       const current = await record.space(spaceId).state();
-      if (!(await deps.models.workSettings()).background) return;
+      if (!(await deps.models.workSettings()).prepareAhead) return;
       const others = await Promise.all((await record.spaces()).filter((e) => e.status === "live" && e.id !== spaceId).map((e) => record.space(e.id).state()));
-      if (!(await deps.models.workSettings()).background) return;
+      if (!(await deps.models.workSettings()).prepareAhead) return;
       const pairs = shortlist(current, areaId, others, await record.bridges());
-      const drafts = await deps.drafting.bridges(pairs, { rank: () => (!deps.shown || deps.shown() === spaceId ? RANK.onScreen : RANK.otherSpace) }).result;
+      const drafts = await deps.drafting.bridges(pairs, { asked: () => false, distance: () => (!deps.shown || deps.shown() === spaceId ? NEAR.space : NEAR.elsewhere) }).result;
       for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
       if (drafts.length > 0) await deps.changed();
     } catch {

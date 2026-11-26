@@ -7,14 +7,14 @@
  * three faint leaves fall behind it once when work ends, if `appearance.leaves` is on and motion is not reduced), floating centred a little above the foot of the main pane. A breathing dot,
  * the line ("Writing the lesson for Vnodes"), the phase in words and one
  * clock, the model, and "+N" for the other calls running or waiting. Click or
- * Enter opens the list upwards: what runs for the learner and in the
- * background, what waits (a line that unfolds into each waiting call, in the
- * feed's words, with its Space when it is not the one on screen and why it
- * waits when the Space on screen goes first), what just finished (✓) and what
- * failed (its reason, and Try again where the core can start the work again),
- * and at its foot the Background work switch (the same setting as Settings ›
- * Model › Model work, `useWorkSettings`). When work the
- * learner asked for ends well, the pill says so briefly ("✓ Lesson ready ·
+ * Enter opens the list upwards: what runs, each asked for or prepared ahead,
+ * what waits (a line that unfolds into each waiting call, in the feed's words,
+ * asked for or prepared ahead, with its Space when it is not the one on
+ * screen), what just finished (✓) and what failed (its reason, and Try again
+ * where the core can start the work again), and at its foot the Prepare ahead
+ * switch (the same setting as Settings › Model › Model work,
+ * `useWorkSettings`; words in `PREPARE_AHEAD`). When work the
+ * learner waits for ends well, the pill says so briefly ("✓ Lesson ready ·
  * Vnodes") and fades. Never any prompt, reply or thought.
  *
  * Room: it floats over the pane's foot, a band always there (theme.css
@@ -35,11 +35,11 @@
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { resolveMotion, askedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
+import { resolveMotion, waitedFor, canRetry, doneLine, endedBetween, shortModel, type ActivityView, type IdeaId, type ModelCall, type ProviderStatus, type QueuedCall, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Switch } from "../../components/Controls";
 import { useWorkSettings } from "../../app/useWorkSettings";
-import { workHeading } from "../../app/words";
+import { PREPARE_AHEAD, workHeading } from "../../app/words";
 import { cx } from "../../components/cx";
 import { core } from "../../app/core";
 import { useSystemReducesMotion } from "../../app/systemMotion";
@@ -58,7 +58,7 @@ const PHASE: Record<ModelCall["phase"], string> = { starting: "starting", thinki
 
 /** The call the pill names: the one for the idea on screen if any (what the learner waits for), else one asked for, else the longest running. */
 const leading = (view: ActivityView, onScreen: IdeaId | undefined): ModelCall | null =>
-  view.running.find((c) => onScreen !== undefined && c.about.idea === onScreen) ?? view.running.find((c) => askedFor(c, onScreen)) ?? view.running[0] ?? null;
+  view.running.find((c) => onScreen !== undefined && c.about.idea === onScreen) ?? view.running.find((c) => waitedFor(c, onScreen)) ?? view.running[0] ?? null;
 
 /** The note after a call ended: done (what it brought) or failed. */
 type Note = { readonly kind: "done" | "failed"; readonly call: ModelCall };
@@ -71,7 +71,7 @@ export function ActivityPill() {
   const view = useActivity();
   const [open, setOpen] = useState(false);
   // Something the learner waits on finished ("Lesson ready", "Questions ready"): leaves fall once (`burst`), even while other work
-  // runs on. (Waiting for all work to stop meant they almost never fell: background work rarely pauses.)
+  // runs on. (Waiting for all work to stop meant they almost never fell: work prepared ahead rarely stops.)
   const { note, burst } = useEndNote(onScreen);
   const working = view.running.length > 0;
   const shown = on;
@@ -200,7 +200,7 @@ function useEndNote(onScreen: IdeaId | undefined): { note: Note | null; burst: n
       const view = activity.view();
       const ended = endedBetween(before, view);
       before = view;
-      const last = [...ended].reverse().find((c) => c.outcome?.kind === "failed" || (c.outcome?.kind === "done" && askedFor(c, screen.current)));
+      const last = [...ended].reverse().find((c) => c.outcome?.kind === "failed" || (c.outcome?.kind === "done" && waitedFor(c, screen.current)));
       if (!last) return;
       const kind = last.outcome?.kind === "failed" ? "failed" : "done";
       setNote({ kind, call: last });
@@ -230,10 +230,10 @@ function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; o
         <span data-testid="activity-heading" className="flex-1 font-semibold text-ink">{workHeading(view.running.length, view.queued.length)}</span>
         {lead?.model && <span className="text-tiny text-faint">{shortModel(statuses, lead.model)}</span>}
       </div>
-      {count + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, background work too.</p>}
+      {count + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, what is prepared ahead too.</p>}
       <ul>
         {view.running.map((call) => (
-          <Row key={call.id} call={call} mark={<span aria-hidden className="size-3 rounded-full border-2 border-sage border-t-transparent motion-safe:animate-spin" />} highlight={call === lead} detail={`${askedFor(call, onScreen) ? "for you" : "in the background"} · ${PHASE[call.phase]}`} right={duration(now - call.startedAt)} statuses={statuses} />
+          <Row key={call.id} call={call} mark={<span aria-hidden className="size-3 rounded-full border-2 border-sage border-t-transparent motion-safe:animate-spin" />} highlight={call === lead} detail={`${call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead} · ${PHASE[call.phase]}`} right={duration(now - call.startedAt)} statuses={statuses} />
         ))}
         {view.queued.length > 0 && <Waiting queued={view.queued} spaceOnScreen={spaceOnScreen} />}
       </ul>
@@ -257,20 +257,19 @@ function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; o
           </ul>
         </>
       )}
-      <BackgroundSwitch />
+      <PrepareAheadSwitch />
     </>
   );
 }
 
-/** "N more waiting for a turn", which unfolds into each waiting call: its line, its Space if not the one on screen, and why it waits if the Space on screen goes first. */
+/** "N more waiting for a turn", which unfolds into each waiting call: its line, whether it was asked for or is prepared ahead, and its Space if not the one on screen. */
 function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spaceOnScreen: SpaceId | undefined }) {
   const [open, setOpen] = useState(false);
   const spaces = useSnapshot().spaces;
   const titleOf = (id: SpaceId) => spaces.find((s) => s.id === id)?.title;
-  const detail = (call: QueuedCall): string | undefined => {
+  const detail = (call: QueuedCall): string => {
     const elsewhere = call.about.space !== undefined && call.about.space !== spaceOnScreen ? titleOf(call.about.space) : undefined;
-    const parts = [elsewhere !== undefined ? `in ${elsewhere}` : null, call.behindSpaceOnScreen ? "the Space on screen goes first" : null].filter((p) => p !== null);
-    return parts.length > 0 ? parts.join(" · ") : undefined;
+    return [call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead, elsewhere !== undefined ? `in ${elsewhere}` : null].filter((p) => p !== null).join(" · ");
   };
   return (
     <li data-testid="activity-waiting">
@@ -285,7 +284,7 @@ function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spa
             <li key={i} data-testid="activity-queued" data-task={call.task} className="flex items-center gap-2.5 rounded-control py-1 pl-8 pr-2.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-soft">{call.line}</span>
-                {detail(call) && <span className="block truncate text-tiny text-faint">{detail(call)}</span>}
+                <span className="block truncate text-tiny text-faint">{detail(call)}</span>
               </span>
             </li>
           ))}
@@ -295,15 +294,15 @@ function Waiting({ queued, spaceOnScreen }: { queued: readonly QueuedCall[]; spa
   );
 }
 
-/** The Background work switch: the one setting, kept by the core, that Settings › Model › Model work shows too. */
-function BackgroundSwitch() {
+/** The Prepare ahead switch: the one setting, kept by the core, that Settings › Model › Model work shows too. */
+function PrepareAheadSwitch() {
   const work = useWorkSettings();
   return (
     <div data-testid="activity-background" className="mt-1 border-t border-line px-2.5 pb-1 pt-2">
       <div className="flex items-center gap-2.5">
-        <span className="flex-1 text-ink">Background work</span>
+        <span className="flex-1 text-ink">{PREPARE_AHEAD.title}</span>
         <fieldset disabled={work.busy || work.settings === null} className="flex">
-          <Switch label="Background work" checked={work.settings?.background ?? false} onCheckedChange={(background) => work.settings && work.change({ ...work.settings, background })} />
+          <Switch label={PREPARE_AHEAD.title} checked={work.settings?.prepareAhead ?? false} onCheckedChange={(prepareAhead) => work.settings && work.change({ ...work.settings, prepareAhead })} />
         </fieldset>
       </div>
       {work.error && <p role="alert" className="pt-1 text-tiny text-danger">{work.error}</p>}
@@ -326,8 +325,8 @@ function Row({ call, mark, detail, right, highlight, danger, children }: { call:
 }
 
 /**
- * Says each failure, and the start and end of what the learner asked for (`askedFor`), once and politely; never the seconds,
- * and never background work going well (prepare-ahead, upkeep, checks would be a steady stream).
+ * Says each failure, and the start and end of what the learner waits for (`waitedFor`), once and politely; never the seconds,
+ * and never work prepared ahead going well (prepare-ahead, upkeep, checks would be a steady stream).
  */
 function Announcer({ onScreen }: { onScreen: IdeaId | undefined }) {
   const [said, setSaid] = useState("");
@@ -342,7 +341,7 @@ function Announcer({ onScreen }: { onScreen: IdeaId | undefined }) {
       const running = new Set(before.running.map((c) => c.id));
       const ended = endedBetween(before, view);
       before = view;
-      const asked = (c: ModelCall) => askedFor(c, screen.current);
+      const asked = (c: ModelCall) => waitedFor(c, screen.current);
       const lines = [
         ...view.running.filter((c) => !running.has(c.id) && asked(c)).map((c) => `Started: ${c.line}.`),
         ...ended.filter((c) => c.outcome?.kind === "failed" || asked(c)).map((c) => (c.outcome?.kind === "failed" ? `Failed: ${c.line}.` : c.outcome?.kind === "stopped" ? `Stopped: ${c.line}.` : `Done: ${c.line}.`)),
