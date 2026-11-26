@@ -227,6 +227,16 @@ describe("levels", () => {
     expect(learningOf(make(two), DEFAULT_RULES, D0).inProgress).toEqual([I1]);
   });
 
+  it("where the learner is: the first idea in order not finished — a lesson part read, else the next new idea", () => {
+    const later = ev({ kind: "idea.create", idea: I2, area: A1, pos: "n", title: "J", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 20 });
+    const two = [...world(), later, ev({ kind: "lesson.set", idea: I1, file: hashText("two"), opener: "hook", cards: [{ card: tid("c", 5), keyPoints: [K1] }, { card: tid("c", 6), keyPoints: [K1] }], by: MODEL }, { h: 30 })];
+    // Nothing of the new lesson read: the earlier idea is not part read, so the place is the next new idea.
+    expect(learningOf(make(two), DEFAULT_RULES, D0).here).toBe(I2);
+    // One card of two read: the earlier idea is where the learner is, before the new one.
+    const partly = [...two, ev({ kind: "read", idea: I1, lesson: hashText("two"), card: tid("c", 5) } as never, { h: 31 })];
+    expect(learningOf(make(partly), DEFAULT_RULES, D0).here).toBe(I1);
+  });
+
   it("ready points are ranked and never need a count", () => {
     const l = learningOf(make([...world([K1, K2]), answer(D0 + DAY, { points: [K1] })]), DEFAULT_RULES, D0 + 10 * DAY);
     expect(l.ready.map((r) => r.point)).toEqual([K2, K1]);
