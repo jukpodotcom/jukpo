@@ -109,7 +109,7 @@ export function TypedHarness({ sample = TEXT }: { sample?: TypedSample }) {
           ) : grade === null ? (
             <SelfMark answer={sent} reference={REFERENCE} {...(sample.language ? { language: sample.language } : {})} points={POINTS} value={value} onChange={setValue} onDone={setGrade} rules={DEFAULT_RULES} />
           ) : (
-            <TypedFeedback compare={{ yours: sent, reference: REFERENCE, ...(sample.language ? { language: sample.language } : {}) }} points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
+            <TypedFeedback compare={{ prompt: sample.prompt, yours: sent, reference: REFERENCE, ...(sample.language ? { language: sample.language } : {}) }} points={feedback} summary={model === "agrees" || model === "disagrees" ? (model === "agrees" ? "You said which keys move and where they go." : "Your answer does not yet say which keys move.") : null} reading={model === "pending"} onDispute={() => setNotice("Disputed: we'll look at it again.")} onNotTaught={() => setNotice("Reported: not taught.")} onReport={() => setNotice("Reported: error.")} />
           )}
         </StepCard>
         {grade !== null && (

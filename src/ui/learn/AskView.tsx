@@ -7,10 +7,10 @@
  *
  * One question on the idea page or in a sitting, as the parts of the host's
  * step card: the question as the tap or typed components draw it, what the
- * answer earned (a typed one from the moment it is sent: the learner's words
- * beside a good answer, the grader's marks drawn in as they land), and the
- * self-marking used only when no model can grade it now, each with its head
- * and its foot.
+ * answer earned (a typed one from the moment it is sent: the question stays
+ * visible above the learner's words and a good answer, and the grader's marks
+ * are drawn in as they land), and the self-marking used only when no model can
+ * grade it now, each with its head and its foot.
  * It keeps only what no one else needs (the tap in progress, the ticks); every
  * rule is the study session's, which hands in the stage and the feedback.
  *
@@ -158,7 +158,7 @@ function Body({ ask, study, rules, showTag, activity: given, hint, detail: given
         <SelfMark answer={ask.sent} reference={q.reference} {...(q.language !== undefined ? { language: q.language } : {})} points={ask.markPoints} value={marks} onChange={setMarks} onDone={(g) => void study.marked(g)} rules={rules} note={note} leave={leave} {...(quiet ? { quiet } : {})} />
       )}
       {q.form === "typed" && answered && ask.typed && (
-        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} {...(ask.sent !== null ? { compare: { yours: ask.sent, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) } } : {})} onDispute={(k) => void study.dispute(k, ask.attempt ?? undefined)} {...(notTaught ? { onNotTaught: notTaught } : {})} {...(report ? { onReport: report } : {})} note={note} after={today} next={next} leave={leave} {...(quiet ? { quiet } : {})} />
+        <TypedFeedback points={ask.typed} summary={ask.summary} reading={ask.reading} {...(ask.sent !== null ? { compare: { prompt: q.prompt, yours: ask.sent, reference: q.reference, ...(q.language !== undefined ? { language: q.language } : {}) } } : {})} onDispute={(k) => void study.dispute(k, ask.attempt ?? undefined)} {...(notTaught ? { onNotTaught: notTaught } : {})} {...(report ? { onReport: report } : {})} note={note} after={today} next={next} leave={leave} {...(quiet ? { quiet } : {})} />
       )}
     </div>
   );

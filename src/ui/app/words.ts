@@ -195,6 +195,7 @@ export const ANSWERED = {
   reteach: "Once more, short",
   include: "A full answer also says",
   /** A typed answer, beside a good one; and per key point what was missing, left out, or still being read. */
+  question: "Question",
   yourAnswer: "Your answer",
   goodAnswer: "A good answer",
   missing: (what: readonly string[]) => `Missing: ${what.join("; ")}.`,

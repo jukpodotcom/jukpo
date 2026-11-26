@@ -205,7 +205,7 @@ for (const [scheme, theme] of THEMES) {
       for (const name of ["the keys between the new node and its predecessor", "no other key moves", "to the new node"]) await harness.getByRole("checkbox", { name }).check();
       await harness.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
-      await expect(harness.getByText("You did this").first()).toBeVisible();
+      await expect(harness.getByTestId("overall-word")).toHaveText("Right");
       await snap(win, "14-typed-how-you-did-right", theme);
     } finally {
       await close();
