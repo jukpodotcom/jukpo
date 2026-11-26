@@ -1,6 +1,7 @@
 /**
  * The small pieces more than one step draws: the practice hint, the first guess
- * pinned above the lesson, a wait said in full, and which highlights belong to a card.
+ * kept above the lesson but folded away once feedback takes over, a wait said
+ * in full, and which highlights belong to a card.
  */
 import { Clock, Loader2 } from "lucide-react";
 import type { IdeaSession, IdeaView } from "../../../../core";
@@ -25,9 +26,16 @@ export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
 /** The highlights made on one card of one lesson. */
 export const marksOn = (all: IdeaView["highlights"], file: string, card: string) => all.filter((h) => h.lesson === file && h.card === card);
 
-/** The first guess, pinned above the cards and Explain it: one quiet line, the whole guess on hover. */
-export function PinnedGuess({ guess }: { guess: string }) {
+/** The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a competing answer. */
+export function PinnedGuess({ guess, folded = false }: { guess: string; folded?: boolean }) {
   if (!guess.trim()) return null;
+  if (folded)
+    return (
+      <details data-testid="guess-pin" className="rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft">
+        <summary className="cursor-pointer select-none text-faint">{GUESS.folded}</summary>
+        <p className="pt-2">{guess}</p>
+      </details>
+    );
   return (
     <p data-testid="guess-pin" title={guess} className="flex items-baseline gap-2 truncate rounded-control border border-line bg-card px-3.5 py-1.5 text-small text-soft">
       <span className="shrink-0 text-eyebrow font-semibold uppercase tracking-wide text-faint">{GUESS.label}</span>

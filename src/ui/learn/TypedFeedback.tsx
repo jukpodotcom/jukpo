@@ -1,11 +1,10 @@
 /**
- * What a typed answer earned, each thing said once: the whole answer's word and
- * the grader's one sentence at the top; the question that was answered; the
- * learner's words beside a good answer to that question; one row per key point
- * (its mark, the point, the learner's own words that earned it; for a point not
- * Got it, what was missing, said from the lesson's must-haves the answer was not
- * credited with; "Left out" for one it did not get to); one re-teach, folded,
- * for every point that needs it; and the foot.
+ * What a typed answer earned, in the order the learner needs it: the whole
+ * answer's word and the grader's one sentence; the question; one row per key
+ * point (its mark, the point, the learner's own words that earned it; for a
+ * point not Got it, what was missing; "Left out" for one it did not get to);
+ * the learner's full answer and a complete answer, folded until asked for; one
+ * re-teach, folded, for every point that needs it; and the foot.
  *
  * Model-first: it is drawn the moment the answer is sent, each point "Reading…"
  * until the grader's mark lands, and going on (the host's Next, live all along)
@@ -108,7 +107,7 @@ function Point({ p, waiting, onDispute }: { p: PointFeedback; /** The grader is 
 /** Each thing once, in the order first met. */
 const once = (xs: readonly string[]) => [...new Set(xs)];
 
-/** The question, the learner's words and a good answer, kept together; both answers are highlighted as code when the answer is code. */
+/** The question, the learner's words and a complete answer, kept together; both answers are highlighted as code when the answer is code. */
 export interface CompareAnswers {
   prompt: string;
   yours: string;
@@ -149,22 +148,10 @@ export function TypedFeedback({ points, summary, reading, compare, onDispute, on
         <div aria-live="polite" className="empty:hidden">{summary && read && <p data-testid="feedback-summary" className="text-body text-soft"><Line text={summary} /></p>}</div>
       </Part>
       {compare && (
-        <div data-testid={code ? "code-compare" : "answer-compare"} className="divide-y divide-line">
-          <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
-            <Eyebrow>{ANSWERED.question}</Eyebrow>
-            <div data-testid="answered-question" className="font-medium text-ink"><Prose text={compare.prompt} /></div>
-          </div>
-          <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
-            <div className="flex min-w-0 flex-col gap-1.5 bg-recessed px-5 py-4">
-              <Eyebrow>{code ? ANSWERED.yourCode : ANSWERED.yourAnswer}</Eyebrow>
-              {code ? <Prose text={fenced(compare.yours, compare.language!)} /> : <p data-testid="your-answer" className="whitespace-pre-wrap text-body">{compare.yours}</p>}
-            </div>
-            <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
-              <Eyebrow>{code ? ANSWERED.referenceCode : ANSWERED.goodAnswer}</Eyebrow>
-              {code ? <Prose text={fenced(compare.reference, compare.language!)} /> : <div data-testid="good-answer" className="text-body"><Prose text={compare.reference} /></div>}
-            </div>
-          </div>
-        </div>
+        <Part testId="answered-question">
+          <Eyebrow>{ANSWERED.answeredQuestion}</Eyebrow>
+          <div className="font-medium text-ink"><Prose text={compare.prompt} /></div>
+        </Part>
       )}
       <Part>
         <ul aria-live="polite" className="flex flex-col gap-3 divide-line">
@@ -173,6 +160,21 @@ export function TypedFeedback({ points, summary, reading, compare, onDispute, on
           ))}
         </ul>
       </Part>
+      {compare && (
+        <details data-testid={code ? "code-compare" : "answer-compare"}>
+          <summary className="cursor-pointer select-none px-5 py-3 text-small text-soft">{ANSWERED.compareAnswers}</summary>
+          <div className="grid grid-cols-1 divide-y divide-line border-t border-line md:grid-cols-2 md:divide-x md:divide-y-0">
+            <div className="flex min-w-0 flex-col gap-1.5 bg-recessed px-5 py-4">
+              <Eyebrow>{code ? ANSWERED.yourCode : ANSWERED.yourAnswer}</Eyebrow>
+              {code ? <Prose text={fenced(compare.yours, compare.language!)} /> : <p data-testid="your-answer" className="whitespace-pre-wrap text-body">{compare.yours}</p>}
+            </div>
+            <div className="flex min-w-0 flex-col gap-1.5 px-5 py-4">
+              <Eyebrow>{code ? ANSWERED.referenceCode : ANSWERED.completeAnswer}</Eyebrow>
+              {code ? <Prose text={fenced(compare.reference, compare.language!)} /> : <div data-testid="good-answer" className="text-body"><Prose text={compare.reference} /></div>}
+            </div>
+          </div>
+        </details>
+      )}
       {cards.length + include.length > 0 && (
         <Part recessed testId="reteach">
           <details className="text-small">

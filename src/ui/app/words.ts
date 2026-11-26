@@ -41,6 +41,7 @@ export const WARM_UP = {
 /** The first guess: sending it, and the quiet line that keeps it above the cards and Explain it. */
 export const GUESS = {
   label: "Your first guess",
+  folded: "Your first guess \u00b7 before the lesson",
   send: "Read the lesson",
   skip: "Skip",
 } as const;
@@ -120,7 +121,7 @@ export const ACTIVITIES = {
   label: { title: "Label the diagram", why: "A diagram has a place for every part. Filling in the missing labels from memory shows whether you can rebuild the picture, not just recognise it. Pair each number with a word from the bank; a few words fit nowhere." },
   selfMark: { title: "Your marks", why: "No grader could read your answer just now, so you check it against a good one: a second round of learning, while it\u2019s fresh. A grader reads it later; if you two differ, the lower mark counts." },
   missed: { title: "One you missed", why: "Your explanation stood in for a round of questions: only the key points it got partly, wrong or left out are asked again, once each, while the lesson is fresh. It\u2019s practice." },
-  typedFeedback: { title: "How you did", why: "A grader reads your answer and says, for each key point, what it covered and what it missed. Going on is agreeing with it; if it missed something you did say, say so. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
+  typedFeedback: { title: "Your explanation", why: "A grader reads your answer and says, for each key point, what it covered and what it missed. Going on is agreeing with it; if it missed something you did say, say so. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
   prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it becomes Holding; if not, the lesson opens where you slipped." },
   reteach: { title: "Where this is taught", why: "Missing a question, then reading the explanation and trying again a little later, is one of the surest ways to make an idea stick. Read it through; the question comes back after a few others." },
   everything: { title: "A full visit", why: "Learning sticks better in short visits spread over days. This visit has done what it came for. Anything more is welcome and strengthens ideas; levels move at the next recall." },
@@ -194,10 +195,11 @@ export const ANSWERED = {
   /** The re-teach under a typed answer's points, and its list of what to include. */
   reteach: "Once more, short",
   include: "A full answer also says",
-  /** A typed answer, beside a good one; and per key point what was missing, left out, or still being read. */
-  question: "Question",
+  /** A typed answer: the question and points lead, with both full answers available for comparison. */
+  answeredQuestion: "Question you answered",
+  compareAnswers: "Compare the full answers",
   yourAnswer: "Your answer",
-  goodAnswer: "A good answer",
+  completeAnswer: "A complete answer",
   missing: (what: readonly string[]) => `Missing: ${what.join("; ")}.`,
   leftOut: "Left out",
   leftOutLine: "Your answer did not get to this one.",

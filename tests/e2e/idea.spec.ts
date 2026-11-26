@@ -338,11 +338,16 @@ test("a guess at the opening problem is kept, never an answer: sending it goes s
     await readCards(win);
     await expect(win.getByTestId("lesson-card")).toContainText("Card three");
     await win.getByRole("button", { name: "Explain it", exact: true }).click();
-    // No comparison step: Explain it, the guess still pinned above it.
+    // While answering, the guess is still pinned above Explain it.
     await expect(win.getByTestId("explain")).toBeVisible();
     await expect(win.getByTestId("idea-where")).toHaveText("Lesson · wrap-up");
     await expect(win.getByTestId("guess-pin")).toContainText(ASKED);
     expect(await win.evaluate(() => document.querySelector('[data-testid="guess-pin"]')!.compareDocumentPosition(document.querySelector('[data-testid="explain"]')!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    await win.getByRole("textbox", { name: "Your answer" }).fill("Only nearby keys move.");
+    await win.keyboard.press("ControlOrMeta+Enter");
+    // Once feedback takes over, the old guess is available but folded away.
+    await expect(win.getByTestId("guess-pin")).toContainText("before the lesson");
+    await expect(win.getByTestId("guess-pin")).not.toHaveAttribute("open", "");
   } finally {
     await close();
   }

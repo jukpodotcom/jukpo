@@ -23,7 +23,7 @@ const reply = (mark: string) =>
   JSON.stringify({ answers: [{ answer: "A1", summary: "You named the keys but not why the rest stay.", points: { P1: { mark, quote: "Only the keys next to the new node move", missing: "It does not say that every other key stays put.", tip: "Look at what happens to the rest of the ring." } } }] });
 const pieces = (text: string) => [text.slice(0, 40), text.slice(40)];
 
-test("a typed answer is graded by the model at once: both answers show as it is sent, the marks arrive, each thing said once", async () => {
+test("a typed answer is graded by the model at once: the question and marks lead, the full answers are optional, each thing is said once", async () => {
   const scratch = await scratchDir("jukpo-e2e-feedback-");
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
@@ -34,13 +34,18 @@ test("a typed answer is graded by the model at once: both answers show as it is 
     await win.getByRole("button", { name: "Practice" }).first().click();
     await win.getByRole("textbox", { name: "Your answer" }).fill(ANSWER);
     await win.keyboard.press("ControlOrMeta+Enter");
-    // At once: no marking of the learner's, their words beside a good answer, the point still being read, Next live.
+    // At once: no marking of the learner's; the question and point lead while the full answers stay folded; Next is live.
     const feedback = win.getByTestId("typed-feedback");
     await expect(feedback.getByTestId("feedback-state")).toHaveText("Reading your answer…");
     await expect(win.getByTestId("self-mark")).toHaveCount(0);
+    await expect(feedback.getByTestId("answered-question")).toBeVisible();
+    await expect(feedback.getByTestId("typed-point")).toHaveAttribute("data-state", "reading");
+    const compare = feedback.getByTestId("answer-compare");
+    await expect(compare).not.toHaveAttribute("open", "");
+    await expect(feedback.getByTestId("your-answer")).not.toBeVisible();
+    await compare.getByText("Compare the full answers").click();
     await expect(feedback.getByTestId("your-answer")).toHaveText(ANSWER);
     await expect(feedback.getByTestId("good-answer")).toBeVisible();
-    await expect(feedback.getByTestId("typed-point")).toHaveAttribute("data-state", "reading");
     await expect(win.getByRole("button", { name: "Next question" })).toBeEnabled();
     await expect(win.getByTestId("idea-where")).toHaveText("How you did");
     // The grade lands: the summary once at the top, the mark, the learner's words, what was missing said from the must-haves.

@@ -18,7 +18,7 @@ import { PinnedGuess, type StepOf } from "./parts";
 export function Explain({ step, kind, guess, rules, study, leave }: { step: StepOf<"explain">; kind: IdeaKind | null; guess: string; rules: IdeaSession["rules"]; study: Study; leave: ReactNode }) {
   return (
     <>
-      <PinnedGuess guess={guess} />
+      <PinnedGuess guess={guess} folded={step.ask.stage !== "asking"} />
       <StepCard label={WHERE.wrapUp} testId="explain">
         <AskView
           ask={step.ask}
