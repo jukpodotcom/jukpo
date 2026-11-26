@@ -509,6 +509,7 @@ describe("notes", () => {
     const script = port.models.script;
     port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
     expect(w.recentRead(id, idea)).toBeNull();
+    w.go({ page: "idea", space: id, idea: idea as never });
     await w.tutor.explain(id, idea as never);
     expect(w.recentRead(id, idea)).toMatchObject({ open: true });
     port.time.now += 20 * 60_000;

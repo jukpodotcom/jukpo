@@ -345,17 +345,21 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const notebooks = createNotebooks({ record: () => record, device: notesDevice, now: () => port.clock.now(), readsChanged: () => void study.retag() });
   const spaceViews = createSpaceViews(notesDevice);
   // A tutor's reply on screen is the idea's material on screen: read until it goes (and kept current by each beat), like the lesson's cards.
+  // A reply asked for finishes and is kept when the learner leaves its idea's page (they find it there when they come back), so it is
+  // on screen only while that page is.
   let tutorShown: IdeaId | null = null;
   const tutorRead = (idea: IdeaId, shown: boolean) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, tutorKey(idea), shown, port.clock.now()) }));
-  tutor.subscribe(() => {
+  const showTutor = () => {
     const reply = tutor.state();
-    const idea = reply && reply.text !== "" ? reply.idea : null;
+    const route = state.route;
+    const idea = reply && reply.text !== "" && route.page === "idea" && route.idea === reply.idea ? reply.idea : null;
     if (idea === tutorShown) return;
     if (tutorShown) tutorRead(tutorShown, false);
     tutorShown = idea;
     if (idea) tutorRead(idea, true);
     void study.retag();
-  });
+  };
+  tutor.subscribe(showTutor);
   let writes: Promise<void> = Promise.resolve();
   let starting: Promise<void> | null = null;
 
@@ -624,10 +628,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // An idea's page is a session: opened on entering it and ended on leaving it.
     if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
-    // A reply belongs to the idea it was asked about.
-    if (tutor.state() && !(route.page === "idea" && route.idea === tutor.state()?.idea)) tutor.clear();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
     else set({ route, editing: null });
+    // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
+    showTutor();
     keepPlace();
   }
 
