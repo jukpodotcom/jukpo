@@ -34,10 +34,10 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     const end = win.getByTestId("lesson-end");
     await expect(end).toContainText("Lesson complete");
     await expect(end.getByTestId("lesson-end-level")).toHaveText("RingLearning");
-    await expect(end).toContainText("Practise now if you want. Coming back later is a stronger memory check.");
+    await expect(end).toContainText("Practice now if you want. Coming back later is a stronger memory check.");
     await expect(end).not.toContainText("Lesson · done");
     // Practice is the secondary action and lands on a question.
-    await end.getByRole("button", { name: "Practise this idea" }).click();
+    await end.getByRole("button", { name: "Practice this idea" }).click();
     await expect(win.getByTestId("ask")).toBeVisible();
   } finally {
     await close();
@@ -167,7 +167,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await expect.poll(focused).toBe("Done");
     // The secondary action follows Done; the quiet Review action follows it and opens the lesson read-through.
     await win.keyboard.press("Tab");
-    await expect.poll(focused).toBe("Practise this idea");
+    await expect.poll(focused).toBe("Practice this idea");
     await win.keyboard.press("Tab");
     await expect.poll(focused).toBe("Review lesson");
     await win.keyboard.press("Enter");

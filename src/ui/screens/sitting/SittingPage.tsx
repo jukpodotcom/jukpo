@@ -203,7 +203,7 @@ function Everything({ more, note }: { more: Extract<SittingState["step"], { kind
       <Foot>
         {more.review && way("review", "Keep going: more review", "More review")}
         {more.newIdea && way("new", "Keep going: another new idea", "Another new idea")}
-        {more.practice && way("practice", "Keep going: practise", "Practise")}
+        {more.practice && way("practice", "Keep going: practice", "Practice")}
         <Button variant={first ? "quiet" : "primary"} autoFocus={!first} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
       </Foot>
     </StepCard>

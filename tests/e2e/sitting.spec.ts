@@ -175,7 +175,7 @@ test("Learn goes straight to the next lesson when it builds on nothing ready", a
   }
 });
 
-test("Keep going with Practise asks what is begun, labelled as practice, round and round until Stop", async () => {
+test("Keep going with Practice asks what is begun, labelled as practice, round and round until Stop", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }]).then(() => undefined)),
   });

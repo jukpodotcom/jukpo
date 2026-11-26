@@ -1,9 +1,9 @@
 /**
  * Start: three ways into a visit, with no counts. "Learn next" (or "Continue")
  * names the lesson it gives and is there only when there is one; "Review" only
- * when something is ready, and "Practise" in its place when nothing is but a
- * begun idea has questions (so there is always a way to practise more); "Both"
- * is the default when it has something to do, else Practise is. A visit has no length: it
+ * when something is ready, and "Practice" in its place when nothing is but a
+ * begun idea has questions (so there is always a way to practice more); "Both"
+ * is the default when it has something to do, else Practice is. A visit has no length: it
  * runs until the learner stops. It calls `startSitting` with the intent; what
  * each way offers, which Space it sits in and what is asked are the core's
  * (`sittings.chosen`). With no Space given (Home) it says which Space Start will

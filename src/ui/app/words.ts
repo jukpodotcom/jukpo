@@ -73,12 +73,12 @@ export const EXPLAIN_HINT = {
 /** The lesson's end: what was completed, what comes next, and the few useful ways on. */
 export const LESSON_END = {
   title: "Lesson complete",
-  when: "Practise now if you want. Coming back later is a stronger memory check.",
+  when: "Practice now if you want. Coming back later is a stronger memory check.",
   upNext: "Up next",
   continue: "Continue",
   done: "Done",
   back: "Back to idea",
-  practise: "Practise this idea",
+  practise: "Practice this idea",
   readAgain: "Review lesson",
 } as const;
 
@@ -289,7 +289,7 @@ export const SITTING = {
   everythingDone: "That\u2019s a full visit.",
   /** What Keep going offers, as one line; null when it offers nothing. */
   offer: (more: { readonly review: boolean; readonly newIdea: boolean; readonly practice: boolean }): string | null => {
-    const ways = [more.review ? "review a little more" : null, more.newIdea ? "go on with another new idea" : null, more.practice ? "practise what you have begun" : null].filter((w): w is string => w !== null);
+    const ways = [more.review ? "review a little more" : null, more.newIdea ? "go on with another new idea" : null, more.practice ? "practice what you have begun" : null].filter((w): w is string => w !== null);
     if (ways.length === 0) return null;
     const said = ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)!}`;
     return `You can stop here, or ${said}.`;
@@ -297,7 +297,7 @@ export const SITTING = {
   /** Start's three ways in. */
   learn: (title: string, continued: boolean) => `${continued ? "Continue" : "Learn next"}: ${title}`,
   review: "Review",
-  practise: "Practise",
+  practise: "Practice",
   both: "Both",
   /** The step after a miss. */
   reteach: "Where this is taught",

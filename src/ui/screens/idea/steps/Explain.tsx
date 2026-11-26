@@ -2,7 +2,7 @@
  * The lesson's wrap-up, on the idea page and in a sitting's lesson: Explain it (its prompt the core's, for the kind of
  * idea; the first guess pinned above it), one quick question on each key point the explanation missed (`Recall`), and
  * the lesson's end (`End`): where the idea stands, a line on practising now or coming back, and the way on (the next
- * idea, Practise this, Read it again).
+ * idea, Practice this, Read it again).
  */
 import type { ReactNode } from "react";
 import type { IdeaKind, IdeaSession, Study } from "../../../../core";
