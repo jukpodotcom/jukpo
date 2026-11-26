@@ -10,8 +10,9 @@
  * - which points are asked: a sitting's own, else the idea's ready points
  *   (most at risk first), else every point; the most at risk point decides
  *   whether the answer must be typed or is the transfer case it is owed;
- * - that a question asked once in a session is not asked again in it, and a
- *   sitting's re-ask is never the question the point was last answered with;
+ * - that a question asked once in a session is not asked again in it, a
+ *   sitting's re-ask is never the question the point was last answered with,
+ *   and its recall after a lesson is never one of the lesson's card checks;
  * - when a round ends: the bank has nothing left this session has not asked
  *   (and how many it holds that it has not, which grows as the top-up lands),
  *   or the misses in a row the rules stop free study after;
@@ -43,7 +44,7 @@ export interface PracticeAt {
   /** Every question this session has put to the learner. */
   readonly asked: ReadonlySet<QuestionId>;
   /** A sitting's question: the points it names and its reason it is practice. Null in free study. */
-  readonly sit: { readonly points: readonly KeyPointId[]; readonly practice?: "afterRefresher" | "reAsk" } | null;
+  readonly sit: { readonly points: readonly KeyPointId[]; readonly practice?: "reAsk" | "inLesson" } | null;
 }
 
 /** What to put to the learner next. */
@@ -109,6 +110,10 @@ export function ask(at: PracticeAt): Asked {
   if (at.sit?.practice === "reAsk") {
     const last = at.view.keyPoints.find((k) => k.id === points[0])?.evidence.filter((a) => !a.cancelled).at(-1);
     if (last) exclude.push(last.question);
+  }
+  // Recalled right after the lesson: in a form other than the checks its cards just asked.
+  if (at.sit?.practice === "inLesson") {
+    for (const k of at.view.keyPoints) for (const q of k.bank) if (q.card !== undefined) exclude.push(q.id);
   }
   // Never a question this session already asked: when the bank is used up the round ends (the top-up is written meanwhile).
   const question = nextQuestion(at.view, points, at.now, at.rules, { ...choice, exclude });

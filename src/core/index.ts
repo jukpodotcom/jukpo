@@ -141,5 +141,5 @@ export type { Study, IdeaSession, RoundEnd, Step as StudyStep, Ask, Tag } from "
 export type { Plan, PlanDot, PlanGroup, PlanGroupKind, PlanWhat, Look } from "./study/plan";
 export type { PointResult, MarkPoint } from "./study/answers";
 export { createSittings } from "./study/sittings";
-export type { Sittings, SittingState, SittingStep, SittingPart, BeginOptions, Close } from "./study/sittings";
+export type { Sittings, SittingState, SittingStep, SittingPart, BeginOptions, Chosen, Intent, Close } from "./study/sittings";
 export type { Sit } from "./study/study";

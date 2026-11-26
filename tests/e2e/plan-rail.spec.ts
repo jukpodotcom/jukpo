@@ -181,7 +181,7 @@ test("the keyboard: the rail is one Tab stop, ↑/↓ move inside it, and Alt+�
 
 test("in a sitting the rail is one level up: each of its steps a group, the idea under way with its own steps", async () => {
   const { app, close } = await launch({
-    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
   });
   try {
     const win = await app.firstWindow();
@@ -189,6 +189,7 @@ test("in a sitting the rail is one level up: each of its steps a group, the idea
     await windowUp(win);
     await win.locator('[data-recent="Hashing"]').click();
     await win.locator("[data-area]").first().waitFor();
+    // Both: what is ready first, then the half-read lesson.
     await win.getByTestId("start-sitting").click();
     await expect(win.getByTestId("sitting-kind")).toContainText("Due");
     await expect(dot(win, /^Step 1 of practice, you are here: Question 1/)).toBeVisible();

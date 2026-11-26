@@ -41,8 +41,9 @@ describe("which steps cover the notes", () => {
     for (const step of Object.values(steps)) expect(coverOf("idea", session(step), null)).toBeNull();
   });
 
-  it("covers a sitting's question and re-ask, from the first moment", () => {
+  it("covers a sitting's question, recall and re-ask, from the first moment", () => {
     expect(coverOf("sitting", null, sitting("question"))).toBe("sitting");
+    expect(coverOf("sitting", null, sitting("recall"))).toBe("sitting");
     expect(coverOf("sitting", session({ kind: "practice", ask: ask("q9") }), sitting("reask"))).toBe("practice:q9");
   });
 
@@ -50,7 +51,7 @@ describe("which steps cover the notes", () => {
     expect(coverOf("sitting", session({ kind: "explain", ask: ask("q2") }), sitting("lesson"))).toBe("explain:q2");
     expect(coverOf("sitting", session(steps.card), sitting("lesson"))).toBeNull();
     // A left-over question of the idea session is not the sitting's.
-    for (const kind of ["planning", "overview", "refresher", "everything", "close"]) expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
+    for (const kind of ["planning", "overview", "reteach", "everything", "close"]) expect(coverOf("sitting", session({ kind: "practice", ask: ask("q1") }), sitting(kind))).toBeNull();
   });
 
   it("covers nothing on the Space page or any other page, whatever the session was left at", () => {

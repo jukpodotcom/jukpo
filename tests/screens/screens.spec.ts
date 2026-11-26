@@ -935,14 +935,14 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// ---- the sitting: Start, a reminder, a question, a lesson picked up again, and the close ------------------------------------------
+// ---- the sitting: Start, a question, a miss taught again, a lesson picked up again, and the close --------------------------------
 // The original design has no sitting screens, so these carry numbers of their own and nothing to compare with.
 
 for (const [scheme, theme] of THEMES) {
   test(`the sitting in ${theme}`, async () => {
     const { app, close } = await launch({
       before: (home) => seed(home, (s) => sittingSpace(s, [
-        { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
+        { title: "Consistent hashing", readDaysAgo: 9 },
         { title: "Virtual nodes", readDaysAgo: 8 },
       ]).then(() => undefined)),
     });
@@ -954,22 +954,27 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "120-sitting-start-on-home", theme);
       await win.getByTestId("start-sitting").click();
-      await expect(win.getByTestId("sitting-refresher")).toBeVisible();
+      // The first question is missed: where its point is taught comes next.
+      await win.getByText(/^Wrong \d$/).first().click();
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-reteach")).toBeVisible();
       await rest(win);
-      await snap(win, "121-sitting-refresher", theme);
-      await win.getByRole("button", { name: "Ask me" }).click();
-      await expect(win.getByTestId("practice-tag")).toBeVisible();
+      await snap(win, "121-sitting-reteach", theme);
+      await win.getByRole("button", { name: "Next" }).click();
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
       await rest(win);
       await snap(win, "122-sitting-question-answered", theme);
       await win.getByRole("button", { name: "Next" }).click();
+      // The miss asked again, in a new form.
+      await expect(win.getByTestId("practice-tag")).toBeVisible();
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
       await expect(win.getByTestId("sitting-everything")).toBeVisible();
       await rest(win);
-      await snap(win, "125-sitting-everything-that-counts", theme);
+      await snap(win, "125-sitting-full-visit", theme);
       await win.getByTestId("sitting-finish").click();
       await expect(win.getByTestId("sitting-close")).toBeVisible();
       await rest(win);
@@ -981,7 +986,7 @@ for (const [scheme, theme] of THEMES) {
 
   test(`the sitting goes on with a lesson in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8 }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
     });
     try {
       const win = await app.firstWindow();

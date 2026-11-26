@@ -14,7 +14,8 @@
  *
  * Hides: the files' names and shape, and that reading never fails (a file that is missing,
  * torn or from a newer Jukpo is the defaults, field by field; a width out of
- * bounds is the nearest bound), writing in order
+ * bounds is the nearest bound; a key an older Jukpo wrote that no longer means anything, such as a
+ * Space's "Revisits only", is ignored), writing in order
  * one at a time, and that a failed write is reported once and the change still
  * stands on screen.
  */
@@ -32,10 +33,9 @@ export const PANEL_WIDTH = { min: 280, initial: 360, max: 640 } as const;
 /** Any width as one the panel can have: whole px, within the bounds. */
 export const panelWidth = (px: number): number => (Number.isFinite(px) ? Math.round(Math.min(PANEL_WIDTH.max, Math.max(PANEL_WIDTH.min, px))) : PANEL_WIDTH.initial);
 
-/** How a Space's page was left, the part kept on the device (space-view.ts uses it): an area's explicit choice (true: unfolded, false: folded; absent: the page's default) and the switch. */
+/** How a Space's page was left, the part kept on the device (space-view.ts uses it): an area's explicit choice (true: unfolded, false: folded; absent: the page's default). */
 export interface KeptView {
   readonly areas: Readonly<Record<string, boolean>>;
-  readonly revisitsOnly: boolean;
   /** The full graph was open, and the idea chosen in it. */
   readonly graph: boolean;
   readonly idea: string | null;
@@ -49,7 +49,7 @@ export interface DeviceNotes {
   readonly reads: Reads;
   /** A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes comes back. */
   readonly dismissed: Readonly<Record<string, string>>;
-  /** How each Space's page was left (folded areas, "Revisits only"); see space-view.ts. */
+  /** How each Space's page was left (folded areas, the graph); see space-view.ts. */
   readonly spaces: Readonly<Record<string, KeptView>>;
 }
 
@@ -59,7 +59,7 @@ const FILE = DEVICE_FILES.notes;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** A kept view that says nothing the page's defaults do not: it is not written. */
-export const isDefaultKept = (k: KeptView): boolean => !k.revisitsOnly && !k.graph && k.idea === null && Object.keys(k.areas).length === 0;
+export const isDefaultKept = (k: KeptView): boolean => !k.graph && k.idea === null && Object.keys(k.areas).length === 0;
 
 /** Any value as the device's record of kept views: what is not well-formed is left out, field by field. */
 export function parseKept(raw: unknown): Record<string, KeptView> {
@@ -69,7 +69,7 @@ export function parseKept(raw: unknown): Record<string, KeptView> {
     if (!isObject(v)) continue;
     const areas: Record<string, boolean> = {};
     if (isObject(v["areas"])) for (const [a, open] of Object.entries(v["areas"])) if (typeof open === "boolean") areas[a] = open;
-    const kept: KeptView = { areas, revisitsOnly: v["revisitsOnly"] === true, graph: v["graph"] === true, idea: typeof v["idea"] === "string" ? v["idea"] : null };
+    const kept: KeptView = { areas, graph: v["graph"] === true, idea: typeof v["idea"] === "string" ? v["idea"] : null };
     if (!isDefaultKept(kept)) out[space] = kept;
   }
   return out;

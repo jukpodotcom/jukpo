@@ -18,23 +18,23 @@ describe("how each Space's page was left", () => {
   it("keeps each Space's state apart", async () => {
     const { views } = await setup();
     views.setAreaOpen("a", "x", true);
-    views.set("a", { revisitsOnly: true, scroll: 300, graph: true, idea: "i1" });
-    expect(views.get("a")).toMatchObject({ areas: { x: true }, revisitsOnly: true, scroll: 300, graph: true, idea: "i1" });
+    views.set("a", { scroll: 300, graph: true, idea: "i1" });
+    expect(views.get("a")).toMatchObject({ areas: { x: true }, scroll: 300, graph: true, idea: "i1" });
     expect(views.get("b")).toEqual(FRESH);
   });
-  it("keeps folds, the switch, the open graph and its chosen idea across a restart, but not scroll or camera", async () => {
+  it("keeps folds, the open graph and its chosen idea across a restart, but not scroll or camera", async () => {
     const t = await setup();
     t.views.setAreaOpen("a", "x", true);
     t.views.setAreaOpen("a", "y", false);
-    t.views.set("a", { revisitsOnly: true, scroll: 300, graph: true, camera: { x: 1, y: 2, k: 1 } });
-    expect(await t.reopen().then((v) => v.get("a"))).toEqual({ ...FRESH, areas: { x: true, y: false }, revisitsOnly: true, graph: true });
+    t.views.set("a", { scroll: 300, graph: true, camera: { x: 1, y: 2, k: 1 } });
+    expect(await t.reopen().then((v) => v.get("a"))).toEqual({ ...FRESH, areas: { x: true, y: false }, graph: true });
   });
   it("forgets Spaces that are gone, and areas that are gone", async () => {
     const t = await setup();
     t.views.setAreaOpen("a", "x", true);
     t.views.setAreaOpen("a", "y", true);
     t.views.set("a", { scroll: 5 });
-    t.views.set("b", { revisitsOnly: true });
+    t.views.set("b", { graph: true });
     t.views.keepAreas("a", ["x"]);
     expect(t.views.get("a").areas).toEqual({ x: true });
     t.views.keepSpaces(["a"]);
@@ -45,8 +45,8 @@ describe("how each Space's page was left", () => {
   });
   it("writes nothing for a Space left as the page would show it", async () => {
     const t = await setup();
-    t.views.set("a", { scroll: 10, revisitsOnly: true });
-    t.views.set("a", { revisitsOnly: false });
+    t.views.set("a", { scroll: 10, graph: true });
+    t.views.set("a", { graph: false });
     await t.device.flush();
     expect(t.device.get().spaces).toEqual({});
   });

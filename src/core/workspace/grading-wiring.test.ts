@@ -96,7 +96,7 @@ describe("the workspace's grading triggers", () => {
   });
   it("closing a sitting grades what waits", async () => {
     const closed = await started(2, "notYet");
-    await closed.ws.startSitting({ space: closed.space, revisitsOnly: true });
+    await closed.ws.startSitting({ space: closed.space });
     await settle();
     expect(closed.ws.sittings.state()).not.toBeNull();
     await closed.ws.sittings.stop();
@@ -107,7 +107,7 @@ describe("the workspace's grading triggers", () => {
   // The learner gave the answers: their grading is asked for, and never waits for Prepare ahead.
   it("with Prepare ahead off, closing a sitting grades what waits", async () => {
     const closed = await started(2, "notYet", false);
-    await closed.ws.startSitting({ space: closed.space, revisitsOnly: true });
+    await closed.ws.startSitting({ space: closed.space });
     await settle();
     expect(closed.ws.sittings.state()).not.toBeNull();
     await closed.ws.sittings.stop();

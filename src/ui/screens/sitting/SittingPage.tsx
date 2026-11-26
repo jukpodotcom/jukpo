@@ -1,12 +1,12 @@
 /**
- * The screens/sitting/ folder: the sitting's page (this module) and its Start
- * button (Start), which Home and a Space's page show.
+ * The screens/sitting/ folder: the sitting's page (this module) and Start
+ * (Learn, Review or Both), which Home and a Space's page show.
  *
  * The sitting's page (the route `{ page: "sitting" }`): the one step the
  * sitting is at, drawn from `useSitting()`, and for a question or a lesson card
  * the idea session's own step (`useStudy()`), drawn by the same components as
  * the idea page, beside the plan rail of what the sitting has done (`PlanRail`). It decides nothing: Next goes to the sitting, which plans
- * again; Stop goes to the close; at "everything due today", Keep going
+ * again; Stop goes to the close; at "that's a full visit", Keep going
  * and Finish are the learner's. The close is one card, as the idea page's
  * result card is: what stuck first, then what moved, what comes ready next,
  * and why some answers were practice. It never shows a count of what waits,
@@ -56,7 +56,7 @@ export function SittingPage() {
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
           {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
-          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "recall", "reask", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
             {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
           </PlanRail>
         </div>
@@ -72,8 +72,9 @@ function Bar({ sitting }: { sitting: SittingState }) {
   if (step.kind === "close") return null;
   const label =
     step.kind === "overview" ? "The big picture"
-    : step.kind === "refresher" ? "A reminder"
+    : step.kind === "reteach" ? `${SITTING.reteach} · ${step.idea}`
     : step.kind === "question" ? `Revisit · ${step.idea}`
+    : step.kind === "recall" ? `${SITTING.recall} · ${step.idea}`
     : step.kind === "reask" ? `Asked again · ${step.idea}`
     : step.kind === "lesson" ? `${step.continued ? "Continue" : "New"} · ${step.idea}`
     : step.kind === "everything" ? SITTING.everything
@@ -122,18 +123,19 @@ function StepView({ sitting }: { sitting: SittingState }) {
           <Foot><Button variant="primary" autoFocus onClick={next}>Start</Button></Foot>
         </StepCard>
       );
-    case "refresher":
+    case "reteach":
       return (
-        <StepCard label="A reminder" testId="sitting-refresher">
+        <StepCard label={SITTING.reteach} testId="sitting-reteach">
           <Part>
-            <ActivityHeader kind="refresher" note={step.idea} />
+            <ActivityHeader kind="reteach" note={step.idea} />
             <p className="text-body font-medium">{step.point}</p>
             {step.cards.map((c, i) => <Prose key={i} text={c} />)}
           </Part>
-          <Foot><Button variant="primary" autoFocus onClick={next}>Ask me</Button></Foot>
+          <Foot><Button variant="primary" autoFocus onClick={next}>Next</Button></Foot>
         </StepCard>
       );
     case "question":
+    case "recall":
     case "reask": {
       const practice = session?.step.kind === "practice" ? session.step : null;
       if (!session || !practice) return <Wait text={WAITING.sittingChoosing} />;
@@ -146,7 +148,7 @@ function StepView({ sitting }: { sitting: SittingState }) {
               rules={session.rules}
               showTag
               activity={step.kind === "question" && practice.ask.tag.counts ? "recall" : "practice"}
-              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : undefined}
+              context={step.kind === "reask" ? <p className="text-small text-faint">In a new form.</p> : step.kind === "recall" ? <p className="text-small text-faint">Once more, now the lesson is read.</p> : undefined}
               next={<Button variant="primary" autoFocus onClick={next}>Next</Button>}
             />
           ) : (
@@ -181,21 +183,27 @@ function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind:
   );
 }
 
-/** Everything due today is done: Keep going (another new idea, or practice, as offered) or Finish. */
+/** A full visit is done: Keep going (more review, another new idea, or practice, as offered) or Finish. The first offered is the primary. */
 function Everything({ more, note }: { more: Extract<SittingState["step"], { kind: "everything" }>["more"]; note: string | null }) {
   const ws = useWorkspace();
+  const first = more.review ? "review" : more.newIdea ? "new" : more.practice ? "practice" : null;
+  const offer = SITTING.offer(more);
+  const way = (choice: "review" | "new" | "practice", lead: string, plain: string) => (
+    <Button variant={first === choice ? "primary" : "secondary"} autoFocus={first === choice} data-testid={`keep-going-${choice}`} onClick={() => void ws.sittings.keepGoing(choice)}>{first === choice ? lead : plain}</Button>
+  );
   return (
     <StepCard label={SITTING.everything} testId="sitting-everything">
       <Part>
         <ActivityHeader kind="everything" />
         <p className="text-title font-semibold">{SITTING.everythingDone}</p>
-        {more.newIdea || more.practice ? <p className="text-body text-soft">{more.newIdea && more.practice ? SITTING.both : more.newIdea ? SITTING.newOnly : SITTING.practiceOnly}</p> : null}
+        {offer && <p className="text-body text-soft">{offer}</p>}
         {note && <p data-testid="sitting-note" className="text-small text-faint">{note}</p>}
       </Part>
       <Foot>
-        {more.newIdea && <Button variant="primary" autoFocus data-testid="keep-going-new" onClick={() => void ws.sittings.keepGoing("new")}>Keep going: another new idea</Button>}
-        {more.practice && <Button variant={more.newIdea ? "secondary" : "primary"} autoFocus={!more.newIdea} data-testid="keep-going-practice" onClick={() => void ws.sittings.keepGoing("practice")}>{more.newIdea ? "Practice today\u2019s ideas" : "Keep going: practice today\u2019s ideas"}</Button>}
-        <Button variant={more.newIdea || more.practice ? "quiet" : "primary"} autoFocus={!more.newIdea && !more.practice} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
+        {more.review && way("review", "Keep going: more review", "More review")}
+        {more.newIdea && way("new", "Keep going: another new idea", "Another new idea")}
+        {more.practice && way("practice", "Keep going: practice today\u2019s ideas", "Practice today\u2019s ideas")}
+        <Button variant={first ? "quiet" : "primary"} autoFocus={!first} data-testid="sitting-finish" onClick={() => void ws.sittings.stop()}>Finish</Button>
       </Foot>
     </StepCard>
   );

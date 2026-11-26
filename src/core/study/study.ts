@@ -215,11 +215,11 @@ export interface IdeaSession {
   readonly look: Look | null;
 }
 
-/** What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device knows one. */
+/** What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device knows one (asked again after a miss, or right after the lesson). */
 export interface Sit {
   readonly sitting: SittingId;
   readonly points: readonly KeyPointId[];
-  readonly practice?: "afterRefresher" | "reAsk";
+  readonly practice?: "reAsk" | "inLesson";
 }
 
 export interface Study {
@@ -532,7 +532,7 @@ export function createStudy(deps: StudyDeps): Study {
     // Try again on a question already answered: a re-ask, practice whatever else holds.
     if (again) return { practice: "reAsk", until: null, minutes: null };
     if (inLesson) return { practice: "inLesson", until: null, minutes: null };
-    // A sitting's own reason (a reminder just given, a re-ask) comes before what was read.
+    // A sitting's own reason (a re-ask, a recall right after the lesson) comes before what was read.
     if (work?.sit?.practice) return { practice: work.sit.practice, until: null, minutes: null };
     const recent = deps.reads.recent(space, idea);
     if (!recent) return { practice: undefined, until: null, minutes: null };

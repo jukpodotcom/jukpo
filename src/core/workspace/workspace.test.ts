@@ -924,7 +924,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const id = await named(w, "Chemistry");
     const other = await named(w, "Physics");
     w.moveTo(id, { kind: "new", title: "Science" });
-    w.spaceViews.set(id, { revisitsOnly: true });
+    w.spaceViews.set(id, { graph: true });
     // Unsent answers and guesses name their Space, so they are found once its folder (which said which ideas were its) is gone.
     const [idea, kept] = ["i_000000000001", "i_000000000002"];
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));

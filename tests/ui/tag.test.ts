@@ -19,6 +19,11 @@ describe("the practice words", () => {
     expect(practiceNote(tag({ why: "reAsk" }), null, NOW)).toBe("Extra practice — it strengthens the idea. Your level moves at your next recall.");
   });
 
+  it("a recall after the lesson is extra practice; an old answer made after a reminder still says so", () => {
+    expect(practiceNote(tag({ why: "inLesson" }), null, NOW)).toBe("Extra practice — it strengthens the idea. Your level moves at your next recall.");
+    expect(practiceNote(tag({ why: "afterRefresher" }), null, NOW)).toBe("You were just reminded of this, so this is practice — it strengthens the idea.");
+  });
+
   it("after the answer: a warm word, never that it did not count", () => {
     expect(practiceNote(tag({ why: "notFirstToday", again: new Date(2026, 10, 24).getTime() }), true, NOW)).toBe("Nicely done. Your level moves at your next recall, from 24 Nov.");
     expect(practiceNote(tag({ why: "notFirstToday" }), false, NOW)).toBe("Good to catch this now — it’ll come back to you sooner.");

@@ -89,8 +89,8 @@ export const ACTIVITIES = {
   selfMark: { title: "Grade yourself", why: "Checking your own answer against a good one is a second round of learning: you notice what you left out while it\u2019s fresh. A grader reads it too; if you two differ, the lower mark counts." },
   typedFeedback: { title: "How you did", why: "A grader read your answer and says, for each key point, what it covered, what it left out and what to look at again. Seeing what you missed right away, while the question is fresh, is where much of the learning happens." },
   prove: { title: "Prove you know it", why: "If you already know this idea, show it: answer from memory with no lesson first. Get every point right and it becomes Holding; if not, the lesson opens where you slipped." },
-  refresher: { title: "Refresher", why: "After a break some of an idea fades, which is normal. A short reminder first, then a question, brings it back and makes it last longer." },
-  everything: { title: "Done for today", why: "Learning sticks better in short sittings spread over days. Everything due today is done. Anything more is extra practice: welcome, and it strengthens ideas; levels move at the next recall." },
+  reteach: { title: "Where this is taught", why: "Missing a question, then reading the explanation and trying again a little later, is one of the surest ways to make an idea stick. Read it through; the question comes back after a few others." },
+  everything: { title: "A full visit", why: "Learning sticks better in short visits spread over days. This visit has done what it came for. Anything more is welcome and strengthens ideas; levels move at the next recall." },
   close: { title: "Your sitting", why: "A look back at what moved and what comes next. Stopping here is fine: the gap before the next sitting is part of what makes it last." },
 } as const;
 export type ActivityKind = keyof typeof ACTIVITIES;
@@ -232,13 +232,24 @@ export const PREPARE_AHEAD = {
 export const workHeading = (running: number, waiting: number): string =>
   running + waiting === 0 ? "Nothing running now" : [running > 0 ? `${running} running` : null, waiting > 0 ? `${waiting} waiting` : null].filter((x) => x !== null).join(" · ");
 
-/** The sitting's own words at "everything due today". */
+/** The sitting's own words: Start, its steps, and "that's a full visit". */
 export const SITTING = {
-  everything: "Everything due today",
-  everythingDone: "That\u2019s everything due today.",
-  both: "You can stop here, go on with another new idea, or practice today\u2019s ideas. Extra practice is welcome; levels move at the next recall.",
-  newOnly: "You can stop here, or go on with another new idea.",
-  practiceOnly: "You can stop here, or practice today\u2019s ideas. Extra practice is welcome; levels move at the next recall.",
+  everything: "A full visit",
+  everythingDone: "That\u2019s a full visit.",
+  /** What Keep going offers, as one line; null when it offers nothing. */
+  offer: (more: { readonly review: boolean; readonly newIdea: boolean; readonly practice: boolean }): string | null => {
+    const ways = [more.review ? "review a little more" : null, more.newIdea ? "go on with another new idea" : null, more.practice ? "practice today\u2019s ideas" : null].filter((w): w is string => w !== null);
+    if (ways.length === 0) return null;
+    const said = ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)!}`;
+    return `You can stop here, or ${said}.${more.practice ? " Extra practice is welcome; levels move at the next recall." : ""}`;
+  },
+  /** Start's three ways in. */
+  learn: (title: string, continued: boolean) => `${continued ? "Continue" : "Learn next"}: ${title}`,
+  review: "Review",
+  both: "Both",
+  /** The step after a lesson, and the one after a miss. */
+  recall: "Recall round",
+  reteach: "Where this is taught",
 } as const;
 
 /** The help line under a typed answer's box. */
@@ -351,5 +362,5 @@ export const PLAN = {
   yourAnswer: "Your answer",
   firstAnswer: "Your first answer",
   againNote: "Trying again is practice: it never changes the level or the answer you gave before.",
-  sitting: { overview: "The big picture", refresher: "A reminder", revisit: "Revisit", reask: "Asked again", new: "New idea", continue: "Continue", everything: "Everything due today" },
+  sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", recall: "Recall round", reask: "Asked again", new: "New idea", continue: "Continue", everything: "A full visit" },
 } as const;

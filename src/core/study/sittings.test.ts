@@ -70,7 +70,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
 describe("a sitting", () => {
   it("its plan is what it has done, the step under way last, each on its idea; the idea's own steps are the session's plan", async () => {
     const w = await world(2);
-    expect(await w.sittings.begin({ revisitsOnly: true })).toBe(true);
+    expect(await w.sittings.begin({ intent: "review" })).toBe(true);
     expect(w.sittings.state()!.plan).toEqual([{ kind: "revisit", idea: "Idea 0", state: "here" }]);
     expect(w.study.state()!.plan!.groups.map((g) => g.kind)).toEqual(["questions", "wrapUp"]);
     await w.right();
@@ -85,15 +85,15 @@ describe("a sitting", () => {
     expect(w.sittings.state()!.plan).toEqual([]);
   });
 
-  it("every ready revisit is a cold answer carrying the sitting's id, then everything due today, then Finish gives the close that leads with what stuck", async () => {
+  it("every ready point is a cold answer carrying the sitting's id, then a full visit, then Finish gives the close that leads with what stuck", async () => {
     const w = await world(4);
-    expect(await w.sittings.begin({ revisitsOnly: true })).toBe(true);
+    expect(await w.sittings.begin({ intent: "review" })).toBe(true);
     for (let i = 0; i < 4; i++) {
       expect(w.sittings.state()!.step.kind).toBe("question");
       await w.right();
       await w.sittings.next();
     }
-    expect(w.sittings.state()!.step).toMatchObject({ kind: "everything", more: { newIdea: true, practice: true } });
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "everything", more: { review: false, newIdea: true, practice: true } });
     expect(w.closed).toEqual([]);
     await w.sittings.stop();
     const end = w.sittings.state()!.step;
@@ -189,7 +189,7 @@ describe("a Start superseded while it is planning", () => {
     const w = await world(2, { planGate: new Promise<void>((r) => (release = r)) });
     const seen: string[] = [];
     w.sittings.subscribe(() => seen.push(w.sittings.state()?.step.kind ?? "none"));
-    const first = w.sittings.begin({ revisitsOnly: true });
+    const first = w.sittings.begin({ intent: "review" });
     await w.atPlanning;
     expect(w.sittings.state()).toBeNull();
     expect(await w.sittings.begin({})).toBe(true);
@@ -198,7 +198,7 @@ describe("a Start superseded while it is planning", () => {
     release();
     await first;
     expect(w.sittings.state()).toBe(mine);
-    expect(w.sittings.state()!.revisitsOnly).toBe(false);
+    expect(w.sittings.state()!.intent).toBe("both");
     expect(seen).toHaveLength(notified);
   });
 
@@ -218,7 +218,7 @@ describe("a Start superseded while it is planning", () => {
 describe("Keep going", () => {
   it("another new idea: the half-finished one comes as a lesson, and Stop closes from it", async () => {
     const w = await world(2);
-    await w.sittings.begin({ revisitsOnly: true });
+    await w.sittings.begin({ intent: "review" });
     for (let i = 0; i < 2; i++) {
       await w.right();
       await w.sittings.next();
@@ -232,7 +232,7 @@ describe("Keep going", () => {
 
   it("practice on today's ideas: each point asked again, labelled practice, then everything again", async () => {
     const w = await world(2);
-    await w.sittings.begin({ revisitsOnly: true });
+    await w.sittings.begin({ intent: "review" });
     for (let i = 0; i < 2; i++) {
       await w.right();
       await w.sittings.next();
@@ -248,14 +248,14 @@ describe("Keep going", () => {
 
   it("does nothing outside everything due today", async () => {
     const w = await world(2);
-    await w.sittings.begin({ revisitsOnly: true });
+    await w.sittings.begin({ intent: "review" });
     await w.sittings.keepGoing("new");
     expect(w.sittings.state()!.step.kind).toBe("question");
   });
 
   it("with a long Space, a sitting never closes by itself", async () => {
     const w = await world(6);
-    await w.sittings.begin({ revisitsOnly: true });
+    await w.sittings.begin({ intent: "review" });
     for (let i = 0; i < 6; i++) {
       w.port.time.now += 3_600_000;
       await w.right();
@@ -282,21 +282,59 @@ describe("stopping in a lesson", () => {
   });
 });
 
-describe("misses asked again", () => {
-  it("come after the revisits, in a new form, and the answer is practice for the reason it is", async () => {
+describe("after a lesson", () => {
+  it("a recall round asks each key point once more, in a form other than the cards' checks, as practice", async () => {
+    const w = await world(1, { unread: true });
+    await w.sittings.begin({ intent: "learn" });
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: false });
+    await w.study.startCards();
+    // The sitting sees the lesson end as the idea session goes back to its head, and the recall round follows from there.
+    const recalled = new Promise<void>((done) => w.sittings.subscribe(() => w.sittings.state()?.step.kind === "recall" && done()));
+    for (let i = 0; i < 10 && w.study.state()!.step.kind !== "head"; i++) await w.sittings.next();
+    await recalled;
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "recall", idea: "Idea 0" });
+    const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean; why: string | null } } }).ask;
+    expect(ask.tag).toMatchObject({ counts: false, why: "inLesson" });
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("everything");
+    const attempt = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.at(-1)!;
+    expect(attempt).toMatchObject({ via: "sitting", counts: "practice", why: "inLesson" });
+  });
+});
+
+describe("misses", () => {
+  it("are taught again at once, then asked again in a new form once other questions came between, and the answer is practice for the reason it is", async () => {
     const w = await world(2);
-    await w.sittings.begin({ revisitsOnly: true });
+    await w.sittings.begin({ intent: "review" });
     const asked = () => (w.study.state()!.step as unknown as { ask: { question: { id: string }; tag: { counts: boolean; why: string | null } } }).ask;
     const first = asked().question.id;
     await w.wrong();
     await w.sittings.next();
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "reteach", idea: "Idea 0", point: "Point 0", cards: ["c1", "c2"] });
+    expect(w.sittings.state()!.plan.at(-1)).toEqual({ kind: "reteach", idea: "Idea 0", state: "here" });
+    await w.sittings.next();
+    expect(w.sittings.state()!.step).toMatchObject({ kind: "question", idea: "Idea 1" });
     await w.right();
     await w.sittings.next();
+    // Nothing else is left to come between: the re-ask is not held back.
     expect(w.sittings.state()!.step.kind).toBe("reask");
     expect(asked().question.id).not.toBe(first);
     expect(asked().tag).toMatchObject({ counts: false, why: "reAsk" });
     await w.right();
     await w.sittings.next();
     expect(w.sittings.state()!.step.kind).toBe("everything");
+  });
+});
+
+describe("what Start offers", () => {
+  it("in a Space: the lesson Learn would give and whether anything is ready; with no Space, the one Both would sit in", async () => {
+    const w = await world(2);
+    expect(await w.sittings.chosen(w.spaceId)).toEqual({ space: w.spaceId, title: "S", learn: { idea: expect.any(String), title: "Idea 0", continued: true }, review: true });
+    expect(await w.sittings.chosen()).toMatchObject({ space: w.spaceId });
+    const fresh = await world(1, { unread: true });
+    expect(await fresh.sittings.chosen()).toMatchObject({ learn: { title: "Idea 0", continued: false }, review: false });
+    expect(await fresh.sittings.begin({ intent: "review" })).toBe(false);
+    expect(await (await world(0)).sittings.chosen()).toBeNull();
   });
 });

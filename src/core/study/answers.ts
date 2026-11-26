@@ -5,7 +5,7 @@
  * Hides how the claim is made: the same rule replay applies (learning/cold.ts)
  * run on each key point's place on the gap table as the record stands, plus
  * what only this device knows and the caller says in `practice` (notes were
- * open, a refresher came just before, it is a re-ask). The claim is not final:
+ * open, it is a re-ask, it was asked in or right after the lesson). The claim is not final:
  * replay works out again every reason the record knows and keeps only the
  * device's own, so two devices cannot both be right about the same day. What the caller gets back is what to tell the learner now.
  *
@@ -35,7 +35,7 @@ import { overallWord, type OverallWord } from "../learning/marks";
 interface AnswerBase {
   readonly guessing?: boolean;
   /** What only this device knows makes the answer practice. */
-  readonly practice?: "notesOpen" | "afterRefresher" | "reAsk" | "inLesson";
+  readonly practice?: "notesOpen" | "reAsk" | "inLesson";
   readonly grades: Grade[];
 }
 export type AnswerOptions =

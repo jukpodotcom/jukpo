@@ -1,7 +1,7 @@
 /**
- * Sittings: Start, and the sitting that follows, as one session
+ * Sittings: Start (Learn, Review or Both), and the visit that follows, as one session
  * the sitting page draws (`state()`) and drives with intents. The page decides
- * nothing: which Space, what comes next, what stuck and what "everything due today" offers
+ * nothing: which Space, what Start offers, what comes next, what stuck and what "that's a full visit" offers
  * are all here (and in `learning/sitting.ts`, which this runs).
  *
  * Hides: that a sitting has no plan, only a next step (`nextItem`), asked again
@@ -10,7 +10,7 @@
  * `study.ts`, driven item by item, so a question or a lesson card here is the
  * one the idea page draws and writes the same evidence (with this sitting's id);
  * that a sitting has no length: it runs until the learner stops, and when
- * everything due today is done it says so and waits for Keep going or
+ * a full visit is done it says so and waits for Keep going or
  * Finish; that what the sitting has done so far is kept as its plan (`plan`: each
  * of its steps, the one under way last, never a count of what is to come); that the big picture is shown once per device and Space
  * when the record has it at that Space's first Start (if not, it is asked for in
@@ -32,7 +32,7 @@
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { learningOf, type SpaceLearning } from "../learning";
-import { awayFor, canSit, chooseSpace, closeOf, newProgress, nextItem, type Close, type Context, type Item, type More, type Progress, type Request } from "../learning/sitting";
+import { awayFor, canSit, chooseSpace, closeOf, itemDone, lessonNext, newProgress, nextItem, type Close, type Context, type Intent, type Item, type More, type Progress, type Request } from "../learning/sitting";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
@@ -41,28 +41,31 @@ import type { Study } from "./study";
 import { DEVICE_FILES } from "../device/device-files";
 import type { Grader } from "./grader";
 
-export type { Close } from "../learning/sitting";
+export type { Close, Intent } from "../learning/sitting";
 
 /** Where the sitting is, for the page. The question or lesson card itself is the idea session's (`Study.state()`). */
 export type SittingStep =
   /** Choosing, and getting the Space ready. */
   | { readonly kind: "planning" }
   | { readonly kind: "overview"; readonly markdown: string }
-  | { readonly kind: "refresher"; readonly idea: string; readonly point: string; readonly cards: readonly string[] }
-  /** A revisit question on an idea: see `Study.state()`. */
+  /** A key point just missed: the cards that teach it, before it is asked again. */
+  | { readonly kind: "reteach"; readonly idea: string; readonly point: string; readonly cards: readonly string[] }
+  /** A review question on an idea: see `Study.state()`. */
   | { readonly kind: "question"; readonly idea: string }
-  /** A question asked again, in a new form: practice. */
+  /** After a lesson, a question on one of its key points: practice. */
+  | { readonly kind: "recall"; readonly idea: string }
+  /** A question asked again, in a new form (after a miss, or Keep going's practice): practice. */
   | { readonly kind: "reask"; readonly idea: string }
   /** A half-read lesson or a new idea's: see `Study.state()`. `recap` is a line of where it was left. */
   | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
-  /** Everything due today is done: Keep going (what `more` offers) or Finish (Stop). */
+  /** A full visit is done: Keep going (what `more` offers) or Finish (Stop). */
   | { readonly kind: "everything"; readonly more: More; readonly note: string | null }
   | { readonly kind: "close"; readonly close: Close };
 
 /** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
 export interface SittingPart {
-  readonly kind: "overview" | "refresher" | "revisit" | "reask" | "new" | "continue" | "everything";
-  /** The idea it is on; "" for the big picture and "everything due". */
+  readonly kind: "overview" | "reteach" | "revisit" | "recall" | "reask" | "new" | "continue" | "everything";
+  /** The idea it is on; "" for the big picture and "a full visit". */
   readonly idea: string;
   readonly state: "done" | "here";
 }
@@ -70,7 +73,7 @@ export interface SittingPart {
 export interface SittingState {
   readonly space: SpaceId;
   readonly title: string;
-  readonly revisitsOnly: boolean;
+  readonly intent: Intent;
   readonly step: SittingStep;
   /** What the sitting has done, in order, the step under way last; more always follows, as a sitting has no length. Empty at the close. */
   readonly plan: readonly SittingPart[];
@@ -79,18 +82,29 @@ export interface SittingState {
 }
 
 export interface BeginOptions {
-  /** The Space to sit in; by default the one with the most at-risk ready points. */
+  /** The Space to sit in; by default the one `chooseSpace` gives for the intent. */
   readonly space?: SpaceId;
-  readonly revisitsOnly?: boolean;
+  /** What the learner came for; Both if not said. */
+  readonly intent?: Intent;
+}
+
+/** What Start offers in a Space. */
+export interface Chosen {
+  readonly space: SpaceId;
+  readonly title: string;
+  /** What Learn would give: the half-finished idea's lesson (`continued`), else the next new idea's; null when there is none. */
+  readonly learn: { readonly idea: IdeaId; readonly title: string; readonly continued: boolean } | null;
+  /** Something is ready to review. */
+  readonly review: boolean;
 }
 
 export interface Sittings {
   state(): SittingState | null;
   subscribe(listener: () => void): () => void;
-  /** The Space Start would sit in now, or null if no Space has anything to do. */
-  chosen(): Promise<{ readonly space: SpaceId; readonly title: string } | null>;
+  /** What Start offers in `space`, or (no Space given) in the Space a visit for Both would sit in now; null if there is nothing to do. */
+  chosen(space?: SpaceId): Promise<Chosen | null>;
   /**
-   * Starts a sitting; false (and nothing started) if no Space has anything to do. Resolves once its first step is shown, which
+   * Starts a sitting; false (and nothing started) if no Space has anything to do for the intent. Resolves once its first step is shown, which
    * may wait on a model (a first lesson being written); `accepted` is told the Space as soon as the sitting is under way, before
    * that, so its page can open at once and show the wait itself. A Start that a later Start or a leave overtook while it was
    * planning does nothing (`accepted` is not told), and says true: what the learner asked for last is what they get.
@@ -98,8 +112,8 @@ export interface Sittings {
   begin(options: BeginOptions, accepted?: (space: SpaceId) => void): Promise<boolean>;
   /** The learner is done with this step: on to the next. */
   next(): Promise<void>;
-  /** At "everything due today": another new idea, or practice on today's ideas. */
-  keepGoing(choice: "new" | "practice"): Promise<void>;
+  /** At "that's a full visit": more review, another new idea, or practice on today's ideas. */
+  keepGoing(choice: "review" | "new" | "practice"): Promise<void>;
   /** Ends the sitting here, with its close. */
   stop(): Promise<void>;
   /** The page was left: the sitting ends, with nothing more said. */
@@ -143,7 +157,6 @@ interface Running {
   request: Request;
   before: SpaceLearning;
   away: number | null;
-  silence: number | null;
   dayStart: number;
   overviewToShow: boolean;
   progress: Progress;
@@ -218,9 +231,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
-    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow, readyAtStart: r.before.ready.length, away: r.away, silence: r.silence };
+    const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow };
     const item = nextItem(ctx, r.progress);
-    // Keep going's new idea is given once; its practice goes on until there is none, and "everything" ends both.
+    // Keep going's new idea is given once; its review and practice go on until there is none, and "everything" ends them.
     if (item.kind === "continue" || item.kind === "new" || item.kind === "everything") r.progress.more = null;
     r.item = item;
     r.lessonShown = false;
@@ -233,28 +246,32 @@ export function createSittings(deps: SittingsDeps): Sittings {
         publish({ step: { kind: "overview", markdown }, plan: begun({ kind: "overview", idea: "" }) });
         return;
       }
-      case "refresher": {
+      case "reteach": {
         const view = ideaIn(got.state, item.idea);
         const lesson = await handle.lesson(item.idea).catch(() => null);
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
         const cards = (lesson?.cards ?? []).filter((c) => c.keyPoints.includes(item.point)).map((c) => c.text);
-        publish({ step: { kind: "refresher", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, plan: begun({ kind: "refresher", idea: title(item.idea) }) });
+        publish({ step: { kind: "reteach", idea: title(item.idea), point: text, cards: cards.length > 0 ? cards : [text] }, error: null, plan: begun({ kind: "reteach", idea: title(item.idea) }) });
         return;
       }
       case "question":
-      case "reask": {
+      case "recall":
+      case "reask":
+      case "practice": {
         const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
-        const practice = item.kind === "reask" ? ("reAsk" as const) : item.afterRefresher ? ("afterRefresher" as const) : undefined;
+        // A sitting's own reason the answer is practice: asked again in a new form, or right after the lesson.
+        const practice = item.kind === "question" ? undefined : item.kind === "recall" ? ("inLesson" as const) : ("reAsk" as const);
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
         if (step?.kind === "practice" && step.ask === null) {
-          // No question to give this idea: it is passed over, and not asked for again.
-          for (const p of points) (item.kind === "reask" ? r.progress.reasked : r.progress.asked).add(p);
+          // No question to give: it is passed over, and not asked for again.
+          itemDone(r.progress, item, null);
           return advance(g);
         }
-        publish({ step: { kind: item.kind, idea: title(item.idea) }, error: null, plan: begun({ kind: item.kind === "question" ? "revisit" : "reask", idea: title(item.idea) }) });
+        const kind = item.kind === "question" ? "question" : item.kind === "recall" ? "recall" : "reask";
+        publish({ step: { kind, idea: title(item.idea) }, error: null, plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }) });
         return;
       }
       case "continue":
@@ -318,9 +335,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (!r || r.closing || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
     const step = s.step;
     if (step.kind === "head") {
-      // The lesson is over (read through, or reported): the idea is not offered again today.
+      // The lesson is over (read through, or reported): its recall round follows, and the idea is not offered again in this visit.
       if (r.lessonShown) {
-        r.progress.done.add(item.idea);
+        itemDone(r.progress, item);
         r.lessonShown = false;
         void advance(r.gen).catch((e) => fail(r.gen, e));
       }
@@ -364,12 +381,14 @@ export function createSittings(deps: SittingsDeps): Sittings {
       return () => listeners.delete(l);
     },
 
-    async chosen() {
+    async chosen(space) {
       try {
         const all = await candidates();
-        const id = chooseSpace(all);
-        const found = all.find((c) => c.id === id);
-        return found ? { space: found.id, title: found.title } : null;
+        const found = all.find((c) => c.id === (space ?? chooseSpace(all, "both")));
+        if (!found || !canSit(found.learning, "both")) return null;
+        const lesson = lessonNext(found.state, found.learning);
+        const learn = lesson ? { idea: lesson.idea, title: ideaIn(found.state, lesson.idea)?.title ?? "", continued: lesson.kind === "continue" } : null;
+        return { space: found.id, title: found.title, learn, review: canSit(found.learning, "review") };
       } catch {
         return null;
       }
@@ -384,20 +403,21 @@ export function createSittings(deps: SittingsDeps): Sittings {
         if (gen !== g) return true;
         const all = await candidates();
         if (gen !== g) return true;
-        const id = options.space ?? chooseSpace(all);
+        const intent = options.intent ?? "both";
+        const id = options.space ?? chooseSpace(all, intent);
         const found = all.find((c) => c.id === id);
-        if (!found || !canSit(found.learning)) return false;
+        if (!found || !canSit(found.learning, intent)) return false;
         const rules = deps.rules();
         const now = deps.now();
         r = {
           gen: g, id: newId("t", deps.random), space: found.id, title: found.title,
-          request: { revisitsOnly: options.revisitsOnly === true },
-          before: found.learning, away: awayFor(found.state, rules, now), silence: found.state.lastActivity === null ? null : now - found.state.lastActivity, dayStart: dayStartOf(now), overviewToShow: false,
+          request: { intent },
+          before: found.learning, away: awayFor(found.state, rules, now), dayStart: dayStartOf(now), overviewToShow: false,
           progress: newProgress(),
           item: null, lessonShown: false, closing: false,
         };
         run = r;
-        session = { space: found.id, title: found.title, revisitsOnly: r.request.revisitsOnly, step: { kind: "planning" }, error: null, plan: [] };
+        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [] };
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;
@@ -423,23 +443,20 @@ export function createSittings(deps: SittingsDeps): Sittings {
       try {
         switch (item.kind) {
           case "overview":
-            r.progress.overviewShown = true;
+            itemDone(r.progress, item);
             await markOverview(r.space);
             return advance(g);
-          case "refresher":
-            r.progress.refreshed.add(item.point);
+          case "reteach":
+            itemDone(r.progress, item);
             return advance(g);
           case "question":
-          case "reask": {
+          case "recall":
+          case "reask":
+          case "practice": {
             const step = deps.study.state()?.step;
             const ask = step && "ask" in step ? step.ask : null;
             if (!ask || ask.stage !== "answered") return;
-            if (item.kind === "reask") {
-              r.progress.reasked.add(item.point);
-            } else {
-              for (const p of ask.question.keyPoints) r.progress.asked.add(p);
-              r.progress.asked.add(item.points[0]!);
-            }
+            itemDone(r.progress, item, ask.question.keyPoints);
             return advance(g);
           }
           case "continue":
