@@ -1610,6 +1610,73 @@ describe("work asked for always finishes, wherever the learner goes", () => {
     expect(w.stops).toEqual([]);
   });
 
+  it("Keep practising never waits behind upkeep's check, parked with Prepare ahead off: its top-up is written, with one call", async () => {
+    const hold: string[] = [];
+    const w = await world({ hold });
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    const a = await w.idea("A", "fact");
+    w.lessons.show(w.sid);
+    w.lessons.focus(a);
+    await w.lessons.ensure(w.sid, a);
+    await w.lessons.idle();
+    expect(tasks(w.calls)).not.toContain(CHECK_TASK);
+    // Something the learner asked for holds one slot; turned on, Prepare ahead settles the Space: upkeep asks for the check, which waits.
+    hold.push(CHECK_TASK, "idea.explain");
+    const aside = w.models.ask("idea.explain", { instructions: "x", contract: "y" }, [{ role: "user", content: "aside" }]);
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("idea.explain"));
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await vi.waitFor(() => expect(w.models.activity.view().queued.map((c) => c.task)).toContain(CHECK_TASK));
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    // Keep practising: the top-up is asked for and written while the check still waits.
+    await w.lessons.maintain(w.sid, a, true);
+    expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(1);
+    expect(tasks(w.calls)).not.toContain(CHECK_TASK);
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await w.release();
+    await aside.result.catch(() => undefined);
+    await w.lessons.idle();
+    expect(w.stops).toEqual([]);
+  });
+
+  it("Start on an idea whose lesson is being written again (a rewrite, prepared ahead) leaves the rewrite as it is", async () => {
+    const hold: string[] = [];
+    const w = await world({ hold });
+    const a = await w.idea("A");
+    w.lessons.show(w.sid);
+    w.lessons.focus(a);
+    await w.lessons.ensure(w.sid, a);
+    await w.lessons.idle();
+    hold.push(LESSON_TASK);
+    void w.lessons.regenerate(w.sid, a);
+    await vi.waitFor(() => expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]));
+    await w.lessons.ensure(w.sid, a);
+    await w.tick();
+    // The learner reads the lesson that is there; the rewrite stays prepared ahead, and is not dropped.
+    expect(w.models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([[LESSON_TASK, false]]);
+    expect(w.lessons.lessonState(a)?.phase).toBe("writing");
+    await w.release();
+    await w.lessons.idle();
+    expect(w.stops).toEqual([]);
+  });
+
+  it("archiving the Space ends upkeep's check", async () => {
+    const hold: string[] = [];
+    const w = await world({ hold });
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    const a = await w.idea("A", "fact");
+    w.lessons.show(w.sid);
+    w.lessons.focus(a);
+    await w.lessons.ensure(w.sid, a);
+    await w.lessons.idle();
+    hold.push(CHECK_TASK);
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain(CHECK_TASK));
+    w.lessons.forgetSpace(w.sid);
+    await vi.waitFor(() => expect(w.stops).toEqual([CHECK_TASK]));
+    await w.lessons.idle();
+    expect((await w.view(a)).lesson?.checked ?? null).toBeNull();
+  });
+
   it("Stop ends it, and its Space archived ends it: nothing is written", async () => {
     const w = await world({ gate: true });
     const a = await w.idea("Alpha");
@@ -1732,10 +1799,13 @@ describe("trying again", () => {
     const checks = () => tasks(w.calls).filter((t) => t === CHECK_TASK).length;
     expect(checks()).toBe(1);
     await w.lessons.maintain(w.sid, id);
+    await w.lessons.idle();
     expect(checks()).toBe(1);
     broken = false;
     w.port.time.now += 31_000;
+    // Upkeep is over without its check, which goes on by itself.
     await w.lessons.maintain(w.sid, id);
+    await w.lessons.idle();
     expect(checks()).toBe(2);
     expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true });
     void DAY;

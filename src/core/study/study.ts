@@ -67,7 +67,7 @@ import type { OverallWord } from "../learning/marks";
 import type { Rules } from "../learning/rules";
 import { checkFill, fillAnswer, type FillResult } from "../learning/fill";
 import { checkTap, layoutTap, tapAnswer, tapGrade, type TapLayout, type TapResult } from "../learning/taps";
-import { busy, type Lessons, type LessonState } from "./lessons";
+import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
@@ -715,7 +715,7 @@ export function createStudy(deps: StudyDeps): Study {
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = lessonStateOf();
     // Started while its first questions are still being written (prepared ahead): they are the learner's now.
-    if (busy(job) && session) void deps.lessons.ensure(session.space, idea);
+    if (job?.step === "questions" && session) void deps.lessons.ensure(session.space, idea);
     const writing = lessonReading.progress(idea, job, kept);
     if (m.to === "card") {
       publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem, writing });

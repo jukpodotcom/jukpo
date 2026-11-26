@@ -501,22 +501,26 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return written === null ? "elsewhere" : "written";
   }
 
-  /** Checks under way: the lesson's job and its upkeep both ask, and one call answers both (the second is told it did not fail). */
-  const checking = new Set<IdeaId>();
+  /**
+   * Checks under way, by idea: the lesson's job and its upkeep both ask, and one call answers both (the second is told it did not
+   * fail). Each keeps its Space and its stop, so its Space going ends it, whoever asked.
+   */
+  const checking = new Map<IdeaId, { space: SpaceId; stopped: boolean; stop: () => void }>();
 
   /** The independent check of the idea's current lesson, if it is a fact or a procedure and has none. Returns whether it failed. */
   async function check(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
     if (!(await deps.models.workSettings()).prepareAhead) return false;
     if (checking.has(ideaId)) return false;
-    checking.add(ideaId);
+    const under = { space, stopped: false, stop: () => {} };
+    checking.set(ideaId, under);
     try {
-      return await checkOnce(space, handle, ideaId, job);
+      return await checkOnce(space, handle, ideaId, job, under);
     } finally {
       checking.delete(ideaId);
     }
   }
 
-  async function checkOnce(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
+  async function checkOnce(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null, under: { stopped: boolean; stop: () => void }): Promise<boolean> {
     const state = await handle.state();
     const idea = ideaIn(state, ideaId);
     if (!idea?.lesson || idea.lesson.checked || (idea.kind !== "fact" && idea.kind !== "procedure")) return false;
@@ -527,18 +531,20 @@ export function createLessons(deps: LessonsDeps): Lessons {
     if (job) setState(job, { checking: true });
     try {
       // The check is never asked for: it waits for Prepare ahead (`check`), whoever asked for the lesson.
-      const checkWork = workOf(space, ideaId, () => false);
+      const checkWork = workOf(space, ideaId, () => false, () => under.stopped || !!job?.stopped, (stop) => (under.stop = stop));
       const { value, by } = await turn(checkWork, () => {
         const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by, checkWork);
         if (job) job.stop = () => asked.stop();
         return asked;
       });
-      if (job?.stopped) return false;
+      if (job?.stopped || under.stopped) return false;
       await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.file, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
       if (checkFailed.delete(ideaId)) remember();
       await deps.changed();
       return !value.verdict.ok;
     } catch {
+      // Ended (its Space went): nothing is written, and nothing waits.
+      if (under.stopped || job?.stopped) return false;
       // A check that could not be made is not written; it is asked for again after a pause.
       const failures = (earlier?.failures ?? 0) + 1;
       checkFailed.set(ideaId, { failures, retryAt: deps.now() + pause(failures) });
@@ -781,9 +787,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
           } else upkeepPaused.delete(ideaId);
         }
         release();
-        if (!entry.stopped && (await check(space, handle, ideaId, null))) {
-          const after = ideaIn(await handle.state(), ideaId);
-          if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
+        // The check is prepared ahead and may wait long (with Prepare ahead off, until it is turned on): it goes on by itself, so
+        // upkeep is over without it, and the learner's next ask (Keep practising) is never held behind it.
+        if (!entry.stopped) {
+          detach(
+            (async () => {
+              if (!(await check(space, handle, ideaId, null))) return;
+              const after = ideaIn(await handle.state(), ideaId);
+              if (after && mayRegenerate(after)) await start(space, ideaId, true, false);
+            })(),
+          );
         }
         await deps.changed();
       } catch {
@@ -805,10 +818,10 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (view.lesson) {
         const job = jobs.get(idea);
         // A first lesson kept while its first bank is written: that job is the learner's now (with Prepare ahead off, its bank
-        // starts only so), and upkeep follows it.
-        if (job && busy(job.state)) return promote(job);
+        // starts only so), and upkeep follows it. A lesson being written again is not: the learner reads the one there.
+        if (job && !job.again && job.state.step === "questions") return promote(job);
         // It has one: upkeep goes on quietly, never in the learner's way (a failed job is cleared so Retry shows the lesson that is there).
-        jobs.delete(idea);
+        if (!busy(job?.state ?? null)) jobs.delete(idea);
         notify();
         detach(maintainIdea(space, idea));
         return;
@@ -895,11 +908,16 @@ export function createLessons(deps: LessonsDeps): Lessons {
     },
     forgetSpace(space) {
       for (const [idea, job] of [...jobs]) if (job.space === space) this.stop(idea);
-      // Upkeep goes on beside a lesson, detached: it is ended too.
+      // Upkeep goes on beside a lesson, detached, and so does a check: they are ended too.
       for (const entry of upkeep.values()) {
         if (entry.space !== space) continue;
         entry.stopped = true;
         entry.stop();
+      }
+      for (const under of checking.values()) {
+        if (under.space !== space) continue;
+        under.stopped = true;
+        under.stop();
       }
     },
     async idle() {
