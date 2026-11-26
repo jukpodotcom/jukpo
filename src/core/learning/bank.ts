@@ -151,7 +151,8 @@ export interface Choice {
 /**
  * The next question for these key points of an idea. Two or more asked together get a whole-idea question if one is unseen;
  * otherwise (and for one key point) the practice question, unseen in the rules' `seenDays`, whose type and then context the key
- * point's answers used longest ago. With none unseen, the one answered longest ago.
+ * point's answers used longest ago. With none unseen, the typed one answered longest ago (a tap seen within `seenDays` can only
+ * be practice, a typed answer can still be cold); a tap only when there is no typed one.
  */
 export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: readonly KeyPointId[], now: number, rules: Rules, pick: Choice = {}): Question | null {
   const points = keyPoints.flatMap((id) => idea.keyPoints.find((k) => k.id === id) ?? []);
@@ -168,7 +169,8 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
   const all = practiceOf(first).filter((q) => !skip.has(q.id) && (!pick.typed || q.form === "typed"));
   const fresh = all.filter((q) => unseen(first, q.id, now, rules));
   if (fresh.length === 0) {
-    return [...all].sort((a, b) => (lastAnswered(first, a.id) ?? -1) - (lastAnswered(first, b.id) ?? -1))[0] ?? null;
+    const typed = all.filter((q) => q.form === "typed");
+    return [...(typed.length > 0 ? typed : all)].sort((a, b) => (lastAnswered(first, a.id) ?? -1) - (lastAnswered(first, b.id) ?? -1))[0] ?? null;
   }
   // When each type and context was last used for this key point, by answers to questions still in its bank.
   const byId = new Map(first.bank.map((q) => [q.id, q]));

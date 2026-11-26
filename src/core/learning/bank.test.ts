@@ -85,6 +85,14 @@ describe("which question next", () => {
     expect(nextQuestion(idea(point([a], [cancelled])), [K], NOW, DEFAULT_RULES)?.id).toBe(a.id);
   });
 
+  it("with none unseen, prefers the typed one answered longest ago, since a seen tap can only be practice; a tap only with no typed one", () => {
+    const tap = q("recall", { form: "tap", shape: "choose", options: [], key: [] });
+    const typed = q("apply");
+    expect(nextQuestion(idea(point([tap, typed], [at(tap, 9), at(typed, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(typed.id);
+    const tap2 = q("apply", { form: "tap", shape: "choose", options: [], key: [] });
+    expect(nextQuestion(idea(point([tap, tap2], [at(tap, 9), at(tap2, 2)])), [K], NOW, DEFAULT_RULES)?.id).toBe(tap.id);
+  });
+
   it("gives an unseen transfer case when asked for one, only if it was never used", () => {
     const t1 = q("transfer");
     const t2 = q("transfer");

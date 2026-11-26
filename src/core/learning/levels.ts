@@ -3,30 +3,44 @@
  * of its key points stands at.
  *
  * Hides the state machine. An idea's level is a function of its key points'
- * confirmed cold outcomes, taken in the order they happened, never of
- * `now` (time only decides what is ready, worth revisiting and remembered
- * for). Steps time a point's return; they do not make the level, so one Not
- * yet cannot drop an idea at once. Every outcome and every point's place on the
- * gap table was worked out once, in replay, with `evidence` and `schedule`.
+ * confirmed cold outcomes, taken in the order they happened, and of the gap
+ * each recall survived since the point's last exposure (a first read of a
+ * card that teaches it, or any answer on it: schedule.ts), never of `now`
+ * (time only decides what is ready, worth revisiting, asked as the transfer
+ * case and remembered for). Steps time a point's return; they do not make the
+ * level, so one Not yet cannot drop an idea at once. Every outcome, survived
+ * gap and place on the gap table was worked out once, in replay, with
+ * `evidence`, `cold` and `schedule`.
  * - New: not opened and never answered. Learning: opened.
- * - Learned: every key point has `learnedSuccesses` confirmed cold successes (so
- *   on that many days), one of them typed.
- * - Holding: Learned, and then, every key point has a confirmed cold success
- *   after a gap of the table's Holding gap from its previous success, and one
- *   transfer case has been passed cold. So Holding is never reached on the
- *   answer that reaches Learned. An "I already know this" run that passes on a
- *   New or Learning idea makes it Holding at once.
+ * - Learned: every key point has `learnedSuccesses` confirmed cold successes
+ *   (so on that many days), one of them typed, and one of them survived the
+ *   table's gap at `learnedSuccesses - 1` (the 2-day gap).
+ * - Holding: Learned, every key point has a confirmed cold success that
+ *   survived the table's Holding gap (`holdingGapIndex`, 14 days) and had at
+ *   least `learnedSuccesses - 1` confirmed successes before it (it is at least
+ *   the success that made the point Learned), and one transfer case has been
+ *   passed cold. Learned and Holding may be reached on the same answer: read on
+ *   day 0, right on day 1 and right again with the transfer case on day 22 is
+ *   Holding on day 22. An "I already know this" run that passes on a New or
+ *   Learning idea makes it Holding at once.
  * - Mastered: the learner's mark, shown only on an idea that has been Holding;
  *   a Mastered idea does not drop.
  * - A drop is `dropMisses` confirmed cold Not yets on one key point, with no
  *   confirmed cold success between, after the idea reached Learned or Holding
  *   (misses before that are forgotten): one level down. That point must then
  *   succeed once more, and a Holding idea needs its long-gap success again,
- *   counted from that recovery. Partly is not a miss.
+ *   after that recovery. Partly is not a miss.
+ * - The transfer case is asked of a point (`needsTransfer`) while the idea is
+ *   Learning or Learned and has passed none, once the point has
+ *   `learnedSuccesses - 1` confirmed cold successes and its last exposure is
+ *   the Holding gap behind: so the visit that first meets that gap can reach
+ *   Holding.
  * - Worth revisiting (on a Learned or Holding idea): a point has an unanswered
- *   confirmed miss, or is more than `revisitFactor` of its own gaps past ready.
- * - Remembered for: the least, over the key points, of the longest gap each was
- *   recalled across.
+ *   confirmed miss, is recovering from a drop, is more than `revisitFactor` of
+ *   its own gaps past ready, or its last `partlyRevisit` confirmed cold answers
+ *   were all Partly.
+ * - Remembered for: the least, over the key points, of the longest gap a
+ *   confirmed cold success of each survived.
  * - A frozen idea shows the level it stood at; its answers while frozen counted
  *   for nothing, and nothing in it is ready until a new lesson.
  *
@@ -46,15 +60,15 @@ export type Level = "new" | "learning" | "learned" | "holding" | "mastered";
 export interface PointStanding {
   id: KeyPointId;
   text: string;
-  /** Cold successes as the gap table counts them. */
+  /** The gaps of the table the point has been recalled across. */
   step: number;
   ready: boolean;
   readyAt: number | null;
   worthRevisiting: boolean;
   last: { mark: Mark; confirmed: boolean; at: number } | null;
-  /** Its next question must be typed: two cold successes and none typed. */
+  /** Its next question must be typed: `typedAfterUntyped` confirmed cold successes and none typed. */
   needsTyped: boolean;
-  /** Its next question is the unseen transfer case: the idea is Learned, has passed none, and this point is at its long revisit (`holdingGapIndex`). */
+  /** Its next question is the unseen transfer case: the idea has passed none, and this point's last exposure is the Holding gap behind. */
   needsTransfer: boolean;
   /** How many of its own gaps past ready it is (0 until ready): ranks the ready points. */
   overdue: number;
@@ -63,7 +77,7 @@ export interface PointStanding {
 export interface IdeaStanding {
   level: Level;
   worthRevisiting: boolean;
-  /** ms; the weakest point's longest recalled gap. */
+  /** ms; the weakest point's longest survived gap. */
   rememberedFor: number | null;
   /** A reported or failed lesson: answers while it stands count for nothing. */
   frozen: boolean;
@@ -76,17 +90,23 @@ export interface IdeaStanding {
 }
 
 interface P {
+  /** Confirmed cold successes. */
   succ: number;
   typed: boolean;
+  /** A confirmed cold success survived the gap before Learned (`gapsDays[learnedSuccesses - 1]`). */
+  spaced: boolean;
+  /** A confirmed cold success survived the Holding gap, from the point's Learned-making success on. */
   long: boolean;
   misses: number;
   recover: boolean;
-  lastSuccAt: number | null;
+  /** Confirmed cold answers that were Partly, in a row up to now. */
+  partlyRun: number;
+  /** The longest gap a confirmed cold success survived. */
   longest: number;
 }
 
 type Item =
-  | { at: number; id: string; kind: "cold"; kp: KeyPointId; outcome: Outcome; typed: boolean }
+  | { at: number; id: string; kind: "cold"; kp: KeyPointId; outcome: Outcome; typed: boolean; survived: number | null }
   | { at: number; id: string; kind: "transfer" }
   | { at: number; id: string; kind: "run" };
 
@@ -95,7 +115,9 @@ const ORDER = ["learning", "learned", "holding"] as const;
 export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStanding {
   const frozen = idea.frozen;
   const points = idea.keyPoints;
-  const holdGap = waitFor(rules.gapsDays[Math.min(rules.holdingGapIndex, rules.gapsDays.length - 1)]!, rules);
+  const gapAt = (i: number) => waitFor(rules.gapsDays[Math.min(Math.max(i, 0), rules.gapsDays.length - 1)]!, rules);
+  const spacedGap = gapAt(rules.learnedSuccesses - 1);
+  const holdGap = gapAt(rules.holdingGapIndex);
 
   // The stream the machine runs over: confirmed cold outcomes, transfer cases passed cold, "I already know this" runs passed.
   const stream: Item[] = [];
@@ -110,7 +132,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
       answered = true;
       last.set(k.id, { mark: o.mark, confirmed: o.confirmed, at: a.at });
       if (a.counts !== "cold") continue;
-      if (o.confirmed) stream.push({ at: a.at, id: a.id, kind: "cold", kp: k.id, outcome: o, typed: a.form === "typed" });
+      if (o.confirmed) stream.push({ at: a.at, id: a.id, kind: "cold", kp: k.id, outcome: o, typed: a.form === "typed", survived: a.survived });
       if (a.form === "typed" && o.pending) awaiting.add(k.id);
       if (a.type === "transfer") {
         const t = transfers.get(a.id) ?? { at: a.at, ok: true, seen: 0 };
@@ -124,18 +146,23 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   for (const at of idea.passedRuns) stream.push({ at, id: `run${at}`, kind: "run" });
   stream.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 
-  const state = new Map<KeyPointId, P>(points.map((k) => [k.id, { succ: 0, typed: false, long: false, misses: 0, recover: false, lastSuccAt: null, longest: 0 }]));
+  const state = new Map<KeyPointId, P>(
+    points.map((k) => [k.id, { succ: 0, typed: false, spaced: false, long: false, misses: 0, recover: false, partlyRun: 0, longest: 0 }]),
+  );
   const begun = idea.opened || answered || idea.cardReads.length > 0;
   let level: (typeof ORDER)[number] | "new" = begun ? "learning" : "new";
   let transfer = false;
   let everHolding = false;
   const everyPoint = (ok: (p: P) => boolean) => points.length > 0 && points.every((k) => ok(state.get(k.id)!));
+  // One answer can make an idea Learned and Holding at once.
   const promote = () => {
-    if (level === "learning" && everyPoint((p) => p.succ >= rules.learnedSuccesses && p.typed && !p.recover)) level = "learned";
-    else if (level === "learned" && transfer && everyPoint((p) => p.long && !p.recover)) level = "holding";
-    else return;
-    for (const p of state.values()) p.misses = 0; // a miss counts toward a drop only from the level it was made at
-    if (level === "holding") everHolding = true;
+    for (;;) {
+      if (level === "learning" && everyPoint((p) => p.succ >= rules.learnedSuccesses && p.typed && p.spaced && !p.recover)) level = "learned";
+      else if (level === "learned" && transfer && everyPoint((p) => p.long && !p.recover)) level = "holding";
+      else return;
+      for (const p of state.values()) p.misses = 0; // a miss counts toward a drop only from the level it was made at
+      if (level === "holding") everHolding = true;
+    }
   };
   for (const item of stream) {
     if (item.kind === "transfer") transfer = true;
@@ -144,6 +171,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         for (const p of state.values()) {
           p.succ = Math.max(p.succ, rules.learnedSuccesses);
           p.typed = true;
+          p.spaced = true;
           p.long = true;
           p.recover = false;
           p.misses = 0;
@@ -153,19 +181,22 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
         everHolding = true;
       }
     } else {
-      const { kp, outcome, at, typed } = item;
+      const { kp, outcome, typed, survived } = item;
       const p = state.get(kp)!;
       if (succeeded(outcome.mark)) {
-        const prev = p.lastSuccAt ?? points.find((k) => k.id === kp)?.readAt ?? null;
-        if (prev !== null) p.longest = Math.max(p.longest, at - prev);
-        // The long-gap success counts once the idea is Learned, and not while the point is recovering from a drop.
-        if (level !== "learning" && !p.recover && p.lastSuccAt !== null && at - p.lastSuccAt >= holdGap) p.long = true;
+        const gap = survived ?? 0;
+        p.longest = Math.max(p.longest, gap);
+        if (gap >= spacedGap) p.spaced = true;
+        // The long-gap success counts from the Learned-making success on, and not while the point is recovering from a drop.
+        if (!p.recover && p.succ >= rules.learnedSuccesses - 1 && gap >= holdGap) p.long = true;
         p.succ += 1;
         if (typed) p.typed = true;
         p.misses = 0;
         p.recover = false;
-        p.lastSuccAt = at;
-      } else if (outcome.mark === "notYet") {
+        p.partlyRun = 0;
+      } else if (outcome.mark === "partly") p.partlyRun += 1;
+      else {
+        p.partlyRun = 0;
         p.misses += 1;
         if (p.misses >= rules.dropMisses && (level === "learned" || level === "holding") && !(idea.mastered && everHolding)) {
           if (level === "holding") p.long = false;
@@ -183,16 +214,18 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
   const out = points.map((k): PointStanding => {
     const p = state.get(k.id)!;
     const overdue = returns ? overdueBy(k.track, now) : 0;
+    const exposed = k.track.exposedAt;
     return {
       id: k.id,
       text: k.text,
       step: k.track.step,
       ready: returns && isReady(k.track, now),
       readyAt: k.track.readyAt,
-      worthRevisiting: (shown === "learned" || shown === "holding") && !frozen && (p.misses > 0 || p.recover || overdue > rules.revisitFactor),
+      worthRevisiting: (shown === "learned" || shown === "holding") && !frozen && (p.misses > 0 || p.recover || overdue > rules.revisitFactor || p.partlyRun >= rules.partlyRevisit),
       last: last.get(k.id) ?? null,
       needsTyped: (shown === "learning" || shown === "learned" || shown === "holding") && needsTyped(p.succ, p.typed, awaiting.has(k.id), rules),
-      needsTransfer: shown === "learned" && !transfer && k.track.step >= rules.holdingGapIndex,
+      needsTransfer:
+        (shown === "learning" || shown === "learned") && !transfer && p.succ >= rules.learnedSuccesses - 1 && exposed !== null && now - exposed >= holdGap,
       overdue,
     };
   });

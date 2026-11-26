@@ -5,8 +5,9 @@
  *
  * Hides the rule. An answer is the first attempt at a key point in a day, and
  * only that is evidence. It is practice when any of these holds:
- * - the device says so for a reason only it knows (notes were open, a refresher
- *   came just before, it is a re-ask, it was in the lesson). A claim of practice
+ * - the device says so for a reason only it knows (notes were open, it is a
+ *   re-ask, it was in the lesson; older records also say a refresher came just
+ *   before, and are read the same). A claim of practice
  *   for a reason the record can work out (not ready, not the first today, seen
  *   recently, guessing) is not kept: it is worked out again;
  * - the answer was cancelled by a reported error, or the idea's lesson it
@@ -21,12 +22,14 @@
  * What a caller may rely on: `judge`, `wouldCount` and `foldPoint` are pure.
  * `foldPoint` takes one key point's answers in the order of events and,
  * because each verdict depends on the cold answers before it, gives the same
- * verdicts on every device that holds the same events.
+ * verdicts on every device that holds the same events. It is also where a
+ * point's exposures (its cards' first reads and its answers) are folded into
+ * its track, so the gap each answer survived is decided here, once.
  */
 import type { AttemptInput } from "../types";
 import type { Outcome } from "./evidence";
 import type { Rules } from "./rules";
-import { advance, isReady, knownAt, start, type Track } from "./schedule";
+import { advance, expose, isReady, knownAt, start, survivedAt, type Track } from "./schedule";
 
 export type ColdWhy = NonNullable<AttemptInput["why"]>;
 
@@ -86,22 +89,34 @@ export interface RunPassed {
 }
 
 /**
- * The verdicts for one key point's answers (null for a run marker), in the order of events, and the track it ends on.
- * `anchor` is when the point's lesson was first read, or null.
+ * The verdicts for one key point's answers (null for a run marker), in the order of events, the gap each answer survived
+ * (schedule.ts; null for a run marker or a point not yet exposed), and the track it ends on. `reads` is every first read of a
+ * card that teaches the point, in any lesson of its idea, sorted by time.
  */
-export function foldPoint(items: readonly (PointAnswer | RunPassed)[], anchor: number | null, rules: Rules): { verdicts: (Verdict | null)[]; track: Track } {
-  let track = start(anchor, rules);
+export function foldPoint(
+  items: readonly (PointAnswer | RunPassed)[],
+  reads: readonly number[],
+  rules: Rules,
+): { verdicts: (Verdict | null)[]; survived: (number | null)[]; track: Track } {
+  let track = start(reads[0] ?? null, rules);
+  let r = 0;
   const verdicts: (Verdict | null)[] = [];
+  const survived: (number | null)[] = [];
   for (const a of items) {
     if ("passed" in a) {
       track = knownAt(track, a.at, rules);
       verdicts.push(null);
+      survived.push(null);
       continue;
     }
+    for (; r < reads.length && reads[r]! <= a.at; r++) track = expose(track, reads[r]!);
+    survived.push(survivedAt(track, a.at));
     const v = judge({ ...a, speaksTo: !a.leftOut }, track, rules);
     verdicts.push(v);
-    // A cancelled answer never happened, and a frozen one is on hold: neither moves the point.
-    if (!a.cancelled && !a.frozen) track = advance(track, { at: a.at, counts: v.counts, timing: a.outcome?.timing ?? null, error: a.outcome?.error ?? false }, rules);
+    // A cancelled answer never happened; a frozen one is on hold and moves nothing, but the learner did see the point.
+    if (a.frozen && !a.cancelled) track = expose(track, a.at);
+    else if (!a.cancelled) track = advance(track, { at: a.at, counts: v.counts, timing: a.outcome?.timing ?? null, error: a.outcome?.error ?? false }, rules);
   }
-  return { verdicts, track };
+  for (; r < reads.length; r++) track = expose(track, reads[r]!);
+  return { verdicts, survived, track };
 }

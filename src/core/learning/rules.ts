@@ -17,7 +17,10 @@
 export interface Rules {
   /** Of two cold answers on one key point within this many hours, the later is practice. */
   readonly coldWindowHours: number;
-  /** The days between a key point's successive cold successes, one per step. */
+  /**
+   * The gap table: the least wait before a key point's next cold answer, one per step. A step is a gap the point has been
+   * recalled across, measured from its last exposure (schedule.ts), so a late return proves the gaps it survived.
+   */
   readonly gapsDays: readonly number[];
   /** A tap question answered within this many days is practice. */
   readonly seenDays: number;
@@ -37,15 +40,13 @@ export interface Rules {
   readonly firstBank: number;
   /** A key point with fewer fresh practice questions than this is about to run out: the idea's bank is topped up (`runningOut`). */
   readonly refillBelow: number;
-  /** The most refreshers shown in one sitting. */
-  readonly maxRefreshers: number;
-  /** A learner with no answer in a Space for this many days is "first back". */
+  /** A learner with no answer in a Space for this many days is "back after a break", for the close's first line. */
   readonly firstBackDays: number;
   /** How many new ideas are prepared ahead of the learner, from where they are, in the Space they are working in. */
   readonly prepareAhead: number;
   /** The share of must-haves ticked above which the self-mark is Mostly. */
   readonly selfMark: { readonly mostly: number };
-  /** Confirmed cold successes, on distinct days, that an idea's key point needs for Learned. */
+  /** Confirmed cold successes, on distinct days, that an idea's key point needs for Learned (one of them recalled across the gap before it, one typed). */
   readonly learnedSuccesses: number;
   /** Confirmed misses, on different days, that drop a level. */
   readonly dropMisses: number;
@@ -53,8 +54,6 @@ export interface Rules {
   readonly retryDays: number;
   /** After this many untyped successes in a row, the next question is typed. */
   readonly typedAfterUntyped: number;
-  /** The fewest and most questions asked of one key point in a sitting. */
-  readonly questionsPerPoint: readonly [number, number];
   /** Typed answers are graded by the model in batches of this size. */
   readonly gradeBatch: number;
   /** A question disputed this many times is retired. */
@@ -67,8 +66,16 @@ export interface Rules {
   readonly transferUnseen: number;
   /** A notes hint is shown at most this many times. */
   readonly notesHintShows: number;
-  /** Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. */
+  /** Holding reads the gap at this index of `gapsDays` (the 14-day one), never a literal. A late return's credit stops at this step. */
   readonly holdingGapIndex: number;
+  /** A visit for both: the most review questions asked before the new idea, beyond those on the new idea's prerequisites. */
+  readonly reviewBlock: number;
+  /** A key point missed in a visit is re-taught and asked again until right once, at most this many times in the visit. */
+  readonly relearnTries: number;
+  /** Other questions asked between a miss and its next re-ask, when there are any to ask. */
+  readonly relearnSpacing: number;
+  /** A Learned or Holding idea is worth revisiting when a key point's last this many confirmed cold answers were all Partly. */
+  readonly partlyRevisit: number;
   /** The most characters a typed answer may have: more is not accepted by the box, and a longer one already in the record is cut before it is graded. */
   readonly answerMaxChars: number;
   /** An idea with this many key points or more is offered a split. */
@@ -89,7 +96,7 @@ export interface Rules {
 
 export const DEFAULT_RULES: Rules = {
   coldWindowHours: 16,
-  gapsDays: [1, 2, 2, 14, 60, 120],
+  gapsDays: [1, 2, 14, 60, 120],
   seenDays: 21,
   notesMinutes: 30,
   revisitFactor: 2,
@@ -97,22 +104,24 @@ export const DEFAULT_RULES: Rules = {
   bankMin: 6,
   firstBank: 2,
   refillBelow: 2,
-  maxRefreshers: 3,
   firstBackDays: 7,
   prepareAhead: 1,
   selfMark: { mostly: 0.5 },
-  learnedSuccesses: 3,
+  learnedSuccesses: 2,
   dropMisses: 2,
   retryDays: 1,
-  typedAfterUntyped: 2,
-  questionsPerPoint: [1, 2],
+  typedAfterUntyped: 1,
   gradeBatch: 3,
   retireDisputes: 2,
   rewritesPerDay: 3,
   retireQuoteFails: 2,
   transferUnseen: 1,
   notesHintShows: 3,
-  holdingGapIndex: 3,
+  holdingGapIndex: 2,
+  reviewBlock: 5,
+  relearnTries: 3,
+  relearnSpacing: 2,
+  partlyRevisit: 2,
   answerMaxChars: 4000,
   splitPoints: 5,
   splitPartlyPoints: 2,
@@ -151,9 +160,6 @@ export function parseRules(text: string | null): Rules {
   const nested = (key: string): Record<string, unknown> => (isObject(raw[key]) ? (raw[key] as Record<string, unknown>) : {});
   const gaps = raw["gapsDays"];
   const gapsDays = Array.isArray(gaps) && gaps.length === d.gapsDays.length && gaps.every(positive) && gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!) ? [...gaps] : d.gapsDays;
-  const perPoint = raw["questionsPerPoint"];
-  const questionsPerPoint: readonly [number, number] =
-    Array.isArray(perPoint) && perPoint.length === 2 && atLeastOne(perPoint[0]) && atLeastOne(perPoint[1]) && perPoint[0] <= perPoint[1] ? [perPoint[0], perPoint[1]] : d.questionsPerPoint;
   const bankMin = pick(raw["bankMin"], whole, d.bankMin);
   return {
     coldWindowHours: pick(raw["coldWindowHours"], nonNegative, d.coldWindowHours),
@@ -165,7 +171,6 @@ export function parseRules(text: string | null): Rules {
     bankMin,
     firstBank: pick(raw["firstBank"], (v): v is number => atLeastOne(v) && v <= bankMin, Math.min(d.firstBank, bankMin)),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
-    maxRefreshers: pick(raw["maxRefreshers"], whole, d.maxRefreshers),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),
     prepareAhead: pick(raw["prepareAhead"], whole, d.prepareAhead),
     selfMark: { mostly: pick(nested("selfMark")["mostly"], share, d.selfMark.mostly) },
@@ -173,7 +178,6 @@ export function parseRules(text: string | null): Rules {
     dropMisses: pick(raw["dropMisses"], atLeastOne, d.dropMisses),
     retryDays: pick(raw["retryDays"], nonNegative, d.retryDays),
     typedAfterUntyped: pick(raw["typedAfterUntyped"], atLeastOne, d.typedAfterUntyped),
-    questionsPerPoint,
     gradeBatch: pick(raw["gradeBatch"], atLeastOne, d.gradeBatch),
     retireDisputes: pick(raw["retireDisputes"], atLeastOne, d.retireDisputes),
     rewritesPerDay: pick(raw["rewritesPerDay"], atLeastOne, d.rewritesPerDay),
@@ -187,6 +191,10 @@ export function parseRules(text: string | null): Rules {
     mergeWords: pick(raw["mergeWords"], atLeastOne, d.mergeWords),
     offerSnoozeDays: pick(raw["offerSnoozeDays"], nonNegative, d.offerSnoozeDays),
     holdingGapIndex: pick(raw["holdingGapIndex"], (v): v is number => whole(v) && v < gapsDays.length, d.holdingGapIndex),
+    reviewBlock: pick(raw["reviewBlock"], whole, d.reviewBlock),
+    relearnTries: pick(raw["relearnTries"], whole, d.relearnTries),
+    relearnSpacing: pick(raw["relearnSpacing"], whole, d.relearnSpacing),
+    partlyRevisit: pick(raw["partlyRevisit"], atLeastOne, d.partlyRevisit),
     answerMaxChars: pick(raw["answerMaxChars"], atLeastOne, d.answerMaxChars),
     stopAfterMisses: pick(raw["stopAfterMisses"], atLeastOne, d.stopAfterMisses),
     undoSeconds: pick(raw["undoSeconds"], positive, d.undoSeconds),

@@ -5,7 +5,7 @@ describe("the rules", () => {
   it("hold every number of the learning design", () => {
     expect(DEFAULT_RULES).toEqual({
       coldWindowHours: 16,
-      gapsDays: [1, 2, 2, 14, 60, 120],
+      gapsDays: [1, 2, 14, 60, 120],
       seenDays: 21,
       notesMinutes: 30,
       revisitFactor: 2,
@@ -13,22 +13,24 @@ describe("the rules", () => {
       bankMin: 6,
       firstBank: 2,
       refillBelow: 2,
-      maxRefreshers: 3,
       firstBackDays: 7,
       prepareAhead: 1,
       selfMark: { mostly: 0.5 },
-      learnedSuccesses: 3,
+      learnedSuccesses: 2,
       dropMisses: 2,
       retryDays: 1,
-      typedAfterUntyped: 2,
-      questionsPerPoint: [1, 2],
+      typedAfterUntyped: 1,
       gradeBatch: 3,
       retireDisputes: 2,
       rewritesPerDay: 3,
       retireQuoteFails: 2,
       transferUnseen: 1,
       notesHintShows: 3,
-      holdingGapIndex: 3,
+      holdingGapIndex: 2,
+      reviewBlock: 5,
+      relearnTries: 3,
+      relearnSpacing: 2,
+      partlyRevisit: 2,
       answerMaxChars: 4000,
       splitPoints: 5,
       splitPartlyPoints: 2,
@@ -69,27 +71,25 @@ describe("the rules", () => {
   });
 
   it("a gaps list is taken whole or not at all", () => {
-    expect(parseRules('{"gapsDays": [1, 1, 1, 7, 30, 90]}').gapsDays).toEqual([1, 1, 1, 7, 30, 90]);
-    expect(parseRules('{"gapsDays": [1, 1, 1, 7, 30, "x"]}').gapsDays).toEqual(DEFAULT_RULES.gapsDays);
+    expect(parseRules('{"gapsDays": [1, 1, 7, 30, 90]}').gapsDays).toEqual([1, 1, 7, 30, 90]);
+    expect(parseRules('{"gapsDays": [1, 1, 7, 30, "x"]}').gapsDays).toEqual(DEFAULT_RULES.gapsDays);
   });
 
   it("a gaps list that decreases is refused, and a revisit factor under 1", () => {
-    expect(parseRules('{"gapsDays": [120, 60, 14, 2, 2, 1]}').gapsDays).toEqual(DEFAULT_RULES.gapsDays);
-    expect(parseRules('{"gapsDays": [1, 1, 1, 1, 1, 1]}').gapsDays).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(parseRules('{"gapsDays": [120, 60, 14, 2, 1]}').gapsDays).toEqual(DEFAULT_RULES.gapsDays);
+    expect(parseRules('{"gapsDays": [1, 1, 1, 1, 1]}').gapsDays).toEqual([1, 1, 1, 1, 1]);
     expect(parseRules('{"revisitFactor": 0.5}').revisitFactor).toBe(2);
     expect(parseRules('{"revisitFactor": 1}').revisitFactor).toBe(1);
   });
 
   it("the later keys apply one by one and fall back on their own", () => {
-    expect(parseRules('{"learnedSuccesses": 4, "dropMisses": 0, "questionsPerPoint": [2, 3], "holdingGapIndex": 4}')).toEqual({
+    expect(parseRules('{"learnedSuccesses": 4, "dropMisses": 0, "holdingGapIndex": 4, "reviewBlock": 8, "partlyRevisit": 0}')).toEqual({
       ...DEFAULT_RULES,
       learnedSuccesses: 4,
-      questionsPerPoint: [2, 3],
       holdingGapIndex: 4,
+      reviewBlock: 8,
     });
-    expect(parseRules('{"questionsPerPoint": [3, 1]}').questionsPerPoint).toEqual([1, 2]);
-    expect(parseRules('{"questionsPerPoint": [1]}').questionsPerPoint).toEqual([1, 2]);
-    expect(parseRules('{"holdingGapIndex": 6}').holdingGapIndex).toBe(3);
+    expect(parseRules('{"holdingGapIndex": 5}').holdingGapIndex).toBe(2);
     expect(parseRules('{"answerMaxChars": 500}').answerMaxChars).toBe(500);
     expect(parseRules('{"answerMaxChars": 0}').answerMaxChars).toBe(4000);
     expect(parseRules('{"gradeBatch": 2.5, "retireDisputes": "2", "notesHintShows": 0}')).toEqual({ ...DEFAULT_RULES, notesHintShows: 0 });

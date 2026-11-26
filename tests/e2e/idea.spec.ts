@@ -171,10 +171,11 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
   }
 });
 
-test("at the third success with none typed the next question is typed; the fake grader agrees and the idea is Learned", async () => {
+test("at the second success with none typed the next question is typed; the fake grader agrees and the idea is Learned", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
   const model = await fakeSpacesModel(scratch, 10);
-  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
+  // One tap success 8 days ago: the typed answer now is the second success, and it survived more than the 2-day gap.
+  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8] }))) });
   try {
     const win = await app.firstWindow();
     await open(win);

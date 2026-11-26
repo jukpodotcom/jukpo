@@ -1,29 +1,40 @@
 /**
  * Schedule: when a key point comes back, and what to ask first. The one place
- * that decides "when does this point come back?" (and, with it, which ready
- * point ranks first and when its next question must be typed). Deterministic,
- * no model call, no fitted model.
+ * that decides "when does this point come back?" and "what gap did this
+ * recall survive?" (and, with them, which ready point ranks first and when its
+ * next question must be typed). Deterministic, no model call, no fitted model.
  *
  * Hides the gap table and how a point moves along it. A `Track` is one key
- * point's place on the table: its step (cold successes as the table counts
- * them), when it was last answered cold, and from when it is ready. The gaps
- * are minimums, never deadlines: a point is ready once its gap has passed and
- * stays ready.
+ * point's place on the table: its step (the gaps it has been recalled
+ * across), its cold successes, its last cold answer, its last exposure, and
+ * from when it is ready. The gaps are minimums, never deadlines: a point is
+ * ready once its gap has passed and stays ready.
  * - A "day" is the cold window (16 hours), so a gap of N days has passed after
  *   N × 24 h less the 8 h the window leaves (a 1-day gap is 16 h). This is the
  *   one day-rule: `cold.ts` asks it whether an answer is early.
- * - A success (Got it or Mostly) takes one step; after a gap that covers the
- *   next step's gap too, two (never more).
+ * - An exposure is a first read of a card that teaches the point, or any
+ *   answer on it that was not cancelled (cold or practice, frozen or not). A
+ *   recall survived the time since the point's last exposure before it (a card
+ *   read at or before the answer's time is before it); a point never exposed
+ *   survived nothing (null).
+ * - A success (Got it or Mostly) proves every gap of the table it survived.
+ *   It moves the step up when it proves the current step's gap: by one past
+ *   Holding's step (`holdingGapIndex`), and up to Holding's step at once below
+ *   it, so a late return is credited with the gaps it survived. Before
+ *   `learnedSuccesses` successes the step is at most the successes, so one
+ *   recall never lands a point at the long gap. A success that survived less
+ *   than its step's gap keeps the step and comes back after the same gap.
  * - Partly holds the step; Not yet steps back one. Either brings the point back
  *   after `retryDays`.
- * - A passed "I already know this" run takes a point that is not yet Learned to Holding's step.
+ * - The next return is measured from the cold answer.
+ * - A passed "I already know this" run takes a point with fewer successes than Learned needs to Holding's step.
  * - A point never read and never answered has no readiness (`readyAt` null):
  *   it is not on the schedule, and nothing is held against its first cold answer.
  *
  * What a caller may rely on: every function is pure and returns a new Track;
- * `advance` is applied to a point's answers in the order of events; a practice
- * answer moves nothing except that a stated error brings the point back within
- * a retry.
+ * `advance` and `expose` are applied to a point's answers in the order of
+ * events; a practice answer moves nothing but the exposure, except that a
+ * stated error brings the point back within a retry.
  */
 import type { Mark } from "../types";
 import { succeeded } from "./evidence";
@@ -32,12 +43,16 @@ import type { Rules } from "./rules";
 export const DAY_MS = 86_400_000;
 
 export interface Track {
-  /** Cold successes as the gap table counts them (a late return may count for two). */
+  /** The gaps of the table the point has been recalled across: where its next gap is read. */
   readonly step: number;
+  /** Cold successes, by the mark that times the return. */
+  readonly successes: number;
   /** The last cold answer, or null. */
   readonly lastColdAt: number | null;
-  /** The lesson was read (or the first answer given) at this time, or null if neither. */
+  /** The lesson was first read (or an "I already know this" run passed) at this time, or null if neither. */
   readonly anchor: number | null;
+  /** The last exposure (a first read of a card teaching the point, or an answer on it), or null if none. */
+  readonly exposedAt: number | null;
   /** The point is ready from here; null when it is not on the schedule. */
   readonly readyAt: number | null;
   /** The nominal wait `readyAt` was set with, in ms: what "twice its gap" and a rank are measured against. */
@@ -48,13 +63,19 @@ export interface Track {
 export const waitFor = (days: number, rules: Rules): number => Math.max(0, days * DAY_MS - (DAY_MS - rules.coldWindowHours * 3_600_000));
 
 const gapDays = (step: number, rules: Rules): number => rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)]!;
-/** The nominal wait after `step` cold successes, in ms. */
+/** The nominal wait after `step`, in ms. */
 export const gapMsOf = (step: number, rules: Rules): number => gapDays(step, rules) * DAY_MS;
 
-/** A point whose lesson was read at `anchor` (null: never read). */
+/** A point whose lesson was first read at `anchor` (null: never read), before any exposure is folded in. */
 export function start(anchor: number | null, rules: Rules): Track {
-  return { step: 0, lastColdAt: null, anchor, readyAt: anchor === null ? null : anchor + waitFor(gapDays(0, rules), rules), gapMs: gapMsOf(0, rules) };
+  return { step: 0, successes: 0, lastColdAt: null, anchor, exposedAt: null, readyAt: anchor === null ? null : anchor + waitFor(gapDays(0, rules), rules), gapMs: gapMsOf(0, rules) };
 }
+
+/** The point was exposed at `at` (a card that teaches it read, or an answer on it). */
+export const expose = (t: Track, at: number): Track => (t.exposedAt !== null && t.exposedAt >= at ? t : { ...t, exposedAt: at });
+
+/** The gap a recall at `at` survived: the time since the point's last exposure, or null if it had none. */
+export const survivedAt = (t: Track, at: number): number | null => (t.exposedAt === null ? null : at - t.exposedAt);
 
 export interface Answer {
   readonly at: number;
@@ -67,8 +88,20 @@ export interface Answer {
 
 const retry = (t: Track, at: number, rules: Rules): Track => ({ ...t, readyAt: at + waitFor(rules.retryDays, rules), gapMs: rules.retryDays * DAY_MS });
 
-/** The track after one more answer on the point. */
+/** The step after a success that survived `survived` ms, the point's `successes`-th. */
+function stepAfter(t: Track, survived: number | null, successes: number, rules: Rules): number {
+  const proved = survived === null ? 0 : rules.gapsDays.filter((d) => waitFor(d, rules) <= survived).length;
+  let step = t.step;
+  if (proved > t.step) step = t.step >= rules.holdingGapIndex ? t.step + 1 : Math.max(t.step + 1, Math.min(proved, rules.holdingGapIndex));
+  return successes < rules.learnedSuccesses ? Math.min(step, successes) : step;
+}
+
+/** The track after one more answer on the point (which is also an exposure). */
 export function advance(t: Track, a: Answer, rules: Rules): Track {
+  return expose(move(t, a, rules), a.at);
+}
+
+function move(t: Track, a: Answer, rules: Rules): Track {
   if (a.counts === "cold" && a.timing === null) return { ...t, lastColdAt: a.at }; // not graded yet: it still uses up the day
   if (a.counts !== "cold" || a.timing === null) {
     // Practice moves nothing, except that a stated error brings the point back within a retry.
@@ -76,17 +109,16 @@ export function advance(t: Track, a: Answer, rules: Rules): Track {
     return a.error && (t.readyAt === null || soon < t.readyAt) ? retry(t, a.at, rules) : t;
   }
   if (succeeded(a.timing)) {
-    const base = t.lastColdAt ?? t.anchor;
-    const double = base !== null && a.at - base >= waitFor(gapDays(t.step, rules) + gapDays(t.step + 1, rules), rules);
-    const step = t.step + (double ? 2 : 1);
-    return { ...t, step, lastColdAt: a.at, readyAt: a.at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
+    const successes = t.successes + 1;
+    const step = stepAfter(t, survivedAt(t, a.at), successes, rules);
+    return { ...t, step, successes, lastColdAt: a.at, readyAt: a.at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
   }
   return retry({ ...t, step: a.timing === "notYet" ? Math.max(0, t.step - 1) : t.step, lastColdAt: a.at }, a.at, rules);
 }
 
-/** A passed "I already know this" run at `at`: the point is at Holding's step (the 14-day gap), and comes back after it. Only a point not yet Learned (fewer successes than Learned needs) is moved. */
+/** A passed "I already know this" run at `at`: the point is at Holding's step (the 14-day gap), and comes back after it. Only a point with fewer successes than Learned needs is moved. */
 export function knownAt(t: Track, at: number, rules: Rules): Track {
-  if (t.step >= rules.learnedSuccesses) return t;
+  if (t.successes >= rules.learnedSuccesses) return t;
   const step = Math.max(t.step, rules.holdingGapIndex);
   return { ...t, step, lastColdAt: at, anchor: t.anchor ?? at, readyAt: at + waitFor(gapDays(step, rules), rules), gapMs: gapMsOf(step, rules) };
 }
