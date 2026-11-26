@@ -59,8 +59,12 @@ test("a day of a Space's grid opens its History at that day; picking it again, o
     const yesterday = dayOf(noon(1));
     // A day with nothing is not a button; a day with something says what it had.
     await expect(win.getByTestId("activity").locator(`[data-day="${dayOf(noon(40))}"]`)).not.toHaveAttribute("type", "button");
-    await cell(win, yesterday).hover();
-    await expect(win.getByRole("tooltip")).toContainText(/1 answer, 1 change$/);
+    // A tooltip opens on the pointer moving over its cell: if the grid drew again under a still pointer, move off and on again.
+    await expect(async () => {
+      await win.mouse.move(0, 0);
+      await cell(win, yesterday).hover();
+      await expect(win.getByRole("tooltip")).toContainText(/1 answer, 1 change$/, { timeout: 2000 });
+    }).toPass();
     await cell(win, yesterday).click();
 
     await expect(win.getByTestId("history-title")).toContainText("Optics");
