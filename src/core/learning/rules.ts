@@ -7,7 +7,7 @@
  * time. `parseRules` takes the file's text (or null for no file) and never
  * throws: text that is not a JSON object changes nothing, and a key whose
  * value is unusable (wrong type, negative, not finite, a list of the wrong
- * length, one that decreases, or a first bank larger than the bank) keeps its default while the good keys beside it still apply. Nested
+ * length, one that decreases, a range whose least is above its greatest, or a first bank larger than the bank's least size) keeps its default while the good keys beside it still apply. Nested
  * keys (`selfMark`) are checked the same way, each on its own.
  * Unknown keys are ignored.
  *
@@ -30,12 +30,21 @@ export interface Rules {
   readonly revisitFactor: number;
   /** Key points ready within this many days of each other are asked together. */
   readonly combineDays: number;
-  /** The least number of unretired questions a key point's bank holds. */
-  readonly bankMin: number;
+  /**
+   * A key point's weight is its must-haves plus its wrong answers; the lesson gives it `ceil(weight / checkWeight)` checks,
+   * kept within `checksPerPoint` (least, most). See `checksFor` in learning/bank.ts.
+   */
+  readonly checkWeight: number;
+  readonly checksPerPoint: readonly [number, number];
+  /**
+   * The number of unretired practice questions a key point's bank holds is its weight plus one, kept within `bankRange`
+   * (least, most). See `bankSizeOf` in learning/bank.ts.
+   */
+  readonly bankRange: readonly [number, number];
   /**
    * The practice questions per key point the first bank asks for: what a first practice needs (one or two questions on each
    * key point, and a re-ask after a miss can use the lesson's own check). The lesson is ready once they are written; the
-   * rest of the bank (up to `bankMin`, and the transfer cases) is prepared ahead after it. At most `bankMin`.
+   * rest of the bank (up to the point's size, and the transfer cases) is prepared ahead after it. At most the least of `bankRange`.
    */
   readonly firstBank: number;
   /** A key point with fewer fresh practice questions than this is about to run out: the idea's bank is topped up (`runningOut`). */
@@ -101,7 +110,9 @@ export const DEFAULT_RULES: Rules = {
   notesMinutes: 30,
   revisitFactor: 2,
   combineDays: 3,
-  bankMin: 6,
+  checkWeight: 3,
+  checksPerPoint: [1, 3],
+  bankRange: [3, 8],
   firstBank: 2,
   refillBelow: 2,
   firstBackDays: 7,
@@ -140,6 +151,8 @@ const whole = (v: unknown): v is number => nonNegative(v) && Number.isInteger(v)
 const atLeastOne = (v: unknown): v is number => whole(v) && v >= 1;
 const factor = (v: unknown): v is number => finite(v) && v >= 1;
 const share = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
+/** A (least, most) pair of whole numbers, each at least one. */
+const range = (v: unknown): v is readonly [number, number] => Array.isArray(v) && v.length === 2 && v.every(atLeastOne) && (v[0] as number) <= (v[1] as number);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `value` if it passes `ok`, else `fallback`. */
@@ -160,7 +173,7 @@ export function parseRules(text: string | null): Rules {
   const nested = (key: string): Record<string, unknown> => (isObject(raw[key]) ? (raw[key] as Record<string, unknown>) : {});
   const gaps = raw["gapsDays"];
   const gapsDays = Array.isArray(gaps) && gaps.length === d.gapsDays.length && gaps.every(positive) && gaps.every((g, i) => i === 0 || g >= gaps[i - 1]!) ? [...gaps] : d.gapsDays;
-  const bankMin = pick(raw["bankMin"], whole, d.bankMin);
+  const bankRange = pick(raw["bankRange"], range, d.bankRange);
   return {
     coldWindowHours: pick(raw["coldWindowHours"], nonNegative, d.coldWindowHours),
     gapsDays,
@@ -168,8 +181,10 @@ export function parseRules(text: string | null): Rules {
     notesMinutes: pick(raw["notesMinutes"], nonNegative, d.notesMinutes),
     revisitFactor: pick(raw["revisitFactor"], factor, d.revisitFactor),
     combineDays: pick(raw["combineDays"], nonNegative, d.combineDays),
-    bankMin,
-    firstBank: pick(raw["firstBank"], (v): v is number => atLeastOne(v) && v <= bankMin, Math.min(d.firstBank, bankMin)),
+    checkWeight: pick(raw["checkWeight"], atLeastOne, d.checkWeight),
+    checksPerPoint: pick(raw["checksPerPoint"], range, d.checksPerPoint),
+    bankRange,
+    firstBank: pick(raw["firstBank"], (v): v is number => atLeastOne(v) && v <= bankRange[0], Math.min(d.firstBank, bankRange[0])),
     refillBelow: pick(raw["refillBelow"], whole, d.refillBelow),
     firstBackDays: pick(raw["firstBackDays"], nonNegative, d.firstBackDays),
     prepareAhead: pick(raw["prepareAhead"], whole, d.prepareAhead),

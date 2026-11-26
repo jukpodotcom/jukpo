@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import type { Question } from "../types";
 import { tid } from "../testing/testkit";
-import { MIN_TYPES, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
+import { MIN_TYPES, bankSizeOf, checksFor, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 
 const DAY = 86_400_000;
@@ -13,7 +13,7 @@ const q = (type: Question["type"], over: Record<string, unknown> = {}): Question
   ({ id: tid("q", ++n), keyPoints: [K], type, form: "typed", prompt: "p", reference: "r", taughtBy: { sentence: "s" }, ...over }) as Question;
 const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
-const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [], wrongs: [], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
+const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [1, 2, 3], wrongs: [1, 2], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
 
 describe("which question next", () => {
@@ -188,12 +188,26 @@ describe("how many a key point needs, decided once", () => {
   it("asks for another type when the practice questions use fewer than three", () => {
     const same = Array.from({ length: 6 }, () => q("recall"));
     expect(refillNeed(point([...same, q("transfer")]), NOW, DEFAULT_RULES)).toEqual({ practice: MIN_TYPES - 1, transfer: false });
-    expect(needOf({ practice: 6, fresh: 6, types: 3, transfers: 1 }, DEFAULT_RULES)).toBeNull();
+    expect(needOf({ practice: 6, fresh: 6, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toBeNull();
   });
   it("is the larger of the three shortfalls", () => {
-    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
-    expect(needOf({ practice: 7, fresh: 1, types: 3, transfers: 1 }, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
-    expect(needOf({ practice: 6, fresh: 6, types: 1, transfers: 0 }, DEFAULT_RULES)).toEqual({ practice: 2, transfer: true });
+    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 7, fresh: 1, types: 3, transfers: 1 }, 5, DEFAULT_RULES)).toEqual({ practice: 5, transfer: false });
+    expect(needOf({ practice: 6, fresh: 6, types: 1, transfers: 0 }, 5, DEFAULT_RULES)).toEqual({ practice: 2, transfer: true });
+  });
+  it("sizes a key point's bank and checks by its weight, within the rules' ranges", () => {
+    // Weight is must-haves plus wrong answers: 2 to 7.
+    expect([2, 3, 4, 5, 6, 7].map((w) => bankSizeOf(w, DEFAULT_RULES))).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(bankSizeOf(1, DEFAULT_RULES)).toBe(3);
+    expect(bankSizeOf(20, DEFAULT_RULES)).toBe(8);
+    expect([2, 3, 4, 6, 7].map((w) => checksFor(w, DEFAULT_RULES))).toEqual([1, 1, 2, 2, 3]);
+    expect(checksFor(30, DEFAULT_RULES)).toBe(3);
+    expect(checksFor(0, DEFAULT_RULES)).toBe(1);
+  });
+  it("asks a light key point for fewer, a heavy one for more", () => {
+    expect(needOf({ practice: 0, fresh: 0, types: 0, transfers: 1 }, 2, DEFAULT_RULES)).toEqual({ practice: 3, transfer: false });
+    expect(needOf({ practice: 0, fresh: 0, types: 0, transfers: 1 }, 7, DEFAULT_RULES)).toEqual({ practice: 8, transfer: false });
+    expect(needOf({ practice: 3, fresh: 3, types: 3, transfers: 1 }, 2, DEFAULT_RULES)).toBeNull();
   });
   it("wants a whole-idea question when the idea has two or more key points and none", () => {
     const k2 = tid("k", 2);

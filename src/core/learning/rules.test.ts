@@ -10,7 +10,9 @@ describe("the rules", () => {
       notesMinutes: 30,
       revisitFactor: 2,
       combineDays: 3,
-      bankMin: 6,
+      checkWeight: 3,
+      checksPerPoint: [1, 3],
+      bankRange: [3, 8],
       firstBank: 2,
       refillBelow: 2,
       firstBackDays: 7,
@@ -52,7 +54,7 @@ describe("the rules", () => {
   });
 
   it("one bad key changes only that key", () => {
-    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankMin": 2.5, "gapsDays": [1, 2]}');
+    const rules = parseRules('{"coldWindowHours": -1, "seenDays": 30, "bankRange": [5, 2], "gapsDays": [1, 2]}');
     expect(rules).toEqual({ ...DEFAULT_RULES, seenDays: 30 });
     expect(parseRules('{"seenDays": "30", "notesMinutes": 10}')).toEqual({ ...DEFAULT_RULES, notesMinutes: 10 });
   });
@@ -61,7 +63,15 @@ describe("the rules", () => {
     expect(parseRules('{"firstBank": 3}').firstBank).toBe(3);
     expect(parseRules('{"firstBank": 7}').firstBank).toBe(DEFAULT_RULES.firstBank);
     expect(parseRules('{"firstBank": 0}').firstBank).toBe(DEFAULT_RULES.firstBank);
-    expect(parseRules('{"bankMin": 1}').firstBank).toBe(1);
+    expect(parseRules('{"bankRange": [1, 4]}').firstBank).toBe(1);
+  });
+
+  it("the check and bank sizes apply as whole pairs, or fall back", () => {
+    expect(parseRules('{"checkWeight": 2, "checksPerPoint": [1, 2], "bankRange": [4, 6]}')).toEqual({ ...DEFAULT_RULES, checkWeight: 2, checksPerPoint: [1, 2], bankRange: [4, 6] });
+    for (const bad of ['"x"', "[1]", "[1, 2, 3]", "[0, 2]", "[3, 2]", "[1.5, 2]", '[1, "2"]']) {
+      expect(parseRules(`{"checksPerPoint": ${bad}, "bankRange": ${bad}}`)).toEqual(DEFAULT_RULES);
+    }
+    expect(parseRules('{"checkWeight": 0}').checkWeight).toBe(DEFAULT_RULES.checkWeight);
   });
 
   it("nested keys are checked one by one", () => {

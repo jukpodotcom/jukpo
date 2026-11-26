@@ -170,7 +170,7 @@ export function createTeaching(models: Models): Teaching {
             lesson: input.lesson,
             ...(input.about ? { about: input.about } : {}),
             // The learner waits for this: what the first bank asked for, and no transfer case (upkeep writes those).
-            points: [{ point, need: { practice: input.practice, transfer: false }, have: { types: [], prompts: questions.map((q) => q.prompt) } }],
+            points: [{ point, need: { practice: point.practice, transfer: false }, have: { types: [], prompts: questions.map((q) => q.prompt) } }],
             others: input.points.filter((p) => p.id !== point.id).map((p) => p.text),
             contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))],
           };

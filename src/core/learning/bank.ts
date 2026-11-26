@@ -2,7 +2,8 @@
  * The question bank, choosing: which question comes next for a key point, and
  * when a key point's bank needs more.
  *
- * Hides: what "seen" means (answered, and not cancelled; a skipped question is
+ * Hides: how much a key point deserves (its weight: must-haves plus wrong answers, and from it how many lesson checks and how many
+ * bank questions: `weightOf`, `checksFor`, `bankSizeOf`, the only place that says), what "seen" means (answered, and not cancelled; a skipped question is
  * not seen), the least-recently-used choice (the type, then the way of asking, then the context, that
  * the key point's answers used longest ago, ties in bank order), that a
  * transfer case is kept unseen until it is used and never comes from an
@@ -27,6 +28,26 @@ import { varietyOf } from "./kinds";
 import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
+
+const clamp = (n: number, [least, most]: readonly [number, number] | readonly number[]): number => Math.min(Math.max(n, least!), most!);
+
+/** What of a key point its weight needs: both a `KeyPointView` and what a lesson or a bank request carries have these. */
+export interface Weighed {
+  readonly mustHaves: readonly unknown[];
+  readonly wrongs: readonly unknown[];
+}
+
+/** A key point's weight: its must-haves plus its wrong answers (written with the lesson: 1 to 4 and 1 to 3, so 2 to 7). */
+export const weightOf = (point: Weighed): number => point.mustHaves.length + point.wrongs.length;
+
+/** How many lesson checks a key point of this weight gets: one per `checkWeight` of it, within `checksPerPoint`. */
+export const checksFor = (weight: number, rules: Pick<Rules, "checkWeight" | "checksPerPoint">): number => clamp(Math.ceil(weight / rules.checkWeight), rules.checksPerPoint);
+
+/** How many practice questions a key point of this weight keeps in its bank: its weight plus one, within `bankRange`. */
+export const bankSizeOf = (weight: number, rules: Pick<Rules, "bankRange">): number => clamp(weight + 1, rules.bankRange);
+
+/** How many practice questions the first bank asks for on a key point of this weight: the rules' `firstBank`, never more than its bank. */
+export const firstSizeOf = (weight: number, rules: Pick<Rules, "bankRange" | "firstBank">): number => Math.min(rules.firstBank, bankSizeOf(weight, rules));
 
 const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => point.evidence.filter((a) => a.question === question && !a.cancelled);
 
@@ -64,24 +85,25 @@ export interface BankHave {
 }
 
 /**
- * How many more a key point needs, the one place that says so: practice questions, enough to bring its total up to the rules'
- * `bankMin`, its unseen ones up to the same, and its types up to `MIN_TYPES` (the largest of the three); and a transfer case if it
+ * How many more a key point of this `weight` needs, the one place that says so: practice questions, enough to bring its total up to
+ * `bankSizeOf` its weight, its unseen ones up to the same, and its types up to `MIN_TYPES` (the largest of the three); and a transfer case if it
  * keeps fewer unused ones than the rules say. Null if it is not short.
  */
-export function needOf(have: BankHave, rules: Rules): { practice: number; transfer: boolean } | null {
-  const practice = Math.max(rules.bankMin - have.practice, have.fresh < rules.refillBelow ? rules.bankMin - have.fresh : 0, have.types < MIN_TYPES ? MIN_TYPES - have.types : 0, 0);
+export function needOf(have: BankHave, weight: number, rules: Rules): { practice: number; transfer: boolean } | null {
+  const size = bankSizeOf(weight, rules);
+  const practice = Math.max(size - have.practice, have.fresh < rules.refillBelow ? size - have.fresh : 0, have.types < MIN_TYPES ? MIN_TYPES - have.types : 0, 0);
   const transfer = have.transfers < rules.transferUnseen;
   return practice > 0 || transfer ? { practice, transfer } : null;
 }
 
 /**
  * How many more a key point needs before its lesson is ready: practice questions not yet asked (a lesson's card check is asked
- * while it is read, so it is not one of them) up to the rules' `firstBank`. Never a transfer case: that, and the rest up to
- * `bankMin`, is `needOf`'s, written ahead by upkeep. Null if it is not short.
+ * while it is read, so it is not one of them) up to `firstSizeOf` the point's weight. Never a transfer case: that, and the rest up to
+ * `bankSizeOf`, is `needOf`'s, written ahead by upkeep. Null if it is not short.
  */
-export function firstNeed<Q extends Counted & { readonly card?: number }>(id: KeyPointId, questions: readonly Q[], rules: Rules): { practice: number; transfer: false } | null {
+export function firstNeed<Q extends Counted & { readonly card?: number }>(id: KeyPointId, weight: number, questions: readonly Q[], rules: Rules): { practice: number; transfer: false } | null {
   const unasked = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined).length;
-  const practice = Math.max(0, rules.firstBank - unasked);
+  const practice = Math.max(0, firstSizeOf(weight, rules) - unasked);
   return practice > 0 ? { practice, transfer: false } : null;
 }
 
@@ -96,6 +118,7 @@ export function haveOf<Q extends Counted>(id: KeyPointId, questions: readonly Q[
 export function refillNeed(point: KeyPointView, now: number, rules: Rules): { practice: number; transfer: boolean } | null {
   return needOf(
     haveOf(point.id, point.bank, (q) => unseen(point, q.id, now, rules), (q) => answers(point, q.id).length === 0),
+    weightOf(point),
     rules,
   );
 }
