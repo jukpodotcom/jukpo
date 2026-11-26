@@ -3,10 +3,10 @@
  * as one: a lead glyph (the fold of an opened area, a spinner while it is drafted, a dashed
  * circle while it is not opened), its name and what it covers, how it stands ("6 ideas ·
  * 2 learning", "Not opened", the draft's step), and its one action (⋯, or Open) in a fixed slot.
- * The area holding the Next idea has a peach dot. An opened area is folded until the learner
+ * The area holding the Next idea has an ink dot. An opened area is folded until the learner
  * unfolds it; the area holding the Next idea, the one the page was sent to, and one just opened
  * start unfolded. Its ideas hang under it in the same card, one line each (mark, name, its line),
- * and only the standings worth reading are written: Next (peach, its row tinted, where to start),
+ * and only the standings worth reading are written: Next (an ink dot, its row raised in the neutral hover shade, where to start; no warm colour, which read as wrong),
  * Learning and the sage levels; New, the default, is left to the mark and to the row's description
  * for a screen reader. The note action is an icon that shows on hover or focus; an idea that has a
  * note always shows it. While the model drafts an area's ideas the row shows its
@@ -246,7 +246,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
         </div>
         <p className="flex items-center gap-1.5 text-tiny tabular-nums text-faint">
           {hasNext && (
-            <span title="The next idea is in this area" className="size-1.5 shrink-0 rounded-full bg-peach">
+            <span title="The next idea is in this area" className="size-1.5 shrink-0 rounded-full bg-ink">
               <span className="sr-only">Next is here.</span>
             </span>
           )}
@@ -370,7 +370,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                 data-standing={isNext ? "next" : standing.level}
                 className={cx(
                   "group flex items-center rounded-row hover:bg-hover",
-                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-[color-mix(in_srgb,var(--peach)_9%,transparent)]",
+                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-hover",
                 )}
               >
                 <button
@@ -390,7 +390,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                   {mine?.worthRevisiting && <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">{WORTH_REVISITING}</span>}
                   {/* New, the most common, says nothing: the words left are the ones worth seeing. */}
                   <span className="flex w-[64px] shrink-0 items-center justify-end gap-1.5 text-tiny font-medium" style={{ color: isNext ? "var(--ink)" : STANDING_COLOUR[standing.level] }}>
-                    {isNext && <span aria-hidden className="size-1.5 rounded-full bg-peach" />}
+                    {isNext && <span aria-hidden className="size-1.5 rounded-full bg-ink" />}
                     {standing.level === "new" && !isNext ? null : word}
                   </span>
                 </button>
