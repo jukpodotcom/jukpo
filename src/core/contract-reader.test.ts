@@ -69,7 +69,7 @@ const spaceIn = { title: "S", areas: ["a", "b", "c", "d"].map((title) => ({ titl
 const K = [tid("k", 1), tid("k", 2), tid("k", 3)];
 const points = K.map((id, i) => ({ id, text: `Key point ${i + 1}` }));
 const lessonIn = (kind: LessonInput["idea"]["kind"] = "concept"): LessonInput => ({ space: { title: "S", kind: "knowledge" }, idea: { title: "Idea", kind, afterThis: "Do it." }, points });
-const lessonParts = () => JSON.parse(lessonReply()) as { cards: { text: string; points: string[]; check: Record<string, unknown> }[]; points: Record<string, { mustHaves: string[]; wrongs: unknown[] }> };
+const lessonParts = () => JSON.parse(lessonReply()) as { cards: { text: string; points: string[]; check?: Record<string, unknown>; checks?: Record<string, unknown>[] }[]; points: Record<string, { mustHaves: string[]; wrongs: unknown[] }> };
 const lessonWith = (change: (r: ReturnType<typeof lessonParts>) => void) => {
   const r = lessonParts();
   change(r);
@@ -78,7 +78,7 @@ const lessonWith = (change: (r: ReturnType<typeof lessonParts>) => void) => {
 const lesson = { opener: "Opener.", cards: [1, 2, 3].map(cardText) };
 const bankPoints = K.map((id, i) => ({ id, text: `Key point ${i + 1}`, mustHaves: ["m"], wrongs: [{ text: "w1", why: "y1" }, { text: "w2", why: "y2" }] }));
 const facts = { space: { title: "S", contexts: CONTEXTS }, idea: { title: "Idea", kind: "concept" as const, afterThis: "Do it." }, lesson };
-const bankIn: BankInput = { ...facts, points: bankPoints, practice: 2 };
+const bankIn: BankInput = { ...facts, points: bankPoints.map((p) => ({ ...p, practice: 2 })) };
 const wholeIn: WholeInput = { ...facts, points: bankPoints, have: { prompts: [], contexts: [] } };
 const refillIn = (practice: number, transferToo: boolean): RefillInput => ({ ...facts, points: [{ point: bankPoints[0]!, need: { practice, transfer: transferToo }, have: { types: [], prompts: [] } }], others: ["Key point 2"], contexts: [] });
 const questions = (...q: unknown[]) => json({ questions: q });
@@ -234,8 +234,15 @@ const ROWS: readonly Row[] = [
       { says: "Every key point is taught on at least one card", reply: lessonWith((r) => (r.cards = r.cards.slice(0, 2))), becomes: "refused" },
       { says: 'begins with a "### " heading', reply: lessonWith((r) => (r.cards[0]!.text = "No heading. " + sentenceOf(1))), becomes: "refused" },
       { says: "Never give each sentence its own paragraph", reply: lessonWith((r) => (r.cards[0]!.text = `### Key point 1\n\n${["One.", "Two.", "Three.", "Four.", sentenceOf(1)].join("\n\n")}`)), becomes: "refused" },
-      { says: "exactly one tap check", reply: lessonWith((r) => delete (r.cards[0] as Partial<typeof r.cards[0]>).check), becomes: "refused" },
-      { says: "copied exactly from the card's text", reply: lessonWith((r) => (r.cards[0]!.check["taughtBy"] = "A sentence the card never says.")), becomes: "refused" },
+      { says: "Across the lesson every key point is checked at least once", reply: lessonWith((r) => delete (r.cards[0] as Partial<typeof r.cards[0]>).check), becomes: "refused" },
+      { says: "0, 1 or 2 checks", reply: lessonWith((r) => (r.cards[0]!.checks = [r.cards[0]!.check!, { ...r.cards[0]!.check!, prompt: "Again?" }, { ...r.cards[0]!.check!, prompt: "And again?" }])), becomes: (got: { checks: { card: number }[] }) => expect(got.checks.filter((c) => c.card === 0)).toHaveLength(2) },
+      { says: "the app drops any beyond that", reply: lessonWith((r) => { r.points["P1"]!.mustHaves = ["only"]; r.cards[0]!.checks = [r.cards[0]!.check!, { ...r.cards[0]!.check!, prompt: "A second one?" }]; delete r.cards[0]!.check; }), becomes: (got: { checks: unknown[] }) => expect(got.checks).toHaveLength(3) },
+      { says: "A check counts for all the key points of its card", reply: lessonWith((r) => (r.cards[0]!.check!["points"] = ["P3"])), becomes: "refused" },
+      { says: "to count for fewer", reply: lessonWith((r) => { r.cards[0]!.points = ["P1", "P2"]; r.cards[0]!.check!["points"] = ["P1"]; r.cards[1]!.points = ["P2"]; }), becomes: (got: { checks: { card: number; keyPoints: unknown[] }[] }) => expect(got.checks.find((c) => c.card === 0)!.keyPoints).toHaveLength(1) },
+      // A "way" is a named kind (a fill here); a plain choice is not one, so two plain choices on a card are both kept.
+      { says: "Never check one key point twice in the same way", reply: lessonWith((r) => { r.cards[0]!.checks = [{ form: "fill", type: "recall", prompt: "Which pigment absorbs red and blue light best? [[1]]", gaps: [{ accepted: ["chlorophyll"] }], taughtBy: sentenceOf(1) }, { ...{ form: "fill", type: "recall", prompt: "Which pigment absorbs red and blue light best? [[1]]", gaps: [{ accepted: ["chlorophyll"] }], taughtBy: sentenceOf(1) }, prompt: "Which pigment absorbs red light? [[1]]" }]; delete r.cards[0]!.check; r.points["P1"]!.mustHaves = ["a", "b", "c"]; }), becomes: (got: { checks: { card: number }[] }) => expect(got.checks.filter((c) => c.card === 0)).toHaveLength(1) },
+      { says: "copied exactly from that card's text", reply: lessonWith((r) => (r.cards[0]!.check!["taughtBy"] = "A sentence the card never says.")), becomes: "refused" },
+      { says: "never a typed answer", reply: lessonWith((r) => (r.cards[0]!.check = { form: "typed", prompt: "Explain.", reference: "r", taughtBy: sentenceOf(1) })), becomes: "refused" },
       { says: "a concept opens with \"problem\"", reply: json({ ...lessonParts(), opener: { kind: "hook", text: "A hook." } }), becomes: "refused" },
       { says: "1 to 4 short phrases", reply: lessonWith((r) => (r.points["P1"]!.mustHaves = [])), becomes: "refused" },
       { says: "1 to 4 short phrases", reply: lessonWith((r) => (r.points["P1"]!.mustHaves = ["1", "2", "3", "4", "5", "6"])), becomes: (got: { criteria: { mustHaves: string[] }[] }) => expect(got.criteria[0]!.mustHaves).toHaveLength(4) },
@@ -263,7 +270,7 @@ const ROWS: readonly Row[] = [
     ok: firstBankReply(2),
     okIs: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW"),
     limits: [
-      { says: "exactly the number", reply: bankReply(), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW") },
+      { says: "exactly the number of practice questions the message asks for", reply: bankReply(), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("ppppppW") },
       { says: "Write no transfer question here", reply: questions(question(1, 0), question(1, 1), transfer(1)), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("pp") },
       { says: "copied exactly from the lesson", reply: questions(question(1, 0), question(1, 1, { taughtBy: "A sentence the lesson never says." })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
       { says: "whose \"points\" lists EVERY key point", reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true) },
@@ -313,7 +320,7 @@ const ROWS: readonly Row[] = [
 
 describe("a task's contract and the reader of its reply", () => {
   it("covers every task whose reply is read by code, and only those", () => {
-    const readByCode = TASKS.rows.map((t) => t.id).filter((id) => !id.startsWith("idea.explain") && id !== "idea.ask" && id !== "idea.compare");
+    const readByCode = TASKS.rows.map((t) => t.id).filter((id) => !id.startsWith("idea.explain") && id !== "idea.ask");
     expect(ROWS.map((r) => r.task).sort()).toEqual([...readByCode].sort());
   });
 

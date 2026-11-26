@@ -51,15 +51,18 @@ test("a typed answer is sent, self-marked and shown with the model's late grade,
 
     // It agrees: its quote is shown as theirs, with its summary.
     await win.getByRole("button", { name: "Model agrees" }).click();
-    await expect(feedback.getByText("You did this").first()).toBeVisible();
+    await expect(feedback.getByTestId("typed-point").first()).toContainText(/Got it|Mostly/);
     await expect(feedback.getByTestId("feedback-summary")).toBeVisible();
 
-    // It disagrees: what was missing, what to look at, the line saying the marks differ, and the learner may say they did say it, or report.
+    // It disagrees: what was missing (from the must-haves), the line saying the marks differ (the learner marked it: only then),
+    // one re-teach, folded, and the learner may say they did say it, or report.
     await win.getByRole("button", { name: "Model disagrees" }).click();
-    await expect(feedback.getByTestId("point-tip").first()).toBeVisible();
+    await expect(feedback.getByTestId("point-missing").first()).toContainText("Missing:");
+    await expect(feedback.getByTestId("point-tip")).toHaveCount(0);
     await expect(feedback.getByTestId("differs").first()).toContainText(/You said .+; the grader read Not yet \u2014 the lower counts\./);
     await expect(feedback.getByText(/look at this again soon/).first()).toBeVisible();
-    await expect(feedback.getByTestId("reteach").first()).toBeVisible();
+    await expect(feedback.getByTestId("reteach")).toHaveCount(1);
+    await expect(feedback.getByTestId("reteach").locator("details")).not.toHaveAttribute("open");
     await feedback.getByRole("button", { name: "I did say that" }).first().click();
     await expect(win.getByTestId("harness-notice")).toContainText("Disputed");
   } finally {

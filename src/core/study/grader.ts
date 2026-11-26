@@ -23,16 +23,19 @@
  * it only for a Got it or Mostly), and answers of a device that is gone (each device grades its
  * own, so they stay ungraded).
  *
- * Triggers (the caller says when, the grader says what): `answered` after a typed
- * answer is marked, which grades that answer alone, now (the reply carries the
- * feedback the learner is waiting to see); `flush` for the others (a sitting's
+ * Triggers (the caller says when, the grader says what): `answered` the moment a
+ * typed answer is sent (or a pick's reason given), which grades that answer alone,
+ * now (the reply carries the feedback the learner is waiting to see), and says
+ * whether it did, so the caller can fall back to the learner's own marks; `flush` for the others (a sitting's
  * close, leaving an idea, app start, and what a failure left), which grades
  * everything waiting in batches, the last one short.
  *
  * What a caller may rely on:
  * - nothing here throws and nothing waits on it: `answered` and `flush` resolve
- *   when the work they started is over (graded, or left waiting), and a caller
- *   need not await them;
+ *   when the work they started is over (graded, or left waiting; `answered` says
+ *   which), and a caller need not await them;
+ * - an Explain it is graded like any typed answer; its first guess, which only
+ *   the device knows, goes with it when it is graded at once (never in a flush);
  * - only this device's answers are graded, each device grading its own;
  * - a failure (no model, signed out, a refused reply) writes nothing, leaves
  *   the answers waiting, shows in `state().failed`, ends that flush, and is
@@ -66,8 +69,11 @@ export interface Grader {
    * so a subscriber that reads the record finds them.
    */
   subscribe(listener: () => void): () => void;
-  /** A typed answer was marked in `space`: grades that answer alone, now. If it cannot be graded it waits for a `flush`. */
-  answered(space: SpaceId, attempt: EventId): Promise<void>;
+  /**
+   * A typed answer was given in `space`: grades that answer alone, now, with `guess` (an Explain it's first guess) as data.
+   * True once it is graded (by this call or other work); false if it could not be (no model, a failure): it waits for a `flush`.
+   */
+  answered(space: SpaceId, attempt: EventId, extra?: { readonly guess?: string }): Promise<boolean>;
   /** Grades every answer waiting: in `space`, or in every Space (app start). */
   flush(space?: SpaceId): Promise<void>;
   /** Ends the batch with the model, if any. It stays waiting. */
@@ -108,10 +114,9 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
     for (const idea of area.ideas)
       for (const k of idea.keyPoints)
         for (const e of k.evidence) {
-          // An "Explain it" in the lesson is the learner's own marking and practice: no model reads it.
           const words = wordsOf(e.answer);
-          // A typed answer, or the reason given with a pick; every other answer is checked by code.
-          if (e.via === "lesson" || e.dev !== device || e.cancelled || words.trim() === "") continue;
+          // A typed answer (an Explain it too), or the reason given with a pick; every other answer is checked by code.
+          if (e.dev !== device || e.cancelled || words.trim() === "") continue;
           if (e.grades.some((g) => g.by.kind === "model")) continue;
           const entry = found.get(e.id);
           const point = { id: k.id, text: k.text, mustHaves: criteriaFor(state, k, e.questionLesson) };
@@ -119,7 +124,8 @@ export function waitingIn(state: SpaceState, device: string, maxChars = Infinity
             (entry.ask.points as GradeAsk["points"][number][]).push(point);
             continue;
           }
-          const question = k.bank.find((q) => q.id === e.question);
+          // An Explain it asks every key point of the idea, though its question is in the banks of only some.
+          const question = idea.keyPoints.flatMap((p) => p.bank).find((q) => q.id === e.question);
           const options = "options" in e.answer ? e.answer.options : [];
           const picked = question?.form === "tap" ? question.options.find((o) => options.includes(o.id))?.text : undefined;
           found.set(e.id, {
@@ -241,17 +247,18 @@ export function createGrader(deps: GraderDeps): Grader {
     };
   }
 
-  /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one. */
-  async function waitingOf(record: LearningRecord, id: SpaceId, only: EventId | undefined): Promise<Waiting[] | null> {
+  /** The waiting answers of `id`, or null if its record cannot be read; `only` keeps just that one, with `guess` sent beside it. */
+  async function waitingOf(record: LearningRecord, id: SpaceId, only: EventId | undefined, guess?: string): Promise<Waiting[] | null> {
     try {
-      return waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
+      const all = waitingIn(await record.space(id).state(), record.device, deps.rules().answerMaxChars).filter((w) => !only || w.attempt === only);
+      return guess?.trim() ? all.map((w) => ({ ...w, ask: { ...w.ask, guess } })) : all;
     } catch {
       return null;
     }
   }
 
   /** One run of the grader: `only` is the one answer of `space` to grade alone, else everything waiting is graded in batches. */
-  async function job(space: SpaceId | undefined, only: EventId | undefined): Promise<void> {
+  async function job(space: SpaceId | undefined, only: EventId | undefined, guess?: string): Promise<void> {
     const record = deps.record();
     if (!record || record.readOnly) return;
     if (only && held) return;
@@ -259,13 +266,13 @@ export function createGrader(deps: GraderDeps): Grader {
     const run: Run = { failure: null };
     const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
-      let waiting = await waitingOf(record, id, only);
+      let waiting = await waitingOf(record, id, only, guess);
       // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, or
       // failed), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
       for (let e = only && claimed.get(only); e; e = only && claimed.get(only)) {
         await e;
         if (graded.has(only!)) return;
-        waiting = await waitingOf(record, id, only);
+        waiting = await waitingOf(record, id, only, guess);
       }
       if (waiting === null) continue;
       if (!(await work(record, id, waiting, only ? 1 : deps.rules().gradeBatch, !only, run))) break;
@@ -274,8 +281,8 @@ export function createGrader(deps: GraderDeps): Grader {
   }
 
   /** Starts a run: an answer graded at once starts now; a flush starts after the flushes before it. Never rejects. */
-  function flushOf(space: SpaceId | undefined, only?: EventId): Promise<void> {
-    const start = () => job(space, only).catch(() => undefined);
+  function flushOf(space: SpaceId | undefined, only?: EventId, guess?: string): Promise<void> {
+    const start = () => job(space, only, guess).catch(() => undefined);
     if (only) return start();
     chain = chain.then(start);
     return chain;
@@ -287,7 +294,7 @@ export function createGrader(deps: GraderDeps): Grader {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    answered: (space, attempt) => flushOf(space, attempt),
+    answered: (space, attempt, extra) => flushOf(space, attempt, extra?.guess).then(() => graded.has(attempt)),
     flush: (space) => flushOf(space),
     stop() {
       generation++;

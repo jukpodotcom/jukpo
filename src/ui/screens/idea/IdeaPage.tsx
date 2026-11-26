@@ -22,7 +22,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { Notes } from "../../notes/Notes";
 import { Offers } from "../../splits/Offers";
 import { useSpaceView } from "../../app/useRead";
-import { HISTORY, WAITING } from "../../app/words";
+import { HISTORY, PLAN, WAITING, WHERE } from "../../app/words";
 import { useWorkSettings } from "../../app/useWorkSettings";
 import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
@@ -121,6 +121,21 @@ function useFocusStays(box: React.RefObject<HTMLElement | null>, key: string) {
   }, [key, box]);
 }
 
+/** Where the learner is, for the head's line during a walk: three names (Lesson, Question, How you did), not one per activity. The core says where; this only says it in words. */
+function whereOf(where: IdeaSession["where"], looking: boolean): string {
+  if (looking) return PLAN.looking;
+  if (!where) return "";
+  switch (where.group) {
+    case "warmUp": return WHERE.before;
+    case "lesson": return where.of === 0 ? WHERE.cardAt(where.n) : WHERE.card(where.n, where.of, where.about);
+    case "wrapUp": return where.answered ? WHERE.howYouDid : WHERE.wrapUp;
+    case "end": return WHERE.done;
+    case "questions": return where.answered ? WHERE.howYouDid : WHERE.question;
+    case "know": return WHERE.prove(where.n, where.of);
+    case "reading": return WHERE.reading;
+  }
+}
+
 const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
 function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
@@ -168,13 +183,14 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
 
   return (
     <>
-      <Head view={view} idea={idea} session={session} />
+      {/* During a walk the head is one line: the title, the level, and where the learner is. */}
+      <Head view={view} idea={idea} session={session} where={whereOf(session.where, session.look !== null)} />
       {/* A wait says what it waits for itself; the line is for the steps the learner reads while the writing goes on. */}
       {step.kind !== "writing" && <WritingLine session={session} />}
       {notice}
       <PlanRail plan={session.plan} study={study}>
         <div ref={box} className="contents">
-        <StepBody step={step} session={session} study={study} highlights={idea.highlights} leave={leave} onBack={onBack} />
+        <StepBody step={step} session={session} study={study} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} leave={leave} onBack={onBack} />
         </div>
       </PlanRail>
       {/* The tutor works from the kept lesson: none while it is still being written. */}

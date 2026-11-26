@@ -26,13 +26,13 @@ test("card 1 is read while card 2 is written, and nothing jumps when the lesson 
     // Card 1 comes in the card's own look, whole, with the writing still going on above it.
     await expect(card(win)).toHaveAttribute("data-state", "draft", { timeout: 30_000 });
     await expect(card(win)).toContainText("Card 1 begins.");
-    await expect(card(win)).toHaveAttribute("aria-label", /^Card 1 of about \d$/);
+    await expect(card(win)).toHaveAttribute("aria-label", /^Lesson · 1 of about \d$/);
     await expect(win.getByTestId("writing-status")).toContainText("Writing the lesson");
     // The lesson is kept as soon as it is written, while the learner is on card 1: still card 1, now the kept one; the line
     // goes. No "ready" screen, no Start again, and no wait for the questions written after it.
     await expect(win.getByTestId("writing-status")).toHaveCount(0, { timeout: 30_000 });
     await expect(card(win)).not.toHaveAttribute("data-state", "draft");
-    await expect(card(win)).toHaveAttribute("aria-label", "Card 1 of 3");
+    await expect(card(win)).toHaveAttribute("aria-label", "Lesson · 1 of 3");
     await expect(card(win)).toContainText("Card 1 begins.");
     await expect(win.getByRole("button", { name: "Start the lesson" })).toHaveCount(0);
     // Its quick check comes at the next Next (the button says so), with the card tucked away, then card 2.
@@ -40,9 +40,8 @@ test("card 1 is read while card 2 is written, and nothing jumps when the lesson 
     await expect(card(win)).toHaveAttribute("data-state", "owed");
     await expect(win.getByTestId("owed-card")).toBeVisible();
     await win.getByText("Right answer 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Submit answer" }).click();
     await win.getByRole("button", { name: "Next card" }).click();
-    await expect(card(win)).toHaveAttribute("aria-label", "Card 2 of 3");
+    await expect(card(win)).toHaveAttribute("aria-label", "Lesson · 2 of 3");
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
@@ -66,9 +65,8 @@ test("past the end of what is written the next card is waited for in place; the 
     // The lesson is kept once written: its checks are asked at once, the questions after it still being written.
     await win.getByRole("button", { name: "On to the quick checks" }).click({ timeout: 30_000 });
     for (const n of [1, 2, 3]) {
-      await expect(card(win)).toHaveAttribute("aria-label", `Card ${n} of 3 · quick check`);
+      await expect(card(win)).toHaveAttribute("aria-label", `Lesson · ${n} of 3 · check`);
       await win.getByText(`Right answer ${n}`, { exact: true }).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: n < 3 ? "Next check" : "Explain it" }).click();
     }
     // Explain it asks the whole-idea question the questions bring: the wait says so, and Explain it replaces it when they come.

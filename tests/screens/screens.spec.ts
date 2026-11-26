@@ -678,8 +678,9 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "75-taps-choose-spot-order-match", theme);
       const choose = win.getByTestId("tap-choose");
+      // A single choice is answered by picking the option: it has no Submit.
+      await expect(choose.getByRole("button", { name: "Submit answer" })).toHaveCount(0);
       await choose.getByText("Going from mod 8 to mod 9").click();
-      await choose.getByRole("button", { name: "Submit answer" }).click();
       await expect(choose.getByText("Not quite")).toBeVisible();
       await rest(win);
       await snap(win, "80-taps-wrong-answer-feedback", theme);
@@ -705,14 +706,19 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "78-typed-question", theme);
       await win.getByRole("button", { name: "Submit answer" }).click();
       const marking = harness.getByTestId("self-mark");
-      // Nothing is ticked at first; the screen shows the learner partway through, one tick made.
+      // The no-model fallback: nothing is ticked at first; the screen shows the learner partway through, one tick made.
       await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
       await rest(win);
       await snap(win, "90-typed-self-mark", theme);
       for (const name of ["no other key moves", "to the new node"]) await marking.getByRole("checkbox", { name }).check();
       await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model agrees" }).click();
-      await expect(harness.getByText("You did this").first()).toBeVisible();
+      // Model-first feedback: the whole answer's word, then each point with its mark, the point and the learner's own quoted words.
+      const feedback = harness.getByTestId("typed-feedback");
+      await expect(feedback.getByTestId("overall-word")).toHaveText("Right");
+      await expect(feedback.getByTestId("typed-point")).toHaveCount(2);
+      await expect(feedback.getByTestId("typed-point").first().locator("q")).toBeVisible();
+      await expect(feedback.getByTestId("reteach")).toHaveCount(0);
       await rest(win);
       await snap(win, "84-typed-result-right", theme);
       // A missed one: one must-have of the first point, none of the second, and the model says so.
@@ -722,7 +728,11 @@ for (const [scheme, theme] of THEMES) {
       await marking.getByRole("checkbox", { name: "the keys between the new node and its predecessor" }).check();
       await marking.getByRole("button", { name: "Save my marks" }).click();
       await win.getByRole("button", { name: "Model disagrees" }).click();
-      await expect(harness.getByTestId("reteach").first()).toBeVisible();
+      const missed = harness.getByTestId("typed-feedback");
+      await expect(missed.getByTestId("overall-word")).toHaveText("Incorrect");
+      await expect(missed.getByTestId("point-missing").first()).toContainText("Missing:");
+      // One folded re-teach for the points that need it.
+      await expect(missed.getByTestId("reteach")).toHaveCount(1);
       await rest(win);
       await snap(win, "85-typed-result-missed-reteach", theme);
     } finally {
@@ -797,30 +807,33 @@ for (const [scheme, theme] of THEMES) {
       await snap(win, "idea-73-learning", theme);
       await win.getByRole("button", { name: "Practice" }).first().click();
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("thats-today")).toBeVisible();
       await rest(win);
       await snap(win, "idea-77-answered", theme);
-      // Two misses in a row: stopped kindly. Each step waits for the next question before it answers.
-      for (let i = 0; i < 2; i++) {
+      // Misses in a row offer the lesson again. A typed answer is a miss once it is marked (a model's reading, or here the learner's own marks), a tap at once: answer each question as it comes until it is offered.
+      const stopped = win.getByTestId("lesson-offer");
+      for (let i = 0; i < 8; i++) {
         await win.getByRole("button", { name: "Next question" }).click();
-        await expect(win.getByTestId("ask").getByRole("button", { name: "Submit answer" }).or(win.getByRole("button", { name: "Save my marks" }))).toBeVisible();
+        // The next question is on screen once the ask group is; a typed one has its answer box, a choose is answered by picking.
+        await expect(win.getByTestId("ask").or(stopped)).toBeVisible();
+        if (await stopped.isVisible()) break;
         const box = win.getByRole("textbox", { name: "Your answer" });
         if (await box.isVisible()) {
           await box.fill("I do not know.");
           await win.getByRole("button", { name: "Submit answer" }).click();
-          await win.getByRole("button", { name: "Save my marks" }).click();
+          // The answer is read first ("Reading your answer"). With a model's reading there are no marks to save; when none can read it (this home has no model) the marks box follows.
+          const save = win.getByRole("button", { name: "Save my marks" });
+          await expect(save.or(win.getByTestId("overall-word"))).toBeVisible({ timeout: 20_000 });
+          if (await save.isVisible()) await save.click();
         } else {
           await win.getByText(/^Wrong \d$/).click();
-          await win.getByRole("button", { name: "Submit answer" }).click();
         }
         await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
       }
-      await win.getByRole("button", { name: "Next question" }).click();
-      await expect(win.getByTestId("stopped")).toBeVisible();
+      await expect(stopped).toBeVisible();
       await rest(win);
-      await snap(win, "idea-88-stopped", theme);
-      await win.getByRole("button", { name: "This idea" }).click();
+      await snap(win, "idea-88-lesson-offer", theme);
+      await win.getByRole("button", { name: "Back to this idea" }).click();
       await win.getByRole("button", { name: "Read the lesson" }).click();
       await expect(win.getByTestId("lesson-reading")).toBeVisible();
       await rest(win);
@@ -885,7 +898,7 @@ for (const [scheme, theme] of THEMES) {
     }
   });
 
-  test(`the first guess: shown back, kept above the cards, and compared after the last card, in ${theme}`, async () => {
+  test(`the first guess: sent straight to the cards, pinned above them and Explain it, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-guess-");
     const model = await fakeSpacesModel(scratch, 10);
     const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
@@ -896,23 +909,18 @@ for (const [scheme, theme] of THEMES) {
       await open(win);
       await win.getByRole("button", { name: "Start the lesson" }).click();
       await win.getByRole("textbox", { name: "What do you think?" }).fill("Only one part misbehaved.");
-      await win.getByRole("button", { name: "See how it works" }).click();
-      await expect(win.getByTestId("guess-back")).toBeVisible();
+      await win.getByRole("button", { name: "Read the lesson" }).click();
+      await expect(win.getByTestId("guess-pin")).toBeVisible();
       await rest(win);
-      await snap(win, "idea-90-guess-acknowledged", theme);
-      await win.getByRole("button", { name: "Start the lesson" }).click();
-      await win.getByTestId("guess-strip").locator("summary").click();
-      await rest(win);
-      await snap(win, "idea-91-guess-strip", theme);
+      await snap(win, "idea-91-guess-pinned", theme);
       for (const right of ["Right 1", "Right 2"]) {
         await win.getByText(right, { exact: true }).click();
-        await win.getByRole("button", { name: "Submit answer" }).click();
         await win.getByRole("button", { name: "Next card" }).click();
       }
       await win.getByRole("button", { name: "Explain it", exact: true }).click();
-      await expect(win.getByTestId("compare-comment")).toContainText("neighbours give up keys");
+      await expect(win.getByTestId("explain")).toBeVisible();
       await rest(win);
-      await snap(win, "idea-92-guess-compared", theme);
+      await snap(win, "idea-92-guess-explain", theme);
     } finally {
       await close();
     }
@@ -935,14 +943,14 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
-// ---- the sitting: Start, a reminder, a question, a lesson picked up again, and the close ------------------------------------------
+// ---- the sitting: Start, a question, a miss taught again, a lesson picked up again, and the close --------------------------------
 // The original design has no sitting screens, so these carry numbers of their own and nothing to compare with.
 
 for (const [scheme, theme] of THEMES) {
   test(`the sitting in ${theme}`, async () => {
     const { app, close } = await launch({
       before: (home) => seed(home, (s) => sittingSpace(s, [
-        { title: "Consistent hashing", readDaysAgo: 230, successesDaysAgo: [220] },
+        { title: "Consistent hashing", readDaysAgo: 9 },
         { title: "Virtual nodes", readDaysAgo: 8 },
       ]).then(() => undefined)),
     });
@@ -954,22 +962,24 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "120-sitting-start-on-home", theme);
       await win.getByTestId("start-sitting").click();
-      await expect(win.getByTestId("sitting-refresher")).toBeVisible();
+      // The first question is missed: where its point is taught comes next.
+      await win.getByText(/^Wrong \d$/).first().click();
+      await win.getByRole("button", { name: "Next" }).click();
+      await expect(win.getByTestId("sitting-reteach")).toBeVisible();
       await rest(win);
-      await snap(win, "121-sitting-refresher", theme);
-      await win.getByRole("button", { name: "Ask me" }).click();
-      await expect(win.getByTestId("practice-tag")).toBeVisible();
+      await snap(win, "121-sitting-reteach", theme);
+      await win.getByRole("button", { name: "Next" }).click();
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await rest(win);
       await snap(win, "122-sitting-question-answered", theme);
       await win.getByRole("button", { name: "Next" }).click();
+      // The miss asked again, in a new form.
+      await expect(win.getByTestId("practice-tag")).toBeVisible();
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
       await expect(win.getByTestId("sitting-everything")).toBeVisible();
       await rest(win);
-      await snap(win, "125-sitting-everything-that-counts", theme);
+      await snap(win, "125-sitting-full-visit", theme);
       await win.getByTestId("sitting-finish").click();
       await expect(win.getByTestId("sitting-close")).toBeVisible();
       await rest(win);
@@ -981,7 +991,7 @@ for (const [scheme, theme] of THEMES) {
 
   test(`the sitting goes on with a lesson in ${theme}`, async () => {
     const { app, close } = await launch({
-      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8, successesDaysAgo: [1.8] }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
+      before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Virtual nodes", readDaysAgo: 8 }, { title: "Replication", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
     });
     try {
       const win = await app.firstWindow();
@@ -989,7 +999,6 @@ for (const [scheme, theme] of THEMES) {
       await win.emulateMedia({ colorScheme: scheme });
       await win.getByTestId("start-sitting").click();
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await win.getByRole("button", { name: "Next" }).click();
       await expect(win.getByTestId("sitting-recap")).toBeVisible();
       await rest(win);
@@ -1057,7 +1066,6 @@ for (const [scheme, theme] of THEMES) {
       await rest(win);
       await snap(win, "77-idea-practice-notes-open", theme);
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByTestId("practice-note")).toBeVisible();
       await rest(win);
       await snap(win, "77-idea-practice-notes-answered", theme);

@@ -232,42 +232,9 @@ for (const [scheme, theme] of THEMES) {
         await win.getByRole("button", { name: "Save my marks" }).click();
       } else {
         await win.getByText(/^Wrong \d$/).click();
-        await win.getByRole("button", { name: "Submit answer" }).click();
       }
       await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
       await snap(win, "22-practice-wrong-not-counted", theme);
-    } finally {
-      await close();
-    }
-  });
-
-  test(`the end of a practice round, in ${theme}`, async () => {
-    const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY })) });
-    try {
-      const win = await start(app, scheme);
-      await open(win);
-      await win.getByRole("button", { name: "Practice" }).first().click();
-      const end = win.getByTestId("round-end");
-      const option = win.getByText(/^Right \d$/);
-      const box = win.getByRole("textbox", { name: "Your answer" });
-      for (let i = 0; i < 20; i++) {
-        await expect(option.or(box).or(end)).toBeVisible();
-        if (await end.isVisible()) break;
-        if (await box.isVisible()) {
-          await box.fill("Only the nearby keys move.");
-          await win.getByRole("button", { name: "Submit answer" }).click();
-          await win.getByRole("button", { name: "Save my marks" }).click();
-        } else {
-          await option.click();
-          await win.getByRole("button", { name: "Submit answer" }).click();
-        }
-        const next = win.getByRole("button", { name: "Next question" });
-        await next.click();
-        // The answered question goes before the next is looked for.
-        await expect(next).toBeHidden();
-      }
-      await expect(end).toContainText("Round done");
-      await snap(win, "26-practice-round-done", theme);
     } finally {
       await close();
     }
@@ -305,12 +272,10 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("lesson-card")).toContainText("Card one");
       await snap(win, "30-quick-check-asking", theme);
       await win.getByText("Wrong 1", { exact: true }).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next card" })).toBeVisible();
       await snap(win, "31-quick-check-wrong", theme);
       await win.getByRole("button", { name: "Next card" }).click();
       await win.getByText("Right 2", { exact: true }).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next card" })).toBeVisible();
       await snap(win, "32-quick-check-right", theme);
       await win.getByRole("button", { name: "Next card" }).click();
@@ -331,7 +296,6 @@ for (const [scheme, theme] of THEMES) {
     await win.getByRole("menuitem", { name: "I already know this" }).click();
       await snap(win, "40-know-asking", theme);
       await win.getByText(/^Wrong \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
       await snap(win, "41-know-wrong", theme);
     } finally {
@@ -353,12 +317,10 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("practice-tag")).toBeVisible();
       await snap(win, "50-sitting-practice-asking", theme);
       await win.getByText(/^Right \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next", exact: true })).toBeVisible();
       await snap(win, "51-sitting-practice-right", theme);
       await win.getByRole("button", { name: "Next", exact: true }).click();
       await win.getByText(/^Wrong \d$/).click();
-      await win.getByRole("button", { name: "Submit answer" }).click();
       await expect(win.getByRole("button", { name: "Next", exact: true })).toBeVisible();
       await snap(win, "52-sitting-recall-wrong", theme);
     } finally {

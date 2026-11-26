@@ -38,7 +38,7 @@ export interface SelfMarkValue {
 const MARKS: readonly Mark[] = ["gotIt", "mostly", "partly", "notYet"];
 const CHOICES = MARKS.map((m) => ({ id: m, label: MARK_WORDS[m] }));
 
-export function SelfMark({ answer, reference, language, points, value, onChange, onDone, rules, note, leave }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode }) {
+export function SelfMark({ answer, reference, language, points, value, onChange, onDone, rules, note, leave, quiet }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode; /** More quiet words at the foot's right, before the grader's (a line that more questions are being written). */ quiet?: ReactNode }) {
   const [changing, setChanging] = useState<ReadonlySet<KeyPointId>>(new Set());
   const marks = selfMarks(points, value.ticked, value.chosen, rules);
   const grade = selfGrade(points, value.ticked, value.chosen, rules);
@@ -97,7 +97,7 @@ export function SelfMark({ answer, reference, language, points, value, onChange,
           </fieldset>
         );
       })}
-      <Foot quiet={<span className="max-w-80 text-right text-small text-faint">{SELF_MARK.grader}</span>}>
+      <Foot quiet={<>{quiet}<span className="max-w-80 text-right text-small text-faint">{SELF_MARK.grader}</span></>}>
         <Button variant="primary" disabled={!grade} onClick={() => grade && onDone(grade)}>{SELF_MARK.save}</Button>
         {leave}
       </Foot>

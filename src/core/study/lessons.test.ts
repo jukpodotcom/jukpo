@@ -10,7 +10,10 @@ import { createLessonWork } from "./lesson-work";
 import { nextNewIdeas } from "../learning";
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, CHECK_TASK, LESSON_TASK } from "../teaching";
-import { nextQuestion } from "../learning/bank";
+import { bankSizeOf, nextQuestion, weightOf } from "../learning/bank";
+
+/** The practice questions a key point (a `KeyPointView`) keeps in its bank, by its weight. */
+const sizeOf = (k: Parameters<typeof weightOf>[0]): number => bankSizeOf(weightOf(k), DEFAULT_RULES);
 import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillAnswer, transfer, whole } from "../teaching/fixtures";
 
 /** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
@@ -317,7 +320,7 @@ describe("the first bank is only what a first practice needs", () => {
     await w.lessons.ensure(w.sid, id);
     expect(w.lessons.lessonState(id)?.phase).toBe("ready");
     const bank = w.port.models.requests.find((r) => r.task === "idea.bank")!;
-    expect(bank.messages[0]!.content).toContain(`Practice questions to write for each key point: exactly ${DEFAULT_RULES.firstBank}.`);
+    for (const n of [1, 2, 3]) expect(bank.messages[0]!.content).toContain(`P${n} needs exactly ${DEFAULT_RULES.firstBank} practice questions.`);
     expect(bank.system).toContain("Write no transfer question here.");
     expect(tasks(w.calls).slice(0, 2)).toEqual([LESSON_TASK, "idea.bank"]);
     // Written: each key point's card check and the first bank's two, and the whole-idea question; no transfer case yet.
@@ -344,7 +347,7 @@ describe("the first bank is only what a first practice needs", () => {
     }
     await w.lessons.maintain(w.sid, id);
     const idea = await w.view(id);
-    expect(idea.keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+    expect(idea.keyPoints.every((k) => practiceOf(k) >= sizeOf(k))).toBe(true);
     expect(idea.keyPoints.every((k) => k.bank.some((q) => q.type === "transfer"))).toBe(true);
     // One refill for the idea, every key point in it with the rest of its bank and its transfer case; then nothing is short.
     const refills = w.port.models.requests.filter((r) => r.task === "bank.refill").map((r) => r.messages[0]!.content);
@@ -383,7 +386,7 @@ describe("the first bank is only what a first practice needs", () => {
     }
     await w.release();
     await w.lessons.idle();
-    expect((await w.view(id)).keyPoints.every((k) => practiceOf(k) >= DEFAULT_RULES.bankMin)).toBe(true);
+    expect((await w.view(id)).keyPoints.every((k) => practiceOf(k) >= sizeOf(k))).toBe(true);
   });
 
   it("a first bank the filters left short is topped up before it is ready, for what a first practice needs only", async () => {
@@ -1137,7 +1140,7 @@ describe("a bank kept up", () => {
     await w.lessons.maintain(w.sid, id, true);
     const before = await w.view(id);
     const practice = before.keyPoints[0]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1);
-    expect(practice).toHaveLength(DEFAULT_RULES.bankMin);
+    expect(practice).toHaveLength(sizeOf(before.keyPoints[0]!));
     const refills = tasks(w.calls).filter((t) => t === "bank.refill").length;
     await w.lessons.maintain(w.sid, id);
     expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(refills);
@@ -1433,7 +1436,7 @@ describe("a thin bank is topped up, never kept as complete", () => {
     expect((await w.view(id)).keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(false);
     refilling = true;
     await w.lessons.maintain(w.sid, id, true);
-    expect((await practice()).every((n) => n >= DEFAULT_RULES.bankMin)).toBe(true);
+    expect((await w.view(id)).keyPoints.every((k) => k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1).length >= sizeOf(k))).toBe(true);
     expect((await w.view(id)).keyPoints[0]!.bank.filter((q) => q.keyPoints.length > 1)).toHaveLength(1);
     // Nothing more to ask for now.
     const calls = w.calls.length;

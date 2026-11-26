@@ -8,7 +8,8 @@
  * The header is where a step says how it stands, once: `status` (the verdict
  * chip, after an answer) sits beside the title, and `note` (a muted line:
  * whether the answer counts, the grader at work) right under it. Nothing else on
- * the step repeats them.
+ * the step repeats them. With no kind (a card's check, under the card that names
+ * the step), only the verdict and the note are drawn.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { Info } from "lucide-react";
@@ -16,7 +17,15 @@ import type { ReactNode } from "react";
 import { ACTIVITIES, WHY_THIS, type ActivityKind } from "../app/words";
 import { Button } from "./Button";
 
-export function ActivityHeader({ kind, detail, status, note }: { kind: ActivityKind; /** After the title: "Lesson · card 1 of 3". */ detail?: string; /** The verdict, once there is one: announced as it appears. */ status?: ReactNode; /** A muted line at the right. */ note?: ReactNode }) {
+export function ActivityHeader({ kind, detail, status, note }: { kind: ActivityKind | null; /** After the title: "Lesson · card 1 of 3". */ detail?: string; /** The verdict, once there is one: announced as it appears. */ status?: ReactNode; /** A muted line at the right. */ note?: ReactNode }) {
+  if (kind === null) {
+    return (
+      <div data-testid="activity-header" className="flex flex-col gap-0.5 empty:hidden">
+        <span role="status" className="inline-flex empty:hidden">{status}</span>
+        {note && <div className="text-small text-faint">{note}</div>}
+      </div>
+    );
+  }
   const { title, why } = ACTIVITIES[kind];
   return (
     <div data-testid="activity-header" className="flex flex-col gap-0.5">

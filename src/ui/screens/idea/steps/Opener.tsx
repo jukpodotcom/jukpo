@@ -1,7 +1,9 @@
 /**
- * The "opener" step: the lesson's way in. A problem (the warm-up: the learner's guess, sent or skipped), a viewpoint
- * (their take, kept and never graded), or a hook or worked example to read before the cards. Its buttons wait until
- * the opener is whole.
+ * The "opener" step: a way into the lesson that asks for something, before the cards. A problem (the learner's first
+ * guess, sent or skipped: either goes straight to the first card, where the guess stays pinned) or a viewpoint (their
+ * take, kept and never graded). A hook or a worked example asks nothing and is no step: it tops the first card (one of
+ * those still comes here only if the lesson being written opens otherwise than expected, and is read on at once). Its
+ * buttons wait until the opener is whole.
  */
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,17 +12,14 @@ import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { TextArea } from "../../../components/Controls";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
-import { WAITING, WARM_UP } from "../../../app/words";
+import { GUESS, OPENER_ACTIVITY, WAITING, WARM_UP, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
 import { Hint, type StepOf } from "./parts";
-
-/** Which activity an opener is: the problem is the warm-up; the others are ways into a fact, a procedure or a viewpoint. */
-const OPENER_ACTIVITY = { problem: "warmUp", hook: "hook", worked: "worked", take: "take" } as const;
 
 /** `take` is the viewpoint being typed, held by the host; `guess` is the session's. */
 export function Opener({ step, hint, guess, take, onTake, study, leave }: { step: StepOf<"opener">; hint: IdeaSession["hint"]; guess: string; take: string; onTake(text: string): void; study: Study; leave: ReactNode }) {
   return (
-    <StepCard label="Opener" testId="opener">
+    <StepCard label={WHERE.before} testId="opener">
       <Part>
         <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
         {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
@@ -57,8 +56,8 @@ export function Opener({ step, hint, guess, take, onTake, study, leave }: { step
           <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
         ) : step.opener.kind === "problem" ? (
           <>
-            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>See how it works</Button>
-            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>Skip</Button>
+            <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>{GUESS.send}</Button>
+            <Button variant="quiet" disabled={!step.whole} onClick={() => void study.skipProblem()}>{GUESS.skip}</Button>
           </>
         ) : (
           <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>

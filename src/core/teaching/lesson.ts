@@ -13,8 +13,12 @@
  * A reply is accepted whole or refused with a sentence for the learner:
  * - the opener's kind is the idea's (and a fact's hook has no question in it);
  * - 2 to 6 cards, each on named key points, every key point on at least one
- *   card, each card with exactly one tap check whose `taughtBy` sentence is in
- *   that card's text;
+ *   card; a card has 0, 1 or 2 checks (`"checks": [...]`, or the one `"check"`), each a
+ *   code-checked question (a tap in any of its six shapes, or a fill) whose `taughtBy` sentence is in that card's
+ *   text, and a check is on the card's key points unless it names fewer;
+ * - every key point has at least one check across the lesson, and no more than `checksFor` its weight (the
+ *   learning module's: must-haves plus wrong answers): a point left unchecked refuses the reply, a surplus is
+ *   dropped, later checks first (a check that would be a surplus for any of its points);
  * - each card set out for reading: it opens with a heading, and its prose is
  *   not mostly paragraphs of one sentence. These two are the only refusals a
  *   second try can mend without writing anything new, so they are checked last
@@ -30,7 +34,7 @@
  *
  * What a caller may rely on: `readLesson` never throws and returns the lesson
  * with the key points as ids (cards, wrong answers and checks named by place,
- * as `Space.setTeaching` takes them) or a sentence saying why not.
+ * as `Space.setTeaching` takes them; `checks` is flat, in card order, each with its `card`) or a sentence saying why not.
  * `lessonRedo` is null unless that sentence is one of the two form refusals.
  */
 import { cleanNote } from "../record/note";
@@ -43,7 +47,10 @@ import type { IdeaKind, Opener, SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../record/space";
 import { findJson, partialJson } from "../drafting/json";
 import { asObject, line, objects, sentence, strings } from "../drafting/text";
-import { ReplyError, TAP_FORMS, appearsIn, labelled, labels, readTap, taughtSentence, type PointInfo } from "./shared";
+import { checksFor, weightOf } from "../learning/bank";
+import { kindOf } from "../learning/kinds";
+import { DEFAULT_RULES, type Rules } from "../learning/rules";
+import { FILL_FORM, FRAMES, LABEL_FORM, ReplyError, SORT_FORM, TAP_FORMS, appearsIn, frameFits, labelled, labels, readFill, readTap, taughtSentence, type PointInfo } from "./shared";
 
 export const LESSON_TASK = "idea.lesson";
 /** This module's tasks, added to `TaskId` (models/ names no task). */
@@ -60,6 +67,8 @@ export const MAX_CARDS = 6;
 export const MAX_MUST_HAVES = 4;
 export const MAX_WRONGS = 3;
 export const MAX_CHECKLIST = 5;
+/** The most checks one card carries; a reply with more is cut to this, later ones dropped. */
+export const MAX_CARD_CHECKS = 2;
 export const MIN_PARTS = 2;
 export const MAX_PARTS = 3;
 /** A card with at least this many plain paragraphs, of which at least this share are one sentence long, is written as a list of sentences, not read as prose. */
@@ -135,6 +144,8 @@ export interface LessonInput {
   readonly again?: { readonly why: string | null; readonly complaints?: readonly Complaint[] };
   /** The idea's lesson work this belongs to, for the model work feed (never sent to the model). */
   readonly about?: { readonly space: SpaceId; readonly idea: IdeaId };
+  /** The rules that say how many checks a key point gets; the defaults if not given. */
+  readonly rules?: Pick<Rules, "checkWeight" | "checksPerPoint">;
 }
 
 /** What a finished lesson reply is, ready for `Space.setTeaching` (which also needs who wrote it, and the bank). */
@@ -144,7 +155,7 @@ export interface LessonWritten {
   readonly cards: readonly { readonly text: string; readonly keyPoints: readonly KeyPointId[] }[];
   readonly criteria: Teaching["criteria"];
   readonly checklist: readonly string[];
-  /** One tap check per card, `card` naming its card by place. */
+  /** The checks of the cards, in card order (0, 1 or 2 per card), `card` naming a check's card by place. A check is a tap or a fill, never typed. */
   readonly checks: readonly TeachingQuestion[];
 }
 export interface LessonSplit {
@@ -204,18 +215,29 @@ Write the opener and every card as Markdown, set out to be scanned and then read
 - At most one diagram per card, placed right after the sentence it illustrates, followed by a one-line caption in italics saying what to notice: *Notice that ...*
 - A card may end with one line carrying its point: "> **Key idea:** ...". Use it only when the card has one point worth carrying away.
 
-After the opener come 2 to 6 cards, each 40 to 120 words on one or two key points (counting the words a reader reads: not the heading, Markdown marks or a diagram's source). Every key point is taught on at least one card. Each card ends with exactly one tap check, a question the card has just taught, with "taughtBy": one sentence copied exactly from the card's text that the answer depends on.
+After the opener come 2 to 6 cards, each 40 to 120 words on one or two key points (counting the words a reader reads: not the heading, Markdown marks or a diagram's source). Every key point is taught on at least one card.
+
+Each card ends with 0, 1 or 2 checks, in its "checks" list. A check is a question the card has just taught, with "taughtBy": one sentence copied exactly from that card's text that the answer depends on. A card that only sets the scene may have none; a dense card has two. Across the lesson every key point is checked at least once, and the more must-haves and ways to get it wrong (wrong answers) a key point has, the more checks it deserves: one for a simple key point, up to three for one with many, about one for every three must-haves and wrong answers together (the app drops any beyond that). A check counts for all the key points of its card; give it "points": ["P1"] to count for fewer. Never check one key point twice in the same way.
+
+Every check is one the app marks by itself, never a typed answer and never with a "reason". Use the form the key point calls for; do not default to a plain choice:
+- a fact: a fill with a cloze (a term, a name, a rule's missing word);
+- a concept: a sort, a "choose" that tells it from a neighbouring idea (type tellApart), or a spot the error;
+- a procedure: an order, a prediction (a choose or fill whose prompt shows a case and asks what happens next, with "frame": "predict"), or a fill with a number;
+- a viewpoint: a "choose".
 
 ${CAPABILITIES}
 
 ${TAP_FORMS}
-For a card's check, wrong answers of a key point it teaches (the "points" written below) are what a "choose" option's "wrong" may name.
+${SORT_FORM}
+${FILL_FORM}
+${LABEL_FORM}
+A check may also carry "type" (one of recall, apply, tellApart, spotError) and, on a choose or a fill that predicts, "frame": "predict". For a card's check, wrong answers of a key point it teaches (the "points" written below) are what a "choose" option's "wrong" may name.
 
 For every key point write "mustHaves": 1 to 4 short phrases that a right answer must contain, and "wrongs": 1 to 3 common wrong answers, each {"text": "the wrong answer", "why": "why it is wrong, in a sentence"}.
 
 ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON object and nothing else, no code fence:
-{"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "check": {"shape": "choose", "type": "recall", "prompt": "...", "options": [...], "taughtBy": "..."}}], "points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
-"type" of a check is one of recall, apply, tellApart, spotError. Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the message asks for one.`;
+{"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "checks": [{"form": "fill", "type": "recall", "prompt": "... [[1]] ...", "gaps": [{"accepted": ["..."]}], "taughtBy": "..."}]}], "points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
+Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the message asks for one.`;
 
 export const LESSON_PROMPT: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(false) };
 const LESSON_AGAIN: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(true) };
@@ -314,6 +336,34 @@ function readSplit(raw: unknown, points: readonly PointInfo[]): LessonSplit {
   return { kind: "split", parts: out };
 }
 
+/** One check of card `n` (whose text is `text`, on key points `on`), as the record stores it, or a refusal of the reply. */
+function readCheck(raw: Record<string, unknown>, on: readonly PointInfo[], text: string, n: number): TeachingQuestion {
+  if (raw["form"] === "typed") throw new ReplyError("The model wrote a card's check as a typed answer; a check is marked by the app.");
+  const taught = taughtSentence(raw);
+  // The check's own key points: those it names among its card's, else all of them.
+  const mine = raw["points"] === undefined ? on : labels(raw["points"], on);
+  const base = {
+    keyPoints: mine.map((p) => p.id),
+    type: CHECK_TYPES.find((t) => t === raw["type"]) ?? "recall",
+    taughtBy: { card: n, sentence: taught },
+    card: n,
+  };
+  const frame = FRAMES.find((f) => f === raw["frame"]);
+  let question: TeachingQuestion;
+  if (raw["form"] === "fill") {
+    const fill = readFill(raw);
+    if (typeof fill === "string") throw new ReplyError(`The model wrote a card's fill check that cannot be used (${fill}).`);
+    question = { ...base, form: "fill", prompt: fill.prompt, gaps: fill.gaps };
+  } else {
+    const tap = readTap(raw, mine, "check");
+    if (typeof tap === "string") throw new ReplyError(`The model wrote a card's tap check that cannot be used (${tap}).`);
+    question = { ...base, form: "tap", shape: tap.shape, prompt: tap.prompt, options: tap.options, key: tap.key, ...(tap.diagram !== undefined ? { diagram: tap.diagram } : {}) };
+  }
+  if (!appearsIn(taught, text)) throw new ReplyError("The model wrote a card's check on something the card does not say.");
+  // Only predicting is a framing of a check (the others are for typed answers, which a check never is), and only where it fits.
+  return frame === "predict" && frameFits(frame, question) ? { ...question, frame } : question;
+}
+
 function readCards(value: Record<string, unknown>, input: LessonInput, points: readonly PointInfo[]): LessonWritten {
   const expected = OPENER[input.idea.kind];
   const opener = asObject(value["opener"]);
@@ -346,7 +396,7 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
   const cardList = objects(value["cards"]);
   if (cardList.length < MIN_CARDS || cardList.length > MAX_CARDS) throw new ReplyError(`The model wrote ${cardList.length} ${cardList.length === 1 ? "card" : "cards"}, not ${MIN_CARDS} to ${MAX_CARDS}.`);
   const cards: { text: string; keyPoints: KeyPointId[] }[] = [];
-  const checks: TeachingQuestion[] = [];
+  const drafted: TeachingQuestion[] = [];
   const covered = new Set<KeyPointId>();
   // Set inside the callback below, which the compiler does not follow: hence the cast.
   let form = null as keyof typeof FORM | null;
@@ -357,26 +407,31 @@ function readCards(value: Record<string, unknown>, input: LessonInput, points: r
     form ??= formOf(text);
     const on = labels(card["points"], info);
     on.forEach((p) => covered.add(p.id));
-    const check = asObject(card["check"]);
-    if (!check) throw new ReplyError("The model wrote a card without its tap check.");
-    const tap = readTap(check, on);
-    if (typeof tap === "string") throw new ReplyError(`The model wrote a card's tap check that cannot be used (${tap}).`);
-    const taught = taughtSentence(check);
-    if (!appearsIn(taught, text)) throw new ReplyError("The model wrote a card's tap check on something the card does not say.");
     cards.push({ text, keyPoints: on.map((p) => p.id) });
-    checks.push({
-      form: "tap",
-      shape: tap.shape,
-      prompt: tap.prompt,
-      options: tap.options,
-      key: tap.key,
-      keyPoints: on.map((p) => p.id),
-      type: CHECK_TYPES.find((t) => t === check["type"]) ?? "recall",
-      taughtBy: { card: n, sentence: taught },
-      card: n,
-    });
+    // "checks" is the list; a lone "check" is one more. A card holds two: the rest are dropped, later ones first.
+    const raws = [...(card["check"] !== undefined ? [asObject(card["check"])] : []), ...objects(card["checks"])].flatMap((c) => (c ? [c] : [])).slice(0, MAX_CARD_CHECKS);
+    for (const raw of raws) drafted.push(readCheck(raw, on, text, n));
   });
   if (covered.size !== points.length) throw new ReplyError("The model wrote a lesson that leaves a key point untaught.");
+
+  // Each key point is checked at least once and no more than its weight allows: a surplus is dropped, the later checks first, but never one a key point still needs (so the refusal below is only for a reply that truly had none).
+  const rules = input.rules ?? DEFAULT_RULES;
+  const allowed = new Map(criteria.map((c) => [c.keyPoint, checksFor(weightOf(c), rules)] as const));
+  const had = new Map<KeyPointId, number>();
+  // Nor is a key point checked twice in one way: a way is a named kind (a sort, a cloze… `kindOf`; a plain choice is not one, so
+  // any number of those may stay): a repeat is dropped when every key point it counts for has been checked that way.
+  const ways = new Set<string>();
+  const checks = drafted.filter((c) => {
+    const kind = kindOf(c);
+    if (c.keyPoints.every((k) => (had.get(k) ?? 0) >= (allowed.get(k) ?? 0))) return false;
+    if (kind !== null && c.keyPoints.every((k) => ways.has(`${k}:${kind}`))) return false;
+    for (const k of c.keyPoints) {
+      had.set(k, (had.get(k) ?? 0) + 1);
+      if (kind !== null) ways.add(`${k}:${kind}`);
+    }
+    return true;
+  });
+  if (points.some((p) => !had.has(p.id))) throw new ReplyError("The model wrote a lesson with a key point that none of its checks asks about.");
 
   let checklist: string[] = [];
   if (checklistWanted(input)) {

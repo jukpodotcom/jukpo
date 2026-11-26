@@ -5,7 +5,7 @@
  * Hides how the claim is made: the same rule replay applies (learning/cold.ts)
  * run on each key point's place on the gap table as the record stands, plus
  * what only this device knows and the caller says in `practice` (notes were
- * open, a refresher came just before, it is a re-ask). The claim is not final:
+ * open, it is a re-ask, it was asked in or right after the lesson). The claim is not final:
  * replay works out again every reason the record knows and keeps only the
  * device's own, so two devices cannot both be right about the same day. What the caller gets back is what to tell the learner now.
  *
@@ -13,9 +13,10 @@
  * returns its id with the claim and, for practice, the reason when the rule
  * has one. `counts` is "cold" when at least one of the question's key points
  * would take it as cold evidence. `feedback` is the answer as the record has
- * it now, so drawing it again after the model's late grade shows that grade;
- * `unmarked` is a typed answer of this device that the learner has not yet
- * ticked (the newest such answer of the first key point that has one).
+ * it now, so drawing it again after the model's late grade shows that grade,
+ * and `pending` until a model has read it; `unmarked` is a typed answer of this
+ * device's practice that no model has read and the learner has not marked (they left
+ * before the grader gave up), so that it is offered for marking and not stranded.
  *
  * Also hidden: how an answer's grades come to its feedback (the learner's mark
  * beside the model's, the model's quote checked against the learner's words,
@@ -29,13 +30,13 @@ import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } 
 import type { SpaceHandle } from "../record/space";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
-import { quoted } from "../learning/evidence";
+import { quoted, waitsForModel } from "../learning/evidence";
 import { overallWord, type OverallWord } from "../learning/marks";
 
 interface AnswerBase {
   readonly guessing?: boolean;
   /** What only this device knows makes the answer practice. */
-  readonly practice?: "notesOpen" | "afterRefresher" | "reAsk" | "inLesson";
+  readonly practice?: "notesOpen" | "reAsk" | "inLesson";
   readonly grades: Grade[];
 }
 export type AnswerOptions =
@@ -96,7 +97,6 @@ export function claim(
       why = verdict.why ?? null;
       again =
         why === "notFirstToday" && k.track.lastColdAt !== null ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
-        : why === "notReady" ? k.track.readyAt
         : why === "seenRecently" && seen !== null ? seen + rules.seenDays * DAY
         : null;
     }
@@ -132,6 +132,8 @@ export interface PointResult {
   readonly model: { readonly mark: Mark | "untested"; readonly quote?: string; readonly error?: string; readonly missing?: string; readonly tip?: string } | null;
   readonly quoteOk: boolean;
   readonly confirmed: boolean;
+  /** The learner said "I did say that" of this key point's part of the answer, and the record has not settled it since (a disputed point is never graded again, so it stays noted): what the feedback shows as noted, so it is the same on any screen that draws the answer. `feedback` always says; only a hand-made result (a stand-in host) may leave it out, meaning not disputed. */
+  readonly disputed?: boolean;
   readonly mark: Mark | null;
   readonly missed: string[];
   readonly reteach: string[];
@@ -174,14 +176,15 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
     const m = modelGrade?.points[k.id];
     summary ??= modelGrade?.summary ?? null;
     const model = m ? { mark: m.mark, ...(m.quote ? { quote: m.quote } : {}), ...(m.error ? { error: m.error } : {}), ...(m.missing ? { missing: m.missing } : {}), ...(m.tip ? { tip: m.tip } : {}) } : null;
-    // A reason given with a pick is read by the grader though code has settled the pick.
-    if (e.outcome?.pending || ("reason" in e.answer && !!e.answer.reason && !modelGrade)) pending = true;
+    // Typed words (or a reason given with a pick, though code has settled the pick) wait for the model until it has read them.
+    if (waitsForModel(e)) pending = true;
     const given = sent ?? "";
     const ticked = new Set(e.grades.find((x) => x.by.kind === "learner")?.points[k.id]?.ticked ?? []);
     typed.push({
       id: k.id, text: k.text, learner, model,
       quoteOk: !!model?.quote && quoted(given, model.quote),
       confirmed: e.outcome?.confirmed ?? false,
+      disputed: e.disputed,
       mark: e.outcome?.mark ?? learner,
       missed: k.mustHaves.filter((h) => !ticked.has(h.id)).map((h) => h.text),
       reteach: cards.filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
@@ -190,11 +193,15 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
   return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
 }
 
-/** A typed answer this device sent and the learner has not marked (they left before ticking), with what it was claimed to count for; null if none. Key points are looked at in order, and within the first that has one, its newest such answer is taken. */
+/**
+ * A typed answer this device gave in free practice that no model has read and the learner has not marked (they left the question
+ * before the grader gave up, so the marks were never offered), with what it was claimed to count for; null if none. Key points are
+ * looked at in order, and within the first that has one, its newest such answer is taken.
+ */
 export function unmarked(view: IdeaView, device: string): { readonly question: TypedQuestion; readonly attempt: EventId; readonly sent: string; readonly counts: "cold" | "practice"; readonly why: ColdWhy | null } | null {
   for (const k of view.keyPoints)
     for (const e of [...k.evidence].reverse()) {
-      if (e.form !== "typed" || e.dev !== device || e.cancelled || !("text" in e.answer) || e.grades.some((g) => g.by.kind === "learner")) continue;
+      if (e.form !== "typed" || e.via !== "free" || e.dev !== device || e.cancelled || !("text" in e.answer) || !waitsForModel(e) || e.grades.some((g) => g.by.kind === "learner")) continue;
       const q = k.bank.find((b) => b.id === e.question);
       if (!q || q.form !== "typed") continue;
       return { question: q, attempt: e.id, sent: e.answer.text, counts: e.counts, why: e.why };

@@ -6,7 +6,7 @@ import { createThoughts } from "./thoughts";
 
 describe("which tasks may show their thoughts", () => {
   it("are the lesson, the tutor, the drafting and splits, grading and the lesson check", () => {
-    expect([...THINKING_TASKS].sort()).toEqual(["answer.grade", "area.open", "area.redraft", "area.splitPlan", "idea.ask", "idea.check", "idea.compare", "idea.explain", "idea.lesson", "idea.splitPlan", "space.create", "space.overview", "space.splitPlan"]);
+    expect([...THINKING_TASKS].sort()).toEqual(["answer.grade", "area.open", "area.redraft", "area.splitPlan", "idea.ask", "idea.check", "idea.explain", "idea.lesson", "idea.splitPlan", "space.create", "space.overview", "space.splitPlan"]);
   });
   it("never the question tasks (their thoughts hold questions and answers), nor bridges, nor a task that is not in the table", () => {
     for (const task of ["idea.bank", "bank.refill", "bank.whole", "bridge.suggest", "diagnostics", "", "idea.lesson ", "IDEA.LESSON"]) {

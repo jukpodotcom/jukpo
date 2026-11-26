@@ -53,7 +53,7 @@ describe("a lesson card's form", () => {
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
     const cards = JSON.parse(lessonReply()).cards;
     cards[0].text = "No heading here.";
-    expect(readLesson(lessonReply({ cards }), input)).toMatch(/tap check on something the card does not say/);
+    expect(readLesson(lessonReply({ cards }), input)).toMatch(/card's check on something the card does not say/);
   });
 });
 
@@ -121,5 +121,63 @@ describe("who wrote it", () => {
     const got = await createTeaching(models).lesson(input, () => undefined).result;
     const answered = port.models.requests.at(-1)!.model;
     expect(got.by.model).toBe(answered.model);
+  });
+});
+
+describe("how many checks a card and a key point get", () => {
+  type Card = { text: string; points: string[]; check?: Record<string, unknown>; checks?: Record<string, unknown>[] };
+  const parts = () => JSON.parse(lessonReply()) as { cards: Card[]; points: Record<string, { mustHaves: string[]; wrongs: { text: string; why: string }[] }> };
+  const read = (cards: Card[], points?: unknown) => {
+    const got = readLesson(lessonReply({ cards, ...(points !== undefined ? { points } : {}) }), input);
+    return typeof got === "string" ? got : (got as unknown as { checks: { card: number; form: string; shape?: string }[] }).checks;
+  };
+
+  it("still takes today's lesson: one choose check on every card", () => {
+    expect(read(parts().cards)).toMatchObject([{ card: 0 }, { card: 1 }, { card: 2 }]);
+  });
+  it("takes a card with no check when its key point is checked elsewhere, and a card with two", () => {
+    const { cards } = parts();
+    // Card 1 (on P1 and P2) checks both; card 0 only sets the scene; card 2 has two checks.
+    cards[1]!.points = ["P1", "P2"];
+    delete cards[0]!.check;
+    cards[2]!.checks = [cards[2]!.check!, { ...cards[2]!.check!, prompt: "Which other is true of key point 3?" }];
+    delete cards[2]!.check;
+    expect(read(cards)).toMatchObject([{ card: 1 }, { card: 2 }, { card: 2 }]);
+  });
+  it("refuses a lesson in which a key point has no check", () => {
+    const { cards } = parts();
+    delete cards[2]!.check;
+    expect(read(cards)).toMatch(/none of its checks asks about/);
+  });
+  it("trims the checks beyond a key point's weight, the later ones, rather than refusing", () => {
+    const { cards, points } = parts();
+    // P1: one must-have and two wrong answers is weight 3, one check; the card's second check goes.
+    points["P1"]!.mustHaves = ["only"];
+    cards[0]!.checks = [cards[0]!.check!, { ...cards[0]!.check!, prompt: "A second one?" }];
+    delete cards[0]!.check;
+    const got = read(cards, points);
+    expect(got).toHaveLength(3);
+    expect(got).toMatchObject([{ card: 0 }, { card: 1 }, { card: 2 }]);
+    // The same two checks stay on a key point of weight 4 (two must-haves, two wrong answers).
+    const heavy = parts();
+    heavy.cards[0]!.checks = [heavy.cards[0]!.check!, { ...heavy.cards[0]!.check!, prompt: "A second one?" }];
+    delete heavy.cards[0]!.check;
+    expect(read(heavy.cards)).toHaveLength(4);
+  });
+  it("keeps a shared check that is another key point's only one, even when its first point is at its cap", () => {
+    const { cards, points } = parts();
+    // P1 is light (one check). Card 1 teaches P1 and P2 together; its one check counts for both.
+    points["P1"]!.mustHaves = ["only"];
+    cards[1]!.points = ["P1", "P2"];
+    expect(read(cards, points)).toMatchObject([{ card: 0 }, { card: 1 }, { card: 2 }]);
+  });
+  it("takes a fill, or a sort, as a card's check, each taught by a sentence of its card", () => {
+    const { cards } = parts();
+    cards[0]!.check = { form: "fill", type: "recall", prompt: "Which pigment absorbs red and blue light best? [[1]]", gaps: [{ accepted: ["chlorophyll"] }], taughtBy: sentenceOf(1) };
+    cards[1]!.check = { form: "tap", shape: "sort", type: "tellApart", prompt: "Sort these.", groups: ["Fast", "Slow"], items: [{ text: "a", group: "Fast" }, { text: "b", group: "Slow" }, { text: "c", group: "Fast" }], taughtBy: sentenceOf(2) };
+    expect(read(cards)).toMatchObject([{ card: 0, form: "fill" }, { card: 1, form: "tap", shape: "sort" }, { card: 2, form: "tap", shape: "choose" }]);
+    cards[0]!.check!["taughtBy"] = sentenceOf(2);
+    expect(read(cards)).toMatch(/does not say/);
+    expect(read(cards)).not.toMatch(/tap check/);
   });
 });

@@ -6,7 +6,7 @@
  * Responsible for one thing: `coverOf`, which says, for the page and what the
  * study session and the sitting are at, whether the notes are covered and, if
  * so, a key naming the question that is covered. Hides which steps are
- * questions (a practice question, a sitting's question or re-ask, Explain it,
+ * questions (a practice question, a sitting's review question, recall or re-ask, Explain it,
  * and the questions of "I already know this") and that a lesson card's own tap,
  * the lesson read through, the head and every other page are not.
  *
@@ -26,8 +26,8 @@ export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: Sit
   if (page === "sitting") {
     if (!sitting) return null;
     // The sitting's own question is the study session's practice step; before it arrives the question is already on its way.
-    if (sitting.step.kind === "question" || sitting.step.kind === "reask") return fromStep(study) ?? "sitting";
-    // Its lesson is the idea page's steps (an Explain it in it is a question); everything else about a sitting is not a question.
+    if (sitting.step.kind === "question" || sitting.step.kind === "reask" || sitting.step.kind === "practice") return fromStep(study) ?? "sitting";
+    // Its lesson is the idea page's steps (an Explain it in it, and the quick questions after it, are questions); everything else about a sitting is not a question.
     return sitting.step.kind === "lesson" ? fromStep(study) : null;
   }
   return page === "idea" ? fromStep(study) : null;
@@ -40,6 +40,8 @@ function fromStep(study: IdeaSession | null): string | null {
   switch (step.kind) {
     case "explain":
       return of(step.ask, "explain");
+    case "recall":
+      return of(step.ask, "recall");
     case "practice":
       return of(step.ask, "practice");
     case "know":

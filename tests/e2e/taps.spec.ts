@@ -10,7 +10,7 @@ test("each tap shape can be answered with the keyboard alone", async () => {
     const key = (k: string) => win.keyboard.press(k);
     const grade = (shape: string) => win.getByTestId(`tap-${shape}`).getByTestId("grade");
 
-    // choose: focus a chip, move to the right one with the arrows (radio group), submit.
+    // choose: the guessing tick comes first; the arrows move the choice without answering; Enter on the right one answers with it.
     const choose = win.getByTestId("tap-choose");
     await choose.getByRole("radio").first().focus();
     for (let i = 0; i < 4; i++) {
@@ -18,10 +18,12 @@ test("each tap shape can be answered with the keyboard alone", async () => {
       if (await choose.getByRole("radio", { name: "Adding a node to a ring" }).isChecked()) break;
     }
     await expect(choose.getByRole("radio", { name: "Adding a node to a ring" })).toBeChecked();
+    await expect(grade("choose")).toHaveCount(0);
+    await expect(choose.getByRole("button", { name: "Submit answer" })).toHaveCount(0);
     // The guessing tick is reached and set from the keyboard, and the host reads it.
     await choose.getByRole("checkbox", { name: "Mostly guessing" }).focus();
     await key("Space");
-    await choose.getByRole("button", { name: "Submit answer" }).focus();
+    await choose.getByRole("radio", { name: "Adding a node to a ring" }).focus();
     await key("Enter");
     await expect(choose.getByTestId("guessing")).toHaveText("true");
     await expect(grade("choose")).toContainText("gotIt");

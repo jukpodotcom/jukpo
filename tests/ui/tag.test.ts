@@ -14,14 +14,21 @@ describe("the practice words", () => {
     expect(practiceNote(tag({ why: "notesOpen", minutes: 12, inMinutes: 26 }), null, NOW)).toContain("You read this 12 minutes ago");
   });
 
-  it("extra practice says it strengthens the idea and when the level moves", () => {
-    expect(practiceNote(tag({ why: "notFirstToday", again: new Date(2026, 10, 24).getTime() }), null, NOW)).toBe("Extra practice — it strengthens the idea. Your level moves at your next recall, from 24 Nov.");
-    expect(practiceNote(tag({ why: "reAsk" }), null, NOW)).toBe("Extra practice — it strengthens the idea. Your level moves at your next recall.");
+  it("practice says it strengthens the idea, and when an answer here is a recall again", () => {
+    expect(practiceNote(tag({ why: "notFirstToday", again: new Date(2026, 10, 24).getTime() }), null, NOW)).toBe("This is practice — it strengthens the idea. From 24 Nov an answer here is a recall again.");
+    expect(practiceNote(tag({ why: "reAsk" }), null, NOW)).toBe("This is practice — it strengthens the idea.");
+  });
+
+  it("a recall after the lesson is extra practice; an old answer made after a reminder still says so", () => {
+    expect(practiceNote(tag({ why: "inLesson" }), null, NOW)).toBe("This is practice — it strengthens the idea.");
+    expect(practiceNote(tag({ why: "afterRefresher" }), null, NOW)).toBe("You were just reminded of this, so this is practice — it strengthens the idea.");
   });
 
   it("after the answer: a warm word, never that it did not count", () => {
-    expect(practiceNote(tag({ why: "notFirstToday", again: new Date(2026, 10, 24).getTime() }), true, NOW)).toBe("Nicely done. Your level moves at your next recall, from 24 Nov.");
+    expect(practiceNote(tag({ why: "notFirstToday", again: new Date(2026, 10, 24).getTime() }), true, NOW)).toBe("Nicely done. From 24 Nov an answer here is a recall again.");
+    expect(practiceNote(tag({ why: "reAsk" }), true, NOW)).toBe("Nicely done — it strengthens the idea.");
     expect(practiceNote(tag({ why: "notFirstToday" }), false, NOW)).toBe("Good to catch this now — it’ll come back to you sooner.");
-    for (const right of [true, false, null]) expect(practiceNote(tag({ why: "notesOpen", inMinutes: 3 }), right, NOW)).not.toMatch(/count/i);
+    for (const why of ["notesOpen", "notFirstToday", "seenRecently", "guessing", "reAsk", "inLesson"] as const)
+      for (const right of [true, false, null]) expect(practiceNote(tag({ why, inMinutes: 3 }), right, NOW) ?? "").not.toMatch(/count|not due|due yet/i);
   });
 });

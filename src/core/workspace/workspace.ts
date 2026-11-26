@@ -187,7 +187,7 @@ export interface Workspace {
   readonly study: Study;
   /** The sitting under way, if there is one: see sittings.ts. */
   readonly sittings: Sittings;
-  /** Start: begins a sitting (in `options.space`, else the Space with the most at risk) and goes to it; a notice if nothing is there to do. */
+  /** Start: begins a visit for `options.intent` (Both if not said), in `options.space`, else the Space that intent is best served in, and goes to it; a notice if nothing is there to do. */
   startSitting(options: BeginOptions): Promise<void>;
   /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
   readonly tutor: Tutor;
@@ -413,7 +413,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const to = landing(space, place, (idea) => (st && st.status === "live" ? ideaIn(st, idea) !== undefined : false));
     if (to.kind === "sitting") {
       // As Start does, but not taken to the sitting's page after the learner moved: then it is let go at once.
-      const started = await sittings.begin({ space, revisitsOnly: to.revisitsOnly }, (at) => (still() ? visit({ page: "sitting", space: at }) : void sittings.leave()));
+      const started = await sittings.begin({ space, intent: to.intent }, (at) => (still() ? visit({ page: "sitting", space: at }) : void sittings.leave()));
       if (still() && !(started && sittings.state())) visit(on);
       return;
     }
