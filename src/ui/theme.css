@@ -14,9 +14,10 @@
  * so one lightness and chroma per theme gives every hue the same weight on its ground (the contrast test
  * checks all 36 in both themes).
  *
- * Meaning colours: sage means growth and focus, amber "worth a check", peach is
- * the brand's second leaf and a drop target's outline, a fill only (it fails as text) and never a state, danger (wrong, failed)
- * is a rose red kept well apart from peach so the two are never mistaken, the rest is ink.
+ * Meaning colours: sage means growth and focus, amber "worth a check", ink marks where the
+ * learner is; danger (a wrong answer, a failure) is the warm peach of the brand's second leaf —
+ * on Paper a deeper shade of it, so it reads as text — and peach is a fill only (it fails as
+ * text) for the leaf and a drop target's outline. The rest is ink.
  * Accessible deviations from the reference look, kept on purpose: a field's
  * border (`edge`) is ≥ 3:1, sage text on Paper is the darker sage, the focus
  * ring is 2 px sage at every keyboard focus.
@@ -55,7 +56,7 @@
   --faint: #94938e;
   --primary: #ececec;
   --primary-ink: #111111;
-  --danger: #f2607f;
+  --danger: #ff9e7d;
   --danger-ink: #151515;
   --selection: #2f4234;
   --sage: #8fc39a;
@@ -89,7 +90,7 @@
   --faint: #6b6b70;
   --primary: #18181b;
   --primary-ink: #ffffff;
-  --danger: #c4264a;
+  --danger: #b14f24;
   --danger-ink: #ffffff;
   --selection: #dbe9dd;
   --sage: #4f8a5b;
