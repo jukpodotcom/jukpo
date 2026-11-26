@@ -29,14 +29,15 @@ test("a New idea: skip the problem, read the cards with their taps, Explain it, 
     await expect(win.getByTestId("answer-compare").or(win.getByTestId("self-mark")).first()).toBeVisible();
     await win.getByRole("checkbox", { name: "only nearby keys" }).check();
     await win.getByRole("button", { name: "Save my marks" }).click();
-    // Every point covered: no question follows, and the lesson ends on one small card.
+    // Every point covered: no question follows, and the lesson ends with one clear way forward.
     await win.getByRole("button", { name: "Next", exact: true }).click();
     const end = win.getByTestId("lesson-end");
-    await expect(end).toContainText("That’s the lesson");
-    await expect(end).toContainText("Practise now if you like. Coming back tomorrow or later counts for more.");
+    await expect(end).toContainText("Lesson complete");
+    await expect(end.getByTestId("lesson-end-level")).toHaveText("RingLearning");
+    await expect(end).toContainText("Practise now if you want. Coming back later is a stronger memory check.");
     await expect(end).not.toContainText("Lesson · done");
-    // Practice is one press away: it lands on a question.
-    await end.getByRole("button", { name: "Practise this" }).click();
+    // Practice is the secondary action and lands on a question.
+    await end.getByRole("button", { name: "Practise this idea" }).click();
     await expect(win.getByTestId("ask")).toBeVisible();
   } finally {
     await close();
@@ -164,11 +165,11 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-end")).toBeVisible();
     await expect.poll(focused).toBe("Done");
-    // The quiet actions follow it in the tab order; Read it again opens the lesson read through.
+    // The secondary action follows Done; the quiet Review action follows it and opens the lesson read-through.
     await win.keyboard.press("Tab");
-    await expect.poll(focused).toBe("Practise this");
+    await expect.poll(focused).toBe("Practise this idea");
     await win.keyboard.press("Tab");
-    await expect.poll(focused).toBe("Read it again");
+    await expect.poll(focused).toBe("Review lesson");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("lesson-reading")).toBeVisible();
     await win.getByRole("button", { name: "Back to this idea" }).click();

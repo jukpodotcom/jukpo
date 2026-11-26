@@ -9,7 +9,7 @@ import type { IdeaKind, IdeaSession, Study } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { Chip } from "../../../components/Marks";
 import { STANDING_COLOUR } from "../../../components/Standing";
-import { Foot, Part, StepCard } from "../../../components/StepCard";
+import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
 import { AskView, reportsOf } from "../../../learn/AskView";
 import { EXPLAIN_HINT, LESSON_END, LEVEL_WORDS, WHERE } from "../../../app/words";
 import { useWorkspace } from "../../../app/workspace";
@@ -54,30 +54,39 @@ export function Recall({ step, rules, study, leave }: { step: StepOf<"recall">; 
   );
 }
 
-/** The lesson's end, headed "That's the lesson" (the idea page's head line says only "Lesson · done"; a sitting has none). On the idea page the next idea is the way on; in a sitting (`sitting`), the sitting's Next. */
+/** The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is secondary, and review/back are quiet ways away. */
 export function End({ step, session, title, study, sitting, leave }: { step: StepOf<"end">; session: IdeaSession; /** The idea's title. */ title: string; study: Study; sitting: boolean; leave: ReactNode }) {
   const ws = useWorkspace();
   const next = step.next;
+  const quiet = !sitting && (
+    <>
+      {step.readAgain && <Button variant="quiet" onClick={() => void study.readLesson()}>{LESSON_END.readAgain}</Button>}
+      {next && <Button variant="quiet" onClick={() => void study.next()}>{LESSON_END.back}</Button>}
+    </>
+  );
   return (
     <StepCard label={WHERE.done} testId="lesson-end">
       <Part>
         <h2 className="text-title font-semibold">{LESSON_END.title}</h2>
-        <p data-testid="lesson-end-level" className="flex flex-wrap items-center gap-1.5 text-body">
-          {LESSON_END.standing(title)} <Chip colour={STANDING_COLOUR[step.level]}>{LEVEL_WORDS[step.level]}</Chip>.
-        </p>
+        <div data-testid="lesson-end-level" className="flex flex-wrap items-center gap-2 text-body">
+          <span className="font-medium text-ink">{title}</span>
+          <Chip colour={STANDING_COLOUR[step.level]}>{LEVEL_WORDS[step.level]}</Chip>
+        </div>
         <p className="text-body text-soft">{LESSON_END.when}</p>
+        {!sitting && next && (
+          <div data-testid="lesson-end-next" className="flex flex-col gap-1 rounded-control bg-recessed px-3.5 py-3">
+            <Eyebrow>{LESSON_END.upNext}</Eyebrow>
+            <p className="text-body font-medium text-ink">{next.title}</p>
+          </div>
+        )}
       </Part>
-      <Foot>
+      <Foot quiet={quiet}>
         {sitting || !next ? (
           <Button variant="primary" autoFocus onClick={() => void study.next()}>{sitting ? "Next" : LESSON_END.done}</Button>
         ) : (
-          <>
-            <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.next(next.title)}</Button>
-            <Button variant="quiet" onClick={() => void study.next()}>{LESSON_END.back}</Button>
-          </>
+          <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.continue}</Button>
         )}
-        {step.practise && <Button variant="quiet" onClick={() => void study.practice()}>{LESSON_END.practise}</Button>}
-        {step.readAgain && <Button variant="quiet" onClick={() => void study.readLesson()}>{LESSON_END.readAgain}</Button>}
+        {step.practise && <Button variant="secondary" onClick={() => void study.practice()}>{LESSON_END.practise}</Button>}
         {sitting && leave}
       </Foot>
     </StepCard>

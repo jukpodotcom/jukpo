@@ -282,6 +282,12 @@ for (const [scheme, theme] of THEMES) {
       await win.getByRole("button", { name: "Explain it", exact: true }).click();
       await win.getByRole("textbox", { name: "Your answer" }).fill("Only the keys near the new node move.");
       await snap(win, "33-explain-asking", theme);
+      await win.getByRole("button", { name: "Submit answer" }).click();
+      await win.getByRole("checkbox", { name: "only nearby keys" }).check();
+      await win.getByRole("button", { name: "Save my marks" }).click();
+      await win.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(win.getByTestId("lesson-end")).toBeVisible();
+      await snap(win, "34-lesson-complete", theme);
     } finally {
       await close();
     }

@@ -70,16 +70,16 @@ export const EXPLAIN_HINT = {
   viewpoint: "The position, its strongest objection, and what follows.",
 } as const;
 
-/** The lesson's end: one small card. */
+/** The lesson's end: what was completed, what comes next, and the few useful ways on. */
 export const LESSON_END = {
-  title: "That\u2019s the lesson",
-  standing: (title: string) => `${title} is`,
-  when: "Practise now if you like. Coming back tomorrow or later counts for more.",
-  next: (title: string) => `Next: ${title}`,
+  title: "Lesson complete",
+  when: "Practise now if you want. Coming back later is a stronger memory check.",
+  upNext: "Up next",
+  continue: "Continue",
   done: "Done",
-  back: "Back to this idea",
-  practise: "Practise this",
-  readAgain: "Read it again",
+  back: "Back to idea",
+  practise: "Practise this idea",
+  readAgain: "Review lesson",
 } as const;
 
 /** The self-marking step after a typed answer: what the learner is asked to do, in the order they do it. */
