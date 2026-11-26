@@ -147,7 +147,9 @@ never changed by where the learner goes:
 
 - **Asked for:** the learner pressed something (Start the lesson, Keep
   practising, I already know this, Retry, Open area, Add, Ask, a new Space and
-  its big picture, the grading of an answer just given). A job keeps its kind
+  its big picture). The grading of the learner's answers is always asked for:
+  an answer just given, and the batches when they leave an idea, when a
+  sitting closes and at the app's start (an answer just given goes first). A job keeps its kind
   across its calls: a lesson asked for includes its first bank.
 - **Prepared ahead:** Jukpo's guess at what the learner needs next (below).
   If the learner then asks for it (opens the idea whose lesson is being

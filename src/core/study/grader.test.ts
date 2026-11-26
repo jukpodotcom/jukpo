@@ -104,21 +104,20 @@ describe("answered: an answer is graded at once, alone", () => {
 });
 
 describe("the flush triggers (a sitting's close, leaving an idea, app start)", () => {
-  it("leaves automatic grades waiting while off but grades an explicitly answered question", async () => {
+  it("grades the learner's answers with Prepare ahead off: a flush (a sitting's close, leaving an idea) and an answer at once alike", async () => {
     const w = await gradingWorld();
     generous(w);
     const g = grader(w);
     await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
     await w.answer("word word one", w.question, 1);
+    await g.flush(w.space);
+    expect(await gradesOf(w)).toEqual([1]);
     const second = await w.answer("word word two", w.question, 2);
-    await g.flush(w.space);
-    expect(w.port.models.requests).toHaveLength(0);
     await g.answered(w.space, second);
-    expect(await gradesOf(w)).toEqual([0, 1]);
-    await w.models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
-    await g.flush(w.space);
     expect(await gradesOf(w)).toEqual([1, 1]);
     expect(w.port.models.requests).toHaveLength(2);
+    // Every grading call was asked for.
+    expect(w.models.activity.view().recent.filter((c) => c.task === "answer.grade").map((c) => c.asked)).toEqual([true, true]);
   });
   it("a flush grades what is waiting, short of a full batch", async () => {
     const w = await gradingWorld();
@@ -598,7 +597,7 @@ describe("a reason given with a pick", () => {
   });
 });
 
-it("automatic grading is prepared ahead, and holds back no other Space's work", async () => {
+it("a flush's grading is asked for, and holds back no other Space's work", async () => {
   const w = await gradingWorld();
   generous(w);
   await w.answer("old old answer", w.question, 1);
@@ -620,7 +619,7 @@ it("automatic grading is prepared ahead, and holds back no other Space's work", 
   try {
     await new Promise((r) => setTimeout(r, 0));
     const view = w.models.activity.view();
-    expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(false);
+    expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(true);
     expect(view.queued).toEqual([]);
     expect(w.port.models.requests.some((r) => r.model.provider === "codex")).toBe(true);
   } finally {

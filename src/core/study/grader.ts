@@ -1,7 +1,11 @@
 /**
  * The grader: gets the model's reading of typed answers and writes it to the
  * record as `grade` events: each answer at once, alone, when it is marked
- * (`answered`), and the ones left over in batches, in the background.
+ * (`answered`), and the ones left over in batches, without the learner waiting.
+ * All of it is work the learner asked for (they gave the answers, and are owed
+ * the grades): it runs whatever Prepare ahead says, and finishes wherever they
+ * go. An answer just given goes first; a flush's batches wait behind what the
+ * learner waits on now (the Space on screen's before another's).
  *
  * Hides: that there is no queue to lose. An answer is waiting for the model
  * exactly when the record holds a typed answer of this device, not cancelled,
@@ -72,9 +76,9 @@ export interface Grader {
 
 export interface GraderDeps {
   record(): LearningRecord | null;
-  models: Pick<Models, "ask" | "checked" | "workSettings" | "onWorkSettings">;
+  models: Pick<Models, "ask" | "checked">;
   rules(): Rules;
-  /** The Space on screen (null: none, as at Home): its automatic grading goes first in the waiting line. Without it, every Space's counts as on screen. */
+  /** The Space on screen (null: none, as at Home): its flushed answers go first in the waiting line. Without it, every Space's counts as on screen. */
   shown?(): SpaceId | null;
 }
 
@@ -164,13 +168,12 @@ export function createGrader(deps: GraderDeps): Grader {
     try {
       try {
         if (mine !== generation) return "stopped";
-        if (automatic && !(await deps.models.workSettings()).prepareAhead) return "stopped";
-        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => false, distance: () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere) } : undefined);
+        // A flush's batch is asked for too, but behind an answer just given (which has no work: on screen, first).
+        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere) } : undefined);
         call = asked;
         calls.set(asked, automatic);
         set({ ...state, grading: true });
         ({ graded: replied, by } = await asked.result);
-        // A reply that came is written, even if Prepare ahead was turned off while it ran (its tokens are spent).
         if (mine !== generation) return "stopped";
       } catch (e) {
         const m = toModelError(e);
@@ -251,18 +254,14 @@ export function createGrader(deps: GraderDeps): Grader {
   async function job(space: SpaceId | undefined, only: EventId | undefined): Promise<void> {
     const record = deps.record();
     if (!record || record.readOnly) return;
-    if (!only && !(await deps.models.workSettings()).prepareAhead) {
-      skipped = true;
-      return;
-    }
     if (only && held) return;
     if (!only) held = false;
     const run: Run = { failure: null };
     const spaces = space ? [space] : (await record.spaces()).filter((s) => s.status === "live" && !s.readOnly).map((s) => s.id);
     for (const id of spaces) {
       let waiting = await waitingOf(record, id, only);
-      // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, failed,
-      // Prepare ahead turned off), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
+      // The answer graded at once is with other work (a flush's batch): wait for that batch; if it did not grade it (stopped, or
+      // failed), read again and grade it alone. Read and claim happen in one continuation, so none slips between.
       for (let e = only && claimed.get(only); e; e = only && claimed.get(only)) {
         await e;
         if (graded.has(only!)) return;
@@ -281,16 +280,6 @@ export function createGrader(deps: GraderDeps): Grader {
     chain = chain.then(start);
     return chain;
   }
-  /** A flush found Prepare ahead off and graded nothing: turning it on flushes again. A batch already with the model finishes. */
-  let skipped = false;
-  deps.models.onWorkSettings((settings) => {
-    if (!settings.prepareAhead) {
-      skipped = true;
-    } else if (skipped) {
-      skipped = false;
-      void flushOf(undefined);
-    }
-  });
 
   return {
     state: () => state,

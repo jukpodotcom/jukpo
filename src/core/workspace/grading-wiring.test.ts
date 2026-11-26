@@ -3,6 +3,8 @@ import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import { createWorkspace } from "./workspace";
 import type { EventId } from "../ids";
+import { createModels } from "../models/models";
+import { TASKS } from "../tasks";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -49,9 +51,11 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /** The app has started with nothing waiting (so its own flush at start graded nothing), and `earlier` answers wait since: left by a failed grading, say. */
-async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt") {
+async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt", prepareAhead = true) {
   const w = await waiting(learnerMark);
-  const ws = createWorkspace(w.port);
+  const models = createModels(w.port.models, TASKS);
+  await models.setWorkSettings({ callsAtOnce: 4, prepareAhead });
+  const ws = createWorkspace(w.port, models);
   await ws.start();
   await settle();
   for (let i = 0; i < earlier; i++) await w.answer(`words ${i}`);
@@ -98,5 +102,39 @@ describe("the workspace's grading triggers", () => {
     await closed.ws.sittings.stop();
     await settle();
     expect(await closed.graded()).toEqual([true, true]);
+  });
+
+  // The learner gave the answers: their grading is asked for, and never waits for Prepare ahead.
+  it("with Prepare ahead off, closing a sitting grades what waits", async () => {
+    const closed = await started(2, "notYet", false);
+    await closed.ws.startSitting({ space: closed.space, revisitsOnly: true });
+    await settle();
+    expect(closed.ws.sittings.state()).not.toBeNull();
+    await closed.ws.sittings.stop();
+    await settle();
+    expect(await closed.graded()).toEqual([true, true]);
+  });
+  it("with Prepare ahead off, leaving an idea grades what waits", async () => {
+    const left = await started(1, "gotIt", false);
+    await left.ws.study.open(left.space, left.idea);
+    await left.ws.study.leave();
+    await settle();
+    expect(await left.graded()).toEqual([true]);
+  });
+  it("with Prepare ahead off, marking an answer grades it at once", async () => {
+    const now = await started(0, "gotIt", false);
+    await sends(now, "words now");
+    await now.ws.study.marked({ by: { kind: "learner" }, points: { [now.k]: { mark: "gotIt" } } });
+    await settle();
+    expect(await now.graded()).toEqual([true]);
+  });
+  it("with Prepare ahead off, what an earlier run left waiting is graded when the app starts", async () => {
+    const w = await waiting();
+    await w.answer("some words");
+    const models = createModels(w.port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    await createWorkspace(w.port, models).start();
+    await settle();
+    expect(await w.graded()).toEqual([true]);
   });
 });
