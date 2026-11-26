@@ -6,7 +6,7 @@
  * The area holding the Next idea has an ink dot. An opened area is folded until the learner
  * unfolds it; the area holding the Next idea, the one the page was sent to, and one just opened
  * start unfolded. Its ideas hang under it in the same card, one line each (mark, name, its line),
- * and only the standings worth reading are written: Next (an ink dot, its row raised in the neutral hover shade, where to start; no warm colour, which read as wrong),
+ * and only the standings worth reading are written: Next (a solid ink pill on a row raised in the neutral hover shade: where to start; no warm colour, which read as wrong),
  * Learning and the sage levels; New, the default, is left to the mark and to the row's description
  * for a screen reader. The note action is an icon that shows on hover or focus; an idea that has a
  * note always shows it. While the model drafts an area's ideas the row shows its
@@ -216,7 +216,6 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
       ref={(el) => {
         if (focused && el) el.scrollIntoView?.({ block: "nearest" });
       }}
-      className={cx("border-l-2", focused ? "border-l-sage bg-hover" : "border-l-transparent")}
     >
       {/* One anatomy for every area: what it is (a fold, a draft at work, or not opened yet), its name and goal, how it stands, its one action. */}
       <div className={cx("relative grid grid-cols-[16px_minmax(0,1fr)_auto_44px] items-center gap-x-3 py-2 pl-2.5 pr-3", isOpened && !job && "hover:bg-hover")}>
@@ -361,7 +360,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
             const mine = how.ideas.get(i.id);
             const second = [i.afterThis, mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
             const word = standingWord(standing);
-            const isNext = word === "Next";
+            const isNext = standing.next;
             const hasNote = noted.has(i.id);
             return (
               <li
@@ -370,7 +369,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                 data-standing={isNext ? "next" : standing.level}
                 className={cx(
                   "group flex items-center rounded-row hover:bg-hover",
-                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-hover",
+                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-selected",
                 )}
               >
                 <button
@@ -383,15 +382,15 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                   className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-row pl-3 pr-2 text-left focus-visible:-outline-offset-2"
                 >
                   <Mark standing={standing} size={16} />
-                  <span className={cx("max-w-[60%] shrink-0 truncate text-body", isNext && "font-medium")}>{i.title}</span>
+                  <span className={cx("max-w-[60%] shrink-0 truncate text-body", isNext && "font-semibold")}>{i.title}</span>
                   <span title={second || undefined} className="min-w-0 flex-1 truncate text-small text-faint">
                     {second}
                   </span>
                   {mine?.worthRevisiting && <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">{WORTH_REVISITING}</span>}
                   {/* New, the most common, says nothing: the words left are the ones worth seeing. */}
-                  <span className="flex w-[64px] shrink-0 items-center justify-end gap-1.5 text-tiny font-medium" style={{ color: isNext ? "var(--ink)" : STANDING_COLOUR[standing.level] }}>
-                    {isNext && <span aria-hidden className="size-1.5 rounded-full bg-ink" />}
-                    {standing.level === "new" && !isNext ? null : word}
+                  <span className="flex w-[72px] shrink-0 items-center justify-end text-tiny font-medium" style={{ color: isNext ? undefined : STANDING_COLOUR[standing.level] }}>
+                    {/* Next is the one word that must be found at a glance: a solid ink pill, the strongest thing in the list, and no colour. */}
+                    {isNext ? <span className="whitespace-nowrap rounded-full bg-ink px-2 py-0.5 font-semibold text-page">{word}</span> : standing.level === "new" ? null : word}
                   </span>
                 </button>
                 <Button

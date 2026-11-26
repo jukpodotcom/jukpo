@@ -21,17 +21,17 @@ export interface Standing {
 /** An idea's standing, read from the Space's learning. An idea it does not know reads as New. */
 export function standingFor(learning: SpaceLearning, idea: IdeaId | string): Standing {
   const s = learning.ideas.get(idea as IdeaId);
-  return { level: s?.level ?? "new", worth: s?.worthRevisiting ?? false, next: learning.nextNew === idea };
+  return { level: s?.level ?? "new", worth: s?.worthRevisiting ?? false, next: learning.here === idea };
 }
 
 /** The Space's next new idea, with its area, for "Next · …". */
 export function nextOf(state: SpaceState, learning: SpaceLearning): { idea: IdeaView; area: AreaView } | null {
-  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === learning.nextNew) return { idea, area };
+  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === learning.here) return { idea, area };
   return null;
 }
 
 /** The word beside the mark: "Learned", and for the next new idea "New · next". */
-export const standingWord = (s: Standing): string => (s.level === "new" && s.next ? "Next" : LEVEL_WORDS[s.level]);
+export const standingWord = (s: Standing): string => (s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level]);
 export const STANDING_COLOUR: Record<Level, string> = { new: "var(--faint)", learning: "var(--ink)", learned: "var(--sage-ink)", holding: "var(--sage-ink)", mastered: "var(--sage-ink)" };
 const LIT: Record<Level, string> = { new: "var(--soft)", learning: "var(--learning)", learned: "var(--sage)", holding: "var(--sage)", mastered: "var(--sage)" };
 const BARS: Record<Level, number> = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 };

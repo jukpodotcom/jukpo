@@ -38,7 +38,15 @@ export interface SpaceLearning {
   /** Ideas whose lesson is partly read, for Continue. */
   readonly inProgress: readonly IdeaId[];
   readonly nextNew: IdeaId | null;
+  /**
+   * Where the learner is in the Space: the first idea in the Space's order not yet finished — a lesson partly read, or
+   * the next New idea — whichever comes first. What the Space's page marks as the place to go on from.
+   */
+  readonly here: IdeaId | null;
 }
+
+/** A lesson begun and not read to its end, on an idea still being learned and not frozen. */
+const partlyRead = (s: IdeaStanding): boolean => s.level === "learning" && !s.frozen && s.lesson !== null && s.lesson.cardsRead > 0 && s.lesson.cardsRead < s.lesson.cards;
 
 /**
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
@@ -114,11 +122,13 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
   }
   ready.sort((a, b) => b.rank - a.rank || a.at - b.at || (a.point < b.point ? -1 : a.point > b.point ? 1 : 0));
 
+  const nextNew = nextNewIdea(state, (id) => ideas.get(id)?.level ?? "learning");
   const result: SpaceLearning = {
     ideas,
     ready: ready.map(({ point, idea, rank }) => ({ point, idea, rank })),
     inProgress: order.filter((id) => ideas.get(id)!.lesson !== null && ideas.get(id)!.level === "learning" && !ideas.get(id)!.frozen),
-    nextNew: nextNewIdea(state, (id) => ideas.get(id)?.level ?? "learning"),
+    nextNew,
+    here: order.find((id) => id === nextNew || partlyRead(ideas.get(id)!)) ?? null,
   };
   memo.set(state, { rules, minute, result });
   return result;
