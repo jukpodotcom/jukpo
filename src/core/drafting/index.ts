@@ -82,8 +82,8 @@ export interface Drafting {
    */
   idea(input: IdeaInput, onPartial: (idea: IdeaDraft) => void, onThinking?: (thoughts: string) => void): Drafted<IdeaDraft>;
   /** (`onThinking` hears what the model has thought so far, whenever it grows, if the learner allows it; see `onThoughts`.) */
-  /** The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading (Standard tier), asked for (it is part of making the Space). */
-  overview(input: OverviewInput): Drafted<OverviewDraft & { readonly by: ModelRef }>;
+  /** The Space's big picture, with the model that wrote it (as the call reports it), about two minutes of reading (Standard tier), as `work` (none: asked for, as part of making the Space). */
+  overview(input: OverviewInput, work?: Work): Drafted<OverviewDraft & { readonly by: ModelRef }>;
   /** How to divide an idea's key points, an area's ideas or a Space's areas (Standard tier): a plan that places each exactly once, shown before the learner says yes. */
   splitIdea(input: IdeaSplitInput): Drafted<IdeaSplitPlan>;
   splitArea(input: AreaSplitInput): Drafted<AreaSplitPlan>;
@@ -173,7 +173,7 @@ export function createDrafting(models: Models): Drafting {
       return { result, stop: () => ((stopped = true), current?.stop()) };
     },
     // The learner's work, not automatic: the big picture is part of making the Space (`spaces.ts`).
-    overview: (input) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, (t, by) => { const d = readOverview(t); return typeof d === "string" ? d : { ...d, by }; }, false),
+    overview: (input, work) => run(OVERVIEW_TASK, overviewRequest(input), { name: input.space }, null, () => {}, (t, by) => { const d = readOverview(t); return typeof d === "string" ? d : { ...d, by }; }, false, undefined, work),
     splitIdea: (input) => run(IDEA_SPLIT_TASK, ideaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readIdeaSplit(t, input)),
     splitArea: (input) => run(AREA_SPLIT_TASK, areaSplitRequest(input), { name: input.title }, null, () => {}, (t) => readAreaSplit(t, input)),
     splitSpace: (input) => run(SPACE_SPLIT_TASK, spaceSplitRequest(input), { name: input.title }, null, () => {}, (t) => readSpaceSplit(t, input)),

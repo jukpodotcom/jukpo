@@ -783,7 +783,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
   });
 
-  it("starts the big picture the moment the Space is written, as the learner's work: it runs with background work off, and the Space does not wait for it", async () => {
+  it("starts the big picture the moment the Space is written, as the learner's work: it runs with Prepare ahead off, and the Space does not wait for it", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const models = createModels(w.port.models, TASKS);
     await models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
@@ -836,6 +836,35 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     await w.work.ensureOverview(id);
     const answered = w.port.models.requests.at(-1)!.model.model;
     expect((await w.record.space(id).state()).overview?.by.model).toBe(answered);
+  });
+
+  it("opening its page asks for it prepared ahead: nothing with Prepare ahead off; on, a Start meanwhile makes it the learner's", async () => {
+    const w = await world(() => [WORDS]);
+    const models = createModels(w.port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
+    await work.ensureOverview(id, true);
+    expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
+    // On: the page's retry is prepared ahead; the learner's Start while it runs makes it theirs, with no second call.
+    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const base = w.port.models.complete.bind(w.port.models);
+    w.port.models.complete = (...args) => {
+      const reply = base(...args);
+      return { result: held.then(() => reply.result), stop: reply.stop };
+    };
+    const opened = work.ensureOverview(id, true);
+    for (let i = 0; i < 20 && models.activity.view().running.length === 0; i++) await w.settle();
+    expect(models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
+    await work.ensureOverview(id);
+    for (let i = 0; i < 5; i++) await w.settle();
+    expect(models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", true]]);
+    release();
+    await opened;
+    expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
+    expect(await w.record.space(id).overview()).toBe(WORDS);
   });
 
   it("is asked for after the areas of a Space that had none are written", async () => {

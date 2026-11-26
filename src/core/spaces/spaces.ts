@@ -183,9 +183,11 @@ export interface SpaceWorkApi {
    * Writes the Space's big picture if it has none: drafts it, and saves it only if the Space still has none then (two windows asking
    * write one). It is part of making the Space, so it is started the moment a Space (or a Space's first areas) is written, as the
    * learner's own work (asked for): it runs with Prepare ahead off and finishes wherever they go, but the Space never waits for it.
-   * Nothing is shown on the page and a failure is not reported: opening the Space's page or its next Start asks again.
+   * Nothing is shown on the page and a failure is not reported: opening the Space's page or its next Start asks again. Opening the
+   * page is the app's guess, so it asks `ahead` (prepared ahead: not at all with Prepare ahead off); an ask that comes while one
+   * prepared ahead waits or runs makes it the learner's.
    */
-  ensureOverview(space: SpaceId): Promise<void>;
+  ensureOverview(space: SpaceId, ahead?: boolean): Promise<void>;
   /** Drafts the areas of a Space that has none, from its title, and writes them. */
   draftAreas(space: SpaceId): Promise<void>;
   stopAreaDraft(space: SpaceId): void;
@@ -272,7 +274,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const areaStops = new Map<string, () => void>();
   /** The Spaces whose big picture this window is drafting. */
   /** A big picture being written, by Space: what ends it if the Space goes. */
-  const writingOverview = new Map<SpaceId, { stopped: boolean; stop: () => void }>();
+  const writingOverview = new Map<SpaceId, { stopped: boolean; stop: () => void; asked: boolean }>();
   /**
    * Ideas being added: which Space each area is in, what ends each draft, and each area's generation. Only the draft of the
    * area's current generation may change its state or write; ending one (Stop, Cancel, its Space going) moves the generation
@@ -701,17 +703,28 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     }
   }
 
-  /** The Space's big picture, drafted and written once (asked for: part of making the Space, `drafting.overview` gives it no work of its own). */
-  async function ensureOverview(spaceId: SpaceId): Promise<void> {
+  /** The Space's big picture, drafted and written once: asked for (part of making the Space, a Start), or prepared ahead (`ahead`: its page opened). */
+  async function ensureOverview(spaceId: SpaceId, ahead = false): Promise<void> {
     const record = deps.record();
-    if (!record || writingOverview.has(spaceId)) return;
-    const writing = { stopped: false, stop: () => {} };
+    const under = writingOverview.get(spaceId);
+    if (under) {
+      // Asked for while it is prepared ahead: it is the learner's now, as it is.
+      if (!ahead && !under.asked) {
+        under.asked = true;
+        deps.models.refreshWork();
+      }
+      return;
+    }
+    if (!record) return;
+    const writing = { stopped: false, stop: () => {}, asked: !ahead };
     writingOverview.set(spaceId, writing);
     try {
+      if (ahead && !(await deps.models.workSettings()).prepareAhead) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0 || writing.stopped) return;
-      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) });
+      const work = { asked: () => writing.asked, distance: () => (!deps.shown || deps.shown() === spaceId ? NEAR.space : NEAR.elsewhere) };
+      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, work);
       writing.stop = drafting.stop;
       const draft = await drafting.result;
       if (writing.stopped) return;
