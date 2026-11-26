@@ -31,7 +31,7 @@ every folder shares stay at its root.
 | `index.ts`, `tasks.ts`, `thoughts.ts`, `port.ts`, `ids.ts`, `types.ts` | The public face the UI imports from; the task table, assembled; the tasks whose thoughts may be shown (a short list the main process reads); the platform port; ids; what the record says to its callers |
 | `record/` | The learning record: events and their checks, the logs, fold and replay, one Space's changes, positions, erasure (and a Space it strands), the hash that names content, a Space's colour, History (`history.ts`: its lines; `timeline.ts`: what its page shows of them) and Home's summary |
 | `device/` | This installation: its identity, the device folder's file names, appearance, update words, and when forgetting what it keeps for an erased Space is done (`forget-once.ts`) |
-| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, in what order, and which wait and why), the work feed (`activity.ts`: the one place a call, running or waiting, is put in words), usage words |
+| `models/` | Which model answers a task and how: the task table, tiers, providers, the learner's task settings, the scheduler (`scheduler.ts`: how many calls at once, per provider, the learner's slot, and the waiting line's order), the work feed (`activity.ts`: the one place a call, running or waiting, is put in words), usage words |
 | `content/` | Model-written text: what can be shown (`rich.ts`), steps set right, generated files kept by hash |
 | `spaces/` | Making and drafting Spaces, splits and merges, search, how each Space's page was left |
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
@@ -51,7 +51,7 @@ core's do, with their main module's comment.
 | --- | --- |
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
-| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits and the Background work switch, and usage) and `search/` |
+| `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits, each asked for or prepared ahead, and the Prepare ahead switch, and usage) and `search/` |
 | `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, the plan rail beside its step (`PlanRail.tsx`, which a sitting draws too), and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
@@ -140,10 +140,46 @@ provider's state and a one-shot prompt box. `JUKPO_LIVE=status|ask npx vitest
 run src/desktop/models/live.test.ts` is the live check against the CLIs on
 this machine (`ask` spends a few tokens of each signed-in plan).
 
-### Background work: what is asked for without the learner
+### Model work: asked for, or prepared ahead
+
+Every piece of model work is one of two kinds, decided when it is made and
+never changed by where the learner goes:
+
+- **Asked for:** the learner pressed something (Start the lesson, Keep
+  practising, I already know this, Retry, Open area, Add, Ask, a new Space and
+  its big picture, the grading of an answer just given). A job keeps its kind
+  across its calls: a lesson asked for includes its first bank.
+- **Prepared ahead:** Jukpo's guess at what the learner needs next (below).
+  If the learner then asks for it (opens the idea whose lesson is being
+  prepared and presses Start; Keep practising on a top-up under way), it
+  becomes asked for, as it is: nothing starts again. Never the other way.
+
+The rules (`models/scheduler.ts` admits, `study/lessons.ts` says the kinds):
+
+1. Work asked for always finishes, wherever the learner goes and whatever
+   Prepare ahead says. Only Stop, or its Space archived or erased, ends it.
+2. A running call is never stopped to make room. There is no pausing and no
+   restarting: what comes in waits for a slot.
+3. Where the learner is only orders the waiting line: asked for first, then
+   the nearest (the idea on screen, the Space on screen, elsewhere), then the
+   oldest.
+4. One slot is the learner's: prepared-ahead work starts only while it holds
+   fewer than calls-at-once − 1 slots, and fewer than `CALLS_PER_PROVIDER` − 1
+   on its provider.
+5. **Prepare ahead** (Settings › Model › Model work, and the activity pill's
+   switch; stored as `background` in `rules.json`) off: no new prepared-ahead
+   work starts; a prepared-ahead call already running finishes (its tokens are
+   spent), and what it brought is written.
+6. Finished work is always written, even if the learner left.
+
+A tutor reply is asked for too: it finishes when the learner leaves the idea's
+page, and is there when they come back (until they ask something else); it
+counts as material on screen only while that page is.
+
+### Prepared ahead: what is written without the learner
 
 A call costs about the same whatever its prompt's size (a provider adds its own
-instructions), so background work is counted in calls, and kept to what the
+instructions), so prepared-ahead work is counted in calls, and kept to what the
 learner is about to need (`study/lessons.ts` decides it, `study/lesson-work.ts`
 says when it is asked for):
 
@@ -161,7 +197,7 @@ says when it is asked for):
   question's replacement goes in the same call.
 - **Only Spaces opened this session.** The app's start does nothing for a
   Space; what an earlier run left owed (a rewrite lost to a restart) is done
-  when the learner opens it, and turning Background work on settles only the
+  when the learner opens it, and turning Prepare ahead on settles only the
   Spaces opened since the app started.
 
 `src/core/study/background-calls.test.ts` runs a short session with the fake
@@ -261,7 +297,7 @@ is asked (`newAreaProblem`, `newIdeaProblem`); a tidied name the Space has refus
 `area.create` and `idea.create` with `by: "learner"`, so History reads "Added the area …" and "Added
 the idea … to …" with no event of their own. A Space's **big picture** (`drafting/overview.ts`) is part of
 making it: it is asked for the moment the Space (or a Space's first areas) is written, as the learner's own
-work (it runs with background work off and waits behind no other Space's), and the Space never waits for it.
+work (asked for: it runs with Prepare ahead off and finishes wherever the learner goes), and the Space never waits for it.
 It is written once; a failure is silent, and opening the Space's page or its next Start asks again. The
 Space's page offers it beside its subtitle once it is there, and a Space's first Start shows it as its
 first card. `record/history.ts` turns a Space's events into
@@ -466,7 +502,7 @@ idea or area exactly once is refused whole). `src/core/spaces/splits.ts` is the 
 learner says yes**, so a proposal writes nothing until `accept`. The record's own `splitIdea`, `mergeIdeas`, `splitArea` and
 `splitSpace` do the moving (evidence belongs to key points, so it goes with them; a Space split also copies each idea's note
 and the notebook, headed with where it came from; Unsorted ideas' notes go with them, and removed ideas' notes to the first new Space, and a copy that was cut short is made again when that Space's notes are read). A dismissed offer is kept in the device folder's `offers.json` for 30 days.
-A proposal is applied only to what it was worked out from: the record checks, in its own queue, that the idea, area or Space still holds exactly what the plan placed, and otherwise writes nothing (`stale`: "This changed on another device. Ask again?"). New ideas' lessons are regenerated in the background through the `regenerate` seam of `createSplits`, which the workspace points at `lessons.regenerate`.
+A proposal is applied only to what it was worked out from: the record checks, in its own queue, that the idea, area or Space still holds exactly what the plan placed, and otherwise writes nothing (`stale`: "This changed on another device. Ask again?"). New ideas' lessons are regenerated, prepared ahead, through the `regenerate` seam of `createSplits`, which the workspace points at `lessons.regenerate`.
 `src/ui/splits/` is the offer card (`<Offers>`, mounted on the Space page, and on the idea page with `only` set to its idea, so it offers only that idea's split or merge) and the dialog (Cancel writes nothing; the card's Not now is the 30 days).
 
 ## The record is an event log
