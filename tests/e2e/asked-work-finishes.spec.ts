@@ -92,7 +92,12 @@ for (const [place, go] of Object.entries(PLACES)) {
         expect(await calls(LESSON_MARKER)).toBe(1);
         expect(await calls(BANK_MARKER)).toBe(1);
         await pill.click();
-        await expect(win.getByTestId("activity-list").locator('[data-testid="activity-call"][data-outcome="failed"]')).toHaveCount(0);
+        const list = win.getByTestId("activity-list");
+        await expect(list.locator('[data-testid="activity-call"][data-outcome="failed"]')).toHaveCount(0);
+        // Each ended once, as done. (The list leaves out a stopped call, so a stop would show as a missing "done" here, and a
+        // restart as a second call above.)
+        await expect(list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing the lesson for Vnodes" })).toHaveCount(1);
+        await expect(list.locator('[data-testid="activity-call"][data-outcome="done"]', { hasText: "Writing questions for Vnodes" })).toHaveCount(1);
       } finally {
         await launched.close();
         await rm(scratch, { recursive: true, force: true });
