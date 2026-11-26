@@ -77,7 +77,7 @@ export function needOf(have: BankHave, rules: Rules): { practice: number; transf
 /**
  * How many more a key point needs before its lesson is ready: practice questions not yet asked (a lesson's card check is asked
  * while it is read, so it is not one of them) up to the rules' `firstBank`. Never a transfer case: that, and the rest up to
- * `bankMin`, is `needOf`'s, in the background. Null if it is not short.
+ * `bankMin`, is `needOf`'s, written ahead by upkeep. Null if it is not short.
  */
 export function firstNeed<Q extends Counted & { readonly card?: number }>(id: KeyPointId, questions: readonly Q[], rules: Rules): { practice: number; transfer: false } | null {
   const unasked = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === id && q.type !== "transfer" && q.card === undefined).length;
@@ -101,7 +101,7 @@ export function refillNeed(point: KeyPointView, now: number, rules: Rules): { pr
 }
 
 /**
- * Whether practice on a key point is about to run out, the one place that says when a bank is topped up in the background: fewer
+ * Whether practice on a key point is about to run out, the one place that says when a bank is topped up ahead: fewer
  * unseen practice questions than the rules' `refillBelow`, or, once the learner has answered a practice question on it (not only
  * a card's quick check), fewer unused transfer cases than `transferUnseen`. A first bank (the rules' `firstBank` questions, a
  * lesson's checks answered while it is read) is not running out until practice on it has begun.

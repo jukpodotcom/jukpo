@@ -296,7 +296,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     if (!r || !live(g) || r.closing) return;
     r.closing = true;
     r.item = null;
-    // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts in the background.
+    // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked for, and the learner does not wait for it.
     await deps.study.leave();
     if (!live(g)) return;
     const close = await closeNow(r);

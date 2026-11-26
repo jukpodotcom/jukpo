@@ -17,7 +17,7 @@
  *   lowers one, before the learner accepts;
  * - that what the learner wrote is kept: the first part of a split of an idea
  *   or area the learner made keeps their title and words;
- * - that new ideas' lessons are regenerated in the background (`regenerate`,
+ * - that new ideas' lessons are regenerated, prepared ahead (`regenerate`,
  *   a seam: the old text stays readable, marked stale, until the new one
  *   arrives), and a new Space may be put in a folder named for the old one
  *   (`folder`, the window's own business);
@@ -103,7 +103,7 @@ export interface SplitsDeps {
   /** The record changed: read it again. */
   changed(): Promise<void>;
   /**
-   * New ideas (or an idea that took points) whose lesson should be written again, in the background; the saved text stays readable
+   * New ideas (or an idea that took points) whose lesson should be written again, prepared ahead; the saved text stays readable
    * and stale until then. Asked for after the change is written, never waited on. Not wired until lessons exist.
    */
   regenerate?(space: SpaceId, ideas: readonly IdeaId[]): void;
