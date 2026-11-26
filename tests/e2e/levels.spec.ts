@@ -1,4 +1,4 @@
-/** A Space with back-dated evidence shows Learned, Holding · worth revisiting, Next and New in its areas list. */
+/** A Space with back-dated evidence shows Learned, Holding · worth revisiting, Next and New (by its mark, and to a screen reader) in its areas list. */
 import { expect, test } from "@playwright/test";
 import type { Grade, Mark } from "../../src/core/types";
 import { launch } from "../support/launch";
@@ -61,7 +61,9 @@ test("the areas list and the graph show each idea's level, and what is worth rev
     await expect(row("Reflection")).toContainText("Worth revisiting");
     await expect(row("Reflection")).toContainText("Remembered for");
     await expect(row("Lenses")).toContainText("Next");
-    await expect(row("Prisms")).toContainText("New");
+    // New, the default, is not written on the row: its mark shows it, and so does what a screen reader hears.
+    await expect(row("Prisms")).not.toContainText("New");
+    await expect(row("Prisms")).toHaveAttribute("aria-description", "New");
     await shot(win, "levels-areas");
     // The graph draws the same marks.
     await win.getByRole("button", { name: "Open the graph" }).click();

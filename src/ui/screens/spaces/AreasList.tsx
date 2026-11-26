@@ -1,8 +1,15 @@
 /**
- * The Space's areas as one card of ruled rows. An opened area is folded to a line (its name
- * and how its ideas stand) until the learner unfolds it; the area holding the Next idea, the
- * one the page was sent to, and one just opened start unfolded. An area not opened shows its
- * description and a quiet "Open". While the model drafts an area's ideas the row shows its
+ * The Space's areas as one card of ruled rows, every area drawn the same way so the list scans
+ * as one: a lead glyph (the fold of an opened area, a spinner while it is drafted, a dashed
+ * circle while it is not opened), its name and what it covers, how it stands ("6 ideas ·
+ * 2 learning", "Not opened", the draft's step), and its one action (⋯, or Open) in a fixed slot.
+ * The area holding the Next idea has a peach dot. An opened area is folded until the learner
+ * unfolds it; the area holding the Next idea, the one the page was sent to, and one just opened
+ * start unfolded. Its ideas hang under it in the same card, one line each (mark, name, its line),
+ * and only the standings worth reading are written: Next (peach, its row tinted, where to start),
+ * Learning and the sage levels; New, the default, is left to the mark and to the row's description
+ * for a screen reader. The note action is an icon that shows on hover or focus; an idea that has a
+ * note always shows it. While the model drafts an area's ideas the row shows its
  * steps (Reading area, Drafting ideas · n so far, Saving ideas), the ideas arriving and Cancel;
  * if that fails, why, with Try again and Cancel. What is shown while it works is the
  * workspace's (`useWork().opening`), so leaving the page and coming back finds the draft still arriving.
@@ -12,7 +19,7 @@
  * ideas, with Cancel, a failure's Try again, and the focus on the new idea when it lands; `useWork().adding`). A name the
  * model tidied says so under the area's row, or under the area's ideas for an idea, with Keep (`TidiedNote`).
  */
-import { Loader2, MoreHorizontal, Plus, Scissors } from "lucide-react";
+import { ChevronRight, CircleDashed, Loader2, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ADD_LIMITS, newIdeaProblem, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
 import { Button } from "../../components/Button";
@@ -31,6 +38,8 @@ import { ModelLink } from "../../components/ModelLink";
 import { useWork, useWorkspace } from "../../app/workspace";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** Where what hangs under an area's row starts: under its name (the row's left padding, the lead glyph and the gap). */
+const INDENT = "ml-[38px] mr-3";
 
 export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; focus: string | null; selected: string | null; onIdea(idea: string): void }) {
   const { state } = view;
@@ -196,6 +205,9 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
   const steps = ["Reading area", "Drafting ideas", "Saving ideas"];
   const step = phase === "writing" ? 2 : phase === "drafting" ? (job && job.ideas.length > 0 ? 1 : 0) : -1;
 
+  const hasNext = isOpened && !job && area.ideas.some((i) => how.nextNew === i.id);
+  const state = job?.phase === "queued" ? "Waiting for the area before it…" : job?.phase === "drafting" ? "Drafting its ideas…" : job?.phase === "writing" ? "Saving its ideas…" : job?.phase === "failed" ? "Could not be opened" : isOpened ? plural(area.ideas.length, "idea") : "Not opened";
+
   return (
     <li
       data-area={area.id}
@@ -206,45 +218,73 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
       }}
       className={cx("border-l-2", focused ? "border-l-sage bg-hover" : "border-l-transparent")}
     >
-      <div className="flex items-center gap-2.5 px-4 py-2.5">
+      {/* One anatomy for every area: what it is (a fold, a draft at work, or not opened yet), its name and goal, how it stands, its one action. */}
+      <div className={cx("relative grid grid-cols-[16px_minmax(0,1fr)_auto_44px] items-center gap-x-3 py-2 pl-2.5 pr-3", isOpened && !job && "hover:bg-hover")}>
         {isOpened && !job ? (
-          <button type="button" aria-expanded={!folded} aria-label={`${folded ? "Show" : "Hide"} the ideas of ${area.title}`} onClick={toggle} className="-ml-1 flex size-5 shrink-0 items-center justify-center rounded-chip text-faint hover:text-ink">
-            <span aria-hidden className="text-small leading-none">{folded ? "▸" : "▾"}</span>
+          // The whole row folds and unfolds: the button's hit area covers it, under the row's own controls.
+          <button
+            type="button"
+            aria-expanded={!folded}
+            aria-label={`${folded ? "Show" : "Hide"} the ideas of ${area.title}`}
+            onClick={toggle}
+            className="flex size-4 items-center justify-center rounded-chip text-faint after:absolute after:inset-0 after:content-[''] hover:text-ink focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+          >
+            <ChevronRight aria-hidden className={cx("size-3.5 transition-transform", !folded && "rotate-90")} />
           </button>
+        ) : job && job.phase !== "failed" ? (
+          <Loader2 aria-hidden className="size-3.5 animate-spin justify-self-center text-faint" />
         ) : (
-          <span className="size-3.5 shrink-0" />
+          <CircleDashed aria-hidden className="size-3.5 justify-self-center text-faint" />
         )}
-        <div className="min-w-0 flex-1">
-          <h3 className="text-body font-semibold">{area.title}</h3>
-          {area.afterThis && !isOpened && !job && <p className="mt-0.5 text-small text-faint">{area.afterThis}</p>}
+        <div className="min-w-0">
+          <h3 className={cx("truncate text-body font-semibold", !isOpened && !job && "text-soft")}>{area.title}</h3>
+          {area.afterThis && (
+            <p title={area.afterThis} className="truncate text-small text-faint">
+              {area.afterThis}
+            </p>
+          )}
         </div>
-        <p className="shrink-0 text-tiny text-faint">
-          <span data-testid="area-status" role="status" aria-live="polite">
-            {job?.phase === "queued" ? "Waiting for the area before it…" : job?.phase === "drafting" ? "Drafting its ideas…" : job?.phase === "writing" ? "Saving its ideas…" : job?.phase === "failed" ? "Could not be opened" : isOpened ? plural(area.ideas.length, "idea") : "Not opened"}
+        <p className="flex items-center gap-1.5 text-tiny tabular-nums text-faint">
+          {hasNext && (
+            <span title="The next idea is in this area" className="size-1.5 shrink-0 rounded-full bg-peach">
+              <span className="sr-only">Next is here.</span>
+            </span>
+          )}
+          <span>
+            <span data-testid="area-status" role="status" aria-live="polite">
+              {state}
+            </span>
+            {isOpened && !job && learning > 0 && ` · ${learning} learning`}
+            {isOpened && !job && holding > 0 && ` · ${holding} holding`}
           </span>
-          {isOpened && !job && holding > 0 && ` · ${holding} holding`}
-          {isOpened && !job && learning > 0 && ` · ${learning} learning`}
         </p>
-        {area.id !== "unsorted" && isOpened && !job && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button ref={menu} variant="quiet" icon aria-label={`Actions for ${area.title}`}>
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end">
-              <DropdownMenu.Item icon={<Plus className="size-3.5" />} disabled={addPhase === "drafting" || addPhase === "writing"} onSelect={() => setAddOpen(true)}>
-                {ADDING.idea.open}
-              </DropdownMenu.Item>
-              {/* Not while an idea is being added: the area it goes into must stay as it is. */}
-              {area.ideas.length > 1 && addPhase !== "drafting" && addPhase !== "writing" && (
-                <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(space, { kind: "splitArea", area: id })}>
-                  Split this area…
+        <div className="relative flex justify-center">
+          {area.id !== "unsorted" && isOpened && !job && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button ref={menu} variant="quiet" icon aria-label={`Actions for ${area.title}`}>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end">
+                <DropdownMenu.Item icon={<Plus className="size-3.5" />} disabled={addPhase === "drafting" || addPhase === "writing"} onSelect={() => setAddOpen(true)}>
+                  {ADDING.idea.open}
                 </DropdownMenu.Item>
-              )}
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        )}
+                {/* Not while an idea is being added: the area it goes into must stay as it is. */}
+                {area.ideas.length > 1 && addPhase !== "drafting" && addPhase !== "writing" && (
+                  <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(space, { kind: "splitArea", area: id })}>
+                    Split this area…
+                  </DropdownMenu.Item>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          )}
+          {area.id !== "unsorted" && !isOpened && !job && (
+            <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={start}>
+              Open
+            </Button>
+          )}
+        </div>
         {area.id !== "unsorted" && (
           <AddDialog
             open={addOpen}
@@ -267,28 +307,23 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
             onClose={() => setAddOpen(false)}
           />
         )}
-        {area.id !== "unsorted" && !isOpened && !job && (
-          <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={start}>
-            Open
-          </Button>
-        )}
       </div>
 
-      {!job && <TidiedNote id={id} title={area.title} className="mx-4 -mt-1.5 mb-2.5 ml-[42px] flex flex-col gap-1" />}
+      {!job && <TidiedNote id={id} title={area.title} className={cx(INDENT, "-mt-1 mb-2.5 flex flex-col gap-1")} />}
 
       {(phase === "drafting" || phase === "queued" || phase === "writing") && (
-        <div className="mx-4 mb-3 ml-[42px] flex flex-col gap-3">
+        <div className={cx(INDENT, "mb-3 flex flex-col gap-3")}>
           {phase !== "queued" && (
             <Steps className="text-small" labels={steps} step={step} note={job ? { at: 1, text: `${job.ideas.length} so far` } : undefined} />
           )}
           <p className="text-small text-faint">{WAITING.openArea}</p>
           <ThinkingNotes thoughts={phase === "drafting" ? job?.thoughts : undefined} />
           {job && job.ideas.length > 0 && (
-            <ul aria-label="Ideas arriving" className="flex list-disc flex-col gap-1.5 rounded-row border border-line bg-recessed py-2.5 pl-8 pr-3 text-body shadow-well marker:text-faint">
+            <ul aria-label="Ideas arriving" className="flex flex-col border-l border-line">
               {job.ideas.map((i, n) => (
-                <li key={n} data-arriving-idea="" className="text-soft">
-                  <span className="text-ink">{i.title}</span>
-                  {i.afterThis && <span className="block text-small text-faint">{i.afterThis}</span>}
+                <li key={n} data-arriving-idea="" className="flex min-w-0 items-baseline gap-2.5 py-1 pl-3 text-body">
+                  <span className="shrink-0 text-ink">{i.title}</span>
+                  {i.afterThis && <span className="min-w-0 truncate text-small text-faint">{i.afterThis}</span>}
                 </li>
               ))}
             </ul>
@@ -299,13 +334,12 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
                 Cancel
               </Button>
             )}
-            {phase === "writing" && <Loader2 className="size-3.5 animate-spin text-faint" aria-hidden="true" />}
           </div>
         </div>
       )}
 
       {job?.phase === "failed" && job.error && (
-        <div className="mx-4 mb-3 ml-[42px] flex flex-col gap-2">
+        <div className={cx(INDENT, "mb-3 flex flex-col gap-2")}>
           <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Jukpo could not open this area</p>
           <p role="alert" data-testid="area-error" className="text-small text-danger">
             {job.error.message} <ModelLink error={job.error} />
@@ -320,26 +354,55 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
       )}
 
       {!job && isOpened && !folded && (
-        <ul aria-label="Ideas" className="mx-4 mb-3 divide-y divide-line overflow-hidden rounded-row border border-line bg-recessed shadow-well">
+        // The ideas in the same card, one line each, on a guide from the area's fold.
+        <ul aria-label="Ideas" className="mb-2 ml-[17px] mr-2 border-l border-line pl-2">
           {area.ideas.map((i) => {
             const standing = standingFor(how, i.id);
             const mine = how.ideas.get(i.id);
             const second = [i.afterThis, mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
+            const word = standingWord(standing);
+            const isNext = word === "Next";
+            const hasNote = noted.has(i.id);
             return (
-              <li key={i.id} className={cx("flex items-center", selected === i.id && "border-l-2 border-l-sage bg-hover")}>
-                <button ref={i === area.ideas[0] ? chip : undefined} type="button" aria-label={i.title} aria-description={`${standingWord(standing)}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`} data-idea-chip={i.id} onClick={() => onIdea(i.id)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-hover">
-                  <Mark standing={standing} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body">{i.title}</span>
-                    {second && <span className="block truncate text-tiny text-faint">{second}</span>}
-                  </span>
-                  <span className="shrink-0 text-tiny font-medium" style={{ color: STANDING_COLOUR[standing.level] }}>
-                    {standingWord(standing)}
+              <li
+                key={i.id}
+                data-idea-row={i.id}
+                data-standing={isNext ? "next" : standing.level}
+                className={cx(
+                  "group flex items-center rounded-row hover:bg-hover",
+                  selected === i.id ? "bg-hover shadow-[inset_2px_0_0_var(--sage)]" : isNext && "bg-[color-mix(in_srgb,var(--peach)_9%,transparent)]",
+                )}
+              >
+                <button
+                  ref={i === area.ideas[0] ? chip : undefined}
+                  type="button"
+                  aria-label={i.title}
+                  aria-description={`${word}${mine?.worthRevisiting ? ` · ${WORTH_REVISITING.toLowerCase()}` : ""}`}
+                  data-idea-chip={i.id}
+                  onClick={() => onIdea(i.id)}
+                  className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-row pl-3 pr-2 text-left focus-visible:-outline-offset-2"
+                >
+                  <Mark standing={standing} size={16} />
+                  <span className={cx("max-w-[60%] shrink-0 truncate text-body", isNext && "font-medium")}>{i.title}</span>
+                  <span title={second || undefined} className="min-w-0 flex-1 truncate text-small text-faint">
+                    {second}
                   </span>
                   {mine?.worthRevisiting && <span className="shrink-0 rounded-full bg-hover px-1.5 text-tiny text-amber">{WORTH_REVISITING}</span>}
+                  {/* New, the most common, says nothing: the words left are the ones worth seeing. */}
+                  <span className="flex w-[64px] shrink-0 items-center justify-end gap-1.5 text-tiny font-medium" style={{ color: isNext ? "var(--ink)" : STANDING_COLOUR[standing.level] }}>
+                    {isNext && <span aria-hidden className="size-1.5 rounded-full bg-peach" />}
+                    {standing.level === "new" && !isNext ? null : word}
+                  </span>
                 </button>
-                <Button variant="quiet" className="mr-2" aria-label={noted.has(i.id) ? `Open the note of ${i.title}` : `Add a note to ${i.title}`} onClick={() => void ws.addNote(space, i.id)}>
-                  {noted.has(i.id) ? "Note" : "Add a note"}
+                <Button
+                  variant="quiet"
+                  icon
+                  className={cx("mr-1", !hasNote && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100")}
+                  title={hasNote ? "Open its note" : "Add a note"}
+                  aria-label={hasNote ? `Open the note of ${i.title}` : `Add a note to ${i.title}`}
+                  onClick={() => void ws.addNote(space, i.id)}
+                >
+                  {hasNote ? <NotebookText className="size-3.5 text-soft" /> : <NotebookPen className="size-3.5" />}
                 </Button>
               </li>
             );
@@ -348,10 +411,10 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
       )}
 
       {!job &&
-        area.ideas.map((i) => <TidiedNote key={i.id} id={i.id as IdeaId} title={i.title} className="mx-4 -mt-1 mb-3 flex flex-col gap-1" />)}
+        area.ideas.map((i) => <TidiedNote key={i.id} id={i.id as IdeaId} title={i.title} className={cx(INDENT, "-mt-1 mb-3 flex flex-col gap-1")} />)}
 
       {adding && !job && (
-        <div data-adding-idea={adding.phase} className="mx-4 mb-3 ml-[42px] flex flex-col gap-2">
+        <div data-adding-idea={adding.phase} className={cx(INDENT, "mb-3 flex flex-col gap-2")}>
           {adding.phase === "failed" ? (
             <>
               <p className="text-eyebrow font-semibold uppercase tracking-wide text-faint">{ADDING.idea.failed}</p>
@@ -375,9 +438,9 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
               <p className="text-small text-faint">{ADDING.waiting}</p>
               <ThinkingNotes thoughts={adding.phase === "drafting" ? adding.thoughts : undefined} />
               {adding.keyPoints.length > 0 && (
-                <ul aria-label={ADDING.idea.keyPointsSoFar} className="flex list-disc flex-col gap-1.5 rounded-row border border-line bg-recessed py-2.5 pl-8 pr-3 text-body shadow-well marker:text-faint">
+                <ul aria-label={ADDING.idea.keyPointsSoFar} className="flex flex-col border-l border-line">
                   {adding.keyPoints.map((k, n) => (
-                    <li key={n} data-arriving-point="" className="text-soft">
+                    <li key={n} data-arriving-point="" className="py-1 pl-3 text-body text-soft">
                       {k}
                     </li>
                   ))}
