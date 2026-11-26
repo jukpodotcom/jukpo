@@ -185,6 +185,8 @@ export const WAITING = {
     questions: "The questions are written from this lesson, so they come just after it. Usually about a minute the first time; later ideas are prepared ahead.",
     meanwhile: "You can go back to the Space: it keeps going, and the lesson will be here, where you left it, when you come back.",
     ahead: "This idea’s lesson is being prepared ahead, usually within a minute. Start now to read it as it arrives, or open another idea meanwhile.",
+    /** A lesson prepared ahead whose call waits because Prepare ahead is off. */
+    parked: { what: "Written when you start", hint: "Prepare ahead is off, so this idea’s lesson waits for you. Start the lesson to have it written now." },
     /** The quiet line above a lesson still being written. */
     status: (cards: number, of: number, done: boolean) => (done ? "Lesson complete · getting your questions ready" : `Writing the lesson · ${cards === 0 ? "the first card is on its way" : `${cards} of about ${of} cards written`}`),
     /** The wait for a card still being written, with what the model is doing if it is not writing yet. */

@@ -23,6 +23,7 @@ import { Notes } from "../../notes/Notes";
 import { Offers } from "../../splits/Offers";
 import { useSpaceView } from "../../app/useRead";
 import { HISTORY, WAITING } from "../../app/words";
+import { useWorkSettings } from "../../app/useWorkSettings";
 import { useSnapshot, useStudy, useWorkspace } from "../../app/workspace";
 import { Head, HeadActions } from "./Head";
 import { Waiting } from "./steps/parts";
@@ -129,6 +130,9 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   const head = session.head;
   const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice}</p>;
   const lessonBusy = session.lesson?.phase === "writing";
+  // Prepared ahead and not begun, with Prepare ahead off: its call waits for the learner's Start, so no wait is promised.
+  const prepareAhead = useWorkSettings().settings?.prepareAhead;
+  const parked = lessonBusy && prepareAhead === false && !session.lesson?.preview && !session.lesson?.status;
 
   if (step.kind === "head") {
     const failed = session.lesson?.phase === "failed" ? session.lesson.error : null;
@@ -143,7 +147,15 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
             <p className="text-body text-danger">{failed.message}</p>
           </section>
         )}
-        {lessonBusy && <Waiting what="Writing a lesson…" hint={WAITING.writing.ahead} />}
+        {lessonBusy &&
+          (parked ? (
+            <div data-testid="lesson-parked" className="flex flex-col gap-0.5">
+              <p className="text-body font-medium text-ink">{WAITING.writing.parked.what}</p>
+              <p className="text-small text-faint">{WAITING.writing.parked.hint}</p>
+            </div>
+          ) : (
+            <Waiting what="Writing a lesson…" hint={WAITING.writing.ahead} />
+          ))}
         {session.lesson?.step === "questions" && <Waiting what={WAITING.writing.questionsWait} hint={WAITING.writing.questionsHead} />}
         {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
         {/* Under the way on, so it never competes with it. */}
