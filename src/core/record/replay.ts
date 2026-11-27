@@ -32,6 +32,10 @@
  *   answer) is worked out in the same pass;
  * - a question whose answers were disputed ("I did say that") on `retireDisputes` distinct answers, or whose answers a model credited without words they hold on `retireQuoteFails`, is out of its bank, as if retired.
  *
+ * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every
+ *   device; which idea's folder holds its file (a split's part shows its
+ *   source's lesson) stays here, in `lessonHomes`, for the record's own reading.
+ *
  * What a caller may rely on: every live idea is in a live area or Unsorted,
  * every live area is in the Space, no key point is in two ideas, every list is
  * totally ordered, and nothing shown is uneditable. Replay repairs, never
@@ -45,6 +49,7 @@ import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
 import { Entity, Fold, type PlaceIn } from "./fold";
 import type { Hash } from "./sha256";
+import { lessonId, type LessonId } from "./lesson-id";
 import { DEFAULT_RULES, type Rules } from "../learning/rules";
 import { foldPoint, type ColdWhy, type PointAnswer, type RunPassed } from "../learning/cold";
 import { creditedWithoutQuote, passedRun, readAnswer, type Outcome, type RunAnswer } from "../learning/evidence";
@@ -88,7 +93,7 @@ export interface AttemptView {
   /** The attempt's own grades, then later model grades, in the order of events. */
   readonly grades: Grade[];
   /** The lesson the answered question was written with (its must-haves and wrong answers are those of this lesson), or null if it names none. */
-  readonly questionLesson: Hash | null;
+  readonly questionLesson: LessonId | null;
 }
 
 /** A must-have or wrong answer, active or not: what an old answer's `ticked` or an option's `misconception` names. */
@@ -99,13 +104,22 @@ interface CriterionView {
   /** For a wrong answer: why it is wrong. */
   readonly why: string | null;
   /** The lesson it was written with, or null (it belongs to every lesson). */
-  readonly lesson: Hash | null;
+  readonly lesson: LessonId | null;
 }
 
+/**
+ * Whose folder holds each lesson's file, by lesson: the ideas it was written for (more than one only when two wrote the same words),
+ * which a split's part shows the lesson of. Kept on the state itself under a key only record/ imports, so it goes wherever a copy of
+ * the state or of one of its lessons goes and depends on no object's identity. Callers have the id, not this.
+ */
+export const LESSON_HOMES: unique symbol = Symbol("lessonHomes");
+
+/** The ideas whose `lessons/<idea>/` folders may hold the file of a lesson of this state; empty if the state shows no such lesson. */
+export const lessonHomes = (state: SpaceState, lesson: LessonId): readonly IdeaId[] => state[LESSON_HOMES].get(lesson) ?? [];
+
 export interface LessonRef {
-  /** The idea the lesson was written for: its file is under `lessons/<idea>/`. */
-  readonly idea: IdeaId;
-  readonly file: Hash;
+  /** The lesson's identity: what progress, checks, highlights and a lesson's questions name. Its folder is `lessonHome`'s. */
+  readonly id: LessonId;
   readonly opener: Opener;
   readonly cards: { readonly card: CardId; readonly keyPoints: KeyPointId[] }[];
   readonly by: ModelRef;
@@ -127,7 +141,7 @@ interface CheckView {
 
 /** When a card of a lesson was first read, on any device. */
 interface CardRead {
-  readonly lesson: Hash;
+  readonly lesson: LessonId;
   readonly card: CardId;
   readonly at: number;
 }
@@ -174,14 +188,14 @@ export interface IdeaView {
   readonly frozen: boolean;
   /** When each "I already know this" run of the idea that passed ended (ms). */
   readonly passedRuns: number[];
-  readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
+  readonly progress: { readonly lesson: LessonId; readonly card: CardId } | null;
   readonly take: string | null;
   readonly size: "tooBig" | "tooSmall" | null;
   /** The newest lesson event; its file may not have arrived (see `earlierLessons`). */
   readonly lesson: LessonRef | null;
   /** Older lessons, newest first: shown while the newest file is still syncing. */
   readonly earlierLessons: LessonRef[];
-  readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null; /** Absent: the words' first appearance. */ readonly place?: HighlightPlace }[];
+  readonly highlights: { readonly id: EventId; readonly lesson: LessonId; readonly card: CardId; readonly quote: string; readonly note: string | null; /** Absent: the words' first appearance. */ readonly place?: HighlightPlace }[];
   readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId; readonly note?: string }[];
   /**
    * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
@@ -233,6 +247,8 @@ export interface SpaceState {
    * name it). A key point's `mustHaves` and `wrongs` are the active ones; this is for reading an answer against the criteria it was made under.
    */
   readonly criteria: Readonly<Record<string, CriterionView>>;
+  /** Where each lesson shown is kept: see `LESSON_HOMES`. */
+  readonly [LESSON_HOMES]: ReadonlyMap<LessonId, readonly IdeaId[]>;
 }
 
 /** The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none. */
@@ -317,8 +333,8 @@ export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
 }
 
 /** Nothing in it shown: a Space that is not live, or one that is hidden. */
-type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria">;
-const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {} });
+type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria" | typeof LESSON_HOMES>;
+const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {}, [LESSON_HOMES]: new Map() });
 
 /** The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is unarchived). */
 export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
@@ -594,7 +610,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
         id: a.id, at: a.at, dev: a.dev, idea: a.idea, question: a.question, prompt: a.prompt, form: a.form, answer: a.answer, via: a.via, sitting: a.sitting ?? null, guessing: a.guessing === true,
         counts: verdicts[i]!.counts, claimed: a.counts, why: verdicts[i]!.why ?? null, type: types.get(a.question) ?? null, cancelled: cancelled.has(a.id), frozen: r.frozen, disputed: r.disputed, grades: r.grades, outcome: r.outcome,
         survived: survived[i]!,
-        questionLesson: (fold.questions.get(a.question)?.lesson as Hash | undefined) ?? null,
+        questionLesson: (fold.questions.get(a.question)?.lesson as LessonId | undefined) ?? null,
       });
     });
     evidence.set(kp, views);
@@ -607,7 +623,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const idea = resolve(h.idea);
     // The words beside it: the latest margin, else what it was made with; nothing written is no note.
     const note = (fold.margins.get(h.id)?.note ?? h.note ?? "") || null;
-    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note, ...(h.place ? { place: h.place } : {}) }]);
+    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: lessonId(h.lesson), card: h.card, quote: h.quote, note, ...(h.place ? { place: h.place } : {}) }]);
   }
   // Whether a lesson of the idea (its own, or one it was split from) was written to answer the report.
   const answeredBy = (idea: string, r: Stamp & { id: EventId }): boolean => {
@@ -638,7 +654,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const idea = resolve(r.idea);
     if (idea === null || seenRead.has(`${idea}/${r.lesson}/${r.card}`)) continue;
     seenRead.add(`${idea}/${r.lesson}/${r.card}`);
-    cardReads.set(idea, [...(cardReads.get(idea) ?? []), { lesson: r.lesson, card: r.card, at: r.at }]);
+    cardReads.set(idea, [...(cardReads.get(idea) ?? []), { lesson: lessonId(r.lesson), card: r.card, at: r.at }]);
   }
   const checks = new Map<Hash, CheckView>();
   for (const c of [...fold.checks].sort(compareEvents)) {
@@ -683,7 +699,13 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   }
 
   // ---- lessons
-  const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => ({ idea: e.idea, file: e.file, opener: e.opener, cards: e.cards, by: e.by, stale, checked: checks.get(e.file) ?? null });
+  const lessonHomesOf = new Map<LessonId, IdeaId[]>();
+  const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => {
+    const ref: LessonRef = { id: lessonId(e.file), opener: e.opener, cards: e.cards, by: e.by, stale, checked: checks.get(e.file) ?? null };
+    const kept = lessonHomesOf.get(ref.id) ?? [];
+    if (!kept.includes(e.idea)) lessonHomesOf.set(ref.id, [...kept, e.idea]);
+    return ref;
+  };
   const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
     const own = [...(fold.lessons.get(idea as IdeaId) ?? [])].sort(compareEvents);
     if (own.length > 0) return { latest: lessonRef(own[own.length - 1]!, false), earlier: own.slice(0, -1).reverse().map((e) => lessonRef(e, false)) };
@@ -702,7 +724,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
 
   // ---- put it together
   // A must-have, wrong answer or question written with a lesson is active only while the idea shows that lesson; one written with none belongs to every lesson.
-  const keyPointView = (id: string, shown: Hash | null): KeyPointView => {
+  const keyPointView = (id: string, shown: LessonId | null): KeyPointView => {
     const active = (tag: string | undefined) => tag === undefined || tag === shown;
     return {
       id: id as KeyPointId,
@@ -738,7 +760,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       afterThis: text(id, "afterThis"),
       sampleQuestion: e.get<string>("sampleQuestion") ?? null,
       by: e.by,
-      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.file ?? null)),
+      keyPoints: sorted(kpsIn, id).map((k) => keyPointView(k.id, latest?.id ?? null)),
       checklist: sorted(itemsIn, id).map((x) => ({ id: x.id as ChecklistId, text: text(x.id, "text"), ticked: get(x.id)?.get<boolean>("ticked") ?? false })),
       buildsOn: (accepted.get(id) ?? []) as IdeaId[],
       buildsOnElsewhere: (elsewhere.get(id) ?? []) as IdeaId[],
@@ -747,7 +769,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
       cardReads: cardReads.get(id) ?? [],
       frozen: isFrozen(id),
       passedRuns: passedRuns.get(id) ?? [],
-      progress: e.get<{ lesson: Hash; card: CardId }>("progress") ?? null,
+      progress: e.get<{ lesson: LessonId; card: CardId }>("progress") ?? null,
       take: e.get<string>("take") ?? null,
       size: e.get<"tooBig" | "tooSmall">("size") ?? null,
       lesson: latest,
@@ -772,7 +794,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const kind = id.startsWith("m_") ? "mustHave" : id.startsWith("w_") ? "wrong" : null;
     const parent = kind ? e.get<PlaceIn<string>>("place")?.parent : null;
     if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
-    criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as Hash | undefined) ?? null };
+    criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as LessonId | undefined) ?? null };
   }
-  return { ...base, lastActivity, areas, criteria };
+  return { ...base, lastActivity, areas, criteria, [LESSON_HOMES]: lessonHomesOf };
 }

@@ -256,7 +256,7 @@ export function levelsOf(idea: IdeaView, rules: Rules, now: number): IdeaStandin
 
   let lesson: IdeaStanding["lesson"] = null;
   if (begun && idea.lesson && !idea.lesson.stale && idea.lesson.cards.length > 0) {
-    const read = new Set(idea.cardReads.filter((r) => r.lesson === idea.lesson!.file).map((r) => r.card));
+    const read = new Set(idea.cardReads.filter((r) => r.lesson === idea.lesson!.id).map((r) => r.card));
     const cardsRead = idea.lesson.cards.filter((c) => read.has(c.card)).length;
     if (cardsRead < idea.lesson.cards.length) lesson = { cardsRead, cards: idea.lesson.cards.length };
   }

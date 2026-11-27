@@ -42,9 +42,8 @@
 import { forward, readable, readSoFar, seen, settle as settleDraft, showing, startDraft, type Draft, type Readable, type Waiting } from "./draft";
 import type { LessonState } from "./lessons";
 import type { CardId, IdeaId, KeyPointId } from "../ids";
-import type { Hash } from "../record/sha256";
 import { openerFor } from "../teaching";
-import type { IdeaKind, LessonRead, Opener } from "../types";
+import type { IdeaKind, LessonId, LessonRead, Opener } from "../types";
 
 /** The step on screen, as far as reading looks at it (study.ts's `Step`). */
 export type OnScreen =
@@ -146,7 +145,7 @@ type Moved =
 export interface Begin {
   readonly kept: LessonRead | null;
   readonly job: LessonState | null;
-  readonly progress: { readonly lesson: Hash; readonly card: CardId } | null;
+  readonly progress: { readonly lesson: LessonId; readonly card: CardId } | null;
   /** For a lesson still to be written: how the idea's lessons open, its key points, and whether some point of it is ready. */
   readonly kind: IdeaKind;
   readonly points: number;
@@ -209,7 +208,7 @@ interface Written {
 
 /** Cards read as the lesson was written that come back at the next Next, in order, and the card to go on at after them. */
 interface Owed {
-  readonly file: Hash;
+  readonly lesson: LessonId;
   readonly list: { readonly index: number; readonly folded: boolean }[];
   readonly after: number;
 }
@@ -238,7 +237,7 @@ export function createReading(): Reading {
   const readableOf = (w: Written, job: LessonState | null): Readable => readable(job, w.opener, w.points);
   const owedOf = (idea: IdeaId, kept: LessonRead | null): Owed | null => {
     const o = owing.get(idea);
-    return o && kept?.file === o.file ? o : null;
+    return o && kept?.id === o.lesson ? o : null;
   };
 
   const progressOf = (idea: IdeaId, job: LessonState | null, kept: LessonRead | null = null): Progress | null => {
@@ -336,7 +335,7 @@ export function createReading(): Reading {
       // It was written while the learner was away from it: what they read then is settled first.
       const kept = from.kept;
       if (written.has(idea)) return { to: "settle", kept };
-      if (from.progress === null || from.progress.lesson !== kept.file) return fromTop(idea, kept);
+      if (from.progress === null || from.progress.lesson !== kept.id) return fromTop(idea, kept);
       // The card the lesson was left at, or the first.
       const left = from.progress.card;
       const index = Math.max(0, kept.cards.findIndex((c) => c.card === left));
@@ -396,7 +395,7 @@ export function createReading(): Reading {
             if (!asKept) return [{ index: i, folded: false }];
             return unanswered(i) ? [{ index: i, folded: true }] : [];
           });
-          if (list.length > 0) owing.set(idea, { file: kept.file, list, after: here === null ? kept.cards.length : here + 1 });
+          if (list.length > 0) owing.set(idea, { lesson: kept.id, list, after: here === null ? kept.cards.length : here + 1 });
           else owing.delete(idea);
           if (done.place.at === "opener") return fromTop(idea, kept);
           if (here !== null) return card(idea, kept, here, null, !reading);

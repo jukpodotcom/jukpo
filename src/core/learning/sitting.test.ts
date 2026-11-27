@@ -59,7 +59,7 @@ async function world(specs: Spec[]) {
       await space.set(idea, { opened: true });
       const lesson = (await space.lesson(idea))!;
       const cards = spec.half ? lesson.cards.slice(0, 1) : lesson.cards;
-      for (const c of cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+      for (const c of cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     }
     const state = await space.state();
     const view = state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!;
@@ -467,7 +467,7 @@ describe("a practice step with no question to give", () => {
     port.time.now = NOW - 3 * DAY;
     await space.set(idea, { opened: true });
     const lesson = (await space.lesson(idea))!;
-    await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
+    await space.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
     port.time.now = NOW;
     const state = await space.state();
     return { space, state, learning: learningOf(state, R, NOW), kp, view: state.areas[0]!.ideas[0]! };

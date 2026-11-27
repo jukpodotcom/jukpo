@@ -6,6 +6,7 @@ import type { SpaceId } from "../ids";
 import { putLegacyDelete, tid } from "../testing/testkit";
 import type { SpaceState } from "./replay";
 import { hashText } from "./sha256";
+import { lessonId } from "./lesson-id";
 import { parseLine } from "./events";
 
 const YEAR = 365 * 86_400_000;
@@ -159,7 +160,7 @@ describe("the API's edits", () => {
   it("a highlight is added and removed by its id", async () => {
     const record = await openRecord(fakePort());
     const { space, idea } = await oneSpace(record);
-    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line" });
+    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
     expect(ideas(await space.state())[0]?.highlights.map((x) => x.id)).toEqual([h]);
     await space.unhighlight(h);
     expect(ideas(await space.state())[0]?.highlights).toEqual([]);
@@ -168,8 +169,8 @@ describe("the API's edits", () => {
   it("the words beside a highlight are the latest margin, else what it was made with; blank is none", async () => {
     const record = await openRecord(fakePort());
     const { space, idea } = await oneSpace(record);
-    const made = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line", note: "first" });
-    const bare = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "another" });
+    const made = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line", note: "first" });
+    const bare = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "another" });
     const notes = async () => ideas(await space.state())[0]?.highlights.map((x) => [x.quote, x.note]);
     expect(await notes()).toEqual([["a line", "first"], ["another", null]]);
     await space.margin(bare, "why?");
@@ -185,7 +186,7 @@ describe("the API's edits", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { space, idea } = await oneSpace(record);
-    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line", note: "made" });
+    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line", note: "made" });
     const before = port.record.calls.length;
     await space.margin(h, "made");
     expect(port.record.calls.length).toBe(before);
@@ -198,7 +199,7 @@ describe("the API's edits", () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { id, space, idea } = await oneSpace(record);
-    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line" });
+    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
     await space.margin(h, "beside");
     const lines = logPaths(port.record).flatMap((p) => port.record.text(p)!.trim().split("\n")).map((l) => JSON.parse(l) as Record<string, unknown>);
     const margin = lines.find((l) => l["kind"] === "margin")!;
@@ -258,7 +259,7 @@ describe("two devices", () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const { id, space, idea } = await oneSpace(await a.open());
-    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "a line" });
+    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "a line" });
     sim.syncAll();
     const sb = (await b.open()).space(id);
     await sb.state();
@@ -464,14 +465,22 @@ describe("generated content", () => {
     expect(hashText(port.record.text(path)!)).toBe(file);
     expect(port.record.text(path)).toMatch(/^<!-- jukpo:opener problem -->\nYour flight is cancelled\.\n<!-- jukpo:card c_[0-9a-z]{12} -->\nUp to us\.\n$/);
     const read = await space.lesson(idea);
-    expect(read).toMatchObject({ file, syncing: false, stale: false, opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }] });
-    // what a reader gets is the lesson, not where it is kept: no folder, no path
-    expect(Object.keys(read!).sort()).toEqual(["cards", "file", "markdown", "opener", "stale", "syncing"]);
+    expect(read).toMatchObject({ id: file, syncing: false, stale: false, opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }] });
+    // what a reader gets is the lesson, not where it is kept: no folder, no path, no file name (its id is opaque)
+    expect(Object.keys(read!).sort()).toEqual(["cards", "id", "markdown", "opener", "stale", "syncing"]);
     // the same content written again is the same file, and nothing is rewritten
     const writes = port.record.calls.filter((c) => c.op === "write" && !c.written).length;
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
     expect(same).not.toBe(file); // card ids differ, so the bytes do
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
+  });
+
+  it("a split part that shows its source's lesson reads it from the source's folder", async () => {
+    const record = await openRecord(fakePort());
+    const { space, idea, kp } = await oneSpace(record);
+    const file = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
+    const [one, two] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }, { title: "Two", keyPoints: [] }]);
+    for (const part of [one!, two!]) expect(await space.lesson(part)).toMatchObject({ id: file, stale: true, markdown: expect.stringContaining("Your flight is cancelled.") });
   });
 
   it("a device with the event but not the file shows the previous lesson, syncing; and the new one when the file arrives", async () => {
@@ -483,9 +492,9 @@ describe("generated content", () => {
     const second = await space.setLesson(idea, { opener: { kind: "hook", text: "two" }, cards: [{ text: "c", keyPoints: [kp] }], by: model });
     for (const p of a.record.paths()) if (!p.includes(second)) sim.deliver(a, b, p);
     const sb = (await b.open()).space(id);
-    expect(await sb.lesson(idea)).toMatchObject({ file: first, syncing: true, opener: { text: "one" } });
+    expect(await sb.lesson(idea)).toMatchObject({ id: first, syncing: true, opener: { text: "one" } });
     sim.syncAll();
-    expect(await sb.lesson(idea)).toMatchObject({ file: second, syncing: false });
+    expect(await sb.lesson(idea)).toMatchObject({ id: second, syncing: false });
   });
 
   it("a file whose bytes do not match its name is set aside in damaged/ and read as absent; writing the same content again replaces it", async () => {
@@ -505,7 +514,7 @@ describe("generated content", () => {
     const { writeContent } = await import("../content/content");
     expect(await writeContent(port, `spaces/${id}/lessons/${idea}`, real)).toBe(file);
     expect(port.record.text(path)).toBe(real);
-    expect(await space.lesson(idea)).toMatchObject({ file });
+    expect(await space.lesson(idea)).toMatchObject({ id: file });
   });
 
   it("an overview is the same, under overview/", async () => {
@@ -1006,7 +1015,7 @@ describe("ownership and ids", () => {
     const { space, idea, kp } = await oneSpace(record);
     const attempt = await space.recordAttempt({ idea, keyPoints: [kp], question: tid("q", 1), prompt: "p", form: "typed", answer: { text: "t" }, counts: "cold", via: "sitting", grades: [] });
     await expect(space.remove(attempt as never)).rejects.toMatchObject({ code: "invalid" });
-    const h = await space.highlight({ idea, lesson: "b".repeat(32), card: tid("c", 2), quote: "q" });
+    const h = await space.highlight({ idea, lesson: lessonId("b".repeat(32)), card: tid("c", 2), quote: "q" });
     await expect(space.unhighlight(attempt)).rejects.toMatchObject({ code: "not-found" });
     await space.unhighlight(h);
     expect(ideas(await space.state())[0]?.highlights).toEqual([]);

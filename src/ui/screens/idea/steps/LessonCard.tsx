@@ -27,7 +27,7 @@ export function LessonCard({ step, guess, hint, rules, highlights, study, leave 
   const nextCard = <Button variant="primary" autoFocus={ready} disabled={!ready} onClick={() => void study.next()}>{nextWords}</Button>;
   const reportCard = step.draft ? undefined : <Objections objections={[{ what: "error", label: "Report an error in this card", onSend: (note) => void study.report("error", "card", note) }]} />;
   const where = WHERE.card(step.index + 1, step.of, step.about);
-  const text = step.coming ? null : step.id && step.file ? <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.file, step.id)} /> : <Prose text={step.text} />;
+  const text = step.coming ? null : step.id && step.lesson ? <Highlightable study={study} card={step.id} text={step.text} highlights={marksOn(highlights, step.lesson, step.id)} /> : <Prose text={step.text} />;
   return (
     <>
       <PinnedGuess guess={guess} />

@@ -33,7 +33,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     port.time.now = 1_000 * DAY - options.readDaysAgo * DAY;
     await space.set(idea, { opened: true });
     const lesson = (await space.lesson(idea))!;
-    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
   const asked = { capped: false, busy: false, maintain: [] as string[], states: 0, prepared: [] as unknown[], focused: [] as unknown[], reports: [] as { idea: string; report: LessonReport }[], propose: [] as unknown[] };
@@ -247,7 +247,7 @@ describe("studying an idea", () => {
     }
     // The seventh is a repeat; then the top-up lands, and its question comes next.
     const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions([{ keyPoints: [w.kp], type: "recall", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] }] as never, { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, MODEL as never);
+    await w.space.addQuestions([{ keyPoints: [w.kp], type: "recall", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] }] as never, { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) }, MODEL as never);
     await w.right();
     await w.study.next();
     expect((w.study.state()!.step as unknown as { ask: { question: { prompt: string } } }).ask.question.prompt).toBe("q7");
@@ -500,7 +500,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     const points = (await w.space.state()).areas[0]!.ideas[0]!.keyPoints;
     for (const k of points) for (const q of k.bank.filter((x) => x.type === "transfer")) await w.space.retireQuestion(q.id, "spent");
     const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions([{ keyPoints: [w.kp], type: "tellApart", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] } as never], { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
+    await w.space.addQuestions([{ keyPoints: [w.kp], type: "tellApart", form: "tap", shape: "choose", taughtBy: { sentence: "t" }, prompt: "q7", options: [{ text: "right" }, { text: "wrong" }], key: [0] } as never], { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
     await w.study.open(w.spaceId, w.idea);
     expect(w.study.state()!.head).toMatchObject({ knowIt: false });
     await w.study.knowIt();
@@ -518,7 +518,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
     // The rest of the bank arrives, with an unseen case.
     const lesson = (await w.space.lesson(w.idea))!;
-    await w.space.addQuestions([{ ...spent[0]!, id: undefined, prompt: "A new place: what then?" } as never], { file: lesson.file, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
+    await w.space.addQuestions([{ ...spent[0]!, id: undefined, prompt: "A new place: what then?" } as never], { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
     await w.study.recordChanged();
     expect(w.study.state()!.notice).toBe(KNOW_IT_READY);
   });

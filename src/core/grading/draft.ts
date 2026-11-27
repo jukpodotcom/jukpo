@@ -16,6 +16,7 @@
  */
 import type { DeviceFiles } from "../port";
 import type { IdeaId, QuestionId, SpaceId } from "../ids";
+import type { LessonId } from "../types";
 import { removeAll } from "../device/forget-once";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
@@ -48,12 +49,12 @@ export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise
  * A lesson's first guess at its opening problem, kept beside the drafts
  * (`drafts/<ideaId>.guess.json`, never synced): it is neither an answer nor
  * evidence, so it never reaches the record. It belongs to one lesson (its
- * file hash): a rewritten lesson asks a different problem, so the old guess
+ * id): a rewritten lesson asks a different problem, so the old guess
  * reads as "". Same promises as the drafts: never throws, blank removes.
  */
 const guessPath = (idea: IdeaId): string => `drafts/${idea}.guess.json`;
 
-export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, lesson: string): Promise<string> {
+export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, lesson: LessonId): Promise<string> {
   try {
     const raw: unknown = JSON.parse((await device.readText(guessPath(idea))) ?? "null");
     if (typeof raw !== "object" || raw === null) return "";
@@ -64,7 +65,7 @@ export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, l
   }
 }
 
-export async function writeGuess(device: Files, idea: IdeaId, lesson: string, text: string, space?: SpaceId): Promise<void> {
+export async function writeGuess(device: Files, idea: IdeaId, lesson: LessonId, text: string, space?: SpaceId): Promise<void> {
   try {
     if (text.trim() === "") await device.remove(guessPath(idea));
     else await device.writeText(guessPath(idea), JSON.stringify({ lesson, text, ...(space ? { space } : {}) }));

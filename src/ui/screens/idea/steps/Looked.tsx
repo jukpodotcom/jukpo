@@ -38,7 +38,7 @@ export function Looked({ look, rules, highlights, study }: { look: Look; rules: 
         <StepCard label={WHERE.card(look.index + 1, look.of, look.about)} testId="looked-card" state="looked">
           <Part>
             {eyebrow}
-            {look.id && look.file ? <Highlightable study={study} card={look.id} text={look.text} highlights={marksOn(highlights, look.file, look.id)} /> : <Prose text={look.text} />}
+            {look.id && look.lesson ? <Highlightable study={study} card={look.id} text={look.text} highlights={marksOn(highlights, look.lesson, look.id)} /> : <Prose text={look.text} />}
           </Part>
           <Foot>{back}</Foot>
         </StepCard>

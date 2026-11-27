@@ -32,7 +32,7 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   port.time.now = 997 * DAY;
   await h.set(idea, { opened: true });
   const lesson = (await h.lesson(idea))!;
-  for (const c of lesson.cards) await h.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+  for (const c of lesson.cards) await h.set(idea, { progress: { lesson: lesson.id, card: c.card } });
   port.time.now = 1_000 * DAY;
   const question = (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank[0]!.id;
   /** An answer left in the record as an earlier run would have: typed, this device's, the learner marked it and no model has read it. */

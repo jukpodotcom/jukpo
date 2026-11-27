@@ -36,7 +36,8 @@ import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
-import { belongsTo, ideaIn, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { fileOf, lessonId, type LessonId } from "./lesson-id";
+import { belongsTo, ideaIn, lessonHomes, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -114,8 +115,8 @@ export interface SpaceHandle {
   /** Merges ideas into `into`: their key points follow it, after its own, and their notes are appended to its note. `into` among `from` is left out. */
   mergeIdeas(from: IdeaId[], into: IdeaId, opts?: Held): Promise<void>;
 
-  /** Writes the lesson's file once under its hash, then says so; returns the file's hash. */
-  setLesson(idea: IdeaId, lesson: LessonDraft): Promise<Hash>;
+  /** Writes the lesson's file once under its hash, then says so; returns the lesson. */
+  setLesson(idea: IdeaId, lesson: LessonDraft): Promise<LessonId>;
   /** The idea's lesson: the newest whose file is here, with whether a newer one is still syncing. Null if there is none. */
   lesson(idea: IdeaId): Promise<LessonRead | null>;
   /** Writes the big picture once under its hash and says so. With `ifMissing` nothing is written, and this answers null, if the Space already has one (checked inside the record's queue, so two windows write one). */
@@ -130,12 +131,12 @@ export interface SpaceHandle {
    * already there with the same words stays, with its tick); the questions. The criteria and questions are written with
    * the lesson's hash, so they are active only while the idea shows this lesson: a regeneration deletes and retires nothing,
    * and two devices writing a lesson each show one lesson's set, never both. Cards and wrong answers are named by their place in the lists given, and get their ids here.
-   * With `expect` (the file of the lesson the idea has now, or null for none) it writes nothing and answers null if the idea's
-   * lesson is not that one any more: two windows preparing one idea write one lesson. Otherwise answers the lesson's hash.
+   * With `expect` (the lesson the idea has now, or null for none) it writes nothing and answers null if the idea's
+   * lesson is not that one any more: two windows preparing one idea write one lesson. Otherwise answers the lesson.
    */
-  setTeaching(idea: IdeaId, teaching: Teaching, opts?: { expect?: Hash | null }): Promise<Hash | null>;
-  /** Adds questions (a refill) as one change, for the lesson `file` of the idea: `cards` are its cards in order, which a question's card numbers index; a wrong answer is the key point's n-th as listed in `state()`. */
-  addQuestions(questions: readonly TeachingQuestion[], lesson: { file: Hash; cards: readonly CardId[] }, by: ModelRef): Promise<QuestionId[]>;
+  setTeaching(idea: IdeaId, teaching: Teaching, opts?: { expect?: LessonId | null }): Promise<LessonId | null>;
+  /** Adds questions (a refill) as one change, for `lesson` of the idea: `cards` are its cards in order, which a question's card numbers index; a wrong answer is the key point's n-th as listed in `state()`. */
+  addQuestions(questions: readonly TeachingQuestion[], lesson: { lesson: LessonId; cards: readonly CardId[] }, by: ModelRef): Promise<QuestionId[]>;
 
   recordAttempt(attempt: AttemptInput): Promise<EventId>;
   addGrade(attempt: EventId, grade: Grade): Promise<void>;
@@ -637,14 +638,14 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         need(fold, idea, ...lesson.cards.flatMap((c) => c.keyPoints));
         // The file first, then the event naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), markdown);
-        return { drafts: [{ kind: "lesson.set", idea, file, opener: lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: lesson.by }], result: file };
+        return { drafts: [{ kind: "lesson.set", idea, file, opener: lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: lesson.by }], result: lessonId(file) };
       });
     },
     setTeaching: (idea, teaching, { expect } = {}) =>
       change(async (state, fold) => {
         const view = ideaIn(state, idea);
         need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
-        if (expect !== undefined && (view?.lesson?.file ?? null) !== expect) return { drafts: [], result: null };
+        if (expect !== undefined && (view?.lesson?.id ?? null) !== expect) return { drafts: [], result: null };
         const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
         // The file first, then the events naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
@@ -673,25 +674,28 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
           need(fold, ...q.keyPoints);
           drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: teaching.questionsBy, lesson: file });
         }
-        return { drafts, result: file };
+        return { drafts, result: lessonId(file) };
       }),
-    addQuestions: (questions, { file, cards }, by) =>
+    addQuestions: (questions, { lesson, cards }, by) =>
       change((state, fold) => {
         need(fold, ...questions.flatMap((q) => q.keyPoints));
         const wrongOf = (r: WrongRef) => findKeyPoint(state, r.keyPoint)?.wrongs[r.index]?.id;
         const made = questions.map((q) => makeQuestion(mk, q, cards, wrongOf));
-        return { drafts: made.map((question) => ({ kind: "question.add" as const, question, by, lesson: file })), result: made.map((q) => q.id) };
+        return { drafts: made.map((question) => ({ kind: "question.add" as const, question, by, lesson: fileOf(lesson) })), result: made.map((q) => q.id) };
       }),
     lesson: (idea) =>
       read(async (state) => {
         const found = ideaIn(state, idea);
         const candidates: LessonRef[] = found ? [...(found.lesson ? [found.lesson] : []), ...found.earlierLessons] : [];
         for (const [index, ref] of candidates.entries()) {
-          const markdown = await readContent(ctx.port, homes().map((h) => lessonFolder(h, ref.idea)), ref.file);
+          // A lesson of this state always has a folder: a miss is a bug here, never a reason to look in the requested idea's.
+          const kept = lessonHomes(state, ref.id);
+          if (kept.length === 0) throw new RecordError("not-found", "a lesson the Space shows has no folder");
+          const markdown = await readContent(ctx.port, homes().flatMap((h) => kept.map((i) => lessonFolder(h, i))), fileOf(ref.id));
           if (markdown === null) continue;
           const parsed = parseLesson(markdown);
           return {
-            file: ref.file,
+            id: ref.id,
             markdown,
             opener: parsed?.opener ?? { kind: ref.opener, text: "" },
             cards: ref.cards.map((c) => ({ card: c.card, keyPoints: c.keyPoints, text: parsed?.cards.find((p) => p.card === c.card)?.text ?? "" })),

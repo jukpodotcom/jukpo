@@ -31,7 +31,7 @@ async function world(readDaysAgo?: number) {
     port.time.now = 1_000 * DAY - readDaysAgo * DAY;
     await space.set(idea, { opened: true });
     const lesson = (await space.lesson(idea))!;
-    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+    for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     port.time.now = 1_000 * DAY;
   }
   const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "rewrite", maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;

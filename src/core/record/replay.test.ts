@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ev, parsedOf, tid, type At } from "../testing/testkit";
 import { parseLine, type Draft, type Event } from "./events";
-import { ideaIn, replay, type IdeaView, type SpaceState } from "./replay";
+import { ideaIn, lessonHomes, replay, type IdeaView, type SpaceState } from "./replay";
 
 const S = tid("s", 1);
 const A1 = tid("a", 1), A2 = tid("a", 2), A3 = tid("a", 3);
@@ -171,9 +171,25 @@ describe("splits and merges", () => {
     const lesson = (idea: typeof I1, h: number, file: string) => ev({ kind: "lesson.set", idea, file, opener: "hook", cards: [], by: { provider: "openai", model: "m" } }, { h });
     const f1 = "a".repeat(32), f2 = "b".repeat(32);
     const s = make([...base(), lesson(I1, 6, f1), split()]);
-    expect(ideas(s)[0]?.lesson).toMatchObject({ file: f1, stale: true });
+    expect(ideas(s)[0]?.lesson).toMatchObject({ id: f1, stale: true });
     const own = make([...base(), lesson(I1, 6, f1), split(), lesson(I2, 11, f2)]);
-    expect(ideas(own)[0]?.lesson).toMatchObject({ file: f2, stale: false });
+    expect(ideas(own)[0]?.lesson).toMatchObject({ id: f2, stale: false });
+  });
+
+  it("a lesson's folder is found by its id: the source's for a split part's inherited lesson, and still after the state or the lesson is copied", () => {
+    const lesson = (idea: typeof I1, h: number, file: string) => ev({ kind: "lesson.set", idea, file, opener: "hook", cards: [], by: { provider: "openai", model: "m" } }, { h });
+    const f1 = "a".repeat(32), f2 = "b".repeat(32);
+    const s = make([...base(), lesson(I1, 6, f1), split(), lesson(I2, 11, f2)]);
+    const [part1, part2] = ideas(s);
+    expect(part1!.lesson!.id).toBe(f2);
+    expect(lessonHomes(s, part1!.lesson!.id)).toEqual([I2]);
+    // the other part shows its source's lesson: the source's folder, not its own
+    expect(part2!.lesson).toMatchObject({ id: f1, stale: true });
+    expect(lessonHomes(s, part2!.lesson!.id)).toEqual([I1]);
+    // a copy of the state, or of the lesson, loses nothing: the answer hangs on the id, not on any object
+    const copy = structuredClone({ ...part2!.lesson! });
+    expect(lessonHomes({ ...s }, copy.id)).toEqual([I1]);
+    expect(lessonHomes(s, "c".repeat(32) as never)).toEqual([]);
   });
 
   it("a Space split gives each named area its new Space, in the listed order, and the source's others follow the first", () => {

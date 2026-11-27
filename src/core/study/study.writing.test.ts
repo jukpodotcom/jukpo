@@ -72,7 +72,7 @@ async function world() {
   /** The first bank is added, and the job is over. */
   const bankIn = async () => {
     const kept = (await space.lesson(idea))!;
-    await space.addQuestions([tap(7), tap(8), tap(9), typed], { file: kept.file, cards: kept.cards.map((c) => c.card) }, MODEL);
+    await space.addQuestions([tap(7), tap(8), tap(9), typed], { lesson: kept.id, cards: kept.cards.map((c) => c.card) }, MODEL);
     state = { phase: "ready", step: null, preview: null, status: null, checking: false, error: null };
     tell();
     await settled();
