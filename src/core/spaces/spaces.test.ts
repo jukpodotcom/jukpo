@@ -7,6 +7,7 @@ import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
 import type { AreaId, SpaceId } from "../ids";
 import { whenIconsLoaded } from "../look/style";
+import { settle } from "../../../tests/support/settle";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -35,7 +36,6 @@ async function world(script: (task: string) => string[] | Error, onChange?: (wor
     seen.push(work.state());
     onChange?.(work);
   });
-  const settle = () => new Promise((r) => setTimeout(r, 0));
   return { port, record, models, work, seen, settle, changes: () => changes, written };
 }
 
@@ -114,7 +114,7 @@ describe("making a Space from a line", () => {
     const record = await openRecord(port);
     const work = createSpaceWork({ models, drafting: createDrafting(models), random: port.random, record: () => record, changed: async () => {} });
     work.openNewSpace();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(work.state().newSpace.hasModel).toBe(false);
     work.setGoal("anything");
     expect(await work.startNewSpace()).toBeNull();
@@ -442,7 +442,7 @@ describe("writes are all or nothing", () => {
     ids = [id, area];
     const other = () => w.record.space(id).addIdeas(area, [{ title: "Theirs", kind: "fact", keyPoints: ["a", "b"] }]);
     await w.work.openArea(id, area);
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     const ideas = (await w.record.space(id).state()).areas[0]!.ideas;
     expect(ideas.map((i) => i.title)).toEqual(["Theirs"]);
     expect(w.work.state().notice).toBe("“Light” was opened or removed somewhere else while it was being drafted, so nothing was written.");
@@ -641,14 +641,14 @@ describe("opening several areas, and a Space that goes", () => {
     const ws = createWorkspace(port);
     await ws.start();
     ws.work.openNewSpace();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     ws.work.setGoal("x");
     let snapshots = 0;
     let works = 0;
     ws.subscribe(() => snapshots++);
     ws.work.subscribe(() => works++);
     void ws.work.startNewSpace();
-    await new Promise((r) => setTimeout(r, 10));
+    await settle();
     expect(works).toBeGreaterThan(2);
     expect(snapshots).toBe(0);
   });

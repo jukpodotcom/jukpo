@@ -5,6 +5,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import type { LessonState } from "./lessons";
 import { openRecord } from "../record/record";
 import { createStudy, type Step } from "./study";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -93,9 +94,7 @@ async function world() {
   };
   const study = createStudy(deps as never);
   const step = (): Step => study.state()!.step;
-  const settled = async () => {
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
-  };
+  const settled = settle;
   /** Next, as the learner presses it: a check on screen is answered first (Next is for once it is). */
   const next = async () => {
     const st = study.state()!.step;

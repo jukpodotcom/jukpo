@@ -10,6 +10,7 @@ import { TASKS } from "../tasks";
 import { createTeaching } from "../teaching";
 import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
+import { settle, until } from "../../../tests/support/settle";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -19,11 +20,6 @@ const editedFolder = (w: Workspace): FolderId => {
   const editing = w.snapshot().editing;
   if (editing?.kind !== "folder") throw new Error("no folder is being renamed");
   return editing.id;
-};
-const settle = () => new Promise((r) => setTimeout(r, 0));
-/** Waits (at most a second) for something the workspace does without being awaited. */
-const until = async (ok: () => boolean) => {
-  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
 };
 
 /** A model that answers a Space's sketch with a Space titled by what was asked for and one area, so a test can make a Space by naming it. */

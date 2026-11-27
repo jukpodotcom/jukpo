@@ -9,6 +9,7 @@ import { createLessons, RETRY_FIRST_MS, type LessonReport, type Lessons } from "
 import { DEFAULT_RULES } from "../learning/rules";
 import { createTeaching, LESSON_TASK } from "../teaching";
 import { CONTEXTS, bankReply, firstBankReply, lessonReply, refillAnswer, whole } from "../teaching/fixtures";
+import { settle } from "../../../tests/support/settle";
 
 /** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
 const ON_LESSON: LessonReport = { what: "error", on: "lesson", retired: false, note: null };
@@ -90,10 +91,10 @@ async function world(options: Options = {}) {
     return id;
   };
   const view = async (id: string) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === id)!;
-  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const tick = settle;
   const releaseOnce = async () => {
     while (waiting.length) waiting.shift()!();
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
   };
   const release = async () => {
     for (let i = 0; i < 40; i++) {

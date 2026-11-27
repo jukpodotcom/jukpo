@@ -7,6 +7,7 @@ import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import type { EventId } from "../ids";
 import { NEAR } from "../models/models";
+import { settle } from "../../../tests/support/settle";
 
 type World = Awaited<ReturnType<typeof gradingWorld>>;
 
@@ -617,7 +618,7 @@ it("a flush's grading is asked for, and holds back no other Space's work", async
   await reached;
   const aside = w.models.askTier("deep", "test", [{ role:"user", content:"aside" }], { work: { asked: () => false, distance: () => NEAR.elsewhere } });
   try {
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     const view = w.models.activity.view();
     expect(view.running.find((c) => c.task === "answer.grade")?.asked).toBe(true);
     expect(view.queued).toEqual([]);

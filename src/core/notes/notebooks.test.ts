@@ -4,6 +4,7 @@ import type { SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createNotebooks } from "./notebooks";
 import { createNotesDevice } from "./notes-device";
+import { settle } from "../../../tests/support/settle";
 
 async function setup() {
   const port = fakePort();
@@ -45,14 +46,14 @@ describe("the window's notebooks", () => {
     const orphaned: SpaceId[] = [];
     const rescued: string[] = [];
     t.notebooks.keepSpaces(new Set(), async (_s, drafts) => void rescued.push(...Object.values(drafts).map((d) => d.text)), (s) => orphaned.push(s), () => {});
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     await t.notebooks.flush();
     expect(orphaned).toEqual([t.spaceId]);
     expect(rescued).toEqual(["# Stoicism\n\nunsaved"]);
     expect(t.notebooks.get(t.spaceId)).not.toBe(nb);
     const none: SpaceId[] = [];
     t.notebooks.keepSpaces(new Set(), async () => {}, (s) => none.push(s), () => {});
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(none).toEqual([]);
   });
 });

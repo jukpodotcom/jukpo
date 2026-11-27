@@ -5,6 +5,7 @@ import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { request, passageOf, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_PASSAGE_CHARS } from "./prompt";
 import { ASK_MARKER, EXPLAIN_MARKER, createTutor, readContext } from "./index";
+import { settle } from "../../../tests/support/settle";
 
 const MODEL = { provider: "openai", model: "m" } as const;
 
@@ -91,7 +92,7 @@ describe("the tutor", () => {
   it("stop keeps the text so far, and asking again replaces a reply under way", async () => {
     const w = await world(() => ["a", "b", "c", "d"]);
     const first = w.tutor.explain(w.spaceId, w.idea);
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     w.tutor.stop();
     await first;
     expect(w.tutor.state()?.status).toBe("done");

@@ -5,6 +5,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import { KNOW_IT_ANSWERED, KNOW_IT_READY, KNOW_IT_WAITS, createStudy } from "./study";
 import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -61,11 +62,6 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   };
   return { port, space, idea, kp, study, spaceId, right, deps, asked, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen };
 }
-
-/** Lets work started without being awaited (the grader's answer, a redraw) finish. */
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
-};
 
 describe("studying an idea", () => {
   it("an idea open in a sitting is the idea on screen for priority, and is not once the sitting's step is left", async () => {
@@ -467,7 +463,7 @@ describe("opening an idea", () => {
   it("asks for the ideas after it to be written ahead, quietly", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(w.asked.prepared).toEqual([{ idea: w.idea }]);
   });
 });
@@ -480,7 +476,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     await w.study.knowIt();
     expect(w.study.state()!.step.kind).toBe("head");
     expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(w.asked.maintain).toEqual([w.idea]);
   });
   it("with every question answered and nothing that can be written, offers no run, says so plainly, and asks for nothing", async () => {
@@ -494,7 +490,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     expect(w.study.state()!.head).toMatchObject({ knowIt: false });
     await w.study.knowIt();
     expect(w.study.state()!.notice).toBe(KNOW_IT_ANSWERED);
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(w.asked.maintain).toEqual([]);
   });
   it("says so when the case it waited for is written", async () => {
@@ -1024,7 +1020,7 @@ describe("work that finishes after the screen has moved on", () => {
     try {
       graded();
       await answered;
-      await new Promise((r) => setTimeout(r, 0));
+      await settle();
     } finally {
       process.off("unhandledRejection", seen);
     }
