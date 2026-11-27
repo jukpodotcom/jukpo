@@ -382,18 +382,22 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const dirs = await port.record.list("spaces");
     const gone = await erased();
     const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId));
-    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage.
-    for (let learned = true; learned; ) {
-      learned = false;
-      for (const id of [...all]) {
-        const fold = await ctx.serial(async () => (await ctx.scope(id).refresh(), ctx.scope(id).fold));
-        for (const [from, successors] of fold.splitInto) {
-          for (const successor of successors) {
-            if (ctx.scope(successor).seed(from)) learned = true;
-            if (!all.has(successor) && !gone.has(successor)) {
-              all.add(successor);
-              learned = true;
-            }
+    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
+    // fold teaches is read again (a successor found, or told its source after it was read), never every Space once more.
+    const waiting = [...all];
+    const read = new Set<SpaceId>();
+    for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
+      const fold = await ctx.serial(async () => (await ctx.scope(id!).refresh(), ctx.scope(id!).fold));
+      read.add(id);
+      for (const [from, successors] of fold.splitInto) {
+        for (const successor of successors) {
+          if (ctx.scope(successor).seed(from) && read.has(successor)) {
+            read.delete(successor);
+            waiting.push(successor);
+          }
+          if (!all.has(successor) && !gone.has(successor)) {
+            all.add(successor);
+            waiting.push(successor);
           }
         }
       }
