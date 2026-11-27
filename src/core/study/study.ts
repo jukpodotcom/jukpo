@@ -84,7 +84,7 @@ import type { LearningRecord } from "../record/record";
 import type { Hash } from "../record/sha256";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
-import type { AttemptAnswer, FillQuestion, Grade, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
+import type { AttemptAnswer, FillQuestion, Grade, HighlightPlace, LessonRead, Opener, Question, TapQuestion, TypedQuestion } from "../types";
 import type { Grader } from "./grader";
 import { createTurns, type Ticket } from "./turns";
 import { along, lookAt, note, NO_TRAIL, placeOf, planOf, type LessonShape, type Look, type Place, type Plan, type Trail } from "./plan";
@@ -310,11 +310,12 @@ export interface Study {
   /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /**
-   * Highlights a passage of the card on screen, with a margin note if the learner wrote one. Kept with the idea and the lesson it
-   * was made on. Says which highlight holds the words (the one already there, if the same words are highlighted with nothing beside
-   * them), or null if nothing was kept (no card on screen, no words, or the write failed: the page's error says so).
+   * Highlights a passage of the card on screen, with a margin note if the learner wrote one, at `place` (which appearance of the
+   * words; none: the first). Kept with the idea and the lesson it was made on. Says which highlight holds the words (the one already
+   * there, if the same words at the same place are highlighted with nothing beside them), or null if nothing was kept (no card on
+   * screen, no words, or the write failed: the page's error says so).
    */
-  highlight(card: CardId, quote: string, note?: string): Promise<EventId | null>;
+  highlight(card: CardId, quote: string, note?: string, place?: HighlightPlace): Promise<EventId | null>;
   /** Takes a highlight (or margin note) off. */
   unhighlight(highlight: EventId): Promise<void>;
   /**
@@ -1425,7 +1426,7 @@ export function createStudy(deps: StudyDeps): Study {
       }
     },
 
-    async highlight(card, quote, note) {
+    async highlight(card, quote, note, place) {
       const c = current();
       const step = c?.s.step;
       // A card looked at again is a card on screen.
@@ -1438,11 +1439,12 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c || !handle || !file || !there || words === "") return null;
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
-        // The same words are already highlighted: with nothing new to write beside them, that highlight is the one.
+        // The same words at the same place are already highlighted: with nothing new to write beside them, that highlight is the
+        // one. In one lesson the text is the same, so the appearance alone says the place; one without a place is at the first.
         const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
-        const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === file && h.quote === words);
+        const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === file && h.quote === words && (h.place?.n ?? 0) === (place?.n ?? 0));
         if (same) return same.id;
-        const id = await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}) });
+        const id = await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}), ...(place ? { place: { n: place.n, before: place.before, after: place.after } } : {}) });
         await deps.changed();
         return id;
       } catch (e) {
