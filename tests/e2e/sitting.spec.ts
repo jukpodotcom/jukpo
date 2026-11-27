@@ -130,7 +130,7 @@ test("a visit has no length: review, a new idea and a question on what its expla
     // Three ways in, no length to choose, and no count or time shown.
     const start = win.getByTestId("start");
     await expect(start).toContainText("Review what\u2019s ready, then learn Fresh one.");
-    await expect(start.getByRole("button")).toHaveText(["Only the lesson", "Only review", "Start"]);
+    await expect(start.getByRole("button")).toHaveText(["Start", "Only the lesson", "Only review"]);
     await expect(win.getByRole("radio")).toHaveCount(0);
     await expect(start).not.toContainText(/min|\d/i);
     await win.getByTestId("start-sitting").click();
