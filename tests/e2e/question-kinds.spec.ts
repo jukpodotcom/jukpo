@@ -201,6 +201,9 @@ test("write code: a highlighted editor that indents with Tab and lets the keyboa
     await marking.getByRole("button", { name: "Save my marks" }).click();
     await win.getByRole("button", { name: "Model agrees" }).click();
     const compare = win.getByTestId("code-compare");
+    // The comparison is folded away until asked for.
+    await expect(compare).not.toHaveAttribute("open", "");
+    await compare.getByText("Compare the full answers").click();
     await expect(compare).toContainText("Your code");
     await expect(compare).toContainText("A reference solution");
     await expect(compare.locator(".tok-keyword").first()).toBeVisible();
