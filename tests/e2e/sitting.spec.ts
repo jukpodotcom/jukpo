@@ -204,7 +204,7 @@ test("Keep going with Practice asks what is begun, labelled as practice, round a
   }
 });
 
-test("Home offers Start for the Space with the most at risk, and the path is keyboard-only", async () => {
+test("Start is on the Space's page, not on Home, and the path is keyboard-only", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }]).then(() => undefined)),
   });
@@ -212,7 +212,9 @@ test("Home offers Start for the Space with the most at risk, and the path is key
     const win = await app.firstWindow();
     win.setDefaultTimeout(8000);
     await windowUp(win);
-    await expect(win.getByTestId("start")).toContainText("in Hashing");
+    await expect(win.getByTestId("start")).toHaveCount(0);
+    await win.locator('aside [data-space="Hashing"]').click();
+    await expect(win.getByTestId("start")).toBeVisible();
     const focused = () => win.evaluate(() => document.activeElement?.textContent ?? "");
     await win.getByTestId("start-sitting").focus();
     await win.keyboard.press("Enter");

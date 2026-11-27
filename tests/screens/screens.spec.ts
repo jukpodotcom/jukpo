@@ -958,9 +958,11 @@ for (const [scheme, theme] of THEMES) {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
-      await expect(win.getByTestId("start")).toContainText("in Hashing");
+      await expect(win.getByTestId("start")).toHaveCount(0);
+      await win.locator('aside [data-space="Hashing"]').click();
+      await expect(win.getByTestId("start")).toBeVisible();
       await rest(win);
-      await snap(win, "120-sitting-start-on-home", theme);
+      await snap(win, "120-sitting-start-on-space", theme);
       await win.getByTestId("start-sitting").click();
       // The first question is missed: where its point is taught comes next.
       await win.getByText(/^Wrong \d$/).first().click();
@@ -997,6 +999,7 @@ for (const [scheme, theme] of THEMES) {
       const win = await app.firstWindow();
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
+      await win.locator('aside [data-space="Hashing"]').click();
       await win.getByTestId("start-sitting").click();
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Next" }).click();

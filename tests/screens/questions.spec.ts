@@ -318,6 +318,7 @@ for (const [scheme, theme] of THEMES) {
     });
     try {
       const win = await start(app, scheme);
+      await win.locator('aside [data-space="Hashing"]').click();
       await win.getByTestId("start-sitting").click();
       await win.getByRole("button", { name: "Ask me" }).click();
       await expect(win.getByTestId("practice-tag")).toBeVisible();
