@@ -644,7 +644,15 @@ export function createStudy(deps: StudyDeps): Study {
     publish(g, { error: learnerMessage(e) });
   };
 
+  /**
+   * A write of where the learner is (`opened`, a card's `progress`) that the screen goes on without: it never stops the
+   * walk, but a failure is not hidden. It is the failure, or null; the caller says it with `fail` once its step is
+   * drawn (drawing a step clears the error).
+   */
+  const keep = (write: Promise<unknown>): Promise<unknown> => write.then(() => null, (e: unknown) => e ?? new Error("write failed"));
+
   const settle = async (): Promise<void> => {
+    // A courtesy: the page reads the record again on its next change; one missed read costs nothing.
     await deps.changed().catch(() => undefined);
   };
 
@@ -658,6 +666,7 @@ export function createStudy(deps: StudyDeps): Study {
   const lessonOf = async (): Promise<LessonRead | null> => {
     const handle = spaceOf();
     if (!handle || !session) return null;
+    // A lesson that cannot be read is the same as none kept: it is written again.
     return handle.lesson(session.idea).catch(() => null);
   };
 
@@ -702,7 +711,7 @@ export function createStudy(deps: StudyDeps): Study {
     if (!card) return;
     const handle = spaceOf()!;
     // The lesson remembers it, and the notes rule sees it on screen.
-    if (m.read) await handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } }).catch(() => undefined);
+    const lost = m.read ? await keep(handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } })) : null;
     shownCards(g, r);
     const checks = m.check ? checksOf(r.view, card.card) : [];
     const ask = checks[0] ? await asking(r.state, session.idea, checks[0], true) : null;
@@ -710,6 +719,7 @@ export function createStudy(deps: StudyDeps): Study {
     // A hook or worked example is no step of its own: it tops the first card.
     const opener = m.index === 0 && !openerAsks(lesson.opener.kind) ? lesson.opener : null;
     setStep(g, { kind: "card", index: m.index, of: lesson.cards.length, about: false, text: card.text, id: card.card, file: lesson.file, ask, answered: [], more: Math.max(0, checks.length - 1), opener, coming: false, draft: false, owed: m.owed, then: m.then });
+    if (lost) fail(g, lost);
     void settle();
   };
 
@@ -779,7 +789,7 @@ export function createStudy(deps: StudyDeps): Study {
     const kept = m.kept;
     work!.lesson = kept;
     work!.recall = null;
-    if (!r.view.opened) await spaceOf()!.set(idea, { opened: true }).catch(() => undefined);
+    const lost = r.view.opened ? null : await keep(spaceOf()!.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = lessonStateOf();
     // Started while its first questions are still being written (prepared ahead): they are the learner's now.
@@ -787,10 +797,13 @@ export function createStudy(deps: StudyDeps): Study {
     const writing = lessonReading.progress(idea, job, kept);
     if (m.to === "card") {
       publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem, writing });
-      return showCard(g, m);
+      await showCard(g, m);
+      if (lost) fail(g, lost);
+      return;
     }
     shownCards(g, r);
     showOpener(g, kept, { lesson: job, guess: await readGuess(deps.device, idea, kept.file), problem, writing });
+    if (lost) fail(g, lost);
     void settle();
   };
 
@@ -801,6 +814,7 @@ export function createStudy(deps: StudyDeps): Study {
   let settling: Promise<void> = Promise.resolve();
   const settleReading = (g: number, lesson: LessonRead): Promise<void> => {
     const now = settleNow(g, lesson);
+    // The failure is the caller's (`now` is returned to it); this only lets a waiting press go on after either end.
     settling = now.catch(() => undefined);
     return now;
   };
@@ -813,8 +827,9 @@ export function createStudy(deps: StudyDeps): Study {
     const r = await read();
     if (!handle || !r || !live(g)) return;
     work.lesson = lesson;
-    if (!r.view.opened) await handle.set(idea, { opened: true }).catch(() => undefined);
-    for (const i of s.read) await handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }).catch(() => undefined);
+    // The first write that fails is the one said; the rest are still tried (each card read is its own fact).
+    let lost: unknown = r.view.opened ? null : await keep(handle.set(idea, { opened: true }));
+    for (const i of s.read) lost ??= await keep(handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }));
     if (s.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, s.guess, space);
     if (!live(g)) return;
     const job = lessonStateOf();
@@ -823,15 +838,13 @@ export function createStudy(deps: StudyDeps): Study {
     const notice = s.changed ? { notice: SET_OUT_AGAIN } : {};
     if (m.to === "stay") {
       publish(g, notice);
-      void settle();
-      return;
-    }
-    if (m.to === "opener") {
+    } else if (m.to === "opener") {
       showOpener(g, m.kept, notice);
     } else {
       await go(g, m);
       publish(g, notice);
     }
+    if (lost) fail(g, lost);
     void settle();
   };
 
@@ -861,6 +874,7 @@ export function createStudy(deps: StudyDeps): Study {
       publish(g, { moreComing: true });
       void Promise.resolve()
         .then(() => deps.lessons.maintain(space, idea, true))
+        // Asking for more questions is a courtesy of the round: the round goes on with the bank it has.
         .catch(() => undefined)
         .then(() => {
           if (work === w && w.topUp === mine) {
@@ -1133,6 +1147,7 @@ export function createStudy(deps: StudyDeps): Study {
             return;
           }
           publish(c.g, { notice: KNOW_IT_WAITS });
+          // Asked for, not waited on: if it cannot be asked, the notice stays and the learner asks again later.
           void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
           return;
         }
@@ -1157,8 +1172,9 @@ export function createStudy(deps: StudyDeps): Study {
         if (!live(c.g) || !r) return;
         if (!lesson || lesson.stale) return beginLesson(c.g, release);
         c.w.lesson = lesson;
-        if (!r.view.opened) await spaceOf()!.set(c.s.idea, { opened: true }).catch(() => undefined);
+        const lost = r.view.opened ? null : await keep(spaceOf()!.set(c.s.idea, { opened: true }));
         await go(c.g, lessonReading.teaching(c.s.idea, lesson, missed));
+        if (lost) fail(c.g, lost);
       } catch (e) {
         fail(c.g, e);
       }
@@ -1247,6 +1263,7 @@ export function createStudy(deps: StudyDeps): Study {
               await redraw(done.attempt, false);
               // No model could read the reason: the pick stands, as the record has it for timing.
               if (!graded) tallyAs(on.w, done.attempt, result.right);
+              // The answer is written; a grade that cannot be drawn in leaves the pick as it is (the next read draws it).
             }).catch(() => undefined);
           }
         } catch (e) {
@@ -1307,6 +1324,7 @@ export function createStudy(deps: StudyDeps): Study {
             // No model could grade it now (none, or the call failed): the learner marks it, as long as it is still on screen.
             if (!graded && still?.pending) setAsk(t, (a) => (a.attempt === done.attempt && a.stage === "answered" ? { ...a, stage: "marking", reading: false } : a), on.where);
             else await redraw(done.attempt, false);
+            // The answer is written; a grade that cannot be drawn in is drawn at the next read, and a grader that failed is the learner's marks.
           }).catch(() => undefined);
         } catch (e) {
           failOn(t, e);
@@ -1403,6 +1421,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c) return;
       // "I already know this" waited for its unseen case: once it is written, the notice says so.
       if (session?.notice === KNOW_IT_WAITS) {
+        // A read that fails leaves the notice as it is; the next change of the record asks again.
         const r = await read().catch(() => null);
         if (live(c.g) && r && session?.notice === KNOW_IT_WAITS && knowRun(r.view, deps.rules(), deps.now()).to === "run") publish(c.g, { notice: KNOW_IT_READY });
       }
@@ -1494,6 +1513,7 @@ export function createStudy(deps: StudyDeps): Study {
       try {
         await dispute(spaceOf()!, on, point);
         publish(c.g, { notice: "Noted. We'll look at this again." });
+        // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
         void redraw(on, null).catch(() => undefined);
         void settle();
       } catch (e) {
@@ -1579,6 +1599,7 @@ export function createStudy(deps: StudyDeps): Study {
       emit({ look });
       // The answer as the record has it now: the model's grade may have come since it was on screen.
       const attempt = look.kind === "question" ? look.answered.attempt : null;
+      // A look that cannot be refreshed shows the answer as it was kept on screen.
       if (attempt && look.kind === "question" && look.answered.typed) void redraw(attempt, null).catch(() => undefined);
     },
 
@@ -1629,6 +1650,7 @@ export function createStudy(deps: StudyDeps): Study {
     deps.lessons.focus(null);
     deps.reads.hide(s.idea);
     // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
+    // Grading is the model's and asked for, not waited on: what it could not read waits for the next flush.
     if (sitting === null) void deps.grading.flush(s.space).catch(() => undefined);
   }
 
@@ -1646,6 +1668,7 @@ export function createStudy(deps: StudyDeps): Study {
     // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is
     // ready when the learner gets there.
     deps.lessons.focus(idea);
+    // Preparing ahead is a guess at what is wanted next: the lesson is asked for when it is opened if this did not.
     void Promise.resolve().then(() => deps.lessons.prepare(space, { idea })).catch(() => undefined);
     if (sitting !== null) return g;
     try {
@@ -1749,7 +1772,7 @@ export function createStudy(deps: StudyDeps): Study {
     void (async () => {
       if (c.s.step.kind === "know" && c.s.step.result === "reading") return finishRun(c.g);
       for (const ask of [stepAsk(), lookAsk()]) if (ask?.attempt && ask.stage === "answered" && ask.typed) await redraw(ask.attempt, null);
-    })().catch(() => undefined);
+    })().catch(() => undefined); // a grade that cannot be drawn in is drawn at the next one
   });
 
   // The lesson being written moves on: reading says what becomes of the step on screen (a card waited for appears,
@@ -1770,6 +1793,7 @@ export function createStudy(deps: StudyDeps): Study {
       void read().then((r) => {
         if (r || !live(c.g)) return;
         lessonReading.drop(c.s.idea);
+        // A read that fails keeps the reading in memory for this session only: harmless.
       }).catch(() => undefined);
       return;
     }
@@ -1783,6 +1807,7 @@ export function createStudy(deps: StudyDeps): Study {
     else if (step.kind === "head") {
       void read().then((r) => {
         if (r && live(c.g) && session?.step.kind === "head") publish(c.g, { head: headOf(r) });
+        // The head as it was stays; its next draw works it out again.
       }).catch(() => undefined);
     }
   });

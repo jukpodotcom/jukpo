@@ -523,6 +523,42 @@ describe("a failure inside an intent", () => {
   });
 });
 
+describe("where the learner is, when it cannot be written", () => {
+  /** The same study, over a record whose `set` (what is opened, how far a lesson is read) cannot be written. */
+  const unwritable = (w: Awaited<ReturnType<typeof world>>) => {
+    const record = { ...w.record, space: (id: never) => ({ ...w.record.space(id), set: async () => { throw new Error("disk full"); } }) };
+    return createStudy({ ...w.deps, record: () => record } as never);
+  };
+
+  it("a card shown whose progress was not kept still shows, and the session says it was not kept", async () => {
+    const w = await world();
+    const study = unwritable(w);
+    await study.open(w.spaceId, w.idea);
+    await study.continueLesson();
+    await study.startCards();
+    expect(study.state()!.step).toMatchObject({ kind: "card", index: 0 });
+    expect(study.state()!.error).not.toBeNull();
+    expect((await w.space.state()).areas[0]!.ideas[0]!.opened).toBe(false);
+  });
+
+  it("a lesson opened for the first time whose opening was not kept says so, and the opener is still there", async () => {
+    const w = await world();
+    const study = unwritable(w);
+    await study.open(w.spaceId, w.idea);
+    await study.continueLesson();
+    expect(study.state()!.step.kind).toBe("opener");
+    expect(study.state()!.error).not.toBeNull();
+  });
+
+  it("with the write working there is no error", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    expect(w.study.state()!.error).toBeNull();
+  });
+});
+
 describe("what a report does", () => {
   /** The first question of the practice run, answered (wrongly or rightly), and its record. */
   async function answered() {

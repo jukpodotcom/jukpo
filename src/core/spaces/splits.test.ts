@@ -315,3 +315,41 @@ describe("the notes of a Space split", () => {
     expect((await w.record.space(live[0]!).readNote("space")).text).toContain("Copied from the Big notebook");
   });
 });
+
+describe("what is added to a split that was written", () => {
+  /** From the split's own write on, every append whose text holds `part` fails, as a disk that fills up would. */
+  const failingAfterSplit = (w: World, part: string) => {
+    const files = w.port.record;
+    const append = files.appendText.bind(files);
+    files.appendText = async (path: string, text: string) => {
+      if (text.includes(part)) throw new Error("disk full");
+      return append(path, text);
+    };
+  };
+
+  it("an idea's split whose order of ideas could not be saved is still done, and says so", async () => {
+    const w = await world(() => splitReply(["P1", "P2"], ["P3", "P4", "P5"]));
+    const s = await seeded(w, 5);
+    await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
+    failingAfterSplit(w, "buildsOn.set");
+    await w.splits.accept();
+    expect(ideasOf(await s.space.state())).toHaveLength(2); // the split stands
+    expect(ideasOf(await s.space.state())[1]!.buildsOn).toEqual([]);
+    const { proposal, notice } = w.splits.state();
+    expect(proposal).toBeNull(); // not a failure to retry: that would split twice
+    expect(notice).toContain("order the new ideas build on one another could not be saved");
+    expect(notice).not.toBe("Done. Nothing you answered was lost.");
+  });
+
+  it("a Space's split whose colour and icon could not be copied is still done, and says so", async () => {
+    const reply = JSON.stringify({ spaces: [{ title: "Left", areas: ["A1"] }, { title: "Right", areas: ["A2"] }] });
+    const w = await world(() => reply);
+    const id = await w.record.createSpace({ title: "Big", icon: "flask", colour: "teal" });
+    await w.record.space(id).addAreas([{ title: "a1" }, { title: "a2" }]);
+    await w.splits.propose(id, { kind: "splitSpace", space: id });
+    failingAfterSplit(w, "\"colour\"");
+    await w.splits.accept();
+    expect((await w.record.spaces()).filter((e) => e.status === "live")).toHaveLength(2);
+    expect(w.splits.state().notice).toContain("colour and icon could not be copied");
+  });
+});
