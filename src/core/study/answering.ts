@@ -12,7 +12,7 @@
  * the learner only if no model could grade it; that the practice round's misses
  * in a row count an answer when its grade is known (`untallied`), from what the
  * record settled on, and not from what was on screen; that a read failing after
- * an answer was written still shows it answered.
+ * an answer or its marks were written still shows it answered, with the error said.
  *
  * What a caller may rely on:
  * - an answer is written once: a second press while one is under way, or after it
@@ -27,7 +27,7 @@
  *   run of "I already know this" never count in the round's tally.
  */
 import { answer, feedback, markPointsOf, type AnswerOptions, type Answered } from "./answers";
-import { clearDraft, dispute } from "../grading";
+import { dispute } from "../grading";
 import type { EventId, IdeaId, KeyPointId, OptionId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { checkFill, fillAnswer } from "../learning/fill";
@@ -252,7 +252,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           if (!given) return;
           const { r, done } = given;
           t.wrote();
-          if (on.where === "step") await clearDraft(deps.device, on.idea);
+          if (on.where === "step") await asks.clearDraft(on.idea);
           // The state read before the write stands in if the read after it fails: the answer is written, so it must show.
           const after = (await screen.read(on).catch(() => null)) ?? r;
           // An Explain it's words start the idea's note when it has none.
@@ -285,7 +285,18 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
         try {
           await screen.land(on.idea, on.handle.addGrade(attempt, grade));
           t.wrote();
-          const after = await screen.read(on);
+          // A read that fails after the marks are written still moves on from what was written (as an answer's own read does): the
+          // marks are in the record and this stage is claimed for good, so the learner must have a way on (Next), with the error said.
+          // The round is not tallied then: it counts the answer when its grade is next read (`tallyLate`).
+          let after: Read | null;
+          try {
+            after = await screen.read(on);
+          } catch (e) {
+            setAsk(t, (now) => ({ ...now, stage: "answered", pending: false, reading: false }), on.where);
+            failOn(t, e);
+            deps.settle();
+            return;
+          }
           if (!after) return;
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
           // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round

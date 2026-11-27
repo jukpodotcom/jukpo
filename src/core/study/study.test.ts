@@ -783,6 +783,23 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, typed.id)).toHaveLength(1);
   });
 
+  it("a draft write still queued when the answer is sent does not land after the answer cleared it", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    const writing = w.port.device.hold("writeText", (p) => p.startsWith("drafts/"));
+    w.study.draft("only nearby");
+    await writing.reached;
+    const sent = w.study.sendTyped("only nearby keys move", false);
+    // Let the answer go as far as it can while the draft's write is still under way.
+    await new Promise((r) => setTimeout(r, 0));
+    writing.release();
+    await sent;
+    await settle();
+    expect([...w.port.device.store.keys()].filter((p) => p.startsWith("drafts/"))).toEqual([]);
+  });
+
   it("an answer whose question was moved on from while it was written is kept, and the question now on screen is left alone", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
@@ -965,6 +982,27 @@ describe("work that finishes after the screen has moved on", () => {
     expect(askOn(w)!.stage).not.toBe("asking");
     await w.study.sendTyped("only nearby keys move", false);
     expect(await attemptsOn(w, typed.id)).toHaveLength(1);
+  });
+
+  it("in a run of \"I already know this\", marks written whose screen could not be read after show the answer done and say the error, with Next to go on", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    type Step = { ask: { question: { id: string; form: string }; layout: { options: { id: never; text: string }[] } } };
+    while ((w.study.state()!.step as unknown as Step).ask.question.form !== "typed") {
+      await w.right();
+      await w.study.next();
+    }
+    const typed = askOn(w)!.question.id;
+    await w.study.sendTyped("only nearby keys move", false);
+    await settle();
+    expect(askOn(w)).toMatchObject({ stage: "marking" });
+    failReadAfter(w, "addGrade");
+    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+    expect(askOn(w)).toMatchObject({ question: { id: typed }, stage: "answered" });
+    expect(w.study.state()!.error).not.toBeNull();
+    await w.study.next();
+    expect(askOn(w)?.question.id).not.toBe(typed);
   });
 
   it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {

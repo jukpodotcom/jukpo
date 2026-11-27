@@ -14,6 +14,12 @@
  * is read again (`land`, `read`); and that an intent which moves the page on is
  * one at a time (`once`, `starting`).
  *
+ * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's
+ * (an intent and the work it started may change the page for as long as the same idea is open: the round's "more are
+ * being written" line is taken down by an upkeep that ends after the next question is on screen, a notice or an error
+ * is said after the step moved), the turn is the question's (a step put on screen ends it). One counter bumped by
+ * every step would drop those, and one bumped only by a new idea would let an old question's answer change the new one.
+ *
  * What a caller may rely on:
  * - `session` is null when no idea is open, and otherwise a new object after every
  *   change (`subscribe` is told); `work` is null exactly when `session` is;

@@ -276,6 +276,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const points: readonly KeyPointId[] = item.kind === "question" ? item.points : [item.point];
         // A sitting's own reason the answer is practice: asked again in a new form. Practice counts as any answer does.
         const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
+        // The idea session is the sitting's to open: not for a sitting that has ended or closed.
+        if (!going(g)) return;
         await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
         const step = deps.study.state()?.step;
@@ -293,6 +295,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const recap = item.kind === "continue" ? await recapOf(r, got.state, item.idea) : null;
         if (!going(g)) return;
         publish({ step: { kind: "lesson", idea: title(item.idea), continued: item.kind === "continue", recap }, error: null, plan: begun({ kind: item.kind, idea: title(item.idea) }) });
+        // Publishing tells the page's listeners, which may leave or stop: the idea session is opened only for a sitting still going.
+        if (!going(g)) return;
         await deps.study.sitLesson(r.space, item.idea, r.id);
         if (!going(g)) await endedMeanwhile(g);
         return;

@@ -46,6 +46,9 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
   const blankStudy = options.blank ? { ...study, sit: async () => undefined, state: () => ({ step: { kind: "practice", ask: null } }) as never } : study;
   const slowStudy = options.blank ? blankStudy : options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
+  // The ideas the sitting asked the study to open, as a lesson or for questions.
+  const opened: string[] = [];
+  const watched = { ...slowStudy, sit: async (...a: Parameters<typeof study.sit>) => { opened.push(a[1]); return slowStudy.sit(...a); }, sitLesson: async (...a: Parameters<typeof study.sitLesson>) => { opened.push(a[1]); return slowStudy.sitLesson(...a); } };
   // A record whose first read of the Spaces waits, for a Start that is still planning when another comes.
   let planned = false;
   let reachedPlanning!: () => void;
@@ -54,7 +57,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     ? new Proxy(record, { get: (t, k) => (k === "read" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.read(); } : (t as never)[k]) })
     : record;
   const sittings = createSittings({
-    record: () => planning, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
+    record: () => planning, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: watched,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
@@ -66,7 +69,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, right, wrong, closed, overviews, atPlanning };
+  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning };
 }
 
 describe("a sitting", () => {
@@ -301,6 +304,23 @@ describe("stopping in a lesson", () => {
     await w.sittings.leave();
     await w.sittings.begin({});
     expect(w.sittings.state()!.step).toMatchObject({ kind: "lesson", continued: true });
+  });
+});
+
+describe("a Stop that comes as a lesson is shown", () => {
+  it("opens no idea session for the sitting that has closed", async () => {
+    const w = await world(1, { unread: true });
+    // The page's listener stops the sitting the moment its lesson step is drawn.
+    let stopped: Promise<void> | null = null;
+    w.sittings.subscribe(() => {
+      if (!stopped && w.sittings.state()?.step.kind === "lesson") stopped = w.sittings.stop();
+    });
+    await w.sittings.begin({});
+    await stopped;
+    await settle();
+    expect(w.opened).toEqual([]);
+    expect(w.study.state()).toBeNull();
+    expect(w.sittings.state()!.step.kind).toBe("close");
   });
 });
 
