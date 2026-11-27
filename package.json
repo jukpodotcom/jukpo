@@ -81,7 +81,19 @@
     "node": ">=24"
   },
   "overrides": {
-    "katex": "$katex"
+    "katex": "$katex",
+    "app-builder-lib": {
+      "minimatch": "^11.0.9",
+      "@electron/asar": {
+        "minimatch": "^3.0.4"
+      },
+      "@electron/universal": {
+        "minimatch": "^11.0.9",
+        "dir-compare": {
+          "minimatch": "^3.0.5"
+        }
+      }
+    }
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
