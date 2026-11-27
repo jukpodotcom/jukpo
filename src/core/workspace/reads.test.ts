@@ -13,8 +13,11 @@ import { whenIconsLoaded } from "../look/style";
 
 beforeAll(() => whenIconsLoaded());
 
-/** A record of `n` Spaces, each with an area, two ideas and a key point, and a bridge between the first two. */
-async function recordOf(n: number): Promise<{ port: FakePort; ids: SpaceId[] }> {
+/**
+ * A record of `n` Spaces, each with an area, two ideas and a key point, and a bridge between the first two. With `split`, the
+ * last is split in two (its successors read its logs) and one successor is written to (it has a log of its own).
+ */
+async function recordOf(n: number, split = false): Promise<{ port: FakePort; ids: SpaceId[] }> {
   const port = fakePort({}, { now: Date.UTC(2026, 10, 1) });
   const record = await openRecord(port);
   const ids: SpaceId[] = [];
@@ -30,6 +33,16 @@ async function recordOf(n: number): Promise<{ port: FakePort; ids: SpaceId[] }> 
     ideas.push(idea);
   }
   if (n > 1) await record.addBridge([ideas[0]!, ideas[1]!], "They meet");
+  if (split) {
+    const source = ids[ids.length - 1]!;
+    const space = record.space(source);
+    const [first] = (await space.state()).areas.filter((a) => a.id !== "unsorted");
+    const second = await space.addArea({ title: "Second area" });
+    await space.addIdea(second, { title: "Second idea", kind: "concept" });
+    const parts = await record.splitSpace(source, [{ title: "Part one", areas: [first!.id as never] }, { title: "Part two", areas: [second] }]);
+    await record.space(parts[0]!).addIdea(first!.id as never, { title: "Written after the split", kind: "concept" });
+    ids.push(...parts);
+  }
   return { port, ids };
 }
 
@@ -49,11 +62,30 @@ async function counted(port: FakePort, run: () => Promise<unknown>): Promise<Cou
   return { spaceReads: lists.filter((p) => /^spaces\/[^/]+\/log$/.test(p)).length, lists: lists.length, readTexts: port.record.reads - reads };
 }
 
-async function opened(n: number): Promise<{ w: Workspace; port: FakePort; ids: SpaceId[] }> {
-  const { port, ids } = await recordOf(n);
+async function opened(n: number, split = false): Promise<{ w: Workspace; port: FakePort; ids: SpaceId[] }> {
+  const { port, ids } = await recordOf(n, split);
   const w = createWorkspace(port);
   await w.start();
   return { w, port, ids };
+}
+
+/** Holds the next listing of the Spaces' folder (a read of the record, before it reads anything) until `release`. */
+function holdListing(port: FakePort): { reached: Promise<void>; release(): void } {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let reached!: () => void;
+  const at = new Promise<void>((r) => (reached = r));
+  const list = port.record.list.bind(port.record);
+  let holding = true;
+  port.record.list = async (path) => {
+    if (path === "spaces" && holding) {
+      holding = false;
+      reached();
+      await gate;
+    }
+    return list(path);
+  };
+  return { reached: at, release };
 }
 
 /** The minute's tick: a new minute counts as new, so the page on screen reads again. */
@@ -121,5 +153,64 @@ describe("one refresh reads each Space once", () => {
     // for the activity grid are worked out again from its logs (they are kept only until the logs change): its log folder,
     // its two devices' folders and their two files, once.
     expect(count).toEqual({ spaceReads: 21, lists: 49, readTexts: 3 });
+  });
+
+  it("a split Space and its parts: each scope is read once, its lineage's logs with it", async () => {
+    const { w, port, ids } = await opened(20, true);
+    const parts = ids.slice(-2);
+    await home(w);
+    tick(port);
+    const onHome = await counted(port, () => home(w));
+    w.go({ page: "space", space: parts[0]! });
+    await spacePage(w, parts[0]!);
+    tick(port);
+    const onSpace = await counted(port, () => spacePage(w, parts[0]!));
+    w.go({ page: "home" });
+    await home(w);
+    tick(port);
+    const searching = await counted(port, () => search(w));
+    // 19 Spaces once, and the three of the split (the source and its two parts) each read with the lineage's logs it folds: 3 x 3.
+    // Search's notes of the parts copy what the split left them from the source's notes, two files read.
+    expect({ onHome, onSpace, searching }).toEqual({
+      onHome: { spaceReads: 28, lists: 58, readTexts: 0 },
+      onSpace: { spaceReads: 28, lists: 58, readTexts: 0 },
+      searching: { spaceReads: 28, lists: 123, readTexts: 2 },
+    });
+  });
+
+  it("what this window wrote is drawn before the read it asks for has finished", async () => {
+    const { w, port, ids } = await opened(3);
+    await home(w);
+    // The read the rename asks for is held at its listing of the Spaces, before it reads anything.
+    const held = holdListing(port);
+    const renamed = w.renameSpace(ids[1]!, "Renamed here");
+    await held.reached;
+    const onPage = await counted(port, async () => expect((await w.readSpace(ids[1]!)).state.title).toBe("Renamed here"));
+    const onHome = await counted(port, async () => expect((await w.readHome()).spaces.find((s) => s.entry.id === ids[1])?.state.title).toBe("Renamed here"));
+    // Nothing is read from disk for it; Home's grid works out the renamed Space's days again (its logs changed): its log folder,
+    // the folders of the device that made it and of this one, and their two files.
+    expect({ onPage, onHome }).toEqual({ onPage: { spaceReads: 0, lists: 0, readTexts: 0 }, onHome: { spaceReads: 1, lists: 3, readTexts: 2 } });
+    held.release();
+    await renamed;
+    expect(w.snapshot().spaces.find((s) => s.id === ids[1])?.title).toBe("Renamed here");
+  });
+
+  it("what is drawn before the first reading is shown shares one reading", async () => {
+    const { port, ids } = await recordOf(20);
+    // Made by a newer Jukpo, so the answers left waiting are not looked for at the start: what is counted is only what is drawn.
+    const marker = JSON.parse((await port.record.readText("jukpo-record.json"))!) as Record<string, unknown>;
+    port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
+    const w = createWorkspace(port);
+    // The start's reading is held at its listing of the Spaces while Home, Start's offer and a Space's grid ask.
+    const held = holdListing(port);
+    const starting = w.start();
+    await held.reached;
+    const count = await counted(port, () => Promise.all([w.readHome(), w.sittings.chosen(), w.readActivity(ids[0]!), w.readHome()]));
+    // One reading for them all: each Space once (its one file read), and once more for its activity's days, worked out the first
+    // time they are asked; the marker read once.
+    expect(count).toEqual({ spaceReads: 40, lists: 84, readTexts: 41 });
+    held.release();
+    await starting;
+    expect(w.snapshot().spaces).toHaveLength(20);
   });
 });
