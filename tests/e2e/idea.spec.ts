@@ -461,6 +461,8 @@ test("two misses in a row offer the lesson again: Keep practising goes on, Read 
         await win.getByRole("button", { name: "Save my marks" }).click();
       } else await win.getByText(/^Wrong \d$/).click();
       await win.getByRole("button", { name: "Next question" }).click();
+      // The answered question stays on screen until the next one is drawn: wait for an unanswered one (or the offer), or the next miss reads the old one.
+      await expect(win.locator('[data-testid="ask"]:not([data-answered])').or(win.getByTestId("lesson-offer")).first()).toBeVisible();
     };
     await miss();
     await miss();
