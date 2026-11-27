@@ -31,8 +31,8 @@ export interface CanvasProps {
   layout: Layout;
   /** How well an idea stands, for its ring; none when the caller does not say. */
   standingOf?(node: string): Standing;
-  /** The CSS colour of a group. */
-  colourOf(group: string): string;
+  /** The CSS colour of a group, drawn in its marks' centres and its name; null where the groups are not told apart by colour (an area's, in one Space). */
+  colourOf(group: string): string | null;
   groupLabel(group: string): string;
   /** Text of a node, for its label and its accessible name. */
   nodeLabel(node: string): string;
@@ -129,7 +129,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
   const fit = useCallback(() => {
     if (size.width === 0 || size.height === 0) return;
     const { bounds } = layout;
-    const pad = compact ? 16 : 48;
+    const pad = compact ? 16 : 72; // room for a cluster's name under it, clear of the pane's foot
     const k = clamp(Math.min((size.width - pad * 2) / bounds.width, (size.height - pad * 2) / bounds.height, compact || choose === "groups" ? MAX_K : FIT_K));
     setCamera({ k, x: size.width / 2 - (bounds.x + bounds.width / 2) * k, y: size.height / 2 - (bounds.y + bounds.height / 2) * k });
   }, [layout, size.width, size.height, compact, choose]);
@@ -276,7 +276,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
                 {/* The keyboard's ring for a cluster that can be chosen: the outline of the cluster, drawn only on focus. */}
                 {choose === "groups" && <circle cx={g.x} cy={g.y} r={g.r + px(6)} fill="none" stroke="transparent" strokeWidth={px(2)} data-focus-ring="" />}
                 {/* An area's name (or a Space's, in its colour at 60%) sits under its cluster. */}
-                {!compact && <text x={g.x} y={g.y + g.r + px(16)} textAnchor="middle" fontSize={px(11)} fill={choose === "groups" ? colour : "var(--faint)"} fillOpacity={choose === "groups" ? 0.6 : 1} className="pointer-events-none">
+                {!compact && <text x={g.x} y={g.y + g.r + px(16)} textAnchor="middle" fontSize={px(11)} fill={colour ?? "var(--faint)"} fillOpacity={colour ? 0.6 : 1} className="pointer-events-none">
                   {caption}
                 </text>}
               </>
@@ -346,7 +346,7 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
               <>
                 {/* A target larger than the dot, so an idea is easy to aim at (and the label's gap is not a hole in it). */}
                 {!compact && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 9} fill="transparent" />}
-                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={compact || choose === "groups" ? colour : undefined} />
+                <MarkAt x={n.x} y={n.y} scale={camera.k} r={markR} standing={standingOf?.(n.id) ?? NEW} ring={isSelected ? "selected" : isMatch ? "match" : undefined} centre={colour ?? undefined} />
                 {showLabel && !compact && (
                   <text x={n.x} y={n.y + markR + px(14)} textAnchor="middle" fontSize={px(11)} fill="var(--ink)" stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" className="pointer-events-none">
                     {text.length > 26 ? `${text.slice(0, 25)}…` : text}
@@ -413,13 +413,13 @@ export function GraphCanvas({ layout, standingOf, colourOf, groupLabel, nodeLabe
   );
 }
 
-/** "Legend ▸": what a mark's ring says, one mark per standing. */
+/** "Legend ▸": what a mark's ring says, one mark per standing. It sits above the pane's foot (the blurred band the activity pill floats in), never under it. */
 function Legend() {
   const rows: Standing[] = [{ level: "mastered", worth: false, next: false }, { level: "holding", worth: false, next: false }, { level: "learned", worth: false, next: false }, { level: "learning", worth: false, next: false }, { level: "holding", worth: true, next: false }, { level: "new", worth: false, next: true }, NEW];
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="secondary" className="absolute bottom-3 left-3 bg-card">
+        <Button variant="secondary" className="absolute bottom-14 left-3 bg-card">
           Legend ▸
         </Button>
       </Popover.Trigger>

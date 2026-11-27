@@ -19,7 +19,6 @@ import type { AreaView, Camera, IdeaId, SpaceView } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { TextInput } from "../../../components/Controls";
 import { cx } from "../../../components/cx";
-import { colourVar } from "../../../style/SpaceTile";
 import { standingFor } from "../../../components/Standing";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
@@ -60,7 +59,6 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera
     if (!next.delete(id)) next.add(id);
     return next;
   });
-  const colour = colourVar(state.colour);
   const standings = useMemo(() => new Map(state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, standingFor(learning, i.id)] as const))), [state.areas, learning]);
 
   const toolbar = (
@@ -135,7 +133,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera
             standingOf={(id) => standings.get(id) ?? standingFor(learning, id)}
             label={`Graph of ${state.title}`}
             layout={layout}
-            colourOf={() => colour}
+            colourOf={() => null}
             groupLabel={(id) => areaTitles.get(id) ?? ""}
             nodeLabel={(id) => titles.get(id) ?? ""}
             dimmed={dimmed}
