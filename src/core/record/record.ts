@@ -203,7 +203,10 @@ export interface Reading {
    */
   readonly token: string;
   readonly spaces: readonly SpaceEntry[];
-  /** A Space's state; one this reading did not list is read now, as its handle's `state()` would. */
+  /**
+   * A Space's state; one this reading did not list is read now, as its handle's `state()` would. Each Space folds its own scope:
+   * where Spaces share logs (a split or merge), a write through one is in the others' states only from the next reading.
+   */
   state(id: SpaceId): Promise<SpaceState>;
   /** A Space's notes, as its handle's `notes()` lists them, against `state(id)`. */
   notes(id: SpaceId): Promise<NoteCard[]>;
