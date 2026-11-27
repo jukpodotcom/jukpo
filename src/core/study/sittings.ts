@@ -205,6 +205,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const overviews = async (): Promise<Set<string>> => {
     if (seen) return seen;
     try {
+      // An unreadable file is nothing seen yet: the overview is shown once more.
       const raw = JSON.parse((await deps.device.readText(FILE).catch(() => null)) ?? "{}") as { overview?: unknown };
       seen = new Set(Array.isArray(raw.overview) ? raw.overview.filter((x): x is string => typeof x === "string") : []);
     } catch {
@@ -215,6 +216,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const markOverview = async (space: SpaceId): Promise<void> => {
     const set = await overviews();
     set.add(space);
+    // Which overviews were seen is a courtesy kept on this device: if it cannot be written, one is shown again.
     await deps.device.writeText(FILE, JSON.stringify({ overview: [...set] })).catch(() => undefined);
   };
 
@@ -250,6 +252,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const handle = spaceOf(r.space)!;
     switch (item.kind) {
       case "overview": {
+        // An overview that cannot be read is left out of the sitting's step.
         const markdown = (await handle.overview().catch(() => null)) ?? "";
         if (!going(g)) return;
         publish({ step: { kind: "overview", markdown }, plan: begun({ kind: "overview", idea: "" }) });
@@ -257,6 +260,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
       }
       case "reteach": {
         const view = ideaIn(got.state, item.idea);
+        // A lesson that cannot be read is not re-taught from: the sitting goes on with its questions.
         const lesson = await handle.lesson(item.idea).catch(() => null);
         if (!going(g)) return;
         const text = view?.keyPoints.find((k) => k.id === item.point)?.text ?? "";
@@ -301,6 +305,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
   /** A line of where a half-read lesson was left: the first sentence of the card before the one it goes on at (which is shown below it). Null at the first card. */
   const recapOf = async (r: Running, state: SpaceState, idea: IdeaId): Promise<string | null> => {
     const view = ideaIn(state, idea);
+    // A lesson that cannot be read gives no recap.
     const lesson = await spaceOf(r.space)?.lesson(idea).catch(() => null);
     if (!view?.progress || !lesson) return null;
     const at = lesson.cards.findIndex((c) => c.card === view.progress!.card);
@@ -379,6 +384,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     session = null;
     for (const l of listeners) l();
     await deps.study.leave();
+    // Grading is asked for, not waited on: what it could not read waits for the next flush.
     void deps.grading.flush(r.space).catch(() => undefined);
   };
 
@@ -434,6 +440,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         // A Space's first Start shows its big picture if the record has it. If not, it is asked for again (the learner's work, as when the Space was made) and shown at the next Start: a sitting never waits on a model.
         if (!(await overviews()).has(found.id)) {
           if (found.state.overview) r.overviewToShow = true;
+          // Writing the overview is asked for ahead of the next sitting; if it fails, the sitting starts without.
           else void deps.ensureOverview(found.id).catch(() => undefined);
         }
         if (!live(g) || r.closing) return true;

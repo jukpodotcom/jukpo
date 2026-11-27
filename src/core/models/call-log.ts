@@ -174,6 +174,7 @@ export function createCallLog(files: Pick<DeviceFiles, "appendText" | "readText"
   };
   return {
     add(call) {
+      // The call log is for diagnosis: a line that cannot be written is lost, never the call's failure.
       const run = writing.then(() => append(formatCall(call))).catch(() => undefined);
       writing = run;
       return run;

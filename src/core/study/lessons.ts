@@ -295,6 +295,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const remember = (): void => {
     if (!deps.memory) return;
     const rewritesNow = Object.fromEntries([...rewrites.keys()].map((i) => [i, recent(i)] as const).filter(([, at]) => at.length > 0));
+    // The memory of rewrites and failures is a cache: lost, it only lets a rewrite come sooner.
     void deps.memory.write(JSON.stringify({ rewrites: rewritesNow, checks: Object.fromEntries(checkFailed) })).catch(() => undefined);
   };
   /** Rewrites owed while Prepare ahead was off, by idea: settling their Space writes them. */
@@ -569,6 +570,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   async function replaceQuestion(space: SpaceId, idea: IdeaId, keyPoint: KeyPointId, withdrawn: { prompt: string; note: string | null }): Promise<void> {
     replacing.set(idea, [...(replacing.get(idea) ?? []), { keyPoint, ...withdrawn, failures: 0, retryAt: 0 }]);
     // Upkeep already under way may have read the list before this one was added: wait for it, then go once more if anything is left.
+    // Upkeep that failed has reported itself; this only waits for it to end.
     await upkeep.get(idea)?.done.catch(() => undefined);
     if (dueReplacements(idea).length > 0) await maintainIdea(space, idea).catch(() => undefined);
   }

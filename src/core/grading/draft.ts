@@ -41,6 +41,7 @@ export async function writeDraft(device: Files, idea: IdeaId, question: Question
   }
 }
 
+// A draft left behind is only an unsent text that is shown again; removing it is a courtesy.
 export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> => device.remove(path(idea)).catch(() => undefined);
 
 /**
