@@ -783,6 +783,23 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, typed.id)).toHaveLength(1);
   });
 
+  it("a draft write still queued when the answer is sent does not land after the answer cleared it", async () => {
+    const w = await world({ typedFirst: true });
+    const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.resume(typed.id);
+    const writing = w.port.device.hold("writeText", (p) => p.startsWith("drafts/"));
+    w.study.draft("only nearby");
+    await writing.reached;
+    const sent = w.study.sendTyped("only nearby keys move", false);
+    // Let the answer go as far as it can while the draft's write is still under way.
+    await new Promise((r) => setTimeout(r, 0));
+    writing.release();
+    await sent;
+    await settle();
+    expect([...w.port.device.store.keys()].filter((p) => p.startsWith("drafts/"))).toEqual([]);
+  });
+
   it("an answer whose question was moved on from while it was written is kept, and the question now on screen is left alone", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);

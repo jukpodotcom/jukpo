@@ -27,7 +27,7 @@
  *   run of "I already know this" never count in the round's tally.
  */
 import { answer, feedback, markPointsOf, type AnswerOptions, type Answered } from "./answers";
-import { clearDraft, dispute } from "../grading";
+import { dispute } from "../grading";
 import type { EventId, IdeaId, KeyPointId, OptionId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { checkFill, fillAnswer } from "../learning/fill";
@@ -252,7 +252,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           if (!given) return;
           const { r, done } = given;
           t.wrote();
-          if (on.where === "step") await clearDraft(deps.device, on.idea);
+          if (on.where === "step") await asks.clearDraft(on.idea);
           // The state read before the write stands in if the read after it fails: the answer is written, so it must show.
           const after = (await screen.read(on).catch(() => null)) ?? r;
           // An Explain it's words start the idea's note when it has none.

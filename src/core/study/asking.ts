@@ -17,12 +17,13 @@
  * - `setAsk(t, …)` changes the question only while `t` is still its showing;
  * - `askOf` is the question the page shows now: the one looked at, while a past
  *   step is, else the step's;
- * - the device's drafts are written one after another (`later`), so an older
- *   text cannot land after a newer one;
+ * - the device's drafts are written and cleared one after another (`later`,
+ *   `clearDraft`), so an older text cannot land after a newer one or after the
+ *   clear that an answer made;
  * - a tag that cannot be worked out leaves the question's tag as it was.
  */
 import { claim, markPointsOf, unmarked, type AnswerOptions } from "./answers";
-import { readDraft, writeDraft } from "../grading";
+import { clearDraft, readDraft, writeDraft } from "../grading";
 import type { IdeaId } from "../ids";
 import { layoutTap, type TapLayout } from "../learning/taps";
 import type { Rules } from "../learning/rules";
@@ -55,9 +56,7 @@ export interface AskingDeps {
 export function createAsking(screen: Screen, deps: AskingDeps) {
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
-  const later = (job: () => Promise<void>): void => {
-    drafts = drafts.then(job);
-  };
+  const later = (job: () => Promise<void>): Promise<void> => (drafts = drafts.then(job));
 
   /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
   const deviceReason = (space: SpaceId, idea: IdeaId, inLesson: boolean, again = false): { practice: AnswerOptions["practice"]; until: number | null; minutes: number | null } => {
@@ -149,7 +148,7 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   };
 
   return {
-    later, deviceReason, tagOf, asking, unmarkedAsk, stepAsk, lookAsk, askOf, screenAsks, inLessonStep, setAsk,
+    later, clearDraft: (idea: IdeaId): Promise<void> => later(() => clearDraft(deps.device, idea)), deviceReason, tagOf, asking, unmarkedAsk, stepAsk, lookAsk, askOf, screenAsks, inLessonStep, setAsk,
 
     /** The typed draft changed. */
     draft(text: string): void {
