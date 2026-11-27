@@ -215,7 +215,7 @@ Write the opener and every card as Markdown, set out to be scanned and then read
 - At most one diagram per card, placed right after the sentence it illustrates, followed by a one-line caption in italics saying what to notice: *Notice that ...*
 - A card may end with one line carrying its point: "> **Key idea:** ...". Use it only when the card has one point worth carrying away.
 
-After the opener come 2 to 6 cards, each 40 to 120 words on one or two key points (counting the words a reader reads: not the heading, Markdown marks or a diagram's source). Every key point is taught on at least one card.
+After the opener come 2 to 6 cards, each on one or two key points. Aim for 40 to 120 words a card (counting the words a reader reads: not the heading, Markdown marks or a diagram's source); the length is a target, not checked: the app keeps any card that is not empty. Every key point is taught on at least one card.
 
 Each card ends with 0, 1 or 2 checks, in its "checks" list. A check is a question the card has just taught, with "taughtBy": one sentence copied exactly from that card's text that the answer depends on. A card that only sets the scene may have none; a dense card has two. Across the lesson every key point is checked at least once, and the more must-haves and ways to get it wrong (wrong answers) a key point has, the more checks it deserves: one for a simple key point, up to three for one with many, about one for every three must-haves and wrong answers together (the app drops any beyond that). A check counts for all the key points of its card; give it "points": ["P1"] to count for fewer. Never check one key point twice in the same way.
 
