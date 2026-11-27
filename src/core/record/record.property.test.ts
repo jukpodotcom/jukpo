@@ -28,6 +28,8 @@ const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.
 const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }, { seed: -604541792, path: "244" }];
 /** The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made before the split was seen put the idea's area there). */
 const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
+/** And a move made before a split was seen, then a write to the other part, with both parts archived: the part that stays must come back whole (found with the erase check reading an archived Space by its view, not its content). */
+const PRESPLIT_REGRESSIONS = [{ seed: 1355414699, path: "0" }];
 const model = { provider: "openai", model: "m" } as const;
 const DAY = 86_400_000;
 
@@ -390,14 +392,54 @@ describe("properties of the record under random edits and delivery", () => {
     const related = candidates.filter((e) => e.sharesHistory);
     return anyOne(which % 2 === 0 && related.length > 0 ? related : candidates, Math.floor(which / 2));
   };
-  // The regressions replay the generator and choice they were found with; new runs lean toward shared history.
-  const erasing = (opsArb = eraseOpArb, choose = relatedFirst) =>
-    fc.asyncProperty(fc.array(opsArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), async (ops, seed, which) => {
+  /**
+   * A move made on a device that has not seen a split, then a write to the other part. Device 0 splits a Space whose two areas
+   * hold an idea each; device 1, which has not seen that, moves an area or an idea in the old Space (replay puts the result in
+   * one part); device 0 then writes into one of the parts. A part's log may now hold what the other part shows: erasing one part
+   * must not take it, whatever is archived. Random ops alone almost never build this, so it is made on purpose and varied.
+   */
+  const presplitArb = fc.record({ edit: fc.nat(2), into: fc.nat(1), write: fc.nat(2), moveFirst: fc.boolean(), erase: fc.nat(1) });
+  async function presplit(sim: Simulation, sid: SpaceId, plan: { edit: number; into: number; write: number; moveFirst: boolean; erase: number }) {
+    const [a, b] = sim.devices as [SimDevice, SimDevice];
+    const ra = await a.open();
+    const old = ra.space(sid);
+    const one = await old.addArea({ title: "One" });
+    const two = await old.addArea({ title: "Two" });
+    const ideaOne = await old.addIdea(one, { title: "in one", kind: "fact" });
+    const ideaTwo = await old.addIdea(two, { title: "in two", kind: "fact" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(sid).state();
+    sim.advance(1000);
+    const [p, q] = (await ra.splitSpace(sid, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // b has not seen the split: it edits the old Space.
+    sim.advance(1000);
+    const old1 = rb.space(sid);
+    const at = plan.moveFirst ? "first" : "last";
+    if (plan.edit === 0) await old1.moveArea(two, at);
+    else if (plan.edit === 1) await old1.moveIdea(ideaTwo, one, at);
+    else await old1.moveIdea(ideaOne, two, at);
+    // a writes to a part, into the area or idea it was given there.
+    sim.advance(1000);
+    const part = plan.into === 0 ? p : q;
+    const area = plan.into === 0 ? one : two;
+    const idea = plan.into === 0 ? ideaOne : ideaTwo;
+    if (plan.write === 0) await ra.space(part).addIdea(area, { title: "written after", kind: "fact" });
+    else if (plan.write === 1) await ra.space(part).addKeyPoint(idea, "written after");
+    else await ra.space(part).moveIdea(idea, area, "first");
+    sim.advance(1000);
+    return [p, q] as const;
+  }
+
+  // The regressions replay the generator and choice they were found with; new runs lean toward shared history and the move before a split.
+  const erasing = (opsArb = eraseOpArb, choose = relatedFirst, withPresplit = true) =>
+    fc.asyncProperty(fc.array(opsArb, { minLength: 8, maxLength: 50 }), fc.nat(1000), fc.nat(1000), withPresplit ? fc.option(presplitArb) : fc.constant(null), async (ops, seed, which, plan) => {
       const sim = new Simulation(2, seed);
       const first = await sim.devices[0]!.open();
       const sid = await first.createSpace({ title: "S" });
       await first.space(sid).addArea({ title: "A" });
       sim.syncAll();
+      const parts = plan ? await presplit(sim, sid, plan) : null;
       for (const [step, op] of ops.entries()) {
         sim.advance(1000);
         await run(sim, op, step);
@@ -406,7 +448,9 @@ describe("properties of the record under random edits and delivery", () => {
       const d = sim.devices[which % 2]!;
       const record = await d.restart();
       const candidates = (await record.spaces()).filter((e) => e.status === "live" || e.status === "archived");
-      const target = choose(candidates, which);
+      // With the split made on purpose, both parts are archived and one is erased: the other must come back whole.
+      if (parts) for (const id of parts) await record.archiveSpace(id).catch(() => undefined);
+      const target = parts ? candidates.find((e) => e.id === parts[plan!.erase]) : choose(candidates, which);
       if (!target) return;
       if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
       const before = await world(d);
@@ -452,8 +496,12 @@ describe("properties of the record under random edits and delivery", () => {
     await fc.assert(erasing(), { numRuns: Math.ceil(RUNS / 3), endOnFailure: true, ...replayOf() });
   }, 120_000);
 
+  it.each(PRESPLIT_REGRESSIONS)("the erasing failure after a move before a split was seen stays fixed: %o", async (replay) => {
+    await fc.assert(erasing(), { endOnFailure: true, ...replay });
+  });
+
   it.each(ERASE_REGRESSIONS)("the erasing failures it found stay fixed: %o", async (replay) => {
-    await fc.assert(erasing(opArb, anyOne), { endOnFailure: true, ...replay });
+    await fc.assert(erasing(opArb, anyOne, false), { endOnFailure: true, ...replay });
   });
 });
 
