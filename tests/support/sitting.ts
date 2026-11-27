@@ -10,6 +10,8 @@ export interface IdeaSpec {
   readDaysAgo: number | null;
   /** Only the first two of its three cards were read (a lesson in progress). */
   half?: boolean;
+  /** The lesson opens by asking for the learner's take (a viewpoint) instead of a problem. */
+  take?: boolean;
   /** Cold tap successes, this many days back each. */
   successesDaysAgo?: number[];
 }
@@ -27,7 +29,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       prompt: `${spec.title}: which is right (${n})?`, options: [{ text: `Right ${n}` }, { text: `Wrong ${n}`, feedback: "Not that." }], key: [0],
     });
     await handle.setTeaching(idea, {
-      lesson: { opener: { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }, { text: `${spec.title} card three sums up.`, keyPoints: [kp] }], by: MODEL },
+      lesson: { opener: spec.take ? { kind: "take", text: `What is your take on ${spec.title}?` } : { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }, { text: `${spec.title} card three sums up.`, keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
       checklist: [],
       questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), tap(6), tap(7), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: `Explain ${spec.title}.`, reference: "Only nearby keys move." }],

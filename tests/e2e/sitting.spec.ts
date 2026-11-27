@@ -98,8 +98,8 @@ test("Both: what is ready first, then the half-read idea with its recap, and the
 });
 
 /** The lesson of a new idea read through: the problem skipped, each card's tap answered, Explain it marked (this model cannot grade it), and its end. */
-async function readLesson(win: Page, covered = true) {
-  await win.getByRole("button", { name: "Skip", exact: true }).click();
+async function readLesson(win: Page, covered = true, opener: "skip" | "open" = "skip") {
+  if (opener === "skip") await win.getByRole("button", { name: "Skip", exact: true }).click();
   for (const n of [1, 2]) {
     await win.getByText(`Right ${n}`, { exact: true }).click();
     await win.getByRole("button", { name: "Next card" }).click();
@@ -154,6 +154,28 @@ test("a visit has no length: review, a new idea and a question on what its expla
     const close_ = win.getByTestId("sitting-close");
     await expect(close_).toContainText(/still had 1 of 1 point\./);
     await expect(close_).not.toContainText(/streak|overdue/i);
+  } finally {
+    await close();
+  }
+});
+
+test("a take typed at one idea's opener is not there at the next idea's opener", async () => {
+  const { app, close } = await launch({
+    before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Fresh one", readDaysAgo: null, take: true }, { title: "Fresh two", readDaysAgo: null, take: true }]).then(() => undefined)),
+  });
+  try {
+    const win = await app.firstWindow();
+    await openSpace(win);
+    await win.getByTestId("start-learn").click();
+    await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh one");
+    const take = win.getByRole("textbox", { name: "Your take" });
+    await take.fill("Keys should barely move.");
+    await win.getByRole("button", { name: "Save and read" }).click();
+    await readLesson(win, true, "open");
+    await win.getByTestId("keep-going-new").click();
+    await expect(win.getByTestId("sitting-kind")).toContainText("New · Fresh two");
+    await expect(win.getByTestId("opener")).toContainText("What is your take on Fresh two?");
+    await expect(take).toHaveValue("");
   } finally {
     await close();
   }
