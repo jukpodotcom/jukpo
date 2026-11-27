@@ -24,7 +24,7 @@ export function Hint({ mode }: { mode: IdeaSession["hint"] }) {
 }
 
 /** The highlights made on one card of one lesson. */
-export const marksOn = (all: IdeaView["highlights"], file: string, card: string) => all.filter((h) => h.lesson === file && h.card === card);
+export const marksOn = (all: IdeaView["highlights"], lesson: string, card: string) => all.filter((h) => h.lesson === lesson && h.card === card);
 
 /** The first guess, pinned above the cards and Explain it; folded once feedback takes over so it remains context, not a competing answer. */
 export function PinnedGuess({ guess, folded = false }: { guess: string; folded?: boolean }) {

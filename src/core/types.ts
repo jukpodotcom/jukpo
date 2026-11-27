@@ -6,11 +6,15 @@
  * compiler checks it still is (an event is built from it, and a state from
  * events).
  *
+ * A lesson is named to callers by a `LessonId` (record/lesson-id.ts): to keep,
+ * compare and hand back, never a file name or a folder.
+ *
  * Words are the learning design's: Space, area, idea, key point, must-have,
  * wrong answer, lesson, card, question, bank, attempt, bridge.
  */
 import type { CardId, EventId, IdeaId, KeyPointId, MustHaveId, OptionId, QuestionId, SittingId, WrongId } from "./ids";
-import type { Hash } from "./record/sha256";
+import type { LessonId } from "./record/lesson-id";
+export type { LessonId };
 
 export type By = "learner" | "model";
 export type IdeaKind = "fact" | "concept" | "procedure" | "viewpoint";
@@ -49,7 +53,7 @@ export interface IdeaChange {
   /** The learner says it is too big or too small. */
   size?: "tooBig" | "tooSmall";
   /** The learner read this card of this lesson. */
-  progress?: { lesson: Hash; card: CardId };
+  progress?: { lesson: LessonId; card: CardId };
 }
 export interface KeyPointChange {
   text: string;
@@ -78,7 +82,7 @@ export interface LessonDraft {
 }
 
 export interface LessonRead {
-  readonly file: Hash;
+  readonly id: LessonId;
   readonly markdown: string;
   readonly opener: { readonly kind: Opener; readonly text: string };
   readonly cards: readonly { readonly card: CardId; readonly text: string; readonly keyPoints: readonly KeyPointId[] }[];
@@ -174,7 +178,7 @@ export interface ReportInput {
 /** The independent check's verdict on an idea's lesson. */
 export interface CheckInput {
   idea: IdeaId;
-  lesson: Hash;
+  lesson: LessonId;
   by: ModelRef;
   ok: boolean;
   /** False when no other provider could check. */
@@ -197,7 +201,7 @@ export interface HighlightPlace {
 
 export interface HighlightInput {
   idea: IdeaId;
-  lesson: Hash;
+  lesson: LessonId;
   card: CardId;
   quote: string;
   note?: string;

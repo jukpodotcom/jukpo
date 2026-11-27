@@ -1,8 +1,7 @@
 /** Where a press takes the learner in a lesson, with no record: the invariants reading.ts promises. */
 import { describe, expect, it } from "vitest";
 import type { CardId, IdeaId, KeyPointId } from "../ids";
-import type { Hash } from "../record/sha256";
-import type { LessonRead } from "../types";
+import type { LessonId, LessonRead } from "../types";
 import type { LessonState } from "./lessons";
 import { createReading, type At, type Begin, type OnScreen } from "./reading";
 
@@ -17,7 +16,7 @@ const READY: LessonState = { phase: "ready", step: null, preview: null, status: 
 const FAILED: LessonState = { phase: "failed", step: null, preview: null, status: null, checking: false, error: { code: "INVALID", message: "x" } };
 
 const kept = (cards = TEXTS, file = "f1", kind: "problem" | "hook" = "problem"): LessonRead => ({
-  file: file as Hash, markdown: "", opener: { kind, text: "Open." }, stale: false, syncing: false,
+  id: file as LessonId, markdown: "", opener: { kind, text: "Open." }, stale: false, syncing: false,
   cards: cards.map((text, i) => ({ card: `c${i}` as CardId, text, keyPoints: [`k${i}` as KeyPointId] })),
 });
 
@@ -168,7 +167,7 @@ describe("settling, at each place the learner can be", () => {
 describe("the kept lesson", () => {
   it("goes on at the first card when the card it was left at is no longer in it", () => {
     const lesson = kept();
-    expect(createReading().begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.file, card: "gone" as CardId } }))).toMatchObject({ to: "card", index: 0 });
+    expect(createReading().begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.id, card: "gone" as CardId } }))).toMatchObject({ to: "card", index: 0 });
   });
 
   it("Next on a card with no lesson kept goes nowhere", () => {
@@ -179,8 +178,8 @@ describe("the kept lesson", () => {
     const r = createReading();
     const lesson = kept();
     expect(r.begin(IDEA, begin({ kept: lesson }))).toEqual({ to: "opener", kept: lesson });
-    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: "old" as Hash, card: "c2" as CardId } }))).toEqual({ to: "opener", kept: lesson });
-    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.file, card: "c2" as CardId } }))).toMatchObject({ to: "card", index: 2, then: "end", read: true });
+    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: "old" as LessonId, card: "c2" as CardId } }))).toEqual({ to: "opener", kept: lesson });
+    expect(r.begin(IDEA, begin({ kept: lesson, progress: { lesson: lesson.id, card: "c2" as CardId } }))).toMatchObject({ to: "card", index: 2, then: "end", read: true });
   });
 
   it("after the last card: Explain it, a first guess given or not", () => {

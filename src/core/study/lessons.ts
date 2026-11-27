@@ -82,8 +82,7 @@ import type { ModelErrorCode, ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
 import type { SpaceHandle, TeachingQuestion } from "../record/space";
-import type { Hash } from "../record/sha256";
-import type { ModelRef, Question } from "../types";
+import type { LessonId, ModelRef, Question } from "../types";
 import { MAX_COMPLAINTS } from "../teaching";
 import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, RefillPoint, Teaching as Teacher } from "../teaching";
 
@@ -401,7 +400,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const state = await handle.state();
     const idea = ideaIn(state, ideaId);
     if (!idea || idea.keyPoints.length === 0) throw new RecordError("not-found", "no idea");
-    const expect = idea.lesson?.file ?? null;
+    const expect = idea.lesson?.id ?? null;
     if (!again && expect !== null) return "elsewhere";
     const rules = deps.rules();
     // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
@@ -440,12 +439,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
     // A first lesson is kept now, with its cards' quick checks (the lesson's model wrote them): the learner reads and answers
     // while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it replaces stays whole until then.
-    let file: Hash | null = null;
+    let lessonKept: LessonId | null = null;
     if (!again) {
       setState(job, { step: "saving", status: null });
-      file = await teaching(lesson.checks, kept.by);
+      lessonKept = await teaching(lesson.checks, kept.by);
       job.kept = null;
-      if (file === null) return "elsewhere";
+      if (lessonKept === null) return "elsewhere";
       // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
       setState(job, { phase: "ready", step: "questions", preview: null, status: null });
       await deps.changed();
@@ -478,13 +477,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
     await topUp(job, facts, points, questions, used);
     live();
 
-    if (file !== null) {
+    if (lessonKept !== null) {
       // What the first lesson's bank came to, added to it: the cards it names are the kept lesson's.
       const bank = questions.slice(lesson.checks.length);
       const now = ideaIn(await handle.state(), ideaId)?.lesson;
       // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
       try {
-        if (bank.length > 0 && now?.file === file) await handle.addQuestions(bank, { file, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
+        if (bank.length > 0 && now?.id === lessonKept) await handle.addQuestions(bank, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
       } catch {
         // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
       }
@@ -528,7 +527,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const earlier = checkFailed.get(ideaId);
     if (earlier && deps.now() < earlier.retryAt) return false;
     const read = await textOf(handle, ideaId);
-    if (!read || read.lesson.file !== idea.lesson.file) return false;
+    if (!read || read.lesson.id !== idea.lesson.id) return false;
     if (job) setState(job, { checking: true });
     try {
       // The check is never asked for: it waits for Prepare ahead (`check`), whoever asked for the lesson.
@@ -539,7 +538,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         return asked;
       });
       if (job?.stopped || under.stopped) return false;
-      await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.file, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
+      await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.id, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
       if (checkFailed.delete(ideaId)) remember();
       await deps.changed();
       return !value.verdict.ok;
@@ -721,7 +720,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const read = await textOf(handle, ideaId);
         // The lesson the idea shows has not arrived yet (its file is still syncing): what is written now would be tied to an older lesson.
         // An idea made by a split shows the lesson it was split from until it has its own: nothing is tied to that one.
-        if (!read || read.lesson.syncing || read.lesson.stale || read.lesson.file !== first.lesson.file) return;
+        if (!read || read.lesson.syncing || read.lesson.stale || read.lesson.id !== first.lesson.id) return;
         for (const p of first.keyPoints) for (const q of spentTransfers(p)) await handle.retireQuestion(q, "spent");
         const state = await handle.state();
         const idea = ideaIn(state, ideaId)!;
@@ -762,7 +761,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           const ask: RefillInput = { ...facts, points: asks, others: idea.keyPoints.filter((k) => !asks.some((a) => a.point.id === k.id)).map((k) => k.text), contexts };
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
-            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
+            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
             // A key point the reply wrote nothing for keeps its withdrawn questions for the next upkeep.
             asks.forEach((a, i) => {
               if (!got.value.questions.some((q) => q.keyPoints[0] === a.point.id)) handBack(replaced[i]!);
@@ -775,7 +774,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         if (topUp && needsWhole(idea)) {
           try {
             const got = await turn(calls, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts } }, calls));
-            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { file: read.lesson.file, cards }, got.by);
+            if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
           } catch {
             // Asked for again at the next upkeep.
           }

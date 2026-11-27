@@ -30,7 +30,7 @@
  */
 import type { CardId, QuestionId } from "../ids";
 import { ASKED_WORDS, type AskedWord } from "../record/history";
-import type { Hash } from "../record/sha256";
+import type { LessonId } from "../types";
 import type { Opener } from "../types";
 import { openerAsks } from "./reading";
 import type { Ask, Step } from "./study";
@@ -52,7 +52,7 @@ export const NO_TRAIL: Trail = { walk: null, reached: -1, asked: [] };
 /** The lesson as far as it can be read now: kept whole, or as much as is written. */
 export interface LessonShape {
   readonly opener: { readonly kind: Opener; readonly text: string } | null;
-  readonly cards: readonly { readonly text: string; readonly id: CardId | null; readonly file: Hash | null }[];
+  readonly cards: readonly { readonly text: string; readonly id: CardId | null; readonly lesson: LessonId | null }[];
   /** No card is still to come. */
   readonly done: boolean;
 }
@@ -97,7 +97,7 @@ export interface Plan {
 /** A past step on screen in place of the one the learner is at (which is kept as it was). */
 export type Look =
   | { readonly kind: "opener"; readonly key: string; readonly opener: { readonly kind: Opener; readonly text: string } }
-  | { readonly kind: "card"; readonly key: string; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly file: Hash | null }
+  | { readonly kind: "card"; readonly key: string; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly lesson: LessonId | null }
   /** A question answered: `answered` as it was given, and, after Try again, `again`, asked once more as practice. */
   | { readonly kind: "question"; readonly key: string; readonly n: number; readonly answered: Ask; readonly again: Ask | null };
 
@@ -250,7 +250,7 @@ export function lookAt(trail: Trail, key: string, lesson: LessonShape | null): L
     const index = Number(key.slice(5));
     const card = lesson?.cards[index];
     if (!lesson || !card) return null;
-    return { kind: "card", key, index, of: lesson.cards.length, about: !lesson.done, text: card.text, id: card.id, file: card.file };
+    return { kind: "card", key, index, of: lesson.cards.length, about: !lesson.done, text: card.text, id: card.id, lesson: card.lesson };
   }
   const n = trail.asked.findIndex((a) => questionKey(a.question.id) === key);
   const answered = trail.asked[n];

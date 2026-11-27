@@ -171,9 +171,9 @@ describe("splits and merges", () => {
     const lesson = (idea: typeof I1, h: number, file: string) => ev({ kind: "lesson.set", idea, file, opener: "hook", cards: [], by: { provider: "openai", model: "m" } }, { h });
     const f1 = "a".repeat(32), f2 = "b".repeat(32);
     const s = make([...base(), lesson(I1, 6, f1), split()]);
-    expect(ideas(s)[0]?.lesson).toMatchObject({ file: f1, stale: true });
+    expect(ideas(s)[0]?.lesson).toMatchObject({ id: f1, stale: true });
     const own = make([...base(), lesson(I1, 6, f1), split(), lesson(I2, 11, f2)]);
-    expect(ideas(own)[0]?.lesson).toMatchObject({ file: f2, stale: false });
+    expect(ideas(own)[0]?.lesson).toMatchObject({ id: f2, stale: false });
   });
 
   it("a Space split gives each named area its new Space, in the listed order, and the source's others follow the first", () => {

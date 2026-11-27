@@ -30,7 +30,7 @@ export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold 
     s.clock.now = options.readCardsAt;
     await handle.set(idea.id, { opened: true });
     const lesson = (await handle.lesson(idea.id))!;
-    for (const c of lesson.cards) await handle.set(idea.id, { progress: { lesson: lesson.file, card: c.card } });
+    for (const c of lesson.cards) await handle.set(idea.id, { progress: { lesson: lesson.id, card: c.card } });
   }
   const bank = (await handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
   for (const [n, daysAgo] of (options.successesAt ?? []).entries()) {

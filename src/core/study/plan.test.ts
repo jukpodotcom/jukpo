@@ -5,14 +5,14 @@ import type { Ask, Step } from "./study";
 const kept: LessonShape = {
   opener: { kind: "problem", text: "What if?" },
   cards: [
-    { text: "### Why the pivot is excluded\n\nBecause it is.", id: "c1" as never, file: "f" as never },
-    { text: "The second card. It says more.", id: "c2" as never, file: "f" as never },
-    { text: "### Three\n\nText.", id: "c3" as never, file: "f" as never },
+    { text: "### Why the pivot is excluded\n\nBecause it is.", id: "c1" as never, lesson: "f" as never },
+    { text: "The second card. It says more.", id: "c2" as never, lesson: "f" as never },
+    { text: "### Three\n\nText.", id: "c3" as never, lesson: "f" as never },
   ],
   done: true,
 };
 
-const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, file: null, ask: null, answered: [], more: 0, opener: null, coming: false, draft: false, owed: null, then: "card" });
+const card = (index: number, of = 3): Step => ({ kind: "card", index, of, about: false, text: "", id: null, lesson: null, ask: null, answered: [], more: 0, opener: null, coming: false, draft: false, owed: null, then: "card" });
 const ask = (id: string, stage: Ask["stage"], counts = true, type: "recall" | "transfer" = "recall"): Ask =>
   ({ question: { id, type, form: "tap" }, stage, tag: { counts }, counted: stage === "answered" ? { counts, why: null } : null }) as unknown as Ask;
 const practice = (a: Ask | null): Step => ({ kind: "practice", ask: a });
@@ -40,7 +40,7 @@ describe("the plan of a walk", () => {
   });
 
   it("a lesson still being written: only cards written can be shown, and more are to come", () => {
-    const sofar: LessonShape = { opener: kept.opener, cards: [{ text: "one", id: null, file: null }, { text: "two", id: null, file: null }], done: false };
+    const sofar: LessonShape = { opener: kept.opener, cards: [{ text: "one", id: null, lesson: null }, { text: "two", id: null, lesson: null }], done: false };
     const draft: Step = { ...card(0, 4), draft: true } as Step;
     const plan = planOf(walk([draft]), draft, sofar, null);
     expect(dots(plan)).toEqual(["warmUp:1:done+", "lesson:1:here*", "lesson:2:ahead+", "wrapUp:1:ahead"]);

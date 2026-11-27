@@ -89,14 +89,14 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (!card) return;
     const handle = screen.spaceOf()!;
     // The lesson remembers it, and the notes rule sees it on screen.
-    const lost = m.read ? await keep(handle.set(session.idea, { progress: { lesson: lesson.file, card: card.card } })) : null;
+    const lost = m.read ? await keep(handle.set(session.idea, { progress: { lesson: lesson.id, card: card.card } })) : null;
     shownCards(g, r);
     const checks = m.check ? checksOf(r.view, card.card) : [];
     const ask = checks[0] ? await asking(r.state, session.idea, checks[0], true) : null;
     if (!live(g)) return;
     // A hook or worked example is no step of its own: it tops the first card.
     const opener = m.index === 0 && !openerAsks(lesson.opener.kind) ? lesson.opener : null;
-    setStep(g, { kind: "card", index: m.index, of: lesson.cards.length, about: false, text: card.text, id: card.card, file: lesson.file, ask, answered: [], more: Math.max(0, checks.length - 1), opener, coming: false, draft: false, owed: m.owed, then: m.then });
+    setStep(g, { kind: "card", index: m.index, of: lesson.cards.length, about: false, text: card.text, id: card.card, lesson: lesson.id, ask, answered: [], more: Math.max(0, checks.length - 1), opener, coming: false, draft: false, owed: m.owed, then: m.then });
     if (lost) screen.fail(g, lost);
     deps.settle();
   };
@@ -113,7 +113,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const hint = m.shown ? { hint: deps.reads.show(session.idea, m.shown.ready) } : {};
     const opener = m.opener ? { guess: m.opener.guess, problem: m.opener.problem } : {};
     const d = m.step;
-    const step: Step = d.kind === "writing" ? d : d.kind === "opener" ? { ...d, draft: true } : { ...d, id: null, file: null, ask: null, answered: [], more: 0, draft: true, owed: null };
+    const step: Step = d.kind === "writing" ? d : d.kind === "opener" ? { ...d, draft: true } : { ...d, id: null, lesson: null, ask: null, answered: [], more: 0, draft: true, owed: null };
     setStep(g, step, { lesson: m.job, writing: m.progress, ...hint, ...opener });
   };
 
@@ -172,8 +172,8 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     work.lesson = lesson;
     // The first write that fails is the one said; the rest are still tried (each card read is its own fact).
     let lost: unknown = r.view.opened ? null : await keep(handle.set(idea, { opened: true }));
-    for (const i of s.read) lost ??= await keep(handle.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[i]!.card } }));
-    if (s.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.file, s.guess, space);
+    for (const i of s.read) lost ??= await keep(handle.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[i]!.card } }));
+    if (s.guess.trim() !== "") await writeGuess(deps.device, idea, lesson.id, s.guess, space);
     if (!live(g)) return;
     const job = head.lessonStateOf();
     publish(g, { guess: s.guess, problem: lesson.opener.kind === "problem" ? lesson.opener.text : null, writing: reading.progress(idea, job, lesson), lesson: job });
@@ -220,13 +220,13 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (job?.step === "questions") void deps.lessons.ensure(session.space, idea);
     const writing = reading.progress(idea, job, kept);
     if (m.to === "card") {
-      publish(g, { guess: await readGuess(deps.device, idea, kept.file), problem, writing });
+      publish(g, { guess: await readGuess(deps.device, idea, kept.id), problem, writing });
       await showCard(g, m);
       if (lost) screen.fail(g, lost);
       return;
     }
     shownCards(g, r);
-    showOpener(g, kept, { lesson: job, guess: await readGuess(deps.device, idea, kept.file), problem, writing });
+    showOpener(g, kept, { lesson: job, guess: await readGuess(deps.device, idea, kept.id), problem, writing });
     if (lost) screen.fail(g, lost);
     deps.settle();
   };

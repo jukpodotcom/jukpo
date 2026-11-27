@@ -31,7 +31,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       port.time.now = options.readNow ? NOW : NOW - 3 * DAY;
       await space.set(idea, { opened: true });
       const lesson = (await space.lesson(idea))!;
-      await space.set(idea, { progress: { lesson: lesson.file, card: lesson.cards[0]!.card } });
+      await space.set(idea, { progress: { lesson: lesson.id, card: lesson.cards[0]!.card } });
       port.time.now = NOW;
     }
   }

@@ -146,7 +146,7 @@ describe("frozen", () => {
 
   it("a failed check of an older lesson does not freeze an idea that now shows a newer one", () => {
     const i = idea([...base(), lesson(L1, 10), lesson(L2, 20), check(false, 30, L1)]);
-    expect(i.lesson?.file).toBe(L2);
+    expect(i.lesson?.id).toBe(L2);
     expect(i.frozen).toBe(false);
     expect(idea([...base(), lesson(L1, 10), lesson(L2, 20), check(false, 30, L2)]).frozen).toBe(true);
   });

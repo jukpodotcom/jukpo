@@ -326,8 +326,8 @@ test("a highlight and its note kept before this are shown in the words and can b
         await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words about the ring.", await handle.startNote({ idea: idea.id }));
         const lesson = (await handle.lesson(idea.id))!;
         const card = lesson.cards[0]!.card;
-        await handle.highlight({ idea: idea.id, lesson: lesson.file, card, quote: "Card one", note: "made with the old bar" });
-        await handle.highlight({ idea: idea.id, lesson: lesson.file, card, quote: "words no longer in the card" });
+        await handle.highlight({ idea: idea.id, lesson: lesson.id, card, quote: "Card one", note: "made with the old bar" });
+        await handle.highlight({ idea: idea.id, lesson: lesson.id, card, quote: "words no longer in the card" });
       }),
   });
   try {

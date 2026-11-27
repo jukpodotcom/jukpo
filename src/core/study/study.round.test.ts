@@ -35,7 +35,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   port.time.now = 1_000 * DAY - 2 * DAY;
   await space.set(idea, { opened: true });
   const lesson = (await space.lesson(idea))!;
-  for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+  for (const c of lesson.cards) await space.set(idea, { progress: { lesson: lesson.id, card: c.card } });
   port.time.now = 1_000 * DAY;
 
   let held: { attempt: EventId; settle(graded: boolean): void }[] = [];

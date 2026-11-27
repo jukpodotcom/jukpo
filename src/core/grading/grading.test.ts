@@ -8,6 +8,7 @@ import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testing/testkit";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
+import { lessonId } from "../record/lesson-id";
 
 const ask = (n: number, ...points: string[]): GradeAsk => ({
   attempt: tid("e", n), question: "Q?", reference: "R", answer: `answer ${n}`,
@@ -138,7 +139,7 @@ describe("the unsent draft", () => {
     const device = w.port.device;
     const other = tid("i", 9);
     await writeDraft(device, w.idea, w.question, "half", w.space);
-    await writeGuess(device, w.idea, "lesson", "guess", w.space);
+    await writeGuess(device, w.idea, lessonId("f".repeat(32)), "guess", w.space);
     await writeDraft(device, other, w.question, "mine", tid("s", 9));
     await device.writeText(`drafts/${tid("i", 8)}.json`, JSON.stringify({ question: w.question, text: "names no Space" }));
     await forgetSpaceDrafts(device, new Set([w.space]));
@@ -148,7 +149,7 @@ describe("the unsent draft", () => {
     const w = await gradingWorld();
     const device = w.port.device;
     await writeDraft(device, w.idea, w.question, "half", w.space);
-    await writeGuess(device, w.idea, "lesson", "guess", w.space);
+    await writeGuess(device, w.idea, lessonId("f".repeat(32)), "guess", w.space);
     const remove = device.remove.bind(device);
     device.remove = async (path) => {
       if (path.endsWith(".guess.json")) throw new Error("busy");

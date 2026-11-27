@@ -86,9 +86,8 @@ import type { Lessons, LessonState } from "./lessons";
 import type { Recent } from "../notes/reads";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import type { Hash } from "../record/sha256";
 import { ideaIn } from "../record/replay";
-import type { Grade, HighlightPlace, LessonRead, Opener, Question } from "../types";
+import type { Grade, HighlightPlace, LessonId, LessonRead, Opener, Question } from "../types";
 import type { Grader } from "./grader";
 import { along, lookAt, NO_TRAIL, type LessonShape, type Look, type Place, type Plan } from "./plan";
 import { createScreen } from "./screen";
@@ -172,7 +171,7 @@ export type Step =
    * it in this showing, `more` how many are still to come after it. Next is for once `ask` is answered (at once with
    * none), and goes to the next check while `more`, then where `then` says.
    */
-  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly file: Hash | null; readonly ask: Ask | null; readonly answered: readonly Ask[]; readonly more: number; readonly opener: { readonly kind: Opener; readonly text: string } | null; readonly coming: boolean; readonly draft: boolean; readonly owed: "folded" | "open" | null; /** Where Next goes after the card's checks: the next card, an owed check, or the end of the cards (Explain it, or the wait for the questions). */ readonly then: "card" | "check" | "end" }
+  | { readonly kind: "card"; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly lesson: LessonId | null; readonly ask: Ask | null; readonly answered: readonly Ask[]; readonly more: number; readonly opener: { readonly kind: Opener; readonly text: string } | null; readonly coming: boolean; readonly draft: boolean; readonly owed: "folded" | "open" | null; /** Where Next goes after the card's checks: the next card, an owed check, or the end of the cards (Explain it, or the wait for the questions). */ readonly then: "card" | "check" | "end" }
   /** Explain it, the lesson's wrap-up: its prompt is made for the kind of idea, and the model grades it on every key point. */
   | { readonly kind: "explain"; readonly ask: Ask }
   /** After Explain it: one quick question on a key point it got Partly or Not yet, or left out (`n` of `of`); practice. */
@@ -183,7 +182,7 @@ export type Step =
    */
   | { readonly kind: "end"; readonly level: Level; readonly next: { readonly idea: IdeaId; readonly title: string } | null; readonly practise: boolean; readonly readAgain: boolean }
   /** The lesson read through again, with no questions. */
-  | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly file: Hash; readonly opener: string }
+  | { readonly kind: "reading"; readonly cards: readonly { readonly id: CardId; readonly text: string }[]; readonly lesson: LessonId; readonly opener: string }
   /** `ask` is null when there is nothing to give: nothing is written or due yet. A round never runs out: it goes round the bank again. */
   | { readonly kind: "practice"; readonly ask: Ask | null }
   /** "I already know this": a run of questions that could make the idea Holding. */
@@ -415,9 +414,9 @@ export function createStudy(deps: StudyDeps): Study {
   const lessonReading = createReading();
   /** The lesson as far as it can be read now, for the plan: the one kept in the session, or what is written of the one being read as it is written. */
   const shapeOf = (s: IdeaSession, kept: LessonRead | null): LessonShape | null => {
-    if (kept) return { opener: kept.opener, cards: kept.cards.map((c) => ({ text: c.text, id: c.card, file: kept.file })), done: true };
+    if (kept) return { opener: kept.opener, cards: kept.cards.map((c) => ({ text: c.text, id: c.card, lesson: kept.id })), done: true };
     const r = lessonReading.sofar(s.idea, deps.lessons.lessonState(s.idea));
-    return r ? { opener: r.opener, cards: r.cards.map((text) => ({ text, id: null, file: null })), done: r.done } : null;
+    return r ? { opener: r.opener, cards: r.cards.map((text) => ({ text, id: null, lesson: null })), done: r.done } : null;
   };
   const screen = createScreen(deps, shapeOf);
   /** Tells the page's readers the record changed. A courtesy: the page reads the record again on its next change, so one missed read costs nothing. */
@@ -536,7 +535,7 @@ export function createStudy(deps: StudyDeps): Study {
         if (!live(c.g)) return;
         if (r) shownCards(c.g, r);
         // With the head as the record has it now: the reading offers Practice as the head does, not as the head stood when the idea opened.
-        setStep(c.g, { kind: "reading", opener: lesson.opener.text, file: lesson.file, cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })) }, r ? { head: headOf(r) } : {});
+        setStep(c.g, { kind: "reading", opener: lesson.opener.text, lesson: lesson.id, cards: lesson.cards.map((x) => ({ id: x.card, text: x.text })) }, r ? { head: headOf(r) } : {});
       } catch (e) {
         fail(c.g, e);
       }
@@ -664,7 +663,7 @@ export function createStudy(deps: StudyDeps): Study {
       }
       if (!lesson) return;
       const space = screen.session.space;
-      asks.later(() => writeGuess(deps.device, idea, lesson.file, text, space));
+      asks.later(() => writeGuess(deps.device, idea, lesson.id, text, space));
       publish(g, { guess: text });
     },
 
@@ -706,7 +705,7 @@ export function createStudy(deps: StudyDeps): Study {
           if (step.ask.stage !== "answered") return;
           deps.reads.hide(c.s.idea);
           const lesson = c.w.lesson;
-          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.file, "");
+          if (lesson) await writeGuess(deps.device, c.s.idea, lesson.id, "");
           publish(c.g, { guess: "" });
           // Pressing Next is agreeing with the marks as they stand: what the explanation missed is asked once now; a grade
           // still to come asks nothing more (the visit re-teaches and re-asks once it lands).
@@ -756,20 +755,20 @@ export function createStudy(deps: StudyDeps): Study {
       const step = c?.s.step;
       // A card looked at again is a card on screen.
       const look = c?.s.look?.kind === "card" ? c.s.look : null;
-      const file = look ? look.file : step && (step.kind === "card" || step.kind === "reading") ? step.file : null;
+      const lesson = look ? look.lesson : step && (step.kind === "card" || step.kind === "reading") ? step.lesson : null;
       const there = look ? look.id === card : step?.kind === "card" ? step.id === card : step?.kind === "reading" ? step.cards.some((x) => x.id === card) : false;
       const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
       // The Space it is made in, taken now: another idea may be open by the time it is written.
       const handle = spaceOf();
-      if (!c || !handle || !file || !there || words === "") return null;
+      if (!c || !handle || !lesson || !there || words === "") return null;
       try {
         const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
         // The same words at the same place are already highlighted: with nothing new to write beside them, that highlight is the
         // one. In one lesson the text is the same, so the appearance alone says the place; one without a place is at the first.
         const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
-        const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === file && h.quote === words && (h.place?.n ?? 0) === (place?.n ?? 0));
+        const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === lesson && h.quote === words && (h.place?.n ?? 0) === (place?.n ?? 0));
         if (same) return same.id;
-        const id = await handle.highlight({ idea: c.s.idea, lesson: file, card, quote: words, ...(margin ? { note: margin } : {}), ...(place ? { place: { n: place.n, before: place.before, after: place.after } } : {}) });
+        const id = await handle.highlight({ idea: c.s.idea, lesson, card, quote: words, ...(margin ? { note: margin } : {}), ...(place ? { place: { n: place.n, before: place.before, after: place.after } } : {}) });
         await deps.changed();
         return id;
       } catch (e) {

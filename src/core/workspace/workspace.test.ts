@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "../testing/fake-port";
 import type { AreaId, FolderId, IdeaId, SpaceId } from "../ids";
+import { lessonId } from "../record/lesson-id";
 import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
 import { whenIconsLoaded } from "../look/style";
@@ -520,7 +521,7 @@ describe("notes", () => {
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);
-    const h = await handle.highlight({ idea: idea as never, lesson: "a".repeat(32), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
+    const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
     expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);

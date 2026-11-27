@@ -33,8 +33,8 @@ for (const [scheme, theme] of THEMES) {
           const idea = (await handle.state()).areas[0]!.ideas[0]!;
           await handle.writeNote({ idea: idea.id }, "# Ring\n\nMy words: a new node only takes keys from its neighbour.\n", await handle.startNote({ idea: idea.id }));
           const lesson = (await handle.lesson(idea.id))!;
-          await handle.highlight({ idea: idea.id, lesson: lesson.file, card: lesson.cards[0]!.card, quote: "each key belongs to the first node clockwise from it", note: "Clockwise, always: never the nearest." });
-          await handle.highlight({ idea: idea.id, lesson: lesson.file, card: lesson.cards[0]!.card, quote: "which is why the ring scales" });
+          await handle.highlight({ idea: idea.id, lesson: lesson.id, card: lesson.cards[0]!.card, quote: "each key belongs to the first node clockwise from it", note: "Clockwise, always: never the nearest." });
+          await handle.highlight({ idea: idea.id, lesson: lesson.id, card: lesson.cards[0]!.card, quote: "which is why the ring scales" });
         });
       },
     });

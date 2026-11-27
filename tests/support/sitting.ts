@@ -37,7 +37,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       s.clock.now = now - spec.readDaysAgo * DAY;
       await handle.set(idea, { opened: true });
       const lesson = (await handle.lesson(idea))!;
-      for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards) await handle.set(idea, { progress: { lesson: lesson.file, card: c.card } });
+      for (const c of spec.half ? lesson.cards.slice(0, 2) : lesson.cards) await handle.set(idea, { progress: { lesson: lesson.id, card: c.card } });
     }
     const bank = (await handle.state()).areas[0]!.ideas.find((i) => i.id === idea)!.keyPoints[0]!.bank.filter((q) => q.form === "tap" && q.card === undefined);
     for (const [n, ago] of (spec.successesDaysAgo ?? []).entries()) {

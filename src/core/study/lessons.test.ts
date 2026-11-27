@@ -4,6 +4,7 @@ import type { CompleteRequest, Completion } from "../port";
 import type { IdeaKind } from "../types";
 import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
+import { fileOf, lessonId } from "../record/lesson-id";
 import { openRecord } from "../record/record";
 import { createLessons, lessonIsReady, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { createLessonWork } from "./lesson-work";
@@ -262,7 +263,7 @@ describe("a first lesson is kept before its bank is written", () => {
     await done;
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", step: null });
     const after = await w.view(id);
-    expect(after.lesson!.file).toBe(kept.lesson!.file);
+    expect(after.lesson!.id).toBe(kept.lesson!.id);
     for (const k of after.keyPoints) expect(k.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1 && !q.card).length).toBeGreaterThanOrEqual(DEFAULT_RULES.firstBank);
     expect(after.keyPoints[0]!.bank.some((q) => q.keyPoints.length > 1)).toBe(true);
   });
@@ -1164,7 +1165,7 @@ describe("a bank kept up", () => {
     for (const q of idea.keyPoints[0]!.bank.filter((x) => x.type !== "transfer" && x.keyPoints.length === 1).slice(0, 6)) {
       await w.space.recordAttempt({ idea: id as never, keyPoints: [idea.keyPoints[0]!.id], question: q.id, prompt: "p", form: "typed", answer: { text: "x" }, counts: "practice", via: "free", grades: [] });
     }
-    w.port.record.put(`spaces/${w.sid}/lessons/${id}/${idea.lesson!.file}.md`, "not yet synced");
+    w.port.record.put(`spaces/${w.sid}/lessons/${id}/${fileOf(idea.lesson!.id)}.md`, "not yet synced");
     expect((await w.space.lesson(id))?.syncing).toBe(true);
     const calls = w.calls.length;
     await w.lessons.maintain(w.sid, id);
@@ -1211,7 +1212,7 @@ describe("a tap question is kept only if its key fits its shape", () => {
     const before = (await w.view(id)).keyPoints[0]!;
     const k = before.id;
     const bad = { form: "tap" as const, shape: "choose" as const, prompt: "p", options: [{ text: "a" }, { text: "b" }, { text: "c" }], key: [0, 1], keyPoints: [k], type: "recall" as const, taughtBy: { sentence: "s" } };
-    await expect(w.space.addQuestions([bad], { file: "0".repeat(32), cards: [] }, { provider: "claude-code", model: "m" })).rejects.toMatchObject({ code: "invalid" });
+    await expect(w.space.addQuestions([bad], { lesson: lessonId("0".repeat(32)), cards: [] }, { provider: "claude-code", model: "m" })).rejects.toMatchObject({ code: "invalid" });
     expect((await w.view(id)).keyPoints[0]!.bank).toHaveLength(before.bank.length);
   });
 });
@@ -1223,13 +1224,13 @@ describe("regenerating", () => {
     const w = await world({ reply: (r) => (r.task === "idea.lesson" && again ? split : undefined) });
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
-    const first = (await w.view(id)).lesson!.file;
+    const first = (await w.view(id)).lesson!.id;
     again = true;
     await w.lessons.regenerate(w.sid, id);
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
     const ideas = (await w.space.state()).areas.flatMap((a) => a.ideas);
     expect(ideas.map((i) => i.title)).toEqual(["A"]);
-    expect(ideas[0]!.lesson!.file).toBe(first);
+    expect(ideas[0]!.lesson!.id).toBe(first);
   });
 });
 
@@ -1448,12 +1449,12 @@ describe("a thin bank is topped up, never kept as complete", () => {
     const id = await w.idea("A");
     await w.lessons.ensure(w.sid, id);
     await w.lessons.idle();
-    const before = (await w.view(id)).lesson!.file;
+    const before = (await w.view(id)).lesson!.id;
     thin = true;
     await w.lessons.regenerate(w.sid, id);
     // The card's own check counts as one practice question: one more is still too few. The lesson before it stays.
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
-    expect((await w.view(id)).lesson!.file).toBe(before);
+    expect((await w.view(id)).lesson!.id).toBe(before);
   });
 });
 
