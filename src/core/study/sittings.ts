@@ -35,7 +35,7 @@ import { learningOf, type SpaceLearning } from "../learning";
 import { awayFor, canSit, chooseSpace, closeOf, itemDone, lessonNext, newProgress, nextItem, type Close, type Context, type Intent, type Item, type More, type Progress, type Request } from "../learning/sitting";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
-import type { LearningRecord } from "../record/record";
+import type { LearningRecord, Reading } from "../record/record";
 import { ideaIn, type SpaceState } from "../record/replay";
 import type { Study } from "./study";
 import { DEVICE_FILES } from "../device/device-files";
@@ -128,6 +128,8 @@ export interface Sittings {
 
 export interface SittingsDeps {
   record(): LearningRecord | null;
+  /** The record as the window last read it: what Start's offer is worked out from, so drawing it reads no Space again. */
+  reading(): Promise<Reading | null>;
   rules(): Rules;
   now(): number;
   /** Minutes east of UTC at `at`: where the learner's day starts. */
@@ -360,13 +362,13 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
   // ---- the intents -----------------------------------------------------------------------------------
 
-  const candidates = async () => {
-    const record = deps.record();
-    if (!record) return [];
-    const entries = (await record.spaces()).filter((s) => s.status === "live").sort((a, b) => (b.lastActivity ?? b.created ?? 0) - (a.lastActivity ?? a.created ?? 0) || (a.id < b.id ? -1 : 1));
+  /** Every live Space, the most recently worked in first, with how its ideas stand, from `reading`. */
+  const candidates = async (reading: Reading | null) => {
+    if (!reading) return [];
+    const entries = reading.spaces.filter((s) => s.status === "live").sort((a, b) => (b.lastActivity ?? b.created ?? 0) - (a.lastActivity ?? a.created ?? 0) || (a.id < b.id ? -1 : 1));
     const now = deps.now();
     return Promise.all(entries.map(async (e) => {
-      const state = await record.space(e.id).state();
+      const state = await reading.state(e.id);
       return { id: e.id, title: e.title, state, learning: learningOf(state, deps.rules(), now) };
     }));
   };
@@ -391,7 +393,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
     async chosen(space) {
       try {
-        const all = await candidates();
+        const all = await candidates(await deps.reading());
         const found = all.find((c) => c.id === (space ?? chooseSpace(all, "both") ?? chooseSpace(all, "practice")));
         const both = !!found && canSit(found.learning, "both", found.state);
         if (!found || !(both || canSit(found.learning, "practice", found.state))) return null;
@@ -411,7 +413,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
       try {
         await end();
         if (gen !== g) return true;
-        const all = await candidates();
+        // A sitting is planned from the record as it is now, not as the window last drew it.
+        const all = await candidates((await deps.record()?.read()) ?? null);
         if (gen !== g) return true;
         const intent = options.intent ?? "both";
         const id = options.space ?? chooseSpace(all, intent);

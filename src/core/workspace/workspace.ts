@@ -32,7 +32,12 @@
  *   list is shown), a Space stranded by an erasure
  *   (record/stranded), the drafts, page state and notebook of a Space gone
  *   (spaces, study/lessons, spaces/space-view, notes/notebooks), the lesson work
- *   a changed record may owe (study/lesson-work) and where the route goes (route);
+ *   a changed record may owe (study/lesson-work) and where the route goes (route).
+ *   The record is read once per refresh (`LearningRecord.read`): that reading is
+ *   kept, with the Space list it made, and Home, a Space's page, search and
+ *   Start's offer are drawn from it, so each Space's logs are read once however
+ *   many of them the window draws; a new reading replaces it, never a guess
+ *   that it is stale;
  *
  * - archiving a Space: it is held back for `undoSeconds` (the window's toast
  *   counts them and calls `commitArchive`; Undo calls `undoArchive`), and only
@@ -78,7 +83,7 @@ import { learningOf, type SpaceLearning } from "../learning";
 import { parseAppearance, serializeAppearance, type Appearance } from "../device/appearance";
 import { newId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
-import type { BridgeView, LearningRecord, SpaceBridge, SpaceEntry } from "../record/record";
+import type { BridgeView, LearningRecord, Reading, SpaceBridge, SpaceEntry } from "../record/record";
 import { openRecord } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { stillReadWords } from "./still-read";
@@ -272,7 +277,12 @@ const APPEARANCE = DEVICE_FILES.appearance;
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   let record: LearningRecord | null = null;
-  let all: readonly SpaceEntry[] = [];
+  /** The record's reading whose Space list is shown: what the screens are drawn from. Null before the first. */
+  let reading: Reading | null = null;
+  /** Every Space of the reading shown, whatever its status. */
+  const listed = (): readonly SpaceEntry[] => reading?.spaces ?? [];
+  /** The reading shown, or (before the first is) one made now. */
+  const lastReading = async (r: LearningRecord): Promise<Reading> => reading ?? r.read();
   let lastSeen = "";
   /** The record's change token at the last read, without the minute: null before the first. */
   let lastToken: string | null = null;
@@ -332,7 +342,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     changed: () => read(),
   });
   const sittings = createSittings({
-    record: () => record, rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), utcOffset: (at) => port.clock.utcOffset(at), random: port.random, device: port.device, study,
+    record: () => record, reading: async () => (record ? lastReading(record) : null), rules: () => record?.rules ?? DEFAULT_RULES, now: () => port.clock.now(), utcOffset: (at) => port.clock.utcOffset(at), random: port.random, device: port.device, study,
     ensureOverview: (space) => spaceWork.ensureOverview(space),
     grading: grader,
   });
@@ -383,7 +393,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   function set(change: Partial<Parts>): void {
     parts = { ...parts, ...change };
-    state = build(parts, all);
+    state = build(parts, listed());
     for (const l of listeners) l();
   }
 
@@ -455,7 +465,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const swept = await record.sweep();
     void forgetErased(swept.forgettable);
     // The token and the list are of one moment (one reading), so a change can never look old.
-    const { token, spaces: listed } = await record.read();
+    const pass = await record.read();
+    const { token } = pass;
     if (mine < readShown) {
       // A read asked for by a change outside the token (a dismissed offer) still has the pages read again.
       if (force) set({ revision: state.revision + 1 });
@@ -463,9 +474,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     }
     readShown = mine;
     // From here to `set`, nothing waits.
-    const before = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
-    const titles = new Map(all.map((s) => [s.id, s.title]));
-    all = listed;
+    const before = new Set(listed().filter((s) => s.status === "live").map((s) => s.id));
+    const titles = new Map(listed().map((s) => [s.id, s.title]));
+    reading = pass;
+    const all = pass.spaces;
     if (stranded.check(all, swept.erased.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
     // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
@@ -671,15 +683,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async searchIndex() {
       if (!record) return [];
-      const r = record;
-      return searchItems(await Promise.all(searchOrder().map((s) => r.space(s.id).state())), folders());
+      const pass = await lastReading(record);
+      return searchItems(await Promise.all(searchOrder().map((s) => pass.state(s.id))), folders());
     },
     async searchNotes() {
       if (!record) return [];
-      const r = record;
+      const pass = await lastReading(record);
       const inOrder = searchOrder();
-      const states = await Promise.all(inOrder.map((s) => r.space(s.id).state()));
-      const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await r.space(s.id).notes().catch(() => [])] as const)));
+      const states = await Promise.all(inOrder.map((s) => pass.state(s.id)));
+      const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)));
       return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
     },
 
@@ -700,9 +712,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async readSpace(id) {
       if (!record) throw new Error("the record is not open");
-      const state = await record.space(id).state();
+      const pass = await lastReading(record);
+      const state = await pass.state(id);
       // One reading of the Space: its bridges are those of the ideas this state shows.
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await (await record.read()).bridgesOf(state), offers: splits.offers(state) };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await pass.bridgesOf(state), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
@@ -742,7 +755,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readHistory(id) {
       const now = port.clock.now();
       const today = dayOf(now, port.clock.utcOffset(now));
-      const shown = [...all.filter((s) => s.status === "live"), ...state.archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
+      const shown = [...listed().filter((s) => s.status === "live"), ...state.archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
       const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
       if (!record) return { entries: [], spaces, today };
       const r = record;
@@ -750,7 +763,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       return { entries: lists.flat(), spaces, today };
     },
     async readActivity(id) {
-      return record ? (await record.read()).activity(id) : [];
+      return record ? (await lastReading(record)).activity(id) : [];
     },
     async readOverview(id) {
       return record ? record.space(id).overview().catch(() => null) : null;
@@ -759,18 +772,19 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const now = port.clock.now();
       const today = dayOf(now, port.clock.utcOffset(now));
       if (!record) return { spaces: [], bridges: [], activity: [], today };
-      const live = all.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id);
+      const r = record;
+      const pass = await lastReading(r);
+      const live = pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id);
       const states = await Promise.all(
         live.map(async (entry) => {
-          const state = await record!.space(entry.id).state();
-          return { entry, state, learning: learningOf(state, record!.rules, now) };
+          const state = await pass.state(entry.id);
+          return { entry, state, learning: learningOf(state, r.rules, now) };
         }),
       );
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
       const shown = new Set(states.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => i.id as string))));
-      const pass = await record.read();
       const bridges = (await pass.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
       return { spaces: states, bridges, activity: await pass.activity(), today };
     },
@@ -787,7 +801,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await act((r) => r.space(id).set(id, { title: text }));
     },
     async archiveSpace(id) {
-      const entry = all.find((s) => s.id === id && s.status === "live");
+      const entry = listed().find((s) => s.id === id && s.status === "live");
       if (!record || !entry) return;
       if (record.readOnly || entry.readOnly) return set({ notice: "This Space was made by a newer Jukpo: update to change it." });
       await commitArchive();
@@ -807,7 +821,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       await act(async (r) => {
         // What this device keeps for the erased Spaces goes with them, not at the read after: a crash between leaves nothing behind.
         const going = await r.eraseSpace(id).catch((e: unknown) => {
-          throw stillReadWords(e, id, (sid) => all.find((s) => s.id === sid)?.title);
+          throw stillReadWords(e, id, (sid) => listed().find((s) => s.id === sid)?.title);
         });
         await forgetErased(new Set(going));
       });
