@@ -1,6 +1,6 @@
 # Builds, tests and packages Jukpo for Linux, macOS and Windows, and on a `v*` tag
 # creates a DRAFT GitHub release holding the installers and the update metadata
-# (latest*.yml). Runs only on a version tag or by hand (no CI on pull requests); a
+# (latest*.yml). Runs only on a version tag or by hand; a
 # hand run builds and uploads artifacts but creates no release. Nothing is ever
 # published by this file: the owner reads the draft and publishes it.
 #

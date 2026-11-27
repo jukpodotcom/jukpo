@@ -46,7 +46,8 @@ absolute path. Never ship `--no-sandbox`.
 ## Before every merge
 
 Run `npm run verify` on the branch rebased onto `main` and say so in the pull
-request. There is no CI on pull requests. A pull request without it is not merged.
+request. CI (`.github/workflows/verify.yml`) runs it on every pull request too, but
+it does not replace your run. A pull request without a passing run is not merged.
 
 ## Working rules
 
