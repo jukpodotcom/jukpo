@@ -984,6 +984,27 @@ describe("work that finishes after the screen has moved on", () => {
     expect(await attemptsOn(w, typed.id)).toHaveLength(1);
   });
 
+  it("in a run of \"I already know this\", marks written whose screen could not be read after show the answer done and say the error, with Next to go on", async () => {
+    const w = await world({ readDaysAgo: 2 });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    type Step = { ask: { question: { id: string; form: string }; layout: { options: { id: never; text: string }[] } } };
+    while ((w.study.state()!.step as unknown as Step).ask.question.form !== "typed") {
+      await w.right();
+      await w.study.next();
+    }
+    const typed = askOn(w)!.question.id;
+    await w.study.sendTyped("only nearby keys move", false);
+    await settle();
+    expect(askOn(w)).toMatchObject({ stage: "marking" });
+    failReadAfter(w, "addGrade");
+    await w.study.marked({ by: { kind: "learner" }, points: { [w.kp]: { mark: "gotIt" } } } as never);
+    expect(askOn(w)).toMatchObject({ question: { id: typed }, stage: "answered" });
+    expect(w.study.state()!.error).not.toBeNull();
+    await w.study.next();
+    expect(askOn(w)?.question.id).not.toBe(typed);
+  });
+
   it("marks written whose screen could not be drawn after cannot be given again: one grade", async () => {
     const w = await world({ typedFirst: true });
     const typed = (await bankOf(w, w.idea)).find((q) => q.form === "typed" && q.type !== "transfer")!;

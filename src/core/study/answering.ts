@@ -12,7 +12,7 @@
  * the learner only if no model could grade it; that the practice round's misses
  * in a row count an answer when its grade is known (`untallied`), from what the
  * record settled on, and not from what was on screen; that a read failing after
- * an answer was written still shows it answered.
+ * an answer or its marks were written still shows it answered, with the error said.
  *
  * What a caller may rely on:
  * - an answer is written once: a second press while one is under way, or after it
@@ -285,7 +285,18 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
         try {
           await screen.land(on.idea, on.handle.addGrade(attempt, grade));
           t.wrote();
-          const after = await screen.read(on);
+          // A read that fails after the marks are written still moves on from what was written (as an answer's own read does): the
+          // marks are in the record and this stage is claimed for good, so the learner must have a way on (Next), with the error said.
+          // The round is not tallied then: it counts the answer when its grade is next read (`tallyLate`).
+          let after: Read | null;
+          try {
+            after = await screen.read(on);
+          } catch (e) {
+            setAsk(t, (now) => ({ ...now, stage: "answered", pending: false, reading: false }), on.where);
+            failOn(t, e);
+            deps.settle();
+            return;
+          }
           if (!after) return;
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
           // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
