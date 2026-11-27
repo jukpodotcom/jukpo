@@ -7,13 +7,13 @@
  * listed under the card, so nothing kept is ever out of sight or out of reach.
  */
 import { useMemo } from "react";
-import type { CardId, Study } from "../../../core";
+import type { CardId, HighlightPlace, Study } from "../../../core";
 import { HighlightList, type Marked } from "../../components/HighlightList";
 import { Prose, missingMarks } from "../../content/prose/Prose";
 import { askable, highlightable } from "../../content/selection";
 
-export function Highlightable({ study, card, text, highlights }: { study: Study; card: CardId; text: string; highlights: readonly Marked[] }) {
-  const marks = useMemo(() => highlights.map((h) => ({ id: h.id, quote: h.quote, noted: h.note !== null })), [highlights]);
+export function Highlightable({ study, card, text, highlights }: { study: Study; card: CardId; text: string; highlights: readonly (Marked & { readonly place?: HighlightPlace })[] }) {
+  const marks = useMemo(() => highlights.map((h) => ({ id: h.id, quote: h.quote, ...(h.place ? { place: h.place } : {}), noted: h.note !== null })), [highlights]);
   const missing = useMemo(() => new Set(missingMarks(text, marks)), [text, marks]);
   const unshown = highlights.filter((h) => missing.has(h.id));
   return (

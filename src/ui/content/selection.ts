@@ -12,11 +12,17 @@
  * What: to ask, the selected text, with each formula touched given as its TeX source between dollars (what is drawn
  * is glyphs a model reads badly, and the copy a screen reader gets would say it twice) and code as its lines. How long
  * it may be and how it is tidied are the tutor's (`passageOf`), not this module's. To highlight, the words as seen,
- * their whitespace run together (what `content/prose/spans.ts` finds again).
+ * their whitespace run together (what `content/prose/spans.ts` finds again), and which appearance of them in the card
+ * they are: the card's text is read from the page as Prose gives it to `spans.ts` (a break at each block, each drawn
+ * thing as one character nothing matches through, words marked `notText()` left out), so the place found here is the
+ * place drawn there.
  *
  * Which: each drawn piece of a highlight carries its id (`highlightPiece`); its first piece is the one the keyboard
  * reaches, as a button.
  */
+
+import type { HighlightPlace } from "../../core";
+import { UNMATCHED, placeAt } from "./prose/spans";
 
 const ASKABLE = "data-askable";
 
@@ -24,6 +30,10 @@ const ASKABLE = "data-askable";
 export const askable = (on = true): Record<string, string> => (on ? { [ASKABLE]: "" } : {});
 
 const CARD = "data-highlight-card";
+const NOT_TEXT = "data-not-text";
+
+/** Spread on words a card shows that are not its text (a label): they are not where a highlight is. */
+export const notText = (): Record<string, string> => ({ [NOT_TEXT]: "" });
 const HIGHLIGHT = "data-highlight";
 
 /** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's. */
@@ -111,21 +121,48 @@ function textEnds(range: Range): [Text, Text] | null {
 /** What is drawn rather than written: a highlight may not touch it. */
 const DRAWN = "pre, [data-tex], .katex, [data-testid='diagram'], [data-testid='diagram-loading'], [data-testid='diagram-failed']";
 
-/** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in. */
-function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: string; quote: string } | null {
+/** Where a break between blocks falls, as Prose's text gives them to `spans.ts`. A diagram's caption follows it with none. */
+const BLOCK = new Set(["P", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "ASIDE", "TABLE", "TR", "TH", "TD", "FIGURE", "BR"]);
+
+/** A card's text in the leaves `spans.ts` reads, and which leaf and offset `start` (a text in it, and an offset there) is. */
+function leavesOf(home: Element, start: Text, offset: number): { leaves: string[]; start: { leaf: number; offset: number } } {
+  const leaves: string[] = [];
+  let at = { leaf: 0, offset: 0 };
+  const walk = (node: Node) => {
+    if (node instanceof Text) {
+      if (node === start) at = { leaf: leaves.length, offset };
+      leaves.push(node.data);
+      return;
+    }
+    if (!(node instanceof Element) || node.hasAttribute(NOT_TEXT)) return;
+    if (node.matches(`${DRAWN}, hr`)) {
+      leaves.push(UNMATCHED);
+      return;
+    }
+    if (BLOCK.has(node.tagName)) leaves.push("\n");
+    node.childNodes.forEach(walk);
+  };
+  home.childNodes.forEach(walk);
+  return { leaves, start: at };
+}
+
+/** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it they are. */
+function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: string; quote: string; place: HighlightPlace | null } | null {
   const home = ends[0].parentElement?.closest(`[${CARD}]`);
   if (!home || ends[1].parentElement?.closest(`[${CARD}]`) !== home) return null;
   if (ends.some((t) => t.parentElement?.closest(DRAWN)) || range.cloneContents().querySelector(DRAWN)) return null;
   // The selection's own text, not the range's: it puts a break between blocks, so two paragraphs' words do not run together.
   const quote = sel.toString().replace(/\s+/g, " ").trim();
-  return quote === "" ? null : { card: home.getAttribute(CARD)!, quote };
+  if (quote === "") return null;
+  const { leaves, start } = leavesOf(home, ends[0], range.startContainer === ends[0] ? range.startOffset : 0);
+  return { card: home.getAttribute(CARD)!, quote, place: placeAt(leaves, start, quote) };
 }
 
 /**
  * The selection, if anything may be done with it: where it is drawn (for the toolbar), its text if it may be asked
  * about, and its card and words if it may be highlighted.
  */
-export function selectionNow(): { rect: DOMRect; ask: string | null; highlight: { card: string; quote: string } | null } | null {
+export function selectionNow(): { rect: DOMRect; ask: string | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null } | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);

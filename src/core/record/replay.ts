@@ -40,7 +40,7 @@
  */
 import type { AreaId, CardId, EventId, Id, IdeaId, KeyPointId, MustHaveId, QuestionId, SpaceId, WrongId, ChecklistId } from "../ids";
 import { compareEvents, type EventOf, type Parsed, type Stamp } from "./events";
-import type { AttemptAnswer, By, Grade, IdeaKind, ModelRef, Opener, Question } from "../types";
+import type { AttemptAnswer, By, Grade, HighlightPlace, IdeaKind, ModelRef, Opener, Question } from "../types";
 import { cleanNote } from "./note";
 import { fallbackColour } from "./colour";
 import { Entity, Fold, type PlaceIn } from "./fold";
@@ -181,7 +181,7 @@ export interface IdeaView {
   readonly lesson: LessonRef | null;
   /** Older lessons, newest first: shown while the newest file is still syncing. */
   readonly earlierLessons: LessonRef[];
-  readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null }[];
+  readonly highlights: { readonly id: EventId; readonly lesson: Hash; readonly card: CardId; readonly quote: string; readonly note: string | null; /** Absent: the words' first appearance. */ readonly place?: HighlightPlace }[];
   readonly reports: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly question?: QuestionId; readonly card?: CardId; readonly attempt?: EventId; readonly note?: string }[];
   /**
    * What the lesson shown now has been told and has not yet answered: reports of an error on a card or on the lesson, and of "not
@@ -607,7 +607,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     const idea = resolve(h.idea);
     // The words beside it: the latest margin, else what it was made with; nothing written is no note.
     const note = (fold.margins.get(h.id)?.note ?? h.note ?? "") || null;
-    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note }]);
+    if (idea !== null) highlights.set(idea, [...(highlights.get(idea) ?? []), { id: h.id, lesson: h.lesson, card: h.card, quote: h.quote, note, ...(h.place ? { place: h.place } : {}) }]);
   }
   // Whether a lesson of the idea (its own, or one it was split from) was written to answer the report.
   const answeredBy = (idea: string, r: Stamp & { id: EventId }): boolean => {

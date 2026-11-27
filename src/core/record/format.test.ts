@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ev, parsedOf, tid } from "../testing/testkit";
 import { parseLine, type Draft, type Event } from "./events";
-import { arr, id, obj, str } from "./schema";
+import { arr, hash, id, obj, str } from "./schema";
 import { replay, type IdeaView } from "./replay";
 import { hashText } from "./sha256";
 
@@ -178,5 +178,33 @@ describe("frozen", () => {
     const other = [ev({ kind: "idea.create", idea: I2, area: A1, pos: "n", title: "J", ideaKind: "concept", afterThis: "", by: "learner" }, { h: 5 })];
     const s = replay(parsedOf([...base(), ...other, lesson(L1, 10), report({ card: C1 }, 20)]), S);
     expect(s.areas[0]!.ideas.map((i) => [i.id, i.frozen])).toEqual([[I1, true], [I2, false]]);
+  });
+});
+
+describe("a highlight's place", () => {
+  const place = { n: 1, before: "Each hop, ", after: " forwards them." };
+  const made = (extra: object) => ev({ kind: "highlight", idea: I1, lesson: L1, card: C1, quote: "the network", ...extra } as Draft, { h: 5 });
+
+  it("parses and round-trips, and a highlight without it still parses", () => {
+    for (const e of [made({ place }), made({})]) expect(parseLine(JSON.stringify(e))).toEqual({ kind: "event", event: e });
+  });
+
+  it("is damaged only when its shape is wrong", () => {
+    expect(() => made({ place: { ...place, n: -1 } })).toThrow(/does not parse/);
+    expect(() => made({ place: { n: 1, before: "x" } })).toThrow(/does not parse/);
+  });
+
+  it("replays onto the idea's highlights; one made without it has none", () => {
+    const old = ev({ kind: "highlight", idea: I1, lesson: L1, card: C1, quote: "the network" }, { h: 6 });
+    expect(idea([...base(), made({ place }), old]).highlights.map((h) => h.place)).toEqual([place, undefined]);
+  });
+
+  it("is a key an older reader does not know, so it reads the highlight, at the words' first appearance", () => {
+    // The highlight as a reader that predates `place` declares it.
+    const older = obj({ idea: id("i"), lesson: hash, card: id("c"), quote: str }, { note: str });
+    expect(older.check(JSON.parse(JSON.stringify(made({ place }))))).toBe(true);
+    // And this reader reads a key it does not know in the same way.
+    const later = { ...JSON.parse(JSON.stringify(made({ place }))), side: "left" };
+    expect(parseLine(JSON.stringify(later))).toMatchObject({ kind: "event", event: { kind: "highlight", place } });
   });
 });
