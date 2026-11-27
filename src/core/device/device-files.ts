@@ -20,7 +20,7 @@ export const DEVICE_FILES = {
 } as const;
 
 /** Folders the core writes into: unsent answers, cached data, kept-aside notes, unreadable lines. */
-export const DEVICE_FOLDERS = ["drafts", "cache", "orphans", "damaged"] as const;
+const DEVICE_FOLDERS = ["drafts", "cache", "orphans", "damaged"] as const;
 
 /** Every top-level name in the device folder the renderer may reach. */
 export const DEVICE_VISIBLE: readonly string[] = [...Object.values(DEVICE_FILES), ...DEVICE_FOLDERS];

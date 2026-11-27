@@ -6,7 +6,7 @@
  */
 import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { REFILL_MARKER } from "../../src/core";
+import { REFILL_MARKER } from "../../src/core/teaching";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";

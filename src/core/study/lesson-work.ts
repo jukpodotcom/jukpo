@@ -21,7 +21,7 @@
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { Lessons } from "./lessons";
 
-export interface LessonWork {
+interface LessonWork {
   /** The window went from Space `was` to Space `now` (null: a page in no Space). */
   opened(now: SpaceId | null, was: SpaceId | null): void;
   /** The record changed (by sync, or here) while `space` is on screen: it may owe lesson work. */

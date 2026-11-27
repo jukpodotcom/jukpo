@@ -34,7 +34,7 @@ export function validSort(id: unknown): SortId {
 }
 
 /** What a sort needs to know of a Space. */
-export interface Sortable {
+interface Sortable {
   readonly title: string;
   readonly created: number | null;
   readonly lastActivity: number | null;

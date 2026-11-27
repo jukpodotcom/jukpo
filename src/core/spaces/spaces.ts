@@ -55,7 +55,7 @@ export interface WorkError {
 }
 
 /** One area of a Space being made: what the model has drafted. */
-export interface DraftArea {
+interface DraftArea {
   /** Stable while it is shown, so a streamed list keeps its places on screen. */
   readonly key: string;
   readonly title: string;
@@ -69,7 +69,7 @@ export interface DraftArea {
  * is saved: `phase` says which), or "failed" (why, and Try again or change the words). `open` is
  * whether the page is shown: leaving it while the Space is being made does not stop the work.
  */
-export interface NewSpaceState {
+interface NewSpaceState {
   readonly open: boolean;
   readonly goal: string;
   readonly stage: "write" | "ask" | "sketch" | "failed";
@@ -89,7 +89,7 @@ export interface NewSpaceState {
 }
 
 /** The areas of a Space that has none being drafted: what has arrived, or why it stopped. */
-export interface AreaDraftState {
+interface AreaDraftState {
   readonly phase: "drafting" | "writing" | "failed";
   readonly areas: readonly DraftArea[];
   readonly error: WorkError | null;
@@ -98,7 +98,7 @@ export interface AreaDraftState {
 }
 
 /** An area being opened: what has been drafted so far, or why it stopped. */
-export interface OpeningState {
+interface OpeningState {
   readonly phase: "queued" | "drafting" | "writing" | "failed";
   readonly ideas: readonly IdeaDraft[];
   readonly error: WorkError | null;
@@ -107,7 +107,7 @@ export interface OpeningState {
 }
 
 /** An idea the learner is adding to an area: their words, the key points drafted so far, or why it stopped. */
-export interface AddingState {
+interface AddingState {
   readonly phase: "drafting" | "writing" | "failed";
   /** The learner's name for the idea and their line on it, as they will be kept and as Try again sends them. */
   readonly title: string;
@@ -119,7 +119,7 @@ export interface AddingState {
 }
 
 /** An added area's or idea's name the reply tidied: what was saved, and the learner's own, which `keepName` puts back. */
-export interface Tidied {
+interface Tidied {
   readonly space: SpaceId;
   readonly saved: string;
   readonly learner: string;
@@ -222,7 +222,7 @@ export interface SpaceWorkApi {
   subscribe(listener: () => void): () => void;
 }
 
-export interface WorkDeps {
+interface WorkDeps {
   models: Models;
   drafting: Drafting;
   record(): LearningRecord | null;

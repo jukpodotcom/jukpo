@@ -32,7 +32,7 @@ const DAY = 86_400_000;
 const clamp = (n: number, [least, most]: readonly [number, number] | readonly number[]): number => Math.min(Math.max(n, least!), most!);
 
 /** What of a key point its weight needs: both a `KeyPointView` and what a lesson or a bank request carries have these. */
-export interface Weighed {
+interface Weighed {
   readonly mustHaves: readonly unknown[];
   readonly wrongs: readonly unknown[];
 }
@@ -72,13 +72,13 @@ const transfersOf = (point: KeyPointView): Question[] => point.bank.filter((q) =
 export const MIN_TYPES = 3;
 
 /** What of a question the counting needs: both a bank's `Question` and one not yet written have it. */
-export interface Counted {
+interface Counted {
   readonly type: Question["type"];
   readonly keyPoints: readonly KeyPointId[];
 }
 
 /** What a key point's bank holds, as the shortfall is worked out. */
-export interface BankHave {
+interface BankHave {
   /** Practice questions (one key point, not a transfer case). */
   readonly practice: number;
   /** Of those, unseen in the rules' `seenDays`. */

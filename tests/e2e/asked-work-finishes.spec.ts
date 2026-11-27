@@ -7,7 +7,7 @@
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { BANK_MARKER, LESSON_MARKER } from "../../src/core";
+import { BANK_MARKER, LESSON_MARKER } from "../../src/core/teaching";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";

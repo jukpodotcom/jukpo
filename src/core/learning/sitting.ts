@@ -164,9 +164,9 @@ export function itemDone(progress: Progress, item: Item, spoke: readonly KeyPoin
 // ---- the Space -----------------------------------------------------------------------------------------------------
 
 /** How much is at risk in a Space: the sum of the ranks of its ready points. */
-export const riskOf = (learning: SpaceLearning): number => learning.ready.reduce((sum, r) => sum + r.rank, 0);
+const riskOf = (learning: SpaceLearning): number => learning.ready.reduce((sum, r) => sum + r.rank, 0);
 
-export interface Candidate<Id> {
+interface Candidate<Id> {
   readonly id: Id;
   readonly state: SpaceState;
   readonly learning: SpaceLearning;
@@ -379,14 +379,14 @@ const practiceLine = (n: number, because: string): string => `${n} ${n === 1 ? "
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
 /** How long, as a person says it: "3 weeks", "10 days". */
-export function spanWord(days: number): string {
+function spanWord(days: number): string {
   const d = Math.round(days);
   if (d >= 14) return `${Math.round(d / 7)} weeks`;
   return `${d} ${plural(d, "day", "days")}`;
 }
 
 /** When something is next ready, as a day word: "tomorrow", "in 3 days". */
-export function whenWord(at: number, now: number): string {
+function whenWord(at: number, now: number): string {
   const days = Math.ceil((at - now) / DAY_MS);
   return days <= 1 ? "tomorrow" : days < 14 ? `in ${days} days` : `in ${Math.round(days / 7)} weeks`;
 }

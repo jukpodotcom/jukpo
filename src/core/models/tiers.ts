@@ -34,13 +34,13 @@ function levelOf(name: string): { base: string; level: string | null } {
 }
 
 /** One model in a provider's list. Choosing it picks `usual`; `levels`, lowest first, are empty for a model with no thinking levels (a second, small select offers them once it is chosen). */
-export interface ModelEntry {
+interface ModelEntry {
   readonly label: string;
   readonly usual: ModelChoice;
   readonly levels: readonly { readonly choice: ModelChoice; readonly label: string }[];
 }
 
-export interface TierMenu {
+interface TierMenu {
   /** Whether "Same as Standard" is offered (Fast and Deep). */
   readonly same: boolean;
   /** A saved choice no provider offers now, kept first; `unavailable` once the providers have answered. */

@@ -7,9 +7,6 @@
  * an extension.
  */
 
-/** The longest a file or folder name an export makes may be, in UTF-8 bytes. */
-export const MAX_NAME_BYTES = 200;
-
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i;
 
 /** The part of a name before its first dot, without the spaces Windows ignores at its end: what decides whether it is a device's name. */

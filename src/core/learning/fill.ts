@@ -27,7 +27,7 @@
  */
 import type { FillGap, FillQuestion } from "../types";
 
-export interface GapResult {
+interface GapResult {
   readonly right: boolean;
   /** What the learner entered, as entered. */
   readonly given: string;
@@ -47,9 +47,9 @@ export interface FillResult {
 }
 
 /** A cloze has at most this many gaps: more is a sentence to rebuild, not a gap to fill. */
-export const MAX_GAPS = 2;
-export const MAX_ACCEPTED = 6;
-export const MAX_UNIT = 12;
+const MAX_GAPS = 2;
+const MAX_ACCEPTED = 6;
+const MAX_UNIT = 12;
 
 const MARKER = /\[\[([1-9])\]\]/g;
 

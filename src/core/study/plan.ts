@@ -36,7 +36,7 @@ import { openerAsks } from "./reading";
 import type { Ask, Step } from "./study";
 
 /** What the learner set out on from the head. */
-export type WalkKind = "lesson" | "practice" | "know";
+type WalkKind = "lesson" | "practice" | "know";
 
 /** What a walk has kept of the steps it put on screen. */
 export interface Trail {
@@ -57,7 +57,7 @@ export interface LessonShape {
   readonly done: boolean;
 }
 
-export type PlanGroupKind = "warmUp" | "lesson" | "questions" | "wrapUp";
+type PlanGroupKind = "warmUp" | "lesson" | "questions" | "wrapUp";
 
 /** What a dot stands for, for its name. */
 export type PlanWhat =
@@ -80,7 +80,7 @@ export interface PlanDot {
   readonly shown: boolean;
 }
 
-export interface PlanGroup {
+interface PlanGroup {
   readonly kind: PlanGroupKind;
   readonly dots: readonly PlanDot[];
   /** More steps are to come than the dots show ("…"). */

@@ -130,7 +130,7 @@ import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 const MARKER = "jukpo-record.json";
 const FORMAT = 1;
 
-export interface NewSpace {
+interface NewSpace {
   title: string;
   /** Areas made with the Space, in this order, in the same write: the Space is never found with only some of them. */
   areas?: { title: string; afterThis?: string; by?: By }[];

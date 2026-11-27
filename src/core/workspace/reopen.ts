@@ -35,11 +35,11 @@ export interface WindowStart {
   readonly fullscreen: boolean;
 }
 
-export const WINDOW_DEFAULT = { width: 960, height: 640 } as const;
+const WINDOW_DEFAULT = { width: 960, height: 640 } as const;
 /** The smallest window a stored size can bring back: a damaged file cannot make a window that cannot be used. */
-export const WINDOW_MIN = { width: 480, height: 360 } as const;
+const WINDOW_MIN = { width: 480, height: 360 } as const;
 /** How much of a stored window must be on a screen for its place to be kept: enough to find and drag it. */
-export const WINDOW_VISIBLE = { width: 120, height: 60 } as const;
+const WINDOW_VISIBLE = { width: 120, height: 60 } as const;
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);

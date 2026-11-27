@@ -86,19 +86,19 @@ Rules:
 ${CAPABILITIES}`;
 
 /** What the learner may change: the role and what this help does. */
-export const EXPLAIN_INSTRUCTIONS = `${EXPLAIN_MARKER}.
+const EXPLAIN_INSTRUCTIONS = `${EXPLAIN_MARKER}.
 
 The learner has read the lesson on the idea and wants it again, simpler: plain
 words, one everyday example, and the smallest number of steps. Do not repeat the
 lesson's wording; say the same thing another way.`;
-export const EXPLAIN_PROMPT: SystemPrompt = { instructions: EXPLAIN_INSTRUCTIONS, contract: RULES };
+const EXPLAIN_PROMPT: SystemPrompt = { instructions: EXPLAIN_INSTRUCTIONS, contract: RULES };
 
 /** What the learner may change: the role and what this help does. */
-export const ASK_INSTRUCTIONS = `${ASK_MARKER}.
+const ASK_INSTRUCTIONS = `${ASK_MARKER}.
 
 The learner has a question about the idea ("question" in the JSON). Answer it
 directly, first sentence first, using the lesson and the learner's note.`;
-export const ASK_PROMPT: SystemPrompt = { instructions: ASK_INSTRUCTIONS, contract: RULES };
+const ASK_PROMPT: SystemPrompt = { instructions: ASK_INSTRUCTIONS, contract: RULES };
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const TUTOR_ROWS: readonly TaskInfo[] = [

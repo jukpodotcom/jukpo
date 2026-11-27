@@ -4,7 +4,7 @@
  * refused by the size test every time). A learner's name comes back as given ("Leaf structure"), or tidied: the area typed
  * "leaf strucure" comes back as "Leaf structure", the idea typed "why leafs are grene" as "Why leaves are green".
  */
-import { IDEA_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER } from "../../../src/core";
+import { IDEA_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER } from "../../../src/core/drafting";
 
 const idea = (title: string, extra: Record<string, unknown> = {}) => ({ title, kind: "concept", afterThis: `Explain ${title.toLowerCase()}.`, sampleQuestion: `Why ${title.toLowerCase()}?`, keyPoints: ["A first point", "A second point"], buildsOn: [], ...extra });
 

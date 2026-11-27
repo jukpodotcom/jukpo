@@ -67,7 +67,7 @@ export interface At {
  * How far the lesson being read has got while it is written, for the quiet line above the step; `done` once it is whole,
  * which a first lesson still is after it is kept, while its first bank is written.
  */
-export interface Progress {
+interface Progress {
   readonly cards: number;
   readonly of: number;
   readonly done: boolean;
@@ -77,7 +77,7 @@ export interface Progress {
  * What reading says of the lesson being written at the learner's place: a wait, its opener, or a whole card.
  * Only reading's facts: the page's own fields (no id, file or check yet) are study.ts's to fill in.
  */
-export type DraftStep =
+type DraftStep =
   | { readonly kind: "writing"; readonly waiting: Waiting; readonly read: readonly string[] }
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string }; readonly cards: number; readonly whole: boolean }
   /**
@@ -114,16 +114,16 @@ export interface DraftMove {
 }
 
 /** Nothing to draw. */
-export type Stay = { readonly to: "stay" };
+type Stay = { readonly to: "stay" };
 
 /** The kept lesson's opener. */
-export type OpenerMove = { readonly to: "opener"; readonly kept: LessonRead };
+type OpenerMove = { readonly to: "opener"; readonly kept: LessonRead };
 
 /** A step through the lesson: a card, the lesson being written, or, after the last card, Explain it. */
 export type Walk = CardMove | DraftMove | { readonly to: "explain" } | Stay;
 
 /** Where Start or Continue goes. */
-export type Begun =
+type Begun =
   /** The lesson is to be written and read as it comes: `show` is drawn first, then the writing is asked for. */
   | { readonly to: "write"; readonly show: DraftMove | Stay }
   /** It was kept while the learner was away from its reading: the reading is settled against it (`settle`). */
@@ -132,7 +132,7 @@ export type Begun =
   | CardMove;
 
 /** What news of the writing does to the step on screen. */
-export type Moved =
+type Moved =
   | DraftMove
   | Stay
   /** The lesson being read was kept: the reading is settled against it (`settle`, once the kept lesson is read). */
@@ -154,7 +154,7 @@ export interface Begin {
 }
 
 /** A reading settled against the lesson kept: what to write, then (`owe`) where the learner goes on. */
-export interface Settling {
+interface Settling {
   /** The kept cards read in these very words, in the order read, but the one the learner is on: each is written as read. */
   readonly read: readonly number[];
   /** The guess given while it was written, to keep with the lesson; "" if none. */
@@ -169,7 +169,7 @@ export interface Settling {
   owe(unanswered: (index: number) => boolean): Walk | OpenerMove;
 }
 
-export interface Reading {
+interface Reading {
   /** Start or Continue: on from the card the lesson was left at, its opener, or the lesson being written. */
   begin(idea: IdeaId, from: Begin): Begun;
   /** From the opener on to the first card. */

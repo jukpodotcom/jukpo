@@ -45,7 +45,7 @@ function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>): str
 const escapeLink = (text: string) => text.replace(/[[\]\\]/g, "\\$&");
 const link = (title: string, file: string) => `[${escapeLink(title)}](${encodeURIComponent(file)})`;
 
-export interface Export {
+interface Export {
   /** The folder's name: the Space's title, made safe. */
   readonly folder: string;
   readonly files: ExportFile[];

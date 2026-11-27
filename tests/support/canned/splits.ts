@@ -1,5 +1,5 @@
 /** The fake model's plans for splits: an idea of five key points as two, an area as two, a Space of sixteen areas as two. Labelled, so the same replies fit any seeded Space. */
-import { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "../../../src/core";
+import { AREA_SPLIT_MARKER, IDEA_SPLIT_MARKER, SPACE_SPLIT_MARKER } from "../../../src/core/drafting";
 
 export const IDEA_PLAN = JSON.stringify({
   ideas: [

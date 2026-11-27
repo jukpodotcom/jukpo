@@ -29,7 +29,7 @@ export interface Folders {
   readonly of: Readonly<Record<string, FolderId>>;
 }
 
-export const NEW_FOLDER = "New folder";
+const NEW_FOLDER = "New folder";
 
 export const noFolders = (): Folders => ({ folders: [], of: {} });
 

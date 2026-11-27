@@ -37,7 +37,7 @@ export type NoteRef = "space" | { readonly idea: IdeaId };
 
 declare const opaque: unique symbol;
 /** The file as it was when read. Opaque: hand it back to `writeNote` unchanged. */
-export type NoteVersion = { readonly [opaque]: never };
+type NoteVersion = { readonly [opaque]: never };
 const wrap = (e: Expect) => e as unknown as NoteVersion;
 const unwrap = (v: NoteVersion) => v as unknown as Expect;
 
@@ -51,7 +51,7 @@ export interface Note {
 
 const notesDir = (home: string, ref: NoteRef) => (ref === "space" ? `${home}/notes` : `${home}/notes/ideas`);
 const baseName = (ref: NoteRef) => (ref === "space" ? "space" : ref.idea);
-export const notePath = (home: string, ref: NoteRef) => `${notesDir(home, ref)}/${baseName(ref)}.md`;
+const notePath = (home: string, ref: NoteRef) => `${notesDir(home, ref)}/${baseName(ref)}.md`;
 
 const isConflictOf = (name: string, base: string) =>
   name.endsWith(".md") && name !== `${base}.md` && (name.startsWith(`${base} (`) || name.startsWith(`${base}.sync-conflict-`));
@@ -154,7 +154,7 @@ export interface NoteCard {
   readonly note: Note;
 }
 
-export interface ListedIdea {
+interface ListedIdea {
   readonly id: IdeaId;
   readonly title: string;
   readonly area: string | null;

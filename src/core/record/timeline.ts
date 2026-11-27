@@ -26,7 +26,7 @@ export const HISTORY_SHOWS: readonly HistoryShow[] = ["all", "answers", "changes
 /** How many days with something in them a page of History shows; "Show earlier" adds as many again. */
 export const HISTORY_PAGE_DAYS = 14;
 
-export interface TimelineAsk {
+interface TimelineAsk {
   readonly show: HistoryShow;
   /** One day ("2026-11-24") or every day (null). */
   readonly day: string | null;
@@ -34,13 +34,13 @@ export interface TimelineAsk {
   readonly pages: number;
 }
 
-export interface TimelineMonth {
+interface TimelineMonth {
   /** "2026-11". */
   readonly month: string;
   readonly days: readonly HistoryDay[];
 }
 
-export interface Timeline {
+interface Timeline {
   readonly months: readonly TimelineMonth[];
   /** Earlier days that this page leaves out. */
   readonly more: boolean;

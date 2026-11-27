@@ -14,10 +14,10 @@ export const WIDTHS = [{ id: "narrow", label: "Narrow" }, { id: "default", label
 
 export const WINDOW_BUTTONS = [{ id: "system", label: "System" }, { id: "own", label: "Jukpo’s own" }] as const;
 
-export type Theme = (typeof THEMES)[number]["id"];
-export type TextSize = (typeof TEXT_SIZES)[number]["id"];
-export type Width = (typeof WIDTHS)[number]["id"];
-export type WindowButtons = (typeof WINDOW_BUTTONS)[number]["id"];
+type Theme = (typeof THEMES)[number]["id"];
+type TextSize = (typeof TEXT_SIZES)[number]["id"];
+type Width = (typeof WIDTHS)[number]["id"];
+type WindowButtons = (typeof WINDOW_BUTTONS)[number]["id"];
 
 export interface Appearance {
   readonly theme: Theme;

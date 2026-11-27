@@ -44,7 +44,7 @@ import type { Grader } from "./grader";
 export type { Close, Intent } from "../learning/sitting";
 
 /** Where the sitting is, for the page. The question or lesson card itself is the idea session's (`Study.state()`). */
-export type SittingStep =
+type SittingStep =
   /** Choosing, and getting the Space ready. */
   | { readonly kind: "planning" }
   | { readonly kind: "overview"; readonly markdown: string }
@@ -126,7 +126,7 @@ export interface Sittings {
   retry(): Promise<void>;
 }
 
-export interface SittingsDeps {
+interface SittingsDeps {
   record(): LearningRecord | null;
   /** The record as the window last read it: what Start's offer is worked out from, so drawing it reads no Space again. */
   reading(): Promise<Reading | null>;

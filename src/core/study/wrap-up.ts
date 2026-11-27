@@ -24,7 +24,7 @@ import type { Mark, Question } from "../types";
 
 
 /** One key point of the explanation as its feedback has it now: the mark that counts, the model's (or null), the learner's own (or null). */
-export interface Explained {
+interface Explained {
   readonly id: KeyPointId;
   readonly mark: Mark | null;
   readonly model: { readonly mark: Mark | "untested" } | null;

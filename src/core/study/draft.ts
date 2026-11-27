@@ -24,7 +24,7 @@ import { MAX_CARDS, MIN_CARDS } from "../teaching";
 import type { Opener } from "../types";
 
 /** Where the learner is: the opener, a card (0-based), or past the last card. */
-export type Place = { readonly at: "opener" } | { readonly at: "card"; readonly index: number } | { readonly at: "end" };
+type Place = { readonly at: "opener" } | { readonly at: "card"; readonly index: number } | { readonly at: "end" };
 
 export interface Draft {
   readonly place: Place;
@@ -50,7 +50,7 @@ export interface Readable {
 }
 
 /** What the learner's place shows: the opener, a card, or a wait for what comes next. */
-export type Showing =
+type Showing =
   | { readonly kind: "opener"; readonly opener: { readonly kind: Opener; readonly text: string } }
   | { readonly kind: "card"; readonly index: number; readonly text: string }
   | { readonly kind: "waiting"; readonly waiting: Waiting };
@@ -113,10 +113,10 @@ export function seen(draft: Draft, s: Showing): Draft {
 export const readSoFar = (draft: Draft): string[] => [draft.opener, ...draft.cards].filter((t): t is string => t !== null);
 
 /** Text compared as read: the same words, however the spacing differs. */
-export const normalised = (text: string): string => text.replace(/\s+/g, " ").trim();
+const normalised = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 /** What a draft's reading comes to against the lesson kept. */
-export interface Settled {
+interface Settled {
   /** The kept lesson's cards the learner read in those very words, in order: each counts as read. */
   readonly read: readonly number[];
   /** The kept lesson's cards the learner had on screen at all, in order (each was read with no check to answer). */

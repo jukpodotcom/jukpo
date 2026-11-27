@@ -43,12 +43,12 @@ export function overallWord(marks: readonly (Mark | "untested")[]): OverallWord 
 }
 
 /** A key point as self-marking sees it: its must-haves, in order. */
-export interface MarkedPoint {
+interface MarkedPoint {
   readonly id: KeyPointId;
   readonly mustHaves: readonly { readonly id: MustHaveId }[];
 }
 
-export interface SelfMark {
+interface SelfMark {
   readonly id: KeyPointId;
   /** What the learner's ticks propose (null when there is nothing to tick). */
   readonly proposed: Mark | null;

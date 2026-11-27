@@ -93,7 +93,7 @@ export function listed(text: string): string {
 
 
 /** One block of a text (lines between blank lines; a fenced block is one block, blank lines and all), read for `grouped`. */
-export interface Paragraph {
+interface Paragraph {
   readonly lines: readonly string[];
   /** Plain running prose: one line, none of the things `grouped` must not touch. */
   readonly prose: boolean;

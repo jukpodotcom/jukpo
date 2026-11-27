@@ -1,7 +1,14 @@
 /**
- * The core's public face. The UI imports from here only. The core holds the
- * learning record and its rules and reaches the outside world only through
- * the `Port` it is given.
+ * The core's public face, and the only part of the core the UI may import.
+ *
+ * The core holds the learning record and its rules. It reaches the outside
+ * world only through the `Port` it is given (`createCore`), and everything
+ * below is what the UI may rely on: the factories, the view types the UI
+ * renders, and the pure helpers it shares with the core so that the two
+ * cannot disagree (grading words, limits, ordering, search, appearance).
+ * Every other module under `src/core/` is internal and may change freely.
+ * The desktop side and tests import the modules they need directly; a name
+ * is exported here only when the UI uses it.
  */
 import { summariseHome, type HomeSummary } from "./record/home";
 import { createModels, type Models } from "./models/models";
@@ -31,115 +38,99 @@ export function createCore(port: Port): Core {
   return { homeSummary: () => summariseHome(port), openRecord: () => openRecord(port), models: createModels(port.models, TASKS, port.device, createActivity(port.clock)) };
 }
 
-export { RecordError } from "./record/record";
-export type { LearningRecord, SpaceEntry, NewSpace, BridgeView, SpaceBridge, SpaceHandle } from "./record/record";
-export type { HistoryEntry, HistoryDay, HistoryKind, AnswerLine, ActivityDay, ActivityCell } from "./record/history";
-export { groupByDay, activityGrid, activityOf, activityWords } from "./record/history";
-export type { HistoryShow, Timeline, TimelineMonth } from "./record/timeline";
+// Identifiers and the record's plain value types.
+export type { SpaceId, AreaId, IdeaId, KeyPointId, MustHaveId, CardId, OptionId, EventId, FolderId } from "./ids";
+export type { IdeaKind, Opener, Mark, TapQuestion, FillQuestion, Grade } from "./types";
+
+// The record as the UI reads it: replayed state, history, timeline, notes.
+export type { SpaceBridge } from "./record/record";
+export type { HistoryEntry, HistoryKind, ActivityDay } from "./record/history";
+export { activityGrid, activityOf, activityWords } from "./record/history";
+export type { HistoryShow } from "./record/timeline";
 export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
-export { dayOf } from "./record/calendar";
-export type { SpaceState, AreaView, IdeaView, KeyPointView, AttemptView, LessonRef, CheckView, CardRead } from "./record/replay";
+export type { SpaceState, AreaView, IdeaView } from "./record/replay";
 export { ideaIn } from "./record/replay";
-export type { NoteRef, Note, NoteVersion } from "./notes/notes";
-export type * from "./types";
+export type { Notebook, NotebookView, CardView } from "./notes/notebook";
+export { PANEL_WIDTH } from "./notes/notes-device";
+export { coverOf } from "./notes/notes-cover";
+export { NOTE_MAX as REPORT_NOTE_MAX } from "./record/note";
 
-export type { HomeSummary } from "./record/home";
-export type * from "./ids";
-export { isId, newId } from "./ids";
-export type { Port, RecordFiles, DeviceFiles, DirEntry, ModelsPort, ProviderId, ProviderStatus, ProviderState, ProviderPatch, ModelInfo, ModelChoice, ModelErrorCode, Tier, Tiers, ChatMessage, CompleteRequest, Completion, ProviderUsage, UsageFact, UsageWindow } from "./port";
-export { PROVIDER_IDS, TIERS } from "./port";
-export type { UpdateStatus, UpdatesOff, UpdatesPort } from "./port";
-export { updateLine } from "./device/updates";
-export { listed } from "./content/steps";
-export { CAPABILITIES, DIAGRAM_KINDS, MAX_DIAGRAM_CHARS, cleanDiagram, diagramProblem, repairMarkdown } from "./content/rich";
-export type { UpdateLine } from "./device/updates";
-export { ModelError, providersInUse, toModelError } from "./models/models";
-export { learnerMessage } from "./learner-message";
-export type { Models, AskOptions } from "./models/models";
-export type { TaskCalls } from "./models/call-log";
-
+// The workspace: the app's state, routes, and per-Space views.
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, Editing, SpaceView, HomeView, HistoryRead, ArchivedSpace } from "./workspace/workspace";
-export type { Route, HistoryRoute, SettingsSection } from "./workspace/route";
+export type { Workspace, Snapshot, SpaceView, HomeView, HistoryRead, ArchivedSpace } from "./workspace/workspace";
+export type { HistoryRoute, SettingsSection } from "./workspace/route";
 export { historyRoute } from "./workspace/route";
-export type { SpaceWork, SpaceWorkApi, NewSpaceState, OpeningState, AddingState, DraftArea, Tidied, WorkError } from "./spaces/spaces";
-export { ADD_LIMITS, newAreaProblem, newIdeaProblem } from "./spaces/spaces";
-export type { IdeaDraft } from "./drafting";
-export { AREA_NAMED, AREA_SPLIT_MARKER, IDEA_MARKER, IDEA_SPLIT_MARKER, OVERVIEW_MARKER, REDRAFT_MARKER, SPACE_MARKER, SPACE_SPLIT_MARKER } from "./drafting";
-export { SORTS, validSort } from "./sidebar/order";
+export type { Camera } from "./spaces/space-view";
+
+// Adding and splitting Spaces, areas and ideas.
+export type { SpaceWork, WorkError } from "./spaces/spaces";
+export { ADD_LIMITS, newIdeaProblem } from "./spaces/spaces";
+export type { SplitsState } from "./spaces/splits";
+export type { Offer } from "./learning/size";
+
+// Sidebar: order, width, folders, search.
+export { SORTS } from "./sidebar/order";
 export type { SortId } from "./sidebar/order";
 export { MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth } from "./sidebar/store";
 export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
-export type { Folder, Folders, PickerRow, DropTarget, Entry } from "./sidebar/folders";
-export { GROUPS, search, flatten, runs, words } from "./spaces/search";
-export type { SearchItem, SearchTarget, SearchGroup, Section, Hit, Snippet } from "./spaces/search";
-export { THEMES, TEXT_SIZES, WIDTHS, WINDOW_BUTTONS, resolveTheme, resolveMotion, windowFrame } from "./device/appearance";
-export type { Appearance } from "./device/appearance";
-export { GUIDES, providerName, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
-export type { Step, Tone } from "./models/providers";
+export type { Folder, PickerRow, DropTarget } from "./sidebar/folders";
+export { GROUPS, search, flatten, runs } from "./spaces/search";
+export type { SearchItem, SearchGroup } from "./spaces/search";
+
+// Device: appearance, updates, icons and colours.
+export { THEMES, TEXT_SIZES, WIDTHS, WINDOW_BUTTONS, resolveTheme, resolveMotion } from "./device/appearance";
+export { updateLine } from "./device/updates";
+export { whenIconsLoaded, iconsLoaded, NO_ICON, styleOf, searchIcons } from "./look/style";
+export type { IconEntry } from "./look/style";
+export { HUES, colourOfHue } from "./record/colour";
+
+// The port's value types the UI shows (the `Port` itself is for the desktop).
+export type { Port, ProviderId, ProviderStatus, ProviderPatch, ModelChoice, Tier, Tiers, Completion, ProviderUsage, UsageWindow, UpdateStatus, StorageInfo, Platform, RandomPort } from "./port";
+export { PROVIDER_IDS, TIERS } from "./port";
+
+// Models: providers, tiers, tasks, settings, usage, and the activity of calls.
+export { providersInUse } from "./models/models";
+export type { Models } from "./models/models";
+export type { TaskCalls } from "./models/call-log";
+export { learnerMessage } from "./learner-message";
+export { GUIDES, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
+export type { Tone } from "./models/providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
-export type { TierMenu, ModelEntry } from "./models/tiers";
-export { TASK_GROUPS, assemble, fixedPart, CONTRACT_HEAD } from "./models/tasks";
-export type { About, CallWords, TaskId, TaskInfo, TaskTable, TaskGroup, SystemPrompt } from "./models/tasks";
+export { fixedPart } from "./models/tasks";
+export type { TaskId } from "./models/tasks";
 export { TASKS } from "./tasks";
 export { MAX_INSTRUCTIONS } from "./models/task-settings";
-export type { TaskModel, TaskSetting, TaskSettings } from "./models/task-settings";
+export type { TaskModel, TaskSettings } from "./models/task-settings";
 export { DEFAULT_WORK_SETTINGS } from "./models/model-work-settings";
 export type { WorkSettings } from "./models/model-work-settings";
-export { chosenKey, countLine, modelName, unreachable } from "./models/customize";
-export type { TaskRow, TaskChoice } from "./models/customize";
-export type { ShellPort, StorageInfo, AppInfo, Platform } from "./port";
+export { chosenKey, countLine } from "./models/customize";
+export type { TaskRow } from "./models/customize";
+export { resetsIn, tone, usedText, windowName } from "./models/usage";
+export { waitedFor, canRetry, doneLine, endedBetween } from "./models/activity";
+export type { ActivityView, ModelCall, QueuedCall } from "./models/activity";
 
-export { icons, whenIconsLoaded, iconsLoaded, NO_ICON, iconOf, iconShortlist, chosenIcon, chosenHue, newSpaceColour, styleOf, searchIcons } from "./look/style";
-export { HUES, DEFAULT_HUE, hueOf, colourOfHue, fallbackColour } from "./record/colour";
-export type { IconEntry, Style } from "./look/style";
-export { checkTap, layoutTap, tapAnswer, tapGrade, startingAnswer, answerOf, validateTapQuestion, blankMark, blanksOf, numberedDiagram, isPairing } from "./learning/taps";
-export { checkFill, fillAnswer, promptParts, unreadableGaps, validateFillQuestion } from "./learning/fill";
-export type { FillResult, GapResult } from "./learning/fill";
+// Questions, answers and marks: checking and laying out what the learner answers.
+export { checkTap, layoutTap, tapGrade, startingAnswer, answerOf, blankMark, numberedDiagram } from "./learning/taps";
+export type { TapResult, TapLayout, DraftAnswer } from "./learning/taps";
+export { checkFill, promptParts, unreadableGaps } from "./learning/fill";
+export type { FillResult } from "./learning/fill";
 export { kindOf } from "./learning/kinds";
-export type { QuestionKind } from "./learning/kinds";
-export type { TapResult, TapLayout, DraftAnswer, OptionMark } from "./learning/taps";
-export type { RandomPort } from "./port";
-export type { Notebook, NotebookView, CardView, Choice } from "./notes/notebook";
-export { recentRead } from "./notes/reads";
-export { PANEL_WIDTH } from "./notes/notes-device";
-export type { Camera, SpaceViews, SpaceViewState } from "./spaces/space-view";
-export { coverOf } from "./notes/notes-cover";
-export type { CoverPage } from "./notes/notes-cover";
-export type { Recent } from "./notes/reads";
-export { firstLine, bodyOf } from "./notes/note-text";
-export type { ExportFile } from "./port";
-export { learningOf, nextNewIdea, nextNewIdeas } from "./learning";
-export type { SpaceLearning, IdeaStanding, PointStanding, Level } from "./learning";
-export { DEFAULT_RULES } from "./learning/rules";
-export type { Rules } from "./learning/rules";
-export { resetsIn, tone, usedText, windowName, windowUse } from "./models/usage";
-export { waitedFor, canRetry, createActivity, doneLine, endedBetween, RECENT_KEPT } from "./models/activity";
-export type { Activity, ActivityView, CallOutcome, CallTrack, ModelCall, QueuedCall } from "./models/activity";
-export { createLessons, lessonIsReady } from "./study/lessons";
-export type { Lessons, LessonState, LessonError, LessonsDeps } from "./study/lessons";
-export { createTeaching, BANK_MARKER, REFILL_MARKER, WHOLE_MARKER, LESSON_MARKER, CHECK_MARKER, BANK_TASK, REFILL_TASK, WHOLE_TASK, LESSON_TASK, CHECK_TASK } from "./teaching";
-export type { Teaching, LessonPreview } from "./teaching";
-export { nextQuestion, refillNeed, runningOut, needOf, needsWhole, spentTransfers, MIN_TYPES } from "./learning/bank";
-export type { Teaching as TeachingWrite, TeachingQuestion, WrongRef } from "./record/space";
-
-export { markFromTicks, overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
-export type { OverallWord, SelfMark, MarkedPoint } from "./learning/marks";
-export { gradeAnswers, GRADE_TASK, GRADE_MARKER, readDraft, writeDraft, clearDraft, dispute, report as reportObjection } from "./grading";
-export { NOTE_MAX as REPORT_NOTE_MAX, cleanNote } from "./record/note";
-export type { GradeAsk, Graded, GradedPoints, Objection } from "./grading";
-export { createGrader, waitingIn } from "./study/grader";
-export type { Grader, GraderState, GraderDeps, Waiting } from "./study/grader";
+export { listed } from "./content/steps";
+export { cleanDiagram, diagramProblem } from "./content/rich";
+export { overallWord, selfMarks, selfGrade, MARK_WORDS } from "./learning/marks";
+export type { OverallWord } from "./learning/marks";
 export { quoted, succeeded, readAnswer } from "./learning/evidence";
-export type { Outcome } from "./learning/evidence";
-export type { Offer, Proposable, Proposal, ProposalPart, SplitsApi, SplitsState, SplitsError } from "./spaces/splits";
-export { offerKey } from "./learning/size";
-export { createStudy } from "./study/study";
-export { createTutor, ABOUT_SELECTION, ASK_MARKER, EXPLAIN_MARKER, ASK_TASK, EXPLAIN_TASK, MAX_PASSAGE_CHARS, passageOf } from "./tutor";
-export type { AboutSelection, Tutor, TutorState, TutorContext } from "./tutor";
-export type { Study, IdeaSession, Step as StudyStep, Ask, Tag } from "./study/study";
-export type { Plan, PlanDot, PlanGroup, PlanGroupKind, PlanWhat, Look } from "./study/plan";
-export type { PointResult, MarkPoint } from "./study/answers";
-export { createSittings } from "./study/sittings";
-export type { Sittings, SittingState, SittingStep, SittingPart, BeginOptions, Chosen, Intent, Close } from "./study/sittings";
-export type { Sit } from "./study/study";
+
+// Learning standing and the rules behind it.
+export type { SpaceLearning, Level } from "./learning";
+export { DEFAULT_RULES } from "./learning/rules";
+
+// Studying: sessions, plans, sittings, the tutor.
+export type { Study, IdeaSession, Ask, Tag } from "./study/study";
+export type { Plan, PlanDot, PlanWhat, Look } from "./study/plan";
+export type { PointResult } from "./study/answers";
+export type { SittingState, SittingPart, Chosen } from "./study/sittings";
+export type { Intent, Close } from "./learning/sitting";
+export { ABOUT_SELECTION } from "./tutor";
+export type { AboutSelection, TutorState } from "./tutor";
+export { passageOf } from "./tutor/prompt";

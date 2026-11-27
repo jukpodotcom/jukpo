@@ -42,7 +42,7 @@ export const ASKED_WORDS = {
   practice: "Practice",
 } as const;
 /** How an answer went, in the learner's words; never a score. */
-export const RESULT_WORDS = {
+const RESULT_WORDS = {
   correct: "Correct",
   partly: "Partly right",
   notYet: "Not yet",
@@ -50,10 +50,10 @@ export const RESULT_WORDS = {
   pending: "Not graded yet",
 } as const;
 export type AskedWord = (typeof ASKED_WORDS)[keyof typeof ASKED_WORDS];
-export type ResultWord = (typeof RESULT_WORDS)[keyof typeof RESULT_WORDS];
+type ResultWord = (typeof RESULT_WORDS)[keyof typeof RESULT_WORDS];
 
 /** One answer, as its row shows it. */
-export interface AnswerLine {
+interface AnswerLine {
   /** The idea to open from the row; null when it cannot be opened now (removed, merged away, or its Space archived). */
   readonly idea: IdeaId | null;
   /** The idea's title when the answer was given. */
@@ -94,7 +94,7 @@ type Run = { area: string; by: By; count: number; titles: string[] } | { areas: 
 type Line = { -readonly [K in keyof HistoryEntry]: HistoryEntry[K] };
 
 /** Where the lines are read for: the Space, and which ideas can be opened now (none, if not said). */
-export interface HistoryOf {
+interface HistoryOf {
   readonly space: SpaceId;
   opens?(idea: IdeaId): boolean;
 }
@@ -296,7 +296,7 @@ export function activityWords(d: Pick<ActivityDay, "answers" | "changes">): stri
   return parts.length ? parts.join(", ") : "Nothing";
 }
 
-export interface ActivityCell extends ActivityDay {
+interface ActivityCell extends ActivityDay {
   /** Answers and changes together: how strongly the cell is coloured. */
   readonly count: number;
   readonly future: boolean;
