@@ -42,6 +42,7 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "foc
     const work = (async () => {
       do {
         again.delete(space);
+        // Settling is the lesson cache's own work and reports its failures there; this loop only goes on.
         await lessons.settle(space).catch(() => undefined);
       } while (again.has(space));
       // Same continuation as the check above: an ask can never fall between "no more asks" and "not running".
@@ -65,6 +66,7 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "foc
       // Its work before every other Space's in the waiting line.
       if (now && now !== was) {
         settle(now);
+        // Preparing ahead is a guess at what is wanted next: the lesson is asked for when it is opened if this did not.
         void lessons.prepare(now).catch(() => undefined);
       }
     },
@@ -73,6 +75,7 @@ export function createLessonWork(lessons: Pick<Lessons, "settle" | "show" | "foc
       void lessons.prepare(space).catch(() => undefined);
     },
     ideasChanged(space, ideas) {
+      // A lesson that cannot be written again stays as it is, stale and readable.
       for (const idea of ideas) void lessons.regenerate(space, idea).catch(() => undefined);
     },
     async idle() {

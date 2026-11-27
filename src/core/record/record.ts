@@ -279,6 +279,7 @@ export interface LearningRecord {
 
 /** The learner's `rules.json` over the app's rules, key by key (see `parseRules`). */
 async function loadRules(port: Port): Promise<Rules> {
+  // Rules that cannot be read are the app's own.
   return parseRules(await port.device.readText(DEVICE_FILES.rules).catch(() => null));
 }
 
@@ -442,6 +443,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       if (isMarker(id, text)) out.add(id);
       else if (text !== null && !damagedMarkers.has(id)) {
         damagedMarkers.add(id);
+        // A copy of a damaged marker is for a person to look at; if it cannot be made the marker is still refused.
         await port.device.writeText(`damaged/erased-${id}.json`, text).catch(() => undefined);
       }
     }

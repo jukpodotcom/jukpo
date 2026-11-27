@@ -130,8 +130,15 @@ const failure = (e: unknown): SplitsError => {
 
 const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => list[n]!);
 
-/** What `accept` writes, worked out when the proposal was made: names and ids only. */
-type Writer = (options: { folder?: boolean }) => Promise<void>;
+/**
+ * What `accept` writes, worked out when the proposal was made: names and ids only. The split itself throws if it is not
+ * written. Once it is, what is only added to it can fail without undoing it: the writer then says, in a sentence for the
+ * learner, what is missing (null when nothing is), and `accept` tells it with "Done".
+ */
+type Writer = (options: { folder?: boolean }) => Promise<string | null>;
+
+const LINKS_LOST = "the order the new ideas build on one another could not be saved";
+const STYLE_LOST = "the colour and icon could not be copied to the new Spaces";
 
 export function createSplits(deps: SplitsDeps): SplitsApi {
   let state: SplitsState = { proposal: null, notice: null };
@@ -185,9 +192,12 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           const ids = await handle.splitIdea(idea.id, plan.parts.map((p, i) => ({
             title: titles[i]!, kind: p.kind as IdeaKind, afterThis: i === 0 && mine1 && idea.afterThis !== "" ? idea.afterThis : p.afterThis, keyPoints: groups[i]!,
           })), { expect: { [idea.id]: idea.keyPoints.map((k) => k.id) } });
-          // Each part builds on the one before it (the order the points are best learned in). The links are a courtesy: if one cannot be made, the split stands.
-          for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => undefined);
+          // Each part builds on the one before it (the order the points are best learned in). If a link cannot be written the
+          // split stands (undoing it is not possible), and the learner is told rather than shown a finished split.
+          let linksLost = false;
+          for (let i = 1; i < ids.length; i++) await handle.setBuildsOn(ids[i]!, ids[i - 1]!).catch(() => void (linksLost = true));
           deps.regenerate?.(space, ids);
+          return linksLost ? LINKS_LOST : null;
         };
         set({ proposal: { ...opening, phase: "ready", parts } });
         return;
@@ -202,6 +212,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
         writer = async () => {
           await handle.mergeIdeas([small.id], into.id, { expect: { [small.id]: small.keyPoints.map((k) => k.id), [into.id]: into.keyPoints.map((k) => k.id) } });
           deps.regenerate?.(space, [into.id]);
+          return null;
         };
         set({
           proposal: {
@@ -228,6 +239,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
           await handle.splitArea(area.id as AreaId, plan.parts.map((p, i) => ({
             title: titles[i]!, afterThis: i === 0 && mine1 && area.afterThis !== "" ? area.afterThis : p.afterThis, ideas: pickAt(area.ideas, p.ideas).map((x) => x.id),
           })), { expect: { [area.id]: area.ideas.map((x) => x.id) } });
+          return null;
         };
         set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p, i) => ({ title: titles[i]!, items: pickAt(area.ideas, p.ideas).map((x) => x.title), level: null })) } });
         return;
@@ -244,11 +256,13 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       writer = async (options) => {
         const made = await record.splitSpace(space, plan.parts.map((p) => ({ title: p.title, areas: pickAt(areas, p.areas).map((a) => a.id as AreaId) })), { expect: areas.map((a) => a.id as AreaId) });
         // The new Spaces take the old one's colour and icon.
+        let styleLost = false;
         for (const id of made) {
           const style = { ...(current.colour ? { colour: current.colour } : {}), ...(current.icon ? { icon: current.icon } : {}) };
-          if (Object.keys(style).length > 0) await record.space(id).set(id, style).catch(() => undefined);
+          if (Object.keys(style).length > 0) await record.space(id).set(id, style).catch(() => void (styleLost = true));
         }
         if (options.folder) deps.folder?.(current.title, made);
+        return styleLost ? STYLE_LOST : null;
       };
       set({ proposal: { ...opening, phase: "ready", parts: plan.parts.map((p) => ({ title: p.title, items: pickAt(areas, p.areas).map((a) => a.title), level: null })) } });
     } catch (e) {
@@ -266,6 +280,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       return () => void listeners.delete(listener);
     },
     async load() {
+      // A file that cannot be read is no dismissals: offers are made again, which costs nothing.
       dismissed = parseDismissed(await deps.device.readText(DISMISSED).catch(() => null));
     },
     offers(space) {
@@ -281,9 +296,9 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       if (!p || p.phase !== "ready" || !write) return;
       set({ proposal: { ...p, phase: "writing" } });
       try {
-        await write(options);
+        const missing = await write(options);
         writer = null;
-        set({ proposal: null, notice: "Done. Nothing you answered was lost." });
+        set({ proposal: null, notice: missing === null ? "Done. Nothing you answered was lost." : `Done, and nothing you answered was lost, but ${missing}.` });
         await deps.changed();
       } catch (e) {
         fail(p, e);

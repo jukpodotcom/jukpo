@@ -334,6 +334,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
     form({ stage: "sketch", phase: "drafting", question: null, title: "", icon: null, areas: [], error: null, thoughts: "" });
     // The icon shortlist is made from the catalogue: have it before the request is made.
+    // Without the catalogue the shortlist is empty and the model chooses an icon unaided.
     await whenIconsLoaded().catch(() => undefined);
     if (mine !== epoch) return null;
     const draft = deps.drafting.spaceOrAsk(goal, { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk }, (partial) => {

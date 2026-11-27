@@ -296,6 +296,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let rules: Rules = DEFAULT_RULES;
   const lessons = createLessons({
     models, teaching: createTeaching(models), record: () => record, rules: () => rules, now: () => port.clock.now(), changed: () => read(),
+    // A lesson cache that cannot be read starts empty: what it kept is only a guess at what to prepare.
     memory: { read: () => port.device.readText(DEVICE_FILES.lessons).catch(() => null), write: (text) => port.device.writeText(DEVICE_FILES.lessons, text) },
   });
   // When lesson work is asked for outside an idea's session: a Space opened, the record changed, the start, an area written, a split.
@@ -326,6 +327,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
   // The model's reading of an answer is an event like any other: the screens read the record again when a batch is over.
   grader.subscribe(() => {
+    // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void read().catch(() => undefined);
   });
   /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
@@ -424,6 +426,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   async function enter(space: SpaceId, place: Place): Promise<void> {
     const move = moves;
     const still = () => moves === move;
+    // A Space that cannot be read has no idea to keep a place in: the route falls back as if it were gone.
     const st = place.kind === "idea" && record ? await record.space(space).state().catch(() => null) : null;
     if (!still()) return;
     const on = { page: "space", space } as const;
@@ -560,6 +563,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** Starts once: a second call (a remounted window) waits for the first. */
   async function begin(): Promise<void> {
+    // A sidebar, appearance or rules file that cannot be read is the default: nothing the learner wrote is lost by showing it.
     const sidebar = parseSidebar(await port.device.readText(SIDEBAR).catch(() => null));
     const appearance = parseAppearance(await port.device.readText(APPEARANCE).catch(() => null));
     // The rules come first: the device's reads are kept for the window they name.
@@ -646,6 +650,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
+    // Never rejects (an intent's failure is the session's `error`); the catch only keeps `opening` from throwing.
     if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
     if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
@@ -774,6 +779,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       return record ? (await lastReading(record)).activity(id) : [];
     },
     async readOverview(id) {
+      // An overview that cannot be read is no overview: the page offers to write it.
       return record ? record.space(id).overview().catch(() => null) : null;
     },
     async readHome() {

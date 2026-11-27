@@ -18,6 +18,7 @@ export async function readContext(space: Pick<SpaceHandle, "state" | "lesson" | 
   const state = await space.state();
   const view = ideaIn(state, idea);
   if (!view) return null;
+  // A lesson or note that cannot be read is left out of what the tutor is told: it answers from what it has.
   const [lesson, note] = await Promise.all([space.lesson(idea).catch(() => null), space.readNote({ idea }).catch(() => null)]);
   const body = note ? bodyOf(note.text) : "";
   return {
