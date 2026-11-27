@@ -963,7 +963,7 @@ for (const [scheme, theme] of THEMES) {
       await expect(win.getByTestId("start")).toBeVisible();
       await rest(win);
       await snap(win, "120-sitting-start-on-space", theme);
-      await win.getByTestId("start-sitting").click();
+      await win.getByTestId("start-review").click();
       // The first question is missed: where its point is taught comes next.
       await win.getByText(/^Wrong \d$/).first().click();
       await win.getByRole("button", { name: "Next" }).click();
@@ -1000,6 +1000,14 @@ for (const [scheme, theme] of THEMES) {
       await scaled(app, win);
       await win.emulateMedia({ colorScheme: scheme });
       await win.locator('aside [data-space="Hashing"]').click();
+      // A half-read lesson and review: the whole offer with each part alone, then in a narrow window.
+      await expect(win.getByTestId("start")).toContainText("Review what\u2019s ready, then continue Replication.");
+      await rest(win);
+      await snap(win, "120b-sitting-start-continue", theme);
+      await scaled(app, win, 700, 700);
+      await rest(win);
+      await snap(win, "120c-sitting-start-narrow", theme);
+      await scaled(app, win);
       await win.getByTestId("start-sitting").click();
       await win.getByText(/^Right \d$/).click();
       await win.getByRole("button", { name: "Next" }).click();

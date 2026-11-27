@@ -32,7 +32,7 @@ test("Review: a miss is taught again at once, asked again in a new form after ot
   try {
     const win = await app.firstWindow();
     await openSpace(win);
-    await expect(win.getByTestId("start-review")).toHaveText("Review");
+    await expect(win.getByTestId("start-review")).toHaveText("Only review");
     await win.getByTestId("start-review").click();
     // A review question is cold: no practice tag.
     await expect(win.getByTestId("sitting-kind")).toContainText("Revisit · ");
@@ -80,8 +80,10 @@ test("Both: what is ready first, then the half-read idea with its recap, and the
   try {
     const win = await app.firstWindow();
     await openSpace(win);
-    await expect(win.getByTestId("start-learn")).toHaveText("Continue: Half");
-    await expect(win.getByTestId("start-sitting")).toHaveText("Both");
+    await expect(win.getByTestId("start")).toContainText("Pick up where you left off");
+    await expect(win.getByTestId("start")).toContainText("Review what\u2019s ready, then continue Half.");
+    await expect(win.getByTestId("start-learn")).toHaveText("Only the lesson");
+    await expect(win.getByTestId("start-sitting")).toHaveText("Start");
     await win.getByTestId("start-sitting").click();
     await expect(win.getByTestId("sitting-kind")).toContainText("Due");
     await expect(win.getByTestId("practice-tag")).toHaveCount(0);
@@ -127,7 +129,8 @@ test("a visit has no length: review, a new idea and a question on what its expla
     await openSpace(win);
     // Three ways in, no length to choose, and no count or time shown.
     const start = win.getByTestId("start");
-    await expect(start.getByRole("button")).toHaveText(["Learn next: Fresh one", "Review", "Both"]);
+    await expect(start).toContainText("Review what\u2019s ready, then learn Fresh one.");
+    await expect(start.getByRole("button")).toHaveText(["Only the lesson", "Only review", "Start"]);
     await expect(win.getByRole("radio")).toHaveCount(0);
     await expect(start).not.toContainText(/min|\d/i);
     await win.getByTestId("start-sitting").click();
@@ -204,9 +207,11 @@ test("Keep going with Practice asks what is begun, labelled as practice, round a
   try {
     const win = await app.firstWindow();
     await openSpace(win);
-    // Nothing to learn: no Learn button.
+    // Nothing to learn: no lesson to pick alone, and the one way in says what it does.
     await expect(win.getByTestId("start-learn")).toHaveCount(0);
-    await win.getByTestId("start-sitting").click();
+    await expect(win.getByTestId("start")).toContainText("Review what\u2019s ready.");
+    await expect(win.getByTestId("start-review")).toHaveText("Review");
+    await win.getByTestId("start-review").click();
     await right(win);
     await win.getByRole("button", { name: "Next" }).click();
     await win.getByTestId("keep-going-practice").click();
@@ -238,7 +243,7 @@ test("Start is on the Space's page, not on Home, and the path is keyboard-only",
     await win.locator('aside [data-space="Hashing"]').click();
     await expect(win.getByTestId("start")).toBeVisible();
     const focused = () => win.evaluate(() => document.activeElement?.textContent ?? "");
-    await win.getByTestId("start-sitting").focus();
+    await win.getByTestId("start-review").focus();
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("sitting-question")).toBeVisible();
     await expect(win.getByText(/min left/)).toHaveCount(0);
