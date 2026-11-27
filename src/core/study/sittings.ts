@@ -105,8 +105,8 @@ export interface Chosen {
 export interface Sittings {
   state(): SittingState | null;
   subscribe(listener: () => void): () => void;
-  /** What Start offers in `space`, or (no Space given) in the Space a visit for Both would sit in now; null if there is nothing to do. */
-  chosen(space?: SpaceId): Promise<Chosen | null>;
+  /** What Start offers in `space`; null if there is nothing to do. */
+  chosen(space: SpaceId): Promise<Chosen | null>;
   /**
    * Starts a sitting; false (and nothing started) if no Space has anything to do for the intent. Resolves once its first step is shown, which
    * may wait on a model (a first lesson being written); `accepted` is told the Space as soon as the sitting is under way, before
@@ -404,7 +404,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async chosen(space) {
       try {
         const all = await candidates(await deps.reading());
-        const found = all.find((c) => c.id === (space ?? chooseSpace(all, "both") ?? chooseSpace(all, "practice")));
+        const found = all.find((c) => c.id === space);
         const both = !!found && canSit(found.learning, "both", found.state);
         if (!found || !(both || canSit(found.learning, "practice", found.state))) return null;
         const lesson = lessonNext(found.state, found.learning);

@@ -93,7 +93,7 @@ const tick = (port: FakePort) => (port.time.now += 60_000);
 
 const home = async (w: Workspace) => {
   await w.refresh();
-  await Promise.all([w.readHome(), w.sittings.chosen()]);
+  await w.readHome();
 };
 const spacePage = async (w: Workspace, id: SpaceId) => {
   await w.refresh();
@@ -101,7 +101,7 @@ const spacePage = async (w: Workspace, id: SpaceId) => {
 };
 const search = async (w: Workspace) => {
   await w.refresh();
-  await Promise.all([w.readHome(), w.sittings.chosen(), w.searchIndex(), w.searchNotes()]);
+  await Promise.all([w.readHome(), w.searchIndex(), w.searchNotes()]);
 };
 
 /**
@@ -201,11 +201,11 @@ describe("one refresh reads each Space once", () => {
     const marker = JSON.parse((await port.record.readText("jukpo-record.json"))!) as Record<string, unknown>;
     port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
     const w = createWorkspace(port);
-    // The start's reading is held at its listing of the Spaces while Home, Start's offer and a Space's grid ask.
+    // The start's reading is held at its listing of the Spaces while Home and a Space's grid ask.
     const held = holdListing(port);
     const starting = w.start();
     await held.reached;
-    const count = await counted(port, () => Promise.all([w.readHome(), w.sittings.chosen(), w.readActivity(ids[0]!), w.readHome()]));
+    const count = await counted(port, () => Promise.all([w.readHome(), w.readActivity(ids[0]!), w.readHome()]));
     // One reading for them all: each Space once (its one file read), and once more for its activity's days, worked out the first
     // time they are asked; the marker read once.
     expect(count).toEqual({ spaceReads: 40, lists: 84, readTexts: 41 });

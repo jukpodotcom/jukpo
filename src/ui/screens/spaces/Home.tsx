@@ -24,7 +24,6 @@ import { nextOf } from "../../components/Standing";
 import { SpaceTile, colourVar } from "../../style/SpaceTile";
 import { cardsLeft, HISTORY, WORDS } from "../../app/words";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
-import { Start } from "../sitting/Start";
 import { useHome } from "../../app/useRead";
 import { FullGraph, useHomeGraph } from "./HomeGraph";
 
@@ -117,8 +116,6 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
           }}
         />
       </Banner>
-
-      <Start />
 
       {(() => {
         const going = home.spaces.flatMap(({ entry, state, learning }) =>

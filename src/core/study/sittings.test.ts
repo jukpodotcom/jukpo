@@ -365,14 +365,13 @@ describe("misses", () => {
 });
 
 describe("what Start offers", () => {
-  it("in a Space: the lesson Learn would give and whether anything is ready; with no Space, the one Both would sit in", async () => {
+  it("the lesson Learn would give and whether anything is ready", async () => {
     const w = await world(2);
     expect(await w.sittings.chosen(w.spaceId)).toEqual({ space: w.spaceId, title: "S", learn: { idea: expect.any(String), title: "Idea 0", continued: true }, review: true, practice: false, both: true });
-    expect(await w.sittings.chosen()).toMatchObject({ space: w.spaceId });
     const fresh = await world(1, { unread: true });
-    expect(await fresh.sittings.chosen()).toMatchObject({ learn: { title: "Idea 0", continued: false }, review: false });
+    expect(await fresh.sittings.chosen(fresh.spaceId)).toMatchObject({ learn: { title: "Idea 0", continued: false }, review: false });
     expect(await fresh.sittings.begin({ intent: "review" })).toBe(false);
-    expect(await (await world(0)).sittings.chosen()).toBeNull();
+    expect(await (async () => { const e = await world(0); return e.sittings.chosen(e.spaceId); })()).toBeNull();
   });
 
   it("Practise in Review's place when nothing is ready but a begun idea has questions; a practice visit's first answer of the day counts", async () => {
