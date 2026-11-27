@@ -111,7 +111,7 @@ function Body({ ask, study, rules, showTag, activity: given, hint, detail: given
   const report = reports ? (note: string) => reports.error(note, about) : undefined;
 
   return (
-    <div aria-label="Question" role="group" data-testid="ask" {...askable(answered)} className="divide-y divide-line">
+    <div aria-label="Question" role="group" data-testid="ask" data-answered={answered || undefined} {...askable(answered)} className="divide-y divide-line">
       {q.form === "tap" && ask.layout && (
         <TapAsk
           question={q}
