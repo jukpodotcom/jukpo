@@ -21,7 +21,7 @@ import { TIER_INFO, keptName, tierMenu } from "./tiers";
 const tierLabel = (tier: Tier): string => TIER_INFO.find((t) => t.id === tier)!.label;
 
 /** A model as a person reads it: "Opus 5.5 · Claude"; its id with a capital if the provider does not list it now. */
-export const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string => `${keptName(statuses, choice)} · ${providerName(choice.provider)}`;
+const modelName = (statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string => `${keptName(statuses, choice)} · ${providerName(choice.provider)}`;
 
 export interface TaskRow {
   readonly task: TaskInfo;
@@ -80,7 +80,7 @@ export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSetti
 }
 
 /** Why a model chosen for a task cannot answer now (its provider is off or not ready, or no longer offers it), once the providers have answered; else null. */
-export function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
+function unreachable(statuses: readonly ProviderStatus[] | null, choice: ModelChoice): string | null {
   const status = statuses?.find((s) => s.id === choice.provider);
   if (!status || status.state === "checking") return null;
   if (!status.enabled) return `${status.name} is turned off, so this task cannot be answered until it is on or the task goes back to its tier.`;
@@ -90,7 +90,7 @@ export function unreachable(statuses: readonly ProviderStatus[] | null, choice: 
 }
 
 /** One choice in a task's model menu: its key (stable, for the radio group), its words, and what choosing it saves (null: back to the task's own tier). */
-export interface TaskChoice {
+interface TaskChoice {
   readonly key: string;
   readonly label: string;
   readonly value: TaskModel | null;
@@ -116,7 +116,7 @@ export function taskModelMenu(tasks: TaskTable, statuses: readonly ProviderStatu
   };
 }
 
-export const choiceKey = (choice: ModelChoice): string => `${choice.provider}/${choice.model}`;
+const choiceKey = (choice: ModelChoice): string => `${choice.provider}/${choice.model}`;
 
 /** The key of what a task's menu has chosen now. */
 export const chosenKey = (settings: TaskSettings, task: TaskId): string => {

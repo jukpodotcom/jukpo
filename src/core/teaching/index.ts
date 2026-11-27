@@ -51,11 +51,11 @@ export { LESSON_MARKER, LESSON_TASK, MAX_CARDS, MAX_COMPLAINTS, MIN_CARDS, opene
 export { appearsIn } from "./shared";
 
 /** Work under way, with the model that did it. */
-export interface Taught<T> {
+interface Taught<T> {
   readonly result: Promise<{ readonly value: T; readonly by: ModelRef }>;
   stop(): void;
 }
-export interface CheckedLesson {
+interface CheckedLesson {
   readonly verdict: Verdict;
   /** False when no other provider could check. */
   readonly independent: boolean;

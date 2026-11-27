@@ -87,7 +87,7 @@ import type { ModelRef, Question } from "../types";
 import { MAX_COMPLAINTS } from "../teaching";
 import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, RefillPoint, Teaching as Teacher } from "../teaching";
 
-export interface LessonError {
+interface LessonError {
   readonly code: ModelErrorCode | "RECORD";
   readonly message: string;
 }
@@ -115,7 +115,7 @@ export interface LessonState {
 export const lessonIsReady = (state: LessonState | null): boolean => state?.phase === "ready";
 
 /** Whether the job is at work: writing the lesson, or (a first lesson, kept) writing its first bank. */
-export const busy = (state: LessonState | null): boolean => state?.phase === "writing" || state?.step === "questions";
+const busy = (state: LessonState | null): boolean => state?.phase === "writing" || state?.step === "questions";
 
 export interface Lessons {
   /** An idea's lesson work, or null if none has been started or it was stopped. */
@@ -193,7 +193,7 @@ export interface LessonReport {
 /** The work a report started: a question to take a withdrawn one's place, the lesson written again, none (past the day's rewrites: "capped"), or none needed. */
 export type ReportAnswer = "replace" | "rewrite" | "capped" | "none";
 
-export interface LessonsDeps {
+interface LessonsDeps {
   models: Models;
   teaching: Teacher;
   record(): LearningRecord | null;
@@ -208,7 +208,7 @@ export interface LessonsDeps {
 
 /** The pause before work prepared ahead that failed is tried again: this long after the first failure, doubling, never more than the cap. */
 export const RETRY_FIRST_MS = 30_000;
-export const RETRY_CAP_MS = 3_600_000;
+const RETRY_CAP_MS = 3_600_000;
 const pause = (failures: number): number => Math.min(RETRY_CAP_MS, RETRY_FIRST_MS * 2 ** Math.max(0, failures - 1));
 
 const errorOf = (e: unknown): LessonError => {

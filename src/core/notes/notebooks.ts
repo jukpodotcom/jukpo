@@ -17,7 +17,7 @@ import type { LearningRecord } from "../record/record";
 import { createNotebook, type Notebook } from "./notebook";
 import type { NotesDevice, Stash } from "./notes-device";
 
-export interface Notebooks {
+interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
   get(space: SpaceId): Notebook;
   /** Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one kept. */
@@ -28,7 +28,7 @@ export interface Notebooks {
   keepSpaces(live: ReadonlySet<SpaceId>, rescue: (space: SpaceId, drafts: Stash) => Promise<void>, rescued: (space: SpaceId) => void, notKept: (space: SpaceId) => void): void;
 }
 
-export interface NotebooksDeps {
+interface NotebooksDeps {
   record(): LearningRecord | null;
   device: NotesDevice;
   now(): number;

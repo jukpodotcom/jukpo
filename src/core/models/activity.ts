@@ -34,7 +34,7 @@ import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from 
 import type { About, CallWords, TaskId } from "./tasks";
 
 /** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
-export type CallOutcome = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
+type CallOutcome = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
 export interface ModelCall {
   /** Unique within this window's life. */

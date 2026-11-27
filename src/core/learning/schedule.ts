@@ -67,7 +67,7 @@ export const waitFor = (days: number, rules: Rules): number => Math.max(0, days 
 
 const gapDays = (step: number, rules: Rules): number => rules.gapsDays[Math.min(Math.max(step, 0), rules.gapsDays.length - 1)]!;
 /** The nominal wait after `step`, in ms. */
-export const gapMsOf = (step: number, rules: Rules): number => gapDays(step, rules) * DAY_MS;
+const gapMsOf = (step: number, rules: Rules): number => gapDays(step, rules) * DAY_MS;
 
 /** A point whose lesson was first read at `firstRead` (null: never read), before any exposure is folded in. */
 export function start(firstRead: number | null, rules: Rules): Track {
@@ -80,7 +80,7 @@ export const expose = (t: Track, at: number): Track => (t.exposedAt !== null && 
 /** The gap a recall at `at` survived: the time since the point's last exposure, or null if it had none. */
 export const survivedAt = (t: Track, at: number): number | null => (t.exposedAt === null ? null : at - t.exposedAt);
 
-export interface Answer {
+interface Answer {
   readonly at: number;
   readonly counts: "cold" | "practice";
   /** The mark that times the return (`Outcome.timing`); null while the answer has no grade for this point. */

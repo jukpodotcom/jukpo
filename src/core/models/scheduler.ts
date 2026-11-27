@@ -58,12 +58,12 @@ export interface CallRequest {
 }
 
 /** A call waiting for a turn: its request (the very object given to `schedule`), and whether it was asked for. */
-export interface WaitingCall {
+interface WaitingCall {
   readonly request: CallRequest;
   readonly asked: boolean;
 }
 
-export interface Scheduler {
+interface Scheduler {
   /** A call that runs `start` when its turn comes. */
   schedule(request: CallRequest, start: () => Completion): Completion;
   /** Keep a multi-call job's place between its calls, without taking a slot. Returns the release. */

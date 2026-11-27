@@ -13,7 +13,7 @@ import { Scope, spaceHome } from "./log";
 import type { SpaceId } from "../ids";
 import type { Port } from "../port";
 
-export type ErrorCode =
+type ErrorCode =
   | "read-only"   // the record or the Space was made by a newer Jukpo, or is retired or deleted: nothing may be written
   | "damaged"     // the record's own marker does not parse: it is left alone and the record does not open
   | "missing"     // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty): nothing is made

@@ -44,13 +44,13 @@ export type { Offer, Proposable } from "../learning/size";
 
 const DISMISSED = DEVICE_FILES.offers;
 
-export interface SplitsError {
+interface SplitsError {
   readonly code: ModelErrorCode | "RECORD";
   readonly message: string;
 }
 
 /** One part of a proposal, in words the learner reads. */
-export interface ProposalPart {
+interface ProposalPart {
   readonly title: string;
   /** The key points, ideas or areas that go into it, as the learner knows them. */
   readonly items: readonly string[];
@@ -58,7 +58,7 @@ export interface ProposalPart {
   readonly level: Level | null;
 }
 
-export interface Proposal {
+interface Proposal {
   readonly space: SpaceId;
   readonly offer: Proposable;
   readonly phase: "drafting" | "ready" | "writing" | "failed";
@@ -94,7 +94,7 @@ export interface SplitsApi {
   dismissNotice(): void;
 }
 
-export interface SplitsDeps {
+interface SplitsDeps {
   drafting: Drafting;
   record(): LearningRecord | null;
   device: DeviceFiles;

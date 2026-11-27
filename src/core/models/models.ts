@@ -81,13 +81,13 @@ export function onThoughts(listener: (thoughts: string) => void): (status: Model
 }
 
 /** One reply under way for a task: the text, and the model that answered it, as resolved for this very call. */
-export interface Reply {
+interface Reply {
   readonly result: Promise<{ readonly text: string; readonly by: ModelRef }>;
   stop(): void;
 }
 
 /** A reply from a model on another provider than the one named, if any tier has one. */
-export interface ElsewhereReply {
+interface ElsewhereReply {
   readonly result: Promise<{ readonly text: string; readonly independent: boolean; readonly by: ModelRef }>;
   stop(): void;
 }
@@ -169,7 +169,7 @@ export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettin
 }
 
 /** The tier whose model answers `task`, or null when the task has a model of its own. A tier with none falls back to Standard, as `resolveTask` does. */
-export function resolveTier(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
+function resolveTier(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
   const chosen = settings[task]?.model;
   if (typeof chosen === "object") return null;
   const tier = chosen ?? tasks.info(task).tier;
@@ -183,7 +183,7 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
 }
 
 /** The models `askElsewhere` tries, in order: the task's own, then each tier's. */
-export const checkCandidates = (tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
+const checkCandidates = (tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
   [resolveTask(tasks, tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
 
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";

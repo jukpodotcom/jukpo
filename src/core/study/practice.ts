@@ -51,7 +51,7 @@ export interface PracticeAt {
 }
 
 /** What to put to the learner next. */
-export type Asked =
+type Asked =
   /** `again`: it was asked before in this session (the bank has all been asked; the top-up is worth asking for). */
   | { readonly to: "question"; readonly question: Question; readonly again: boolean }
   /** There is no question to give: nothing is written or due yet. */
@@ -66,13 +66,13 @@ export interface Tally {
 }
 
 /** "I already know this": the run's questions, or a wait while its unseen case is written. */
-export type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
+type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
 
 /** Next in a run: its next question, or its end. */
-export type KnowNext = { readonly to: "question"; readonly index: number; readonly question: Question } | { readonly to: "end" };
+type KnowNext = { readonly to: "question"; readonly index: number; readonly question: Question } | { readonly to: "end" };
 
 /** How a run that is over stands. `missed`: the first key point it missed, where the lesson opens. */
-export type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
+type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
 
 /** A round not yet begun. */
 export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0, offer: false };

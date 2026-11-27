@@ -14,7 +14,7 @@ const OFF: Record<UpdatesOff, string> = {
   "package-type": "this install type cannot update itself; use the AppImage, or install the new version by hand",
 };
 
-export interface UpdateLine {
+interface UpdateLine {
   /** The sentence to show. */
   readonly text: string;
   /** Why "Check for updates" is disabled, or null when it can be pressed. */

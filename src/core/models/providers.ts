@@ -16,7 +16,7 @@
  */
 import type { Platform, ProviderId, ProviderStatus } from "../port";
 
-export interface ProviderGuide {
+interface ProviderGuide {
   readonly name: string;
   /** Whose models these are, for someone the product's name tells nothing: "Google Gemini". None for an address that may be anyone's server. */
   readonly maker?: string;
@@ -115,7 +115,7 @@ export function planAdvice(status: ProviderStatus): string | null {
 }
 
 /** One numbered step: what to do, and a `command` to be copied as it is. A `guide` step ends with the install guide's link. */
-export interface Step {
+interface Step {
   readonly text: string;
   readonly command?: string;
   readonly guide?: string;

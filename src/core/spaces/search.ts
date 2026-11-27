@@ -127,7 +127,7 @@ function score(item: SearchItem, typed: readonly string[]): number | null {
   return total;
 }
 
-export interface Hit {
+interface Hit {
   readonly item: SearchItem;
   readonly label: Label;
   /** For a note: a piece of its text around the match, drawn under the line. */
@@ -135,7 +135,7 @@ export interface Hit {
 }
 
 /** A piece of text and the ranges of it to draw bold. */
-export interface Snippet {
+interface Snippet {
   readonly text: string;
   readonly bold: readonly (readonly [start: number, end: number])[];
 }
@@ -150,7 +150,7 @@ const SNIPPET_LEAD = 30;
  * "…" where it does not reach the ends, and the matches in it. Positions are
  * found in the folded text, which is the same length as the text (see `fold`).
  */
-export function snippet(body: string, typed: readonly string[]): Snippet {
+function snippet(body: string, typed: readonly string[]): Snippet {
   const flat = body.replace(/\s/g, " ");
   const lower = folded(flat);
   let first = -1;
@@ -170,7 +170,7 @@ export function snippet(body: string, typed: readonly string[]): Snippet {
   return { text: `${lead}${piece}${to < flat.length ? "…" : ""}`, bold: highlights(piece, typed).map(([a, b]) => [a + lead.length, b + lead.length] as const) };
 }
 
-export interface Section {
+interface Section {
   readonly group: SearchGroup;
   readonly hits: Hit[];
   /** How many more matched than are listed. */
@@ -178,7 +178,7 @@ export interface Section {
 }
 
 /** Results listed per group. */
-export const GROUP_CAP = 6;
+const GROUP_CAP = 6;
 
 /** The results for `query`, grouped in the order Spaces, Areas, Ideas; a group with none is left out. With nothing typed, the first items of each group as given. */
 export function search(items: readonly SearchItem[], query: string, cap = GROUP_CAP): Section[] {
@@ -204,7 +204,7 @@ export const flatten = (sections: readonly Section[]): Hit[] => sections.flatMap
 const CRUMB = " › ";
 
 /** The characters one result's line may have before its path is shortened. */
-export const LINE_CHARS = 90;
+const LINE_CHARS = 90;
 
 /**
  * `path`'s parts shortened so that the line (the parts, each followed by " › ",
@@ -232,7 +232,7 @@ export function shorten(path: readonly string[], title: string, budget: number):
 }
 
 /** A result's line as drawn: the path parts and then the title, "Chemistry › Organic chemistry", where it matched, and how much of the start is the (quieter) path. */
-export interface Label {
+interface Label {
   readonly text: string;
   /** The first `muted` characters of `text` are the path and its separators. */
   readonly muted: number;

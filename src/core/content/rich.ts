@@ -19,7 +19,7 @@
 export const DIAGRAM_KINDS = ["flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram", "classDiagram", "xychart-beta", "pie", "timeline", "mindmap", "quadrantChart"] as const;
 /** A diagram larger than this is not drawn (a card is short; a diagram is a sketch). */
 export const MAX_DIAGRAM_CHARS = 1500;
-export const MAX_DIAGRAM_LINES = 40;
+const MAX_DIAGRAM_LINES = 40;
 
 /** What every prompt that writes text for the learner is told the app can show. */
 export const CAPABILITIES = `What the app can show in any text you write (it is read as Markdown, never as HTML):

@@ -90,7 +90,7 @@ export function chosenHue(proposed: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && HUES.includes(n) ? n : null;
 }
 
-export interface Style {
+interface Style {
   /** A catalogue name, or null: the Space has no icon (its tile shows its first letter). */
   readonly icon: string | null;
   /** Always `hue:<degrees>`. */

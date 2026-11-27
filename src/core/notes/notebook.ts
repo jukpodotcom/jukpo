@@ -73,7 +73,7 @@ export interface NotebookView {
   readonly revealed: { readonly key: string; readonly n: number; /** The learner asked for it (picked it, a search result): its editor takes the focus. Otherwise the page did, and nothing moves. */ readonly focus: boolean } | null;
 }
 
-export type Choice = "mine" | "theirs" | "both";
+type Choice = "mine" | "theirs" | "both";
 
 export interface Notebook {
   snapshot(): NotebookView;

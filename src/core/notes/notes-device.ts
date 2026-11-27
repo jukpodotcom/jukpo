@@ -41,7 +41,7 @@ export interface KeptView {
   readonly idea: string | null;
 }
 
-export interface DeviceNotes {
+interface DeviceNotes {
   /** Closed by default: the panel starts as a slim rail, and opens when the learner asks. */
   readonly panelOpen: boolean;
   readonly panelWidth: number;
@@ -98,7 +98,7 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
   };
 }
 
-export const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
+const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
 
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
@@ -106,7 +106,7 @@ export type Stash = Readonly<Record<string, { readonly text: string; readonly ba
 const stashPath = (space: string) => `drafts/notes-${space}.json`;
 const orphanPath = (space: string) => `orphans/notes-${space}.json`;
 
-export function parseStash(text: string | null): Stash {
+function parseStash(text: string | null): Stash {
   let raw: unknown = null;
   try {
     raw = JSON.parse(text ?? "null");

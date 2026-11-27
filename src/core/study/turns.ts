@@ -30,12 +30,12 @@ export interface Ticket {
 }
 
 /** An answer's ticket, which also says when the answer is in the record. */
-export interface Claim extends Ticket {
+interface Claim extends Ticket {
   /** The answer (or the marks) is written: this showing is never answered again. */
   wrote(): void;
 }
 
-export interface Turns {
+interface Turns {
   /** Another step is on screen, or the session ended: every ticket taken before is stale. */
   moved(): void;
   /** A ticket for what is on screen now, to change it after an await only if it is still there. */

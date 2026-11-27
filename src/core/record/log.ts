@@ -69,7 +69,7 @@ class LogFolder {
   }
 }
 
-export interface ScopeOptions {
+interface ScopeOptions {
   /** The folder this scope appends to: "spaces/s_…", or "" for the record's own log. */
   home: string;
   /** The Space whose replay set this is, if it is a Space's: its lineage's folders are read too. */

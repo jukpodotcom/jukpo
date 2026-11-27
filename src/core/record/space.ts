@@ -48,7 +48,7 @@ import type {
  * record's queue, against the Space as it is on disk then; if anything differs (another device moved, added, deleted or merged
  * something) nothing is written and the call throws `RecordError("stale")`.
  */
-export interface Held {
+interface Held {
   readonly expect?: Readonly<Record<string, readonly string[]>>;
 }
 

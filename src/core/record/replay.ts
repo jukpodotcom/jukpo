@@ -92,7 +92,7 @@ export interface AttemptView {
 }
 
 /** A must-have or wrong answer, active or not: what an old answer's `ticked` or an option's `misconception` names. */
-export interface CriterionView {
+interface CriterionView {
   readonly kind: "mustHave" | "wrong";
   readonly keyPoint: KeyPointId;
   readonly text: string;
@@ -115,7 +115,7 @@ export interface LessonRef {
   readonly checked: CheckView | null;
 }
 
-export interface CheckView {
+interface CheckView {
   readonly id: EventId;
   readonly by: ModelRef;
   readonly ok: boolean;
@@ -126,7 +126,7 @@ export interface CheckView {
 }
 
 /** When a card of a lesson was first read, on any device. */
-export interface CardRead {
+interface CardRead {
   readonly lesson: Hash;
   readonly card: CardId;
   readonly at: number;

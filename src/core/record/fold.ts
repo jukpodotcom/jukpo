@@ -26,7 +26,7 @@ import { compareEvents, type By, type Event, type EventOf, type Parsed, type Sta
 
 const later = (a: Stamp, b: Stamp) => compareEvents(a, b) > 0;
 
-export interface Reg {
+interface Reg {
   readonly s: Stamp;
   readonly v: unknown;
 }

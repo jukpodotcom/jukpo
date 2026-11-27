@@ -41,7 +41,7 @@ export const wordsOf = (answer: AttemptAnswer): string => ("text" in answer ? an
 export const waitsForModel = (a: { readonly answer: AttemptAnswer; readonly grades: readonly Grade[] }): boolean => wordsOf(a.answer).trim() !== "" && !a.grades.some((g) => g.by.kind === "model");
 
 /** What `readAnswer` needs of an answer. */
-export interface Answered {
+interface Answered {
   readonly form: "tap" | "typed";
   readonly answer: AttemptAnswer;
   readonly grades: readonly Grade[];

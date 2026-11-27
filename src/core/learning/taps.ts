@@ -52,7 +52,7 @@ type Option = TapQuestion["options"][number];
 
 /** The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels). */
 const PAIRING: ReadonlySet<TapQuestion["shape"]> = new Set(["match", "sort", "label"]);
-export const isPairing = (shape: TapQuestion["shape"]): shape is "match" | "sort" | "label" => PAIRING.has(shape);
+const isPairing = (shape: TapQuestion["shape"]): shape is "match" | "sort" | "label" => PAIRING.has(shape);
 
 export interface TapResult {
   readonly right: boolean;
@@ -73,7 +73,7 @@ export interface TapResult {
  * - `order`: "right" when the learner put the step in its place, else "wrong"; `placed` is where they put it.
  * - a pairing shape (a left option): "right" when paired with its partner, else "wrong"; `partner` is the right partner.
  */
-export interface OptionMark {
+interface OptionMark {
   readonly verdict: "right" | "wrong" | "missed" | null;
   /** The misconception text to show beside this option: only on a wrong answer, and only where the module's rules put it. */
   readonly feedback: string | null;
@@ -88,8 +88,8 @@ export const SORT_ITEMS = { min: 3, max: 8 } as const;
 export const SORT_GROUPS = { min: 2, max: 4 } as const;
 
 /** How many blanks a labelled diagram has, and how many words the bank may have over. */
-export const LABEL_BLANKS = { min: 2, max: 6 } as const;
-export const LABEL_SPARE_WORDS = 3;
+const LABEL_BLANKS = { min: 2, max: 6 } as const;
+const LABEL_SPARE_WORDS = 3;
 
 const BLANK = /@([1-9])(?![0-9])/g;
 /** The blanks a diagram's source names (`@1`, `@2`, …), each once, in order. */

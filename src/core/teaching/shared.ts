@@ -45,7 +45,7 @@ export function labelled(points: readonly { id: KeyPointId; text: string; wrongs
 }
 
 /** The point a label names (case and spacing ignored), or a refusal of the whole reply. */
-export function label(value: unknown, points: readonly PointInfo[]): PointInfo {
+function label(value: unknown, points: readonly PointInfo[]): PointInfo {
   const text = typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
   const found = points.find((p) => p.label === text);
   if (!found) throw new ReplyError(`The model named a key point (${JSON.stringify(typeof value === "string" ? value.slice(0, 20) : value)}) that the idea does not have.`);
@@ -112,11 +112,11 @@ export const sameWords = (a: string, b: string): boolean => wordsOf(a).join(" ")
 
 // ---- tap questions -------------------------------------------------------------------------------------------
 
-export const MIN_OPTIONS = 3;
-export const MAX_CHOOSE = 4;
-export const MAX_ITEMS = 5;
+const MIN_OPTIONS = 3;
+const MAX_CHOOSE = 4;
+const MAX_ITEMS = 5;
 
-export interface TapParts {
+interface TapParts {
   readonly shape: TapQuestion["shape"];
   readonly prompt: string;
   readonly options: { text: string; wrong?: WrongRef; feedback?: string; side?: "left" | "right" }[];

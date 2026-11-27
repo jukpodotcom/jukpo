@@ -52,11 +52,11 @@ export interface Answered {
 }
 
 /** How the record classes an answer: a grader reads a typed answer; a code checks every other (a fill too), so it counts as a tap does. */
-export const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
+const evidenceForm = (question: Question): "tap" | "typed" => (question.form === "typed" ? "typed" : "tap");
 
 
 /** What a question would count for if answered now, and when it would count again: the tag before an answer, and the claim in it. */
-export interface Claim extends Answered {
+interface Claim extends Answered {
   /** For practice: when the rule would take a cold answer again (ms), when it can say. */
   readonly again: number | null;
 }
@@ -147,7 +147,7 @@ export interface MarkPoint {
 }
 
 /** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word. */
-export interface Feedback {
+interface Feedback {
   readonly typed: PointResult[];
   readonly pending: boolean;
   readonly summary: string | null;

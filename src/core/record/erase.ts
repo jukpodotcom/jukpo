@@ -81,7 +81,7 @@ export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" 
 }
 
 /** What a Space's own logs say about erasing it. */
-export interface EraseCheck {
+interface EraseCheck {
   /** Archived, deleted, or split or merged away. */
   readonly gone: boolean;
   /** A line from a newer Jukpo that may have changed it: it is not this app's to judge. */
@@ -101,7 +101,7 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
 }
 
 /** What an adapter gives the rule: its own reads, a write that fails if the file is there, and the removal of one folder. */
-export interface EraseOps {
+interface EraseOps {
   readText(path: string): Promise<string | null>;
   list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]>;
   /** Writes the file only if nothing is there (true if it wrote). */
@@ -110,7 +110,7 @@ export interface EraseOps {
   removeFolder(path: string): Promise<void>;
 }
 
-export type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
+type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
 
 /** Why `eraseSpace` refused, touching nothing. */
 export class EraseRefused extends Error {

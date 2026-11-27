@@ -152,9 +152,9 @@ export function summarize(log: string): TaskCalls[] {
 }
 
 /** The most the log holds, in bytes (about three thousand calls); past it the older half goes. */
-export const CALL_LOG_CAP = 1_000_000;
+const CALL_LOG_CAP = 1_000_000;
 
-export interface CallLog {
+interface CallLog {
   /** Appends one call's line. */
   add(call: CallLine): Promise<void>;
   /** The log's text, oldest first. */

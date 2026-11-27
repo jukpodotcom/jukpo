@@ -56,7 +56,7 @@ export { OVERVIEW_MARKER } from "./overview";
 export { AREA_NAMED, REDRAFT_MARKER } from "./ideas";
 
 /** A draft under way. */
-export interface Drafted<T> {
+interface Drafted<T> {
   readonly result: Promise<T>;
   stop(): void;
 }

@@ -25,7 +25,7 @@ import type { Intent } from "../learning/sitting";
 import { spaceIn, type Route } from "./route";
 
 /** What an idea's page was showing: the lesson at its card, or one question. Anything else is the head. */
-export type Step = { readonly kind: "card" } | { readonly kind: "question"; readonly question: QuestionId };
+type Step = { readonly kind: "card" } | { readonly kind: "question"; readonly question: QuestionId };
 
 /** A place deeper than the Space's own page. */
 export type Place =
@@ -39,7 +39,7 @@ export interface Showing {
 }
 
 /** What the sitting shows: what it was started for (Learn, Review or Both), and whether it has come to its close. */
-export interface SittingShowing {
+interface SittingShowing {
   readonly intent: Intent;
   readonly step: { readonly kind: string };
 }
@@ -59,7 +59,7 @@ export function stepOf(step: Showing["step"] | null): Step | null {
 }
 
 /** Where entering a Space goes: a page, and on an idea's page the step to return to; or a sitting to start again. */
-export type Landing =
+type Landing =
   | { readonly kind: "go"; readonly route: Route; readonly step: Step | null }
   | { readonly kind: "sitting"; readonly space: SpaceId; readonly intent: Intent };
 
@@ -70,7 +70,7 @@ export function landing(space: SpaceId, place: Place, has: (idea: IdeaId) => boo
   return { kind: "go", route: { page: "idea", space, idea: place.idea }, step: place.step };
 }
 
-export interface Places {
+interface Places {
   /** The page now shown, with what the idea session and the sitting show: its Space's place from now on. */
   keep(route: Route, showing: Showing | null, sitting: SittingShowing | null): void;
   /** The place going to `route` from `from` returns to, or null when the route is gone to as it is. */

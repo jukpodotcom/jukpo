@@ -21,12 +21,12 @@ export interface Camera {
 }
 
 /** The part kept for the session. */
-export interface SessionView {
+interface SessionView {
   readonly scroll: number;
   readonly camera: Camera | null;
 }
 
-export type SpaceViewState = KeptView & SessionView;
+type SpaceViewState = KeptView & SessionView;
 
 export const FRESH: SpaceViewState = { areas: {}, graph: false, idea: null, scroll: 0, camera: null };
 

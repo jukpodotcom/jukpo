@@ -46,14 +46,14 @@ export type ColdWhy = NonNullable<AttemptInput["why"]>;
 /** The reasons only the device can know. */
 const DEVICE_ONLY: ReadonlySet<ColdWhy> = new Set(["notesOpen", "afterRefresher", "reAsk", "inLesson"]);
 
-export interface Verdict {
+interface Verdict {
   readonly counts: "cold" | "practice";
   /** Why it is practice, when the rule can say (a cancelled or frozen answer has no reason of its own). */
   readonly why?: ColdWhy;
 }
 
 /** Everything the rule asks of one answer on one key point. */
-export interface ColdFacts {
+interface ColdFacts {
   readonly at: number;
   readonly form: "tap" | "typed";
   /** The device's claim, and the reason it gave if it claimed practice. */

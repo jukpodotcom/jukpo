@@ -64,16 +64,16 @@ export const LESSON_MARKER = "You write one lesson for Jukpo";
 
 export const MIN_CARDS = 2;
 export const MAX_CARDS = 6;
-export const MAX_MUST_HAVES = 4;
-export const MAX_WRONGS = 3;
-export const MAX_CHECKLIST = 5;
+const MAX_MUST_HAVES = 4;
+const MAX_WRONGS = 3;
+const MAX_CHECKLIST = 5;
 /** The most checks one card carries; a reply with more is cut to this, later ones dropped. */
-export const MAX_CARD_CHECKS = 2;
-export const MIN_PARTS = 2;
-export const MAX_PARTS = 3;
+const MAX_CARD_CHECKS = 2;
+const MIN_PARTS = 2;
+const MAX_PARTS = 3;
 /** A card with at least this many plain paragraphs, of which at least this share are one sentence long, is written as a list of sentences, not read as prose. */
-export const CHOPPED_PARAGRAPHS = 4;
-export const CHOPPED_SHARE = 0.75;
+const CHOPPED_PARAGRAPHS = 4;
+const CHOPPED_SHARE = 0.75;
 
 /** The refusals a second try can mend, each with what the model is told to fix. */
 const FORM = {
@@ -183,7 +183,7 @@ const SEVERAL = `If the idea is really several ideas (a fair question about it n
 `;
 
 /** What the learner may change: the role, the reader, how each kind of idea opens, and the example of a card written well. */
-export const LESSON_INSTRUCTIONS = `${LESSON_MARKER}: one idea, taught in short cards.
+const LESSON_INSTRUCTIONS = `${LESSON_MARKER}: one idea, taught in short cards.
 
 The lesson takes two to four minutes to read. Write for an adult learner: plain words, concrete, no filler, no praise.
 
@@ -239,7 +239,7 @@ ${again ? "" : SEVERAL}${again ? "Reply" : "Otherwise reply"} with one JSON obje
 {"opener": {"kind": "hook|problem|worked|take", "text": "..."}, "cards": [{"text": "...", "points": ["P1"], "checks": [{"form": "fill", "type": "recall", "prompt": "... [[1]] ...", "gaps": [{"accepted": ["..."]}], "taughtBy": "..."}]}], "points": {"P1": {"mustHaves": ["..."], "wrongs": [{"text": "...", "why": "..."}]}}, "checklist": ["..."]}
 Include "checklist" (1 to 5 things the learner does outside the app to practice, each a short sentence) only when the message asks for one.`;
 
-export const LESSON_PROMPT: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(false) };
+const LESSON_PROMPT: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(false) };
 const LESSON_AGAIN: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract: contract(true) };
 
 /** This module's rows of the task table (the core's entry assembles it). */

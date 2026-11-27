@@ -25,7 +25,7 @@ export interface KindFacts {
   readonly gaps?: readonly FillGap[];
 }
 
-export type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason" | "code" | "predict" | "teach" | "cue" | "flaw";
+type QuestionKind = "sort" | "label" | "cloze" | "number" | "reason" | "code" | "predict" | "teach" | "cue" | "flaw";
 
 export function kindOf(question: KindFacts): QuestionKind | null {
   if (question.frame !== undefined) return question.frame;

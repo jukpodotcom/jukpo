@@ -143,10 +143,10 @@ export function offers(state: SpaceState, rules: Rules, now: number, dismissed: 
 }
 
 /** "Too big" or "Too small", said by the learner about an idea. */
-export type Says = "tooBig" | "tooSmall";
+type Says = "tooBig" | "tooSmall";
 
 /** What the learner's word comes to: the proposal to show, or why there is none. Never offered unasked, never dismissed. */
-export type Asked = { readonly offer: Offer } | { readonly cannot: string };
+type Asked = { readonly offer: Offer } | { readonly cannot: string };
 
 export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
   if (state.status !== "live" || state.readOnly) return { cannot: "This Space can't be changed on this device right now, so “" + idea.title + "” can't be divided or joined." };

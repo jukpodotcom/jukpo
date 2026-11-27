@@ -55,7 +55,7 @@ import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
 import type { ModelRef } from "../types";
 
-export interface GraderState {
+interface GraderState {
   /** A batch is with the model now. */
   readonly grading: boolean;
   /** Why the last flush left answers ungraded, or that its grades could not be saved (`RECORD`); cleared by a flush that leaves none. The answers still wait. */
@@ -80,7 +80,7 @@ export interface Grader {
   stop(): void;
 }
 
-export interface GraderDeps {
+interface GraderDeps {
   record(): LearningRecord | null;
   models: Pick<Models, "ask" | "checked">;
   rules(): Rules;
@@ -88,7 +88,7 @@ export interface GraderDeps {
   shown?(): SpaceId | null;
 }
 
-export interface Waiting {
+interface Waiting {
   readonly attempt: EventId;
   readonly idea: IdeaId;
   readonly at: number;

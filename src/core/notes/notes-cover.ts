@@ -19,7 +19,7 @@
 import type { IdeaSession } from "../study/study";
 import type { SittingState } from "../study/sittings";
 
-export type CoverPage = "space" | "idea" | "sitting" | "other";
+type CoverPage = "space" | "idea" | "sitting" | "other";
 
 /** The key of the question the notes are covered for, or null when they are not covered. */
 export function coverOf(page: CoverPage, study: IdeaSession | null, sitting: SittingState | null): string | null {
