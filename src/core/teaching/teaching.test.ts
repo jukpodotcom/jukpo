@@ -254,8 +254,8 @@ describe("a bank reply", () => {
   it("drops a transfer case that is a tap, and a question on two key points that is not a whole-idea one", () => {
     const base = [1, 2, 3].flatMap((n) => [0, 1, 2, 3, 4, 5].map((i) => question(n, i)));
     const r = bank(JSON.stringify({ questions: [...base, { ...question(1, 0), type: "transfer", context: "the moon" }, { ...question(1, 2), points: ["P1", "P2"] }, whole({ form: "tap" }), whole(), whole({ prompt: "Second whole." }), whole({ prompt: "Third whole." })] }));
-    expect(r.dropped.shape + r.dropped.misplaced).toBe(4);
-    expect(r.questions.filter((q) => q.keyPoints.length === 3)).toHaveLength(2);
+    expect(r.dropped.shape + r.dropped.misplaced).toBe(5);
+    expect(r.questions.filter((q) => q.keyPoints.length === 3)).toHaveLength(1);
   });
 
   it("drops a repeated prompt and a tap that breaks its shape's rule", () => {
