@@ -35,7 +35,7 @@ interface Claim extends Ticket {
   wrote(): void;
 }
 
-interface Turns {
+export interface Turns {
   /** Another step is on screen, or the session ended: every ticket taken before is stale. */
   moved(): void;
   /** A ticket for what is on screen now, to change it after an await only if it is still there. */

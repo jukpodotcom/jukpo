@@ -169,7 +169,7 @@ interface Settling {
   owe(unanswered: (index: number) => boolean): Walk | OpenerMove;
 }
 
-interface Reading {
+export interface Reading {
   /** Start or Continue: on from the card the lesson was left at, its opener, or the lesson being written. */
   begin(idea: IdeaId, from: Begin): Begun;
   /** From the opener on to the first card. */
