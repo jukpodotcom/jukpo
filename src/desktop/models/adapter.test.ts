@@ -2,7 +2,6 @@ import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { settle } from "../../../tests/support/settle";
 import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
@@ -37,6 +36,24 @@ function adapter(providers: Partial<Record<ProviderId, Provider>>, extra: Partia
   return createModelsAdapter({ device: join(root, "device"), home: join(root, "home"), platform: "linux", version: "1.2.3", env: { PATH: "" }, providers, ...extra });
 }
 const all = (p: Provider): Record<ProviderId, Provider> => ({ antigravity: p, claude: p, codex: p, openai: p });
+
+/**
+ * Time-based behaviour (idle and total limits, the delay before a thought is sent) is run on the fake clock, so what a test says
+ * about "60 ms of silence" is exact and nothing races a real timer. A call reads its settings from disk (real) before its provider
+ * starts, so a provider calls `begin()` when it has set its timers; `onFakeClock` waits for that and then lets the clock run.
+ */
+let begun: Promise<void> = Promise.resolve();
+let begin: () => void = () => undefined;
+const arm = () => { begun = new Promise<void>((r) => (begin = r)); };
+beforeEach(arm);
+afterEach(() => { vi.useRealTimers(); });
+async function onFakeClock<T>(result: Promise<T>, ms = 60_000): Promise<T> {
+  result.catch(() => undefined);
+  await begun;
+  arm(); // for the next call in the same test
+  await vi.advanceTimersByTimeAsync(ms);
+  return result;
+}
 
 describe("the providers", () => {
   it("are four, in a fixed order, off or checking before they are asked", async () => {
@@ -121,17 +138,20 @@ describe("the providers", () => {
     const hangAfter = (pieces: number, every: number) => scripted({
       stream: (_job, onText, signal) => new Promise<void>((_, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));
+        begin();
         for (let i = 1; i <= pieces; i++) setTimeout(() => onText("x"), i * every);
       }),
     });
+    vi.useFakeTimers();
     const request = { model: { provider: "claude" as const, model: "m1" }, system: "s", messages: [{ role: "user" as const, content: "u" }], task: "t" };
     const silent = adapter(all(hangAfter(0, 1)), { limits: { idle: 60 } });
     await silent.setTier("standard", { provider: "claude", model: "m1" });
-    await expect(silent.complete(request, () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 60 ms.");
+    await expect(onFakeClock(silent.complete(request, () => undefined).result)).rejects.toThrow("TIMEOUT: The model said nothing for 60 ms.");
     // Pieces every 40 ms keep a 60 ms idle limit alive past it; only the 150 ms total ends it.
     const steady = adapter(all(hangAfter(20, 40)), { limits: { idle: 60, reply: 150 } });
     await steady.setTier("standard", { provider: "claude", model: "m1" });
-    await expect(steady.complete(request, () => undefined).result).rejects.toThrow(/took longer than/);
+    await expect(onFakeClock(steady.complete(request, () => undefined).result)).rejects.toThrow(/took longer than/);
+    vi.useRealTimers();
   });
 
   it("an unexpected throw is an error without its message (which could hold a path)", async () => {
@@ -209,13 +229,11 @@ describe("signIn", () => {
     const models = adapter({ ...all(scripted()), claude });
     const first = models.signIn("claude");
     const second = models.signIn("claude");
-    await settle();
-    expect(claudeStarts).toBe(1);
+    await vi.waitFor(() => expect(claudeStarts).toBe(1)); // a second call joins the one under way: it never starts another
     finish();
     await Promise.all([first, second]);
     const third = models.signIn("claude"); // after the end, a new one
-    await settle();
-    expect(claudeStarts).toBe(2);
+    await vi.waitFor(() => expect(claudeStarts).toBe(2));
     finish();
     await third;
   });
@@ -268,10 +286,10 @@ describe("a reply", () => {
   });
 
   it("stop ends the provider's call (its signal aborts) and the reply rejects with STOPPED; after the end it does nothing", async () => {
-    const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); }) });
+    const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); begin(); }) });
     const models = adapter({ ...all(scripted()), claude: p });
     const reply = models.complete(request("claude", "haiku"), () => undefined);
-    await settle();
+    await begun;
     reply.stop();
     await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
     const done = adapter(all(scripted()));
@@ -288,9 +306,12 @@ describe("a reply", () => {
   });
 
   describe("while the model thinks", () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
     const thinker = (every: number, count: number, then: string[] = []) => scripted({
       stream: (_job, onText, signal, onActivity) => new Promise<void>((resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));
+        begin();
         for (let i = 1; i <= count; i++) setTimeout(() => onActivity?.("thinking"), i * every);
         then.forEach((piece, i) => setTimeout(() => onText(piece), (count + 1 + i) * every));
         if (then.length > 0) setTimeout(resolve, (count + 1 + then.length) * every);
@@ -299,23 +320,23 @@ describe("a reply", () => {
 
     it("activity restarts the idle wait, so thinking longer than the idle time is not silence", async () => {
       const models = adapter(all(thinker(40, 8, ["Hi"])), { limits: { idle: 70 } });
-      expect(await models.complete(request("claude", "m"), () => undefined).result).toBe("Hi");
+      expect(await onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).toBe("Hi");
     });
 
     it("thinking that stops is still silence", async () => {
       const models = adapter(all(thinker(40, 2)), { limits: { idle: 70 } });
-      await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow("TIMEOUT: The model said nothing for 70 ms.");
+      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow("TIMEOUT: The model said nothing for 70 ms.");
     });
 
     it("thinking with no text, for ever, is still ended by the total limit", async () => {
       const models = adapter(all(thinker(20, 100)), { limits: { idle: 70, reply: 150 } });
-      await expect(models.complete(request("claude", "m"), () => undefined).result).rejects.toThrow(/took longer than/);
+      await expect(onFakeClock(models.complete(request("claude", "m"), () => undefined).result)).rejects.toThrow(/took longer than/);
     });
 
     it("never turns a thought into the reply: only text reaches onText and the result", async () => {
       const models = adapter(all(thinker(10, 3, ["a", "b"])));
       const pieces: string[] = [];
-      expect(await models.complete(request("claude", "m"), (t) => pieces.push(t)).result).toBe("ab");
+      expect(await onFakeClock(models.complete(request("claude", "m"), (t) => pieces.push(t)).result)).toBe("ab");
       expect(pieces).toEqual(["a", "b"]);
     });
 
@@ -325,7 +346,7 @@ describe("a reply", () => {
       const seen: string[] = [];
       const clockTimer = setInterval(() => (now += 1000), 1000);
       try {
-        await models.complete(request("claude", "m"), () => undefined, (s) => seen.push(`${s.phase} ${s.seconds}`)).result;
+        await onFakeClock(models.complete(request("claude", "m"), () => undefined, (s) => seen.push(`${s.phase} ${s.seconds}`)).result);
       } finally {
         clearInterval(clockTimer);
       }
@@ -335,21 +356,6 @@ describe("a reply", () => {
     }, 15_000);
 
     describe("what it thought", () => {
-      // A thought waits a moment before it is sent, and the provider below thinks for longer than that: both run on the fake clock.
-      beforeEach(() => { vi.useFakeTimers(); });
-      afterEach(() => { vi.useRealTimers(); });
-      /** Resolves when the provider below has begun (reading the settings comes first, and is real). */
-      let begun: Promise<void> = Promise.resolve();
-      let begin: () => void = () => undefined;
-      beforeEach(() => { begun = new Promise<void>((r) => (begin = r)); });
-      /** Lets the fake clock run, once the provider has begun, until the call is over. */
-      const finish = async <T,>(result: Promise<T>): Promise<T> => {
-        result.catch(() => undefined);
-        await begun;
-        begun = new Promise<void>((r) => (begin = r)); // for the next call in the same test
-        await vi.advanceTimersByTimeAsync(1_000);
-        return result;
-      };
       /** A provider that thinks the given pieces aloud, then writes "ok". */
       const aloud = (...pieces: string[]) => scripted({
         stream: async (_job, onText, _signal, onActivity) => {
@@ -362,7 +368,7 @@ describe("a reply", () => {
       const asking = (task: string) => ({ ...request("claude", "m"), task });
       const thoughtsOf = async (models: ReturnType<typeof adapter>, task: string) => {
         const seen: (string | undefined)[] = [];
-        await finish(models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result);
+        await onFakeClock(models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result);
         return seen;
       };
 
@@ -401,7 +407,7 @@ describe("a reply", () => {
         const lines: string[] = [];
         const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(formatCall(l)) });
         const pieces: string[] = [];
-        expect(await finish(models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result)).toBe("ok");
+        expect(await onFakeClock(models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result)).toBe("ok");
         expect(pieces).toEqual(["ok"]);
         expect(lines.join("\n")).not.toMatch(/PRIVATE/);
       });
@@ -409,7 +415,7 @@ describe("a reply", () => {
       it("is not sent after the call ends", async () => {
         const seen: string[] = [];
         const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); begin(); } });
-        await finish(adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
+        await onFakeClock(adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
         const before = seen.length;
         await vi.advanceTimersByTimeAsync(300); // longer than the delay a thought waits to be sent
         expect(seen.length).toBe(before);
@@ -419,7 +425,7 @@ describe("a reply", () => {
     it("logs one timing line per call, with sizes and times and never the prompt or the reply", async () => {
       const lines: string[] = [];
       const models = adapter(all(thinker(10, 2, ["secret reply"])), { log: (l) => lines.push(formatCall(l)) });
-      await models.complete({ ...request("claude", "m1"), system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result;
+      await onFakeClock(models.complete({ ...request("claude", "m1"), system: "SECRET system", messages: [{ role: "user", content: "SECRET prompt" }] }, () => undefined).result);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toMatch(/^model call task=t tier=- provider=claude model=m1 prompt=26 prompt-tokens=- cached-tokens=- output-tokens=- first-activity-ms=\d+ first-text-ms=\d+ total-ms=\d+ output=12 outcome=ok$/);
       expect(lines[0]).not.toMatch(/secret/i);
@@ -435,9 +441,9 @@ describe("a reply", () => {
     it("logs the outcome of a call that timed out, was stopped or failed", async () => {
       const lines: string[] = [];
       const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(formatCall(l)), limits: { reply: 60 } });
-      await models.complete(request("claude", "m"), () => undefined).result.catch(() => undefined);
+      await onFakeClock(models.complete(request("claude", "m"), () => undefined).result).catch(() => undefined);
       const stopping = models.complete(request("claude", "m"), () => undefined);
-      await settle();
+      await begun; // the provider is under way
       stopping.stop();
       await stopping.result.catch(() => undefined);
       await models.complete(request("codex", "m"), () => undefined).result.catch(() => undefined);
@@ -514,10 +520,10 @@ describe("a reply", () => {
   });
 
   it("shutdown stops every reply under way and kills every process", async () => {
-    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
+    const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); begin(); }) });
     const models = adapter({ ...all(scripted()), claude: hangs });
     const reply = models.complete(request("claude", "m"), () => undefined);
-    await settle();
+    await begun;
     void models.shutdown();
     await expect(reply.result).rejects.toThrow(/^STOPPED/);
   });
@@ -644,7 +650,7 @@ describe("plan usage", () => {
     const slow = counting({ usage: async () => (slow.reads++, await new Promise<void>((r) => (release = r)), { plan: null, windows: [window], facts: [] }) });
     const models = adapter({ claude: slow }, { epoch: () => 0 });
     const both = Promise.all([models.usage(["claude"]), models.usage(["claude"])]);
-    await settle();
+    await vi.waitFor(() => expect(slow.reads).toBe(1));
     release();
     await both;
     expect(slow.reads).toBe(1);
