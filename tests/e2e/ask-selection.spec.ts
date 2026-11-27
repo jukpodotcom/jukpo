@@ -41,7 +41,12 @@ async function catchMenus(app: ElectronApplication) {
 }
 
 /** Selects all the words of `el` (as a reader's selection; the floating action needs the pointer up). */
-const selectAll = (el: ReturnType<Page["locator"]>) => el.evaluate((n) => getSelection()?.selectAllChildren(n));
+// Cleared first, so selecting the same words again is still a change the page hears (a selection set to what it already was fires nothing).
+const selectAll = (el: ReturnType<Page["locator"]>) =>
+  el.evaluate((n) => {
+    getSelection()?.removeAllRanges();
+    getSelection()?.selectAllChildren(n);
+  });
 
 test("words selected in a card: the floating action asks about them, and the request carries them as data", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
@@ -111,9 +116,12 @@ test("a question being answered is not offered, by the action, the right-click m
 
     await win.getByText(/^Right \d$/).click();
     await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
-    // Answered: the question and its feedback may be asked about, our entries above Copy.
-    await selectAll(prompt);
-    await expect(win.getByTestId("selection-toolbar")).toBeVisible();
+    // Answered: the question and its feedback may be asked about, our entries above Copy. Selected again until it holds:
+    // the feedback still drawing just after the answer can redraw the words under a selection made too soon.
+    await expect(async () => {
+      await selectAll(prompt);
+      await expect(win.getByTestId("selection-toolbar")).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(async () => {
       await prompt.click({ button: "right" });
       expect((await menus.entries()).at(-1)).toEqual(["Ask about this", "Explain this simpler", "-", "copy"]);
@@ -165,8 +173,12 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
       expect((await menus.entries()).at(-1)?.slice(0, 4)).toEqual(["Ask about this", "Explain this simpler", "-", "cut"]);
     }).toPass();
     await win.keyboard.press("Escape");
+    // The menu gone, the editor has the keys again before the selection is made.
+    await editor.focus();
+    await expect(editor).toBeFocused();
     await win.keyboard.press("Control+End");
     await win.keyboard.press("Shift+Home");
+    await expect(win.getByTestId("selection-status")).toContainText("Ctrl+Shift+A");
     await win.keyboard.press("Control+Shift+A");
     await expect(win.getByTestId("tutor-quote")).toContainText("My words about the ring.");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
