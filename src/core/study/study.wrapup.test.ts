@@ -7,6 +7,7 @@ import type { EventId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
 import { createStudy, type Ask, type Step } from "./study";
 import { recallPoints } from "./wrap-up";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -59,9 +60,6 @@ async function world(grading: () => Grading) {
   const pick = async (text: "right" | "wrong") => {
     const layout = ask().layout as unknown as { options: { id: never; text: string }[] };
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false);
-  };
-  const settle = async () => {
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
   };
   /** Through the cards to Explain it, answering each check right. */
   const toExplain = async () => {

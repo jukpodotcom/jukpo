@@ -6,6 +6,7 @@ import { openRecord } from "../record/record";
 import type { EventId } from "../ids";
 import type { Mark } from "../types";
 import { createStudy, type Ask, type Step } from "./study";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -65,7 +66,7 @@ async function world(options: { reasoned?: boolean } = {}) {
       if (mark) await space.addGrade(h.attempt, { by: { kind: "model", ...MODEL }, summary: "Read.", points: { [kp]: { mark, quote: "keys" } } });
       h.settle(mark !== null);
     }
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    await settle();
   };
   const pick = async (text: "right" | "wrong", reason?: string) => {
     const layout = ask().layout as unknown as { options: { id: never; text: string }[] };

@@ -15,6 +15,7 @@ import { bankSizeOf, nextQuestion, weightOf } from "../learning/bank";
 /** The practice questions a key point (a `KeyPointView`) keeps in its bank, by its weight. */
 const sizeOf = (k: Parameters<typeof weightOf>[0]): number => bankSizeOf(weightOf(k), DEFAULT_RULES);
 import { CONTEXTS, bankReply, firstBankReply, lessonReply, question, refillAnswer, transfer, whole } from "../teaching/fixtures";
+import { settle, until } from "../../../tests/support/settle";
 
 /** A report on the lesson as a whole: what answers it is a rewrite, as far as the day's rewrites allow. */
 const ON_LESSON: LessonReport = { what: "error", on: "lesson", retired: false, note: null };
@@ -101,10 +102,10 @@ async function world(options: Options = {}) {
     return id;
   };
   const view = async (id: string) => (await space.state()).areas.flatMap((a) => a.ideas).find((i) => i.id === id)!;
-  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const tick = settle;
   const releaseOnce = async () => {
     while (waiting.length) waiting.shift()!();
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
   };
   const release = async () => {
     for (let i = 0; i < 40; i++) {
@@ -363,7 +364,7 @@ describe("the first bank is only what a first practice needs", () => {
     const id = await w.idea("Light capture");
     await w.lessons.ensure(w.sid, id);
     expect(w.lessons.lessonState(id)?.phase).toBe("ready");
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect(tasks(w.calls)).not.toContain("bank.refill");
     // Each key point's card check and one practice question answered: practice runs low, and the top-up is asked and held.
     for (const k of (await w.view(id)).keyPoints) {
@@ -488,11 +489,11 @@ describe("preparing what the learner meets next, in order", () => {
   it("background work never holds both slots: the learner's lesson starts at once beside it", async () => {
     const w = await twoAreas({ gate: true });
     const ahead = w.lessons.prepare(w.sid, { area: w.first as never });
-    await new Promise((r) => setTimeout(r, 30));
+    await settle();
     // Two ideas to prepare, one call at a time.
     expect(w.calls).toHaveLength(1);
     const learner = w.lessons.ensure(w.sid, w.b[0]! as never);
-    await new Promise((r) => setTimeout(r, 30));
+    await settle();
     expect(written(w)).toEqual(["A1", "B1"]);
     await w.release();
     await Promise.all([ahead, learner]);
@@ -853,9 +854,9 @@ describe("the idea on screen goes first in the waiting line", () => {
     const before = w.calls.length;
     // Alpha's lesson is written ahead (the one background slot), then Xray's upkeep and Alpha's bank both wait for it.
     const ahead = w.lessons.prepare(w.sid);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     const upkeep = w.lessons.maintain(w.sid, x);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect(w.calls.slice(before).map((c) => c.task)).toEqual([LESSON_TASK]);
     await w.releaseOnce();
     expect(w.calls.slice(before).map((c) => c.task)).toEqual([LESSON_TASK, "bank.refill"]);
@@ -874,7 +875,7 @@ describe("the idea on screen goes first in the waiting line", () => {
     const ea = w.lessons.ensure(w.sid, a);
     w.lessons.focus(b as never);
     const eb = w.lessons.ensure(w.sid, b);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     // The learner has left both: their next calls (the banks) are still theirs, and both run.
     w.lessons.focus(c as never);
     await w.releaseOnce();
@@ -882,7 +883,7 @@ describe("the idea on screen goes first in the waiting line", () => {
     expect(titles().filter((t) => t.startsWith("idea.bank"))).toHaveLength(2);
     // A new lesson the learner asks for waits for one of them to end: none is stopped for it.
     const ec = w.lessons.ensure(w.sid, c);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect(titles()).not.toContain("idea.lesson:Gamma");
     expect(w.stops).toEqual([]);
     await w.release();
@@ -897,10 +898,6 @@ describe("the idea on screen goes first in the waiting line", () => {
 describe("the Space on screen goes first in the waiting line", () => {
   /** The bank a lesson comes with is a first practice's worth; "Full" ideas get the whole bank. */
   const small = (r: CompleteRequest) => (r.task === "idea.bank" && !r.messages[0]!.content.includes("Full") ? firstBankReply() : undefined);
-  const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
-    expect(ok()).toBe(true);
-  };
   const label = (c: { task: string; text: string }) => `${c.task}:${/(\w+) key point 1/.exec(c.text)?.[1] ?? "?"}`;
   /** Another Space whose two ideas were written and practised there until they run low, and whose upkeep now waits for the model: one refill in flight. */
   async function busyElsewhere(w: Awaited<ReturnType<typeof world>>) {

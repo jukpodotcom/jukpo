@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fault } from "./fault";
 import { testEnvironment } from "./fakes";
 import { activityOf, thoughtOf, tokensOf, createOpenAI } from "./openai";
@@ -155,8 +155,7 @@ describe("an OpenAI-compatible reply", () => {
     handler = (_q, res) => { sse(res, delta("A")); /* never ends */ };
     const stop = new AbortController();
     await expect(provider().stream(job(), () => stop.abort(new Fault("STOPPED", "Stopped.")), stop.signal)).rejects.toThrow("STOPPED: Stopped.");
-    await new Promise((r) => setTimeout(r, 100));
-    expect(closed).toContain("/v1/chat/completions");
+    await vi.waitFor(() => expect(closed).toContain("/v1/chat/completions"));
   });
 
   it("a deadline that passes before the server answers rejects with the signal's reason", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLessonWork } from "./lesson-work";
 import type { AreaId, IdeaId } from "../ids";
 import type { SpaceId } from "../ids";
+import { settle } from "../../../tests/support/settle";
 
 const A = "s_aaaaaaaaaaaa" as SpaceId;
 const B = "s_bbbbbbbbbbbb" as SpaceId;
@@ -22,7 +23,7 @@ function world() {
   });
   const open = async () => {
     while (gates.length) gates.shift()!();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
   };
   return { runs, work, open, asked };
 }

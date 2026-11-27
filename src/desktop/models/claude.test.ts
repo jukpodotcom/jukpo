@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { displayName, parseLine, readingOf, replyArguments, createClaude, usageOf, USAGE_ARGUMENTS } from "./claude";
 import { installFakeClaude, type FakeClaudeConfig } from "./fake-claude";
 import { testEnvironment } from "./fakes";
@@ -98,8 +98,7 @@ describe("a Claude reply", () => {
     const reply = claude.stream(job(), () => controller.abort(new Fault("STOPPED", "Stopped.")), controller.signal);
     await expect(reply).rejects.toThrow("STOPPED: Stopped.");
     const [call] = await fake!.calls();
-    await new Promise((r) => setTimeout(r, 100));
-    expect(() => process.kill(call!.pid, 0)).toThrow(); // no longer running
+    await vi.waitFor(() => expect(() => process.kill(call!.pid, 0)).toThrow()); // no longer running
   });
 
   it("the arguments say what they must even for a long system prompt (it is a file, not an argument)", () => {
@@ -135,8 +134,7 @@ describe("signing in to Claude", () => {
     const reason = new Fault("TIMEOUT", "Signing in was not finished in time.");
     await expect(claude.signIn(timeoutSignal(150, reason))).rejects.toThrow("TIMEOUT");
     const [call] = await fake!.calls();
-    await new Promise((r) => setTimeout(r, 100));
-    expect(() => process.kill(call!.pid, 0)).toThrow();
+    await vi.waitFor(() => expect(() => process.kill(call!.pid, 0)).toThrow());
   });
 });
 

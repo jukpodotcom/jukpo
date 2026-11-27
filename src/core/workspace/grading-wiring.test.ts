@@ -5,6 +5,7 @@ import { createWorkspace } from "./workspace";
 import type { EventId } from "../ids";
 import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const MODEL = { provider: "openai", model: "m" } as const;
@@ -48,7 +49,6 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   const graded = async () => (await h.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.grades.some((g) => g.by.kind === "model"));
   return { port, space, idea, k, answer, graded };
 }
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /** The app has started with nothing waiting (so its own flush at start graded nothing), and `earlier` answers wait since: left by a failed grading, say. */
 async function started(earlier: number, learnerMark: "gotIt" | "notYet" = "gotIt", prepareAhead = true) {

@@ -10,6 +10,7 @@ import type { AreaId } from "../ids";
 import type { CompleteRequest } from "../port";
 import { readEvents } from "../record/log";
 import { AREA_NAMED } from "../drafting";
+import { settle, until } from "../../../tests/support/settle";
 
 const IDEAS = JSON.stringify({
   ideas: [
@@ -45,7 +46,7 @@ describe("adding an area", () => {
     const area = (added as { area: AreaId }).area;
     // Opened at once, as the learner's Open would: the row shows its draft the moment it appears.
     expect(w.work.state().opening[area]).toBeDefined();
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     const state = await w.space.state();
     expect(state.areas.map((a) => [a.title, a.by])).toEqual([["Light reactions", "model"], ["Leaf structure", "learner"]]);
     expect(state.areas[1]!.afterThis).toBe("Where in the leaf it all happens.");
@@ -64,7 +65,7 @@ describe("adding an area", () => {
     let good = false;
     const w = await world((r) => (r.task === "area.open" ? (good ? [IDEAS] : ["no"]) : ['{"bridges":[]}']));
     const { area } = (await w.work.addArea(w.id, { title: "Leaf structure", covers: "" })) as { area: AreaId };
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect(w.work.state().opening[area]).toMatchObject({ phase: "failed", error: { code: "INVALID" } });
     expect((await areaOf(w, area)).ideas).toEqual([]);
     good = true;
@@ -235,7 +236,7 @@ describe("adding an idea", () => {
         return { ...inner, result: gate.then(() => inner.result) };
       };
       const going = w.work.addIdea(w.id, w.light, { title: "Why leaves are green", about: "" });
-      while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+      await until(() => w.port.models.requests.length > 0);
       const ideas = (await areaOf(w, w.light)).ideas.map((i) => i.id);
       if (change === "remove") await w.space.remove(w.light);
       else if (change === "split") await w.space.splitArea(w.light, [{ title: "A", ideas }, { title: "B", ideas: [] }]);
@@ -257,7 +258,7 @@ describe("adding an idea", () => {
       return { ...inner, result: gate.then(() => inner.result) };
     };
     const going = w.work.addIdea(w.id, w.light, { title: "Why leaves are green", about: "" });
-    while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+    await until(() => w.port.models.requests.length > 0);
     const other = await w.space.addArea({ title: "Pigments" });
     await w.space.addIdea(other, { title: "why leaves  are GREEN", kind: "concept" });
     go();
@@ -277,7 +278,7 @@ describe("adding an idea", () => {
       return n++ === 0 ? { ...inner, result: gate.then(() => inner.result) } : inner;
     };
     const first = w.work.addIdea(w.id, w.light, { title: "First", about: "" });
-    while (w.port.models.requests.length === 0) await new Promise((r) => setTimeout(r, 0));
+    await until(() => w.port.models.requests.length > 0);
     w.work.stopIdea(w.light);
     const second = w.work.addIdea(w.id, w.light, { title: "Second", about: "" });
     go();
@@ -294,7 +295,7 @@ describe("a name the learner typed, tidied by the reply that drafts it", () => {
   it("an added area takes the tidied name in the change that writes its ideas; Keep puts the learner's back, as theirs", async () => {
     const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED("Leaf structure")] : ['{"bridges":[]}']));
     const { area } = (await w.work.addArea(w.id, { title: "leaf strucure", covers: "" })) as { area: AreaId };
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     // The open-area request said the learner named it, so the reply tidies it.
     expect(w.port.models.requests.find((r) => r.task === "area.open")!.messages[0]!.content).toContain(AREA_NAMED);
     expect(await areaOf(w, area)).toMatchObject({ title: "Leaf structure", by: "learner" });
@@ -324,11 +325,11 @@ describe("a name the learner typed, tidied by the reply that drafts it", () => {
     let name = "Leaf anatomy";
     const w = await world((r) => (r.task === "area.open" ? [AREA_TIDIED(name)] : ['{"bridges":[]}']));
     const one = ((await w.work.addArea(w.id, { title: "Leaf stuff", covers: "" })) as { area: AreaId }).area;
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect((await areaOf(w, one)).title).toBe("Leaf stuff");
     name = "Light reactions";
     const two = ((await w.work.addArea(w.id, { title: "Ligth reactoins", covers: "" })) as { area: AreaId }).area;
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     expect((await areaOf(w, two)).title).toBe("Ligth reactoins");
     expect((await areaOf(w, two)).ideas).toHaveLength(2);
     expect(w.work.state().tidied).toEqual({});

@@ -94,6 +94,7 @@ describe("an Antigravity reply", () => {
 
   it("refuses every permission and says other requests are not offered", async () => {
     const answers: Message[] = [];
+    let answered = () => undefined as void;
     const { provider } = agy((m, io) => {
       if (m.method === "session/new") io.reply(m.id, models);
       else if (m.method === "session/set_model") io.reply(m.id, {});
@@ -103,10 +104,12 @@ describe("an Antigravity reply", () => {
         io.say({ jsonrpc: "2.0", id: "f1", method: "fs/write_text_file", params: {} });
       } else if (m.method === undefined) {
         answers.push(m);
+        answered();
       }
     });
     const stop = new AbortController();
-    setTimeout(() => stop.abort(new Fault("STOPPED", "Stopped.")), 100);
+    // Stopped once all three of the agent's requests have been answered.
+    answered = () => { if (answers.length === 3) stop.abort(new Fault("STOPPED", "Stopped.")); };
     await provider.stream(job(), () => undefined, stop.signal).catch(() => undefined);
     const byId = Object.fromEntries(answers.map((a) => [String(a.id), a as Record<string, unknown>]));
     expect(byId["90"]?.["result"]).toEqual({ outcome: { outcome: "cancelled" } });

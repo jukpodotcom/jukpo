@@ -5,6 +5,7 @@ import { openRecord } from "../record/record";
 import { createSittings } from "./sittings";
 import { createStudy } from "./study";
 import type { Lessons } from "./lessons";
+import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
 const NOW = 1_000 * DAY;
@@ -182,13 +183,13 @@ describe("Stop while a step is loading", () => {
     let release!: () => void;
     const w = await world(2, { gate: new Promise<void>((r) => (release = r)) });
     const began = w.sittings.begin({});
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(w.sittings.state()!.step.kind).toBe("planning");
     await w.sittings.stop();
     expect(w.sittings.state()!.step.kind).toBe("close");
     release();
     await began;
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     expect(w.sittings.state()!.step.kind).toBe("close");
     expect(w.study.state()).toBeNull();
     // Next and Stop are harmless, and leaving still works.
