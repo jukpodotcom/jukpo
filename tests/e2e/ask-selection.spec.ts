@@ -116,6 +116,8 @@ test("a question being answered is not offered, by the action, the right-click m
 
     await win.getByText(/^Right \d$/).click();
     await expect(win.getByRole("button", { name: "Next question" })).toBeVisible();
+    // The result is drawn before the question counts as answered (its words are askable only from then), so wait for that.
+    await expect(win.getByTestId("ask")).toHaveAttribute("data-askable", "");
     // Answered: the question and its feedback may be asked about, our entries above Copy. Selected again until it holds:
     // the feedback still drawing just after the answer can redraw the words under a selection made too soon.
     await expect(async () => {
@@ -174,11 +176,14 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     }).toPass();
     await win.keyboard.press("Escape");
     // The menu gone, the editor has the keys again before the selection is made.
+    await expect(win.getByTestId("selection-toolbar")).toHaveCount(0);
     await editor.focus();
     await expect(editor).toBeFocused();
     await win.keyboard.press("Control+End");
     await win.keyboard.press("Shift+Home");
+    // The shortcut acts on the selection the toolbar has taken in: wait for it to be back before pressing.
     await expect(win.getByTestId("selection-status")).toContainText("Ctrl+Shift+A");
+    await expect(win.getByTestId("selection-toolbar")).toBeVisible();
     await win.keyboard.press("Control+Shift+A");
     await expect(win.getByTestId("tutor-quote")).toContainText("My words about the ring.");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();

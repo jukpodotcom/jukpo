@@ -57,7 +57,12 @@ test("the rail shows folded beside a lesson, unfolds on hover, and a card read b
     await expect(dot(win, /^Step 4 of the lesson, you are here: Card 3/)).toHaveAttribute("aria-current", "step");
     await expect(dot(win, /^Step 1 of the lesson, done: The opening problem$/)).toBeVisible();
     await expect(dot(win, /^Step 5 of the lesson, ahead: Explain it$/)).toHaveAttribute("aria-disabled", "true");
-    await panel.hover();
+    // On the virtual display the window's real pointer may be set at its middle a moment after the hover, which leaves the
+    // rail again: hover until it is unfolded (the hover is the pointer entering, so a left rail needs it again).
+    await expect(async () => {
+      await panel.hover();
+      await expect(rail(win)).toHaveAttribute("data-open", "true", { timeout: 1000 });
+    }).toPass();
     await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(200);
     await expect(rail(win).getByText("Card 1 · Card one says keys move")).toBeVisible();
 

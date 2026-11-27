@@ -50,9 +50,10 @@ test("a round that has asked everything goes on round the bank, and takes the to
       if (await box.isVisible()) {
         await box.fill("Only the keys near it move.");
         await win.keyboard.press("ControlOrMeta+Enter");
-        // Graded by the model at once; marked by the learner only if it could not be.
+        // Shown at once while the model reads it, then graded, or handed to the learner to mark if it could not be:
+        // go on only once it has settled (Next is live while it is read, and goes if it turns to marking).
         const save = win.getByRole("button", { name: "Save my marks" });
-        await expect(win.getByTestId("typed-feedback").or(save).first()).toBeVisible();
+        await expect(win.locator("[data-testid=typed-point]:not([data-state=reading])").first().or(save)).toBeVisible();
         if (await save.isVisible()) {
           for (const tick of await win.getByRole("checkbox").all()) if (!(await tick.isChecked())) await tick.check();
           await save.click();
