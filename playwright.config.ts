@@ -11,6 +11,8 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   outputDir: "test-results/artifacts",
+  // A failed test keeps its trace and screenshots (see tests/support/launch.ts); a passed one keeps nothing.
+  preserveOutput: "failures-only",
   // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/support/ui.ts, whose waits this leaves room for.
   timeout: process.env["CI"] ? 90_000 : 30_000,
   reporter: "list",
