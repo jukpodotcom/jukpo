@@ -272,7 +272,7 @@ const APPEARANCE = DEVICE_FILES.appearance;
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   let record: LearningRecord | null = null;
-  let all: SpaceEntry[] = [];
+  let all: readonly SpaceEntry[] = [];
   let lastSeen = "";
   /** The record's change token at the last read, without the minute: null before the first. */
   let lastToken: string | null = null;
@@ -454,9 +454,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // here), for the Spaces the record says may be forgotten. Not waited for: a removal that fails or hangs never holds up the list.
     const swept = await record.sweep();
     void forgetErased(swept.forgettable);
-    // The token before the list: a change between the two makes the next read count as new, never one that changed look old.
-    const token = await record.changeToken();
-    const listed = await record.spaces();
+    // The token and the list are of one moment (one reading), so a change can never look old.
+    const { token, spaces: listed } = await record.read();
     if (mine < readShown) {
       // A read asked for by a change outside the token (a dismissed offer) still has the pages read again.
       if (force) set({ revision: state.revision + 1 });
@@ -703,7 +702,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record) throw new Error("the record is not open");
       const state = await record.space(id).state();
       // One reading of the Space: its bridges are those of the ideas this state shows.
-      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await record.bridgesOf(state), offers: splits.offers(state) };
+      return { state, learning: learningOf(state, record.rules, port.clock.now()), bridges: await (await record.read()).bridgesOf(state), offers: splits.offers(state) };
     },
     notebook: (space) => notebooks.get(space),
     flushNotes: () => notebooks.flush(),
@@ -751,7 +750,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       return { entries: lists.flat(), spaces, today };
     },
     async readActivity(id) {
-      return record ? record.activity(id) : [];
+      return record ? (await record.read()).activity(id) : [];
     },
     async readOverview(id) {
       return record ? record.space(id).overview().catch(() => null) : null;
@@ -771,8 +770,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
       const shown = new Set(states.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => i.id as string))));
-      const bridges = (await record.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
-      return { spaces: states, bridges, activity: await record.activity(), today };
+      const pass = await record.read();
+      const bridges = (await pass.bridges()).filter((b) => shown.has(b.ends[0]) && shown.has(b.ends[1]));
+      return { spaces: states, bridges, activity: await pass.activity(), today };
     },
     async setBridge(bridge, change) {
       await act((r) => r.setBridge(bridge, change));

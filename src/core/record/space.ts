@@ -298,7 +298,18 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
   return tap;
 }
 
-export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): SpaceHandle {
+/**
+ * A Space's handle, and for the record's own reading (record.ts) the Space as its fold holds it now, nothing read from disk:
+ * `held()` is called only in the record's queue, so it never sees half an operation.
+ */
+export interface OpenSpace {
+  readonly handle: SpaceHandle;
+  held(): SpaceState;
+  /** `handle.notes()` against `held()`. */
+  heldNotes(): Promise<NoteCard[]>;
+}
+
+export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): OpenSpace {
   const scope = (): Scope => ctx.scope(id);
   const mk = <P extends string>(prefix: P): Id<P> => newId(prefix, ctx.port.random);
   let cache: { version: number; state: SpaceState } | null = null;
@@ -456,7 +467,17 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   /** The idea this one was split from, whose note it shows until it has its own. */
   const originOf = (fold: Fold, idea: IdeaId): IdeaId | null => (fold.entities.get(idea)?.origin as IdeaId | null | undefined) ?? null;
 
-  return {
+  /** Every note of the Space, against `state` and `fold`; in the queue. */
+  const notesOf = async (state: SpaceState, fold: Fold): Promise<NoteCard[]> => {
+    await catchUpSplitNotes(state, fold);
+    const learning = learningOf(state, rules, ctx.port.clock.now());
+    const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
+    const live = new Set(ideas.map((i) => i.id));
+    const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
+    return listNotes(ctx.port, home, state, ideas, removed);
+  };
+
+  const handle: SpaceHandle = {
     id,
     state: () => read((state) => state),
     // An answer's idea is offered to open only while this Space is live and holds it.
@@ -735,15 +756,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
     startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
-    notes: () =>
-      read(async (state, fold) => {
-        await catchUpSplitNotes(state, fold);
-        const learning = learningOf(state, rules, ctx.port.clock.now());
-        const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
-        const live = new Set(ideas.map((i) => i.id));
-        const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
-        return listNotes(ctx.port, home, state, ideas, removed);
-      }),
+    notes: () => read(notesOf),
     removedNotes: () =>
       read(async (state, fold) => {
         await catchUpSplitNotes(state, fold);
@@ -751,4 +764,5 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
       }),
   };
+  return { handle, held: current, heldNotes: () => notesOf(current(), scope().fold) };
 }

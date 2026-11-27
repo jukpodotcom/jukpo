@@ -78,13 +78,13 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "spaces")("live Spaces", () => {
       // The second Space is opened with the first already there, so the Fast tier is asked for bridges.
       const started = clock();
       await study("the basics of cellular respiration");
-      let bridges = await record.bridges();
+      let bridges = await (await record.read()).bridges();
       while (bridges.length === 0 && clock() - started < 90_000) {
         await new Promise((r) => setTimeout(r, 2_000));
-        bridges = await record.bridges();
+        bridges = await (await record.read()).bridges();
       }
       await new Promise((r) => setTimeout(r, 4_000));
-      bridges = await record.bridges();
+      bridges = await (await record.read()).bridges();
       console.log(`LIVE bridges: ${bridges.length}, first one after about ${clock() - started} ms since the second Space was started`);
       for (const b of bridges) console.log(`LIVE   bridge: ${b.sentence}`);
     } finally {
