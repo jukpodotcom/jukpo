@@ -7,7 +7,7 @@
  * Hides: what a lesson is on disk. Its value is the hash of its file, which is
  * what the record's events carry, so the format does not change; and which
  * idea's folder holds that file (a split's part shows the lesson of the idea
- * it came from) is replay's private knowledge (`lessonHome` in replay.ts). A
+ * it came from) is replay's private knowledge (`lessonHomes` in replay.ts). A
  * caller cannot make an id (only the record does, from a hash it wrote or
  * read), cannot take a path or a hash out of one, and cannot pass a hash where
  * an id is wanted.

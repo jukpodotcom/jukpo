@@ -34,7 +34,7 @@
  *
  * - a lesson is shown by an opaque `LessonId` (lesson-id.ts), the same on every
  *   device; which idea's folder holds its file (a split's part shows its
- *   source's lesson) stays here, in `lessonHome`, for the record's own reading.
+ *   source's lesson) stays here, in `lessonHomes`, for the record's own reading.
  *
  * What a caller may rely on: every live idea is in a live area or Unsorted,
  * every live area is in the Space, no key point is in two ideas, every list is
@@ -107,11 +107,15 @@ interface CriterionView {
   readonly lesson: LessonId | null;
 }
 
-/** Whose folder holds each lesson's file: the idea it was written for, which a split's part shows the lesson of. Private: callers have the id. */
-const homes = new WeakMap<LessonRef, IdeaId>();
+/**
+ * Whose folder holds each lesson's file, by lesson: the ideas it was written for (more than one only when two wrote the same words),
+ * which a split's part shows the lesson of. Kept on the state itself under a key only record/ imports, so it goes wherever a copy of
+ * the state or of one of its lessons goes and depends on no object's identity. Callers have the id, not this.
+ */
+export const LESSON_HOMES: unique symbol = Symbol("lessonHomes");
 
-/** The idea whose `lessons/<idea>/` folder holds the file of a lesson of a state this module made. */
-export const lessonHome = (ref: LessonRef): IdeaId => homes.get(ref)!;
+/** The ideas whose `lessons/<idea>/` folders may hold the file of a lesson of this state; empty if the state shows no such lesson. */
+export const lessonHomes = (state: SpaceState, lesson: LessonId): readonly IdeaId[] => state[LESSON_HOMES].get(lesson) ?? [];
 
 export interface LessonRef {
   /** The lesson's identity: what progress, checks, highlights and a lesson's questions name. Its folder is `lessonHome`'s. */
@@ -243,6 +247,8 @@ export interface SpaceState {
    * name it). A key point's `mustHaves` and `wrongs` are the active ones; this is for reading an answer against the criteria it was made under.
    */
   readonly criteria: Readonly<Record<string, CriterionView>>;
+  /** Where each lesson shown is kept: see `LESSON_HOMES`. */
+  readonly [LESSON_HOMES]: ReadonlyMap<LessonId, readonly IdeaId[]>;
 }
 
 /** The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none. */
@@ -327,8 +333,8 @@ export function belongsTo(fold: Fold, space: SpaceId, id: string): boolean {
 }
 
 /** Nothing in it shown: a Space that is not live, or one that is hidden. */
-type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria">;
-const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {} });
+type Shell = Omit<SpaceState, "lastActivity" | "areas" | "criteria" | typeof LESSON_HOMES>;
+const empty = (base: Shell): SpaceState => ({ ...base, lastActivity: null, areas: [], criteria: {}, [LESSON_HOMES]: new Map() });
 
 /** The Space as the learner sees it: only a live Space shows its areas (an archived one shows nothing until it is unarchived). */
 export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
@@ -693,9 +699,11 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
   }
 
   // ---- lessons
+  const lessonHomesOf = new Map<LessonId, IdeaId[]>();
   const lessonRef = (e: EventOf<"lesson.set">, stale: boolean): LessonRef => {
     const ref: LessonRef = { id: lessonId(e.file), opener: e.opener, cards: e.cards, by: e.by, stale, checked: checks.get(e.file) ?? null };
-    homes.set(ref, e.idea);
+    const kept = lessonHomesOf.get(ref.id) ?? [];
+    if (!kept.includes(e.idea)) lessonHomesOf.set(ref.id, [...kept, e.idea]);
     return ref;
   };
   const lessonsOf = (idea: string): { latest: LessonRef | null; earlier: LessonRef[] } => {
@@ -788,5 +796,5 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     if (!kind || !e.created || !parent || !liveKeyPoints.has(parent)) continue;
     criteria[id] = { kind, keyPoint: parent as KeyPointId, text: text(id, "text"), why: kind === "wrong" ? text(id, "why") : null, lesson: (e.get<string>("lesson") as LessonId | undefined) ?? null };
   }
-  return { ...base, lastActivity, areas, criteria };
+  return { ...base, lastActivity, areas, criteria, [LESSON_HOMES]: lessonHomesOf };
 }

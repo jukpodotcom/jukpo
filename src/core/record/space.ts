@@ -37,7 +37,7 @@ import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
-import { belongsTo, ideaIn, lessonHome, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { belongsTo, ideaIn, lessonHomes, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -688,7 +688,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const found = ideaIn(state, idea);
         const candidates: LessonRef[] = found ? [...(found.lesson ? [found.lesson] : []), ...found.earlierLessons] : [];
         for (const [index, ref] of candidates.entries()) {
-          const markdown = await readContent(ctx.port, homes().map((h) => lessonFolder(h, lessonHome(ref))), fileOf(ref.id));
+          // A lesson of this state always has a folder: a miss is a bug here, never a reason to look in the requested idea's.
+          const kept = lessonHomes(state, ref.id);
+          if (kept.length === 0) throw new RecordError("not-found", "a lesson the Space shows has no folder");
+          const markdown = await readContent(ctx.port, homes().flatMap((h) => kept.map((i) => lessonFolder(h, i))), fileOf(ref.id));
           if (markdown === null) continue;
           const parsed = parseLesson(markdown);
           return {

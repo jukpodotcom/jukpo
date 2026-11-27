@@ -475,6 +475,14 @@ describe("generated content", () => {
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
   });
 
+  it("a split part that shows its source's lesson reads it from the source's folder", async () => {
+    const record = await openRecord(fakePort());
+    const { space, idea, kp } = await oneSpace(record);
+    const file = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
+    const [one, two] = await space.splitIdea(idea, [{ title: "One", keyPoints: [kp] }, { title: "Two", keyPoints: [] }]);
+    for (const part of [one!, two!]) expect(await space.lesson(part)).toMatchObject({ id: file, stale: true, markdown: expect.stringContaining("Your flight is cancelled.") });
+  });
+
   it("a device with the event but not the file shows the previous lesson, syncing; and the new one when the file arrives", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
