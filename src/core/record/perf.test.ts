@@ -5,8 +5,10 @@
  * 3,000 events, 1.5 MB), and a learner's year of answers (30,000 attempts,
  * 15 MB, in monthly files under 2 MB), written by two devices.
  *
- * It asserts only a generous ceiling, which fails if replay gets an order of
- * magnitude slower; set JUKPO_PERF=1 to print the numbers.
+ * What it asserts always is correctness (the results and counts). The time
+ * ceilings, which fail if replay gets an order of magnitude slower, depend on
+ * the machine's load and so run only when JUKPO_PERF=1 is set, which also
+ * prints the numbers.
  */
 import { describe, expect, it } from "vitest";
 import { learningOf } from "../learning";
@@ -80,6 +82,8 @@ function synthesize(spaceId: typeof S, attempts: number, perArea = 10, areas = 1
 /** A quote with two typos in it: a swapped pair and a dropped letter. */
 const typo = (q: string) => `${q.slice(0, 20)}${q[21]}${q[20]}${q.slice(22, 30)}${q.slice(31)}`;
 
+/** A wall-clock ceiling: checked only when JUKPO_PERF is set, so a busy machine never fails the ordinary run. */
+const withinMs = (took: number, ceiling: number) => { if (process.env["JUKPO_PERF"]) expect(took).toBeLessThan(ceiling); };
 const ms = (since: number) => Math.round(performance.now() - since);
 
 describe("a Space with no size limit", () => {
@@ -96,8 +100,8 @@ describe("a Space with no size limit", () => {
     const deriveMs = ms(t);
     expect(learning.ideas.size).toBe(800);
     if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ areas40x20: { events: made.count, replayMs, deriveMs } }));
-    expect(replayMs).toBeLessThan(5000);
-    expect(deriveMs).toBeLessThan(400);
+    withinMs(replayMs, 5000);
+    withinMs(deriveMs, 400);
   }, 120_000);
 });
 
@@ -122,7 +126,7 @@ describe("a large Space", () => {
     const learning = learningOf(state, DEFAULT_RULES, START + 400 * 24 * HOUR);
     const deriveMs = ms(t);
     expect(learning.ideas.size).toBeGreaterThan(0);
-    expect(deriveMs).toBeLessThan(50);
+    withinMs(deriveMs, 50);
 
     // Through the record, cold: list, read every file, parse, fold, repair.
     const port = fakePort({}, { record, now: START + 400 * 24 * HOUR });
@@ -143,9 +147,9 @@ describe("a large Space", () => {
 
     const sizes = { events: made.count, megabytes: +(made.bytes / 1e6).toFixed(1), biggestFileMB: +(biggest / 1e6).toFixed(2), files: made.lines.size };
     if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ sizes, parseAllLinesMs: parseMs, foldAndRepairMs: replayMs, deriveMs, coldOpenMs: coldMs, warmStateMs: warmMs, oneWriteAndStateMs: writeMs }));
-    expect(coldMs).toBeLessThan(5000);
-    expect(warmMs).toBeLessThan(500);
-    expect(writeMs).toBeLessThan(1500);
+    withinMs(coldMs, 5000);
+    withinMs(warmMs, 500);
+    withinMs(writeMs, 1500);
   }, 120_000);
 
   it("lists twenty Spaces cold, each a drafted 100-idea Space with its questions and a share of the year's answers", async () => {
@@ -169,7 +173,7 @@ describe("a large Space", () => {
     const warmMs = ms(t);
     expect(list).toHaveLength(20);
     if (process.env["JUKPO_PERF"]) console.log(JSON.stringify({ twentySpaces: { events, megabytes: +(bytes / 1e6).toFixed(1), coldListMs: coldMs, warmListMs: warmMs } }));
-    expect(coldMs).toBeLessThan(10_000);
-    expect(warmMs).toBeLessThan(1000);
+    withinMs(coldMs, 10_000);
+    withinMs(warmMs, 1000);
   }, 120_000);
 });

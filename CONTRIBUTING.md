@@ -584,7 +584,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run dev` | Run the app with hot reload |
 | `npm run typecheck` | `tsc -b` (strict) |
 | `npm run lint` | ESLint, including the core's no-platform rule |
-| `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes |
+| `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes; the wall-clock ceilings in `src/core/record/perf.test.ts` are checked only with `JUKPO_PERF=1` (which also prints the numbers) |
 | `npm run build` | Production build into `out/` |
 | `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder (so the record is its `record/`) and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
 | `npm run screens` | Builds, then captures every main screen and state in both themes (1440×900, and 1000×700 for the narrow ones) into `test-results/screens/<nn>-<screen>-<graphite\|paper>.png`, against fake providers and a seeded record, so a review can compare quickly. Not part of `verify` |
