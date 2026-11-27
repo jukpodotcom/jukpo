@@ -305,8 +305,8 @@ function makeQuestion(mk: Mk, q: TeachingQuestion, cards: readonly CardId[], wro
 export interface OpenSpace {
   readonly handle: SpaceHandle;
   held(): SpaceState;
-  /** `handle.notes()` against `held()`. */
-  heldNotes(): Promise<NoteCard[]>;
+  /** `handle.notes()` against `held()`, its source's and siblings' scopes brought up to date by `refresh` (the reading's rule). */
+  heldNotes(refresh: (other: Scope) => Promise<unknown>): Promise<NoteCard[]>;
 }
 
 export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[2]): OpenSpace {
@@ -444,7 +444,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
    * the new Spaces, by id) the notes of removed ideas. They are copied when the split is written and again, only where missing, whenever
    * this Space's notes are read, so a copy that was cut short, or a device that had not seen the split, loses nothing.
    */
-  const catchUpSplitNotes = async (state: SpaceState, fold: Fold): Promise<void> => {
+  const catchUpSplitNotes = async (state: SpaceState, fold: Fold, refresh: (other: Scope) => Promise<unknown> = (other) => other.refresh()): Promise<void> => {
     if (state.status !== "live" || state.readOnly || ctx.frozen) return;
     const source = [...fold.splitInto].find(([, into]) => into.has(id))?.[0];
     if (!source) return;
@@ -453,10 +453,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     const elsewhere = new Set<string>();
     for (const sibling of siblings) {
       if (sibling === id) continue;
-      await ctx.scope(sibling).refresh();
+      await refresh(ctx.scope(sibling));
       for (const i of ideasOf(view(ctx.scope(sibling).fold, sibling, rules))) elsewhere.add(i.id);
     }
-    await ctx.scope(source).refresh();
+    await refresh(ctx.scope(source));
     const origin = view(ctx.scope(source).fold, source, rules);
     const firstOfSiblings = siblings[0] === id;
     const wanted = (await ideaNotes(ctx.port, `spaces/${source}`)).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
@@ -467,9 +467,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   /** The idea this one was split from, whose note it shows until it has its own. */
   const originOf = (fold: Fold, idea: IdeaId): IdeaId | null => (fold.entities.get(idea)?.origin as IdeaId | null | undefined) ?? null;
 
-  /** Every note of the Space, against `state` and `fold`; in the queue. */
-  const notesOf = async (state: SpaceState, fold: Fold): Promise<NoteCard[]> => {
-    await catchUpSplitNotes(state, fold);
+  /** Every note of the Space, against `state` and `fold`; in the queue. `refresh` is how its source's and siblings' scopes are brought up to date. */
+  const notesOf = async (state: SpaceState, fold: Fold, refresh?: (other: Scope) => Promise<unknown>): Promise<NoteCard[]> => {
+    await catchUpSplitNotes(state, fold, refresh);
     const learning = learningOf(state, rules, ctx.port.clock.now());
     const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
     const live = new Set(ideas.map((i) => i.id));
@@ -756,7 +756,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
     startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
-    notes: () => read(notesOf),
+    notes: () => read((state, fold) => notesOf(state, fold)),
     removedNotes: () =>
       read(async (state, fold) => {
         await catchUpSplitNotes(state, fold);
@@ -764,5 +764,5 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
       }),
   };
-  return { handle, held: current, heldNotes: () => notesOf(current(), scope().fold) };
+  return { handle, held: current, heldNotes: (refresh) => notesOf(current(), scope().fold, refresh) };
 }

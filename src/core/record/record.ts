@@ -500,8 +500,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     /** In the queue: the scope of `sid`, as read by this reading or, if it was not (or was dropped since), read now. */
     const scopeOf = async (sid: SpaceId): Promise<Scope> => {
       const scope = ctx.scope(sid);
-      if (scopesRead.get(sid) !== scope) await scope.refresh();
+      await fresh(scope);
       return scope;
+    };
+    const readScopes = new Set(scopesRead.values());
+    /** In the queue: reads `scope` only if this reading did not (a source or sibling a split Space's notes look at, say). */
+    const fresh = async (scope: Scope): Promise<void> => {
+      if (!readScopes.has(scope)) await scope.refresh();
     };
     const stateOf = async (sid: SpaceId): Promise<SpaceState> => (await scopeOf(sid), opened(sid).held());
     /** In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are looked for in. */
@@ -514,7 +519,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       token,
       spaces,
       state: (sid) => ctx.serial(() => stateOf(sid)),
-      notes: (sid) => ctx.serial(async () => (await scopeOf(sid), opened(sid).heldNotes())),
+      notes: (sid) => ctx.serial(async () => (await scopeOf(sid), opened(sid).heldNotes(fresh))),
       async activity(only) {
         // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
         const lists: ActivityDay[][] = [];
