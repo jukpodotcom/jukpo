@@ -91,6 +91,8 @@ declare module "../models/tasks" {
 /** The line of the request that says the learner named the area: what asks for its name tidied. */
 export const AREA_NAMED = "The learner named this area themselves.";
 /** Words only the redraft's prompt has: what a fake model matches on. */
+/** The most ideas a redraft may give back for one refused idea: the contract says it, `finishIdeas` holds it. */
+const MAX_REPLACEMENTS_EACH = 2;
 export const REDRAFT_MARKER = "This is a redraft.";
 
 /** The verbs that name a skill. One after "and" that takes an object of its own (see below) means the idea is two. */
@@ -281,7 +283,8 @@ export function screenReplacements(text: string): Replacements | string {
  * refused idea with none left is dropped. Then the area must have at least one idea; what passes the sanity cap is cut, and `cut` says so.
  */
 export function finishIdeas(screened: Screened, replacements: Replacements, known: readonly string[] = [], links: readonly (readonly [string, string])[] = []): IdeasDraft | string {
-  const spare = [...replacements];
+  // A refused idea has at most MAX_REPLACEMENTS_EACH replacements, as the redraft's contract says: any more are dropped.
+  const spare = replacements.slice(0, screened.items.filter((i) => i.reasons.length > 0).length * MAX_REPLACEMENTS_EACH);
   const taken = new Set(screened.items.filter((i) => i.reasons.length === 0).map((i) => sameKey(i.item.title)));
   const items: Item[] = [];
   // The replacements are shared out over the refused ideas' places, in order (which one answers which is not told): a split idea's halves stay together.
@@ -291,7 +294,7 @@ export function finishIdeas(screened: Screened, replacements: Replacements, know
       items.push(item);
       continue;
     }
-    for (let share = Math.ceil(spare.length / slots--); share > 0 && spare.length > 0; ) {
+    for (let share = Math.min(MAX_REPLACEMENTS_EACH, Math.ceil(spare.length / slots--)); share > 0 && spare.length > 0; ) {
       const next = spare.shift()!;
       // A replacement whose title is already in the reply is not a second idea.
       if (taken.has(sameKey(next.item.title))) continue;

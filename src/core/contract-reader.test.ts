@@ -10,7 +10,7 @@ import { TASKS } from "./tasks";
 import type { TaskId } from "./models/tasks";
 import { tid } from "./testing/testkit";
 import { readSpaceReply } from "./drafting/space";
-import { readIdeasDraft, screenReplacements } from "./drafting/ideas";
+import { finishIdeas, readIdeasDraft, screenIdeas, screenReplacements } from "./drafting/ideas";
 import { screenIdea } from "./drafting/idea";
 import { readOverview } from "./drafting/overview";
 import { readBridgeDrafts } from "./drafting/bridges";
@@ -114,7 +114,7 @@ const ROWS: readonly Row[] = [
       { says: "6 to 10", reply: plan({ contexts: contexts(5) }), becomes: "refused" },
       { says: "6 to 10", reply: plan({ contexts: contexts(14) }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).contexts).toHaveLength(10) },
       { says: "Never invent a name", reply: plan({ icon: "no-such-icon" }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).icon ?? null).toBeNull() },
-      { says: "0 to 350 in steps of 10", reply: plan({ hue: 1000 }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).hue).toBeNull() },
+      { says: "is ignored and the app picks a colour", reply: plan({ hue: 1000 }), becomes: (got: { kind: string; draft: unknown }) => expect(planOf(got).hue).toBeNull() },
       { says: "2 to 4 choices", reply: ask(["Organic chemistry"]), becomes: "refused" },
       { says: "2 to 4 choices", reply: ask(["A", "B", "C", "D", "E", "F"]), becomes: (got: { kind: string; ask: { choices: string[] } }) => expect(got.ask.choices).toEqual(["A", "B", "C", "D"]) },
       { says: "none the words they typed", reply: ask(["plants", "Botany"]), becomes: "refused" },
@@ -173,8 +173,11 @@ const ROWS: readonly Row[] = [
     ok: words(300),
     okIs: (got: { markdown: string }) => expect(got.markdown).toBe(words(300)),
     limits: [
-      { says: "250 to 400 words", reply: words(100), becomes: "refused" },
-      { says: "250 to 400 words", reply: words(600), becomes: "refused" },
+      { says: "aim for 250 to 400 words", reply: words(300), becomes: (got: { markdown: string }) => expect(got.markdown).toBe(words(300)) },
+      { says: "accepts 150 to 500 words", reply: words(149), becomes: "refused" },
+      { says: "accepts 150 to 500 words", reply: words(501), becomes: "refused" },
+      { says: "accepts 150 to 500 words", reply: words(150), becomes: (got: { markdown: string }) => expect(got.markdown).toBe(words(150)) },
+      { says: "accepts 150 to 500 words", reply: words(500), becomes: (got: { markdown: string }) => expect(got.markdown).toBe(words(500)) },
       { says: "Do not wrap the whole reply in a code fence", reply: fenced(words(300)), becomes: (got: { markdown: string }) => expect(got.markdown).toBe(words(300)) },
     ],
   },
@@ -186,6 +189,7 @@ const ROWS: readonly Row[] = [
     limits: [
       { says: "Use {\"bridges\": []} when none is connected", reply: json({ bridges: [] }), becomes: (got: unknown[]) => expect(got).toEqual([]) },
       { says: "Do not choose a pair that was not offered", reply: json({ bridges: [bridge(1), bridge(9)] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
+      { says: "Choose at most four pairs", reply: json({ bridges: [6, 5, 4, 3, 2, 1].map(bridge) }), becomes: (got: { sentence: string }[]) => expect(got.map((b) => b.sentence)).toEqual([1, 2, 3, 4].map((n) => bridge(n).sentence)) },
       { says: "Each pair has an id", reply: json({ bridges: [bridge(1), bridge(1)] }), becomes: (got: unknown[]) => expect(got).toHaveLength(1) },
     ],
   },
@@ -236,6 +240,8 @@ const ROWS: readonly Row[] = [
       { says: "Never give each sentence its own paragraph", reply: lessonWith((r) => (r.cards[0]!.text = `### Key point 1\n\n${["One.", "Two.", "Three.", "Four.", sentenceOf(1)].join("\n\n")}`)), becomes: "refused" },
       { says: "Across the lesson every key point is checked at least once", reply: lessonWith((r) => delete (r.cards[0] as Partial<typeof r.cards[0]>).check), becomes: "refused" },
       { says: "0, 1 or 2 checks", reply: lessonWith((r) => (r.cards[0]!.checks = [r.cards[0]!.check!, { ...r.cards[0]!.check!, prompt: "Again?" }, { ...r.cards[0]!.check!, prompt: "And again?" }])), becomes: (got: { checks: { card: number }[] }) => expect(got.checks.filter((c) => c.card === 0)).toHaveLength(2) },
+      { says: "Aim for 40 to 120 words a card", reply: lessonWith((r) => (r.cards[0]!.text = `### Key point 1\n\n${sentenceOf(1)}`)), becomes: (got: { cards: { text: string }[] }) => expect(got.cards[0]!.text.split(/\s+/).length).toBeLessThan(40) },
+      { says: "the app keeps any card that is not empty", reply: lessonWith((r) => (r.cards[0]!.text = "")), becomes: "refused" },
       { says: "the app drops any beyond that", reply: lessonWith((r) => { r.points["P1"]!.mustHaves = ["only"]; r.cards[0]!.checks = [r.cards[0]!.check!, { ...r.cards[0]!.check!, prompt: "A second one?" }]; delete r.cards[0]!.check; }), becomes: (got: { checks: unknown[] }) => expect(got.checks).toHaveLength(3) },
       { says: "A check counts for all the key points of its card", reply: lessonWith((r) => (r.cards[0]!.check!["points"] = ["P3"])), becomes: "refused" },
       { says: "to count for fewer", reply: lessonWith((r) => { r.cards[0]!.points = ["P1", "P2"]; r.cards[0]!.check!["points"] = ["P1"]; r.cards[1]!.points = ["P2"]; }), becomes: (got: { checks: { card: number; keyPoints: unknown[] }[] }) => expect(got.checks.find((c) => c.card === 0)!.keyPoints).toHaveLength(1) },
@@ -274,6 +280,8 @@ const ROWS: readonly Row[] = [
       { says: "Write no transfer question here", reply: questions(question(1, 0), question(1, 1), transfer(1)), becomes: (got: { questions: { keyPoints: unknown[]; type: string }[] }) => expect(counts(got)).toBe("pp") },
       { says: "copied exactly from the lesson", reply: questions(question(1, 0), question(1, 1, { taughtBy: "A sentence the lesson never says." })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
       { says: "whose \"points\" lists EVERY key point", reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true) },
+      { says: "write 1 typed \"whole-idea\" question", reply: questions(question(1, 0), question(1, 1), whole(), whole({ prompt: "Whole again: use all three together." })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.filter((q) => q.keyPoints.length > 1)).toHaveLength(1) },
+      { says: "not more than once for a key point", reply: questions(...[0, 1].map((n) => question(1, n, { form: "typed", language: "python", prompt: `Write code ${n}.`, reference: `print(${n})` }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
       { says: "Never more than two of one kind", reply: questions(...[0, 1, 2].map((n) => question(1, n, { form: "tap", shape: "sort", prompt: `Sort ${n}.`, groups: ["x", "y"], items: [{ text: `a${n}`, group: "x" }, { text: `b${n}`, group: "y" }, { text: `c${n}`, group: "x" }] }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(2) },
       { says: '"reference"', reply: questions(question(1, 0), question(1, 1, { reference: "" })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
     ],
@@ -317,6 +325,21 @@ const ROWS: readonly Row[] = [
     ],
   },
 ];
+
+describe("area.redraft: at most two for each refused idea", () => {
+  const contract = TASKS.info("area.redraft").prompt.contract;
+  it("is stated, and finishIdeas keeps no more than two replacements for each refused idea", () => {
+    expect(contract).toContain("at most two for each refused idea");
+    const big = (title: string) => idea(title, { keyPoints: ["1", "2", "3", "4", "5"] });
+    const screened = screenIdeas(ideas(idea("Kept"), big("Too big")));
+    expect(typeof screened).not.toBe("string");
+    const replacements = screenReplacements(ideas(...[1, 2, 3, 4, 5].map((n) => idea(`Half ${n}`))));
+    expect(typeof replacements).not.toBe("string");
+    const got = finishIdeas(screened as never, replacements as never);
+    expect(typeof got).not.toBe("string");
+    expect((got as unknown as { ideas: { title: string }[] }).ideas.map((i) => i.title)).toEqual(["Kept", "Half 1", "Half 2"]);
+  });
+});
 
 describe("a task's contract and the reader of its reply", () => {
   it("covers every task whose reply is read by code, and only those", () => {

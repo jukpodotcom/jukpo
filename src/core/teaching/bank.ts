@@ -62,11 +62,14 @@ export const BANK_MARKER = "You write the question bank for one Jukpo idea";
 export const REFILL_MARKER = "You write more questions for key points of a Jukpo idea";
 export const WHOLE_MARKER = "You write one question that uses all the key points of a Jukpo idea together";
 
-const MAX_WHOLE = 2;
+/** One whole-idea question for an idea: the grid asks for exactly one. */
+const MAX_WHOLE = 1;
 /** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program. */
 const MAX_CODE = 1500;
 const MAX_CODE_LINES = 25;
 
+/** Code is the one kind capped at once: the contract says "not more than once for a key point". */
+const MAX_CODE_QUESTIONS = 1;
 /** No more than this many questions of one kind (a sort, a cloze, a teach-it…) for one key point in one reply: a way of asking is for where it fits, not for variety. */
 const MAX_PER_KIND = 2;
 
@@ -414,7 +417,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
       const single = c.question.keyPoints.length === 1;
       const kind = single ? kindOf(c.question) : null;
       const key = `${c.points[0]!.id}:${kind}`;
-      if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= MAX_PER_KIND) {
+      if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= (kind === "code" ? MAX_CODE_QUESTIONS : MAX_PER_KIND)) {
         dropped.misplaced++;
         continue;
       }

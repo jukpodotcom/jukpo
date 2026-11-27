@@ -86,7 +86,7 @@ Contexts: 6 to 10 different settings in which a question about this subject coul
 
 Icon: if the user message lists icon names, "icon" is the one name from that list that best stands for the subject, copied exactly. If none fits, leave "icon" out. Never invent a name.
 
-Hue: "hue" is the colour of the Space, a whole number of degrees round the colour ring, 0 to 350 in steps of 10, one that suits the subject: 0 red, 30 orange, 60 gold, 90 lime, 120 green, 150 mint, 180 teal, 210 sky, 240 blue, 270 violet, 300 magenta, 330 rose. Choose any step, not only those; do not always choose green.
+Hue: "hue" is the colour of the Space, a whole number of degrees round the colour ring, 0 to 350 in steps of 10, one that suits the subject: 0 red, 30 orange, 60 gold, 90 lime, 120 green, 150 mint, 180 teal, 210 sky, 240 blue, 270 violet, 300 magenta, 330 rose. Choose any step, not only those; do not always choose green. A hue that is not one of those steps is ignored and the app picks a colour; the rest of the reply is still used.
 
 Asking: the user message says whether asking is allowed. If it is, and only then, you may reply with a question instead of a plan: {"ask": {"question": "one short line", "choices": ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"]}}. Give 2 to 4 choices, each a short title of a focused Space, each different from the others and none the words they typed. Write no title, areas or contexts with it. If the user message says they already picked a part of what they first wrote, that part is what to map: the first line is only the setting it came from.
 
