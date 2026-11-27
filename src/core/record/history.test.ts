@@ -101,15 +101,15 @@ describe("activity", () => {
     const gone = await record.createSpace({ title: "Gone" });
     // Archived, it can come back, so its days still count (archiving is itself a change of that day).
     await record.archiveSpace(gone);
-    expect(await record.activity()).toEqual([
+    expect(await (await record.read()).activity()).toEqual([
       { day: "2026-11-01", answers: 0, changes: 1 },
       { day: "2026-11-03", answers: 0, changes: 2 },
       { day: "2026-11-04", answers: 0, changes: 2 },
     ]);
-    expect(await record.activity(a)).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
+    expect(await (await record.read()).activity(a)).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
     // Erased, its days go with it: no anonymous tally is kept.
     await record.eraseSpace(gone);
-    expect(await record.activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }, { day: "2026-11-03", answers: 0, changes: 2 }]);
+    expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }, { day: "2026-11-03", answers: 0, changes: 2 }]);
   });
 
   it("counts a line, not an event: a run of drafted ideas is one change, and a key point is none", () => {
@@ -136,14 +136,14 @@ describe("activity", () => {
     const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 9) });
     const record = await openRecord(port);
     const id = await record.createSpace({ title: "A" });
-    expect(await record.activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
+    expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
     const reads: string[] = [];
     const real = port.record.readText.bind(port.record);
     port.record.readText = async (p: string) => (reads.push(p), real(p));
-    expect(await record.activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
+    expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 1 }]);
     expect(reads.filter((p) => p.includes("/log/"))).toEqual([]);
     await record.space(id).addArea({ title: "x" });
-    expect(await record.activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 2 }]);
+    expect(await (await record.read()).activity()).toEqual([{ day: "2026-11-01", answers: 0, changes: 2 }]);
   });
 
   it("is a grid of whole weeks, Sunday first, ending with this week, the rest of it marked future", () => {

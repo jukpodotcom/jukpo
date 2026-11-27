@@ -137,14 +137,14 @@ export class Scope {
         if (line.kind === "event") this.track(line.event);
       }
     };
+    const space = this.options.space;
+    /** The folders of the replay set, as the fold knows it now, not yet read. */
+    const unread = () => [this.options.home, ...[...this.seeds].map(spaceHome), ...(space ? this.fold.lineageOf(space) : []).map(spaceHome)].filter((home) => !this.folders.has(home));
     for (;;) {
-      const space = this.options.space;
-      const lineage = space ? this.fold.lineageOf(space) : [];
-      const wanted = [this.options.home, ...[...this.seeds].map(spaceHome), ...lineage.map(spaceHome)];
-      const fresh = wanted.filter((home) => !this.folders.has(home));
-      for (const home of fresh) this.folders.set(home, new LogFolder(this.port, home));
+      for (const home of unread()) this.folders.set(home, new LogFolder(this.port, home));
       for (const folder of this.folders.values()) await folder.refresh(sink);
-      let learned = fresh.length > 0;
+      // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder just added.
+      let learned = unread().length > 0;
       if (discover && this.options.discover && space) {
         const lacking = [space, ...this.fold.lineageOf(space)].filter((member) => !this.fold.entities.get(member)?.created);
         if (lacking.length > 0) {

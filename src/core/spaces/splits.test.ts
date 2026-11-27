@@ -207,7 +207,7 @@ describe("a Space split", () => {
     expect((await w.record.space(right).readNote({ idea: last })).text).toContain("About the last.");
     // The old Space's notes are still there.
     expect((await space.readNote({ idea: last })).text).toContain("About the last.");
-    expect((await w.record.bridges()).map((b) => [b.id, b.ends])).toEqual([[bridge, [first, otherIdea]]]);
+    expect((await (await w.record.read()).bridges()).map((b) => [b.id, b.ends])).toEqual([[bridge, [first, otherIdea]]]);
   });
 
   it("keeps every answer: each key point's evidence and the levels are the same in the new Spaces as in the old", async () => {

@@ -50,10 +50,10 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   let reachedPlanning!: () => void;
   const atPlanning = new Promise<void>((r) => (reachedPlanning = r));
   const planning = options.planGate
-    ? new Proxy(record, { get: (t, k) => (k === "spaces" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.spaces(); } : (t as never)[k]) })
+    ? new Proxy(record, { get: (t, k) => (k === "read" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.read(); } : (t as never)[k]) })
     : record;
   const sittings = createSittings({
-    record: () => planning, rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
+    record: () => planning, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: slowStudy,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });

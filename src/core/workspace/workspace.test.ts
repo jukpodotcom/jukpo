@@ -313,7 +313,7 @@ describe("going somewhere", () => {
     const list = port.record.list.bind(port.record);
     port.record.list = async (path) => {
       const out = await list(path);
-      if (path === "spaces" && gated && ++calls === 2) {
+      if (path === "spaces" && gated && ++calls === 1) {
         reached();
         await gate;
       }
@@ -335,7 +335,7 @@ describe("going somewhere", () => {
     const { w } = await started(port);
     await named(w, "Chem");
     const synced = await (await openRecord(port)).createSpace({ title: "Physics" });
-    // Physics has not synced here yet; the second listing of the Space folder after `gated` is held until `open`.
+    // Physics has not synced here yet; the first listing of the Space folder after `gated` is held until `open`.
     let hidden = true;
     let gated = false;
     let calls = 0;
@@ -347,7 +347,7 @@ describe("going somewhere", () => {
     port.record.list = async (path) => {
       // What is listed is the folder as it was when asked: a held listing comes back late, not fresh.
       const out = (await list(path)).filter((d) => !(path === "spaces" && hidden && d.name === synced));
-      if (path === "spaces" && gated && ++calls === 2) {
+      if (path === "spaces" && gated && ++calls === 1) {
         reached();
         await gate;
       }
@@ -525,6 +525,8 @@ describe("notes", () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);
     const h = await handle.highlight({ idea: idea as never, lesson: "a".repeat(32), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
+    // Written as by another window: this one draws it once it reads the record again.
+    await w.refresh();
     expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
     await w.removeHighlight(id, h);
     expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
