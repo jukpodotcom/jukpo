@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FakeChild, peer } from "./fakes";
 import { Fault } from "./fault";
 import { RpcError, RpcPeer } from "./jsonrpc";
@@ -45,7 +45,7 @@ describe("JSON-RPC over a child's streams", () => {
     child.say({ method: "update", params: { n: 1 } });
     child.say({ id: "x", method: "ask", params: {} });
     child.say({ id: 7, method: "terminal/create", params: {} });
-    await new Promise((r) => setTimeout(r, 30));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
     expect(notes).toEqual([["update", { n: 1 }]]);
     expect(answers).toHaveLength(2);
     expect(answers).toEqual(expect.arrayContaining([{ jsonrpc: "2.0", id: "x", result: { ok: true } }, { jsonrpc: "2.0", id: 7, error: { code: -32601, message: "terminal/create is not offered" } }]));

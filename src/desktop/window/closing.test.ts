@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CLOSE_WAIT_MS, createClosing } from "./closing";
+import { settle } from "../../../tests/support/settle";
 
-const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+const flush = settle;
 
 function setup(over: { quitting?: boolean; unreachable?: boolean; writing?: Promise<void> } = {}) {
   const log: string[] = [];
