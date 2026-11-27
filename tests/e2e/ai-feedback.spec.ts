@@ -1,7 +1,7 @@
 /** "How you did" is the model's reading of a typed answer, graded the moment it is sent; with no model the learner marks it, and their own marks stand. */
 import { expect, test } from "@playwright/test";
 import { rm } from "node:fs/promises";
-import { GRADE_MARKER } from "../../src/core";
+import { GRADE_MARKER } from "../../src/core/grading";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";

@@ -4,7 +4,7 @@
  */
 import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
+import { LESSON_MARKER, REFILL_MARKER } from "../../src/core/teaching";
 import { lessonReply, question, refillReply, whole } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";

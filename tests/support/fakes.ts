@@ -1,7 +1,7 @@
 /** Fake CLIs for the e2e tests, found on a PATH of their own under a HOME of their own, so no test reaches the real ones. */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { SPACE_MARKER } from "../../src/core";
+import { SPACE_MARKER } from "../../src/core/drafting";
 import { DRAFTING_REPLIES } from "./canned/drafting";
 import { SPLIT_REPLIES } from "./canned/splits";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";

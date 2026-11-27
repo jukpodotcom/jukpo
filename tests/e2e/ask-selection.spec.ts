@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { ASK_MARKER, EXPLAIN_MARKER } from "../../src/core";
+import { ASK_MARKER, EXPLAIN_MARKER } from "../../src/core/tutor";
 import { TUTOR_ASK, TUTOR_EXPLAIN } from "../support/canned/tutor";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";

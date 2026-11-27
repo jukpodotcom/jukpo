@@ -5,7 +5,7 @@
  * out (card 1 has no heading), so the lesson kept reads differently from what was read.
  */
 import { expect, type Page } from "@playwright/test";
-import { BANK_MARKER, LESSON_MARKER, REFILL_MARKER } from "../../src/core";
+import { BANK_MARKER, LESSON_MARKER, REFILL_MARKER } from "../../src/core/teaching";
 import { bankReply, cardText, firstBankReply, lessonReply, refillReply, sentenceOf } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "./fakes";
 import { open } from "./ring";

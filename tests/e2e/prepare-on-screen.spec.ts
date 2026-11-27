@@ -6,7 +6,7 @@
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { LESSON_MARKER, REFILL_MARKER } from "../../src/core";
+import { LESSON_MARKER, REFILL_MARKER } from "../../src/core/teaching";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
 import { slowModel } from "../support/slow";

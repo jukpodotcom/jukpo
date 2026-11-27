@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { Port } from "../../src/core/port";
 import { join } from "node:path";
-import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core";
+import { BANK_MARKER, CHECK_MARKER, LESSON_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../src/core/teaching";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";

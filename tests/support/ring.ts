@@ -1,6 +1,7 @@
 /** A Space with one idea whose lesson and bank are already in the record, for the idea page's tests and screens. */
 import { expect, type Page } from "@playwright/test";
-import type { KeyPointId, TeachingQuestion } from "../../src/core";
+import type { KeyPointId } from "../../src/core";
+import type { TeachingQuestion } from "../../src/core/record/space";
 import type { Seeder } from "./seed";
 import { windowUp } from "./ui";
 

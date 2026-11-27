@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { IDEA_MARKER } from "../../src/core";
+import { IDEA_MARKER } from "../../src/core/drafting";
 import { ADDED_IDEA, LEAF_AREA, TYPO_AREA, TYPO_IDEA } from "../support/canned/drafting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";

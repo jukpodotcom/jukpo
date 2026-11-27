@@ -1,5 +1,5 @@
 /** The fake model's replies for lessons, banks and checks: one lesson for any idea seeded with three key points (P1 to P3). */
-import { BANK_MARKER, CHECK_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../../src/core";
+import { BANK_MARKER, CHECK_MARKER, REFILL_MARKER, WHOLE_MARKER } from "../../../src/core/teaching";
 import { bankReply, lessonReply, refillReply, whole } from "../../../src/core/teaching/fixtures";
 
 const OPENERS = { fact: { kind: "hook", text: "A fact to wonder at." }, concept: { kind: "problem", text: "Suppose this happens. What would you do?" }, procedure: { kind: "worked", text: "Step one, step two." }, viewpoint: { kind: "take", text: "What is your take?" } } as const;
