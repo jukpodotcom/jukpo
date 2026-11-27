@@ -1,7 +1,8 @@
 import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settle } from "../../../tests/support/settle";
 import { THOUGHTS_CAP, type ProviderId } from "../../core/port";
 import { createModelsAdapter, mergeWindows, USAGE_AFTER_REPLY, USAGE_BACKOFF, USAGE_FLOOR, USAGE_FRESH, type AdapterOptions } from "./adapter";
 import { installFakeClaude } from "./fake-claude";
@@ -49,7 +50,11 @@ describe("the providers", () => {
   });
 
   it("with a check each enabled provider is asked, all at once, and what they say is kept", async () => {
-    const slow = scripted({ status: async () => { await new Promise((r) => setTimeout(r, 60)); return available(["a"]); } });
+    // Held until the test lets go, so "all at once" is seen as four checks under way together, not timed.
+    let checking = 0;
+    let letGo: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (letGo = r));
+    const slow = scripted({ status: async () => { checking++; await gate; return available(["a"]); } });
     const states: Standing[] = [
       { state: "not-installed", models: [], account: null, detail: null },
       available(["sonnet", "haiku"], "a@b.c · pro"),
@@ -65,10 +70,11 @@ describe("the providers", () => {
     expect(list[3]?.detail).toBe("boom");
     expect(list[0]?.models).toEqual([]);
     expect((await models.providers()).map((p) => p.state)).toEqual(["not-installed", "available", "signed-out", "error"]); // kept
-    // all at once:
-    const started = Date.now();
-    await adapter(all(slow)).providers(true);
-    expect(Date.now() - started).toBeLessThan(150);
+    // all at once: every enabled provider is asked before any has answered.
+    const pending = adapter(all(slow)).providers(true);
+    await vi.waitFor(() => expect(checking).toBe(4));
+    letGo();
+    await pending;
   });
 
   it("a provider that is off is not asked, and shows as off", async () => {
@@ -203,12 +209,12 @@ describe("signIn", () => {
     const models = adapter({ ...all(scripted()), claude });
     const first = models.signIn("claude");
     const second = models.signIn("claude");
-    await new Promise((r) => setTimeout(r, 10));
+    await settle();
     expect(claudeStarts).toBe(1);
     finish();
     await Promise.all([first, second]);
     const third = models.signIn("claude"); // after the end, a new one
-    await new Promise((r) => setTimeout(r, 10));
+    await settle();
     expect(claudeStarts).toBe(2);
     finish();
     await third;
@@ -265,7 +271,7 @@ describe("a reply", () => {
     const p = scripted({ stream: (_job: Job, onText: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => { onText("A"); signal.addEventListener("abort", () => reject(signal.reason)); }) });
     const models = adapter({ ...all(scripted()), claude: p });
     const reply = models.complete(request("claude", "haiku"), () => undefined);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     reply.stop();
     await expect(reply.result).rejects.toThrow("STOPPED: Stopped.");
     const done = adapter(all(scripted()));
@@ -329,18 +335,34 @@ describe("a reply", () => {
     }, 15_000);
 
     describe("what it thought", () => {
+      // A thought waits a moment before it is sent, and the provider below thinks for longer than that: both run on the fake clock.
+      beforeEach(() => { vi.useFakeTimers(); });
+      afterEach(() => { vi.useRealTimers(); });
+      /** Resolves when the provider below has begun (reading the settings comes first, and is real). */
+      let begun: Promise<void> = Promise.resolve();
+      let begin: () => void = () => undefined;
+      beforeEach(() => { begun = new Promise<void>((r) => (begin = r)); });
+      /** Lets the fake clock run, once the provider has begun, until the call is over. */
+      const finish = async <T,>(result: Promise<T>): Promise<T> => {
+        result.catch(() => undefined);
+        await begun;
+        begun = new Promise<void>((r) => (begin = r)); // for the next call in the same test
+        await vi.advanceTimersByTimeAsync(1_000);
+        return result;
+      };
       /** A provider that thinks the given pieces aloud, then writes "ok". */
       const aloud = (...pieces: string[]) => scripted({
         stream: async (_job, onText, _signal, onActivity) => {
           for (const piece of pieces) onActivity?.("thinking", piece);
-          await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent
+          begin();
+          await new Promise((r) => setTimeout(r, 400)); // longer than the delay a thought waits to be sent (on the fake clock)
           onText("ok");
         },
       });
       const asking = (task: string) => ({ ...request("claude", "m"), task });
       const thoughtsOf = async (models: ReturnType<typeof adapter>, task: string) => {
         const seen: (string | undefined)[] = [];
-        await models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result;
+        await finish(models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result);
         return seen;
       };
 
@@ -379,17 +401,17 @@ describe("a reply", () => {
         const lines: string[] = [];
         const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(formatCall(l)) });
         const pieces: string[] = [];
-        expect(await models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result).toBe("ok");
+        expect(await finish(models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result)).toBe("ok");
         expect(pieces).toEqual(["ok"]);
         expect(lines.join("\n")).not.toMatch(/PRIVATE/);
       });
 
       it("is not sent after the call ends", async () => {
         const seen: string[] = [];
-        const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); } });
-        await adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result;
+        const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); begin(); } });
+        await finish(adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
         const before = seen.length;
-        await new Promise((r) => setTimeout(r, 300));
+        await vi.advanceTimersByTimeAsync(300); // longer than the delay a thought waits to be sent
         expect(seen.length).toBe(before);
       });
     });
@@ -415,7 +437,7 @@ describe("a reply", () => {
       const models = adapter({ ...all(scripted()), claude: thinker(10, 100), codex: scripted({ stream: async () => { throw new Error("boom /home/x"); } }) }, { log: (l) => lines.push(formatCall(l)), limits: { reply: 60 } });
       await models.complete(request("claude", "m"), () => undefined).result.catch(() => undefined);
       const stopping = models.complete(request("claude", "m"), () => undefined);
-      await new Promise((r) => setTimeout(r, 30));
+      await settle();
       stopping.stop();
       await stopping.result.catch(() => undefined);
       await models.complete(request("codex", "m"), () => undefined).result.catch(() => undefined);
@@ -495,7 +517,7 @@ describe("a reply", () => {
     const hangs = scripted({ stream: (_j: Job, _t: (t: string) => void, signal: AbortSignal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs });
     const reply = models.complete(request("claude", "m"), () => undefined);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     void models.shutdown();
     await expect(reply.result).rejects.toThrow(/^STOPPED/);
   });
@@ -622,7 +644,7 @@ describe("plan usage", () => {
     const slow = counting({ usage: async () => (slow.reads++, await new Promise<void>((r) => (release = r)), { plan: null, windows: [window], facts: [] }) });
     const models = adapter({ claude: slow }, { epoch: () => 0 });
     const both = Promise.all([models.usage(["claude"]), models.usage(["claude"])]);
-    await new Promise((r) => setTimeout(r, 20));
+    await settle();
     release();
     await both;
     expect(slow.reads).toBe(1);
