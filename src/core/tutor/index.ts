@@ -32,7 +32,7 @@ import type { IdeaId, SpaceId } from "../ids";
 import { onThoughts, toModelError, type Models } from "../models/models";
 import { ASK_TASK, EXPLAIN_TASK, passageOf, readReply, request, type TutorContext } from "./prompt";
 
-export { TUTOR_ROWS, ASK_MARKER, ASK_TASK, EXPLAIN_MARKER, EXPLAIN_TASK, MAX_HIGHLIGHTS, MAX_LESSON_CHARS, MAX_NOTE_CHARS, MAX_PASSAGE_CHARS, MAX_QUESTION_CHARS, passageOf } from "./prompt";
+export { TUTOR_ROWS, ASK_MARKER, EXPLAIN_MARKER } from "./prompt";
 export type { TutorContext } from "./prompt";
 
 /**

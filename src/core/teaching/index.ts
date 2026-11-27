@@ -42,13 +42,11 @@ import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankReque
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
-export type { BankInput, BankPoint, BankResult, Dropped, DropReason, LessonText, RefillInput, RefillPoint, RefillResult, WholeInput } from "./bank";
-export type { CheckInput, Verdict } from "./check";
-export type { Complaint, LessonInput, LessonPreview, LessonResult, LessonSplit, LessonWritten } from "./lesson";
-export { BANK_MARKER, BANK_TASK, REFILL_MARKER, REFILL_TASK, WHOLE_MARKER, WHOLE_TASK } from "./bank";
+export type { BankPoint, LessonText, RefillInput, RefillPoint } from "./bank";
+export type { Complaint, LessonPreview, LessonWritten } from "./lesson";
+export { BANK_MARKER, REFILL_MARKER, WHOLE_MARKER } from "./bank";
 export { CHECK_MARKER, CHECK_TASK } from "./check";
 export { LESSON_MARKER, LESSON_TASK, MAX_CARDS, MAX_COMPLAINTS, MIN_CARDS, openerFor } from "./lesson";
-export { appearsIn } from "./shared";
 
 /** Work under way, with the model that did it. */
 interface Taught<T> {
