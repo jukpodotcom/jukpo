@@ -281,8 +281,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   let reading: Reading | null = null;
   /** Every Space of the reading shown, whatever its status. */
   const listed = (): readonly SpaceEntry[] => reading?.spaces ?? [];
-  /** The reading shown, or (before the first is) one made now. */
-  const lastReading = async (r: LearningRecord): Promise<Reading> => reading ?? r.read();
+  /** A reading made before the first is shown, shared by every screen that asks meanwhile; dropped once a reading is shown, or if it fails. */
+  let pending: Promise<Reading> | null = null;
+  /** The reading shown, or (before the first is) the one being made now. */
+  const lastReading = async (r: LearningRecord): Promise<Reading> =>
+    reading ??
+    (pending ??= r.read().catch((e: unknown) => {
+      pending = null;
+      throw e;
+    }));
   let lastSeen = "";
   /** The record's change token at the last read, without the minute: null before the first. */
   let lastToken: string | null = null;
@@ -477,6 +484,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const before = new Set(listed().filter((s) => s.status === "live").map((s) => s.id));
     const titles = new Map(listed().map((s) => [s.id, s.title]));
     reading = pass;
+    pending = null;
     const all = pass.spaces;
     if (stranded.check(all, swept.erased.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
     // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
