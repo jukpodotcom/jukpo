@@ -32,7 +32,9 @@
  * run of "I already know this"
  * answers is grouped by the `sitting` id its attempts share (`via: "knowIt"`).
  * The words beside a highlight are changed by a `margin` event (no `map`): a reader
- * that predates it keeps showing the words the highlight was made with.
+ * that predates it keeps showing the words the highlight was made with. A highlight's
+ * optional `place` (which appearance of its words) is an unknown key to a reader that
+ * predates it, which marks the words' first appearance instead.
  *
  * What a caller may rely on: an `Event` is whole (its fields are what its
  * kind declares) and never edited; a change to what it said is a later event.
@@ -192,7 +194,8 @@ const ACTS = {
   mastered: obj({ idea: id("i"), on: bool }),
   take: obj({ idea: id("i"), text: str }),
   tick: obj({ item: id("x"), on: bool }),
-  highlight: obj({ idea: id("i"), lesson: hash, card: id("c"), quote: str }, { note: str }),
+  /** `place`: which appearance of the words in the card's text (see `HighlightPlace`). A reader that predates it ignores it and draws the words' first appearance. */
+  highlight: obj({ idea: id("i"), lesson: hash, card: id("c"), quote: str }, { note: str, place: obj({ n: count, before: str, after: str }) }),
   unhighlight: obj({ highlight: id("e") }),
   /** What is written beside a highlight from now on, replacing what it was made with (`""`: nothing). Later than the highlight: an older reader ignores it and shows the words it was made with. */
   margin: obj({ highlight: id("e"), note: str }),

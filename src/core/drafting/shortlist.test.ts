@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import type { AreaId } from "../ids";
-import { openRecord } from "../record/record";
+import { openRecord, type BridgeView } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import { shortlist, wordsOf, MAX_PAIRS } from "./shortlist";
 
@@ -29,7 +29,7 @@ async function build(world: World) {
   }
   const states = async (): Promise<Record<string, SpaceState>> => Object.fromEntries(await Promise.all(Object.entries(spaces).map(async ([t, s]) => [t, await s.handle.state()] as const)));
   /** The shortlist for the area just opened in `space`, against every other Space. */
-  const list = async (space: string, area: string, bridges = [] as Awaited<ReturnType<typeof record.bridges>>) => {
+  const list = async (space: string, area: string, bridges = [] as BridgeView[]) => {
     const all = await states();
     return shortlist(all[space]!, areas[area]!, Object.entries(all).filter(([t]) => t !== space).map(([, s]) => s), bridges);
   };
@@ -107,7 +107,7 @@ describe("the bridge shortlist", () => {
     const first = (await w.list("Plants", "Light reactions"))[0]!;
     const bridge = await w.record.addBridge([first.a.id, first.b.id], "x");
     await w.record.setBridge(bridge, { state: "dismissed" });
-    const views = await w.record.bridges();
+    const views = await (await w.record.read()).bridges();
     const without = await w.list("Plants", "Light reactions", views);
     expect(without.some((p) => p.a.id === first.a.id && p.b.id === first.b.id)).toBe(false);
 

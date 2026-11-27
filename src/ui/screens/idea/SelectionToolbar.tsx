@@ -21,7 +21,7 @@
 import { HelpCircle, Highlighter, Sparkles, StickyNote, Trash2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type IdeaView, type SpaceId, type Study } from "../../../core";
+import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type SpaceId, type Study } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
 import { activate, highlightOf, highlightOnPage, selectionNow } from "../../content/selection";
 import { NoteBeside } from "./NoteBeside";
@@ -33,7 +33,7 @@ type Ask = (what: AboutSelection, passage: string) => void;
 
 /** What the toolbar is by. `at` is where the words were when it opened, for a highlight not drawn yet. */
 type Showing =
-  | { kind: "selection"; rect: DOMRect; passage: string | null; highlight: { card: string; quote: string } | null }
+  | { kind: "selection"; rect: DOMRect; passage: string | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null }
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
   | { kind: "note"; id: EventId; at: DOMRect | null; /** Taken as the box opens: what it saves goes here, whatever is shown by then. */ space: SpaceId };
 
@@ -111,7 +111,7 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
       const passage = sel?.ask != null && asking.current ? passageOf(sel.ask) : null;
       const usable = sel && (passage !== null || sel.highlight !== null) ? { ...sel, passage } : null;
       tell(passage !== null);
-      const key = usable ? `${usable.passage}\n${usable.highlight?.card}\n${usable.highlight?.quote}` : null;
+      const key = usable ? `${usable.passage}\n${usable.highlight?.card}\n${usable.highlight?.quote}\n${usable.highlight?.place?.n}` : null;
       const sel0 = window.getSelection();
       const range = sel0 && sel0.rangeCount > 0 ? sel0.getRangeAt(0) : null;
       if (key !== wasKey || range !== wasRange) setDismissed(false);
@@ -228,7 +228,7 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     const s = now.current;
     if (s?.kind !== "selection" || !s.highlight) return;
     const keyboard = bar.current?.contains(document.activeElement) ?? false;
-    const id = await study.highlight(s.highlight.card as CardId, s.highlight.quote);
+    const id = await study.highlight(s.highlight.card as CardId, s.highlight.quote, undefined, s.highlight.place ?? undefined);
     window.getSelection()?.removeAllRanges();
     if (id === null) return setShowing(null);
     setAnnounce(note ? "Highlighted. Write your note." : "Highlighted.");

@@ -326,7 +326,7 @@ describe("opening an area", () => {
     const requests = w.port.models.requests.filter((r) => r.task === "bridge.suggest");
     expect(requests).toHaveLength(1);
     expect(requests[0]!.model).toEqual({ provider: "claude", model: "haiku" });
-    const bridges = await w.record.bridges();
+    const bridges = await (await w.record.read()).bridges();
     expect(bridges).toHaveLength(1);
     expect(bridges[0]).toMatchObject({ sentence: "Both rely on a gradient.", state: "suggested", by: "model" });
     // One end is in each Space.
@@ -363,7 +363,7 @@ describe("opening an area", () => {
     await w.settle();
     await w.settle();
     expect(w.work.state().opening).toEqual({});
-    expect(await w.record.bridges()).toEqual([]);
+    expect(await (await w.record.read()).bridges()).toEqual([]);
   });
 
   it("asks no model for bridges when there is no other Space", async () => {

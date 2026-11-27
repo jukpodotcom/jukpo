@@ -366,6 +366,21 @@ describe("the 30-minute rule, in one module", () => {
     expect(await w.study.margin(w.spaceId, h, "too late")).toBe(false);
   });
 
+  it("the same words at another place are another highlight; at the same place, the one there (one made without a place is at the first)", async () => {
+    const w = await world({ typedFirst: true });
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    await w.study.startCards();
+    const card = w.study.state()!.step;
+    if (card.kind !== "card") throw new Error("not a card");
+    const legacy = await w.study.highlight(card.id!, "c1");
+    expect(await w.study.highlight(card.id!, "c1", undefined, { n: 0, before: "", after: "" })).toBe(legacy);
+    const second = await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" });
+    expect(second).not.toBe(legacy);
+    expect(await w.study.highlight(card.id!, "c1", undefined, { n: 1, before: "a ", after: " b" })).toBe(second);
+    expect((await w.space.state()).areas[0]!.ideas[0]!.highlights.map((h) => [h.quote, h.place?.n])).toEqual([["c1", undefined], ["c1", 1]]);
+  });
+
   it("Explain it, marked, starts the idea's note from the words typed, once; and highlighting wants a card on screen and does not repeat itself", async () => {
     const w = await world({ typedFirst: true });
     await w.study.open(w.spaceId, w.idea);

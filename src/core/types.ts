@@ -183,10 +183,23 @@ export interface CheckInput {
   why?: string;
 }
 
+/**
+ * Where in a card's text a highlight's words are, when they appear there more than once: which of their appearances
+ * (`n`, from 0, counted in the card's running text with whitespace runs as one space) and a little of that text just
+ * before and after them. The words around are what is matched first, so the place survives the text being drawn a
+ * little differently; `n` settles a tie. A highlight without one is at the words' first appearance.
+ */
+export interface HighlightPlace {
+  n: number;
+  before: string;
+  after: string;
+}
+
 export interface HighlightInput {
   idea: IdeaId;
   lesson: Hash;
   card: CardId;
   quote: string;
   note?: string;
+  place?: HighlightPlace;
 }

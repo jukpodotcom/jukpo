@@ -19,14 +19,16 @@
 import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MAX_TEX, loadKatex, renderMath } from "../katex";
-import { highlightPiece } from "../selection";
+import type { HighlightPlace } from "../../../core";
+import { highlightPiece, notText } from "../selection";
 import { UNMATCHED, placeQuotes, type Piece } from "./spans";
 import { parse, type Block, type Inline } from "./parse";
 
-/** A highlight as the text draws it: its id, the words kept, and whether words are written beside it. */
+/** A highlight as the text draws it: its id, the words kept, which appearance of them it is (none: the first), and whether words are written beside it. */
 export interface ProseMark {
   readonly id: string;
   readonly quote: string;
+  readonly place?: HighlightPlace;
   readonly noted: boolean;
 }
 
@@ -231,7 +233,7 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
       case "key":
         return (
           <aside key={k} data-testid="key-idea" aria-label="Key idea" className="flex flex-col gap-1 rounded-row border border-line bg-recessed px-3.5 py-2.5">
-            <span className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
+            <span {...notText()} className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
             <div className="flex flex-col gap-2 text-ink">{blocks(b.c, marks, k)}</div>
           </aside>
         );

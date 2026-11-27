@@ -386,7 +386,9 @@ no HTML labels, its colours from the theme tokens, one render at a time; its SVG
 shows its source with "This diagram couldn't be drawn." Highlights are marked in running text
 (paragraphs, list items, quotes, headings, table cells, inline code), not in code blocks, maths or diagrams;
 `prose/spans.ts` finds each across bold words and from one paragraph into the next, whitespace runs
-counted as one space, and each drawn piece carries its highlight's id.
+counted as one space, and each drawn piece carries its highlight's id. Where the same words appear more than once,
+a highlight's `place` says which: the text either side of them first (so it survives the text drawn a little
+differently), then which appearance it was counted as; one without a place is at the first.
 
 What the app can show is said once, in `src/core/content/rich.ts`: the "what you can use" block every prompt
 carries (`CAPABILITIES`), the repairs a validator applies (`repairMarkdown`: tags, comments and images
@@ -423,8 +425,9 @@ Everything that can be done with words on the idea page is offered by **one** sm
   a highlight already made is reached with Tab either way.
 - **Kept:** a highlight is the `highlight` event, as before; the words beside it are changed later by a `margin`
   event (`""`: none), the latest winning; the same words again write nothing (decided in the write's own step), and a
-  highlight taken off refuses one. Highlighting words already highlighted, with no note, is that highlight. It has no `map`, so a reader that predates it ignores it and shows the words
-  the highlight was made with; nothing kept before is changed. A highlight the card's text cannot show (its words
+  highlight taken off refuses one. Highlighting words already highlighted at the same place, with no note, is that highlight. The `margin` event has no `map`, so a reader that predates it ignores it and shows the words
+  the highlight was made with; nothing kept before is changed. A highlight's optional `place` (which appearance of its
+  words) is a key a reader that predates it does not know: it reads the highlight and marks the words' first appearance. A highlight the card's text cannot show (its words
   drawn differently since, or the same words as another) is listed under its card, so none is ever out of reach.
 
 ### Asking about a selection

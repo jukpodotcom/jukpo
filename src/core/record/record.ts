@@ -17,7 +17,10 @@
  * ----------------------------
  *   const record = await openRecord(port);
  *   record.id, record.device, record.readOnly, record.deviceNotice()
- *   await record.spaces()                              // SpaceEntry[]
+ *   const reading = await record.read()                // one pass: every Space's logs read once
+ *   reading.spaces, reading.token                      // SpaceEntry[]; equal tokens mean nothing new
+ *   await reading.state(id) / notes(id) / bridges() / bridgesOf(state) / activity(space?)  // from that pass, nothing read again
+ *   await record.spaces()                              // (await record.read()).spaces
  *   await record.createSpace({ title, kind?, icon?, colour? })      // -> SpaceId
  *   await record.splitSpace(id, [{ title, areas }])    // -> SpaceId[]
  *   await record.mergeSpaces(from, into)
@@ -33,8 +36,7 @@
  *   await space.moveKeyPoint(kp, idea, { after: other })
  *   await space.splitIdea(idea, [{ title, keyPoints }])
  *   await space.setLesson / lesson / addQuestion / recordAttempt / readNote / writeNote ...
- *   await record.bridges() / bridgesOf(state) / addBridge / setBridge / deleteBridge
- *   await record.activity(space?)                      // { day, answers, changes }[]: History's lines by day
+ *   await record.addBridge / setBridge / deleteBridge
  *
  * What it hides (each is one decision in one place):
  * - the event log: that every change is an event appended to this device's own
@@ -97,6 +99,15 @@
  *
  * Reads are one method, `state()`, for the same reason from the other side: the
  * caller wants the Space, not a query language over events.
+ *
+ * What is read across Spaces (the list, its change token, the bridges, the
+ * activity, every Space's state for Home and search) comes from one `read()`, a
+ * `Reading`: each Space's logs are read from disk once per reading, however many
+ * of those a window draws. Chosen over each method reading for itself (the
+ * first version: a window's refresh read every Space fifteen times) and over a
+ * cache kept between readings, which would have to guess when sync made it
+ * stale; a reading is as fresh as the call that made it, and the caller decides
+ * when to make the next (the window: when it is focused, and each minute).
  */
 import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
 import { Identity } from "../device/device";
@@ -104,16 +115,17 @@ import { compareEvents } from "./events";
 import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
-import { linesAfter, readEvents, readLines, spaceHome } from "./log";
+import { linesAfter, readEvents, readLines, spaceHome, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
+import type { NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { view, whole, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
-import { openSpace, type SpaceHandle } from "./space";
+import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 
 const MARKER = "jukpo-record.json";
 const FORMAT = 1;
@@ -177,6 +189,43 @@ export interface SpaceBridge {
   readonly other: { readonly idea: IdeaId; readonly title: string; readonly space: SpaceId; readonly spaceTitle: string };
 }
 
+/**
+ * One reading of the record: the Spaces listed, and each one's logs read from disk once, in the record's queue, with the bridges.
+ * What it answers is that reading, with what this device wrote since (it is folded in as written); nothing is read from disk again,
+ * but a Space erased since is read afresh. Another device's changes arriving by sync are the next reading's.
+ */
+export interface Reading {
+  /**
+   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
+   * mean nothing new. It is local to this device and says nothing about the record's content, so it is never part of a Space's
+   * entry (two devices with the same events would differ); a screen only compares it with the last one it saw. It is of the same
+   * moment as `spaces`.
+   */
+  readonly token: string;
+  readonly spaces: readonly SpaceEntry[];
+  /**
+   * A Space's state; one this reading did not list is read now, as its handle's `state()` would. Each Space folds its own scope:
+   * where Spaces share logs (a split or merge), a write through one is in the others' states only from the next reading.
+   */
+  state(id: SpaceId): Promise<SpaceState>;
+  /** A Space's notes, as its handle's `notes()` lists them, against `state(id)`. */
+  notes(id: SpaceId): Promise<NoteCard[]>;
+  /**
+   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can come
+   * back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with it. A day is
+   * the writer's own (their offset from UTC). Each Space's days are kept until its logs change.
+   */
+  activity(space?: SpaceId): Promise<ActivityDay[]>;
+  /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
+  bridges(): Promise<BridgeView[]>;
+  /**
+   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found (dismissed
+   * ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page drawn from `state` and
+   * these bridges is one reading of its Space, whatever arrived meanwhile.
+   */
+  bridgesOf(state: SpaceState): Promise<SpaceBridge[]>;
+}
+
 export interface LearningRecord {
   readonly id: RecordId;
   /** This device's id; it changes if this device's folder is found to have been copied. */
@@ -188,6 +237,9 @@ export interface LearningRecord {
   /** Why this device's id changed since the app started, to say once; null if it did not. */
   deviceNotice(): "machine" | "clone" | null;
 
+  /** Reads the record once: see `Reading`. */
+  read(): Promise<Reading>;
+  /** `(await read()).spaces`. */
   spaces(): Promise<SpaceEntry[]>;
   space(id: SpaceId): SpaceHandle;
   createSpace(space: NewSpace): Promise<SpaceId>;
@@ -220,28 +272,6 @@ export interface LearningRecord {
   /** Removes the lines this device kept aside for these erased Spaces (`SpaceEntry.keptAside`); tries every one, and rejects if any failed. */
   forgetKeptAside(spaces: ReadonlySet<string>): Promise<void>;
 
-  /**
-   * A token that differs whenever anything this device has read of the record changed (a Space's logs, the bridges): equal tokens
-   * mean nothing new. It is local to this device and says nothing about the record's content, so it is never part of a Space's
-   * entry (two devices with the same events would differ); a screen only compares it with the last one it saw.
-   */
-  changeToken(): Promise<string>;
-
-  /**
-   * How many answers and changes (History's lines) each day had across the live Spaces and the archived ones (they can come
-   * back), or in `space` alone, oldest first: what the activity grids draw. An erased Space's days are gone with it. A day is
-   * the writer's own (their offset from UTC).
-   */
-  activity(space?: SpaceId): Promise<ActivityDay[]>;
-
-  /** Bridges between ideas in different Spaces, while both ideas are live, wherever they now are. */
-  bridges(): Promise<BridgeView[]>;
-  /**
-   * The bridges with one end among the ideas of `state`, a Space as the caller read it, each with its other end found (dismissed
-   * ones included): what the Space's page lists. Its ends are taken from `state`, not read again, so a page drawn from `state` and
-   * these bridges is one reading of its Space, whatever arrived meanwhile.
-   */
-  bridgesOf(state: SpaceState): Promise<SpaceBridge[]>;
   addBridge(ends: [IdeaId, IdeaId], sentence: string, by?: By): Promise<BridgeId>;
   setBridge(bridge: BridgeId, change: BridgeChange): Promise<void>;
   deleteBridge(bridge: BridgeId): Promise<void>;
@@ -304,15 +334,16 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   };
   const scopes = makeScopes(port, identity, discover);
   const ctx: Ctx = { port, identity, frozen, rules, serial: makeSerial(), scope: scopes.scope, bridgeScope: scopes.bridgeScope, refreshAll: scopes.refreshAll };
-  const handles = new Map<SpaceId, SpaceHandle>();
+  const handles = new Map<SpaceId, OpenSpace>();
   const activityKept = new Map<SpaceId, { version: number; days: ActivityDay[] }>();
   const asideChecked = new Map<SpaceId, { version: number; aside: SpaceEntry["keptAside"] }>();
 
-  const space = (sid: SpaceId): SpaceHandle => {
+  const opened = (sid: SpaceId): OpenSpace => {
     let h = handles.get(sid);
     if (!h) handles.set(sid, (h = openSpace(ctx, sid, rules)));
     return h;
   };
+  const space = (sid: SpaceId): SpaceHandle => opened(sid).handle;
   const guard = () => {
     if (frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
   };
@@ -345,35 +376,52 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   /**
    * Every Space: those with a folder, and the successors of a split, which
    * have none until their first write. A successor is found in its source's
-   * fold (and told where it came from, so it reads the source's logs).
+   * fold (and told where it came from, so it reads the source's logs). Each
+   * Space's scope is refreshed once (again only if a pass learns of a new
+   * member); its entry, its state and the token are then taken together in one
+   * job of the queue, from what was read, so they are of one moment.
    */
-  async function spaces(): Promise<SpaceEntry[]> {
+  async function read(): Promise<Reading> {
     const dirs = await port.record.list("spaces");
     const gone = await erased();
     const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId));
-    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage.
-    for (let learned = true; learned; ) {
-      learned = false;
-      for (const id of [...all]) {
-        const fold = await ctx.serial(async () => (await ctx.scope(id).refresh(), ctx.scope(id).fold));
-        for (const [from, successors] of fold.splitInto) {
-          for (const successor of successors) {
-            if (ctx.scope(successor).seed(from)) learned = true;
-            if (!all.has(successor) && !gone.has(successor)) {
-              all.add(successor);
-              learned = true;
-            }
+    // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
+    // fold teaches is read again (a successor found, or told its source after it was read), never every Space once more.
+    const waiting = [...all];
+    const read = new Set<SpaceId>();
+    for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
+      const fold = await ctx.serial(async () => (await ctx.scope(id!).refresh(), ctx.scope(id!).fold));
+      read.add(id);
+      for (const [from, successors] of fold.splitInto) {
+        for (const successor of successors) {
+          if (ctx.scope(successor).seed(from) && read.has(successor)) {
+            read.delete(successor);
+            waiting.push(successor);
+          }
+          if (!all.has(successor) && !gone.has(successor)) {
+            all.add(successor);
+            waiting.push(successor);
           }
         }
       }
     }
-    return Promise.all([...all].sort().map((sid) => entry(sid, gone)));
+    return ctx.serial(async () => {
+      await ctx.bridgeScope.refresh();
+      const ids = [...all].sort();
+      const scopesRead = new Map(ids.map((sid) => [sid, ctx.scope(sid)] as const));
+      const token = [...ids.map((sid) => `${sid}:${scopesRead.get(sid)!.fold.version}`), `bridges:${ctx.bridgeScope.fold.version}`].join(",");
+      const entries: SpaceEntry[] = [];
+      for (const sid of ids) entries.push(await entry(sid, gone));
+      return reading(token, entries, scopesRead);
+    });
   }
 
+  /** A Space's entry, from its scope as just read; in the queue. */
   async function entry(sid: SpaceId, gone: ReadonlySet<SpaceId>): Promise<SpaceEntry> {
-    const state = await space(sid).state();
+    const state = opened(sid).held();
     const scope = ctx.scope(sid);
-    const [clockAhead, keptAside] = await ctx.serial(async () => [scope.devicesAhead(port.clock.now()), await setAside(sid)] as const);
+    const clockAhead = scope.devicesAhead(port.clock.now());
+    const keptAside = await setAside(sid);
     return { id: sid, status: state.status, successor: state.successor, readOnly: state.readOnly, title: state.title, kind: state.kind, icon: state.icon, colour: state.colour, created: state.created, lastActivity: state.lastActivity, archivedAt: state.archivedAt, stillRead: scope.fold.successorsOf(sid).some((m) => !gone.has(m)), sharesHistory: scope.fold.lineageOf(sid).length > 0, clockAhead, keptAside };
   }
 
@@ -445,34 +493,91 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     }
   }
 
-  /** Every live Space but `except`, with its state, in the order of `spaces()`: what a bridge's ends are looked for in. */
-  async function liveStates(except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> {
-    const out: { entry: SpaceEntry; state: SpaceState }[] = [];
-    for (const entry of (await spaces()).filter((x) => x.status === "live" && x.id !== except)) out.push({ entry, state: await space(entry.id).state() });
-    return out;
-  }
   const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
-  /** The bridges whose two ends are both among `live`, one per pair of ideas. */
-  const bridgesAmong = (live: ReadonlySet<string>): Promise<BridgeView[]> =>
-    ctx.serial(async () => {
-      await ctx.bridgeScope.refresh();
-      const fold = ctx.bridgeScope.fold;
-      const seen = new Set<string>();
-      const out: BridgeView[] = [];
-      const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
-      // Two bridges on one pair: the earlier in the order is the bridge.
-      all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
-      for (const [bid, e] of all) {
-        const ends = e.get<[IdeaId, IdeaId]>("ends");
-        if (!ends || !live.has(ends[0]) || !live.has(ends[1])) continue;
-        const pair = `${ends[0]}|${ends[1]}`;
-        if (seen.has(pair)) continue;
-        seen.add(pair);
-        out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
-      }
+  /**
+   * What a reading answers, from the scopes it read (`scopesRead`): a Space's state is its fold's now, so what this device wrote
+   * since is in it and nothing is read from disk; a scope dropped since (an erasure) is read afresh. Every method runs in the queue.
+   */
+  function reading(token: string, spaces: readonly SpaceEntry[], scopesRead: ReadonlyMap<SpaceId, Scope>): Reading {
+    /** In the queue: the scope of `sid`, as read by this reading or, if it was not (or was dropped since), read now. */
+    const scopeOf = async (sid: SpaceId): Promise<Scope> => {
+      const scope = ctx.scope(sid);
+      await fresh(scope);
+      return scope;
+    };
+    const readScopes = new Set(scopesRead.values());
+    /** In the queue: reads `scope` only if this reading did not (a source or sibling a split Space's notes look at, say). */
+    const fresh = async (scope: Scope): Promise<void> => {
+      if (!readScopes.has(scope)) await scope.refresh();
+    };
+    const stateOf = async (sid: SpaceId): Promise<SpaceState> => (await scopeOf(sid), opened(sid).held());
+    /** In the queue: every live Space but `except`, with its state, in the order of `spaces`: what a bridge's ends are looked for in. */
+    const liveStates = async (except?: SpaceId): Promise<{ entry: SpaceEntry; state: SpaceState }[]> => {
+      const out: { entry: SpaceEntry; state: SpaceState }[] = [];
+      for (const entry of spaces.filter((x) => x.status === "live" && x.id !== except)) out.push({ entry, state: await stateOf(entry.id) });
       return out;
-    });
+    };
+    return {
+      token,
+      spaces,
+      state: (sid) => ctx.serial(() => stateOf(sid)),
+      notes: (sid) => ctx.serial(async () => (await scopeOf(sid), opened(sid).heldNotes(fresh))),
+      async activity(only) {
+        // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
+        const lists: ActivityDay[][] = [];
+        for (const e of spaces.filter((s) => (only === undefined || s.id === only) && (s.status === "live" || s.status === "archived" || s.status === "deleted"))) {
+          const mine = await ctx.serial(async () => {
+            const scope = await scopeOf(e.id);
+            const had = activityKept.get(e.id);
+            if (had && had.version === scope.fold.version) return had.days;
+            const fresh = activityOf(historyOf(await readEvents(port, scope.homes), { space: e.id }));
+            activityKept.set(e.id, { version: scope.fold.version, days: fresh });
+            return fresh;
+          });
+          lists.push(mine);
+        }
+        return addActivity(lists);
+      },
+      bridges: () => ctx.serial(async () => bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string))))),
+      bridgesOf: (state) =>
+        ctx.serial(async () => {
+          const mine = new Set(ideasOf(state).map((i) => i.id as string));
+          const others = await liveStates(state.id);
+          // The other end, in another live Space (one shown by two is the later's in the list).
+          const elsewhere = new Map(others.flatMap(({ entry, state: theirs }) => ideasOf(theirs).map((i) => [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const)));
+          // Both ends live: this Space's only if it is.
+          const live = new Set([...(state.status === "live" ? mine : []), ...elsewhere.keys()]);
+          const crossing = bridgesAmong(live).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
+          const out: SpaceBridge[] = [];
+          for (const b of crossing) {
+            const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
+            const other = elsewhere.get(otherEnd);
+            if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
+          }
+          return out;
+        }),
+    };
+  }
+
+  /** In the queue: the bridges whose two ends are both among `live`, one per pair of ideas, from the bridges as last read. */
+  const bridgesAmong = (live: ReadonlySet<string>): BridgeView[] => {
+    const fold = ctx.bridgeScope.fold;
+    const seen = new Set<string>();
+    const out: BridgeView[] = [];
+    const all = [...fold.entities].filter(([bid, e]) => bid.startsWith("b_") && e.created && !e.deleted);
+    // Two bridges on one pair: the earlier in the order is the bridge.
+    all.sort(([, a], [, b]) => compareEvents(a.created!, b.created!));
+    for (const [bid, e] of all) {
+      const ends = e.get<[IdeaId, IdeaId]>("ends");
+      if (!ends || !live.has(ends[0]) || !live.has(ends[1])) continue;
+      const pair = `${ends[0]}|${ends[1]}`;
+      if (seen.has(pair)) continue;
+      seen.add(pair);
+      out.push({ id: bid as BridgeId, ends, sentence: e.get<string>("sentence") ?? "", state: e.get<BridgeView["state"]>("state") ?? "suggested", by: e.by });
+    }
+    return out;
+  };
 
   /** Writes `kind` if the Space is `from` now; a Space already where it was asked to go is left as it is. */
   const toggleArchive = (sid: SpaceId, from: "live" | "archived", kind: "space.archive" | "space.unarchive"): Promise<void> =>
@@ -506,7 +611,8 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     rules,
     deviceNotice: () => identity.changed,
 
-    spaces,
+    read,
+    spaces: async () => [...(await read()).spaces],
     space,
 
     async createSpace({ title, kind, icon, colour, contexts, areas = [] }) {
@@ -617,49 +723,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     // Not in the record's queue: a removal that hangs holds up nothing else.
     forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(`orphans/${sid}`))),
 
-    async changeToken() {
-      const ids = (await spaces()).map((e) => e.id);
-      return ctx.serial(async () => {
-        await ctx.bridgeScope.refresh();
-        return [...ids.map((id) => `${id}:${ctx.scope(id).fold.version}`), `bridges:${ctx.bridgeScope.fold.version}`].join(",");
-      });
-    },
-
-    async activity(only) {
-      // Each Space's days are kept until its logs change (its fold's version moves): a read when nothing changed reads no log.
-      const lists: ActivityDay[][] = [];
-      for (const e of (await spaces()).filter((s) => (only === undefined || s.id === only) && (s.status === "live" || s.status === "archived" || s.status === "deleted"))) {
-        const mine = await ctx.serial(async () => {
-          const scope = ctx.scope(e.id);
-          await scope.refresh();
-          const had = activityKept.get(e.id);
-          if (had && had.version === scope.fold.version) return had.days;
-          const fresh = activityOf(historyOf(await readEvents(port, scope.homes), { space: e.id }));
-          activityKept.set(e.id, { version: scope.fold.version, days: fresh });
-          return fresh;
-        });
-        lists.push(mine);
-      }
-      return addActivity(lists);
-    },
-
-    bridges: async () => bridgesAmong(new Set((await liveStates()).flatMap(({ state }) => ideasOf(state).map((i) => i.id as string)))),
-    async bridgesOf(state) {
-      const mine = new Set(ideasOf(state).map((i) => i.id as string));
-      const others = await liveStates(state.id);
-      // The other end, in another live Space (one shown by two is the later's in the list).
-      const elsewhere = new Map(others.flatMap(({ entry, state: theirs }) => ideasOf(theirs).map((i) => [i.id as string, { idea: i.id, title: i.title, space: entry.id, spaceTitle: entry.title }] as const)));
-      // Both ends live: this Space's only if it is.
-      const live = new Set([...(state.status === "live" ? mine : []), ...elsewhere.keys()]);
-      const crossing = (await bridgesAmong(live)).filter((b) => mine.has(b.ends[0]) !== mine.has(b.ends[1]));
-      const out: SpaceBridge[] = [];
-      for (const b of crossing) {
-        const [mineEnd, otherEnd] = mine.has(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]];
-        const other = elsewhere.get(otherEnd);
-        if (other) out.push({ id: b.id, sentence: b.sentence, state: b.state, by: b.by, mine: mineEnd, other });
-      }
-      return out;
-    },
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");
       const sorted: [IdeaId, IdeaId] = ends[0] <= ends[1] ? [ends[0], ends[1]] : [ends[1], ends[0]];
