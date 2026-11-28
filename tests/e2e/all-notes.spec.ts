@@ -171,6 +171,9 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
     await expect(win.getByTestId("notes-found")).toHaveText("2 matches in 2 notes, 1 of them in highlights");
     const results = win.getByRole("list", { name: "Search results" }).getByTestId("note-row");
     await expect(results).toHaveText([/Space notebook.*quorum/, /Vnodes.*A quorum of vnodes/]);
+    // A list of items, each a button holding only phrasing content, in the region named for the list.
+    await expect(win.getByRole("region", { name: "Note list" }).getByRole("list", { name: "Search results" }).getByRole("listitem")).toHaveCount(2);
+    await expect(win.getByTestId("note-row").locator("div, p, ul, li")).toHaveCount(0);
     await expect(results.nth(1).getByTestId("notes-match").locator("mark")).toHaveText("quorum");
     // A due note's matches are covered.
     await win.getByTestId("notes-search").fill("few move");

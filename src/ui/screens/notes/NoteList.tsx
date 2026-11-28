@@ -61,7 +61,7 @@ export const NoteList = memo(function NoteList({ spaces, entries, shown, readLat
   const row = (r: NoteRow, second: ReactNode = <Line row={r} />) => <Row key={`${r.space}:${r.key}`} row={r} space={spaces.find((s) => s.id === r.space)!} colour={colour(r.space)} now={now} selected={isShown(r)} onOpen={() => onOpen(r.space, r.key)} second={second} />;
 
   return (
-    <section aria-label="Notes" data-testid="note-list" style={width === null ? undefined : { width }} className={cx("flex min-h-0 shrink-0 flex-col", width === null ? "flex-1" : "border-r border-line")}>
+    <section aria-label="Note list" data-testid="note-list" style={width === null ? undefined : { width }} className={cx("flex min-h-0 shrink-0 flex-col", width === null ? "flex-1" : "border-r border-line")}>
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-3 pb-2.5 pt-3">
         <label className="flex h-8 items-center gap-2 rounded-control border border-edge/60 bg-input px-2.5 focus-within:border-ring">
           <Search className="size-3.5 shrink-0 text-faint" aria-hidden />
@@ -103,28 +103,32 @@ export const NoteList = memo(function NoteList({ spaces, entries, shown, readLat
       <div data-testid="note-list-rows" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-[calc(1rem+var(--pill-space,0px))] pt-1">
         {loading && spaces.every((s) => s.cards.length === 0) && <p className="px-2.5 py-3 text-small text-faint">Reading the notes…</p>}
         {found ? (
-          <div role="list" aria-label="Search results">
+          <>
             <p data-testid="notes-found" role="status" className="px-2.5 pb-1.5 pt-2 text-tiny text-faint">
               {found.summary}
             </p>
-            {found.found.map((f) =>
-              row(
-                f.row,
-                <div className="mt-0.5 flex flex-col gap-1">
-                  <p className="flex min-w-0 items-center gap-1.5 text-tiny text-faint">
-                    <Dot colour={colour(f.row.space)} />
-                    <span className="truncate">{[f.row.spaceTitle, f.row.area].filter(Boolean).join(" › ")}</span>
-                  </p>
-                  {f.lines.map((l, i) => (
-                    <Match key={i} icon={<FileText className="size-3" aria-hidden />} text={l} covered={f.row.due} />
-                  ))}
-                  {f.kept.map((k) => (
-                    <Match key={k.id} icon={<Highlighter className="size-3" aria-hidden />} text={k} covered={f.row.due} quoted />
-                  ))}
-                </div>,
-              ),
-            )}
-          </div>
+            <ul aria-label="Search results">
+              {found.found.map((f) => (
+                <li key={`${f.row.space}:${f.row.key}`}>
+                  {row(
+                    f.row,
+                    <span className="mt-0.5 flex flex-col gap-1">
+                      <span className="flex min-w-0 items-center gap-1.5 text-tiny text-faint">
+                        <Dot colour={colour(f.row.space)} />
+                        <span className="truncate">{[f.row.spaceTitle, f.row.area].filter(Boolean).join(" › ")}</span>
+                      </span>
+                      {f.lines.map((l, i) => (
+                        <Match key={i} icon={<FileText className="size-3" aria-hidden />} text={l} covered={f.row.due} />
+                      ))}
+                      {f.kept.map((k) => (
+                        <Match key={k.id} icon={<Highlighter className="size-3" aria-hidden />} text={k} covered={f.row.due} quoted />
+                      ))}
+                    </span>,
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         ) : view === "recent" ? (
           recentList.map((b) => (
             <div key={b.bucket} role="group" aria-label={b.bucket}>
@@ -132,14 +136,14 @@ export const NoteList = memo(function NoteList({ spaces, entries, shown, readLat
               {b.rows.map((r) =>
                 row(
                   r,
-                  <p className="flex min-w-0 items-center gap-1.5 text-tiny text-faint">
+                  <span className="flex min-w-0 items-center gap-1.5 text-tiny text-faint">
                     <Dot colour={colour(r.space)} />
                     <span className="max-w-[45%] shrink-0 truncate">{r.spaceTitle}</span>
                     <span aria-hidden>·</span>
                     <Covered covered={r.due} className="min-w-0 truncate">
                       {r.firstLine}
                     </Covered>
-                  </p>,
+                  </span>,
                 ),
               )}
             </div>
@@ -222,7 +226,7 @@ const Line = ({ row }: { row: NoteRow }) =>
     </Covered>
   ) : null;
 
-/** A note's row: what it is, the Due chip, when it was written; under it, `second`. */
+/** A note's row: what it is, the Due chip, when it was written; under it, `second` (phrasing content only: it is inside a button). */
 function Row({ row, space, colour, now, selected, onOpen, second }: { row: NoteRow; space: NotesSpace; colour: string; now: number; selected: boolean; onOpen(): void; second: ReactNode }) {
   return (
     <button type="button" data-testid="note-row" data-key={row.key} data-space={row.space} aria-current={selected || undefined} onClick={onOpen} className={cx("relative flex w-full items-start gap-2 rounded-control py-1.5 pl-2.5 pr-2 text-left", selected ? "bg-selected" : "hover:bg-hover")}>
