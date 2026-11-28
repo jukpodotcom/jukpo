@@ -381,7 +381,8 @@ counts as read with the panel's rule and line; one the page shows by itself (the
 written, when none was asked for) does not until they touch it. Quote puts a highlight's
 passage at the cursor as a quote with its card (`quoteBlock` in `notes/note-text.ts`).
 Ctrl/Cmd+Shift+F, from any page, opens it with the cursor in its search (Ctrl/Cmd+F stays find
-in the note). Below 640 px of page it shows the list or the note, one at a time; the highlights
+in the note). Below 628 px of page (a window under about 860 px with the sidebar at its usual
+width; a 1024 px window keeps two columns) it shows the list or the note, one at a time; the highlights
 take a margin column in a window of 1280 px or more. The first visit's line, dismissed, stays
 dismissed on this device (`notes.json`). `tests/e2e/all-notes.spec.ts` walks it, and
 `tests/screens/all-notes.spec.ts` captures each state.

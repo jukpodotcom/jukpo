@@ -302,7 +302,14 @@ test("the panel and the page point to each other; with nothing written the page 
     await win.keyboard.type("Read the Ethics.");
     await expect(pane(win).getByTestId("note-status")).toHaveText("Saved");
 
-    // Narrow: the list alone, then the note alone with the way back.
+    // Two columns down to a window of about 860 px (the sidebar at its usual width), then the list alone, then the note
+    // alone with the way back.
+    await win.setViewportSize({ width: 1024, height: 700 });
+    await expect(win.getByTestId("notes-page")).toHaveAttribute("data-layout", "two");
+    await win.setViewportSize({ width: 870, height: 700 });
+    await expect(win.getByTestId("notes-page")).toHaveAttribute("data-layout", "two");
+    await win.setViewportSize({ width: 850, height: 700 });
+    await expect(win.getByTestId("notes-page")).toHaveAttribute("data-layout", "one");
     await win.setViewportSize({ width: 820, height: 700 });
     await expect(win.getByTestId("notes-page")).toHaveAttribute("data-layout", "one");
     await expect(pane(win)).toBeVisible();

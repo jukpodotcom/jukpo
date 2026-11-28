@@ -15,7 +15,7 @@
  */
 import { X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
+import { DEFAULT_WIDTH, nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ALL_NOTES, WORDS } from "../../app/words";
@@ -28,8 +28,12 @@ import { NotePane } from "./NotePane";
 import { Empty } from "./Empty";
 import { focusSearch } from "./search";
 
-/** Below this width the page shows the list or the note, not both. */
-const TWO_COLUMNS = 640;
+/**
+ * Below this width of the page the list or the note is shown, not both: the window below about 860 px with the sidebar at
+ * its usual width. It is the page that is measured, as it is the page that must hold two columns (a wider sidebar, or a
+ * hidden one, moves it), so a 1024 px window keeps two.
+ */
+const TWO_COLUMNS = 860 - DEFAULT_WIDTH;
 /** Below this width the list is the narrower one. */
 const WIDE_LIST = 900;
 
