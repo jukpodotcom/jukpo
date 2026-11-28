@@ -48,15 +48,18 @@ export function safeName(title: string, max = FILE_BYTES): string {
   return unreserved(name);
 }
 
-/** The names, unique ignoring case: a repeat gets " 2", " 3"… before ".md". `taken` are names already used (lower case). */
-function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>): string[] {
+/**
+ * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used beside
+ * them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside it is.
+ */
+function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max = FILE_BYTES): string[] {
   const used = new Set([...taken].map(collisionKey));
   return titles.map((title) => {
-    const base = safeName(title);
+    const base = safeName(title, max);
     let name = base;
-    for (let n = 2; used.has(collisionKey(`${name}.md`)); n++) name = `${base} ${n}`;
-    used.add(collisionKey(`${name}.md`));
-    return `${name}.md`;
+    for (let n = 2; used.has(collisionKey(`${name}${ext}`)); n++) name = `${base} ${n}`;
+    used.add(collisionKey(`${name}${ext}`));
+    return `${name}${ext}`;
   });
 }
 
@@ -104,7 +107,8 @@ export const EVERYTHING_FOLDER = "Jukpo notes";
 
 /** Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an index of the Spaces. */
 export function exportEverything(spaces: readonly { readonly title: string; readonly cards: readonly Exported[]; readonly kept?: KeptBy }[]): Export {
-  const folders = uniqueNames(spaces.map((s) => safeName(s.title, FOLDER_BYTES)), new Set(["index.md"])).map((n) => n.slice(0, -3));
+  // A folder sits beside the index: "index.md" is taken as a folder's name too.
+  const folders = uniqueNames(spaces.map((s) => s.title), new Set(["index.md"]), "", FOLDER_BYTES);
   const files: ExportFile[] = [];
   const lines = ["# Notes", ""];
   spaces.forEach((s, i) => {

@@ -86,6 +86,10 @@ describe("highlights, one note and everything", () => {
     expect(out.files.map((f) => f.name)).toEqual(["A-B/space.md", "A-B/Power.md", "A-B/index.md", "a-b 2/space.md", "a-b 2/index.md", "index.md"]);
     expect(out.files.at(-1)!.text).toBe("# Notes\n\n- [A/B](A-B/index.md)\n- [a-b](a-b%202/index.md)\n");
   });
+  it("a Space titled like the index is no folder of that name: the index and the folder are both there", () => {
+    const out = exportEverything([{ title: "INDEX.md", cards: [card("space", "space", "Space notebook", "# INDEX.md\n\nplans")] }]);
+    expect(out.files.map((f) => f.name)).toEqual(["INDEX.md 2/space.md", "INDEX.md 2/index.md", "index.md"]);
+  });
 });
 
 describe("the name rule is one: whatever safeName makes, the bridge's check accepts", () => {
