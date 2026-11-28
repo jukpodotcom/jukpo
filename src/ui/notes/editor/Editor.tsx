@@ -39,6 +39,8 @@ const external = Annotation.define<boolean>();
 export interface EditorApi {
   /** Puts `block` in on lines of its own where the cursor is (or at the end, if it has not been in this note), and focuses. */
   insert(block: string): void;
+  /** Puts the cursor at the end of the note, ready to go on writing. */
+  focusEnd(): void;
 }
 
 export interface EditorProps {
@@ -94,6 +96,10 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
     handlers.current.onApi?.({
       insert(block) {
         insertBlock(v, block, visited.current ? v.state.selection.main.head : null);
+        v.focus();
+      },
+      focusEnd() {
+        v.dispatch({ selection: { anchor: v.state.doc.length }, scrollIntoView: true });
         v.focus();
       },
     });

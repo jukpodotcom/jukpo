@@ -24,7 +24,7 @@ import { Mark, STANDING_COLOUR, standingFor } from "../../components/Standing";
 import { Tooltip } from "../../components/Tooltip";
 import { useWorkspace } from "../../app/workspace";
 import { useNow } from "../../app/now";
-import { ALL_NOTES, editedLong, LEVEL_WORDS } from "../../app/words";
+import { ALL_NOTES, editedLong, LEVEL_WORDS, WORDS } from "../../app/words";
 import { NoNote, SaveState } from "../../notes/NotesPanel";
 import { NoteView } from "../../notes/NoteView";
 import type { EditorApi } from "../../notes/editor/Editor";
@@ -66,7 +66,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const title = card?.title ?? idea?.title ?? (note === "space" ? "Space notebook" : "Note");
 
   // Which note the notebook shows: the learner's choice counts as read, unless it is covered; the page's does not until touched.
-  // A note the learner asked for gets the cursor, as in the panel, once its editor has loaded.
+  // A note the learner asked for gets the cursor, as in the panel, once its editor has loaded: at its end, to go on writing.
   useEffect(() => {
     if (!(chosen && !due)) {
       notebook.show(note, { page: true });
@@ -75,9 +75,8 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
     notebook.show(note);
     let tries = 0;
     const find = setInterval(() => {
-      const content = document.querySelector<HTMLElement>(`[data-testid="note-pane"] [data-note="${CSS.escape(note)}"] .cm-content`);
-      if (content) content.focus();
-      if (content || ++tries > 20) clearInterval(find);
+      if (api.current) api.current.focusEnd();
+      if (api.current || ++tries > 40) clearInterval(find);
     }, 50);
     return () => clearInterval(find);
     // Once, as the note is opened: what it was opened as does not change while it is shown.
@@ -110,16 +109,64 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   };
   const standing = idea ? standingFor(space.learning, idea.id) : null;
   const margin = wide && note !== "space" && kept.length > 0;
-  const highlights = note === "space" ? <SpaceKept space={space} readLately={readLately} onQuote={(k, from) => quote(k, from)} canQuote={card !== undefined} /> : kept.length > 0 && !margin ? <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} /> : null;
+  const highlights = note === "space" ? <SpaceKept space={space} readLately={readLately} onQuote={(k, from) => quote(k, from)} canQuote={card !== undefined} tight={onBack !== null} /> : kept.length > 0 && !margin ? <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} tight={onBack !== null} /> : null;
+
+  /** What the note's header offers: saved, the 30-minute rule's icon, Open idea, export. */
+  const actions = (
+    <>
+      {card && <SaveState save={card.save} />}
+      {hintMode === "icon" && (
+        <Tooltip label={hint}>
+          <span data-testid="practice-hint-icon" aria-label={hint} role="img" tabIndex={0} className="flex size-5.5 items-center justify-center rounded-chip text-faint">
+            <Clock className="size-3.5" aria-hidden />
+          </span>
+        </Tooltip>
+      )}
+      {idea && (
+        <Button data-testid="open-idea" onClick={() => ws.go({ page: "idea", space: space.id, idea: idea.id })}>
+          <SquareArrowOutUpRight className="size-3.5" aria-hidden />
+          {compact ? "Open" : ALL_NOTES.openIdea}
+        </Button>
+      )}
+      <DropdownMenu.Root>
+        <Tooltip label={ALL_NOTES.exportAs}>
+          <DropdownMenu.Trigger asChild>
+            <Button variant="quiet" icon aria-label="Export">
+              <Download className="size-3.5" />
+            </Button>
+          </DropdownMenu.Trigger>
+        </Tooltip>
+        <DropdownMenu.Content align="end" className="w-60">
+          <DropdownMenu.Label>{ALL_NOTES.exportAs}</DropdownMenu.Label>
+          <DropdownMenu.Item icon={<File className="size-3.5" />} hint="1 file" disabled={!card} onSelect={() => doExport({ space: space.id, note })}>
+            This note
+          </DropdownMenu.Item>
+          <DropdownMenu.Item icon={<Files className="size-3.5" />} hint={plural(space.cards.length, "note")} onSelect={() => doExport({ space: space.id })}>
+            This Space’s notes
+          </DropdownMenu.Item>
+          <DropdownMenu.Item icon={<FolderDown className="size-3.5" />} hint={`${plural(spaces.length, "Space")} · ${plural(total, "note")}`} onSelect={() => doExport("everything")}>
+            Everything
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <p className="max-w-56 px-2 pb-1.5 pt-1 text-tiny text-faint">{ALL_NOTES.exportFoot}</p>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </>
+  );
 
   return (
     <section aria-label={title} data-testid="note-pane" data-covered={covered || undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
-        {onBack && (
-          <Button variant="quiet" icon aria-label="All notes" onClick={onBack}>
-            <ArrowLeft className="size-3.5" />
+      {onBack && (
+        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-2 pr-2">
+          <Button variant="quiet" aria-label="All notes" onClick={onBack}>
+            <ArrowLeft className="size-3.5" aria-hidden />
+            {WORDS.allNotes}
           </Button>
-        )}
+          <span className="flex-1" />
+          {actions}
+        </div>
+      )}
+      <header className={cx("flex shrink-0 items-center gap-2 border-b border-line pl-4 pr-2", onBack ? "h-8" : "h-10")}>
         <nav aria-label="Where this note is" data-testid="note-crumbs" className="flex min-w-0 flex-1 items-center gap-1.5 text-small">
           {crumbs.map((c, i) => (
             <span key={i} className={cx("flex min-w-0 items-center gap-1.5", i === crumbs.length - 1 ? "shrink-0" : "shrink")}>
@@ -145,44 +192,8 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
             </span>
           )
         )}
-        {card?.edited != null && !compact && <span className="shrink-0 text-tiny text-faint">{editedLong(card.edited, now)}</span>}
-        {card && <SaveState save={card.save} />}
-        {hintMode === "icon" && (
-          <Tooltip label={hint}>
-            <span data-testid="practice-hint-icon" aria-label={hint} role="img" tabIndex={0} className="flex size-5.5 items-center justify-center rounded-chip text-faint">
-              <Clock className="size-3.5" aria-hidden />
-            </span>
-          </Tooltip>
-        )}
-        {idea && (
-          <Button data-testid="open-idea" onClick={() => ws.go({ page: "idea", space: space.id, idea: idea.id })}>
-            <SquareArrowOutUpRight className="size-3.5" aria-hidden />
-            {compact ? "Open" : ALL_NOTES.openIdea}
-          </Button>
-        )}
-        <DropdownMenu.Root>
-          <Tooltip label={ALL_NOTES.exportAs}>
-            <DropdownMenu.Trigger asChild>
-              <Button variant="quiet" icon aria-label="Export">
-                <Download className="size-3.5" />
-              </Button>
-            </DropdownMenu.Trigger>
-          </Tooltip>
-          <DropdownMenu.Content align="end" className="w-60">
-            <DropdownMenu.Label>{ALL_NOTES.exportAs}</DropdownMenu.Label>
-            <DropdownMenu.Item icon={<File className="size-3.5" />} hint="1 file" disabled={!card} onSelect={() => doExport({ space: space.id, note })}>
-              This note
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={<Files className="size-3.5" />} hint={plural(space.cards.length, "note")} onSelect={() => doExport({ space: space.id })}>
-              This Space’s notes
-            </DropdownMenu.Item>
-            <DropdownMenu.Item icon={<FolderDown className="size-3.5" />} hint={`${plural(spaces.length, "Space")} · ${plural(total, "note")}`} onSelect={() => doExport("everything")}>
-              Everything
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            <p className="max-w-56 px-2 pb-1.5 pt-1 text-tiny text-faint">{ALL_NOTES.exportFoot}</p>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
+        {card?.edited != null && (!compact || onBack !== null) && <span className="shrink-0 text-tiny text-faint">{editedLong(card.edited, now)}</span>}
+        {!onBack && actions}
       </header>
       {exported && (
         <p role="status" data-testid="exported" className="shrink-0 border-b border-line px-5 py-1.5 text-small text-soft">
@@ -274,8 +285,8 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** A highlight under a note: the passage, where it was kept, and Quote. */
-function Passage({ kept, covered = false, onQuote, canQuote }: { kept: Kept; covered?: boolean; onQuote(): void; canQuote: boolean }) {
+/** A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page). */
+function Passage({ kept, covered = false, onQuote, canQuote, tight }: { kept: Kept; covered?: boolean; onQuote(): void; canQuote: boolean; tight: boolean }) {
   return (
     <li data-testid="kept" className="flex items-start gap-3">
       <div className="min-w-0 flex-1 border-l-2 border-amber pl-3">
@@ -289,9 +300,9 @@ function Passage({ kept, covered = false, onQuote, canQuote }: { kept: Kept; cov
         )}
         <span className="mt-0.5 block text-tiny text-faint">{kept.from}</span>
       </div>
-      <Button variant="quiet" disabled={!canQuote || covered} onClick={onQuote} aria-label={`${ALL_NOTES.quoteInto}: ${kept.quote}`}>
+      <Button variant="quiet" icon={tight} disabled={!canQuote || covered} onClick={onQuote} aria-label={`${ALL_NOTES.quoteInto}: ${kept.quote}`}>
         <TextQuote className="size-3.5" aria-hidden />
-        {ALL_NOTES.quoteInto}
+        {!tight && ALL_NOTES.quoteInto}
       </Button>
     </li>
   );
@@ -309,12 +320,12 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-function LessonKept({ kept, onQuote, canQuote }: { kept: readonly Kept[]; onQuote(k: Kept): void; canQuote: boolean }) {
+function LessonKept({ kept, onQuote, canQuote, tight }: { kept: readonly Kept[]; onQuote(k: Kept): void; canQuote: boolean; tight: boolean }) {
   return (
-    <Section title={`${ALL_NOTES.lessonHighlights} (${kept.length})`} aside={ALL_NOTES.addOne}>
+    <Section title={`${ALL_NOTES.lessonHighlights} (${kept.length})`} aside={tight ? undefined : ALL_NOTES.addOne}>
       <ul className="flex flex-col gap-4">
         {kept.map((k) => (
-          <Passage key={k.id} kept={k} onQuote={() => onQuote(k)} canQuote={canQuote} />
+          <Passage key={k.id} kept={k} onQuote={() => onQuote(k)} canQuote={canQuote} tight={tight} />
         ))}
       </ul>
     </Section>
@@ -322,7 +333,7 @@ function LessonKept({ kept, onQuote, canQuote }: { kept: readonly Kept[]; onQuot
 }
 
 /** The Space notebook's: every highlight of the Space, by idea; a due idea's covered. */
-function SpaceKept({ space, readLately, onQuote, canQuote }: { space: NotesSpace; readLately: ReadLately; onQuote(k: Kept, from: string): void; canQuote: boolean }) {
+function SpaceKept({ space, readLately, onQuote, canQuote, tight }: { space: NotesSpace; readLately: ReadLately; onQuote(k: Kept, from: string): void; canQuote: boolean; tight: boolean }) {
   const groups = spaceHighlights(space, readLately);
   if (groups.length === 0) return null;
   const n = groups.reduce((t, g) => t + g.kept.length, 0);
@@ -339,7 +350,7 @@ function SpaceKept({ space, readLately, onQuote, canQuote }: { space: NotesSpace
             </p>
             <ul className="flex flex-col gap-3 pl-5">
               {g.kept.map((k) => (
-                <Passage key={k.id} kept={k} covered={g.due} onQuote={() => onQuote(k, `${g.title}, ${k.from}`)} canQuote={canQuote} />
+                <Passage key={k.id} kept={k} covered={g.due} onQuote={() => onQuote(k, `${g.title}, ${k.from}`)} canQuote={canQuote} tight={tight} />
               ))}
             </ul>
           </div>
