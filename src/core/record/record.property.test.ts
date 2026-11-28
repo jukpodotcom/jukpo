@@ -28,8 +28,13 @@ const replayOf = () => (process.env["JUKPO_PROP_SEED"] ? { seed: Number(process.
 const REGRESSIONS = [{ seed: 1414392918, path: "459" }, { seed: 1104698695, path: "2256" }, { seed: 954023605, path: "1246" }, { seed: -604541792, path: "244" }];
 /** The same for erasing: one part of a split erased while the other part showed an idea written to its log (a move made before the split was seen put the idea's area there). */
 const ERASE_REGRESSIONS = [{ seed: -548114879, path: "47" }];
-/** And a move made before a split was seen, then a write to the other part, with both parts archived: the part that stays must come back whole (found with the erase check reading an archived Space by its view, not its content). */
-const PRESPLIT_REGRESSIONS = [{ seed: 1355414699, path: "0" }];
+/**
+ * And a move made before a split was seen, then a write to the other part, with both parts archived: the part that stays must
+ * come back whole (found with the erase check reading an archived Space by its view, not its content); and the same with the
+ * parts archived by a clock that had been two days ahead, where the test's copy failed to unarchive them and compared empty
+ * with empty (the test's error: the refusal was right).
+ */
+const PRESPLIT_REGRESSIONS = [{ seed: 1355414699, path: "0" }, { seed: 1509851814, path: "179" }];
 const model = { provider: "openai", model: "m" } as const;
 const DAY = 86_400_000;
 
@@ -210,7 +215,7 @@ const same = (a: unknown, b: unknown): boolean => {
 /**
  * What each Space holds that the learner could see again: read from a copy of `files`, with every archived Space unarchived there.
  * An archived Space from a newer Jukpo cannot be unarchived: it is left out of `states` and named in `unread`, never compared
- * empty against empty. Any other unarchive must succeed.
+ * empty against empty. Any other unarchive must succeed and take: `now` must be past every clock in the files (`pastEveryClock`).
  */
 async function held(files: ReadonlyMap<string, string>, now: number): Promise<{ states: Map<SpaceId, SpaceState>; unread: SpaceId[] }> {
   const record = await openRecord(fakePort(Object.fromEntries(files), { now }));
@@ -220,9 +225,26 @@ async function held(files: ReadonlyMap<string, string>, now: number): Promise<{ 
     if (e.readOnly) unread.push(e.id);
     else await record.unarchiveSpace(e.id);
   }
+  for (const e of await record.spaces()) if (!unread.includes(e.id)) expect(e.status, `${e.id} unarchived`).not.toBe("archived");
   const states = new Map<SpaceId, SpaceState>();
   for (const e of await record.spaces()) if (!unread.includes(e.id)) states.set(e.id, await record.space(e.id).state());
   return { states, unread };
+}
+
+/**
+ * A time after every event's clock in `files`. A copy opened at a device's own time can lose its unarchive: an archive stamped
+ * by a clock more than a day ahead is not caught up with (by design), so it stays the last word and the Space stays archived.
+ */
+function pastEveryClock(files: ReadonlyMap<string, string>, now: number): number {
+  let t = now;
+  for (const [path, text] of files) {
+    if (!path.includes("/log/")) continue;
+    for (const line of text.split("\n")) {
+      const parsed = parseLine(line);
+      if (parsed.kind === "event") t = Math.max(t, parsed.event.h[0] + 1);
+    }
+  }
+  return t;
 }
 
 /**
@@ -455,7 +477,8 @@ describe("properties of the record under random edits and delivery", () => {
       if (target.status === "live") await record.archiveSpace(target.id).catch(() => undefined);
       const before = await world(d);
       const files = snapshot(d);
-      const now = d.port.time.now;
+      // One time for every copy below, so time-bound state (what is due) cannot differ between them.
+      const now = pastEveryClock(files, d.port.time.now);
       let erased: SpaceId[] = [];
       let refusal: RecordError | null = null;
       try {
