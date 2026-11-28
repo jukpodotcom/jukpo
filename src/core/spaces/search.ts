@@ -20,7 +20,9 @@
  * - Notes: found by the words in their text (an idea's name or a Space's alone already finds
  *   the idea or the Space), listed as "Space › idea" with a snippet of the text around the
  *   first match; a word that is in the name or path but not the text still counts, below
- *   one in the text, and at least one word must be in the text.
+ *   one in the text, and at least one word must be in the text. A note whose idea's recall is
+ *   due (notes/notes-cover.ts's `dueCover`, the rule All notes and the panel follow) is
+ *   still found, and says so (`due`), so its snippet is drawn covered.
  * - Shortening: the path is cut to fit a line, the middle parts first, then
  *   the first; the name is never cut.
  */
@@ -28,6 +30,8 @@ import type { AreaId, IdeaId, SpaceId } from "../ids";
 import { folderTitleOf, type Folders } from "../sidebar/folders";
 import { bodyOf } from "../notes/note-text";
 import type { NoteCard } from "../notes/notes";
+import { dueCover } from "../notes/notes-cover";
+import type { ReadLately } from "../notes/all-notes";
 import type { SpaceState } from "../record/replay";
 
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
@@ -50,15 +54,18 @@ export interface SearchItem {
   readonly target: SearchTarget;
   /** A note's text under its title line; only for a note. */
   readonly body?: string;
+  /** A note whose idea's recall is due: its text may not be read yet, so its snippet is covered. Only for a note. */
+  readonly due?: boolean;
 }
 
 /**
  * Everything findable in `spaces` (given in the order the sidebar lists them):
  * all the Spaces, then all the areas, then all the ideas, then the notes that
  * have any text (`notes`, by Space), so each group lists in the sidebar's
- * order. Only live Spaces are findable.
+ * order. Only live Spaces are findable. `readLately` is the 30-minute rule's
+ * (the workspace's `recentRead`): what says whether a due idea's note is covered.
  */
-export function searchItems(spaces: readonly SpaceState[], folders: Folders, notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map()): SearchItem[] {
+export function searchItems(spaces: readonly SpaceState[], folders: Folders, notes: ReadonlyMap<SpaceId, readonly NoteCard[]> = new Map(), readLately: ReadLately = () => false): SearchItem[] {
   const spaceItems: SearchItem[] = [];
   const areaItems: SearchItem[] = [];
   const ideaItems: SearchItem[] = [];
@@ -77,7 +84,8 @@ export function searchItems(spaces: readonly SpaceState[], folders: Folders, not
     }
     for (const card of notes.get(space.id) ?? []) {
       const body = bodyOf(card.note.text);
-      if (body !== "") noteItems.push({ key: `note:${space.id}:${card.key}`, group: "Notes", title: card.title, path, body, target: { space: space.id, note: card.key } });
+      const due = dueCover(card, card.kind === "idea" && readLately(space.id, card.key as IdeaId));
+      if (body !== "") noteItems.push({ key: `note:${space.id}:${card.key}`, group: "Notes", title: card.title, path, body, due, target: { space: space.id, note: card.key } });
     }
   }
   return [...spaceItems, ...areaItems, ...ideaItems, ...noteItems];

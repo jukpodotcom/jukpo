@@ -729,7 +729,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const inOrder = searchOrder();
       const states = await Promise.all(inOrder.map((s) => pass.state(s.id)));
       const notes = new Map(await Promise.all(inOrder.map(async (s) => [s.id, await pass.notes(s.id).catch(() => [])] as const)));
-      return searchItems(states, folders(), notes).filter((i) => i.group === "Notes");
+      return searchItems(states, folders(), notes, (space, idea) => readNow(space, idea) !== null).filter((i) => i.group === "Notes");
     },
 
     lessons,

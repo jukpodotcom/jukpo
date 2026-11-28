@@ -164,7 +164,15 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
     // The window's search finds a note and opens it here.
     await win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "Home" }).click();
     await win.keyboard.press("ControlOrMeta+k");
+    // A due idea's note is found there too, its snippet covered and not read out, as on this page.
+    await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("words about");
+    const ringHit = win.getByRole("group", { name: "Notes" }).getByRole("option");
+    await expect(ringHit).toHaveCount(1);
+    await expect(ringHit.getByTestId("note-snippet")).toHaveAttribute("data-covered", "true");
+    await expect(ringHit.getByTestId("note-snippet")).toHaveAttribute("aria-hidden", "true");
+    await expect(ringHit).not.toHaveAccessibleName(/words about/);
     await win.getByRole("combobox", { name: "Search Spaces, areas and ideas" }).fill("up to us");
+    await expect(win.getByRole("group", { name: "Notes" }).getByRole("option").getByTestId("note-snippet")).not.toHaveAttribute("data-covered");
     await expect(win.getByRole("group", { name: "Notes" }).getByRole("option")).toContainText("Stoicism › Dichotomy");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
