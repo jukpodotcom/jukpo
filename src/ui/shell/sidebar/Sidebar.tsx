@@ -3,7 +3,7 @@
  * foot (Foot) and the Move to… picker (MoveDialog). The sort, the folders and
  * what a drop means are the core's (core/sidebar/).
  *
- * The sidebar: logo and search at the top; Home; the Spaces group (a sort menu
+ * The sidebar: logo and search at the top; Home and All notes; the Spaces group (a sort menu
  * and a + menu) with its folders and Spaces; at the bottom, its foot (Foot.tsx):
  * the Archive and Settings. Its width
  * is dragged on its right edge and remembered by the workspace.
@@ -14,7 +14,7 @@
  * `dropOnto` in the core.
  */
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { Home, ListFilter, PanelLeftClose, Plus, Search, FolderPlus } from "lucide-react";
+import { Home, LibraryBig, ListFilter, PanelLeftClose, Plus, Search, FolderPlus } from "lucide-react";
 import { Foot } from "./Foot";
 import { useCallback, useRef, useState } from "react";
 import { clampWidth, isInFolder, SORTS, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../../core";
@@ -42,8 +42,9 @@ function targetOf(id: string): DropTarget {
 
 const navRow = "relative flex h-7.5 w-full items-center gap-2 rounded-control px-2 text-left text-body";
 
-function Nav({ id, label, icon: Icon, selected, onClick }: { id: string; label: string; icon: typeof Home; selected: boolean; onClick(): void }) {
-  const { setNodeRef, isOver } = useDroppable({ id });
+/** `drop`: a Space dropped on it comes out of its folder (Home); All notes is no place for a Space, so takes no drop. */
+function Nav({ id, label, icon: Icon, selected, onClick, drop = true }: { id: string; label: string; icon: typeof Home; selected: boolean; onClick(): void; drop?: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id, disabled: !drop });
   return (
     <button ref={setNodeRef} type="button" onClick={onClick} aria-current={selected ? "page" : undefined} className={cx(navRow, selected ? "bg-selected font-semibold text-ink" : "text-faint hover:bg-hover hover:text-ink", isOver && "outline outline-2 outline-peach")}>
       {selected && <Marker />}
@@ -177,6 +178,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
       <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
         <nav aria-label="Spaces" className="flex min-h-0 flex-1 flex-col gap-px px-2">
           <Nav id="home" label={WORDS.home} icon={Home} selected={route.page === "home"} onClick={() => ws.go({ page: "home" })} />
+          <Nav id="notes" label={WORDS.allNotes} icon={LibraryBig} drop={false} selected={route.page === "notes"} onClick={() => ws.go(route.page === "notes" ? route : { page: "notes" })} />
           <Heading />
           <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2">
             {snap.status === "failed" && <p role="alert" className="px-2 py-1 text-tiny text-danger">The record could not be opened. {snap.problem}</p>}

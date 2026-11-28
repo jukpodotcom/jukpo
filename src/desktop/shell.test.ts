@@ -136,6 +136,12 @@ describe("exporting notes", () => {
     expect(await readFile(join(root, "Stoicism", "space.md"), "utf8")).toBe("mine");
     expect(await readFile(join(root, "Stoicism 2", "space.md"), "utf8")).toBe("# Stoicism\n");
   });
+  it("every Space's notes go in a folder each, one level under the export's", async () => {
+    const shell = createShell(host({ pickFolder: async () => root }));
+    expect(await shell.exportNotes("Jukpo notes", [{ name: "A/space.md", text: "a" }, { name: "B/space.md", text: "b" }, { name: "index.md", text: "i" }])).toBe(join("~", "Jukpo notes"));
+    expect(await readFile(join(root, "Jukpo notes", "B", "space.md"), "utf8")).toBe("b");
+    await expect(shell.exportNotes("F", [{ name: "A/B/c.md", text: "" }])).rejects.toThrow(/EINVAL/);
+  });
   it("a cancelled picker writes nothing", async () => {
     expect(await createShell(host()).exportNotes("Stoicism", files)).toBeNull();
   });

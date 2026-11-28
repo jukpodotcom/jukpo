@@ -8,6 +8,7 @@
  * scrolled so the active result is always in view. The pointer makes a result
  * active only when it moves: a list that opens, grows or scrolls under a resting
  * pointer (Chromium tells that as a move of zero) leaves the keyboard's choice alone.
+ * A note whose idea's recall is due is listed with its snippet covered, as All notes draws it.
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -166,7 +167,8 @@ function Palette({ onDone }: { onDone(): void }) {
                       ))}
                     </span>
                     {hit.snippet && (
-                      <span data-testid="note-snippet" className="block truncate text-small text-faint">
+                      // A due idea's note: found, but its words covered (blurred, and not read out) as All notes covers them.
+                      <span data-testid="note-snippet" data-covered={hit.item.due || undefined} aria-hidden={hit.item.due || undefined} className={cx("block truncate text-small text-faint", hit.item.due && "select-none blur-[3.5px]")}>
                         {runs({ text: hit.snippet.text, muted: 0, bold: hit.snippet.bold }).map((r, k) => (
                           <span key={k} className={cx(r.bold && "font-semibold text-ink")}>
                             {r.text}

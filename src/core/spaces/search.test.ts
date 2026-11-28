@@ -145,6 +145,13 @@ describe("notes", () => {
     expect(snip.text.length).toBeLessThanOrEqual(104);
     expect(snip.bold.map(([a, b]) => snip.text.slice(a, b))).toEqual(["needle"]);
   });
+  it("a note whose idea's recall is due says so, as All notes covers it; read lately, or the Space notebook, it is not", () => {
+    const ready = (key: string, title: string, text: string, kind: "space" | "idea" = "idea") => ({ ...(card(key, title, text, kind) as object), ready: true }) as never;
+    const notes = new Map([[s(1), [ready("space", "Space notebook", "# N\n\nnotebook text", "space"), ready(i(101), "Substitution", "# S\n\nthe answer"), card(i(102), "Elimination", "# E\n\nnot due")]]]);
+    const due = (read: boolean) => Object.fromEntries(searchItems([chem], folders, notes, () => read).filter((x) => x.group === "Notes").map((x) => [x.title, x.due]));
+    expect(due(false)).toEqual({ "Space notebook": false, Substitution: true, Elimination: false });
+    expect(due(true)).toEqual({ "Space notebook": false, Substitution: false, Elimination: false });
+  });
   it("choosing a note goes to its Space with that card", () => {
     expect(withNotes.find((x) => x.key === `note:${s(2)}:${i(201)}`)!.target).toEqual({ space: s(2), note: i(201) });
     expect(withNotes.find((x) => x.group === "Notes" && x.title === "Space notebook")!.target).toEqual({ space: s(1), note: "space" });

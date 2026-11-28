@@ -5,7 +5,7 @@
  * dropped, so a slow read never shows an old Space.
  */
 import { useEffect, useState } from "react";
-import type { ActivityDay, HistoryRead, HomeView, SpaceId, SpaceView } from "../../core";
+import type { ActivityDay, HistoryRead, HomeView, NotesPageRead, SpaceId, SpaceView } from "../../core";
 import { useSnapshot, useWorkspace } from "./workspace";
 
 function useRead<T>(key: string, read: () => Promise<T>): T | null {
@@ -54,4 +54,10 @@ export function useOverview(id: SpaceId): string | null {
 export function useHome(): HomeView | null {
   const ws = useWorkspace();
   return useRead("home", () => ws.readHome());
+}
+
+/** All notes' Spaces (their notes are each Space's notebook's: see screens/notes/). */
+export function useNotesPage(): NotesPageRead | null {
+  const ws = useWorkspace();
+  return useRead("notes", () => ws.readNotesPage());
 }

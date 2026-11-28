@@ -16,6 +16,7 @@ import type { SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";
 import { createNotebook, type Notebook } from "./notebook";
 import type { NotesDevice, Stash } from "./notes-device";
+import type { NoteCard } from "./notes";
 
 interface Notebooks {
   /** A Space's notebook, made (and read) when first asked for. */
@@ -30,6 +31,8 @@ interface Notebooks {
 
 interface NotebooksDeps {
   record(): LearningRecord | null;
+  /** A Space's notes as the window's reading of the record lists them (the Space's logs are not read again for them). */
+  notes?(space: SpaceId): Promise<NoteCard[]>;
   device: NotesDevice;
   now(): number;
   /** The device's reads changed (a note opened or closed): what an answer counts for may have too. */
@@ -44,7 +47,8 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
       if (!nb) {
         const record = deps.record();
         if (!record) throw new Error("the record is not open");
-        nb = createNotebook({ space: record.space(space), spaceId: space, device: deps.device, now: deps.now });
+        const notes = deps.notes;
+        nb = createNotebook({ space: record.space(space), spaceId: space, device: deps.device, now: deps.now, ...(notes ? { list: () => notes(space) } : {}) });
         kept.set(space, nb);
         let seen = deps.device.get().reads;
         nb.subscribe(() => {

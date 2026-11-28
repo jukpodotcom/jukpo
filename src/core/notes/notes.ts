@@ -46,6 +46,8 @@ export interface Note {
   readonly version: NoteVersion;
   /** The text is the source idea's, not yet copied: edit to make it this idea's own. */
   readonly inherited: boolean;
+  /** When the file was last written (its modified time, ms), on any device; null while there is no file. */
+  readonly edited: number | null;
   readonly conflicts: { readonly name: string; readonly text: string }[];
 }
 
@@ -90,10 +92,10 @@ async function noteIn(port: Port, home: string, ref: NoteRef, listing: readonly 
     const copy = await textOf(port, dir, other);
     if (copy !== null) conflicts.push({ name: other.name, text: copy });
   }
-  if (text !== null && entry) return { text, version: wrap({ kind: entry.kind, size: entry.size, modified: entry.modified, hash: hashText(text) }), inherited: false, conflicts };
+  if (text !== null && entry) return { text, version: wrap({ kind: entry.kind, size: entry.size, modified: entry.modified, hash: hashText(text) }), inherited: false, edited: entry.modified, conflicts };
   const origin = inheritFrom ? listing.find((e) => e.kind === "file" && e.name === `${inheritFrom}.md`) : undefined;
   const theirs = origin ? await textOf(port, dir, origin) : null;
-  return { text: theirs ?? "", version: wrap("absent"), inherited: theirs !== null, conflicts };
+  return { text: theirs ?? "", version: wrap("absent"), inherited: theirs !== null, edited: null, conflicts };
 }
 
 export async function readNote(port: Port, home: string, ref: NoteRef, inheritFrom: IdeaId | null): Promise<Note> {

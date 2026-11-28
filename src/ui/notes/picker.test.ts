@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CardView } from "../../core";
 import { pickerGroups } from "./picker";
 
-const card = (key: string, kind: CardView["kind"], title: string, firstLine: string, area: string | null = null): CardView => ({ key, kind, title, area, firstLine, text: "", inherited: false, save: "saved", elsewhere: null, copies: [] });
+const card = (key: string, kind: CardView["kind"], title: string, firstLine: string, area: string | null = null): CardView => ({ key, kind, title, area, firstLine, text: "", inherited: false, edited: null, ready: false, save: "saved", elsewhere: null, copies: [] });
 const cards = [card("space", "space", "Space notebook", "plans"), card("a", "idea", "Dichotomy", "up to us", "Control"), card("r", "removed", "Notes from Old", "kept")];
 const areas = [
   { title: "Control", ideas: [{ id: "a", title: "Dichotomy" }, { id: "b", title: "Premeditation" }] },

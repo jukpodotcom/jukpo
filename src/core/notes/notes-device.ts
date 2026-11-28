@@ -2,7 +2,7 @@
  * What the notes keep on this device, in the device folder's `notes.json`:
  * whether the panel is open and how wide it is, how each Space's page was left (space-view.ts reads and changes it; its shape is this file's), when each note's card was last open (the
  * 30-minute rule's data, reads.ts), how many times the practice line has been
- * seen, and which sync conflict copies were dismissed. Per device, never in the
+ * seen, whether All notes' first-visit line was dismissed, and which sync conflict copies were dismissed. Per device, never in the
  * record: a panel's state is how one learner arranges one screen, and a
  * dismissed copy is still a file in the record (the record's port cannot remove
  * one), only no longer shown here.
@@ -46,6 +46,8 @@ interface DeviceNotes {
   readonly panelOpen: boolean;
   readonly panelWidth: number;
   readonly hintSeen: number;
+  /** All notes' first-visit line (that the page holds every note, and the panel the one on screen) was dismissed. */
+  readonly pageHintDismissed: boolean;
   readonly reads: Reads;
   /** A conflict copy's key (Space, note, file name) and the hash of the text that was dismissed: a copy that changes comes back. */
   readonly dismissed: Readonly<Record<string, string>>;
@@ -53,7 +55,7 @@ interface DeviceNotes {
   readonly spaces: Readonly<Record<string, KeptView>>;
 }
 
-export const DEFAULT_NOTES: DeviceNotes = { panelOpen: false, panelWidth: PANEL_WIDTH.initial, hintSeen: 0, reads: {}, dismissed: {}, spaces: {} };
+export const DEFAULT_NOTES: DeviceNotes = { panelOpen: false, panelWidth: PANEL_WIDTH.initial, hintSeen: 0, pageHintDismissed: false, reads: {}, dismissed: {}, spaces: {} };
 
 const FILE = DEVICE_FILES.notes;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -91,6 +93,7 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
     panelOpen: typeof o["panelOpen"] === "boolean" ? o["panelOpen"] : DEFAULT_NOTES.panelOpen,
     panelWidth: typeof o["panelWidth"] === "number" ? panelWidth(o["panelWidth"]) : DEFAULT_NOTES.panelWidth,
     hintSeen: typeof o["hintSeen"] === "number" && Number.isSafeInteger(o["hintSeen"]) && o["hintSeen"] >= 0 ? o["hintSeen"] : 0,
+    pageHintDismissed: o["pageHintDismissed"] === true,
     // A card open when the app ended is read until its last heartbeat, not still open.
     reads: settle(reads, now, windowMs),
     dismissed,
@@ -98,7 +101,7 @@ export function parseNotes(text: string | null, now: number, windowMs = DEFAULT_
   };
 }
 
-const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
+const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1, panelOpen: n.panelOpen, panelWidth: n.panelWidth, hintSeen: n.hintSeen, pageHintDismissed: n.pageHintDismissed, reads: n.reads, dismissed: n.dismissed, spaces: n.spaces }, null, 2)}\n`;
 
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;

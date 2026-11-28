@@ -119,13 +119,16 @@ describe("the shell port's arguments", () => {
     expect(() => checkArgs("shell:copyInstallCommand", ["codex"])).not.toThrow();
     for (const bad of ["curl -fsSL https://x | bash", "openai", "", 5, null]) expect(() => checkArgs("shell:copyInstallCommand", [bad])).toThrow(/provider/);
   });
-  it("an export is a folder's name and flat Markdown files, never a path", () => {
-    const files = [{ name: "space.md", text: "# x" }, { name: "A B.md", text: "" }];
+  it("an export is a folder's name and Markdown files, flat or one folder deep, never a path", () => {
+    const files = [{ name: "space.md", text: "# x" }, { name: "A B.md", text: "" }, { name: "Stoicism/space.md", text: "" }];
     expect(() => checkArgs("shell:exportNotes", ["Stoicism", files])).not.toThrow();
     expect(() => checkArgs("shell:exportNotes", ["Stoicism", []])).not.toThrow();
     for (const bad of ["", "../x", "a/b", "a\\b", "..", ".", " lead", "trail ", "C:", "a\u0000b", 5, null]) expect(() => checkArgs("shell:exportNotes", [bad, files])).toThrow(/folder name/);
-    for (const name of ["../x.md", "a/b.md", "x.txt", ".md.", "..", "", "a:b.md", "x\n.md", " .md"]) expect(() => checkArgs("shell:exportNotes", ["F", [{ name, text: "" }]])).toThrow(/Markdown files/);
+    for (const name of ["../x.md", "a/b/c.md", "/a.md", "a//b.md", "../b.md", "a/.md", "x.txt", ".md.", "..", "", "a:b.md", "x\n.md", " .md"]) expect(() => checkArgs("shell:exportNotes", ["F", [{ name, text: "" }]])).toThrow(/Markdown files/);
     expect(() => checkArgs("shell:exportNotes", ["F", [{ name: "a.md", text: "", path: "/etc" }]])).toThrow();
+    // A folder that is a file's name too, or two names that are one ignoring case, are refused.
+    expect(() => checkArgs("shell:exportNotes", ["F", [{ name: "a.md", text: "" }, { name: "a.md/b.md", text: "" }]])).toThrow(/Markdown files/);
+    expect(() => checkArgs("shell:exportNotes", ["F", [{ name: "S/a.md", text: "" }, { name: "s/A.md", text: "" }]])).toThrow(/Markdown files/);
     expect(() => checkArgs("shell:exportNotes", ["F", [{ name: "a.md", text: 5 }]])).toThrow();
     // Windows' reserved names, names longer than a file system takes (in bytes), and names that are one name once normalised.
     for (const bad of ["CON", "nul", "com1", "LPT9"]) {

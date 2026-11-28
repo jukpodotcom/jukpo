@@ -2,11 +2,11 @@
  * The editor's own keys beyond CodeMirror's defaults: bold, italic and inline
  * code around the selection (or an empty pair with the cursor between), and
  * ticking a task on the cursor's line from the keyboard (the checkbox itself is
- * for the mouse).
+ * for the mouse); and a block put in on lines of its own (a quoted passage).
  */
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type ChangeSpec } from "@codemirror/state";
-import type { KeyBinding } from "@codemirror/view";
+import type { EditorView, KeyBinding } from "@codemirror/view";
 import { toggleTaskAt } from "./decorations";
 import { mermaidSource } from "./plan";
 
@@ -60,3 +60,17 @@ export const noteKeymap: readonly KeyBinding[] = [
     },
   },
 ];
+
+/**
+ * Puts `block` in on lines of its own, a blank line either side, where the cursor is (`at`, else the end of the note): after
+ * the line it is on, so a line is never cut in two. The cursor goes to the line after it, and the change is one undo step.
+ */
+export function insertBlock(view: EditorView, block: string, at: number | null): void {
+  const doc = view.state.doc;
+  const line = doc.lineAt(at === null ? doc.length : Math.min(at, doc.length));
+  const before = line.text.trim() === "" ? (line.number > 1 && doc.line(line.number - 1).text.trim() !== "" ? "\n" : "") : "\n\n";
+  const next = line.number < doc.lines ? doc.line(line.number + 1).text : null;
+  const after = next === null ? "\n\n" : next.trim() === "" ? "\n" : "\n\n";
+  const insert = `${before}${block}${after}`;
+  view.dispatch({ changes: { from: line.to, insert }, selection: { anchor: line.to + insert.length }, scrollIntoView: true, userEvent: "input" });
+}

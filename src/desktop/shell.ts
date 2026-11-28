@@ -18,8 +18,7 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, ExportFile, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
-import { collisionKey } from "../core/notes/export-names";
-import { isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
+import { exportFilesProblem, isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
 import { GUIDES, installCommand } from "../core/models/providers";
 import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./files/places";
 
@@ -93,13 +92,9 @@ export function createShell(host: ShellHost): ShellPort {
     async exportNotes(folder: string, files: readonly ExportFile[]) {
       // Checked again here: this is the last place before the disk, whatever called it.
       if (!isExportName(folder, MAX_NAME) || files.length > MAX_EXPORT_FILES) throw new Error("EINVAL: not a folder name or too many files");
-      const seen = new Set<string>();
+      if (exportFilesProblem(files.map((f) => f.name), MAX_NAME) !== null) throw new Error("EINVAL: not a Markdown file name, or repeated");
       let bytes = 0;
-      for (const f of files) {
-        if (!isExportName(f.name, MAX_NAME) || !f.name.endsWith(".md") || seen.has(collisionKey(f.name))) throw new Error("EINVAL: not a Markdown file name, or repeated");
-        seen.add(collisionKey(f.name));
-        bytes += f.text.length;
-      }
+      for (const f of files) bytes += f.text.length;
       if (bytes > MAX_EXPORT_BYTES) throw new Error("EINVAL: too much text");
       const chosen = await host.pickFolder("Choose where to put the exported notes");
       if (chosen === null) return null;
@@ -109,9 +104,16 @@ export function createShell(host: ShellHost): ShellPort {
       let at = folder;
       try {
         await mkdir(staging);
+        const made = new Set<string>();
         for (const f of files) {
           at = `${folder}/${f.name}`;
-          await writeFile(join(staging, f.name), f.text, { flag: "wx" });
+          const parts = f.name.split("/");
+          // One folder of the export at most (checked above), made once.
+          if (parts.length === 2 && !made.has(parts[0]!)) {
+            await mkdir(join(staging, parts[0]!));
+            made.add(parts[0]!);
+          }
+          await writeFile(join(staging, ...parts), f.text, { flag: "wx" });
         }
         at = folder;
         for (let n = 1; ; n++) {

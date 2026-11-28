@@ -36,7 +36,7 @@ every folder shares stay at its root.
 | `spaces/` | Making and drafting Spaces, splits and merges, search, how each Space's page was left |
 | `look/` | How a Space looks: its icon (the icon catalogue and its search) and which hue it gets, shared by `spaces/` and `drafting/` |
 | `sidebar/` | The sidebar's sort, folders and per-device file |
-| `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering, export |
+| `notes/` | The learner's notes: files, text, the notebook panel and the window's notebooks, reads (the 30-minute rule's data), covering (a question being answered, and a recall that is due), All notes' list (`all-notes.ts`), export |
 | `study/` | Sessions on ideas: free study (`study.ts` orchestrates the session and its record writes; it is made of `screen.ts`, the session on screen and whose it is, `head.ts`, what the head offers, `asking.ts`, the question on screen and its draft, `answering.ts`, an answer from the press to its grade, and `walk.ts`, the lesson walk drawn and where the learner is kept), where a press takes the learner in a lesson (`reading.ts`, over the lesson being written), what practice asks next, round and round, and when to offer the lesson again (`practice.ts`), the question on screen as one turn (`turns.ts`: one answer at a time, shown only while its question is), the plan of the walk on screen for the rail (`plan.ts`), the lesson's wrap-up (`wrap-up.ts`: Explain it's prompt by kind of idea, and which key points it missed get a quick question), answers, the lesson cache, when lesson work is asked for, grading, sittings |
 | `learning/` | How ideas stand, the order they are met in, and what a sitting offers: levels, cold, evidence, schedule, sizes, question kinds and marks (`rules.ts` holds every number) |
 | `drafting/`, `teaching/`, `grading/`, `tutor/` | What a model is asked and how its reply is checked, for each kind of work (`grading/` also holds disputes and reports, and an answer's unsent draft) |
@@ -52,7 +52,7 @@ core's do, with their main module's comment.
 | `main.tsx`, `index.html`, `global.d.ts`, `theme.css`, `fonts/`, `brand/` | The entry, the page and its CSP, the type of `window.jukpo`, the one theme file with the fonts it loads, the mark and wordmark |
 | `app/` | The wiring every screen shares: the one core (`core.ts`, the only reader of `window.jukpo`), React's subscription to the workspace (`workspace.tsx`), a screen's reads (`useRead.ts`), the system's reduced motion, and `words.ts`, the one place for the window's wording |
 | `shell/` | What stays around every page: the window (`App.tsx`), its top bar, `sidebar/`, `status/` (the activity pill, always there and quiet when nothing runs, with three faint CSS-only leaves that fall once when work ends (none with Reduce motion or when Settings › Appearance › Falling leaves, `leaves` in `appearance.json`, is off), what runs and waits, each asked for or prepared ahead, and the Prepare ahead switch, and usage) and `search/` |
-| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, the plan rail beside its step (`PlanRail.tsx`, which a sitting draws too), and `steps/`, one component per step kind, which a sitting's lesson draws too), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
+| `screens/` | One folder per page: `spaces/` (Home and its full graph, a Space's page, History, the New space page; `graph/` is the picture both draw, and the activity grid), `idea/` (the idea page, its head, the plan rail beside its step (`PlanRail.tsx`, which a sitting draws too), and `steps/`, one component per step kind, which a sitting's lesson draws too), `notes/` (All notes, the page under Home that holds every note), `sitting/`, `settings/`, `archive/`, and `diagnostics/` (the page `JUKPO_DIAGNOSTICS=1` adds, with the stand-in hosts for the question kinds) |
 | `learn/` | The question kinds (tap, fill, typed, self-marking, feedback) and `AskView`, one question on whatever page hosts it |
 | `notes/` | The notes panel and its CodeMirror editor (`editor/`) |
 | `splits/`, `style/` | The split and merge offer and its dialog; a Space's tile, icon and colour |
@@ -250,7 +250,7 @@ content widths) is CSS variables in `src/ui/theme.css`; the app only sets
 
 The shell port (`ShellPort`) is fixed operations: copy a provider's install command (the main process picks it for the system), open a
 provider's install guide (the address is the core's table, looked up by provider
-id in the main process), show the record folder, choose or cancel another one, and export a Space's notes (the core gives the folder's name and the files' names and text; the main process opens the picker, makes a new folder inside the chosen one, never overwrites, and checks the names again). The
+id in the main process), show the record folder, choose or cancel another one, and export notes (the core gives the folder's name and the files' names and text, each flat or in one folder of the export, as every Space's notes are; the main process opens the picker, makes a new folder inside the chosen one, never overwrites, and checks the names again). The
 picker is the main process's and its choice never reaches the renderer except as
 words to show; the move itself happens at the next start (`places.ts`).
 
@@ -357,8 +357,35 @@ when"; the answer line and its three-times-then-clock-icon hint wait on
 the idea having a key point ready to come back (`ready` in `learning/levels.ts`;
 `hintMode` in `notes/reads.ts` shows nothing for an idea with none).
 `notes/export.ts` names the files of an export (safe, unique ignoring case, `space.md`
-and `index.md` kept), and `spaces/search.ts` finds notes by their text (Notes group, a
-snippet around the match; read after the rest, so the palette is not kept waiting).
+and `index.md` kept) of one note, a Space's notes or every Space's (a folder each), an idea's
+highlights at the end of its file, each quoted with the lesson card it was kept on; and
+`spaces/search.ts` finds notes by their text (Notes group, a snippet around the match; read
+after the rest, so the palette is not kept waiting), and choosing one opens it on All notes.
+A notebook lists its notes from the window's one reading of the record, so the notes of
+every Space the window shows add no second reading of any Space's logs (`workspace/reads.test.ts`).
+
+**All notes** (the sidebar's entry under Home; the route `{ page: "notes", open? }`, in no
+Space) is the page that holds every note; the panel beside a Space's pages stays **Notes**,
+for the note of what is on screen, and each points to the other (the panel's picker has Open
+in All notes, the page's note has Open idea). The page has no panel of its own. Its notes are
+each Space's notebook, the very session the panel draws, so a draft is in both; what it lists
+and how is `notes/all-notes.ts` (pure): by Space (the notebook first, then the ideas' notes
+under their areas, the ideas without one apart, each to start), Recent (by the learner's day),
+search grouped by note over the text and the idea's highlights, the highlights with their
+cards (a Space notebook shows its Space's, by idea), and the empty page. A note whose idea has
+a key point ready and has not been read within the window is covered (`dueCover` in
+`notes/notes-cover.ts`): its row, its search matches and its highlights are blurred, and the
+note offers Start the recall (the idea's page, at practice) or Show notes, which is the
+panel's Show notes: the learner's choice, so it counts as reading. A note the learner opens
+counts as read with the panel's rule and line; one the page shows by itself (the most recently
+written, when none was asked for) does not until they touch it. Quote puts a highlight's
+passage at the cursor as a quote with its card (`quoteBlock` in `notes/note-text.ts`).
+Ctrl/Cmd+Shift+F, from any page, opens it with the cursor in its search (Ctrl/Cmd+F stays find
+in the note). Below 628 px of page (a window under about 860 px with the sidebar at its usual
+width; a 1024 px window keeps two columns) it shows the list or the note, one at a time; the highlights
+take a margin column in a window of 1280 px or more. The first visit's line, dismissed, stays
+dismissed on this device (`notes.json`). `tests/e2e/all-notes.spec.ts` walks it, and
+`tests/screens/all-notes.spec.ts` captures each state.
 
 The editor (`src/ui/notes/editor/`) is CodeMirror 6, loaded as its own chunk with
 KaTeX (its own chunk, on the first formula) and each fenced-code language (a chunk
