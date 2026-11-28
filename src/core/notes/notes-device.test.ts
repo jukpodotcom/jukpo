@@ -7,7 +7,7 @@ describe("what the notes keep on this device", () => {
     expect(parseNotes(null, 0)).toEqual(DEFAULT_NOTES);
     expect(parseNotes("{ torn", 0)).toEqual(DEFAULT_NOTES);
     expect(parseNotes('{"panelOpen":"yes","hintSeen":-3,"reads":5,"dismissed":[1]}', 0)).toEqual(DEFAULT_NOTES);
-    expect(parseNotes('{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},"dismissed":{"k":"h","j":3}}', 100)).toEqual({ panelOpen: false, panelWidth: 360, hintSeen: 2, reads: { "idea:a": { at: 100, open: false } }, dismissed: { k: "h" }, spaces: {} });
+    expect(parseNotes('{"panelOpen":false,"hintSeen":2,"reads":{"idea:a":{"at":100,"open":true},"idea:b":"x"},"dismissed":{"k":"h","j":3}}', 100)).toEqual({ panelOpen: false, panelWidth: 360, hintSeen: 2, pageHintDismissed: false, reads: { "idea:a": { at: 100, open: false } }, dismissed: { k: "h" }, spaces: {} });
   });
   it("a width out of bounds is the nearest bound, and one that is not a number the initial width", () => {
     expect(parseNotes('{"panelWidth":10}', 0).panelWidth).toBe(PANEL_WIDTH.min);
@@ -25,11 +25,11 @@ describe("what the notes keep on this device", () => {
     const device = createNotesDevice(port.device, () => 0, (e) => errors.push(e));
     await device.load();
     device.update((d) => ({ ...d, panelOpen: false }));
-    device.update((d) => ({ ...d, hintSeen: 3 }));
+    device.update((d) => ({ ...d, hintSeen: 3, pageHintDismissed: true }));
     await device.flush();
     const again = createNotesDevice(port.device, () => 0, () => undefined);
     await again.load();
-    expect(again.get()).toMatchObject({ panelOpen: false, hintSeen: 3 });
+    expect(again.get()).toMatchObject({ panelOpen: false, hintSeen: 3, pageHintDismissed: true });
     port.device.writeText = async () => {
       throw new Error("disk full");
     };

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { exportNotes, exportNotice, safeName } from "./export";
+import { EVERYTHING_FOLDER, exportEverything, exportNote, exportNotes, exportNotice, safeName, withKept } from "./export";
 import type { NoteCard } from "./notes";
-import type { Note } from "./notes";
 
-const note = (text: string) => ({ text, version: "absent", inherited: false, conflicts: [] }) as unknown as Note;
-const card = (key: string, kind: NoteCard["kind"], title: string, text: string, area: string | null = null): NoteCard => ({ key, ref: kind === "space" ? "space" : ({ idea: key } as never), kind, title, area, ready: false, note: note(text) });
+const card = (key: string, kind: NoteCard["kind"], title: string, text: string, area: string | null = null) => ({ key, kind, title, area, text });
+const kept = (quote: string, from = "Lesson · card 2", note: string | null = null) => ({ id: `h_${quote.length}` as never, quote, note, from });
 
 describe("export names", () => {
   it("a title is made safe", () => {
@@ -59,6 +58,33 @@ describe("export names", () => {
   it("a Space with no ideas still exports its notebook and an index", () => {
     const out = exportNotes("Empty", [card("space", "space", "Space notebook", "# Empty\n\n")]);
     expect(out.files.map((f) => f.name)).toEqual(["space.md", "index.md"]);
+  });
+});
+
+describe("highlights, one note and everything", () => {
+  it("an idea's highlights go at the end of its file, quoted with their card; a note without any is as it is", () => {
+    expect(withKept("# Q\n\nwords\n\n", [kept("A quorum overlaps."), kept("Sloppy.", "Lesson", "why it matters")])).toBe(
+      "# Q\n\nwords\n\n## Highlights from the lesson\n\n> A quorum overlaps.\n>\n> — Lesson · card 2\n\n> Sloppy.\n>\n> — Lesson\n\nwhy it matters\n",
+    );
+    expect(withKept("# Q\n\nwords\n", [])).toBe("# Q\n\nwords\n");
+    const out = exportNotes("S", [card("space", "space", "Space notebook", "# S\n\n"), card("i1", "idea", "Q", "# Q\n\nw")], new Map([["i1", [kept("x")]], ["space", [kept("y")]]]));
+    expect(out.files.find((f) => f.name === "Q.md")!.text).toContain("> x");
+    expect(out.files.find((f) => f.name === "space.md")!.text).toBe("# S\n\n");
+  });
+
+  it("one note is a folder named for it with its one file; the notebook is named for its Space", () => {
+    expect(exportNote("Stoicism", card("i1", "idea", "Dichotomy", "# Dichotomy\n\nd"), [kept("up to us")])).toEqual({ folder: "Dichotomy", files: [{ name: "Dichotomy.md", text: expect.stringContaining("> up to us") }] });
+    expect(exportNote("Stoicism", card("space", "space", "Space notebook", "# Stoicism\n\nplans"))).toEqual({ folder: "Stoicism notebook", files: [{ name: "Stoicism notebook.md", text: "# Stoicism\n\nplans" }] });
+  });
+
+  it("everything is a folder per Space, unique whatever the case, under one, with an index of the Spaces", () => {
+    const out = exportEverything([
+      { title: "A/B", cards: [card("space", "space", "Space notebook", "# A/B\n\n"), card("i1", "idea", "Power", "# Power\n\np")] },
+      { title: "a-b", cards: [card("space", "space", "Space notebook", "# a-b\n\nplans")] },
+    ]);
+    expect(out.folder).toBe(EVERYTHING_FOLDER);
+    expect(out.files.map((f) => f.name)).toEqual(["A-B/space.md", "A-B/Power.md", "A-B/index.md", "a-b 2/space.md", "a-b 2/index.md", "index.md"]);
+    expect(out.files.at(-1)!.text).toBe("# Notes\n\n- [A/B](A-B/index.md)\n- [a-b](a-b%202/index.md)\n");
   });
 });
 

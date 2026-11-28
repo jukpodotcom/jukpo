@@ -564,26 +564,55 @@ describe("notes", () => {
     expect(found).toEqual([expect.objectContaining({ title: "Dichotomy", body: "what is up to us", target: { space: id, note: idea } })]);
   });
 
-  it("choosing a note result goes to the Space page, opens the panel and shows the note", async () => {
+  it("choosing a note result opens it on All notes, leaving the panel as it was", async () => {
     const { w, id, idea } = await withNotes();
     await w.addNote(id, idea);
-    w.notebook(id).show("space");
     w.go({ page: "home" });
     w.setNotesOpen(false);
     w.open({ space: id, note: idea });
-    expect(w.snapshot()).toMatchObject({ route: { page: "space", space: id }, notesOpen: true });
-    expect(w.notebook(id).snapshot()).toMatchObject({ current: idea, revealed: { key: idea, focus: true } });
+    expect(w.snapshot()).toMatchObject({ route: { page: "notes", open: { space: id, note: idea } }, notesOpen: false });
+  });
+
+  it("All notes reads each live Space from the one reading, in the sidebar's order, and its first-visit line is dismissed for good", async () => {
+    const { w, port, id } = await withNotes();
+    const other = await named(w, "Aristotle");
+    w.setSort("name-asc");
+    expect((await w.readNotesPage()).spaces.map((s) => s.entry.id)).toEqual([other, id]);
+    expect(w.snapshot().notesPageHint).toBe(true);
+    w.dismissNotesPageHint();
+    expect(w.snapshot().notesPageHint).toBe(false);
+    await settle();
+    const again = createWorkspace(port);
+    await again.start();
+    expect(again.snapshot().notesPageHint).toBe(false);
+  });
+
+  it("Start the recall opens the idea's page at practice", async () => {
+    const { w, id, idea } = await withNotes();
+    await w.recall(id, idea);
+    expect(w.snapshot().route).toEqual({ page: "idea", space: id, idea });
   });
 
   it("exports the Space through the shell's fixed operation, after saving what was typed", async () => {
     const { w, port, id, idea } = await withNotes();
     await w.addNote(id, idea);
     w.notebook(id).edit(idea, "# Dichotomy\n\ntyped, not saved");
-    expect(await w.exportNotes(id)).toBe("~/exports/Stoicism");
+    expect(await w.exportNotes({ space: id })).toBe("~/exports/Stoicism");
     const out = port.shell.exported[0]!;
     expect(out.folder).toBe("Stoicism");
     expect(out.files.map((f) => f.name)).toEqual(["space.md", "Dichotomy.md", "index.md"]);
     expect(out.files[1]!.text).toBe("# Dichotomy\n\ntyped, not saved");
+  });
+
+  it("exports one note, or every Space's notes in a folder each", async () => {
+    const { w, port, id, idea } = await withNotes();
+    await named(w, "Aristotle");
+    await w.addNote(id, idea);
+    w.notebook(id).edit(idea, "# Dichotomy\n\nup to us");
+    expect(await w.exportNotes({ space: id, note: idea })).toBe("~/exports/Dichotomy");
+    expect(port.shell.exported[0]!.files).toEqual([{ name: "Dichotomy.md", text: "# Dichotomy\n\nup to us" }]);
+    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual(["Aristotle/index.md", "Aristotle/space.md", "Stoicism/Dichotomy.md", "Stoicism/index.md", "Stoicism/space.md", "index.md"]);
   });
 
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
@@ -615,14 +644,14 @@ describe("notes", () => {
     port.shell.exportNotes = async () => {
       throw new Error("Error invoking remote method 'shell:exportNotes': Error: EACCES: Stoicism");
     };
-    expect(await w.exportNotes(id)).toBeNull();
+    expect(await w.exportNotes({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBe("Couldn't export: no permission to write in Stoicism");
   });
 
   it("a cancelled picker exports nothing and is no failure", async () => {
     const { w, port, id } = await withNotes();
     port.shell.exportTo = null;
-    expect(await w.exportNotes(id)).toBeNull();
+    expect(await w.exportNotes({ space: id })).toBeNull();
     expect(w.snapshot().notice).toBeNull();
   });
 

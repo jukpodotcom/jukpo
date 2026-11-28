@@ -1,9 +1,14 @@
 /**
- * Exporting a Space's notes as a folder of Markdown files Obsidian can open:
- * `space.md` (the Space notebook), one file per idea named by its title, one
- * per removed idea ("Notes from …"), and `index.md` linking them all. Pure: it
- * says what the files are called and what they hold; the platform (a fixed
- * port operation, ShellPort.exportNotes) picks the folder and writes them.
+ * Exporting notes as a folder of Markdown files Obsidian can open, one Space's
+ * (`exportNotes`): `space.md` (the Space notebook), one file per idea named by
+ * its title, one per removed idea ("Notes from …"), and `index.md` linking them
+ * all; one note alone (`exportNote`); or every Space's (`exportEverything`), a
+ * folder per Space under one, with an index of the Spaces. An idea's highlights
+ * go at the end of its file, each quoted with the lesson card it was kept on;
+ * a note whose recall is due is exported whole, as the files are the learner's
+ * to keep. Pure: it says what the files are called and what they hold; the
+ * platform (a fixed port operation, ShellPort.exportNotes) picks the folder and
+ * writes them.
  *
  * Hides: how a title becomes a name that every file system and Obsidian's
  * links accept (characters they forbid replaced, Windows' reserved names
@@ -14,7 +19,20 @@
  */
 import { collisionKey, cutBytes, unreserved } from "./export-names";
 import type { ExportFile } from "../port";
-import type { NoteCard } from "./notes";
+import type { Kept } from "./all-notes";
+import { quoteBlock } from "./note-text";
+
+/** What an export needs of a note: the notebook's card (its text, drafts saved first) or the record's. */
+interface Exported {
+  readonly key: string;
+  readonly kind: "space" | "idea" | "removed";
+  readonly title: string;
+  readonly area: string | null;
+  readonly text: string;
+}
+
+/** An idea's highlights by its key, for the end of its file. */
+type KeptBy = ReadonlyMap<string, readonly Kept[]>;
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
 const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
@@ -43,7 +61,7 @@ function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>): str
 }
 
 const escapeLink = (text: string) => text.replace(/[[\]\\]/g, "\\$&");
-const link = (title: string, file: string) => `[${escapeLink(title)}](${encodeURIComponent(file)})`;
+const link = (title: string, file: string) => `[${escapeLink(title)}](${file.split("/").map(encodeURIComponent).join("/")})`;
 
 interface Export {
   /** The folder's name: the Space's title, made safe. */
@@ -51,21 +69,51 @@ interface Export {
   readonly files: ExportFile[];
 }
 
-export function exportNotes(spaceTitle: string, cards: readonly NoteCard[]): Export {
+/** A note's text with its idea's highlights at the end, under their own heading; as it is when there are none. */
+export function withKept(text: string, kept: readonly Kept[]): string {
+  if (kept.length === 0) return text;
+  const items = kept.map((k) => `${quoteBlock(k.quote, k.from)}${k.note ? `\n\n${k.note}` : ""}`);
+  return `${text.replace(/\s+$/, "")}\n\n## Highlights from the lesson\n\n${items.join("\n\n")}\n`;
+}
+
+export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept: KeptBy = new Map()): Export {
   const ideas = cards.filter((c) => c.kind === "idea");
   const removed = cards.filter((c) => c.kind === "removed");
   const names = uniqueNames([...ideas, ...removed].map((c) => c.title), new Set(["space.md", "index.md"]));
   const files: ExportFile[] = [];
   const notebook = cards.find((c) => c.kind === "space");
-  files.push({ name: "space.md", text: notebook?.note.text ?? `# ${spaceTitle}\n\n` });
+  files.push({ name: "space.md", text: notebook?.text ?? `# ${spaceTitle}\n\n` });
   const named = [...ideas, ...removed].map((c, i) => ({ card: c, name: names[i]! }));
-  for (const { card, name } of named) files.push({ name, text: card.note.text });
+  for (const { card, name } of named) files.push({ name, text: withKept(card.text, card.kind === "idea" ? (kept.get(card.key) ?? []) : []) });
 
   const lines = [`# ${spaceTitle}`, "", `- ${link("Space notebook", "space.md")}`];
   if (ideas.length > 0) lines.push("", "## Ideas", "", ...named.filter((n) => n.card.kind === "idea").map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`));
   if (removed.length > 0) lines.push("", "## Notes from removed ideas", "", ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`));
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
   return { folder: safeName(spaceTitle, FOLDER_BYTES), files };
+}
+
+/** One note: a folder named for it, holding its one file (the notebook is named for its Space). */
+export function exportNote(spaceTitle: string, card: Exported, kept: readonly Kept[] = []): Export {
+  const title = card.kind === "space" ? `${spaceTitle} notebook` : card.title;
+  return { folder: safeName(title, FOLDER_BYTES), files: [{ name: `${safeName(title)}.md`, text: withKept(card.text, card.kind === "idea" ? kept : []) }] };
+}
+
+/** The folder every Space's notes go in together. */
+export const EVERYTHING_FOLDER = "Jukpo notes";
+
+/** Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an index of the Spaces. */
+export function exportEverything(spaces: readonly { readonly title: string; readonly cards: readonly Exported[]; readonly kept?: KeptBy }[]): Export {
+  const folders = uniqueNames(spaces.map((s) => safeName(s.title, FOLDER_BYTES)), new Set(["index.md"])).map((n) => n.slice(0, -3));
+  const files: ExportFile[] = [];
+  const lines = ["# Notes", ""];
+  spaces.forEach((s, i) => {
+    const folder = folders[i]!;
+    for (const f of exportNotes(s.title, s.cards, s.kept).files) files.push({ name: `${folder}/${f.name}`, text: f.text });
+    lines.push(`- ${link(s.title, `${folder}/index.md`)}`);
+  });
+  files.push({ name: "index.md", text: `${lines.join("\n")}\n` });
+  return { folder: EVERYTHING_FOLDER, files };
 }
 
 const REASONS: Record<string, string> = {

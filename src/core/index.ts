@@ -52,13 +52,16 @@ export type { SpaceState, AreaView, IdeaView } from "./record/replay";
 export { ideaIn } from "./record/replay";
 export type { Notebook, NotebookView, CardView } from "./notes/notebook";
 export { PANEL_WIDTH } from "./notes/notes-device";
-export { coverOf } from "./notes/notes-cover";
+export { coverOf, dueCover } from "./notes/notes-cover";
+export { bySpace, recent, findNotes, keptOf, spaceHighlights, isDue, rowOf, nothingYet, spaceSummary, RECENT_BUCKETS } from "./notes/all-notes";
+export type { NotesSpace, NoteRow, SpaceNotes, Kept, Found, Marked as FoundText, ReadLately } from "./notes/all-notes";
+export { quoteBlock } from "./notes/note-text";
 export { NOTE_MAX as REPORT_NOTE_MAX } from "./record/note";
 
 // The workspace: the app's state, routes, and per-Space views.
 export { createWorkspace } from "./workspace/workspace";
-export type { Workspace, Snapshot, SpaceView, HomeView, HistoryRead, ArchivedSpace } from "./workspace/workspace";
-export type { HistoryRoute, SettingsSection } from "./workspace/route";
+export type { Workspace, Snapshot, SpaceView, HomeView, HistoryRead, ArchivedSpace, NotesPageRead, ExportScope } from "./workspace/workspace";
+export type { HistoryRoute, NotesRoute, SettingsSection } from "./workspace/route";
 export { historyRoute } from "./workspace/route";
 export type { Camera } from "./spaces/space-view";
 
