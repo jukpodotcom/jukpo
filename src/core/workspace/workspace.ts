@@ -53,7 +53,7 @@
  * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
-import { exportEverything, exportNote, exportNotes, exportNotice } from "../notes/export";
+import { exportEverything, exportNote, exportNotes, exportNotice, NOTE_GONE } from "../notes/export";
 import { keptOf, type Kept } from "../notes/all-notes";
 import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
@@ -802,6 +802,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         else {
           const one = await spaceOf(scope.space);
           const card = scope.note === undefined ? undefined : one.cards.find((c) => c.key === scope.note);
+          // One note asked for is that note or nothing: never the whole Space in its place.
+          if (scope.note !== undefined && !card) {
+            set({ notice: NOTE_GONE });
+            return null;
+          }
           out = card ? exportNote(one.title, card, one.kept.get(card.key) ?? []) : exportNotes(one.title, one.cards, one.kept);
         }
         return await port.shell.exportNotes(out.folder, out.files);

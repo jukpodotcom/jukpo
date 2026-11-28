@@ -130,6 +130,9 @@ const REASONS: Record<string, string> = {
   ENOENT: "that place is gone:",
 };
 
+/** What the learner reads when one note was asked for and it is not there (gone since the menu was opened): nothing is written. */
+export const NOTE_GONE = "Couldn't export: that note is not there any more.";
+
 /**
  * What the learner reads when an export fails: the port's error (`CODE: <name>`, perhaps wrapped in the platform's own
  * words about where it came from) as "Couldn't export: no permission to write in Stoicism".

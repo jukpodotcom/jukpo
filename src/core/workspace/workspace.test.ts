@@ -625,6 +625,13 @@ describe("notes", () => {
     expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
   });
 
+  it("one note asked for that is not there exports nothing, never its whole Space, and says why", async () => {
+    const { w, port, id, idea } = await withNotes();
+    expect(await w.exportNotes({ space: id, note: idea })).toBeNull();
+    expect(port.shell.exported).toEqual([]);
+    expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
+  });
+
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
     const { w, port, id } = await withNotes();
     const nb = w.notebook(id);
