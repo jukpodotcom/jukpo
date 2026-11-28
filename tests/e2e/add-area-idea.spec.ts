@@ -218,9 +218,15 @@ test("keyboard only: Add an area and Add an idea, Enter to add, Escape to cancel
     await tabTo(win, "Actions for Light reactions");
     await key("Enter");
     await expect(win.getByRole("menuitem", { name: "Add an idea…" })).toBeFocused();
+    // The focus goes to the name field and stays: a closing menu that took it back to its button for a moment would lose a key typed then.
+    await win.evaluate(() => {
+      const left: string[] = ((window as unknown as { leftName: string[] }).leftName = []);
+      document.addEventListener("focusout", (e) => (e.target as HTMLElement).getAttribute("aria-label") === "Name" && left.push((e.relatedTarget as HTMLElement | null)?.getAttribute("aria-label") ?? "nothing"), true);
+    });
     await key("Enter");
     await focused(win, "Name");
     await win.keyboard.type("Why leaves are green");
+    expect(await win.evaluate(() => (window as unknown as { leftName: string[] }).leftName)).toEqual([]);
     await key("Enter");
     await focused(win, "Stop drafting Why leaves are green");
     await model.claude.release("idea");

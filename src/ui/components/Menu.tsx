@@ -4,6 +4,11 @@
  * `menuKit` styles them from one description and a row's "…" menu and its
  * right-click menu are the same items. The look: page fill, hairline, radius 7,
  * 3 px padding, 28 px items with a 14 px muted icon, a trailing check, hover fill.
+ *
+ * A closing menu gives the focus back to its button only if nothing has taken
+ * it: an item that opened a dialog (whose field has the focus by then) keeps
+ * it there. Radix's default would move it to the button and the dialog's trap
+ * would pull it back, and a key pressed in between would be lost.
  */
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import * as Context from "@radix-ui/react-context-menu";
@@ -17,11 +22,17 @@ const PANEL = "z-50 min-w-47 rounded-menu border border-line bg-page p-[3px] tex
 const ITEM = "flex h-7 cursor-default select-none items-center gap-2 rounded-chip px-2 outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-hover";
 const ICON = "flex size-3.5 shrink-0 items-center justify-center text-faint";
 
+/** Radix asks this once the menu is gone: the focus is on the page (nothing took it) or on what an item gave it to. */
+const leaveFocusTaken = (e: Event) => {
+  const at = document.activeElement;
+  if (at !== null && at !== document.body) e.preventDefault();
+};
+
 function menuKit(P: Kit) {
   function Content({ className, ...rest }: ComponentPropsWithoutRef<typeof P.Content>) {
     return (
       <P.Portal>
-        <P.Content collisionPadding={8} className={cx(PANEL, className)} {...rest} />
+        <P.Content collisionPadding={8} onCloseAutoFocus={leaveFocusTaken} className={cx(PANEL, className)} {...rest} />
       </P.Portal>
     );
   }
