@@ -11,28 +11,13 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { providersInUse, type ActivityView, type ProviderId, type ProviderStatus, type ProviderUsage } from "../../../core";
 import { core } from "../../app/core";
+export { useNow } from "../../app/now";
 
 const activity = core.models.activity;
 
 /** The feed, as it changes. */
 export function useActivity(): ActivityView {
   return useSyncExternalStore(activity.subscribe, activity.view);
-}
-
-/** The time now (the window's clock), every `every` ms (a second by default) while `ticking`, so a running call's seconds count on. */
-export function useNow(ticking: boolean, every = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) return;
-    const tick = () => setNow(Date.now());
-    const first = setTimeout(tick, 0);
-    const timer = setInterval(tick, every);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, [ticking, every]);
-  return now;
 }
 
 /** The id of the call that ended last: what "after a call" is keyed on. */
