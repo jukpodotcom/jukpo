@@ -307,7 +307,7 @@ export interface StorageInfo {
   readonly fixedBy: "JUKPO_HOME" | null;
 }
 
-/** One Markdown file of an export: a flat name ending in ".md" and its text. */
+/** One Markdown file of an export: a name ending in ".md", flat or in one folder of the export ("Stoicism/space.md"), and its text. */
 export interface ExportFile {
   readonly name: string;
   readonly text: string;
