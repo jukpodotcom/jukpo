@@ -3,7 +3,8 @@
  * the Space its page is in is gone (deleted forever, archived, held for Undo, or taken by sync).
  *
  * Hides the rule of route recovery: a page in a Space that is gone is replaced by Home, never by an
- * error or a page of nothing. (Where going into a Space lands is places.ts's.)
+ * error or a page of nothing; All notes, showing a note of a Space that is gone, stays and shows none.
+ * (Where going into a Space lands is places.ts's.)
  *
  * What a caller may rely on: `recovered` is pure and says null when the route may stay as it is.
  */
@@ -32,7 +33,17 @@ export type Route =
   | { readonly page: "sitting"; readonly space: SpaceId }
   | { readonly page: "settings" }
   /** The Archive: the archived Spaces, each to unarchive or delete forever. */
-  | { readonly page: "archive" };
+  | { readonly page: "archive" }
+  /**
+   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: "space" or an idea's id).
+   * Not a page in a Space: being here leaves no place in one, and asks no Space's lesson work.
+   */
+  | NotesRoute;
+
+export interface NotesRoute {
+  readonly page: "notes";
+  readonly open?: { readonly space: SpaceId; readonly note: string };
+}
 
 /** The sections of the Settings page; the one last open is remembered while the window is. */
 export type SettingsSection = "appearance" | "model" | "storage" | "about";
@@ -45,6 +56,7 @@ export const historyRoute = (space: SpaceId | null, day: string | null = null): 
 
 /** Where the window goes from `route` when the Spaces for which `gone` says true are gone: Home if its Space is one; null if it may stay. */
 export function recovered(route: Route, gone: (space: SpaceId) => boolean): Route | null {
+  if (route.page === "notes") return route.open && gone(route.open.space) ? { page: "notes" } : null;
   const space = spaceIn(route);
   return space !== null && gone(space) ? { page: "home" } : null;
 }
