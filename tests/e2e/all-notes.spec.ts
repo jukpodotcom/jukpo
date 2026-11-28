@@ -101,6 +101,12 @@ test("a due note is covered: Show notes counts as reading and uncovers it; Start
   try {
     const win = await launched.app.firstWindow();
     await openAllNotes(win);
+    // The Space notebook, the page's pick (so not read, which would uncover Ring), lists Ring's highlight covered: its words
+    // are not read out, Quote's name included.
+    await expect(pane(win).getByTestId("note-crumbs")).toContainText("Space notebook");
+    await expect(pane(win).getByRole("group", { name: "Ring" }).locator("[data-covered]")).toContainText("few move");
+    await expect(pane(win).getByRole("button", { name: /few move/ })).toHaveCount(0);
+    await expect(pane(win).getByRole("group", { name: "Ring" }).getByRole("button", { name: "Quote into note", exact: true })).toBeDisabled();
     await row(win, "Ring").click();
     await expect(pane(win).getByTestId("due-cover")).toContainText("Recall due — answer first");
     await expect(pane(win).getByTestId("level-chip")).toHaveText("Recall due");

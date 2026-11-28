@@ -285,7 +285,10 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page). */
+/**
+ * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page).
+ * Covered (a due idea's), its words are not read out anywhere, Quote's name included.
+ */
 function Passage({ kept, covered = false, onQuote, canQuote, tight }: { kept: Kept; covered?: boolean; onQuote(): void; canQuote: boolean; tight: boolean }) {
   return (
     <li data-testid="kept" className="flex items-start gap-3">
@@ -300,7 +303,7 @@ function Passage({ kept, covered = false, onQuote, canQuote, tight }: { kept: Ke
         )}
         <span className="mt-0.5 block text-tiny text-faint">{kept.from}</span>
       </div>
-      <Button variant="quiet" icon={tight} disabled={!canQuote || covered} onClick={onQuote} aria-label={`${ALL_NOTES.quoteInto}: ${kept.quote}`}>
+      <Button variant="quiet" icon={tight} disabled={!canQuote || covered} onClick={onQuote} aria-label={covered ? ALL_NOTES.quoteInto : `${ALL_NOTES.quoteInto}: ${kept.quote}`}>
         <TextQuote className="size-3.5" aria-hidden />
         {!tight && ALL_NOTES.quoteInto}
       </Button>
