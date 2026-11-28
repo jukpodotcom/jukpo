@@ -9,12 +9,15 @@ export const SEARCH_ID = "all-notes-search";
 export function focusSearch(): void {
   let tries = 0;
   let held = 0;
+  let selected = false;
   const find = setInterval(() => {
     const field = document.getElementById(SEARCH_ID) as HTMLInputElement | null;
     if (field && document.activeElement !== field) {
       held = 0;
       field.focus();
-      field.select();
+      // What was there is selected once, so typing replaces it; never again, or what the learner has typed since would go.
+      if (!selected) field.select();
+      selected = true;
     } else if (field) held++;
     if (held >= 4 || ++tries > 40) clearInterval(find);
   }, 40);
