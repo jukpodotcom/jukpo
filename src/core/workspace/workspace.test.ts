@@ -615,6 +615,16 @@ describe("notes", () => {
     expect(port.shell.exported[1]!.files.map((f) => f.name).sort()).toEqual(["Aristotle/index.md", "Aristotle/space.md", "Stoicism/Dichotomy.md", "Stoicism/index.md", "Stoicism/space.md", "index.md"]);
   });
 
+  it("everything is what All notes holds: a Space held for archive's Undo is in neither", async () => {
+    const { w, port, id } = await withNotes();
+    const other = await named(w, "Aristotle");
+    await w.archiveSpace(other);
+    expect((await w.readNotesPage()).spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
+    expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
+    expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
+  });
+
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
     const { w, port, id } = await withNotes();
     const nb = w.notebook(id);

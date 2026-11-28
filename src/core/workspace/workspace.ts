@@ -478,6 +478,16 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
   const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
 
+  /**
+   * What All notes holds, and so what exporting everything writes: the live Spaces of one reading, in search's order, without
+   * one held for archive's Undo. One list, so the page's "Everything" is what it exports.
+   */
+  const notesOrder = async (r: LearningRecord) => {
+    const pass = await lastReading(r);
+    const shown = new Set(pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id).map((s) => s.id));
+    return { pass, entries: searchOrder().filter((e) => shown.has(e.id)) };
+  };
+
   /** Reads begun, and the latest of them whose Space list is shown. */
   let readsBegun = 0;
   let readShown = 0;
@@ -788,7 +798,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
           return { title: st.title, cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })), kept };
         };
         let out;
-        if (scope === "everything") out = exportEverything(await Promise.all(searchOrder().map((s) => spaceOf(s.id))));
+        if (scope === "everything") out = exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => spaceOf(s.id))));
         else {
           const one = await spaceOf(scope.space);
           const card = scope.note === undefined ? undefined : one.cards.find((c) => c.key === scope.note);
@@ -842,16 +852,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async readNotesPage() {
       if (!record) return { spaces: [] };
       const r = record;
-      const pass = await lastReading(r);
+      const { pass, entries } = await notesOrder(r);
       const now = port.clock.now();
-      const shown = new Set(pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id).map((s) => s.id));
       const spaces = await Promise.all(
-        searchOrder()
-          .filter((e) => shown.has(e.id))
-          .map(async (entry) => {
-            const st = await pass.state(entry.id);
-            return { entry, state: st, learning: learningOf(st, r.rules, now) };
-          }),
+        entries.map(async (entry) => {
+          const st = await pass.state(entry.id);
+          return { entry, state: st, learning: learningOf(st, r.rules, now) };
+        }),
       );
       return { spaces };
     },
