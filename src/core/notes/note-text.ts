@@ -3,8 +3,8 @@
  *
  * Responsible for the pieces of a note that other modules need and must agree
  * on: the title line Jukpo writes when it makes a note (`# <title>`), the body
- * under it, the first line a closed card shows, and how two versions of one
- * note are kept together as two sections.
+ * under it, the first line a closed card shows, how two versions of one
+ * note are kept together as two sections, and a lesson's passage quoted into one.
  *
  * Hides: that the title line is the only thing Jukpo adds to a note, so a
  * note's "body" is everything after it, and that a note with only its title
@@ -50,4 +50,13 @@ export function keepBoth(mine: string, theirs: string): string {
 export function appendSection(text: string, heading: string, other: string): string {
   const body = bodyOf(other);
   return body === "" ? text : `${text.replace(/\s+$/, "")}\n\n## ${heading}\n\n${body}\n`;
+}
+
+/**
+ * A passage kept from a lesson, as a quote to put in a note: each line quoted, a blank quoted line, then where it came from
+ * ("— Lesson · card 2"). The caller puts it on lines of its own.
+ */
+export function quoteBlock(passage: string, from: string): string {
+  const lines = passage.trim().split(/\r?\n/).map((l) => (l.trim() === "" ? ">" : `> ${l.trim()}`));
+  return `${lines.join("\n")}\n>\n> — ${from}`;
 }

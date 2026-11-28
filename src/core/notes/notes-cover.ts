@@ -1,7 +1,7 @@
 /**
  * When the notes are covered: the one rule for "this is a question being
  * answered, so the notes are hidden behind a blur until the learner chooses to
- * show them".
+ * show them", and its twin for a note whose idea's recall is due (`dueCover`).
  *
  * Responsible for one thing: `coverOf`, which says, for the page and what the
  * study session and the sitting are at, whether the notes are covered and, if
@@ -17,6 +17,7 @@
  * never on screen as one arrives.
  */
 import type { IdeaSession } from "../study/study";
+import type { NoteCard } from "./notes";
 import type { SittingState } from "../study/sittings";
 
 type CoverPage = "space" | "idea" | "sitting" | "other";
@@ -51,3 +52,13 @@ function fromStep(study: IdeaSession | null): string | null {
       return null;
   }
 }
+
+/**
+ * Whether a note is covered because its idea's recall is due: an idea's note (not the Space notebook, which is no one idea's),
+ * the idea having a key point ready to come back (an answer on it now would count cold), and its material not read within the
+ * rules' window (`readLately`: the workspace's `recentRead`). Once it has been read there is nothing left to protect, as an
+ * answer is practice already, so the note is not covered. Showing a covered note is reading it, the same choice the panel's
+ * Show notes makes (the notebook's `touch`), so it is uncovered by the reading itself and covers again only when the window
+ * has passed and the idea is still due. Everything that shows a note's words (its row, a search match, a highlight) asks this.
+ */
+export const dueCover = (card: Pick<NoteCard, "kind" | "ready">, readLately: boolean): boolean => card.kind === "idea" && card.ready && !readLately;

@@ -33,7 +33,7 @@ import type { SpaceState } from "../record/replay";
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];
 
-/** Where choosing a result goes: a Space, and for an area or an idea that one; for a note, the Space with that note's card open ("space" is the notebook). */
+/** Where choosing a result goes: a Space, and for an area or an idea that one; for a note, that note on All notes ("space" is the notebook). */
 export interface SearchTarget {
   readonly space: SpaceId;
   readonly area?: AreaId;
@@ -150,7 +150,7 @@ const SNIPPET_LEAD = 30;
  * "…" where it does not reach the ends, and the matches in it. Positions are
  * found in the folded text, which is the same length as the text (see `fold`).
  */
-function snippet(body: string, typed: readonly string[]): Snippet {
+export function snippet(body: string, typed: readonly string[]): Snippet {
   const flat = body.replace(/\s/g, " ");
   const lower = folded(flat);
   let first = -1;

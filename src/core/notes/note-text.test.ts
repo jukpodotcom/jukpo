@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendSection, bodyOf, firstLine, headingOf, keepBoth } from "./note-text";
+import { appendSection, bodyOf, firstLine, headingOf, keepBoth, quoteBlock } from "./note-text";
 
 describe("a note's text", () => {
   it("the body is what follows the title line", () => {
@@ -32,5 +32,10 @@ describe("a note's text", () => {
   it("adds another text as a section", () => {
     expect(appendSection("# T\n\nmine\n", "From a sync copy", "# T\n\ncopy")).toBe("# T\n\nmine\n\n## From a sync copy\n\ncopy\n");
     expect(appendSection("# T\n\nmine", "X", "# T\n")).toBe("# T\n\nmine");
+  });
+
+  it("a lesson's passage becomes a quote with where it came from, every line quoted", () => {
+    expect(quoteBlock("  A quorum overlaps.  ", "Lesson · card 2")).toBe("> A quorum overlaps.\n>\n> — Lesson · card 2");
+    expect(quoteBlock("One\n\nTwo", "Lesson")).toBe("> One\n>\n> Two\n>\n> — Lesson");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverOf } from "./notes-cover";
+import { coverOf, dueCover } from "./notes-cover";
 import type { SittingState } from "../study/sittings";
 import type { Ask, IdeaSession, Step as StudyStep } from "../study/study";
 
@@ -57,5 +57,17 @@ describe("which steps cover the notes", () => {
     const left = session({ kind: "practice", ask: ask("q1") });
     expect(coverOf("space", left, null)).toBeNull();
     expect(coverOf("other", left, null)).toBeNull();
+  });
+});
+
+describe("a note covered because its recall is due", () => {
+  it("covers an idea's note while a key point is ready and it has not been read lately", () => {
+    expect(dueCover({ kind: "idea", ready: true }, false)).toBe(true);
+  });
+  it("uncovers it once read (an answer is practice already), and never covers a note with nothing due, the notebook or a removed idea's", () => {
+    expect(dueCover({ kind: "idea", ready: true }, true)).toBe(false);
+    expect(dueCover({ kind: "idea", ready: false }, false)).toBe(false);
+    expect(dueCover({ kind: "space", ready: true }, false)).toBe(false);
+    expect(dueCover({ kind: "removed", ready: true }, false)).toBe(false);
   });
 });
