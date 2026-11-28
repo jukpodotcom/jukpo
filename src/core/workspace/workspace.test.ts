@@ -249,6 +249,29 @@ describe("a move that failed at the start", () => {
     expect(w.snapshot().moveNotice).toBeNull();
   });
   it("is null when nothing failed", async () => expect((await started()).w.snapshot().moveNotice).toBeNull());
+  it("Open Storage pressed while the record is still being opened lands on Storage, and the start leaves it there", async () => {
+    const port = fakePort();
+    port.shell.info = { ...port.shell.info, notice: "The record was not moved" };
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    // The notice is shown before the record is open: every read of the record is held until `open`.
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    port.record.list = async (path) => (reached(), await gate, list(path));
+    const w = createWorkspace(port);
+    const starting = w.start();
+    await held;
+    expect(w.snapshot()).toMatchObject({ status: "loading", moveNotice: "The record was not moved" });
+    // What Home's Open Storage does.
+    w.dismissMoveNotice();
+    w.setSettingsSection("storage");
+    w.go({ page: "settings" });
+    open();
+    await starting;
+    expect(w.snapshot()).toMatchObject({ status: "ready", route: { page: "settings" }, settingsSection: "storage", moveNotice: null });
+  });
 });
 
 describe("going somewhere", () => {
