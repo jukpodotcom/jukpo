@@ -8,6 +8,7 @@
  */
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { CardView, Notebook } from "../../core";
+import type { EditorApi } from "./editor/Editor";
 import { Button } from "../components/Button";
 import { askable } from "../content/selection";
 
@@ -17,8 +18,8 @@ const Editor = lazy(() => import("./editor/Editor"));
 /** How long the learner stops typing before the note is saved. */
 export const SAVE_AFTER_MS = 800;
 
-/** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). */
-export function NoteView({ card, notebook, under, askAbout = false }: { card: CardView; notebook: Notebook; under?: ReactNode; askAbout?: boolean }) {
+/** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no padding of its own (the page lays the note out). */
+export function NoteView({ card, notebook, under, askAbout = false, onApi, bare = false }: { card: CardView; notebook: Notebook; under?: ReactNode; askAbout?: boolean; onApi?(api: EditorApi | null): void; bare?: boolean }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const key = card.key;
   const save = () => {
@@ -38,7 +39,7 @@ export function NoteView({ card, notebook, under, askAbout = false }: { card: Ca
   );
 
   return (
-    <section data-note={card.key} aria-label={card.title} className="flex flex-col px-5 pb-6 pt-3">
+    <section data-note={card.key} aria-label={card.title} className={bare ? "flex flex-col" : "flex flex-col px-5 pb-6 pt-3"}>
       {card.elsewhere !== null && (
         <div role="group" aria-label="Changed elsewhere" data-testid="changed-elsewhere" className="mb-3 flex flex-col gap-2 rounded-row border border-amber bg-recessed p-3 text-small">
           <p className="font-semibold">Changed elsewhere</p>
@@ -70,6 +71,7 @@ export function NoteView({ card, notebook, under, askAbout = false }: { card: Ca
           value={card.text}
           label={`${card.title} note`}
           autoFocus={false}
+          {...(onApi ? { onApi } : {})}
           onChange={(text) => {
             notebook.edit(key, text);
             if (timer.current) clearTimeout(timer.current);

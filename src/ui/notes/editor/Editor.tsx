@@ -17,6 +17,10 @@
  * and text arriving from outside is not an undo step (so undo never reverts to,
  * or writes back, what the learner did not type; after "Take theirs", undo does
  * not bring the learner's old text back: it was theirs to give up).
+ *
+ * `api` lets the page put a block in where the learner's cursor was (a passage
+ * quoted from the lesson): where it last was, if the note has had the cursor,
+ * else at the end; the editor then has the focus.
  */
 import { closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -24,14 +28,22 @@ import { type Extension, Annotation, EditorState, Transaction } from "@codemirro
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { useEffect, useRef } from "react";
-import { noteKeymap } from "./commands";
+import { insertBlock, noteKeymap } from "./commands";
 import { livePreview } from "./decorations";
 import { markdownSupport } from "./syntax";
 import { editorTheme } from "./theme";
 
 const external = Annotation.define<boolean>();
 
+/** What the page may do to the editor beyond its text. */
+export interface EditorApi {
+  /** Puts `block` in on lines of its own where the cursor is (or at the end, if it has not been in this note), and focuses. */
+  insert(block: string): void;
+}
+
 export interface EditorProps {
+  /** Given the editor's API once it is made, and null when it goes. */
+  onApi?(api: EditorApi | null): void;
   value: string;
   label: string;
   onChange(text: string): void;
@@ -42,12 +54,14 @@ export interface EditorProps {
   autoFocus?: boolean;
 }
 
-export default function Editor({ value, label, onChange, onBlur, onFocus, autoFocus }: EditorProps) {
+export default function Editor({ value, label, onChange, onBlur, onFocus, autoFocus, onApi }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onBlur, onFocus });
+  const handlers = useRef({ onChange, onBlur, onFocus, onApi });
+  // Where the cursor was, once it has been in the note (CodeMirror keeps the selection when it loses the focus).
+  const visited = useRef(autoFocus === true);
   useEffect(() => {
-    handlers.current = { onChange, onBlur, onFocus };
+    handlers.current = { onChange, onBlur, onFocus, onApi };
   });
 
   useEffect(() => {
@@ -75,7 +89,17 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
     const v = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions }) });
     view.current = v;
     if (autoFocus) v.focus();
+    const onIn = () => (visited.current = true);
+    v.contentDOM.addEventListener("focus", onIn);
+    handlers.current.onApi?.({
+      insert(block) {
+        insertBlock(v, block, visited.current ? v.state.selection.main.head : null);
+        v.focus();
+      },
+    });
     return () => {
+      v.contentDOM.removeEventListener("focus", onIn);
+      handlers.current.onApi?.(null);
       v.destroy();
       view.current = null;
     };
