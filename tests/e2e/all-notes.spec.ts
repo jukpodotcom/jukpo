@@ -117,6 +117,27 @@ test("the note the page shows by itself is not read; choosing its row is choosin
   }
 });
 
+test("a Space archived from the sidebar leaves the page at once, its notes with it, and Undo brings it back", async () => {
+  const launched = await launch({ before: async (home) => void (await notesScene(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openAllNotes(win);
+    await expect(win.getByRole("group", { name: "Stoicism", exact: true })).toBeVisible();
+    await space(win, "Stoicism").click({ button: "right" });
+    await win.getByRole("menuitem", { name: "Archive" }).click();
+    await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
+    await expect(win.getByRole("group", { name: "Stoicism", exact: true })).toHaveCount(0);
+    await expect(row(win, "Dichotomy")).toHaveCount(0);
+    await pane(win).getByRole("button", { name: "Export" }).click();
+    await expect(win.getByRole("menuitem", { name: /^Everything/ })).toContainText("1 Space · 3 notes");
+    await win.keyboard.press("Escape");
+    await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
+    await expect(row(win, "Dichotomy")).toBeVisible();
+  } finally {
+    await launched.close();
+  }
+});
+
 test("a due note is covered: Show notes counts as reading and uncovers it; Start the recall opens the idea at its question", async () => {
   let scene!: Scene;
   const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });

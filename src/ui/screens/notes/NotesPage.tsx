@@ -41,7 +41,11 @@ export function NotesPage() {
   const ids = useMemo(() => read?.spaces.map((s) => s.entry.id) ?? [], [read]);
   const books = useNotebooks(ids);
   const spaces: NotesSpace[] = useMemo(
-    () => (read?.spaces ?? []).map((s, i) => ({ id: s.entry.id, title: s.state.title, state: s.state, learning: s.learning, cards: books[i]?.view.cards ?? [] })),
+    () => {
+      const cards = new Map(books.map((b) => [b.space, b.view.cards]));
+      // A Space the window no longer lists (its notebook gone with it) is not drawn, though this reading still has it.
+      return (read?.spaces ?? []).flatMap((s) => (cards.has(s.entry.id) ? [{ id: s.entry.id, title: s.state.title, state: s.state, learning: s.learning, cards: cards.get(s.entry.id)! }] : []));
+    },
     [read, books],
   );
   const entries = useMemo(() => new Map((read?.spaces ?? []).map((s) => [s.entry.id, s.entry])), [read]);
