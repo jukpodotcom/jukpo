@@ -14,7 +14,7 @@
  * it); the first visit's line (dismissed for good); Ctrl+Shift+F, which puts the cursor in the search.
  */
 import { X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
@@ -46,7 +46,17 @@ export function NotesPage() {
   );
   const entries = useMemo(() => new Map((read?.spaces ?? []).map((s) => [s.entry.id, s.entry])), [read]);
   const loading = read === null || books.some((b) => b.view.status === "loading");
-  const readLately = (space: SpaceId, idea: IdeaId) => ws.recentRead(space, idea) !== null;
+  // What was read lately changes only as a notebook reads (it says so: `books`) or as time passes (`minute`): one function
+  // until then, so the list's work is not redone for nothing.
+  const minute = useNow(true, 60_000);
+  const readLately = useCallback(
+    (space: SpaceId, idea: IdeaId) => ws.recentRead(space, idea) !== null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ws, books, minute],
+  );
+  // The list follows the notes a beat behind what is typed: a keystroke redraws the editor, never the whole list first.
+  const listSpaces = useDeferredValue(spaces);
+  const listReadLately = useDeferredValue(readLately);
 
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
@@ -78,7 +88,8 @@ export function NotesPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [ws, narrow, route.open]);
 
-  const open = (space: SpaceId, note: string) => ws.go({ page: "notes", open: { space, note } });
+  const open = useCallback((space: SpaceId, note: string) => ws.go({ page: "notes", open: { space, note } }), [ws]);
+  const start = useCallback((space: SpaceId, idea: string) => void ws.notebook(space).add(idea as IdeaId).then(() => open(space, idea)), [ws, open]);
   // Nothing yet, and no note asked for (Start its notebook opens one that is still empty).
   const empty = !loading && !route.open && nothingYet(spaces);
   const listWidth = width !== null && width < WIDE_LIST ? 272 : 320;
@@ -99,7 +110,7 @@ export function NotesPage() {
         ) : (
           <>
             {(!narrow || !route.open) && (
-              <NoteList spaces={spaces} entries={entries} shown={shown} readLately={readLately} loading={loading} width={narrow ? null : listWidth} onOpen={open} onStart={(space, idea) => void ws.notebook(space).add(idea as IdeaId).then(() => open(space, idea))} />
+              <NoteList spaces={listSpaces} entries={entries} shown={shown} readLately={listReadLately} loading={loading} width={narrow ? null : listWidth} onOpen={open} onStart={start} />
             )}
             {(!narrow || route.open) &&
               (shown && shownSpace && book ? (

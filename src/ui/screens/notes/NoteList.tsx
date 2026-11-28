@@ -10,7 +10,7 @@
  * needs (the search typed, the filter, the tab, which Spaces are folded).
  */
 import { ChevronDown, ChevronRight, FileText, Highlighter, NotebookText, Search, X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { bySpace, findNotes, recent, type FoundText, type NoteRow, type NotesSpace, type ReadLately, type SpaceEntry, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Segmented } from "../../components/Controls";
@@ -26,7 +26,8 @@ import { SEARCH_ID } from "./search";
 
 type View = "space" | "recent";
 
-export function NoteList({ spaces, entries, shown, readLately, loading, width, onOpen, onStart }: {
+/** Drawn again only when what it is given changes (the page gives it the notes a beat behind the editor's keystrokes). */
+export const NoteList = memo(function NoteList({ spaces, entries, shown, readLately, loading, width, onOpen, onStart }: {
   spaces: readonly NotesSpace[];
   entries: ReadonlyMap<SpaceId, SpaceEntry>;
   shown: { readonly space: SpaceId; readonly note: string } | null;
@@ -48,6 +49,8 @@ export function NoteList({ spaces, entries, shown, readLately, loading, width, o
   const searching = query.trim() !== "";
   const found = useMemo(() => (searching ? findNotes(spaces, query, on, readLately) : null), [spaces, query, on, searching, readLately]);
   const now = useNow(true, 60_000);
+  const recentList = useMemo(() => (view === "recent" && !searching ? recent(spaces, on, readLately, now, -new Date().getTimezoneOffset()) : []), [view, searching, spaces, on, readLately, now]);
+  const spaceList = useMemo(() => (view === "space" && !searching ? bySpace(spaces, on, readLately) : []), [view, searching, spaces, on, readLately]);
   const isShown = (r: { space: SpaceId; key: string }) => shown !== null && shown.space === r.space && shown.note === r.key;
   const colour = (space: SpaceId) => colourVar(entries.get(space)?.colour ?? null);
   const flip = (set: ReadonlySet<SpaceId>, id: SpaceId) => {
@@ -123,7 +126,7 @@ export function NoteList({ spaces, entries, shown, readLately, loading, width, o
             )}
           </div>
         ) : view === "recent" ? (
-          recent(spaces, on, readLately, now, -new Date().getTimezoneOffset()).map((b) => (
+          recentList.map((b) => (
             <div key={b.bucket} role="group" aria-label={b.bucket}>
               <Heading>{b.bucket}</Heading>
               {b.rows.map((r) =>
@@ -142,7 +145,7 @@ export function NoteList({ spaces, entries, shown, readLately, loading, width, o
             </div>
           ))
         ) : (
-          bySpace(spaces, on, readLately).map((s) => {
+          spaceList.map((s) => {
             const open = !folded.has(s.space);
             return (
               <div key={s.space} role="group" aria-label={s.title} data-testid="notes-space" className="pb-1">
@@ -197,7 +200,7 @@ export function NoteList({ spaces, entries, shown, readLately, loading, width, o
       </div>
     </section>
   );
-}
+});
 
 const Heading = ({ children }: { children: ReactNode }) => <p className="truncate px-2.5 pb-1 pt-2.5 text-eyebrow font-semibold uppercase tracking-wide text-faint">{children}</p>;
 const Dot = ({ colour }: { colour: string }) => <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: colour }} />;
