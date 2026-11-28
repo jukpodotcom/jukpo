@@ -1,6 +1,6 @@
 /**
  * The open notes panel: a header with the note picker (the shown note's name;
- * the list of every note), whether it is saved, export and close; under it the
+ * the list of every note, and the way to All notes, which holds every Space's), whether it is saved, export and close; under it the
  * 30-minute line when it is due; then the one note shown, or, for an idea with
  * no note yet, what a note is for and a way to start one. Its state is the
  * Space's notebook session (core/notes/notebook.ts), not this component's, so drawing
@@ -86,7 +86,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-3 pr-2">
         <div className="min-w-0 flex-1">
-          <NotePicker cards={view.cards} areas={areas} idea={idea} current={view.current} title={title} area={card?.area ?? null} onChoose={(key) => notebook.show(key)} />
+          <NotePicker cards={view.cards} areas={areas} idea={idea} current={view.current} title={title} area={card?.area ?? null} onChoose={(key) => notebook.show(key)} onOpenAll={() => ws.go({ page: "notes", open: { space, note: view.current } })} />
         </div>
         {card && <SaveState save={card.save} />}
         {view.hint === "icon" && (
@@ -103,7 +103,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
             aria-label="Export the notes"
             onClick={() => {
               setExported(null);
-              void ws.exportNotes(space).then((where) => where && setExported(where));
+              void ws.exportNotes({ space }).then((where) => where && setExported(where));
             }}
           >
             <Download className="size-3.5" />
@@ -165,7 +165,7 @@ function Cover({ onShow }: { onShow(): void }) {
 }
 
 /** Quiet: a check when saved, a dot while there is unsaved text or it is being written, words only when it failed. */
-function SaveState({ save }: { save: CardView["save"] }) {
+export function SaveState({ save }: { save: CardView["save"] }) {
   const words = { saved: "Saved", unsaved: "Not saved yet", saving: "Saving…", failed: "Could not save" }[save];
   return (
     <span data-testid="note-status" title={words} className={cx("flex h-5.5 shrink-0 items-center px-1 text-tiny", save === "failed" ? "text-danger" : "text-faint")}>
@@ -177,7 +177,7 @@ function SaveState({ save }: { save: CardView["save"] }) {
 }
 
 /** An idea with no note yet: what a note is for, and the one way to start it. */
-function NoNote({ title, onStart }: { title: string; onStart(): void }) {
+export function NoNote({ title, onStart }: { title: string; onStart(): void }) {
   return (
     <div data-testid="no-note" className="flex flex-col items-start gap-3 px-5 py-6">
       <p className="text-body font-semibold">No note for {title} yet</p>

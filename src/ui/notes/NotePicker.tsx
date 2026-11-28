@@ -2,7 +2,8 @@
  * The note picker at the top of the notes panel: the shown note's name with a
  * chevron, which opens a searchable list of every note the Space can have
  * (picker.ts says which, in what groups). Choosing a row shows that note, as
- * the learner's own choice.
+ * the learner's own choice. Its foot opens the shown note on All notes, the page
+ * that holds every Space's notes (which, the other way, has Open idea).
  *
  * The keyboard: the trigger opens on Enter, Space or Down; the search field
  * has the focus while the list is open, Up and Down move through the rows
@@ -11,13 +12,13 @@
  * reader hears the active row as it moves.
  */
 import * as Popover from "@radix-ui/react-popover";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, LibraryBig, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CardView } from "../../core";
 import { cx } from "../components/cx";
 import { pickerGroups, type PickerArea, type PickerRow } from "./picker";
 
-export function NotePicker({ cards, areas, idea, current, title, area, onChoose }: { cards: readonly CardView[]; areas: readonly PickerArea[] | null; /** The idea the page is about, listed first as "This idea". */ idea: string | null; current: string; title: string; area: string | null; onChoose(key: string): void }) {
+export function NotePicker({ cards, areas, idea, current, title, area, onChoose, onOpenAll }: { cards: readonly CardView[]; areas: readonly PickerArea[] | null; /** The idea the page is about, listed first as "This idea". */ idea: string | null; current: string; title: string; area: string | null; onChoose(key: string): void; /** Opens the shown note on All notes. */ onOpenAll(): void }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
@@ -158,6 +159,18 @@ export function NotePicker({ cards, areas, idea, current, title, area, onChoose 
               </div>
             ))}
           </div>
+          <button
+            type="button"
+            data-testid="open-all-notes"
+            onClick={() => {
+              setOpen(false);
+              onOpenAll();
+            }}
+            className="flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-left text-small text-soft hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:outline-none"
+          >
+            <LibraryBig className="size-3.5 shrink-0 text-faint" aria-hidden />
+            Open in All notes
+          </button>
           <p aria-hidden className="flex shrink-0 gap-3 border-t border-line px-3 py-1.5 text-tiny text-faint">
             <span>
               <Kbd>↑</Kbd>

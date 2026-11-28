@@ -43,7 +43,7 @@ export type { SpaceId, AreaId, IdeaId, KeyPointId, MustHaveId, CardId, OptionId,
 export type { IdeaKind, Opener, Mark, TapQuestion, FillQuestion, Grade, HighlightPlace } from "./types";
 
 // The record as the UI reads it: replayed state, history, timeline, notes.
-export type { SpaceBridge } from "./record/record";
+export type { SpaceBridge, SpaceEntry } from "./record/record";
 export type { HistoryEntry, HistoryKind, ActivityDay } from "./record/history";
 export { activityGrid, activityOf, activityWords } from "./record/history";
 export type { HistoryShow } from "./record/timeline";

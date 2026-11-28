@@ -3,6 +3,8 @@ import type { Intent, Opener } from "../../core";
 /** The words the window uses for its own things, in one place: the learning design's (Space, area, idea, key point). */
 export const WORDS = {
   home: "Home",
+  /** The page that holds every Space's notes; "Notes" is the panel beside a Space's pages, so the two never share a label. */
+  allNotes: "All notes",
   spaces: "Spaces",
   newSpace: "New space",
   newFolder: "New folder",
@@ -460,4 +462,68 @@ export const PLAN = {
   firstAnswer: "Your first answer",
   againNote: "Trying again is practice: it never changes the level or the answer you gave before.",
   sitting: { overview: "The big picture", reteach: "Taught again", revisit: "Revisit", reask: "Asked again", practice: "Practice", new: "New idea", continue: "Continue", everything: "A full visit" },
+} as const;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+/** Days between two moments by this computer's calendar: 0 the same day, 1 the day before. */
+const daysApart = (at: number, now: number): number => {
+  const day = (t: number) => {
+    const d = new Date(t);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  };
+  return Math.round((day(now) - day(at)) / DAY);
+};
+
+/** When a note was last written, short, for its row: "2 h", "Yesterday", "3 d", "Nov 14". */
+export function editedShort(at: number, now: number): string {
+  const days = daysApart(at, now);
+  if (days <= 0) {
+    const min = Math.max(0, Math.floor((now - at) / 60_000));
+    return min < 1 ? "Now" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`;
+  }
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} d`;
+  const d = new Date(at);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+
+/** The same, for a note's header: "edited 2 h ago", "edited yesterday", "edited Nov 14". */
+export function editedLong(at: number, now: number): string {
+  const short = editedShort(at, now);
+  return short === "Now" ? "edited just now" : short === "Yesterday" ? "edited yesterday" : /^\d/.test(short) ? `edited ${short} ago` : `edited ${short}`;
+}
+
+/** All notes' words, in one place. */
+export const ALL_NOTES = {
+  hint: "This page holds every note. While you learn, the Notes panel on the right shows the note for what\u2019s on screen.",
+  search: "Search notes and highlights",
+  allSpaces: "All Spaces",
+  bySpace: "By Space",
+  recent: "Recent",
+  without: (n: number) => `Ideas without notes (${n})`,
+  startNote: "Start a note",
+  openIdea: "Open idea",
+  dueChip: "Due",
+  dueHead: "Recall due",
+  dueTitle: "Recall due \u2014 answer first",
+  dueLine: "Reading this now makes today\u2019s answer practice.",
+  startRecall: "Start the recall",
+  showNotes: "Show notes",
+  lessonHighlights: "Highlights from the lesson",
+  spaceHighlights: "Highlights from this Space",
+  marginHighlights: "From the lesson",
+  addOne: "Select a passage in the lesson to add one",
+  quoteInto: "Quote into note",
+  quote: "Quote",
+  quoteHow: "Quote puts the passage at the cursor, as a quote with its card.",
+  exportAs: "Export as Markdown",
+  exportFoot: "Plain files with your highlights at the end. Saved to a folder you choose.",
+  emptyTitle: "No notes yet",
+  emptyWhat: "A note is an idea in your own words: what it says, why it holds, an example of your own. Writing it is a kind of recall, and the tutor reads it when you ask about that idea. Highlights you keep in lessons gather here too.",
+  emptyBook: "Each Space also has a notebook for what belongs to no one idea: plans, links, questions to come back to.",
+  startWith: "Start with a Space",
+  startBook: "Start its notebook",
+  orIdea: "Or open an idea and press",
+  orIdeaAfter: "to write beside its lesson.",
+  choose: "Choose a note on the left.",
 } as const;

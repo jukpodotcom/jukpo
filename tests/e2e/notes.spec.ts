@@ -354,7 +354,7 @@ test("export writes the Space as a folder of Markdown files into the folder the 
   }
 });
 
-test("notes are in the search: the Notes group, the path, and the match in the note's text", async () => {
+test("notes are in the search: the Notes group, the path, and the match in the note's text; choosing one opens it on All notes", async () => {
   const launched = await launch({ before: async (home) => void (await seeded(home)) });
   try {
     const win = await launched.app.firstWindow();
@@ -364,10 +364,10 @@ test("notes are in the search: the Notes group, the path, and the match in the n
     await expect(hit).toHaveCount(1);
     await expect(hit).toContainText("Stoicism › Dichotomy");
     await expect(hit.getByTestId("note-snippet")).toContainText("mitochondria of Stoic ethics");
+    // A note opens on All notes, the cursor in it.
     await win.keyboard.press("Enter");
-    await expect(win.getByTestId("space-title")).toHaveText("Stoicism");
-    await expect(picker(win)).toContainText("Dichotomy");
-    await expect(panel(win).locator("section[aria-label='Dichotomy'] .cm-content")).toBeFocused();
+    await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
+    await expect(win.getByTestId("note-pane").locator("section[aria-label='Dichotomy'] .cm-content")).toBeFocused();
   } finally {
     await launched.close();
   }

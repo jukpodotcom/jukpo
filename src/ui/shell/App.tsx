@@ -6,7 +6,7 @@
  *
  * The window: the sidebar and the main area. It starts the workspace, applies
  * the appearance to the document (the theme file reads only these attributes),
- * and listens for Ctrl/Cmd+K. How state flows is in app/workspace.tsx.
+ * and listens for Ctrl/Cmd+K (search) and Ctrl/Cmd+Shift+F (All notes' search). How state flows is in app/workspace.tsx.
  *
  * Appearance reaches the page as `data-theme` (System already resolved against
  * the operating system's own setting, which only the window knows),
@@ -32,6 +32,8 @@ import { CodeHarness, TypedHarness } from "../screens/diagnostics/TypedHarness";
 import { Home } from "../screens/spaces/Home";
 import { SpacePage } from "../screens/spaces/SpacePage";
 import { HistoryPage } from "../screens/spaces/HistoryPage";
+import { NotesPage } from "../screens/notes/NotesPage";
+import { focusSearch } from "../screens/notes/search";
 import { IdeaPage } from "../screens/idea/IdeaPage";
 import { SittingPage } from "../screens/sitting/SittingPage";
 import { NewSpacePage } from "../screens/spaces/NewSpacePage";
@@ -131,6 +133,19 @@ function Window() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Ctrl/Cmd+Shift+F from any page: All notes, with the cursor in its search (the page handles it itself while it is shown).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && workspace.snapshot().route.page !== "notes" && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        workspace.go({ page: "notes" });
+        focusSearch();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex min-h-0 flex-1">
@@ -146,6 +161,7 @@ function Window() {
         {!writing && snap.route.page === "settings" && <Settings />}
         {!writing && snap.route.page === "archive" && <ArchivePage />}
         {!writing && snap.route.page === "history" && <HistoryPage />}
+        {!writing && snap.route.page === "notes" && <NotesPage />}
         {snap.notice && (
           <div role="alert" className="fixed bottom-[calc(1rem+var(--pill-space,0px))] right-4 z-30 flex max-w-sm items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-float">
             <span className="flex-1 text-danger">{snap.notice}</span>
