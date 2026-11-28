@@ -493,4 +493,19 @@ describe("a write that succeeded but whose re-read failed", () => {
     t.nb.show(t.b);
     expect(recentRead(t.device.get().reads, [`idea:${t.b}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
   });
+
+  it("a page that is a view of its own showing the note the learner chose in the panel shows it as the page's: not read until touched", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    t.nb.show(t.a);
+    t.nb.setVisible(false);
+    t.port.time.now = 5_000;
+    t.nb.show(t.a, { page: true, anew: true });
+    expect(t.nb.snapshot().revealed).toMatchObject({ key: t.a, focus: false });
+    t.port.time.now = 10_000;
+    t.nb.setVisible(true);
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toBeNull();
+    t.nb.touch(t.a);
+    expect(recentRead(t.device.get().reads, [`idea:${t.a}`], t.port.time.now, 30 * 60_000)).toMatchObject({ open: true });
+  });
 });

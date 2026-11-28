@@ -65,11 +65,13 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const now = useNow(true, 60_000);
   const title = card?.title ?? idea?.title ?? (note === "space" ? "Space notebook" : "Note");
 
-  // Which note the notebook shows: the learner's choice counts as read, unless it is covered; the page's does not until touched.
+  // Which note the notebook shows: the learner's choice counts as read, unless it is covered; the page's does not until touched,
+  // even if the panel had the learner on that note (this page is a view of its own: `anew`). Choosing the note the page had
+  // picked (its row) is choosing it: read, and the cursor to its end, as for any other.
   // A note the learner asked for gets the cursor, as in the panel, once its editor has loaded: at its end, to go on writing.
   useEffect(() => {
     if (!(chosen && !due)) {
-      notebook.show(note, { page: true });
+      notebook.show(note, { page: true, anew: true });
       return;
     }
     notebook.show(note);
@@ -79,9 +81,9 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
       if (api.current || ++tries > 40) clearInterval(find);
     }, 50);
     return () => clearInterval(find);
-    // Once, as the note is opened: what it was opened as does not change while it is shown.
+    // As the note is opened, or chosen: whether it is covered is read then, and Show notes, not this, uncovers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notebook, note]);
+  }, [notebook, note, chosen]);
 
   // On screen: counted as read while the window is shown and the note is not covered; saved when it goes.
   useEffect(() => {

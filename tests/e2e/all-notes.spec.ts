@@ -95,6 +95,28 @@ test("a note opens with the panel's editor, counts as read, saves what is typed;
   }
 });
 
+test("the note the page shows by itself is not read; choosing its row is choosing it: read, with the cursor at its end", async () => {
+  let scene!: Scene;
+  const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openAllNotes(win);
+    // The most recently written note is shown, as the page's choice: nothing is read, and the cursor is not in it.
+    const picked = win.getByTestId("note-list").locator('[data-testid="note-row"][aria-current="true"]');
+    await expect(picked).toHaveCount(1);
+    await expect(picked).toHaveAttribute("data-key", "space");
+    await expect(noteEditor(win)).toBeVisible();
+    await expect(noteEditor(win)).not.toBeFocused();
+    expect(Object.keys((await notesJson(launched.home)).reads)).not.toContain(`space:${scene.hashing}`);
+    // Its row, pressed: the learner's choice now.
+    await picked.click();
+    await expect(noteEditor(win)).toBeFocused();
+    await expect.poll(async () => Object.keys((await notesJson(launched.home)).reads)).toContain(`space:${scene.hashing}`);
+  } finally {
+    await launched.close();
+  }
+});
+
 test("a due note is covered: Show notes counts as reading and uncovers it; Start the recall opens the idea at its question", async () => {
   let scene!: Scene;
   const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });

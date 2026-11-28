@@ -96,9 +96,9 @@ export interface Notebook {
    * Shows a note ("space" or an idea's id, with a note or not). The learner asked (picked it, a search result, Add a note): it
    * counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page shows its own note): it
    * is shown, and nothing counts or moves the focus until the learner touches it; the note already shown stays as the learner
-   * left it.
+   * left it, unless `anew`: a page that is a view of its own (All notes' pick) shows it as the page's, whatever the panel had.
    */
-  show(key: string, by?: { page: true }): void;
+  show(key: string, by?: { page: true; anew?: true }): void;
   /** The learner put the cursor in the shown note: it counts as chosen by them. */
   touch(key: string): void;
   /** Makes an idea's note (with its title) and shows it, as the learner's. */
@@ -392,7 +392,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       emit();
     },
     show(key, by) {
-      if (by && key === current) return;
+      if (by && !by.anew && key === current) return;
       current = key;
       chosen = !by;
       revealed = { key, n: ++reveals, focus: !by };
