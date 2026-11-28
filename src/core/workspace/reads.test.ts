@@ -103,16 +103,23 @@ const search = async (w: Workspace) => {
   await w.refresh();
   await Promise.all([w.readHome(), w.searchIndex(), w.searchNotes()]);
 };
+/** All notes: the Spaces from the reading, and every Space's notebook read again with the refresh (notes are files the token does not cover). */
+const notesPage = async (w: Workspace, ids: readonly SpaceId[]) => {
+  for (const id of ids) w.notebook(id);
+  await w.refresh();
+  await w.readNotesPage();
+};
 
 /**
  * Listings per refresh, by number of Spaces: each Space's log folder and its one device's folder, then the record's own
- * (the Spaces' folder, the erased markers, the bridges' log); search lists each Space's notes too. Before one reading was
+ * (the Spaces' folder, the erased markers, the bridges' log); search and All notes (every Space's notebook) list each Space's notes too,
+ * from the same reading. Before one reading was
  * shared, Home's refresh read each Space fourteen times (700 log listings for 50 Spaces), a Space's page twelve, search seventeen.
  */
-const PINNED: Record<number, { onHome: Count; onSpace: Count; searching: Count }> = {
-  1: { onHome: { spaceReads: 1, lists: 6, readTexts: 0 }, onSpace: { spaceReads: 1, lists: 6, readTexts: 0 }, searching: { spaceReads: 1, lists: 9, readTexts: 0 } },
-  20: { onHome: { spaceReads: 20, lists: 45, readTexts: 0 }, onSpace: { spaceReads: 20, lists: 45, readTexts: 0 }, searching: { spaceReads: 20, lists: 105, readTexts: 0 } },
-  50: { onHome: { spaceReads: 50, lists: 105, readTexts: 0 }, onSpace: { spaceReads: 50, lists: 105, readTexts: 0 }, searching: { spaceReads: 50, lists: 255, readTexts: 0 } },
+const PINNED: Record<number, { onHome: Count; onSpace: Count; searching: Count; onNotes: Count }> = {
+  1: { onHome: { spaceReads: 1, lists: 6, readTexts: 0 }, onSpace: { spaceReads: 1, lists: 6, readTexts: 0 }, searching: { spaceReads: 1, lists: 9, readTexts: 0 }, onNotes: { spaceReads: 1, lists: 9, readTexts: 0 } },
+  20: { onHome: { spaceReads: 20, lists: 45, readTexts: 0 }, onSpace: { spaceReads: 20, lists: 45, readTexts: 0 }, searching: { spaceReads: 20, lists: 105, readTexts: 0 }, onNotes: { spaceReads: 20, lists: 105, readTexts: 0 } },
+  50: { onHome: { spaceReads: 50, lists: 105, readTexts: 0 }, onSpace: { spaceReads: 50, lists: 105, readTexts: 0 }, searching: { spaceReads: 50, lists: 255, readTexts: 0 }, onNotes: { spaceReads: 50, lists: 255, readTexts: 0 } },
 };
 
 describe("one refresh reads each Space once", () => {
@@ -131,7 +138,11 @@ describe("one refresh reads each Space once", () => {
       await home(w);
       tick(port);
       const searching = await counted(port, () => search(w));
-      expect({ onHome, onSpace, searching }).toEqual(PINNED[n]);
+      w.go({ page: "notes" });
+      await notesPage(w, ids);
+      tick(port);
+      const onNotes = await counted(port, () => notesPage(w, ids));
+      expect({ onHome, onSpace, searching, onNotes }).toEqual(PINNED[n]);
     }, 60_000);
   }
 

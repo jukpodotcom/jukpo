@@ -54,6 +54,10 @@ export interface CardView {
   readonly firstLine: string;
   /** The text is another idea's, not yet this idea's own: editing makes it this one's. */
   readonly inherited: boolean;
+  /** When the note's file was last written, on any device (ms); null while it has none. A draft not yet saved does not move it. */
+  readonly edited: number | null;
+  /** The idea has key points ready to come back (the notebook: any idea of the Space has): see `NoteCard.ready`. */
+  readonly ready: boolean;
   readonly save: "saved" | "unsaved" | "saving" | "failed";
   /** The file's text when it changed under the learner's draft: the card offers the choice. Null otherwise. */
   readonly elsewhere: string | null;
@@ -128,8 +132,10 @@ interface Entry {
 }
 
 
-export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; device: NotesDevice; now: () => number }): Notebook {
+/** `list` is where the notes are listed from (the window's one reading of the record, so a refresh reads no Space twice); the Space's handle by default. */
+export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; device: NotesDevice; now: () => number; list?: () => Promise<NoteCard[]> }): Notebook {
   const { space, spaceId, device, now } = deps;
+  const list = deps.list ?? (() => space.notes());
   let entries = new Map<string, Entry>();
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
@@ -169,6 +175,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
           text,
           firstLine: firstLine(text),
           inherited: e.card.note.inherited && e.draft === null,
+          edited: e.card.note.edited,
+          ready: e.card.ready,
           save: e.saving ? "saving" : e.failed ? "failed" : e.draft !== null ? "unsaved" : "saved",
           elsewhere: e.elsewhere?.text ?? null,
           copies: e.card.note.conflicts.filter((c) => dismissed[copyKey(e.card.key, c.name)] !== hashText(c.text)),
@@ -316,7 +324,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     refresh: () =>
       enqueue(async () => {
         try {
-          merge(await space.notes());
+          merge(await list());
           // What was typed before the window went is written now, unless the note changed meanwhile (then it is a choice).
           if (!restored) for (const key of await restore()) void notebook.save(key);
           status = "ready";
