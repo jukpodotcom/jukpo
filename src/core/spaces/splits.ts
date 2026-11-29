@@ -32,22 +32,17 @@ import type { Drafting } from "../drafting";
 import { RecordError } from "../record/context";
 import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDismissed, splitLevels, type Dismissed, type Offer, type Proposable } from "../learning/size";
 import type { Level } from "../learning/levels";
-import type { DeviceFiles, ModelErrorCode } from "../port";
+import type { DeviceFiles } from "../port";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED, ideaIn, type SpaceState } from "../record/replay";
 import type { Rules } from "../learning/rules";
 import type { IdeaKind } from "../types";
-import { ModelError } from "../models/models";
+import { workError, type Refusals, type WorkError } from "../learner-message";
 import { DEVICE_FILES } from "../device/device-files";
 
 export type { Offer, Proposable } from "../learning/size";
 
 const DISMISSED = DEVICE_FILES.offers;
-
-interface SplitsError {
-  readonly code: ModelErrorCode | "RECORD";
-  readonly message: string;
-}
 
 /** One part of a proposal, in words the learner reads. */
 interface ProposalPart {
@@ -67,7 +62,7 @@ interface Proposal {
   readonly parts: readonly ProposalPart[];
   /** A merge: the idea it joins, and whether its level goes down (said before the learner accepts). */
   readonly merge: { readonly into: string; readonly before: Level; readonly after: Level; readonly lowers: boolean } | null;
-  readonly error: SplitsError | null;
+  readonly error: WorkError | null;
 }
 
 export interface SplitsState {
@@ -113,18 +108,9 @@ interface SplitsDeps {
 
 const STALE = "This changed on another device. Ask again?";
 
-/** A failure in words for the learner: the model's own, or a write's, never a record message (it names ids) or a system one (it names paths). */
-const failure = (e: unknown): SplitsError => {
-  if (e instanceof ModelError) return { code: e.code, message: e.message };
-  return {
-    code: "RECORD",
-    message: e instanceof RecordError && e.code === "stale"
-      ? STALE
-      : e instanceof RecordError && (e.code === "not-found" || e.code === "read-only")
-      ? "That is no longer there, or can no longer be changed, so nothing was changed."
-      : "Something went wrong while saving, so nothing was changed. Try again.",
-  };
-};
+const GONE = "That is no longer there, or can no longer be changed, so nothing was changed.";
+/** The record's refusals, in the learner's words. */
+const REFUSED: Refusals = { stale: STALE, "not-found": GONE, "read-only": GONE };
 
 /** Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted is not one). */
 export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter((a) => a.id !== UNSORTED).length > 1;
@@ -156,7 +142,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
   const rules = (): Rules | null => deps.record()?.rules ?? null;
 
   const base = (space: SpaceId, offer: Proposable, subject: string): Proposal => ({ space, offer, phase: "drafting", subject, parts: [], merge: null, error: null });
-  const fail = (p: Proposal, e: unknown) => set({ proposal: { ...p, phase: "failed", error: failure(e) } });
+  const fail = (p: Proposal, e: unknown) => set({ proposal: { ...p, phase: "failed", error: workError(e, REFUSED) } });
 
   async function propose(space: SpaceId, offer: Proposable): Promise<void> {
     const record = deps.record();

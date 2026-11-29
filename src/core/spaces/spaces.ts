@@ -40,19 +40,14 @@ import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
 import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE, SANE_IDEAS, shortlist } from "../drafting";
 import { line, sameKey, sentence } from "../drafting/text";
 import { isId, type AreaId, type IdeaId, type SpaceId } from "../ids";
-import type { ModelErrorCode, RandomPort } from "../port";
+import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED, type SpaceState } from "../record/replay";
-import { RecordError } from "../record/context";
 import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { ModelError, NEAR, toModelError, type Models } from "../models/models";
+import { NEAR, type Models } from "../models/models";
+import { workError, type Refusals, type WorkError } from "../learner-message";
 import type { By } from "../types";
-
-export interface WorkError {
-  readonly code: ModelErrorCode | "RECORD";
-  readonly message: string;
-}
 
 /** One area of a Space being made: what the model has drafted. */
 interface DraftArea {
@@ -238,21 +233,12 @@ interface WorkDeps {
 
 const NONE: NewSpaceState = { open: false, goal: "", stage: "write", phase: "idle", title: "", icon: null, areas: [], error: null, hasModel: null, question: null };
 
-const errorOf = (e: unknown): WorkError => {
-  const m = toModelError(e);
-  return { code: m.code, message: m.message };
+const GONE = "That Space or area is no longer there, so nothing was saved.";
+/** The record's refusals, in the learner's words. */
+const REFUSED: Refusals = {
+  "not-found": GONE,
+  "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
 };
-
-/** A failure to write, in words for the learner: never a record message (it names ids) or a system one (it names paths). */
-const saveError = (e: unknown): WorkError => ({
-  code: "RECORD",
-  message:
-    e instanceof RecordError && e.code === "not-found"
-      ? "That Space or area is no longer there, so nothing was saved."
-      : e instanceof RecordError && e.code === "read-only"
-        ? "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved."
-        : "Something went wrong while saving, so nothing was changed. Try again.",
-});
 
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   let state: SpaceWork = { newSpace: NONE, notice: null, opening: {}, areaDrafts: {}, adding: {}, tidied: {} };
@@ -369,7 +355,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     } catch (e) {
       if (mine !== epoch) return null;
       drafting = null;
-      const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+      const error = workError(e, REFUSED);
       // A stop is the learner's: back to the composer, the words as they were. Anything else is told.
       if (error.code === "STOPPED") form({ stage: "write", phase: "idle", question: null, title: "", icon: null, areas: [], error: null });
       else form({ stage: "failed", phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) });
@@ -479,7 +465,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         await deps.changed();
         void ensureOverview(spaceId);
       } catch (e) {
-        const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+        const error = workError(e, REFUSED);
         if (error.code === "STOPPED" || !state.areaDrafts[spaceId]) draftJob(spaceId, null);
         else draftJob(spaceId, { phase: "failed", areas: [], error });
       }
@@ -507,7 +493,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     },
     async addArea(spaceId, words) {
       const record = deps.record();
-      if (!record) return { problem: saveError(null).message };
+      if (!record) return { problem: workError(null).message };
       const title = line(words.title, ADD_LIMITS.area.name);
       try {
         const space = record.space(spaceId);
@@ -520,7 +506,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         await deps.changed();
         return { area };
       } catch (e) {
-        return { problem: saveError(e).message };
+        return { problem: workError(e, REFUSED).message };
       }
     },
     addIdea(spaceId, areaId, words) {
@@ -549,7 +535,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         tidy(id, null);
         await deps.changed();
       } catch (e) {
-        tidy(id, { ...had, problem: saveError(e).message });
+        tidy(id, { ...had, problem: workError(e, REFUSED).message });
       }
     },
     dismissTidied: (id) => tidy(id, null),
@@ -622,7 +608,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
         written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(renamed !== null ? { areaTitle: renamed } : {}) });
       } catch (e) {
         // A Space that went meanwhile has nothing to report.
-        return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: saveError(e) });
+        return job(areaId, dropped.has(areaId) ? null : { phase: "failed", ideas: [], error: workError(e, REFUSED) });
       }
       if (dropped.has(areaId)) return job(areaId, null);
       if (!written) {
@@ -639,7 +625,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       void proposeBridges(record, spaceId, areaId);
     } catch (e) {
       // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".
-      const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+      const error = workError(e, REFUSED);
       if (error.code === "STOPPED" || dropped.has(areaId)) job(areaId, null);
       else job(areaId, { phase: "failed", ideas: [], error });
     }
@@ -662,7 +648,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const before = await space.state();
       if (!live()) return null;
       const area = before.areas.find((a) => a.id === areaId);
-      if (!area) return (addJob(areaId, failed(saveError(new RecordError("not-found", "")))), null);
+      if (!area) return (addJob(areaId, failed({ code: "RECORD", message: GONE })), null);
       const problem = newIdeaProblem(before, title);
       if (problem) return (addJob(areaId, failed({ code: "RECORD", message: problem })), null);
       const everyIdea = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
@@ -698,7 +684,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       return ids[0] ?? null;
     } catch (e) {
       // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.
-      const error = e instanceof ModelError ? errorOf(e) : saveError(e);
+      const error = workError(e, REFUSED);
       if (live()) addJob(areaId, error.code === "STOPPED" ? null : failed(error));
       return null;
     }
