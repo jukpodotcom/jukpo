@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVERYTHING_FOLDER, exportEverything, exportNote, exportNotes, exportNotice, withKept } from "./export";
-import { safeName } from "./export-names";
+import { isExportName, safeName } from "./export-names";
 import type { NoteCard } from "./notes";
 
 const card = (key: string, kind: NoteCard["kind"], title: string, text: string, area: string | null = null) => ({ key, kind, title, area, text });
@@ -94,14 +94,13 @@ describe("highlights, one note and everything", () => {
 });
 
 describe("the name rule is one: whatever safeName makes, the bridge's check accepts", () => {
-  it("every reserved name, with and without more after the dot", async () => {
-    const { isExportName } = await import("../../desktop/bridge");
+  it("every reserved name, with and without more after the dot", () => {
     const reserved = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", ...Array.from({ length: 10 }, (_, n) => `COM${n}`), ...Array.from({ length: 10 }, (_, n) => `LPT${n}`), "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"];
     for (const r of reserved) for (const title of [r, r.toLowerCase(), `${r}. law`, `${r}.txt`, `${r} .md`, `${r}.`]) {
       const name = `${safeName(title)}.md`;
-      expect(isExportName(name, 200), `${title} -> ${name}`).toBe(true);
+      expect(isExportName(name), `${title} -> ${name}`).toBe(true);
     }
-    for (const bad of ["CON.md", "con .md", "Con. law.md", "COM\u00b9.md", "conin$.md", "LPT0.md"]) expect(isExportName(bad, 200), bad).toBe(false);
+    for (const bad of ["CON.md", "con .md", "Con. law.md", "COM\u00b9.md", "conin$.md", "LPT0.md"]) expect(isExportName(bad), bad).toBe(false);
   });
 });
 
