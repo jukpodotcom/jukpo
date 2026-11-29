@@ -7,8 +7,9 @@
  *
  * Fed from one place: `models.ts` tells it of each call as it starts (with the
  * words its task's row gives, `CallWords`, and whether it was asked for), the
- * model chosen, each status the provider sends, the moment work prepared ahead
- * is asked for, and the end. The callers only say what a call is for
+ * model chosen, each status the provider sends, how far the reply is when its
+ * caller can say (`progress`), the moment work prepared ahead is asked for, and
+ * the end. The callers only say what a call is for
  * (`About`: a name, and the idea it belongs to if any); the queue is read from
  * whoever keeps one (`watchQueue`: models.ts, over the scheduler), with the
  * same words. It knows no task: each task's words are in its row (tasks.ts),
@@ -36,6 +37,12 @@ import type { About, CallWords, TaskId } from "./tasks";
 /** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
 type CallOutcome = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
+/** How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below `done`. */
+export interface CallProgress {
+  readonly done: number;
+  readonly of: number;
+}
+
 export interface ModelCall {
   /** Unique within this window's life. */
   readonly id: number;
@@ -53,6 +60,8 @@ export interface ModelCall {
   readonly model: { readonly provider: ProviderId; readonly model: string; readonly tier: Tier | null } | null;
   /** "starting" until the provider says anything. */
   readonly phase: "starting" | ModelStatus["phase"];
+  /** How far it is, when its caller can say (a lesson: its whole cards of about how many); null otherwise. */
+  readonly progress: CallProgress | null;
   /** The port clock's milliseconds. */
   readonly startedAt: number;
   readonly endedAt: number | null;
@@ -90,6 +99,8 @@ export interface ActivityView {
 export interface CallTrack {
   chose(model: ModelChoice, tier: Tier | null): void;
   status(status: ModelStatus): void;
+  /** How far it is now; told often, heard only when it changed. */
+  progress(progress: CallProgress | null): void;
   /** The learner asked for the work this call, prepared ahead, belongs to. */
   asked(): void;
   end(outcome: CallOutcome): void;
@@ -183,7 +194,7 @@ export function createActivity(clock: { now(): number }): Activity {
     begin(task, words, about = {}, asked) {
       const id = next++;
       const kept = keep(about);
-      running.set(id, { id, task, line: words.doing(kept), done: words.done, asked, retried: words.retried === true, about: kept, model: null, phase: "starting", startedAt: clock.now(), endedAt: null, outcome: null });
+      running.set(id, { id, task, line: words.doing(kept), done: words.done, asked, retried: words.retried === true, about: kept, model: null, phase: "starting", progress: null, startedAt: clock.now(), endedAt: null, outcome: null });
       changed();
       const update = (change: Partial<ModelCall>) => {
         const call = running.get(id);
@@ -195,6 +206,11 @@ export function createActivity(clock: { now(): number }): Activity {
         chose: (model, tier) => update({ model: { provider: model.provider, model: model.model, tier } }),
         status: (status) => {
           if (running.get(id)?.phase !== status.phase) update({ phase: status.phase });
+        },
+        progress: (progress) => {
+          const was = running.get(id)?.progress ?? null;
+          if (was?.done === progress?.done && was?.of === progress?.of) return;
+          update({ progress: progress && { done: progress.done, of: Math.max(progress.done, progress.of) } });
         },
         asked: () => update({ asked: true }),
         end(outcome) {

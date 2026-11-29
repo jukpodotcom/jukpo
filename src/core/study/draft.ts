@@ -5,22 +5,23 @@
  * module every question about it; the page only draws the answers.
  *
  * Hides: that the opener is shown as it streams but a card only once it is
- * whole (the card after it has begun, or the reply has ended), so a card never
- * grows under the learner's eyes; that "the reply has ended" is the preview
- * saying so (a second reply that only re-sets the lesson out is not streamed,
- * the first standing for it) or the job being past the lesson; how many cards
- * to expect before the count is known (about one per key point, within the
- * lesson's bounds); and how what was read is matched to the lesson kept: card
- * by card, by place, the texts compared with their spacing normalised, so a
- * card counts as read only if the learner read those very words, and a lesson
- * set out again since it was read is noticed rather than swapped silently.
+ * whole; that "the reply has ended" is the preview saying so (a second reply
+ * that only re-sets the lesson out is not streamed, the first standing for it)
+ * or the job being past the lesson; and how what was read is matched to the
+ * lesson kept: card by card, by place, the texts compared with their spacing
+ * normalised, so a card counts as read only if the learner read those very
+ * words, and a lesson set out again since it was read is noticed rather than
+ * swapped silently.
+ *
+ * Which cards are whole and how many to expect is teaching's `lessonSoFar`,
+ * the same count the lesson's call reports to the model work feed.
  *
  * What a caller may rely on: `forward` never passes what is written, but stops
  * at a place that waits for it; nothing here goes back by itself; `settle`
  * never counts a card the learner did not have on screen.
  */
 import type { LessonState } from "./lessons";
-import { MAX_CARDS, MIN_CARDS } from "../teaching";
+import { lessonSoFar } from "../teaching";
 import type { Opener } from "../types";
 
 /** Where the learner is: the opener, a card (0-based), or past the last card. */
@@ -58,23 +59,18 @@ type Showing =
 /** What a wait is for: the start of the lesson, a card still being written (0-based), or the questions after the last card. */
 export type Waiting = { readonly for: "opener" } | { readonly for: "card"; readonly index: number } | { readonly for: "questions" };
 
-/** About one card per key point, within what a lesson may have. */
-export const aboutCards = (points: number): number => Math.min(MAX_CARDS, Math.max(MIN_CARDS, points));
-
 /** The lesson as the job has it so far. `kind` is how a lesson for the idea opens, until the reply says. */
 export function readable(state: LessonState | null, kind: Opener, points: number): Readable {
   const preview = state?.phase === "writing" ? state.preview : null;
   const done = !!preview?.done || (state?.phase === "writing" && state.step !== "lesson");
-  const streamed = preview?.cards ?? [];
-  // The last card begun is whole only once the reply has ended.
-  const cards = done ? streamed : streamed.slice(0, -1);
+  const { cards, of } = lessonSoFar(preview?.cards ?? [], done, points);
   const text = preview?.opener ?? "";
   return {
     opener: text === "" ? null : { kind: preview?.openerKind ?? kind, text },
     cards,
     done,
-    openerWhole: done || streamed.length > 0,
-    of: done ? cards.length : Math.max(cards.length + 1, aboutCards(points)),
+    openerWhole: done || (preview?.cards.length ?? 0) > 0,
+    of,
   };
 }
 

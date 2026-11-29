@@ -287,6 +287,19 @@ export function lessonRedo(input: LessonInput, reply: string, why: string): { sy
 
 const checklistWanted = (input: Pick<LessonInput, "space" | "idea">): boolean => input.space.kind === "skill" && input.idea.kind === "procedure";
 
+/** About one card per key point, within what a lesson may have. */
+export const aboutCards = (points: number): number => Math.min(MAX_CARDS, Math.max(MIN_CARDS, points));
+
+/**
+ * How far a lesson being written is, for the page that shows it and the call that writes it alike: its whole cards (the last
+ * card begun is whole only once the reply has ended, so a card never grows under the learner's eyes) and how many cards to say
+ * there are (the count once ended, otherwise about one per key point, never fewer than what is coming).
+ */
+export function lessonSoFar(streamed: readonly string[], ended: boolean, points: number): { readonly cards: readonly string[]; readonly of: number } {
+  const cards = ended ? streamed : streamed.slice(0, -1);
+  return { cards, of: ended ? cards.length : Math.max(cards.length + 1, aboutCards(points)) };
+}
+
 /** The opener and cards a reply has begun, for showing as it streams. Never kept. */
 export function previewLesson(text: string): LessonPreview {
   const value = asObject(partialJson(text));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aboutCards, forward, readable, readSoFar, seen, settle, showing, startDraft, type Draft } from "./draft";
+import { aboutCards } from "../teaching";
+import { forward, readable, readSoFar, seen, settle, showing, startDraft, type Draft } from "./draft";
 import type { LessonState } from "./lessons";
 
 const writing = (opener: string, cards: string[], more: { step?: LessonState["step"]; done?: boolean } = {}): LessonState => ({
