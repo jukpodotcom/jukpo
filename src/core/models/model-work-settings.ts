@@ -10,8 +10,8 @@
  * `prepareAhead` is the learning rules' count of ideas prepared ahead).
  *
  * What a caller may rely on: `parseWorkSettings` always answers with settings `isWorkSettings` accepts;
- * `isWorkSettings` is the one check a change must pass before it is kept; `storedWorkSettings` is the
- * one shape written to the file.
+ * `isWorkSettings` is the one check a change must pass before it is kept; `mergeWorkSettings` is the
+ * one text written to the file, and it keeps every other key the file holds (the learning rules').
  */
 import { isObject } from "../record/schema";
 
@@ -32,14 +32,19 @@ export function isWorkSettings(value: unknown): value is WorkSettings {
   return isObject(value) && isCallsAtOnce(value["callsAtOnce"]) && typeof value["prepareAhead"] === "boolean";
 }
 
-export function parseWorkSettings(text: string | null): WorkSettings {
+/** The rules file's keys: none for a file that is missing, torn or not an object. */
+function keysOf(text: string | null): Record<string, unknown> {
   let value: unknown;
   try {
     value = JSON.parse(text ?? "null");
   } catch {
     value = null;
   }
-  const object = isObject(value) ? value : {};
+  return isObject(value) ? value : {};
+}
+
+export function parseWorkSettings(text: string | null): WorkSettings {
+  const object = keysOf(text);
   const prepareAhead = object[PREPARE_AHEAD_KEY];
   return {
     callsAtOnce: isCallsAtOnce(object["callsAtOnce"]) ? object["callsAtOnce"] : DEFAULT_WORK_SETTINGS.callsAtOnce,
@@ -47,7 +52,6 @@ export function parseWorkSettings(text: string | null): WorkSettings {
   };
 }
 
-/** The settings as the rules file keeps them, to be merged over its other keys. */
-export const storedWorkSettings = (settings: WorkSettings): Record<string, unknown> => ({ callsAtOnce: settings.callsAtOnce, [PREPARE_AHEAD_KEY]: settings.prepareAhead });
-
-export const serializeWorkSettings = (settings: WorkSettings): string => `${JSON.stringify({ format: 1, ...storedWorkSettings(settings) }, null, 2)}\n`;
+/** The rules file's text (`text`, null if there is none) with `settings` written over its keys, the others kept as they were. */
+export const mergeWorkSettings = (text: string | null, settings: WorkSettings): string =>
+  `${JSON.stringify({ ...keysOf(text), callsAtOnce: settings.callsAtOnce, [PREPARE_AHEAD_KEY]: settings.prepareAhead }, null, 2)}\n`;

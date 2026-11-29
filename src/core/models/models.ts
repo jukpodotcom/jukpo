@@ -48,7 +48,7 @@ import { ModelError, toModelError } from "./model-error";
 import { createActivity, type Activity, type CallProgress, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
-import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, storedWorkSettings, type WorkSettings } from "./model-work-settings";
+import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
 import { createScheduler, NEAR, type CallRequest, type Work } from "./scheduler";
 
 export { ModelError, toModelError, NEAR };
@@ -367,13 +367,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const next = { ...value };
       const run = workWriting.then(async () => {
         await workLoaded;
-        if (files) {
-          const text = await files.readText(DEVICE_FILES.rules);
-          let existing: unknown;
-          try { existing = JSON.parse(text ?? "{}"); } catch { existing = {}; }
-          const object = typeof existing === "object" && existing !== null && !Array.isArray(existing) ? existing : {};
-          await files.writeText(DEVICE_FILES.rules, `${JSON.stringify({ ...object, ...storedWorkSettings(next) }, null, 2)}\n`);
-        }
+        if (files) await files.writeText(DEVICE_FILES.rules, mergeWorkSettings(await files.readText(DEVICE_FILES.rules), next));
         workSettings = next;
         scheduler.refresh();
         for (const listener of [...workListeners]) listener({ ...next });
