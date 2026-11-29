@@ -3,9 +3,7 @@
  * that the prompt modules (which refuse replies) and models.ts (which the task
  * table feeds) do not import each other.
  */
-import type { ModelErrorCode } from "../port";
-
-const CODES: readonly ModelErrorCode[] = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"];
+import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
 /** A reply that did not come: `code` says what kind, `message` is safe to show the learner. */
 export class ModelError extends Error {
@@ -20,6 +18,6 @@ export function toModelError(e: unknown): ModelError {
   if (e instanceof ModelError) return e;
   const text = e instanceof Error ? e.message : String(e);
   const found = /(?:^|[\s:'])([A-Z_]+): ([\s\S]*)$/.exec(text);
-  const code = CODES.find((c) => c === found?.[1]);
+  const code = MODEL_ERROR_CODES.find((c) => c === found?.[1]);
   return code ? new ModelError(code, found?.[2] ?? text) : new ModelError("FAILED", text);
 }
