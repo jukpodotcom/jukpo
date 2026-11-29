@@ -1,11 +1,13 @@
 /**
- * The bridge's one method table. It is the only place that knows which port
- * methods cross the process boundary and what arguments each takes, and it
- * drives all three ends: the preload builds `window.jukpo` from it, the main
- * process registers one handler per entry, and `checkArgs` validates every
- * call from the renderer. A method added to the port's files or to `Port` is
- * a compile error here until it has a signature, so nothing can be exposed
- * unvalidated.
+ * The bridge's one table of sections. It is the only place that knows which port
+ * methods cross the process boundary, under which channel names, and what
+ * arguments each takes, and it drives all three ends: the preload builds
+ * `window.jukpo` from it (`expose`), the main process answers every entry and
+ * nothing else (serve.ts), and `checkArgs` validates every call from the renderer.
+ * Each argument type names the TypeScript type it proves (`ArgTypes`), and each
+ * section's table must match its port interface's parameter lists: a method added
+ * to the port, or an argument whose port type drifts from what is checked here,
+ * is a compile error here, so nothing can be exposed unvalidated.
  *
  * Every port is a security boundary (AGENTS.md): fixed operations with typed,
  * validated arguments; never a command, an argument list or a URL chosen by
@@ -13,115 +15,167 @@
  */
 import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
 import { isId } from "../core/ids";
-import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type MenuPort, type ModelStatus, type ModelsPort, type Port, type RecordFiles, type ShellPort, type UpdatesPort, type WindowPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
- * "string"; "spaceId": a Space's id and nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
- * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
- * "provider", "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change), "choice" (null
- * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call log only, never used to choose the model); "guided" (a provider with a CLI of its
- * own: an install guide and command, and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe name, no
- * separators) and "files" (an export's files: names ending in .md, flat or in one folder of the export, and their text).
+ * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "spaceId": a Space's id and
+ * nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
+ * time and a content hash); the models port's: "boolean?" (may be left out), "boolean", "provider", "provider?" (a
+ * provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change),
+ * "choice" (null or a provider and a model), "requestId" (the caller's name for a reply under way), "completion" (a
+ * reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call
+ * log only, never used to choose the model); "guided" (a provider with a CLI of its own: an install guide and command,
+ * and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe name, no separators) and
+ * "files" (an export's files: names ending in .md, flat or in one folder of the export, and their text). A "?" one is
+ * the type of a parameter that may be left out.
  */
-type ArgType = "string" | "spaceId" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "provider?" | "providers" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
+interface ArgTypes {
+  string: string;
+  spaceId: string;
+  folder: string;
+  files: readonly ExportFile[];
+  expect: Expect;
+  "boolean?": boolean;
+  boolean: boolean;
+  provider: ProviderId;
+  "provider?": ProviderId;
+  providers: readonly ProviderId[];
+  tier: Tier;
+  patch: ProviderPatch;
+  choice: ModelChoice | null;
+  requestId: string;
+  completion: CompleteRequest;
+  guided: Exclude<ProviderId, "openai">;
+}
+type ArgType = keyof ArgTypes;
 
-const RECORD_METHODS = {
-  readText: ["string"],
-  list: ["string"],
-  stat: ["string"],
-  appendText: ["string", "string"],
-  writeText: ["string", "string", "expect"],
-  // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not archived.
-  eraseSpace: ["spaceId"],
-} as const satisfies Record<keyof RecordFiles, readonly ArgType[]>;
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** The argument types that prove exactly `T`: "?" ones for a parameter that may be left out, the others for one that may not. */
+type ArgFor<T, Optional extends boolean> = { [K in ArgType]: K extends `${string}?` ? (Optional extends true ? (Same<ArgTypes[K], T> extends true ? K : never) : never) : Optional extends true ? never : Same<ArgTypes[K], T> extends true ? K : never }[ArgType];
+/** The argument types of a parameter list, one per parameter (one that may be left out reads as its type or undefined: the "?" says so instead). */
+type ArgsFor<P extends readonly unknown[]> = { readonly [K in keyof P]-?: object extends Pick<P, K> ? ArgFor<Exclude<P[K], undefined>, true> : ArgFor<P[K], false> };
+/** A section's table for the interface `I`: every method of `I`, with argument types that match its parameters, and no other. */
+type TableFor<I> = { readonly [M in keyof I]: I[M] extends (...args: infer P) => unknown ? ArgsFor<P> : never };
 
-const DEVICE_METHODS = {
-  readText: ["string"],
-  list: ["string"],
-  stat: ["string"],
-  appendText: ["string", "string"],
-  writeText: ["string", "string"],
-  remove: ["string"],
-} as const satisfies Record<keyof DeviceFiles, readonly ArgType[]>;
+/** What each section's calls are, as the port types them: the port's own interfaces, less what does not cross. */
+interface SectionPorts {
+  record: RecordFiles;
+  device: DeviceFiles;
+  /** The port's own methods, beside the sections. The clock and random bytes do not cross: the renderer has its own. */
+  port: Omit<Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window" | "menu">;
+  /** `complete` does not cross as itself: it is the stream below. */
+  models: Omit<ModelsPort, "complete">;
+  shell: ShellPort;
+  updates: UpdatesPort;
+  /** `beforeClose` and `onMaximized` are the preload's own, over the close protocol and the `MAXIMIZED` event below. */
+  window: Omit<WindowPort, "beforeClose" | "onMaximized">;
+  /** `onAboutSelection` is the preload's own, over the `ABOUT_SELECTION_CHOSEN` event below. */
+  menu: Omit<MenuPort, "onAboutSelection">;
+}
 
 /**
- * The models port. `complete` crosses as a request id and the request: the
- * pieces come back as `models:text` events carrying the id (the preload turns
- * them into `onText`), what the model is doing meanwhile as `models:status`
- * events (into `onStatus`), the end as the call's answer. `stop` is the bridge's
- * own fixed operation, the preload's `Completion.stop()`.
+ * A section's streams, as they cross: calls whose answer the main process gives per asking window, so its handler is
+ * given that window too. A reply crosses as the caller's request id and the request: the pieces come back as
+ * `models:text` events carrying the id (the preload turns them into `onText`), what the model is doing meanwhile as
+ * `models:status` events (into `onStatus`), the end as the call's answer; `stop` ends it by id (the preload's
+ * `Completion.stop()`). A window can stop only its own replies.
  */
-const MODELS_METHODS = {
-  providers: ["boolean?"],
-  setProvider: ["provider", "patch"],
-  signIn: ["guided"],
-  tiers: [],
-  setTier: ["tier", "choice"],
-  showThinking: [],
-  setShowThinking: ["boolean"],
-  usage: ["providers", "provider?"],
-  complete: ["requestId", "completion"],
-} as const satisfies Record<keyof ModelsPort, readonly ArgType[]>;
-const MODELS_STOP = ["requestId"] as const satisfies readonly ArgType[];
+interface SectionStreams {
+  models: { complete(id: string, request: CompleteRequest): Promise<string>; stop(id: string): Promise<void> };
+}
 
-/**
- * The shell port: fixed operations only. Nothing here takes a path, a command
- * or an address: a link is a provider's name, a folder is chosen in the main
- * process's own picker, and the clipboard is given a provider's name, never text.
- */
-const SHELL_METHODS = {
-  about: [],
-  copyInstallCommand: ["guided"],
-  openGuide: ["guided"],
-  storage: [],
-  chooseRecordFolder: [],
-  cancelRecordFolder: [],
-  openRecordFolder: [],
-  exportNotes: ["folder", "files"],
-} as const satisfies Record<keyof ShellPort, readonly ArgType[]>;
+type SectionTables = { readonly [S in keyof SectionPorts]: { readonly calls: TableFor<SectionPorts[S]> } & (S extends keyof SectionStreams ? { readonly streams: TableFor<SectionStreams[S]> } : unknown) };
 
-/** The updates port: three fixed operations; where updates come from is the main process's own. */
-const UPDATES_METHODS = { status: [], check: [], restart: [] } as const satisfies Record<keyof UpdatesPort, readonly ArgType[]>;
+/** Every section that crosses, with its methods' argument types. The section's name and the method's make the channel: "record:readText". */
+export const SECTIONS = {
+  record: {
+    calls: {
+      readText: ["string"],
+      list: ["string"],
+      stat: ["string"],
+      appendText: ["string", "string"],
+      writeText: ["string", "string", "expect"],
+      // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not archived.
+      eraseSpace: ["spaceId"],
+    },
+  },
+  device: {
+    calls: {
+      readText: ["string"],
+      list: ["string"],
+      stat: ["string"],
+      appendText: ["string", "string"],
+      writeText: ["string", "string"],
+      remove: ["string"],
+    },
+  },
+  port: { calls: { machine: [] } },
+  models: {
+    calls: {
+      providers: ["boolean?"],
+      setProvider: ["provider", "patch"],
+      signIn: ["guided"],
+      tiers: [],
+      setTier: ["tier", "choice"],
+      showThinking: [],
+      setShowThinking: ["boolean"],
+      usage: ["providers", "provider?"],
+    },
+    streams: { complete: ["requestId", "completion"], stop: ["requestId"] },
+  },
+  /**
+   * The shell port: fixed operations only. Nothing here takes a path, a command or an address: a link is a provider's
+   * name, a folder is chosen in the main process's own picker, and the clipboard is given a provider's name, never text.
+   */
+  shell: {
+    calls: {
+      about: [],
+      copyInstallCommand: ["guided"],
+      openGuide: ["guided"],
+      storage: [],
+      chooseRecordFolder: [],
+      cancelRecordFolder: [],
+      openRecordFolder: [],
+      exportNotes: ["folder", "files"],
+    },
+  },
+  /** The updates port: three fixed operations; where updates come from is the main process's own. */
+  updates: { calls: { status: [], check: [], restart: [] } },
+  /**
+   * The window's buttons, for a window with no system frame: five operations on the one window, none with an argument,
+   * so there is nothing for a renderer to choose. Only that window's own top frame may call them (window.ts).
+   */
+  window: { calls: { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } },
+  /**
+   * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No label,
+   * no command and no text crosses; which entry was chosen comes back as an event. Only the window's own top frame may call it.
+   */
+  menu: { calls: { askable: ["boolean"] } },
+} as const satisfies SectionTables;
 
-/**
- * The window's buttons, for a window with no system frame: four operations on the one window, none with an argument,
- * so there is nothing for a renderer to choose. (`beforeClose` and `onMaximized` are the preload's own, over the two
- * events below.) Only the app's own top frame may call them (main.ts).
- */
-const WINDOW_METHODS = { frame: [], minimize: [], toggleMaximize: [], close: [], isMaximized: [] } as const satisfies Record<Exclude<keyof WindowPort, "beforeClose" | "onMaximized">, readonly ArgType[]>;
+export type Section = keyof typeof SECTIONS;
+/** A section's calls, as the port types them. */
+export type Calls<S extends Section> = SectionPorts[S];
+/** A section's streams, as they cross (none for most sections). */
+export type Streams<S extends Section> = S extends keyof SectionStreams ? SectionStreams[S] : Record<never, never>;
 
-/**
- * The right-click menu: one boolean, whether it offers its two fixed entries for asking about the selection. No label,
- * no command and no text crosses; which entry was chosen comes back as an event (`onAboutSelection` is the preload's
- * own). Only the app's own top frame may call it.
- */
-const MENU_METHODS = { askable: ["boolean"] } as const satisfies Record<Exclude<keyof MenuPort, "onAboutSelection">, readonly ArgType[]>;
+/** One method of a section: its name in the section, its channel, its argument types, and whether it is a stream. */
+export interface Method {
+  readonly name: string;
+  readonly channel: string;
+  readonly types: readonly ArgType[];
+  readonly streamed: boolean;
+}
 
-/** The port's own methods, beside the two file roots. The clock and random bytes do not cross: the renderer has its own. */
-const PORT_METHODS = { machine: [] } as const satisfies Record<Exclude<keyof Port, "record" | "device" | "clock" | "random" | "models" | "shell" | "updates" | "window" | "menu">, readonly ArgType[]>;
+/** A section's methods, calls first. The one place a channel's name is made. */
+export function methodsOf(section: Section): readonly Method[] {
+  const spec: { calls: Record<string, readonly ArgType[]>; streams?: Record<string, readonly ArgType[]> } = SECTIONS[section];
+  const of = (table: Record<string, readonly ArgType[]>, streamed: boolean) => Object.entries(table).map(([name, types]) => ({ name, channel: `${section}:${name}`, types, streamed }));
+  return [...of(spec.calls, false), ...of(spec.streams ?? {}, true)];
+}
 
 /** Every method that crosses, by channel name: "record:readText", "device:remove", "port:machine". */
-export const CHANNELS: Record<string, readonly ArgType[]> = {
-  ...Object.fromEntries(Object.entries(RECORD_METHODS).map(([m, types]) => [`record:${m}`, types])),
-  ...Object.fromEntries(Object.entries(DEVICE_METHODS).map(([m, types]) => [`device:${m}`, types])),
-  ...Object.fromEntries(Object.entries(PORT_METHODS).map(([m, types]) => [`port:${m}`, types])),
-  ...Object.fromEntries(Object.entries(MODELS_METHODS).map(([m, types]) => [`models:${m}`, types])),
-  ...Object.fromEntries(Object.entries(SHELL_METHODS).map(([m, types]) => [`shell:${m}`, types])),
-  ...Object.fromEntries(Object.entries(UPDATES_METHODS).map(([m, types]) => [`updates:${m}`, types])),
-  ...Object.fromEntries(Object.entries(WINDOW_METHODS).map(([m, types]) => [`window:${m}`, types])),
-  ...Object.fromEntries(Object.entries(MENU_METHODS).map(([m, types]) => [`menu:${m}`, types])),
-  "models:stop": MODELS_STOP,
-};
-
-export const RECORD_METHOD_NAMES = Object.keys(RECORD_METHODS) as (keyof RecordFiles)[];
-export const DEVICE_METHOD_NAMES = Object.keys(DEVICE_METHODS) as (keyof DeviceFiles)[];
-export const MODELS_METHOD_NAMES = Object.keys(MODELS_METHODS) as (keyof ModelsPort)[];
-export const SHELL_METHOD_NAMES = Object.keys(SHELL_METHODS) as (keyof ShellPort)[];
-export const UPDATES_METHOD_NAMES = Object.keys(UPDATES_METHODS) as (keyof UpdatesPort)[];
-export const WINDOW_METHOD_NAMES = Object.keys(WINDOW_METHODS) as (keyof typeof WINDOW_METHODS)[];
-export const MENU_METHOD_NAMES = Object.keys(MENU_METHODS) as (keyof typeof MENU_METHODS)[];
-export const PORT_METHOD_NAMES = Object.keys(PORT_METHODS) as (keyof typeof PORT_METHODS)[];
+export const CHANNELS: Readonly<Record<string, readonly ArgType[]>> = Object.fromEntries((Object.keys(SECTIONS) as Section[]).flatMap(methodsOf).map((m) => [m.channel, m.types]));
 
 /** The window's close protocol, the one thing that crosses the bridge that is not a call from the renderer: main asks, the renderer answers once it has saved. */
 export const CLOSE_ASK = "window:before-close";

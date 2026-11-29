@@ -7,17 +7,20 @@
  * Hides: how the window is made (locked down: context isolation, no Node, the
  * sandbox), that it opens as it was left within the screens there are now (and is
  * given a place only on a platform that lets an app place windows), that it never
- * flashes at its normal size before being maximised, and the window's own IPC: the
- * close hand-over and the four button operations, answered only for this window's
- * own top frame and removed when it is gone.
+ * flashes at its normal size before being maximised, and the window's own sections
+ * of the bridge: the close hand-over, the five button operations and the menu's one,
+ * answered (through the bridge's server) only for this window's own top frame and
+ * removed when it is gone.
  *
  * What a caller gives: everything decided elsewhere. main.ts, the composition
- * root, says which page to load and where the preload and icon are, who counts as
- * the app's own page, and whether a quit is under way.
+ * root, says which page to load and where the preload and icon are, the server that
+ * answers the bridge (which knows who counts as the app's own page), and whether a
+ * quit is under way.
  */
-import { app, BrowserWindow, ipcMain, Menu, screen, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, Menu, screen } from "electron";
 import { ABOUT_SELECTION } from "../../core/tutor";
-import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED, MENU_METHOD_NAMES, WINDOW_METHOD_NAMES, checkArgs } from "../bridge";
+import { ABOUT_SELECTION_CHOSEN, CLOSE_ASK, CLOSE_DONE, MAXIMIZED } from "../bridge";
+import type { Server } from "../serve";
 import { createClosing } from "./closing";
 import { contextMenuFor } from "./context-menu";
 import { createWindowControls } from "./window-controls";
@@ -34,13 +37,13 @@ export interface WindowOptions {
   readonly icon: string | null;
   /** The page to load: the dev server's address, or the built file with its query. */
   readonly page: { readonly url: string } | { readonly file: string; readonly query?: Record<string, string> };
-  /** True only for a call from the top frame of the app's own page. */
-  isOwnPage(event: IpcMainInvokeEvent): boolean;
+  /** What answers the bridge: the window's sections are served through it, for this window alone. */
+  readonly server: Server;
   /** Whether a quit has begun: a window closed for it asks for the quit again when it is gone. */
   quitting(): boolean;
 }
 
-export async function openWindow({ frame, memory, preload, icon, page, isOwnPage, quitting }: WindowOptions): Promise<void> {
+export async function openWindow({ frame, memory, preload, icon, page, server, quitting }: WindowOptions): Promise<void> {
   const area = (d: Electron.Display) => d.workArea;
   const primary = screen.getPrimaryDisplay();
   const screens = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map(area);
@@ -84,35 +87,21 @@ export async function openWindow({ frame, memory, preload, icon, page, isOwnPage
     settled: () => Promise.all(writing).then(() => undefined),
   });
   win.on("close", (event) => closing.onClose(event));
-  ipcMain.on(CLOSE_DONE, (event) => {
-    if (event.sender === win.webContents && isOwnPage(event as unknown as IpcMainInvokeEvent)) closing.done();
-  });
+  const own = win.webContents;
+  const unhear = server.heard(CLOSE_DONE, () => closing.done(), own);
   win.setMenuBarVisibility(false);
-  // The buttons of a window with no system frame: four fixed operations, from this window's own top frame only.
-  const controls = createWindowControls(win, frame);
-  for (const m of WINDOW_METHOD_NAMES) {
-    ipcMain.handle(`window:${m}`, (event, ...args: unknown[]) => {
-      if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
-      checkArgs(`window:${m}`, args);
-      return controls[m]();
-    });
-  }
+  // The buttons of a window with no system frame: five fixed operations, from this window's own top frame only.
+  const unserveWindow = server.serve("window", { calls: createWindowControls(win, frame) }, own);
   // Whether the page's selection may be asked about, which the right-click menu reads: one boolean, from the same frame only.
   let askable = false;
-  const menuOps = { askable: async (on: boolean) => void (askable = on) };
-  for (const m of MENU_METHOD_NAMES) {
-    ipcMain.handle(`menu:${m}`, (event, ...args: unknown[]) => {
-      if (!isOwnPage(event) || event.sender !== win.webContents) throw new Error("EDENIED: not the app's own page");
-      checkArgs(`menu:${m}`, args);
-      return menuOps[m](args[0] as boolean);
-    });
-  }
+  const unserveMenu = server.serve("menu", { calls: { askable: async (on) => void (askable = on) } }, own);
   const tellMaximized = () => !win.isDestroyed() && win.webContents.send(MAXIMIZED, win.isMaximized());
   win.on("maximize", tellMaximized);
   win.on("unmaximize", tellMaximized);
   win.on("closed", () => {
-    for (const m of WINDOW_METHOD_NAMES) ipcMain.removeHandler(`window:${m}`);
-    for (const m of MENU_METHOD_NAMES) ipcMain.removeHandler(`menu:${m}`);
+    unhear();
+    unserveWindow();
+    unserveMenu();
   });
   // Electron draws no right-click menu of its own; this is the one it gets (context-menu.ts says what it holds).
   win.webContents.on("context-menu", (_event, params) => {
