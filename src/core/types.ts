@@ -19,7 +19,10 @@ export type { LessonId };
 export type By = "learner" | "model";
 export type IdeaKind = "fact" | "concept" | "procedure" | "viewpoint";
 export type SpaceKind = "knowledge" | "skill";
-export type Opener = "hook" | "problem" | "worked" | "take";
+/** How a lesson opens (by the idea's kind: teaching/lesson.ts). The one list the type, the event check and the lesson file's reader are made from. */
+export const OPENERS = ["hook", "problem", "worked", "take"] as const;
+export type Opener = (typeof OPENERS)[number];
+export const isOpener = (x: unknown): x is Opener => (OPENERS as readonly unknown[]).includes(x);
 export type Mark = "gotIt" | "mostly" | "partly" | "notYet";
 export type ModelRef = { readonly provider: "claude-code" | "codex" | "antigravity" | "openai"; readonly model: string };
 

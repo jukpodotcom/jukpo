@@ -43,7 +43,7 @@ import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich"
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import type { IdeaKind, Opener, SpaceKind } from "../types";
+import { isOpener, type IdeaKind, type Opener, type SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../record/space";
 import { findJson, partialJson } from "../drafting/json";
 import { asObject, line, objects, sentence, strings } from "../drafting/text";
@@ -110,7 +110,6 @@ const cleaned = (value: unknown, max: number): string =>
   );
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
-const OPENERS: readonly Opener[] = ["hook", "problem", "worked", "take"];
 const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
 const CHECK_TYPES = ["recall", "apply", "tellApart", "spotError"] as const;
 
@@ -306,7 +305,7 @@ export function previewLesson(text: string): LessonPreview {
   const opener = asObject(value?.["opener"]);
   const kind = opener?.["kind"];
   return {
-    openerKind: OPENERS.find((o) => o === kind) ?? null,
+    openerKind: isOpener(kind) ? kind : null,
     opener: cleaned(opener?.["text"], 4000),
     cards: objects(value?.["cards"]).map((c) => cleaned(c["text"], 4000)).filter((t) => t !== ""),
     done: false,
