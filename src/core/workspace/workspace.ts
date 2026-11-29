@@ -61,7 +61,7 @@ import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-dev
 import { cardsKey, hintText, readLately, setShown, showCards, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
-import { forgetSpaceDrafts } from "../grading/draft";
+import { forgetSpaceDrafts } from "../grading";
 import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
