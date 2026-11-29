@@ -9,7 +9,10 @@ Binding for every agent and person working in this repository. Details are in
   file opens with what it is responsible for and what it hides; a folder's
   main module (its `index.ts`, if it has one) also says what the folder owns.
 - **One decision, one place.** If one change edits two modules for one reason,
-  fix the leak first.
+  fix the leak first. Before writing a constant, a list of kinds, a union, a
+  regex, a path or a message, search for the one that already exists and import
+  it. A closed set is one `as const` array its type derives from;
+  `tests/repo/closed-sets.test.ts` fails when a copy of one it guards appears.
 - **Define errors out of existence.** Prefer a design where the bad case cannot
   happen (a missing file reads as `null`) over code that handles it.
 - **Pull complexity downward.** The module takes the complication, not its callers.
