@@ -1,0 +1,3 @@
+/* The window's one theme, with the classes of every component under src/ui, for a page of the screens' own. */
+@import "../../../src/ui/theme.css";
+@source "../../../src/ui";
