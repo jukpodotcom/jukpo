@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
+import { learnerMessage } from "../learner-message";
 import { replay } from "./replay";
 import { Simulation } from "../testing/simulator";
 import { ev, parsedOf, putLegacyDelete, tid } from "../testing/testkit";
@@ -82,12 +83,14 @@ describe("the record's Archive", () => {
     expect(kinds).toHaveLength(2);
   });
 
-  it("Delete forever refuses a live Space, and touches nothing", async () => {
+  it("Delete forever refuses a live Space, says why, and touches nothing", async () => {
     const port = fakePort();
     const record = await openRecord(port);
     const { id } = await oneSpace(record);
     const before = port.record.paths();
-    await expect(record.eraseSpace(id)).rejects.toBeInstanceOf(RecordError);
+    const refused = await record.eraseSpace(id).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(RecordError);
+    expect(learnerMessage(refused)).toContain("only an archived Space can be deleted forever");
     await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_ARCHIVED/);
     expect(port.record.paths()).toEqual(before);
   });

@@ -37,16 +37,25 @@ export class RecordError extends Error {
   }
 }
 
+/** Each change `writeRefusal` judges: the statuses a Space may have for it, and why another is refused, in words a learner reads. */
+const WRITES = {
+  edit: { may: ["live"], why: "only a live Space can be changed" },
+  archive: { may: ["live"], why: "only a live Space can be archived" },
+  unarchive: { may: ["archived"], why: "only an archived Space can be taken out of the Archive" },
+  erase: { may: ["archived", "deleted"], why: "only an archived Space can be deleted forever" },
+} as const satisfies Record<string, { may: readonly SpaceState["status"][]; why: string }>;
+
 /**
- * Why nothing may be written, or null if it may: the record made by a newer Jukpo, then (for `space`, as just read) a Space with
- * no events yet ("not-found"), one whose status is not among `may` (an edit needs it live; the Archive's events and Delete forever
- * need others), then one made by a newer Jukpo. Every check that a write may happen is this one, so each says the same.
+ * Why `write` may not happen, or null if it may: the record made by a newer Jukpo, then (for `space`, as just read) a Space with
+ * no events yet ("not-found"), one whose status `write` does not allow (with the reason), then one made by a newer Jukpo. Every
+ * check that a write may happen is this one, so each says the same.
  */
-export function writeRefusal(frozen: boolean, space?: Pick<SpaceState, "id" | "status" | "readOnly">, may: readonly SpaceState["status"][] = ["live"]): RecordError | null {
+export function writeRefusal(frozen: boolean, space?: Pick<SpaceState, "id" | "status" | "readOnly">, write: keyof typeof WRITES = "edit"): RecordError | null {
   if (frozen) return new RecordError("read-only", "The record was made by a newer Jukpo: update to change it.");
   if (!space) return null;
   if (space.status === "waiting") return new RecordError("not-found", `${space.id} has no events yet`);
-  if (!may.includes(space.status)) return new RecordError("read-only", `${space.id} is ${space.status}`);
+  const { may, why } = WRITES[write];
+  if (!(may as readonly string[]).includes(space.status)) return new RecordError("read-only", `${space.id} is ${space.status}: ${why}`);
   if (space.readOnly) return new RecordError("read-only", "This Space was made by a newer Jukpo: update to change it.");
   return null;
 }

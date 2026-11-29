@@ -346,9 +346,9 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     return h;
   };
   const space = (sid: SpaceId): SpaceHandle => opened(sid).handle;
-  /** Throws `writeRefusal`'s refusal for the record, or for `space` as just read, if there is one. */
-  const guard = (space?: SpaceState, may?: readonly SpaceState["status"][]) => {
-    const refused = writeRefusal(frozen, space, may);
+  /** Throws `writeRefusal`'s refusal for the record, or for `space` as just read and `write`, if there is one. */
+  const guard = (space?: SpaceState, write?: Parameters<typeof writeRefusal>[2]) => {
+    const refused = writeRefusal(frozen, space, write);
     if (refused) throw refused;
   };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
@@ -593,7 +593,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       await scope.refresh();
       const state = view(scope.fold, sid, rules);
       if (state.status === (from === "live" ? "archived" : "live")) return;
-      guard(state, [from]);
+      guard(state, from === "live" ? "archive" : "unarchive");
       await scope.append([{ kind, space: sid }]);
     });
 
@@ -680,7 +680,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const scope = ctx.scope(sid);
         await scope.refresh();
         const state = view(scope.fold, sid, rules);
-        guard(state, ["archived", "deleted"]);
+        guard(state, "erase");
         const gone = await erased();
         // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
         const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));

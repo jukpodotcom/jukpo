@@ -893,7 +893,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async archiveSpace(id) {
       const entry = listed().find((s) => s.id === id && s.status === "live");
       if (!record || !entry) return;
-      const refused = writeRefusal(record.readOnly, entry);
+      const refused = writeRefusal(record.readOnly, entry, "archive");
       if (refused) return set({ notice: learnerMessage(refused) });
       await commitArchive();
       const to = recovered(state.route, (s) => s === id);
