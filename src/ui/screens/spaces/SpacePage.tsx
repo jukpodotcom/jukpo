@@ -56,9 +56,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
-  const [left] = useState(() => ws.spaceViews.get(id));
-  const explicit = !!(route?.idea || route?.area);
-  const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
+  const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
+  const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
 
@@ -79,19 +78,18 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    const idea = left.idea;
-    if (!explicit && left.graph && idea && ideaIn(view.state, idea) !== undefined) ws.go({ page: "space", space: id, idea: idea as IdeaId });
-  }, [view, ws, id, left, explicit]);
+    if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.go({ page: "space", space: id, idea: left.idea as IdeaId });
+  }, [view, ws, id, left]);
 
-  // The page scrolls back to where it was, unless the route names an idea or area (that scrolls to itself).
+  // The page scrolls back to where it was (`left.scroll` is null when the route names an idea or area: that scrolls to itself).
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   const showing = !!view && !graph;
   useEffect(() => {
     if (!showing || scrolled.current) return;
     scrolled.current = true;
-    if (!explicit && body.current) body.current.scrollTop = left.scroll;
-  }, [showing, explicit, left]);
+    if (left.scroll !== null && body.current) body.current.scrollTop = left.scroll;
+  }, [showing, left]);
 
   const select = (idea: IdeaId | null) => {
     if (!idea) ws.spaceViews.set(id, { idea: null });

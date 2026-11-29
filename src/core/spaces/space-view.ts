@@ -10,7 +10,7 @@
  * (stale ids are never an error, they are forgotten); and that a Space never seen reads as
  * `FRESH`. A caller reads a Space's state, changes a part of it, and says which Spaces and
  * areas still exist. What an explicit target (a search result, Back) shows is the route's, and
- * the page lets it win over what is remembered here.
+ * it wins over what is remembered here: `opening` is what the page puts back given its route.
  */
 import { isDefaultKept, type KeptView, type NotesDevice } from "../notes/notes-device";
 
@@ -30,8 +30,21 @@ type SpaceViewState = KeptView & SessionView;
 
 export const FRESH: SpaceViewState = { areas: {}, graph: false, idea: null, scroll: 0, camera: null };
 
+/** What a Space's page puts back as it opens. */
+export interface Opening {
+  /** The full graph was open. */
+  readonly graph: boolean;
+  /** The idea chosen in that graph, to choose again if the Space still has it. */
+  readonly idea: string | null;
+  /** Where the page was scrolled; null when the route names an idea or area (that scrolls to itself). */
+  readonly scroll: number | null;
+  readonly camera: Camera | null;
+}
+
 export interface SpaceViews {
   get(space: string): SpaceViewState;
+  /** How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then shows instead (only the graph's camera is kept). */
+  opening(space: string, route: { readonly idea?: string; readonly area?: string }): Opening;
   /** Changes some of a Space's state, apart from its areas (see `setAreaOpen`). */
   set(space: string, change: Partial<Omit<SpaceViewState, "areas">>): void;
   /** The learner unfolded (`open`) or folded one area of a Space; the others' choices stay as they were. */
@@ -53,6 +66,11 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
     });
   return {
     get,
+    opening(space, route) {
+      const left = get(space);
+      if (route.idea || route.area) return { graph: false, idea: null, scroll: null, camera: left.camera };
+      return { graph: left.graph, idea: left.graph ? left.idea : null, scroll: left.scroll, camera: left.camera };
+    },
     set(space, change) {
       const now = get(space);
       const next = { ...now, ...change };
