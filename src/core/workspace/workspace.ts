@@ -53,8 +53,7 @@
  * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
-import { exportEverything, exportNote, exportNotes, exportNotice, NOTE_GONE } from "../notes/export";
-import { keptOf, type Kept } from "../notes/all-notes";
+import { exportEverything, exportNotice, exportSpace, NOTE_GONE, readExported } from "../notes/export";
 import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
@@ -780,24 +779,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         set({ notice: null });
         // What was typed is written first, so the files are what the learner sees; the notes are read from the record after.
         await (scope === "everything" ? notebooks.flush() : notebooks.get(scope.space).saveAll());
-        /** A Space's title, its notes as files hold them, and each idea's highlights. */
-        const spaceOf = async (id: SpaceId) => {
-          const handle = r.space(id);
-          const [st, cards] = await Promise.all([handle.state(), handle.notes()]);
-          const kept = new Map<string, readonly Kept[]>(st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)));
-          return { title: st.title, cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })), kept };
-        };
-        let out;
-        if (scope === "everything") out = exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => spaceOf(s.id))));
-        else {
-          const one = await spaceOf(scope.space);
-          const card = scope.note === undefined ? undefined : one.cards.find((c) => c.key === scope.note);
-          // One note asked for is that note or nothing: never the whole Space in its place.
-          if (scope.note !== undefined && !card) {
-            set({ notice: NOTE_GONE });
-            return null;
-          }
-          out = card ? exportNote(one.title, card, one.kept.get(card.key) ?? []) : exportNotes(one.title, one.cards, one.kept);
+        const out = scope === "everything" ? exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => readExported(r.space(s.id))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
+        if (!out) {
+          set({ notice: NOTE_GONE });
+          return null;
         }
         return await port.shell.exportNotes(out.folder, out.files);
       } catch (e) {
