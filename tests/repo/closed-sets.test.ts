@@ -18,19 +18,12 @@ function sources(dir: string): string[] {
 
 const OPENER = `["'](?:hook|problem|worked|take)["']`;
 
-const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[]; left?: readonly string[] }[] = [
-  {
-    what: "the Unsorted area's id",
-    owner: "src/core/record/replay.ts",
-    patterns: [/["'`]unsorted["'`]/],
-    // Not yet moved to `UNSORTED`: these modules are another change's to edit.
-    left: ["src/core/record/record.ts", "src/core/record/space.ts"],
-  },
+const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] }[] = [
+  { what: "the Unsorted area's id", owner: "src/core/record/replay.ts", patterns: [/["'`]unsorted["'`]/] },
   {
     what: "the Space notebook's key",
     owner: "src/core/notes/notes.ts",
     patterns: [/\b(?:note|current|key|ref)\s*[!=]==\s*["']space["']/, /\b(?:key|ref|note|current):\s*["']space["']/, /\b(?:get|show|open|row|noteIn|notePath|readNote|startNote)\((?:[^()]*,\s*)?["']space["']\s*[,)]/],
-    left: ["src/core/record/record.ts", "src/core/record/space.ts"],
   },
   { what: "the Space notebook's title", owner: "src/core/notes/notes.ts", patterns: [/["'`>]\s*Space notebook\s*["'`<]/] },
   {
@@ -44,14 +37,14 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[];
 const files = sources("src").map((path) => ({ path: path.split("\\").join("/"), text: readFileSync(path, "utf8") }));
 
 describe("a closed set is spelled out only by its owner", () => {
-  it.each(SETS)("$what", ({ owner, patterns, left = [] }) => {
+  it.each(SETS)("$what", ({ owner, patterns }) => {
     const copies = files
-      .filter((f) => f.path !== owner && !left.includes(f.path))
+      .filter((f) => f.path !== owner)
       .flatMap((f) => f.text.split("\n").flatMap((line, i) => (patterns.some((p) => p.test(line)) ? [`${f.path}:${i + 1}: ${line.trim()}`] : [])));
     expect(copies).toEqual([]);
   });
 
   it("reads the owners it names", () => {
-    for (const { owner, left = [] } of SETS) for (const path of [owner, ...left]) expect(files.some((f) => f.path === path), path).toBe(true);
+    for (const { owner } of SETS) expect(files.some((f) => f.path === owner), owner).toBe(true);
   });
 });

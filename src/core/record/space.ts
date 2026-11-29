@@ -30,14 +30,14 @@ import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
 import { newId, type AreaId, type CardId, type ChecklistId, type EventId, type Id, type IdeaId, type KeyPointId, type MustHaveId, type QuestionId, type SpaceId, type WrongId } from "../ids";
 import type { Scope } from "./log";
-import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "../notes/notes";
+import { copyNote, copyNotesToSplitSpace, ideaNotes, listNotes, mergeNotes, readNote, SPACE_NOTEBOOK, startNote, writeNote, type Note, type NoteCard, type NoteRef } from "../notes/notes";
 import { learningOf } from "../learning";
 import { validateFillQuestion } from "../learning/fill";
 import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
-import { belongsTo, ideaIn, lessonHomes, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { belongsTo, ideaIn, lessonHomes, UNSORTED, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -398,7 +398,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       if (!now || now.length !== items.length || !items.every((x) => now.includes(x))) throw new RecordError("stale", `${container} is not what the change was worked out from`);
     }
   };
-  const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== "unsorted").map((a) => a.id);
+  const areaOrder = (state: SpaceState) => state.areas.filter((a) => a.id !== UNSORTED).map((a) => a.id);
   const ideaOrder = (state: SpaceState, area: AreaId) => findArea(state, area)?.ideas.map((i) => i.id) ?? [];
   const keyPointOrder = (state: SpaceState, idea: IdeaId) => ideaIn(state, idea)?.keyPoints.map((k) => k.id) ?? [];
 
@@ -472,7 +472,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const notesOf = async (state: SpaceState, fold: Fold, refresh?: (other: Scope) => Promise<unknown>): Promise<NoteCard[]> => {
     await catchUpSplitNotes(state, fold, refresh);
     const learning = learningOf(state, rules, ctx.port.clock.now());
-    const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
+    const ideas = state.areas.flatMap((area) => area.ideas.map((i) => ({ id: i.id, title: i.title, area: area.id === UNSORTED ? null : area.title, origin: originOf(fold, i.id), ready: learning.ideas.get(i.id)?.points.some((p) => p.ready) ?? false })));
     const live = new Set(ideas.map((i) => i.id));
     const removed = (await ideaNotes(ctx.port, home)).filter((i) => !live.has(i)).map((idea) => ({ idea, title: fold.entities.get(idea)?.get<string>("title") ?? "" }));
     return listNotes(ctx.port, home, state, ideas, removed);
@@ -757,8 +757,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return { drafts: [{ kind: "highlight", ...highlight }], result: (events: Event[]) => events[0]!.id };
       }),
 
-    readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === "space" ? null : originOf(fold, ref.idea)))),
-    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === "space" ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === "space" ? null : originOf(fold, ref.idea)))),
+    readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === SPACE_NOTEBOOK ? null : originOf(fold, ref.idea)))),
+    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === SPACE_NOTEBOOK ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === SPACE_NOTEBOOK ? null : originOf(fold, ref.idea)))),
     writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
     notes: () => read((state, fold) => notesOf(state, fold)),
     removedNotes: () =>
