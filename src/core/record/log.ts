@@ -6,8 +6,9 @@
  * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, `<home>` a Space's folder
  * (`spaceHome`: `spaces/<id>`) or the record's root for its own log, one event
  * per line, written only by the device it is named for; a new month starts a
- * new file. Every reader walks the logs through `logFiles` (erasure's rule
- * too), so what counts as a log is decided once. A Space's replay set is its
+ * new file. Every reader of the record walks the logs through `logFiles`, so
+ * what counts as a log is decided once; erasure alone reads every file under
+ * `log/` (`everyFileOfLogs`), whatever its name. A Space's replay set is its
  * own logs plus those of every Space it came from (a split's source and its
  * other successors, a merge's sources), transitively; the record's bridges are
  * a log of their own with no sources.
@@ -45,7 +46,8 @@ export const logPath = (home: string, dev: DeviceId, month: string) => `${logDir
 
 /**
  * Every log file in `home`, as `files` lists them. Only a folder named by a device id is a device's, and only a file named
- * `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one, by any reader.
+ * `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one, by any reader
+ * of the record. Erasure alone looks further (`everyFileOfLogs`).
  */
 export async function* logFiles<E extends { name: string; kind: "file" | "dir" }>(files: { list(path: string): Promise<E[]> }, home: string): AsyncGenerator<{ path: string; dev: DeviceId; month: string; entry: E }> {
   for (const dev of await files.list(logDir(home))) {
@@ -55,6 +57,21 @@ export async function* logFiles<E extends { name: string; kind: "file" | "dir" }
       if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
       const month = file.name.slice(0, -".jsonl".length);
       yield { path: logPath(home, name, month), dev: name, month, entry: file };
+    }
+  }
+}
+
+/**
+ * Every file anywhere under `home`'s log folder, whatever its folder or name: what erasure judges by. A newer Jukpo may lay its
+ * logs out in a way `logFiles` does not recognise, and Delete forever cannot be undone, so nothing there goes unread before it.
+ */
+export async function* everyFileOfLogs(files: { list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]> }, home: string): AsyncGenerator<string> {
+  const folders = [logDir(home)];
+  for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+    for (const entry of await files.list(folder)) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.kind === "dir") folders.push(path);
+      else yield path;
     }
   }
 }

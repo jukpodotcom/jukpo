@@ -498,6 +498,18 @@ describe("when in doubt, nothing is erased", () => {
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
   });
 
+  it("a newer Jukpo's line in a log this one does not recognise as one still stops erasing", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await record.archiveSpace(id);
+    const newer = JSON.stringify({ id: tid("e", "nw"), kind: "space.reshape", v: 1, h: [Number.MAX_SAFE_INTEGER - 1, 0], dev: tid("d", "b"), at: 1, tz: 0, map: true });
+    port.record.put(`spaces/${id}/log/not-a-device/2026-11.events`, `${newer}\n`);
+    await expect(record.eraseSpace(id)).rejects.toThrow(/^NEWER/);
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NEWER/);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
+
   it("a Space deleted on one device while another merged it into a live Space is still read: not offered, not erased", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

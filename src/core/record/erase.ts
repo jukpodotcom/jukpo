@@ -15,7 +15,10 @@
  *
  * When in doubt it does not erase: a marker whose bytes are not exactly a
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
- * though it still stops writes into the folder.
+ * though it still stops writes into the folder; and every file under the
+ * Space's `log/` is judged, however it is named (`everyFileOfLogs`), so a
+ * newer Jukpo's line in a log laid out in a way this one does not read still
+ * stops it.
  *
  * What must stay true, and what a caller may rely on:
  * - **The marker comes first.** A crash after it and before the folder is gone
@@ -37,7 +40,7 @@
 import { Fold } from "./fold";
 import { parseLine } from "./events";
 import { isId, type SpaceId } from "../ids";
-import { logFiles, spaceHome, SPACES_FOLDER } from "./log";
+import { everyFileOfLogs, spaceHome, SPACES_FOLDER } from "./log";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
@@ -128,7 +131,7 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
   if (marker !== null && !isMarker(space, marker)) throw new EraseRefused("MARKER_DAMAGED", space);
   if (marker === null) {
     const texts: string[] = [];
-    for await (const { path } of logFiles(ops, spaceHome(space))) texts.push((await ops.readText(path)) ?? "");
+    for await (const path of everyFileOfLogs(ops, spaceHome(space))) texts.push((await ops.readText(path)) ?? "");
     const check = eraseCheck(space, texts);
     if (!check.gone) throw new EraseRefused("NOT_ARCHIVED", space);
     if (check.newer) throw new EraseRefused("NEWER", space);
