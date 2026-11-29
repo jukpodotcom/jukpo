@@ -77,6 +77,7 @@ import { ModelError, NEAR, toModelError, type Models, type Work as Calls } from 
 import { RecordError } from "../record/context";
 import { bankShort, firstNeed, firstSizeOf, haveOf, needsWhole, refillNeed, runningOut, spentTransfers, weightOf } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
+import { DAY_MS } from "../learning/schedule";
 import type { Rules } from "../learning/rules";
 import type { ModelErrorCode, ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
@@ -277,7 +278,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const replacing = new Map<IdeaId, { keyPoint: KeyPointId; prompt: string; note: string | null; failures: number; retryAt: number }[]>();
   /** When each idea's lesson was last written again (the last day's). */
   const rewrites = new Map<IdeaId, number[]>();
-  const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < 86_400_000);
+  const recent = (idea: IdeaId): number[] => (rewrites.get(idea) ?? []).filter((at) => deps.now() - at < DAY_MS);
   const checkFailed = new Map<IdeaId, { failures: number; retryAt: number }>();
   /** Upkeep that left an idea's bank short, and why: the same reason waits for `retryAt`; a new one (an answer, a report) does not. */
   const upkeepPaused = new Map<IdeaId, { tries: number; retryAt: number; reason: string }>();
