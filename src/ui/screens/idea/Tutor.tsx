@@ -10,12 +10,20 @@
  * exactly while this panel is mounted, `useOfferAsk`): "Explain this simpler" opens the panel and asks at once; "Ask about this" opens it with the words quoted
  * above an empty ask box, which takes the focus. The quote goes with the next question, or is taken off with its ×;
  * while it is there, the panel's Explain explains the quote.
+ *
+ * The reply as it arrives: each new block fades in and a solid caret follows the last (both CSS, `reply-stream` in
+ * the theme, so Prose is untouched and Reduce motion simply shows the blocks), the work mark and Stop below it; once
+ * it is done, a quiet Copy puts its text (the Markdown it was written in) on the clipboard.
+ *
+ * Adapted from Beautiful UI's StreamingText and StreamText (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
-import { Loader2, MessageCircle, X } from "lucide-react";
+import { Copy, MessageCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ABOUT_SELECTION, type AboutSelection, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
+import { WorkMark } from "../../components/WorkMark";
+import { TUTOR } from "../../app/words";
 import { useTutor, useWorkspace } from "../../app/workspace";
 import { Prose } from "../../content/prose/Prose";
 import { useOfferAsk } from "./SelectionToolbar";
@@ -88,16 +96,61 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
           {mine.passage && <p data-testid="tutor-reply-about" className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint">About: “{mine.passage}”</p>}
           {mine.question && <p className="text-small text-faint">You asked: {mine.question}</p>}
           <ThinkingNotes thoughts={mine.thoughts} settled={mine.thought} />
-          {mine.text !== "" && <Prose text={mine.text} />}
+          {mine.text !== "" && (
+            <div data-testid="tutor-reply-text" className="reply-stream" data-streaming={streaming || undefined}>
+              <Prose text={mine.text} />
+            </div>
+          )}
           {streaming && (
             <p role="status" className="flex items-center gap-2 text-small text-faint">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing…
-              <Button variant="quiet" onClick={() => tutor.stop()}>Stop</Button>
+              <WorkMark /> {TUTOR.writing}
+              <Button variant="quiet" onClick={() => tutor.stop()}>{TUTOR.stop}</Button>
             </p>
           )}
+          {mine.status === "done" && mine.text !== "" && <CopyReply text={mine.text} />}
           {mine.status === "failed" && <p role="alert" data-testid="tutor-error" className="text-body text-danger">{mine.error}</p>}
         </div>
       )}
     </section>
   );
+}
+
+/** How long "Copied" stays beside Copy. */
+const COPIED_MS = 2000;
+
+/** The quiet row under a finished reply: Copy, and "Copied" said (and shown) for a moment after. */
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (copied === 0) return;
+    const t = setTimeout(() => setCopied(0), COPIED_MS);
+    return () => clearTimeout(t);
+  }, [copied]);
+  // Pulled left by the button's own padding, so its icon lines up with the reply's text.
+  return (
+    <div className="-ml-2.5 flex items-center gap-2">
+      <Button variant="quiet" onClick={() => copyText(text) && setCopied((n) => n + 1)}>
+        <Copy className="size-3.5" aria-hidden /> {TUTOR.copy}
+      </Button>
+      <span role="status" className="text-small text-faint">{copied > 0 ? TUTOR.copied : ""}</span>
+    </div>
+  );
+}
+
+/**
+ * Puts `text` on the clipboard as the copy the learner asked for, through the page's own copy (the press is the
+ * gesture), so no port is needed: the main process grants the renderer no clipboard permission and no text-taking
+ * clipboard operation.
+ */
+function copyText(text: string): boolean {
+  const put = (e: ClipboardEvent) => {
+    e.clipboardData?.setData("text/plain", text);
+    e.preventDefault();
+  };
+  document.addEventListener("copy", put, { once: true });
+  try {
+    return document.execCommand("copy");
+  } finally {
+    document.removeEventListener("copy", put);
+  }
 }

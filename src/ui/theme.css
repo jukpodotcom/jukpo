@@ -267,9 +267,28 @@ button, input { font: inherit; color: inherit; }
   background-clip: text;
   animation: shimmer-text 2.4s linear infinite;
 }
+/*
+ * The tutor's reply as it arrives (`reply-stream` around its Prose): each new block fades in once, as it is first
+ * drawn, and while the reply is written (`data-streaming`) a solid ink caret follows its last block. The caret is
+ * drawn content with no text, so a screen reader never meets it; it does not blink, and it goes when the reply is done.
+ */
+.reply-stream > div > * {
+  transition: opacity 150ms ease-out;
+  @starting-style { opacity: 0; }
+}
+.reply-stream[data-streaming] > div > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--ink);
+}
 @media (forced-colors: active) {
   .work-mark > span { forced-color-adjust: none; background: CanvasText; }
   .shimmer { color: CanvasText; background: none; }
+  .reply-stream[data-streaming] > div > :last-child::after { forced-color-adjust: none; background: CanvasText; }
 }
 
 /*
