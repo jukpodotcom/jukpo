@@ -32,6 +32,7 @@
 import { ModelError, NEAR, onThoughts, type Models, type Work } from "../models/models";
 import { streamed, type StreamedOptions } from "../models/streamed";
 import type { ModelRef } from "../types";
+import { iconShortlist, type IconShortlist } from "../look/style";
 import type { SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import type { ChatMessage } from "../port";
 import { BRIDGES_ROWS, BRIDGES_TASK, bridgesRequest, readBridgeDrafts, type BridgeDraft } from "./bridges";
@@ -89,6 +90,24 @@ export interface Drafting {
   bridges(pairs: readonly Candidate[], work?: Work): Drafted<BridgeDraft[]>;
 }
 
+/** A Space's request offers icons from the catalogue: it is asked for once the shortlist is in hand, and a stop before then asks nothing. */
+function withIcons<T>(start: (icons: IconShortlist) => Drafted<T>): Drafted<T> {
+  let stopped = false;
+  let current: Drafted<T> | null = null;
+  const result = iconShortlist().then((icons) => {
+    if (stopped) throw new ModelError("STOPPED", "Stopped.");
+    current = start(icons);
+    return current.result;
+  });
+  return {
+    result,
+    stop() {
+      stopped = true;
+      current?.stop();
+    },
+  };
+}
+
 export function createDrafting(models: Models): Drafting {
   /** A draft: the value of one streamed reply, read by the task's checks. */
   const draft = <T, P = never>(task: TaskId, request: { readonly system: SystemPrompt; readonly messages: readonly ChatMessage[] }, options: StreamedOptions<T, P>): Drafted<T> => {
@@ -99,8 +118,8 @@ export function createDrafting(models: Models): Drafting {
   const thinking = (onThinking: ((thoughts: string) => void) | undefined) => (onThinking ? { onStatus: onThoughts(onThinking) } : {});
 
   return {
-    space: (goal, onPartial, onThinking) => draft(SPACE_TASK, spaceRequest(goal), { about: {}, preview: { of: previewSpace, show: onPartial }, read: (t) => readSpaceDraft(t, goal), ...thinking(onThinking) }),
-    spaceOrAsk: (goal, asking, onPartial, onThinking) => draft(SPACE_TASK, spaceRequest(goal, asking), { about: {}, preview: { of: previewSpace, show: onPartial }, read: (t) => readSpaceReply(t, goal, asking.mayAsk === true), ...thinking(onThinking) }),
+    space: (goal, onPartial, onThinking) => withIcons((icons) => draft(SPACE_TASK, spaceRequest(goal, icons), { about: {}, preview: { of: previewSpace, show: onPartial }, read: (t) => readSpaceDraft(t, icons, goal), ...thinking(onThinking) })),
+    spaceOrAsk: (goal, asking, onPartial, onThinking) => withIcons((icons) => draft(SPACE_TASK, spaceRequest(goal, icons, asking), { about: {}, preview: { of: previewSpace, show: onPartial }, read: (t) => readSpaceReply(t, icons, goal, asking.mayAsk === true), ...thinking(onThinking) })),
     ideas(input, onPartial, onThinking) {
       let current: { stop(): void } | null = null;
       let stopped = false;

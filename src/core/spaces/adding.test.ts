@@ -1,11 +1,12 @@
-/** Adding the learner's own area or idea to a Space (`addArea`, `addIdea` in spaces.ts), through the fake model and an in-memory record. */
+/** Adding the learner's own area or idea to a Space (`addArea` in area-work.ts, `addIdea` in adding.ts), through the fake model and an in-memory record. */
 import { describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
 import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
-import { ADD_LIMITS, createSpaceWork, newAreaProblem, newIdeaProblem, type SpaceWork } from "./spaces";
+import { createSpaceWork, type SpaceWork } from "./spaces";
+import { ADD_LIMITS, newAreaProblem, newIdeaProblem } from "./names";
 import type { AreaId } from "../ids";
 import type { CompleteRequest } from "../port";
 import { readEvents } from "../record/log";

@@ -4,14 +4,11 @@
  * per refresh, whatever the page, and the counts are pinned so a second reading cannot come back unnoticed. (A Space whose
  * logs changed is read once more for its activity's days, which are kept only until they change.)
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "../testing/fake-port";
 import type { IdeaId, SpaceId } from "../ids";
 import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
-import { whenIconsLoaded } from "../look/style";
-
-beforeAll(() => whenIconsLoaded());
 
 /**
  * A record of `n` Spaces, each with an area, two ideas and a key point, and a bridge between the first two. With `split`, the

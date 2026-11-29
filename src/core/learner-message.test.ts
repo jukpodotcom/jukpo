@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { learnerMessage } from "./learner-message";
+import { learnerMessage, workError } from "./learner-message";
 import { ModelError } from "./models/model-error";
 import { RecordError } from "./record/context";
 
@@ -25,5 +25,17 @@ describe("learnerMessage", () => {
     expect(learnerMessage(new Error(""))).toBe("Something went wrong.");
     expect(learnerMessage(new Error("FAILED: "))).toBe("Something went wrong.");
     expect(learnerMessage(new RecordError("invalid", ""))).toBe("Something went wrong.");
+  });
+});
+
+describe("workError", () => {
+  const SAVE = "Something went wrong while saving, so nothing was changed. Try again.";
+  it("keeps a model's code and words", () => {
+    expect(workError(new ModelError("NO_MODEL", "Choose a model."), { "not-found": "Gone." })).toEqual({ code: "NO_MODEL", message: "Choose a model." });
+  });
+  it("says a refused write in the caller's words, and any other failure without a record's or the system's", () => {
+    expect(workError(new RecordError("not-found", "space s_1 has no area a_2"), { "not-found": "Gone." })).toEqual({ code: "RECORD", message: "Gone." });
+    expect(workError(new RecordError("stale", "space s_1 changed"), { "not-found": "Gone." })).toEqual({ code: "RECORD", message: SAVE });
+    expect(workError(new Error("ENOSPC: no space left on device, write '/home/x'"))).toEqual({ code: "RECORD", message: SAVE });
   });
 });

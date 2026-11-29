@@ -13,8 +13,8 @@
  *
  * What a caller may rely on: `styleOf` always answers (an icon that is in the
  * catalogue or null, and a hue); `searchIcons` is a pure ranking, and an empty
- * query is the whole catalogue in its own order; `iconShortlist` is a pure
- * choice of candidates from words.
+ * query is the whole catalogue in its own order; `iconShortlist` waits for
+ * the catalogue itself and answers a pure choice of candidates from words.
  */
 
 import type { RandomPort } from "../port";
@@ -38,8 +38,8 @@ let loading: Promise<void> | null = null;
 
 /**
  * Loads the icon catalogue (every Lucide icon's name and tags: a table of about 2,000 rows, kept out of
- * the main bundle and read here, once, when first wanted). Resolves when `icons()`, `searchIcons` and
- * `iconShortlist` can answer; asking again is the same promise. Until then `icons()` is empty and an icon
+ * the main bundle and read here, once, when first wanted). Resolves when `icons()` and `searchIcons`
+ * can answer; asking again is the same promise. Until then `icons()` is empty and an icon
  * name is taken at its shape (a Lucide name is lower-case words joined by hyphens).
  */
 export function whenIconsLoaded(): Promise<void> {
@@ -128,29 +128,36 @@ export function searchIcons(query: string): readonly IconEntry[] {
 
 const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "who", "about", "into", "from", "that", "this", "are", "you", "your", "want", "learn", "learning", "basics", "introduction", "intro", "guide", "understand", "understanding", "study", "know", "need", "can", "get", "use", "using"]);
 
+/** Picks the icons that might suit some words; only `iconShortlist()` makes one, so it never picks from a catalogue not yet loaded. */
+export type IconShortlist = (text: string, limit?: number) => readonly string[];
+
 /**
- * The icons that might suit some words (what a learner wrote, a drafted title): up to `limit`
- * catalogue names, best first. A word counts for an icon when it is a whole part of the
- * icon's name (most), starts one (more than a tag), or is one of its tags; a plural is its
- * singular. Nothing scores for words that match nothing, so the list can be empty.
+ * The shortlist of the icons that might suit some words (what a learner wrote, a drafted title), once the
+ * catalogue is loaded (it is loaded if need be): up to `limit` catalogue names, best first. A word counts for
+ * an icon when it is a whole part of the icon's name (most), starts one (more than a tag), or is one of its
+ * tags; a plural is its singular. Nothing scores for words that match nothing, so the list can be empty; a
+ * catalogue that cannot be loaded (a broken install) shortlists nothing, and a Space is made without an icon.
  */
-export function iconShortlist(text: string, limit = 40): readonly string[] {
-  const words = [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))];
-  if (words.length === 0) return [];
-  const scored: { id: string; score: number }[] = [];
-  for (const icon of icons()) {
-    const parts = icon.id.split("-");
-    let score = 0;
-    for (const w of words) {
-      if (icon.id === w) score += 8;
-      else if (parts.includes(w)) score += 5;
-      else if (parts.some((p) => p.startsWith(w))) score += 3;
-      else if (icon.keywords.includes(w)) score += 3;
-      else if (icon.keywords.some((k) => k.startsWith(w))) score += 1;
+export async function iconShortlist(): Promise<IconShortlist> {
+  const all = await whenIconsLoaded().then(icons, () => []);
+  return (text, limit = 40) => {
+    const words = [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)))];
+    if (words.length === 0) return [];
+    const scored: { id: string; score: number }[] = [];
+    for (const icon of all) {
+      const parts = icon.id.split("-");
+      let score = 0;
+      for (const w of words) {
+        if (icon.id === w) score += 8;
+        else if (parts.includes(w)) score += 5;
+        else if (parts.some((p) => p.startsWith(w))) score += 3;
+        else if (icon.keywords.includes(w)) score += 3;
+        else if (icon.keywords.some((k) => k.startsWith(w))) score += 1;
+      }
+      if (score > 0) scored.push({ id: icon.id, score });
     }
-    if (score > 0) scored.push({ id: icon.id, score });
-  }
-  return scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map((s) => s.id);
+    return scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map((s) => s.id);
+  };
 }
 
 /** A model's choice of icon, kept only if it is one of the candidates it was offered (and in the catalogue); otherwise null. */

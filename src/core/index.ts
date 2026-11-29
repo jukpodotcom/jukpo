@@ -69,8 +69,8 @@ export { historyRoute } from "./workspace/route";
 export type { Camera } from "./spaces/space-view";
 
 // Adding and splitting Spaces, areas and ideas.
-export type { SpaceWork, WorkError } from "./spaces/spaces";
-export { ADD_LIMITS, newIdeaProblem } from "./spaces/spaces";
+export type { SpaceWork } from "./spaces/spaces";
+export { ADD_LIMITS, newIdeaProblem } from "./spaces/names";
 export type { SplitsState } from "./spaces/splits";
 export { canSplitSpace } from "./spaces/splits";
 export type { Offer } from "./learning/size";
@@ -100,6 +100,7 @@ export { providersInUse } from "./models/models";
 export type { Models } from "./models/models";
 export type { TaskCalls } from "./models/call-log";
 export { learnerMessage } from "./learner-message";
+export type { WorkError } from "./learner-message";
 export { GUIDES, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
 export type { Tone } from "./models/providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";

@@ -34,12 +34,12 @@
  * regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { NEAR, toModelError, type Models } from "../models/models";
-import { RecordError } from "../record/context";
+import { NEAR, type Models } from "../models/models";
+import { workError, type Refusals, type WorkError } from "../learner-message";
 import { ideasFrom, type Place } from "../learning";
 import { DAY_MS } from "../learning/schedule";
 import type { Rules } from "../learning/rules";
-import type { ModelErrorCode, ModelStatus } from "../port";
+import type { ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
 import type { SpaceHandle } from "../record/space";
@@ -50,11 +50,6 @@ import { Stopped, type Work } from "./lesson-calls";
 import { createUpkeep } from "./upkeep";
 import { writeLesson, type Kept } from "./writing";
 import type { LessonPreview, Teaching as Teacher } from "../teaching";
-
-interface LessonError {
-  readonly code: ModelErrorCode | "RECORD";
-  readonly message: string;
-}
 
 /**
  * Where an idea's lesson stands: "writing" (the model is at work; `preview` is what the lesson has said so far, `step` which
@@ -69,7 +64,7 @@ export interface LessonState {
   /** What the model is doing right now (thinking, writing, the seconds so far), while a step waits on it; null otherwise. */
   readonly status: ModelStatus | null;
   readonly checking: boolean;
-  readonly error: LessonError | null;
+  readonly error: WorkError | null;
 }
 
 /** Whether the job is at work: writing the lesson, or (a first lesson, kept) writing its first bank. */
@@ -161,11 +156,8 @@ interface LessonsDeps {
   changed(): Promise<void>;
 }
 
-const errorOf = (e: unknown): LessonError => {
-  if (e instanceof RecordError) return { code: "RECORD", message: "That idea is no longer there, so nothing was saved." };
-  const m = toModelError(e);
-  return { code: m.code, message: m.message };
-};
+/** The record's refusals, in the learner's words. */
+const REFUSED: Refusals = { "not-found": "That idea is no longer there, so nothing was saved." };
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
@@ -385,7 +377,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           return;
         }
         jobRetry.failed(idea);
-        setState(job, { phase: "failed", step: null, preview: null, status: null, error: errorOf(e) });
+        setState(job, { phase: "failed", step: null, preview: null, status: null, error: workError(e, REFUSED) });
       } finally {
         release();
       }
