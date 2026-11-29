@@ -14,7 +14,7 @@
  * list of providers and their order are the core's (`PROVIDER_IDS`); a provider
  * with no entry here still gets a row, named by its id.
  */
-import type { Platform, ProviderId, ProviderStatus } from "../port";
+import type { PlanId, Platform, ProviderId, ProviderStatus } from "../port";
 
 interface ProviderGuide {
   readonly name: string;
@@ -23,18 +23,20 @@ interface ProviderGuide {
   readonly about: string;
   /** One quiet line under `about` for a provider whose behaviour the learner should know before turning it on. */
   readonly caution?: string;
-  /** For a provider reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn when that fails, and the sign-in button's words. */
-  readonly cli?: {
-    readonly name: string;
-    /** Each word for word from the vendor's install docs: macOS and Linux (`unix`), Windows PowerShell (`windows`). */
-    readonly install: { readonly unix: string; readonly windows: string };
-    /** The vendor's install guide; opened by the main process (https only). */
-    readonly guide: string;
-    readonly signIn: string;
-  };
 }
 
-export const GUIDES: Readonly<Record<ProviderId, ProviderGuide>> = {
+/** For a plan, reached through the person's own CLI: what it is called in a sentence, how to install it, where to turn when that fails, and the sign-in button's words. */
+interface CliGuide {
+  readonly name: string;
+  /** Each word for word from the vendor's install docs: macOS and Linux (`unix`), Windows PowerShell (`windows`). */
+  readonly install: { readonly unix: string; readonly windows: string };
+  /** The vendor's install guide; opened by the main process (https only). */
+  readonly guide: string;
+  readonly signIn: string;
+}
+
+/** Each provider's guide: a plan's (`PLAN_IDS`) has its CLI's, and no other has one. */
+export const GUIDES: { readonly [P in ProviderId]: ProviderGuide & (P extends PlanId ? { readonly cli: CliGuide } : { readonly cli?: never }) } = {
   antigravity: {
     name: "Antigravity",
     maker: "Google Gemini",
@@ -70,9 +72,6 @@ export const providerMaker = (id: ProviderId): string | null => GUIDES[id]?.make
 
 /** A provider's name: "Claude". */
 export const providerName = (id: ProviderId): string => GUIDES[id]?.name ?? String(id);
-
-/** Whether `id` is reached through the person's own CLI, signed in there. */
-export const isPlan = (id: ProviderId): boolean => GUIDES[id]?.cli !== undefined;
 
 /** A link as a person reads it: no scheme. */
 export const showLink = (url: string): string => url.replace(/^https?:\/\//, "");

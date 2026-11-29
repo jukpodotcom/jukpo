@@ -40,7 +40,7 @@
  * task; and no provider, key or address is visible here.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, PlanId, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
@@ -136,7 +136,7 @@ export interface Models {
   resetTasks(): Promise<void>;
   providers(check?: boolean): Promise<ProviderStatus[]>;
   setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
-  signIn(id: Exclude<ProviderId, "openai">): Promise<void>;
+  signIn(id: PlanId): Promise<void>;
   tiers(): Promise<Tiers>;
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
   /** Whether a reply's thoughts may be shown to the learner (per device; on unless turned off). */

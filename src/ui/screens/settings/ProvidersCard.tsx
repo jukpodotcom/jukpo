@@ -9,7 +9,7 @@
  */
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { learnerMessage, connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
+import { learnerMessage, connectSteps, GUIDES, isPlan, openaiChange, planAdvice, showLink, statusLine, type PlanId, type ProviderId, type ProviderStatus, type Tone } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Switch, TextInput } from "../../components/Controls";
@@ -65,7 +65,7 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
               {GUIDES[status.id].caution}
             </p>
           )}
-          {isPlan(status.id) ? <PlanSteps status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
+          {isPlan(status.id) ? <PlanSteps plan={status.id} status={status} providers={providers} /> : <ApiFields status={status} providers={providers} />}
           {error && (
             <p role="alert" className="text-danger">
               {error}
@@ -77,10 +77,11 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
   );
 }
 
-function PlanSteps({ status, providers }: { status: ProviderStatus; providers: Providers }) {
+/** `plan` is `status.id`, known to be a plan's. */
+function PlanSteps({ plan, status, providers }: { plan: PlanId; status: ProviderStatus; providers: Providers }) {
   const advice = planAdvice(status);
   const steps = connectSteps(status, providers.platform);
-  const cli = GUIDES[status.id].cli!;
+  const cli = GUIDES[plan].cli;
   const [copied, setCopied] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   // "Copied" is true for a moment only, so a second copy is seen to happen.
@@ -111,14 +112,14 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
                   <code data-testid="install-command" className="min-w-0 flex-1 select-text break-all rounded-control border border-line bg-recessed px-2.5 py-2 font-mono text-tiny">
                     {step.command}
                   </code>
-                  <Button onClick={() => void attempt(() => shell.copyInstallCommand(status.id as Exclude<ProviderId, "openai">), () => setCopied(step.command!))} aria-label="Copy the install command">
+                  <Button onClick={() => void attempt(() => shell.copyInstallCommand(plan), () => setCopied(step.command!))} aria-label="Copy the install command">
                     {copied === step.command ? <Check className="size-3.5 text-sage-ink" /> : <Copy className="size-3.5" />}
                     {copied === step.command ? "Copied" : "Copy"}
                   </Button>
                 </div>
               )}
               {step.guide && (
-                <button type="button" onClick={() => void attempt(() => shell.openGuide(status.id as Exclude<ProviderId, "openai">))} className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline">
+                <button type="button" onClick={() => void attempt(() => shell.openGuide(plan))} className="mt-1 inline-flex items-center gap-1 text-sage-ink underline-offset-2 hover:underline">
                   {showLink(step.guide)}
                   <ExternalLink className="size-3.5" />
                 </button>
@@ -135,7 +136,7 @@ function PlanSteps({ status, providers }: { status: ProviderStatus; providers: P
       {status.enabled && (
         <div className="flex gap-2">
           {status.state === "signed-out" && (
-            <Button variant="primary" disabled={providers.signingIn === status.id} onClick={() => void providers.signIn(status.id as Exclude<ProviderId, "openai">)}>
+            <Button variant="primary" disabled={providers.signingIn === status.id} onClick={() => void providers.signIn(plan)}>
               {providers.signingIn === status.id ? "Waiting for your browser…" : cli.signIn}
             </Button>
           )}

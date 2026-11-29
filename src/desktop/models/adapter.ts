@@ -56,7 +56,7 @@
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type PlanId, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
 import type { CallLine } from "../../core/models/call-log";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
@@ -203,7 +203,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     };
   }
   /** Sign-ins under way: a second call for the same provider gets the one running, not a second browser flow. */
-  const signingIn = new Map<ProviderId, Promise<void>>();
+  const signingIn = new Map<PlanId, Promise<void>>();
   const epoch = options.epoch ?? (() => Date.now());
   /** The last good usage reading of each provider, and those a reply has ended on since. */
   const readings = new Map<ProviderId, { reading: PlanReading | null; at: number }>();
@@ -313,7 +313,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     },
 
     signIn(id) {
-      if (id !== "claude" && id !== "codex" && id !== "antigravity") return Promise.reject(invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead."));
+      if (!isPlan(id)) return Promise.reject(invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead."));
       const running = signingIn.get(id);
       if (running) return running;
       const { controller, done } = admit(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));

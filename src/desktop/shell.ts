@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
-import type { AppInfo, ExportFile, Platform, ProviderId, ShellPort, StorageInfo } from "../core/port";
+import type { AppInfo, ExportFile, PlanId, Platform, ShellPort, StorageInfo } from "../core/port";
 import { exportFilesProblem, isExportName, MAX_EXPORT_BYTES, MAX_EXPORT_FILES, MAX_NAME } from "./bridge";
 import { GUIDES, installCommand } from "../core/models/providers";
 import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./files/places";
@@ -62,12 +62,12 @@ export function createShell(host: ShellHost): ShellPort {
     async about(): Promise<AppInfo> {
       return { version: host.version, platform };
     },
-    async copyInstallCommand(provider: Exclude<ProviderId, "openai">) {
+    async copyInstallCommand(provider: PlanId) {
       const install = GUIDES[provider]?.cli?.install;
       if (!install) throw new Error("EINVAL: that provider has no install command");
       host.clipboardWrite(installCommand(install, platform));
     },
-    async openGuide(provider: Exclude<ProviderId, "openai">) {
+    async openGuide(provider: PlanId) {
       const url = GUIDES[provider]?.cli?.guide;
       if (!url || !url.startsWith("https://")) throw new Error("EINVAL: that provider has no install guide");
       await host.openExternal(url);
