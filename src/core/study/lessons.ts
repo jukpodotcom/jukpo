@@ -72,7 +72,7 @@
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import { ModelError, NEAR, toModelError, type Models, type Work as Calls } from "../models/models";
+import { ModelError, NEAR, toModelError, type Models } from "../models/models";
 import { RecordError } from "../record/context";
 import { bankShort, firstNeed, firstSizeOf, haveOf, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers, weightOf } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
@@ -85,7 +85,9 @@ import type { SpaceHandle, TeachingQuestion } from "../record/space";
 import type { LessonId, ModelRef, Question } from "../types";
 import { MAX_COMPLAINTS } from "../teaching";
 import { createBackoff } from "./backoff";
-import type { BankPoint, Complaint, LessonPreview, LessonText, LessonWritten, RefillInput, RefillPoint, Teaching as Teacher } from "../teaching";
+import { createChecks, type CheckOwner } from "./check";
+import { contextsOf, factsOf, lessonText, pointsOf, Stopped, textOf, turn, type Facts, type Work } from "./lesson-calls";
+import type { BankPoint, Complaint, LessonPreview, LessonWritten, RefillInput, RefillPoint, Teaching as Teacher } from "../teaching";
 
 interface LessonError {
   readonly code: ModelErrorCode | "RECORD";
@@ -209,11 +211,6 @@ const errorOf = (e: unknown): LessonError => {
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
-/** What every bank call is told of the idea (`factsOf`). */
-type Facts = Pick<RefillInput, "space" | "idea" | "lesson" | "about">;
-
-class Stopped extends Error {}
-
 /** A lesson that passed and waits for its bank, kept so a retry does not pay for it again. */
 interface Kept {
   readonly lesson: LessonWritten;
@@ -223,13 +220,6 @@ interface Kept {
   readonly points: string;
 }
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
-
-/** Work that asks for model calls: who asked and how near it is (the scheduler's), and whether it was stopped. */
-interface Work extends Calls {
-  readonly stopped: () => boolean;
-  /** Told of each call as it is made, so the work's owner can end it. */
-  readonly onCall?: (stop: () => void) => void;
-}
 
 interface Job {
   idea: IdeaId;
@@ -336,12 +326,6 @@ export function createLessons(deps: LessonsDeps): Lessons {
   const distance = (space: SpaceId, idea: IdeaId) => (!spaceShown(space) ? NEAR.elsewhere : onScreen(idea) ? NEAR.idea : NEAR.space);
   const pump = () => deps.models.refreshWork();
   const workOf = (space: SpaceId, idea: IdeaId, asked: () => boolean, stopped: () => boolean = () => false, onCall?: (stop: () => void) => void): Work => ({ asked, distance: () => distance(space, idea), stopped, ...(onCall ? { onCall } : {}) });
-  async function turn<T>(work: Work, call: () => { result: Promise<T>; stop(): void }): Promise<T> {
-    if (work.stopped()) throw new Stopped();
-    const made = call();
-    work.onCall?.(() => made.stop());
-    return made.result;
-  }
 
   const setState = (job: Job, change: Partial<LessonState>) => {
     job.state = { ...job.state, ...change };
@@ -349,32 +333,6 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   const handleOf = (space: SpaceId): SpaceHandle | null => deps.record()?.space(space) ?? null;
-
-  /** A lesson as the filters read it: the opener, then each card. */
-  const lessonText = (lesson: { readonly opener: { readonly text: string }; readonly cards: readonly { readonly text: string }[] }): LessonText => ({ opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) });
-
-  /** The idea's lesson in the record, and its text. */
-  const textOf = async (handle: SpaceHandle, idea: IdeaId) => {
-    const lesson = await handle.lesson(idea);
-    return lesson ? { lesson, text: lessonText(lesson) } : null;
-  };
-
-  /** What every bank call is told of the idea: its Space, the idea and its lesson, and whose work it is (for the model work feed). */
-  const factsOf = (state: SpaceState, idea: IdeaView, lesson: LessonText, space: SpaceId): Facts => ({ space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson, about: { space, idea: idea.id } });
-
-  /**
-   * The key points as a bank call carries them, with their must-haves and wrong answers: those of `written` (a lesson just
-   * written: its criteria are not the record's yet), or else the record's.
-   */
-  const pointsOf = (idea: IdeaView, written?: LessonWritten["criteria"]): BankPoint[] =>
-    idea.keyPoints.map((k) => {
-      if (!written) return { id: k.id, text: k.text, mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) };
-      const c = written.find((x) => x.keyPoint === k.id);
-      return { id: k.id, text: k.text, mustHaves: c?.mustHaves ?? [], wrongs: c?.wrongs ?? [] };
-    });
-
-  /** Every context an idea's questions have had, retired or not. */
-  const contextsOf = (idea: IdeaView): string[] => [...new Set(idea.keyPoints.flatMap((k) => [...k.contextsSeen, ...k.bank.flatMap((q) => (q.context ? [q.context] : []))]))];
 
   // ---- topping a first bank up ------------------------------------------------------------------------------------
   /**
@@ -520,56 +478,21 @@ export function createLessons(deps: LessonsDeps): Lessons {
     return written === null ? "elsewhere" : "written";
   }
 
+  const checks = createChecks({ teaching: deps.teaching, aheadOn, workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => false, stopped, onCall), retry: checkRetry, changed: deps.changed });
+  /** The job as its lesson's check sees it: the check ends with it, and shows in its state. */
+  const ownerOf = (job: Job): CheckOwner => ({ stopped: () => job.stopped, onCall: (stop) => (job.stop = stop), checking: (on) => setState(job, { checking: on }) });
   /**
-   * Checks under way, by idea: the lesson's job and its upkeep both ask, and one call answers both (the second is told it did not
-   * fail). Each keeps its Space and its stop, so its Space going ends it, whoever asked.
+   * The idea's lesson checked, quietly: a failure freezes the idea, and one regeneration follows (unless the lesson checked was
+   * its job's rewrite, or `mayRegenerate` says no).
    */
-  const checking = new Map<IdeaId, { space: SpaceId; stopped: boolean; stop: () => void }>();
-
-  /** The independent check of the idea's current lesson, if it is a fact or a procedure and has none. Returns whether it failed. */
-  async function check(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null): Promise<boolean> {
-    if (!(await aheadOn())) return false;
-    if (checking.has(ideaId)) return false;
-    const under = { space, stopped: false, stop: () => {} };
-    checking.set(ideaId, under);
-    try {
-      return await checkOnce(space, handle, ideaId, job, under);
-    } finally {
-      checking.delete(ideaId);
-    }
-  }
-
-  async function checkOnce(space: SpaceId, handle: SpaceHandle, ideaId: IdeaId, job: Job | null, under: { stopped: boolean; stop: () => void }): Promise<boolean> {
-    const state = await handle.state();
-    const idea = ideaIn(state, ideaId);
-    if (!idea?.lesson || idea.lesson.checked || (idea.kind !== "fact" && idea.kind !== "procedure")) return false;
-    if (!checkRetry.ready(ideaId)) return false;
-    const read = await textOf(handle, ideaId);
-    if (!read || read.lesson.id !== idea.lesson.id) return false;
-    if (job) setState(job, { checking: true });
-    try {
-      // The check is never asked for: it waits for Prepare ahead (`check`), whoever asked for the lesson.
-      const checkWork = workOf(space, ideaId, () => false, () => under.stopped || !!job?.stopped, (stop) => (under.stop = stop));
-      const { value, by } = await turn(checkWork, () => {
-        const asked = deps.teaching.check({ idea: { title: idea.title, kind: idea.kind }, about: { space: handle.id, idea: ideaId }, points: idea.keyPoints.map((k) => ({ id: k.id, text: k.text })), lesson: [read.text.opener, ...read.text.cards].join("\n\n") }, idea.lesson!.by, checkWork);
-        if (job) job.stop = () => asked.stop();
-        return asked;
-      });
-      if (job?.stopped || under.stopped) return false;
-      await handle.recordCheck({ idea: ideaId, lesson: idea.lesson.id, by, ok: value.verdict.ok, independent: value.independent, ...(value.verdict.keyPoints.length > 0 ? { keyPoints: [...value.verdict.keyPoints] } : {}), ...(value.verdict.why ? { why: value.verdict.why } : {}) });
-      checkRetry.clear(ideaId);
-      await deps.changed();
-      return !value.verdict.ok;
-    } catch {
-      // Ended (its Space went): nothing is written, and nothing waits.
-      if (under.stopped || job?.stopped) return false;
-      // A check that could not be made is not written; it is asked for again after a pause.
-      checkRetry.failed(ideaId);
-      return false;
-    } finally {
-      if (job) setState(job, { checking: false });
-    }
-  }
+  const checkQuietly = (space: SpaceId, handle: SpaceHandle, idea: IdeaId, job: Job | null): void =>
+    detach(
+      (async () => {
+        if (!(await checks.run(space, handle, idea, job && ownerOf(job)))) return;
+        const now = ideaIn(await handle.state(), idea);
+        if (now && !job?.again && mayRegenerate(now)) await start(space, idea, "check");
+      })(),
+    );
 
   /** Whether a failed check may be answered with a regeneration: only if the lesson before it did not also fail. */
   const mayRegenerate = (idea: IdeaView): boolean => idea.lesson?.checked?.ok !== false || idea.earlierLessons[0]?.checked?.ok !== false;
@@ -675,13 +598,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
           if (after && after.complaints.length > 0) detach(start(space, idea, "reports"));
         }
         // The check goes on quietly; a failure freezes the idea, and one regeneration follows.
-        detach(
-          (async () => {
-            if (!(await check(space, handle, idea, job))) return;
-            const now = ideaIn(await handle.state(), idea);
-            if (now && !again && mayRegenerate(now)) await start(space, idea, "check");
-          })(),
-        );
+        checkQuietly(space, handle, idea, job);
         // Beside it, the rest of the bank: what was written is a first practice's worth, and upkeep brings it to the bank's size.
         if (outcome === "written") detach(maintainIdea(space, idea));
       } catch (e) {
@@ -718,7 +635,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
     (dueTopUp(idea) && mayTopUp(idea)) ||
     idea.keyPoints.some((k) => spentTransfers(k).length > 0) ||
     dueReplacements(idea.id).length > 0 ||
-    (!!idea.lesson && !idea.lesson.checked && (idea.kind === "fact" || idea.kind === "procedure") && checkRetry.ready(idea.id));
+    checks.due(idea);
 
   const lessonOf = async (space: SpaceId, idea: IdeaId) => {
     const handle = handleOf(space);
@@ -844,15 +761,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         release();
         // The check is prepared ahead and may wait long (with Prepare ahead off, until it is turned on): it goes on by itself, so
         // upkeep is over without it, and the learner's next ask (Keep practising) is never held behind it.
-        if (!entry.stopped) {
-          detach(
-            (async () => {
-              if (!(await check(space, handle, ideaId, null))) return;
-              const after = ideaIn(await handle.state(), ideaId);
-              if (after && mayRegenerate(after)) await start(space, ideaId, "check");
-            })(),
-          );
-        }
+        if (!entry.stopped) checkQuietly(space, handle, ideaId, null);
         await deps.changed();
       } catch {
         // Upkeep is quiet: the record is as it was, and it is tried again.
@@ -959,11 +868,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
         entry.stopped = true;
         entry.stop();
       }
-      for (const under of checking.values()) {
-        if (under.space !== space) continue;
-        under.stopped = true;
-        under.stop();
-      }
+      checks.forgetSpace(space);
     },
     async idle() {
       while (quiet.size > 0 || upkeep.size > 0) await Promise.all([...quiet, ...[...upkeep.values()].map((u) => u.done)]);
