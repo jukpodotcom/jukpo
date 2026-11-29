@@ -5,13 +5,13 @@
  * those still comes here only if the lesson being written opens otherwise than expected, and is read on at once). Its
  * buttons wait until the opener is whole.
  */
-import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { IdeaSession, Study } from "../../../../core";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { TextArea } from "../../../components/Controls";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
+import { WorkMark } from "../../../components/WorkMark";
 import { GUESS, OPENER_ACTIVITY, WAITING, WARM_UP, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
 import { Hint, type StepOf } from "./parts";
@@ -24,7 +24,7 @@ export function Opener({ step, hint, guess, take, onTake, study, leave }: { step
         <ActivityHeader kind={OPENER_ACTIVITY[step.opener.kind]} />
         {step.opener.kind === "problem" && <p className="text-small text-soft">{WARM_UP.line}</p>}
         <Prose text={step.opener.text} />
-        {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3 animate-spin" aria-hidden /> {WAITING.writing.openerStill}</p>}
+        {!step.whole && <p role="status" data-testid="opener-writing" className="flex items-center gap-2 text-small text-faint"><WorkMark /> {WAITING.writing.openerStill}</p>}
         <Hint mode={hint} />
         {step.opener.kind === "take" ? (
           <label className="flex flex-col gap-1.5">

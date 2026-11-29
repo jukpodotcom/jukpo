@@ -13,12 +13,13 @@
  * page's own: which of the head or a step shows, the writing line above a
  * step, and where the focus goes when the step changes by itself.
  */
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { HistoryRoute, IdeaSession, IdeaView, SpaceView, Study } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
+import { WorkMark } from "../../components/WorkMark";
 import { Notes } from "../../notes/Notes";
 import { Offers } from "../../splits/Offers";
 import { useSpaceView } from "../../app/useRead";
@@ -212,7 +213,7 @@ function WritingLine({ session }: { session: IdeaSession }) {
   return (
     <div className="flex flex-col items-start gap-1.5">
       <p role="status" data-testid="writing-status" className="flex items-center gap-2 text-small text-faint">
-        <Loader2 className="size-3 animate-spin" aria-hidden />
+        <WorkMark />
         {[WAITING.writing.status(w.cards, w.of, w.done), doing].filter(Boolean).join(" · ")}
       </p>
       <ThinkingNotes thoughts={session.lesson?.status?.thoughts} />

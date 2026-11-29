@@ -18,13 +18,13 @@
  * `confirmed`); this draws what it is told, plus the whole answer's word from
  * the marks shown (the core's `overallWord`). A button with no handler is not shown.
  */
-import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Verdict, type Tone } from "../components/Marks";
 import { Eyebrow, Foot, Part } from "../components/StepCard";
+import { WorkMark } from "../components/WorkMark";
 import { Line, Prose } from "../content/prose/Prose";
 import { fenced } from "../content/prose/fence";
 import { ANSWERED, WAITING } from "../app/words";
@@ -75,7 +75,7 @@ function Point({ p, waiting, onDispute }: { p: PointFeedback; /** The grader is 
   if (shown === null)
     return (
       <li data-testid="typed-point" data-state="reading" className="grid grid-cols-[6.5rem_1fr] items-start gap-x-3 gap-y-1">
-        <span className="inline-flex items-center gap-1.5 pt-px text-small text-faint">{waiting && <Loader2 className="size-3 animate-spin" aria-hidden />}{waiting ? ANSWERED.readingPoint : ""}</span>
+        <span className="inline-flex items-center gap-1.5 pt-px text-small text-faint">{waiting && <WorkMark />}{waiting ? ANSWERED.readingPoint : ""}</span>
         <p className="text-body font-medium text-faint"><Line text={p.text} /></p>
       </li>
     );
@@ -135,7 +135,7 @@ export function TypedFeedback({ points, summary, reading, compare, onDispute, on
             <div className="flex flex-col gap-0.5">
               {!read && (
                 <p className="flex flex-wrap items-center gap-x-1.5">
-                  {reading && <Loader2 className="size-3 animate-spin" aria-hidden />}
+                  {reading && <WorkMark />}
                   <span data-testid="feedback-state" className="text-soft">{reading ? "Reading your answer\u2026" : "The grader will read it later."}</span>
                   <span>{reading ? WAITING.grading : WAITING.gradingLater}</span>
                 </p>

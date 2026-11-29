@@ -12,7 +12,6 @@
  * and why some answers were practice. It never shows a count of what waits,
  * a streak or red.
  */
-import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import type { Close, IdeaSession, SittingState, Study } from "../../../core";
 import { ActivityHeader } from "../../components/ActivityHeader";
@@ -23,6 +22,7 @@ import { StepBody } from "../idea/steps/StepBody";
 import { PlanRail } from "../idea/PlanRail";
 import { Prose } from "../../content/prose/Prose";
 import { Foot, Part, StepCard } from "../../components/StepCard";
+import { WorkMark } from "../../components/WorkMark";
 import { SITTING, WAITING } from "../../app/words";
 import { Notes } from "../../notes/Notes";
 import { useSitting, useStudy, useWorkspace } from "../../app/workspace";
@@ -89,7 +89,7 @@ function Bar({ sitting }: { sitting: SittingState }) {
 
 /** A short wait: what is happening and roughly how long. */
 function Wait({ text }: { text: string }) {
-  return <p role="status" className="flex items-center gap-2 text-small text-faint"><Loader2 className="size-3.5 animate-spin" aria-hidden /> {text}</p>;
+  return <p role="status" className="flex items-center gap-2 text-small text-faint"><WorkMark /> {text}</p>;
 }
 
 function ErrorCard({ message }: { message: string }) {
