@@ -28,7 +28,8 @@ test("a typed answer is graded by the model at once: the question and marks lead
   const model = await fakeSpacesModel(scratch, 10);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
   try {
-    await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), pieceDelayMs: 600 }, ...model.replies(10)] });
+    // The grade is held until the test has seen the answer being read, so how long that takes does not matter.
+    await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), holdUntil: "grade" }, ...model.replies(10)] });
     const win = await app.firstWindow();
     await open(win);
     await win.getByRole("button", { name: "Practice" }).first().click();
@@ -48,6 +49,7 @@ test("a typed answer is graded by the model at once: the question and marks lead
     await expect(feedback.getByTestId("good-answer")).toBeVisible();
     await expect(win.getByRole("button", { name: "Next question" })).toBeEnabled();
     await expect(win.getByTestId("idea-where")).toHaveText("How you did");
+    await model.claude.release("grade");
     // The grade lands: the summary once at the top, the mark, the learner's words, what was missing said from the must-haves.
     await expect(feedback.getByTestId("feedback-summary")).toHaveText("You named the keys but not why the rest stay.");
     await expect(feedback.getByTestId("feedback-state")).toHaveCount(0);
