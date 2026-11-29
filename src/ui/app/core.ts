@@ -8,8 +8,8 @@
  * The window's one core: built once from the port the preload supplies. The UI
  * knows the core, never the platform (`window.jukpo` is only read here).
  */
-import { useEffect, useState } from "react";
 import { createCore, createWorkspace, type Platform } from "../../core";
+import { useAsync } from "./useAsync";
 
 export const core = createCore(window.jukpo);
 export const workspace = createWorkspace(window.jukpo, core.models);
@@ -24,15 +24,7 @@ export const menuPort = window.jukpo.menu;
 
 /** Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a second set. */
 export function useWindowFrame(): "system" | "own" {
-  const [frame, set] = useState<"system" | "own">("system");
-  useEffect(() => {
-    let current = true;
-    void windowPort.frame().then((f) => current && set(f));
-    return () => {
-      current = false;
-    };
-  }, []);
-  return frame;
+  return useAsync(() => windowPort.frame(), [])[0] ?? "system";
 }
 
 /** Updating the app itself (three fixed operations). */
@@ -43,13 +35,5 @@ const system = shell.about().then((a) => a.platform);
 
 /** The operating system, once it is known (Linux until then: the window is drawn before the answer). */
 export function usePlatform(): Platform {
-  const [platform, set] = useState<Platform>("linux");
-  useEffect(() => {
-    let current = true;
-    void system.then((p) => current && set(p));
-    return () => {
-      current = false;
-    };
-  }, []);
-  return platform;
+  return useAsync(() => system, [])[0] ?? "linux";
 }

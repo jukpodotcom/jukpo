@@ -8,23 +8,17 @@
  * ordinary close, so what was typed is saved first.
  */
 import { Copy, Minus, Square, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { cx } from "../components/cx";
 import { windowPort } from "../app/core";
+import { useAsync } from "../app/useAsync";
 
 const BUTTON = "flex h-full w-9 items-center justify-center text-faint outline-none [-webkit-app-region:no-drag] hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 export function WindowBar() {
-  const [maximized, setMaximized] = useState(false);
-  useEffect(() => {
-    let current = true;
-    void windowPort.isMaximized().then((m) => current && setMaximized(m));
-    const stop = windowPort.onMaximized(setMaximized);
-    return () => {
-      current = false;
-      stop();
-    };
-  }, []);
+  const [known, setMaximized] = useAsync(() => windowPort.isMaximized(), []);
+  useEffect(() => windowPort.onMaximized(setMaximized), [setMaximized]);
+  const maximized = known ?? false;
   return (
     <div data-testid="window-bar" className="order-first flex h-7 shrink-0 select-none justify-end [-webkit-app-region:drag]">
       <div role="toolbar" aria-label="Window" className="flex h-full">

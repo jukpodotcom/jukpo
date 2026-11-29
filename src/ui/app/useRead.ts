@@ -4,25 +4,14 @@
  * for changes. An answer that comes after a newer question was asked is
  * dropped, so a slow read never shows an old Space.
  */
-import { useEffect, useState } from "react";
 import type { ActivityDay, HistoryRead, HomeView, NotesPageRead, SpaceId, SpaceView } from "../../core";
+import { useAsync } from "./useAsync";
 import { useSnapshot, useWorkspace } from "./workspace";
 
 function useRead<T>(key: string, read: () => Promise<T>): T | null {
   const { revision } = useSnapshot();
-  const [value, setValue] = useState<{ key: string; value: T } | null>(null);
-  useEffect(() => {
-    let current = true;
-    read().then(
-      (v) => current && setValue({ key, value: v }),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-    // `read` is rebuilt every render; `key` and `revision` say when it would answer differently.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, revision]);
+  // `key` and `revision` say when it would answer differently.
+  const [value] = useAsync(() => read().then((v) => ({ key, value: v })), [key, revision]);
   // What was read for another Space is not this Space's.
   return value && value.key === key ? value.value : null;
 }

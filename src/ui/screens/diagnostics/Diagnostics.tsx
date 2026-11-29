@@ -54,27 +54,20 @@ export function Diagnostics({ models }: { models: Models }) {
   const [problem, setProblem] = useState<string | null>(null);
   const running = useRef<Completion | null>(null);
 
-  const check = useCallback(async () => {
+  // The providers are looked at once the page opens (`checking` starts true), and again on "Check providers".
+  const look = useCallback(
+    () =>
+      models
+        .providers(true)
+        .then(setProviders, (e: unknown) => setProblem(learnerMessage(e)))
+        .finally(() => setChecking(false)),
+    [models],
+  );
+  useEffect(() => void look(), [look]);
+  const check = () => {
     setChecking(true);
-    try {
-      setProviders(await models.providers(true));
-    } catch (e) {
-      setProblem(learnerMessage(e));
-    } finally {
-      setChecking(false);
-    }
-  }, [models]);
-
-  useEffect(() => {
-    let current = true;
-    void models.providers(true).then(
-      (found) => current && (setProviders(found), setChecking(false)),
-      (e: unknown) => current && (setProblem(learnerMessage(e)), setChecking(false)),
-    );
-    return () => {
-      current = false;
-    };
-  }, [models]);
+    void look();
+  };
 
   const choose = async (value: string) => {
     setChosen(value);

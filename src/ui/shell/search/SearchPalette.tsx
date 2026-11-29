@@ -12,12 +12,13 @@
  */
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { flatten, GROUPS, runs, search, type SearchGroup, type SearchItem } from "../../../core";
+import { flatten, GROUPS, runs, search, type SearchGroup } from "../../../core";
 import { Dialog } from "../../components/Dialog";
 import { Tab } from "../../components/Marks";
 import { colourVar } from "../../style/SpaceTile";
 import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
+import { useAsync } from "../../app/useAsync";
 
 export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   return (
@@ -31,35 +32,22 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
 function Palette({ onDone }: { onDone(): void }) {
   const ws = useWorkspace();
   const { spaces, revision } = useSnapshot();
-  const [found, setItems] = useState<SearchItem[]>([]);
-  const [noteItems, setNoteItems] = useState<SearchItem[]>([]);
+  // What is findable is read when the palette opens, so it is never older than the sidebar, and read again if the record is
+  // read again while it is open (it may have been opened a moment after the window).
+  const [found] = useAsync(() => ws.searchIndex(), [ws, revision]);
+  // The notes take longer to read; the rest is there to use meanwhile.
+  const [noteItems] = useAsync(() => ws.searchNotes(), [ws, revision]);
   // Spaces, areas and ideas are read when the palette opens; until then there is nothing to act on.
-  const [ready, setReady] = useState(false);
+  const ready = found !== null;
   // An Enter pressed before they were read waits for them, and then opens the first result of the query as it is by then.
   const enterWaiting = useRef(false);
-  const items = useMemo(() => [...found, ...noteItems], [found, noteItems]);
+  const items = useMemo(() => [...(found ?? []), ...(noteItems ?? [])], [found, noteItems]);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [tab, setTab] = useState<SearchGroup | null>(null);
   const listId = useId();
   const optionId = (i: number) => `${listId}-option-${i}`;
   const list = useRef<HTMLDivElement>(null);
-
-  // What is findable is read when the palette opens, so it is never older than the sidebar.
-  useEffect(() => {
-    let current = true;
-    void ws.searchIndex().then((got) => {
-      if (!current) return;
-      setItems(got);
-      setReady(true);
-    });
-    // The notes take longer to read; the rest is there to use meanwhile.
-    void ws.searchNotes().then((got) => current && setNoteItems(got));
-    return () => {
-      current = false;
-    };
-    // Read again if the record is read again while it is open (it may have been opened a moment after the window).
-  }, [ws, revision]);
 
   const all = useMemo(() => search(items, query), [items, query]);
   const sections = useMemo(() => (tab ? all.filter((x) => x.group === tab) : all), [all, tab]);

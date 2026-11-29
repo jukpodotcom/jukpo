@@ -33,34 +33,21 @@ import { Dialog } from "../../components/Dialog";
 import { DropdownMenu } from "../../components/Menu";
 import { isAsked, onAsked, takeAsked } from "../../shell/CustomFailingNotice";
 import { core } from "../../app/core";
+import { useAsync } from "../../app/useAsync";
 import { Changed, TaskEditor } from "./TaskEditor";
 
 const NONE: Tiers = { fast: null, standard: null, deep: null };
+
+const readTasks = () => Promise.all([core.models.tiers(), core.models.taskSettings()]);
 
 /**
  * The tiers and the task settings, read again after every change here and whenever `version` (a tier changed above) moves.
  * `run` makes a change and resolves with why it could not be made, or null once it was.
  */
 function useTasks(version: number) {
-  const [tiers, setTiers] = useState<Tiers>(NONE);
-  const [settings, setSettings] = useState<TaskSettings>({});
+  const [read, setRead] = useAsync(readTasks, [version]);
+  const [tiers, settings]: readonly [Tiers, TaskSettings] = read ?? [NONE, {}];
   const [error, setError] = useState<string | null>(null);
-  const read = () => Promise.all([core.models.tiers(), core.models.taskSettings()]);
-  const reload = useCallback(async () => {
-    const [t, s] = await read();
-    setTiers(t);
-    setSettings(s);
-  }, []);
-  useEffect(() => {
-    let current = true;
-    void read().then(
-      ([t, s]) => current && (setTiers(t), setSettings(s)),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [version]);
   const run = useCallback(
     async (change: () => Promise<void>): Promise<string | null> => {
       setError(null);
@@ -71,10 +58,10 @@ function useTasks(version: number) {
         failure = learnerMessage(e);
         setError(failure);
       }
-      await reload().catch(() => undefined);
+      await readTasks().then(setRead, () => undefined);
       return failure;
     },
-    [reload],
+    [setRead],
   );
   return { tiers, settings, error, run };
 }
