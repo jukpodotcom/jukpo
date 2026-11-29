@@ -1,9 +1,11 @@
 /**
  * The tutor panel on the idea page: its reply as it arrives (a caret after the last block while it is written, each
- * new block fading in, Copy once it is done).
+ * new block fading in, Copy once it is done) and its ask box (Enter asks, Shift+Enter is a new line, the box grows
+ * to six lines, and Enter while an input method is composing is the method's, not a question).
  */
 import { expect, test, type ElectronApplication } from "@playwright/test";
 import { EXPLAIN_MARKER } from "../../src/core/tutor";
+import { TUTOR_ASK } from "../support/canned/tutor";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";
@@ -63,6 +65,51 @@ test("the reply arrives with a caret after its last block, each block fading in;
     await expect.poll(() => clipboard(app)).toBe(SLOW_TEXT);
     await expect(reply.getByRole("status")).toHaveText("Copied");
     await expect(reply.getByRole("status")).toHaveText("", { timeout: 4000 });
+  } finally {
+    await close();
+  }
+});
+
+test("the ask box: Enter asks, Shift+Enter is a new line, the box grows to six lines, and Enter while composing is the input method's", async () => {
+  const scratch = await scratchDir("jukpo-e2e-tutor-");
+  const model = await fakeSpacesModel(scratch, 10);
+  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Ask about this idea" }).click();
+    const box = win.getByRole("textbox", { name: "Ask anything" });
+    await expect(box).toBeFocused();
+    const send = win.getByRole("button", { name: "Ask", exact: true });
+    await expect(send).toBeDisabled();
+
+    // Shift+Enter: a new line, nothing asked; the box grows with its lines, up to six, and scrolls after.
+    const one = (await box.boundingBox())!.height;
+    await win.keyboard.type("Why only");
+    await win.keyboard.press("Shift+Enter");
+    await win.keyboard.type("the neighbours?");
+    await expect(box).toHaveValue("Why only\nthe neighbours?");
+    await expect(win.getByTestId("tutor-reply")).toHaveCount(0);
+    await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(one);
+    for (let i = 0; i < 8; i++) await win.keyboard.press("Shift+Enter");
+    const tall = (await box.boundingBox())!.height;
+    await win.keyboard.press("Shift+Enter");
+    expect((await box.boundingBox())!.height).toBe(tall);
+    expect(await box.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+    await box.fill("Why only the neighbours?");
+    await expect.poll(async () => (await box.boundingBox())!.height).toBe(one);
+
+    // Enter while an input method is composing finishes the word, and asks nothing.
+    await box.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true });
+    await expect(box).toHaveValue("Why only the neighbours?");
+    await expect(win.getByTestId("tutor-reply")).toHaveCount(0);
+
+    // Enter asks: the box empties and the reply comes.
+    await expect(send).toBeEnabled();
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
+    await expect(win.getByTestId("tutor-reply")).toContainText("You asked: Why only the neighbours?");
+    await expect(box).toHaveValue("");
   } finally {
     await close();
   }

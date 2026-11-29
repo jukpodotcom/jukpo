@@ -11,14 +11,17 @@
  * above an empty ask box, which takes the focus. The quote goes with the next question, or is taken off with its ×;
  * while it is there, the panel's Explain explains the quote.
  *
+ * The ask box is a composer: it grows with the question from one line to six, Enter asks and Shift+Enter starts a
+ * new line (Enter that finishes an input method's composing is the method's), and the arrow beside it asks too.
+ *
  * The reply as it arrives: each new block fades in and a solid caret follows the last (both CSS, `reply-stream` in
  * the theme, so Prose is untouched and Reduce motion simply shows the blocks), the work mark and Stop below it; once
  * it is done, a quiet Copy puts its text (the Markdown it was written in) on the clipboard.
  *
- * Adapted from Beautiful UI's StreamingText and StreamText (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
+ * Adapted from Beautiful UI's StreamingText, StreamText and PromptBar (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
-import { Copy, MessageCircle, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUp, Copy, MessageCircle, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ABOUT_SELECTION, type AboutSelection, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
@@ -38,7 +41,12 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   const streaming = mine?.status === "streaming";
   const [opened, setOpened] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const canAsk = !streaming && question.trim() !== "";
+  // The box's height follows its text, measured after each change and before it is painted.
+  useLayoutEffect(() => {
+    if (input.current) grow(input.current);
+  }, [question]);
   // Bumped by a selection asked about: the panel is drawn, then shown and, for a question, focused.
   const [arrived, setArrived] = useState<{ what: AboutSelection; n: number } | null>(null);
 
@@ -76,19 +84,35 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
           <Button variant="quiet" icon aria-label="Take off the quote" onClick={() => setQuote(null)}><X className="size-3.5" aria-hidden /></Button>
         </figure>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => void tutor.explain(space, idea, quote)} disabled={streaming}>{quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}</Button>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button className="mt-1" onClick={() => void tutor.explain(space, idea, quote)} disabled={streaming}>{quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}</Button>
         <form
-          className="flex min-w-[16rem] flex-1 items-center gap-2"
+          className="flex min-w-[16rem] flex-1 items-end gap-2 rounded-panel border border-edge bg-input py-1 pl-3 pr-1 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!canAsk) return;
             void tutor.ask(space, idea, question, quote);
             setQuestion("");
             setQuote(null);
           }}
         >
-          <input ref={input} aria-label="Ask anything" autoFocus={opened && !mine && !arrived} placeholder={quote !== null ? "Ask about the quoted words" : "Ask anything about this idea"} value={question} onChange={(e) => setQuestion(e.target.value)} className="h-7 min-w-0 flex-1 rounded-control border border-line bg-card px-2 text-body" />
-          <Button type="submit" disabled={streaming || question.trim() === ""}>Ask</Button>
+          <textarea
+            ref={input}
+            rows={1}
+            aria-label="Ask anything"
+            autoFocus={opened && !mine && !arrived}
+            placeholder={quote !== null ? "Ask about the quoted words" : "Ask anything about this idea"}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter asks; Shift+Enter is a new line; Enter while an input method is composing is the method's.
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }}
+            className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-body leading-5 text-ink outline-none placeholder:text-faint"
+          />
+          <Button type="submit" variant="primary" icon aria-label="Ask" className="mb-[3px]" disabled={!canAsk}><ArrowUp className="size-3.5" aria-hidden /></Button>
         </form>
       </div>
       {mine && (
@@ -113,6 +137,19 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
       )}
     </section>
   );
+}
+
+/** The most lines the ask box grows to; past them it scrolls. */
+const ASK_LINES = 6;
+
+/** Sets the ask box's height to its text's, from one line to `ASK_LINES`; past them it scrolls. */
+function grow(el: HTMLTextAreaElement) {
+  const style = getComputedStyle(el);
+  const most = parseFloat(style.lineHeight) * ASK_LINES + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  el.style.height = "0px";
+  const needs = el.scrollHeight;
+  el.style.height = `${Math.min(needs, most)}px`;
+  el.style.overflowY = needs > most ? "auto" : "hidden";
 }
 
 /** How long "Copied" stays beside Copy. */

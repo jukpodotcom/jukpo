@@ -5,7 +5,7 @@ Parts of Jukpo's interface are adapted from Beautiful UI (https://www.beautifulu
 - `src/ui/components/WorkMark.tsx`: LoadingState, Shimmer
 - `src/ui/shell/status/ActivityPill.tsx`: TaskRows (the determinate ring)
 - `src/ui/components/ThinkingNotes.tsx`: ThinkingState (the settled line and the expand)
-- `src/ui/screens/idea/Tutor.tsx`: StreamingText and StreamText (the caret while the reply is written, Copy once it is done)
+- `src/ui/screens/idea/Tutor.tsx`: StreamingText and StreamText (the caret while the reply is written, Copy once it is done), PromptBar (the ask box as a growing composer)
 
 ```
 MIT License
