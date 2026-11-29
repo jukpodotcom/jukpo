@@ -202,7 +202,7 @@ function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
 
 /** Asks the grading task's model to grade `asks` (`work`: given for grading the learner did not ask for; none: asked for); `by` is the model that answered, to be recorded with the grades. */
 export function gradeAnswers(models: Pick<Models, "ask">, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
-  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
+  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
   const result = call.result.then(({ value, by }) => ({ graded: value, by }));
   return { result, stop: () => call.stop() };
 }

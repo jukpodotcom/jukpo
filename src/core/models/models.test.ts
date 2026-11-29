@@ -243,16 +243,16 @@ it("a task's own model that cannot be reached says the task setting is why; a ti
   expect(error.message).toMatch(/^Codex is turned off\. This task is set to run on its own model/);
 });
 
-it("pieces reach onText as they are written, and json is passed only when asked", async () => {
+it("pieces reach onText as they are written, and json is asked for unless the task's reply is text", async () => {
   const port = fakePort();
   await choose(port, "standard", "sonnet");
   port.models.script = () => ["{", '"a":1', "}"];
   const seen: string[] = [];
-  const { value: text } = await createCore(port).models.ask("idea.lesson", prompt, user, { json: true, onText: (p) => seen.push(p) }).result;
+  const { value: text } = await createCore(port).models.ask("idea.lesson", prompt, user, { onText: (p) => seen.push(p) }).result;
   expect(seen).toEqual(["{", '"a":1', "}"]);
   expect(text).toBe('{"a":1}');
   expect(port.models.requests[0]?.json).toBe(true);
-  await createCore(port).models.ask("idea.lesson", prompt, user).result;
+  await createCore(port).models.ask("idea.explain", prompt, user).result;
   expect("json" in (port.models.requests[1] ?? {})).toBe(false);
 });
 

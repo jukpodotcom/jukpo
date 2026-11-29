@@ -3,9 +3,10 @@
  * which model answers a task (models, tiers, tasks, task-settings), the
  * learner's settings for them and their words (customize, providers, usage,
  * model-work-settings), the one error a reply fails with (model-error), the
- * feed of calls the status bar shows (activity) and when each call runs
- * (scheduler). What a model is asked lives with the work that asks it
- * (drafting/, teaching/, grading/, tutor/).
+ * feed of calls the status bar shows (activity), when each call runs
+ * (scheduler) and a streamed reply as the work that asks uses it (streamed).
+ * What a model is asked lives with the work that asks it (drafting/,
+ * teaching/, grading/, tutor/).
  *
  * Models: what the rest of the core uses to get a reply from a language
  * model. It is given the task table (the core's entry assembles it from the
@@ -55,8 +56,6 @@ export { ModelError, toModelError, NEAR };
 export type { Work };
 
 export interface AskOptions<T = string> {
-  /** Ask for one JSON value and nothing else. The text comes back as written; parsing it is the caller's. */
-  readonly json?: boolean;
   /** Each piece of the reply as it is written. */
   readonly onText?: (text: string) => void;
   /** How far the reply is, as its caller reads what it has had so far: asked after each piece has gone to `onText`, for the model work feed. */
@@ -308,9 +307,13 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     return task;
   };
 
-  /** One reply from `answerer`'s model. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (track: Track, answerer: Answerer, task: string, system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
+  /**
+   * One reply from `answerer`'s model. One JSON value is asked for unless the task's row says its reply is text (the diagnostics
+   * page's calls are no task's: text). A model chosen for the task itself that cannot be reached says so, so the learner knows where to look.
+   */
+  const send = async (track: Track, answerer: Answerer, task: TaskId | "diagnostics", system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
     const { model: choice, label } = answerer;
+    const json = task !== "diagnostics" && tasks.info(task).json !== false;
     await workLoaded;
     const work = options.work;
     const request: CallRequest = { provider: choice.provider, ...(work ? { work } : {}) };
@@ -319,7 +322,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const asked = !work || work.asked();
       track.chose(choice, label === "own" ? null : label, asked);
       if (!asked) aheadRunning.set(track, work);
-      return port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(options.json ? { json: true } : {}) }, (text) => {
+      return port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(json ? { json: true } : {}) }, (text) => {
         options.onText?.(text);
         if (options.progress) track.progress(options.progress());
       }, (status: ModelStatus) => {
