@@ -15,6 +15,11 @@ import { focusedName, windowUp } from "../support/ui";
 
 const rail = (win: Page) => win.getByRole("navigation", { name: "Steps" });
 const dot = (win: Page, name: RegExp) => rail(win).getByRole("link", { name });
+/**
+ * Presses a step on its dot, as a person does on the folded rail: a row is as wide as the unfolded rail, so its middle,
+ * where a plain click lands, is under the card while the rail is folded.
+ */
+const press = (win: Page, name: RegExp) => dot(win, name).click({ position: { x: 12, y: 12 } });
 
 /** Every attempt the record holds, from every log. */
 async function attempts(home: string): Promise<{ question: string; counts: string; why?: string; via: string }[]> {
@@ -58,15 +63,15 @@ test("the rail shows folded beside a lesson, unfolds on hover, and a card read b
     await expect(dot(win, /^Step 1 of the lesson, done: The opening problem$/)).toBeVisible();
     await expect(dot(win, /^Step 5 of the lesson, ahead: Explain it$/)).toHaveAttribute("aria-disabled", "true");
     // On the virtual display the window's real pointer may be set at its middle a moment after the hover, which leaves the
-    // rail again: hover until it is unfolded (the hover is the pointer entering, so a left rail needs it again).
+    // rail again: hover until it is unfolded and stays so (the hover is the pointer entering, so a left rail needs it again).
     await expect(async () => {
       await panel.hover();
       await expect(rail(win)).toHaveAttribute("data-open", "true", { timeout: 1000 });
+      await expect.poll(async () => (await panel.boundingBox())!.width, { timeout: 1000 }).toBeGreaterThan(200);
     }).toPass();
-    await expect.poll(async () => (await panel.boundingBox())!.width).toBeGreaterThan(200);
     await expect(rail(win).getByText("Card 1 · Card one says keys move")).toBeVisible();
 
-    await dot(win, /Card 1 ·/).click();
+    await press(win, /Card 1 ·/);
     await expect(win.getByTestId("looked-card")).toContainText("Card one says");
     await expect(win.getByTestId("lesson-card")).toHaveCount(0);
     await expect(dot(win, /Card 1 ·/)).toHaveAttribute("aria-label", /on screen/);
@@ -95,7 +100,7 @@ test("reading the first card again from the second leaves the lesson left at the
     await win.getByText("Right 1", { exact: true }).click();
     await win.getByRole("button", { name: "Next card" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Card two");
-    await dot(win, /Card 1 ·/).click();
+    await press(win, /Card 1 ·/);
     await expect(win.getByTestId("looked-card")).toContainText("Card one");
     await win.getByRole("button", { name: "Back to where you were" }).click();
     await win.getByRole("button", { name: "Back to this idea" }).click();
@@ -121,7 +126,7 @@ test("an answered question is shown back with its feedback; Try again is practic
     const before = await attempts(home);
     expect(before).toHaveLength(1);
 
-    await dot(win, /Question 1 · Recall/).click();
+    await press(win, /Question 1 · Recall/);
     const looked = win.getByTestId("looked-question");
     await expect(looked).toBeVisible();
     // The rail stays beside what is looked at, the question looked at marked as on screen.
@@ -204,7 +209,7 @@ test("in a sitting the rail is one level up: each of its steps a group, the idea
     await expect(rail(win).getByText(/Continue · Half|New idea · Half/).first()).toBeAttached();
     await expect(dot(win, /you are here: Card 2/)).toBeVisible();
     await expect(rail(win).getByRole("img", { name: "More to come" }).last()).toBeVisible();
-    await dot(win, /Card 1 ·/).click();
+    await press(win, /Card 1 ·/);
     await expect(win.getByTestId("looked-card")).toContainText("Half card one");
     await win.getByRole("button", { name: "Back to where you were" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Half card two");
