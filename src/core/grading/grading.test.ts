@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GRADE_MARKER, GRADE_PROMPT, MAX_MISSING, MAX_SUMMARY, MAX_TIP, gradeAnswers, gradeMessage, readGrades, type GradeAsk } from "./grade";
 import { clearDraft, forgetSpaceDrafts, readDraft, writeDraft, writeGuess } from "./draft";
 import { NOTE_MAX, cleanNote } from "../record/note";
-import { dispute, report } from "./objections";
+import { report } from "./objections";
 import { gradingWorld, reply } from "./fixtures";
 import { tid } from "../testing/testkit";
 import { fakePort } from "../testing/fake-port";
@@ -175,9 +175,9 @@ describe("what a learner says against a question", () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
     const a2 = await w.answer("two", w.question, 2);
-    await dispute(w.handle, a1, w.k1);
+    await w.handle.dispute(a1, w.k1);
     expect(await bankOf(w)).toEqual([w.question]);
-    await dispute(w.handle, a2);
+    await w.handle.dispute(a2);
     expect(await bankOf(w)).toEqual([]);
     const evidence = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence;
     expect(evidence.map((e) => e.disputed)).toEqual([true, true]);
@@ -190,29 +190,29 @@ describe("what a learner says against a question", () => {
     const a2 = await w.answer("two", w.question, 2);
     const other = fakePort({}, { record: w.port.record, machine: "machine-2", seed: 9 });
     const theirs = (await openRecord(other)).space(w.space);
-    await dispute(w.handle, a1);
-    await dispute(theirs, a2);
+    await w.handle.dispute(a1);
+    await theirs.dispute(a2);
     expect(await bankOf(w)).toEqual([]);
     expect((await theirs.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank).toEqual([]);
   });
   it("the threshold is the rules' own", async () => {
     const w = await gradingWorld('{"retireDisputes":1}');
-    await dispute(w.handle, await w.answer("one", w.question, 1));
+    await w.handle.dispute(await w.answer("one", w.question, 1));
     expect(await bankOf(w)).toEqual([]);
   });
   it("two disputes of one answer are one", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
-    await dispute(w.handle, a1, w.k1);
-    await dispute(w.handle, a1, w.k2);
+    await w.handle.dispute(a1, w.k1);
+    await w.handle.dispute(a1, w.k2);
     expect(await bankOf(w)).toEqual([w.question]);
   });
   it("a disputed answer that was then reported as an error no longer counts", async () => {
     const w = await gradingWorld();
     const a1 = await w.answer("one", w.question, 1);
     const a2 = await w.answer("two", w.question, 2);
-    await dispute(w.handle, a1);
-    await dispute(w.handle, a2);
+    await w.handle.dispute(a1);
+    await w.handle.dispute(a2);
     await w.handle.report({ what: "error", idea: w.idea, attempt: a2 });
     expect(await bankOf(w)).toEqual([w.question]);
   });

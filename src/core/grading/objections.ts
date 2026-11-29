@@ -1,10 +1,11 @@
 /**
- * What a learner can say against a question: "I did say that" (a dispute of
- * the model's reading), "This wasn't taught" and "Report an error".
+ * What a learner can say against a question, beyond "I did say that" (a
+ * dispute of the model's reading, which is the Space's own `dispute`, only
+ * written: replay retires a question disputed on `retireDisputes` answers, one
+ * answer disputed twice being one, so two devices with one each agree once
+ * they sync): "This wasn't taught" and "Report an error".
  *
- * Hides: what each does to the record. A dispute is only written: replay
- * retires a question disputed on `retireDisputes` answers (one answer disputed
- * twice is one), so two devices with one each agree once they sync. A report on a question cancels that answer (when there is one)
+ * Hides: what each does to the record. A report on a question cancels that answer (when there is one)
  * and retires the question as reported (unless it says "not taught", below); a report on a card, or on the lesson
  * as a whole, is written alone, and replay freezes the idea's evidence until a
  * new lesson is shown.
@@ -14,23 +15,20 @@
  * plain text (`cleanNote`), which is only ever data.
  *
  * What a caller may rely on: each call writes what is said above and nothing
- * else; a call about a question that is already retired writes the report or
- * dispute and no second retirement.
+ * else; a call about a question that is already retired writes the report
+ * and no second retirement.
  */
-import type { CardId, EventId, IdeaId, KeyPointId, QuestionId } from "../ids";
+import type { CardId, EventId, IdeaId, QuestionId } from "../ids";
 import { cleanNote } from "../record/note";
 import type { SpaceHandle } from "../record/space";
 
-type Space = Pick<SpaceHandle, "state" | "dispute" | "report" | "retireQuestion">;
+type Space = Pick<SpaceHandle, "state" | "report" | "retireQuestion">;
 
 /** Whether `question` is in some unretired bank of the Space: the bank lists only questions that have not been retired. */
 async function isLive(space: Pick<SpaceHandle, "state">, question: QuestionId): Promise<boolean> {
   const state = await space.state();
   return state.areas.some((a) => a.ideas.some((i) => i.keyPoints.some((k) => k.bank.some((q) => q.id === question))));
 }
-
-/** "I did say that": the learner says the model misread an answer. Only the dispute is written; replay retires a question disputed twice. */
-export const dispute = (space: Pick<Space, "dispute">, attempt: EventId, keyPoint?: KeyPointId): Promise<void> => space.dispute(attempt, keyPoint);
 
 export type Objection =
   | { readonly on: "question"; readonly idea: IdeaId; readonly question: QuestionId; /** The answer just given, if there is one. */ readonly attempt?: EventId }

@@ -27,7 +27,6 @@
  *   run of "I already know this" never count in the round's tally.
  */
 import { answer, feedback, markPointsOf, type AnswerOptions, type Answered } from "./answers";
-import { dispute } from "../grading";
 import type { EventId, IdeaId, KeyPointId, OptionId, SittingId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { checkFill, fillAnswer } from "../learning/fill";
@@ -308,7 +307,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     dispute: (point: KeyPointId, attempt?: EventId) => screen.intent(async (c) => {
       const on = attempt ?? askOf()?.attempt;
       if (!on) return;
-      await dispute(screen.spaceOf()!, on, point);
+      await screen.spaceOf()!.dispute(on, point);
       screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
       // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
       void redraw(on, null).catch(() => undefined);
