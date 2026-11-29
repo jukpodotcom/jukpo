@@ -1,9 +1,10 @@
 /**
  * The spaces/ folder owns the Spaces as the learner arranges them: making a
- * Space and drafting its areas and ideas (this module, with new-space, names and
- * overview, whose work in progress is kept in jobs), splits and merges
- * (splits), finding a Space, area or idea (search) and how each Space's page
- * was left (space-view). How a Space looks is look/'s, which drafting shares.
+ * Space and drafting its areas and ideas (this module, the face of new-space,
+ * area-work, adding, names and overview, whose work in progress is kept in
+ * jobs), splits and merges (splits), finding a Space, area or idea (search) and
+ * how each Space's page was left (space-view). How a Space looks is look/'s,
+ * which drafting shares.
  *
  * What the learner does inside Spaces that takes a model and a moment: making a
  * Space from a line (the New space page, which sketches the Space and saves it
@@ -11,7 +12,8 @@
  * that has none, adding an area of their own (written at once, then opened as any
  * area is) or an idea of their own (its key points drafted, then written whole),
  * and the bridges proposed once an area is open. One store of "work in progress"
- * that the workspace holds and the UI draws.
+ * that the workspace holds and the UI draws: this module is its face (the state,
+ * the methods and what they are given), each workflow a module of its own.
  *
  * Hides: that a draft is never the record (the title, icon, contexts and areas of a new
  * Space are written, in one change, only after the whole reply has been
@@ -34,18 +36,18 @@
  * How a name the learner types is tidied, and kept, is names'.
  */
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
-import { SANE_IDEAS } from "../drafting";
-import { line, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import type { Models } from "../models/models";
-import { workError, type WorkError } from "../learner-message";
-import { createWorkStore, GONE, REFUSED, type Job } from "./jobs";
-import { ADD_LIMITS, createNames, newAreaProblem, newIdeaProblem } from "./names";
+import type { WorkError } from "../learner-message";
+import type { By } from "../types";
+import { createAdding } from "./adding";
+import { createAreaWork } from "./area-work";
+import { createWorkStore } from "./jobs";
+import { createNames } from "./names";
 import { createNewSpace, NO_NEW_SPACE } from "./new-space";
 import { createOverview } from "./overview";
-import type { By } from "../types";
 
 /** One area of a Space being made: what the model has drafted. */
 export interface DraftArea {
@@ -213,203 +215,16 @@ export interface WorkDeps {
 
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const store = createWorkStore({ newSpace: NO_NEW_SPACE, notice: null, opening: {}, areaDrafts: {}, adding: {}, tidied: {} });
-  const { set, put, show } = store;
-  const { ensureOverview, proposeBridges } = createOverview(store, deps);
-  /** The line each Space's areas are opened in, and how many of its areas are running or waiting in it. */
-  const lines = new Map<SpaceId, { tail: Promise<void>; waiting: number }>();
-  /** Areas the learner has just added, not yet opened: their draft asks for the name tidied. Kept past a stopped or failed draft, until one is written. */
-  const named = new Set<string>();
-
-  /** Areas of one Space are opened one at a time (see `openNow`); an area being opened, or opened, is left alone. */
-  function openArea(spaceId: SpaceId, areaId: AreaId): Promise<void> {
-    const record = deps.record();
-    const had = store.state().opening[areaId];
-    if (!record || (had && had.phase !== "failed")) return Promise.resolve();
-    const job = store.begin("opening", areaId, spaceId);
-    // Areas of one Space are opened one at a time, so each sees the ideas the one before wrote (they are the `known` it may build on).
-    const line = lines.get(spaceId) ?? { tail: Promise.resolve(), waiting: 0 };
-    lines.set(spaceId, line);
-    show(job, { phase: line.waiting > 0 ? "queued" : "drafting", ideas: [], error: null });
-    line.waiting++;
-    // One taken out of the line before its turn asks nothing.
-    const turn = line.tail.then(() => (store.live(job) ? openNow(record, job, areaId) : undefined));
-    line.tail = turn.catch(() => undefined).finally(() => {
-      if (--line.waiting === 0) lines.delete(spaceId);
-    });
-    return line.tail;
-  }
-
+  const overview = createOverview(store, deps);
   return {
     state: store.state,
-    ensureOverview,
-    ...createNewSpace(store, deps, ensureOverview),
-    openArea,
-    stopOpening(area) {
-      // Ended, unless it is being written: one waiting in line is taken out of it, one drafting is stopped (or, if the model
-      // has not been asked yet, asks nothing), and a failure is put away. Nothing it was doing is written.
-      const job = store.job("opening", area);
-      if (job && store.state().opening[area]?.phase !== "writing") store.end(job);
-    },
-    async addArea(spaceId, words) {
-      const record = deps.record();
-      if (!record) return { problem: workError(null).message };
-      const title = line(words.title, ADD_LIMITS.area.name);
-      try {
-        const space = record.space(spaceId);
-        const problem = newAreaProblem(await space.state(), title);
-        if (problem) return { problem };
-        const area = await space.addArea({ title, afterThis: sentence(words.covers, ADD_LIMITS.area.line), by: "learner" });
-        named.add(area);
-        // Opened at once, as the learner's "Open" would: the row shows its draft the moment it appears.
-        void openArea(spaceId, area);
-        await deps.changed();
-        return { area };
-      } catch (e) {
-        return { problem: workError(e, REFUSED).message };
-      }
-    },
-    addIdea(spaceId, areaId, words) {
-      const had = store.state().adding[areaId];
-      if (had && had.phase !== "failed") return Promise.resolve(null);
-      return addNow(spaceId, areaId, line(words.title, ADD_LIMITS.idea.name), sentence(words.about, ADD_LIMITS.idea.line));
-    },
-    retryIdea(area) {
-      const had = store.state().adding[area];
-      const job = store.job("adding", area);
-      if (had?.phase !== "failed" || !job) return Promise.resolve(null);
-      return addNow(job.space, area, had.title, had.about);
-    },
-    stopIdea(area) {
-      const job = store.job("adding", area);
-      if (job) store.end(job);
-    },
-    ...createNames(store, deps),
-    forgetSpace: store.forget,
     subscribe: store.subscribe,
-    dismissNotice() {
-      set({ notice: null });
-    },
+    forgetSpace: store.forget,
+    dismissNotice: () => store.set({ notice: null }),
+    ensureOverview: overview.ensureOverview,
+    ...createNewSpace(store, deps, overview.ensureOverview),
+    ...createAreaWork(store, deps, overview),
+    ...createAdding(store, deps),
+    ...createNames(store, deps),
   };
-
-  /** One area's turn: draft its ideas, then write them in one change. Its job already shows "queued" or "drafting". */
-  async function openNow(record: LearningRecord, job: Job<"opening">, areaId: AreaId): Promise<void> {
-    const spaceId = job.space;
-    const space = record.space(spaceId);
-    let ideas: readonly IdeaDraft[] = [];
-    let thoughts = "";
-    const drafted = () => show(job, { phase: "drafting", ideas, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
-    drafted();
-    try {
-      const before = await space.state();
-      const area = before.areas.find((a) => a.id === areaId);
-      if (!area || area.ideas.length > 0) return show(job, null); // gone, or opened meanwhile: the page already shows what is true
-      if (!store.live(job)) return; // stopped while the Space was being read: it asks nothing
-      const everyIdea = before.areas.flatMap((a) => a.ideas);
-      const known = everyIdea.map((i) => i.title);
-      const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
-      const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
-      const draft = deps.drafting.ideas(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links, named: named.has(areaId) },
-        (next) => {
-          ideas = next;
-          drafted();
-        },
-        (said) => {
-          thoughts = said;
-          drafted();
-        },
-      );
-      job.stop = draft.stop;
-      const done = await draft.result;
-      if (!store.live(job)) return;
-      show(job, { phase: "writing", ideas: done.ideas, error: null });
-
-      // Only now does anything reach the record: one change that checks, inside the record's queue, that the area is still there and empty.
-      // A tidied name another area has is a duplicate: the area keeps the learner's.
-      const renamed = done.tidied !== null && newAreaProblem(before, done.tidied, areaId) === null ? done.tidied : null;
-      let written: unknown[] | null;
-      try {
-        const model = (list: readonly IdeaDraft[]) => list.map((i) => ({ ...i, by: "model" as const }));
-        written = await space.addIdeas(areaId, model(done.ideas), { ifEmpty: true, backlinks: done.backlinks, ...(renamed !== null ? { areaTitle: renamed } : {}) });
-      } catch (e) {
-        // A Space that went meanwhile has nothing to report.
-        return show(job, { phase: "failed", ideas: [], error: workError(e, REFUSED) });
-      }
-      if (!store.live(job)) return;
-      show(job, null);
-      if (!written) {
-        set({ notice: `“${area.title}” was opened or removed somewhere else while it was being drafted, so nothing was written.` });
-        return void (await deps.changed());
-      }
-      named.delete(areaId);
-      if (renamed !== null) put("tidied", areaId, { space: spaceId, saved: renamed, learner: area.title });
-      if (done.cut) set({ notice: `“${area.title}” had more ideas than Jukpo keeps in one area; the first ${SANE_IDEAS} are saved. You can split the area from its menu.` });
-      await deps.changed();
-      deps.areaWritten?.(spaceId, areaId);
-      void proposeBridges(record, spaceId, areaId);
-    } catch (e) {
-      // A stop is the learner's, and a Space that went away has nothing left to say: the area is as it was, not "failed".
-      const error = workError(e, REFUSED);
-      show(job, error.code === "STOPPED" ? null : { phase: "failed", ideas: [], error });
-    }
-  }
-
-  /** One idea the learner adds: its key points drafted, then the idea written whole, or nothing. Its words are already cleaned. */
-  async function addNow(spaceId: SpaceId, areaId: AreaId, title: string, about: string): Promise<IdeaId | null> {
-    const record = deps.record();
-    if (!record || title === "") return null;
-    // Only the live job may change the state or write: one ended (Stop, Cancel, its Space going) that settles later, even after a new Add, does nothing.
-    const job = store.begin("adding", areaId, spaceId);
-    let keyPoints: readonly string[] = [];
-    let thoughts = "";
-    const drafted = () => show(job, { phase: "drafting", title, about, keyPoints, error: null, ...(thoughts !== "" ? { thoughts } : {}) });
-    const failed = (error: WorkError) => show(job, { phase: "failed", title, about, keyPoints: [], error });
-    drafted();
-    try {
-      const space = record.space(spaceId);
-      const before = await space.state();
-      if (!store.live(job)) return null;
-      const area = before.areas.find((a) => a.id === areaId);
-      if (!area) return (failed({ code: "RECORD", message: GONE }), null);
-      const problem = newIdeaProblem(before, title);
-      if (problem) return (failed({ code: "RECORD", message: problem }), null);
-      const everyIdea = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
-      const draft = deps.drafting.idea(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
-        (idea) => {
-          keyPoints = idea.keyPoints;
-          drafted();
-        },
-        (said) => {
-          thoughts = said;
-          drafted();
-        },
-      );
-      job.stop = draft.stop;
-      const done = await draft.result;
-      if (!store.live(job)) return null;
-      // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name would be.
-      const tidiedProblem = done.title !== title ? newIdeaProblem(before, done.title) : null;
-      if (tidiedProblem) return (failed({ code: "RECORD", message: tidiedProblem }), null);
-      show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
-      // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
-      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's queue).
-      const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
-      if (!store.live(job)) return null;
-      if (!ids) {
-        failed({ code: "RECORD", message: newIdeaProblem(await space.state(), done.title) ?? `This Space already has an idea called “${done.title}”.` });
-        return null;
-      }
-      show(job, null);
-      if (done.title !== title && ids[0]) put("tidied", ids[0], { space: spaceId, saved: done.title, learner: title });
-      await deps.changed();
-      return ids[0] ?? null;
-    } catch (e) {
-      // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.
-      const error = workError(e, REFUSED);
-      if (error.code === "STOPPED") show(job, null);
-      else failed(error);
-      return null;
-    }
-  }
 }
