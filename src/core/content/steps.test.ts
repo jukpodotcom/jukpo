@@ -32,6 +32,10 @@ describe("listed", () => {
       "Section 1. Intro and 1. again.",
     ]) expect(listed(t)).toBe(t);
   });
+  it("keeps a ``` block whole when a ~~~ line sits inside it", () => {
+    const text = "```\n~~~\n1. a 2. b\n```";
+    expect(listed(text)).toBe(text);
+  });
   it("leaves code, maths and existing lists alone", () => {
     const fence = "```\n1. a 2. b\n```";
     expect(listed(fence)).toBe(fence);
