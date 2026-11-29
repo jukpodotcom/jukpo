@@ -56,7 +56,7 @@ export function SittingPage() {
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
           {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
-          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "practice", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+          <PlanRail sitting={sitting.plan} plan={sitting.ideaUnderWay && study?.space === sitting.space ? study.plan : null} study={ws.study}>
             {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
           </PlanRail>
         </div>

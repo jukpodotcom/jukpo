@@ -8,7 +8,7 @@
  * a read that finishes after the learner has left) can no longer reach the next
  * session's page: `live(g)` is false for it and `publish(g, …)` does nothing; that
  * the plan and the learner's place are worked out with every change (plan.ts)
- * from the trail the walk has left in `Work`; that a step put on screen is a move
+ * from the trail the walk has left in `Work`, and so is whether the tutor is offered; that a step put on screen is a move
  * of the question's turn (turns.ts), so no ticket to the question before it can
  * change the one after; that an answer given is still being written when the idea
  * is read again (`land`, `read`); that an intent does nothing with no idea open and
@@ -45,6 +45,11 @@ import { NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from ".
 import { createRound, type Round } from "./round";
 import { createTurns, type Turns } from "./turns";
 import type { IdeaSession, Sit, Step } from "./study";
+
+/** Whether the tutor is offered beside what is on screen (`IdeaSession.tutor`). */
+const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
+  step.kind === "head" ? (head?.lessonKept ?? false) && lesson?.phase !== "writing"
+  : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
 
 /** What a session holds that the page does not draw. */
 export interface Work {
@@ -166,7 +171,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       if (trail.walk !== work.trail.walk) next = { ...next, look: null };
       if (next.look === null && session.look !== null) lookTurns.moved();
       work.trail = trail;
-      next = { ...next, plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null), where: placeOf(next.step) };
+      next = { ...next, plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null), where: placeOf(next.step), tutor: tutorOf(next) };
     }
     session = next;
     for (const l of listeners) l();
@@ -221,7 +226,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     start(space, idea, sitting) {
       const g = ++gen;
       work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sitting, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
-      session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null };
+      session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
       for (const l of listeners) l();
       return g;
     },

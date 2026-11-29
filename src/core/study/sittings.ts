@@ -79,7 +79,12 @@ export interface SittingState {
   readonly plan: readonly SittingPart[];
   /** Something went wrong, for the error state; null if not. */
   readonly error: string | null;
+  /** The step is an idea's (a question, or a lesson), which the idea session draws: its plan is the one under the sitting's step. */
+  readonly ideaUnderWay: boolean;
 }
+
+/** The sitting's steps the idea session draws. */
+const IDEA_STEPS: ReadonlySet<SittingStep["kind"]> = new Set(["question", "reask", "practice", "lesson"]);
 
 export interface BeginOptions {
   /** The Space to sit in; by default the one `chooseSpace` gives for the intent. */
@@ -185,7 +190,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
   const publish = (change: Partial<SittingState>): void => {
     if (!session) return;
-    session = { ...session, ...change };
+    const next = { ...session, ...change };
+    session = { ...next, ideaUnderWay: IDEA_STEPS.has(next.step.kind) };
     for (const l of listeners) l();
   };
   /** A new step of the sitting is under way: it joins the plan, and the one before it is done. */
@@ -440,7 +446,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           item: null, lessonShown: false, closing: false, busy: false,
         };
         run = r;
-        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [] };
+        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false };
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;

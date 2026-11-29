@@ -219,6 +219,8 @@ export interface Head {
   readonly practise: boolean;
   readonly readLesson: boolean;
   readonly knowIt: boolean;
+  /** The idea has a lesson kept (the tutor works from it). */
+  readonly lessonKept: boolean;
   readonly buildsOn: readonly string[];
 }
 
@@ -263,7 +265,19 @@ export interface IdeaSession {
   readonly where: Place | null;
   /** A past step shown in place of `step`, which is kept as it was underneath; null when `step` is on screen. */
   readonly look: Look | null;
+  /**
+   * The tutor is offered beside what is on screen. It works from the kept lesson: at the head once the idea has one and none is being
+   * written, and in a walk beside a kept card, the lesson read through or practice; never beside a step looked at again.
+   */
+  readonly tutor: boolean;
 }
+
+/**
+ * The lesson being written waits for the learner's Start: prepared ahead and not begun (nothing of it said yet, the model not at
+ * work on it) while Prepare ahead is off (`prepareAhead`, the device's setting; null until it is read), so no wait is promised.
+ */
+export const lessonParked = (lesson: LessonState | null, prepareAhead: boolean | null): boolean =>
+  lesson?.phase === "writing" && prepareAhead === false && !lesson.preview && !lesson.status;
 
 /** What a sitting asks of an idea: one question on these key points, with a reason it is practice if only this device knows one (asked again after a miss). */
 export interface Sit {

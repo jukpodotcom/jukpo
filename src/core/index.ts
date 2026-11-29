@@ -131,6 +131,7 @@ export { DEFAULT_RULES } from "./learning/rules";
 
 // Studying: sessions, plans, sittings, the tutor.
 export type { Study, IdeaSession, Ask, Tag } from "./study/study";
+export { lessonParked } from "./study/study";
 export type { Plan, PlanDot, PlanWhat, Look } from "./study/plan";
 export type { PointResult } from "./study/answers";
 export type { SittingState, SittingPart, Chosen } from "./study/sittings";

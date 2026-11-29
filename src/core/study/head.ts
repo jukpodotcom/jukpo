@@ -58,10 +58,11 @@ export function createHead(screen: Screen, deps: HeadDeps, reading: Pick<Reading
     const level = standing?.level ?? "new";
     const titles = new Map(r.state.areas.flatMap((a) => a.ideas).map((i) => [i.id, i.title] as const));
     const buildsOn = r.view.buildsOn.filter((b) => ["new", "learning"].includes(r.learning.ideas.get(b)?.level ?? "new")).flatMap((b) => titles.get(b) ?? []);
-    if (reading.midway(r.view.id)) return { action: "continue", alsoPractice: false, practise: false, readLesson: false, knowIt: false, buildsOn };
+    const lessonKept = r.view.lesson !== null;
+    if (reading.midway(r.view.id)) return { action: "continue", alsoPractice: false, practise: false, readLesson: false, knowIt: false, lessonKept, buildsOn };
     const action = lessonFirst ? (readSome ? "continue" : "start") : "practice";
     const alsoPractice = lessonFirst && hasBank && readSome;
-    return { action, alsoPractice, practise: action === "practice" || alsoPractice, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning") && (pointsShort(r.view, deps.now(), deps.rules()) || knowRun(r.view, deps.rules(), deps.now()).to === "run"), buildsOn };
+    return { action, alsoPractice, practise: action === "practice" || alsoPractice, readLesson: readSome, knowIt: hasBank && (level === "new" || level === "learning") && (pointsShort(r.view, deps.now(), deps.rules()) || knowRun(r.view, deps.rules(), deps.now()).to === "run"), lessonKept, buildsOn };
   };
 
   /** The head on screen, as the record has it now. */
