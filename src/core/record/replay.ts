@@ -254,11 +254,21 @@ export interface SpaceState {
   readonly [LESSON_HOMES]: ReadonlyMap<LessonId, readonly IdeaId[]>;
 }
 
+/** Where an idea sits: the idea, its area (Unsorted included), and that area's title for a breadcrumb, null for Unsorted (no area the learner made). */
+export interface IdeaPlace {
+  readonly idea: IdeaView;
+  readonly area: AreaView;
+  readonly areaTitle: string | null;
+}
+
+/** The place of the Space's idea with this id; null if the Space shows none. */
+export function placeOf(state: SpaceState, id: string): IdeaPlace | null {
+  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === id) return { idea, area, areaTitle: area.id === UNSORTED ? null : area.title };
+  return null;
+}
+
 /** The idea of the Space with this id, in whichever area it sits (Unsorted included); undefined if the Space shows none. */
-export const ideaIn = (state: SpaceState, id: string): IdeaView | undefined => {
-  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === id) return idea;
-  return undefined;
-};
+export const ideaIn = (state: SpaceState, id: string): IdeaView | undefined => placeOf(state, id)?.idea;
 
 // ---- the function ----------------------------------------------------------------------
 

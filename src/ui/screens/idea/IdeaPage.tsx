@@ -15,7 +15,7 @@
  */
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { lessonParked, type HistoryRoute, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../../core";
+import { lessonParked, placeOf, type HistoryRoute, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
@@ -44,7 +44,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
   const view = useSpaceView(space);
   const session = useStudy();
   const mine = session && session.idea === idea ? session : null;
-  const found = view?.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === idea);
+  const found = view ? placeOf(view.state, idea) : null;
   const back = () => ws.go({ page: "space", space });
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -59,7 +59,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
 
   return (
     <Frame
-      title={found?.i.title ?? ""}
+      title={found?.idea.title ?? ""}
       testId="idea-title"
       headingRef={heading}
       aside={<Notes space={space} idea={idea} />}
@@ -79,12 +79,12 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               )}
               <button type="button" className="hover:text-ink" onClick={back}>{view.state.title}</button>
               <span aria-hidden>›</span>
-              <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.a.id })}>{found.a.title}</button>
+              <button type="button" className="hover:text-ink" onClick={() => ws.go({ page: "space", space, area: found.area.id })}>{found.area.title}</button>
               <span aria-hidden>›</span>
-              <span className="font-medium text-ink">{found.i.title}</span>
+              <span className="font-medium text-ink">{found.idea.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} /></SelectionTools>}
+          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.idea.highlights}><Steps view={view} idea={found.idea} session={mine} study={ws.study} /></SelectionTools>}
         </div>
       </div>
     </Frame>

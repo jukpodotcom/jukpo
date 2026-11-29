@@ -9,7 +9,7 @@
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { UNSORTED, historyRoute, ideaIn, type Camera, type IdeaId, type SpaceId } from "../../../core";
+import { canSplitSpace, historyRoute, ideaIn, placeOf, type Camera, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -136,7 +136,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
         <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
           Icon and colour
         </DropdownMenu.Item>
-        {view && view.state.areas.filter((a) => a.id !== UNSORTED).length > 1 && (
+        {view && canSplitSpace(view.state) && (
           <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
             Split this Space…
           </DropdownMenu.Item>
@@ -149,22 +149,22 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     </DropdownMenu.Root>
   );
 
-  const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
+  const picked = view && route?.idea && route.area ? placeOf(view.state, route.idea) : null;
 
   return (
     <Page title={title} testId="space-title" headingRef={heading} aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
-          <Mark standing={standingFor(view!.learning, picked.i.id)} size={20} />
+          <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-body font-semibold">{picked.i.title}</p>
+            <p className="truncate text-body font-semibold">{picked.idea.title}</p>
             <p className="truncate text-tiny text-faint">
-              {picked.a.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.i.id).level] }}>{standingWord(standingFor(view!.learning, picked.i.id))}</span>
-              {view!.learning.ideas.get(picked.i.id)?.rememberedFor ? <span> · {rememberedFor(view!.learning.ideas.get(picked.i.id)!.rememberedFor!)}</span> : null}
-              {view!.learning.ideas.get(picked.i.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
+              {picked.area.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>{standingWord(standingFor(view!.learning, picked.idea.id))}</span>
+              {view!.learning.ideas.get(picked.idea.id)?.rememberedFor ? <span> · {rememberedFor(view!.learning.ideas.get(picked.idea.id)!.rememberedFor!)}</span> : null}
+              {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
-          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.i.id })}>Open idea</Button>
+          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.idea.id })}>Open idea</Button>
         </div>
       )}
       <header className="flex items-center gap-3.5">

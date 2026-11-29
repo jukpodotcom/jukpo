@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ev, parsedOf, tid, type At } from "../testing/testkit";
 import { parseLine, type Draft, type Event } from "./events";
-import { ideaIn, lessonHomes, replay, type IdeaView, type SpaceState } from "./replay";
+import { ideaIn, lessonHomes, placeOf, replay, type IdeaView, type SpaceState } from "./replay";
 
 const S = tid("s", 1);
 const A1 = tid("a", 1), A2 = tid("a", 2), A3 = tid("a", 3);
@@ -98,6 +98,13 @@ describe("repair: Unsorted", () => {
     expect(ideaIn(s, I1)?.title).toBe("Idea");
     expect(ideaIn(s, I2)).toBe(s.areas.find((a) => a.id === "unsorted")?.ideas[0]);
     expect(ideaIn(s, I3)).toBeUndefined();
+  });
+
+  it("placeOf gives an idea's area, and the area's title for a breadcrumb only when it is not Unsorted", () => {
+    const s = make([space(), area(), idea(I1), idea(I2, A3, "n")]);
+    expect(placeOf(s, I1)).toMatchObject({ idea: { id: I1 }, area: { id: A1 }, areaTitle: "Area" });
+    expect(placeOf(s, I2)).toMatchObject({ idea: { id: I2 }, area: { id: "unsorted" }, areaTitle: null });
+    expect(placeOf(s, I3)).toBeNull();
   });
 
   it("there is no Unsorted while it has no ideas", () => {

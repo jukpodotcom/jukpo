@@ -8,7 +8,7 @@
  * only the words and colours that go with it, so the mark and the lists that carry its words
  * ("Holding", "Learning", "Next") say the same thing.
  */
-import type { AreaView, IdeaId, IdeaView, Level, SpaceLearning, SpaceState } from "../../core";
+import { placeOf, type IdeaId, type IdeaPlace, type Level, type SpaceLearning, type SpaceState } from "../../core";
 import { LEVEL_WORDS } from "../app/words";
 
 /** What a mark says of an idea: its level, whether it is worth revisiting, and whether it is the next new idea. */
@@ -25,10 +25,7 @@ export function standingFor(learning: SpaceLearning, idea: IdeaId | string): Sta
 }
 
 /** The Space's next new idea, with its area, for "Next · …". */
-export function nextOf(state: SpaceState, learning: SpaceLearning): { idea: IdeaView; area: AreaView } | null {
-  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === learning.here) return { idea, area };
-  return null;
-}
+export const nextOf = (state: SpaceState, learning: SpaceLearning): IdeaPlace | null => (learning.here ? placeOf(state, learning.here) : null);
 
 /** The word beside the mark: "Learned", and for the next new idea "New · next". */
 export const standingWord = (s: Standing): string => (s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level]);

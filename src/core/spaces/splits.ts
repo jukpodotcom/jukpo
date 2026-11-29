@@ -128,6 +128,9 @@ const failure = (e: unknown): SplitsError => {
   return { code: m.code, message: m.message };
 };
 
+/** Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted is not one). */
+export const canSplitSpace = (state: SpaceState): boolean => state.areas.filter((a) => a.id !== UNSORTED).length > 1;
+
 const pickAt = <T>(list: readonly T[], at: readonly number[]): T[] => at.map((n) => list[n]!);
 
 /**

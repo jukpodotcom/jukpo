@@ -15,7 +15,7 @@
  */
 import { ArrowLeft, Clock, Download, EyeOff, File, Files, FolderDown, NotebookText, SquareArrowOutUpRight, TextQuote } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { dueCover, ideaIn, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, UNSORTED } from "../../../core";
+import { dueCover, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, placeOf } from "../../../core";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { cx } from "../../components/cx";
@@ -52,9 +52,9 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
 }) {
   const ws = useWorkspace();
   const card = view.cards.find((c) => c.key === note);
-  const idea = note === SPACE_NOTEBOOK ? undefined : ideaIn(space.state, note);
-  const area = idea ? space.state.areas.find((a) => a.ideas.some((i) => i.id === idea.id)) : undefined;
-  const areaTitle = area && area.id !== UNSORTED ? area.title : null;
+  const place = note === SPACE_NOTEBOOK ? null : placeOf(space.state, note);
+  const idea = place?.idea;
+  const areaTitle = place?.areaTitle ?? null;
   const due = card ? dueCover(card, card.kind === "idea" && readLately(space.id, card.key as never)) : idea ? isDue(space, idea.id, readLately) : false;
   // The learner chose to show it: shown while it is on screen (the next note covers again, as the panel's next question does).
   const [shown, setShown] = useState(false);
