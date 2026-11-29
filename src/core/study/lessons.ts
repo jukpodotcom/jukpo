@@ -71,11 +71,10 @@
  * (or has failed), never waiting for its check, a regeneration that follows it,
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
-import { kindOf } from "../learning/kinds";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { ModelError, NEAR, toModelError, type Models, type Work as Calls } from "../models/models";
 import { RecordError } from "../record/context";
-import { bankShort, firstNeed, firstSizeOf, haveOf, needsWhole, refillNeed, runningOut, spentTransfers, weightOf } from "../learning/bank";
+import { bankShort, firstNeed, firstSizeOf, haveOf, needsWhole, refillAsk, refillNeed, runningOut, spentTransfers, weightOf } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
 import { DAY_MS } from "../learning/schedule";
 import type { Rules } from "../learning/rules";
@@ -209,6 +208,9 @@ const errorOf = (e: unknown): LessonError => {
 };
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
+
+/** What every bank call is told of the idea (`factsOf`). */
+type Facts = Pick<RefillInput, "space" | "idea" | "lesson" | "about">;
 
 class Stopped extends Error {}
 
@@ -348,14 +350,28 @@ export function createLessons(deps: LessonsDeps): Lessons {
 
   const handleOf = (space: SpaceId): SpaceHandle | null => deps.record()?.space(space) ?? null;
 
-  /** The lesson as the filters read it: the opener, then each card. */
+  /** A lesson as the filters read it: the opener, then each card. */
+  const lessonText = (lesson: { readonly opener: { readonly text: string }; readonly cards: readonly { readonly text: string }[] }): LessonText => ({ opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) });
+
+  /** The idea's lesson in the record, and its text. */
   const textOf = async (handle: SpaceHandle, idea: IdeaId) => {
     const lesson = await handle.lesson(idea);
-    return lesson ? { lesson, text: { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) } } : null;
+    return lesson ? { lesson, text: lessonText(lesson) } : null;
   };
 
-  const pointsOf = (idea: IdeaView, criteria: ReadonlyMap<KeyPointId, { mustHaves: readonly string[]; wrongs: readonly { text: string; why: string }[] }>): BankPoint[] =>
-    idea.keyPoints.map((k) => ({ id: k.id, text: k.text, mustHaves: criteria.get(k.id)?.mustHaves ?? [], wrongs: criteria.get(k.id)?.wrongs ?? [] }));
+  /** What every bank call is told of the idea: its Space, the idea and its lesson, and whose work it is (for the model work feed). */
+  const factsOf = (state: SpaceState, idea: IdeaView, lesson: LessonText, space: SpaceId): Facts => ({ space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson, about: { space, idea: idea.id } });
+
+  /**
+   * The key points as a bank call carries them, with their must-haves and wrong answers: those of `written` (a lesson just
+   * written: its criteria are not the record's yet), or else the record's.
+   */
+  const pointsOf = (idea: IdeaView, written?: LessonWritten["criteria"]): BankPoint[] =>
+    idea.keyPoints.map((k) => {
+      if (!written) return { id: k.id, text: k.text, mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) };
+      const c = written.find((x) => x.keyPoint === k.id);
+      return { id: k.id, text: k.text, mustHaves: c?.mustHaves ?? [], wrongs: c?.wrongs ?? [] };
+    });
 
   /** Every context an idea's questions have had, retired or not. */
   const contextsOf = (idea: IdeaView): string[] => [...new Set(idea.keyPoints.flatMap((k) => [...k.contextsSeen, ...k.bank.flatMap((q) => (q.context ? [q.context] : []))]))];
@@ -365,17 +381,12 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * Asks for what the key points still need for a first practice, all in one call, and the whole-idea question Explain it asks,
    * in the job's turn; a call that fails is left for upkeep. Adds to `questions`. Only a first bank the filters left short pays this.
    */
-  async function topUp(job: Job, facts: { space: RefillInput["space"]; idea: RefillInput["idea"]; lesson: LessonText; about?: RefillInput["about"] }, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
+  async function topUp(job: Job, facts: Facts, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
     const rules = deps.rules();
     const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
-    const short: RefillPoint[] = points.flatMap((point) => {
-      const need = firstNeed(point.id, weightOf(point), questions, rules);
-      if (!need) return [];
-      const mine = questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === point.id);
-      return [{ point, need, have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), kinds: mine.flatMap((q) => kindOf(q) ?? []) } }];
-    });
-    if (short.length > 0) {
-      const ask: RefillInput = { ...facts, points: short, others: points.filter((p) => !short.some((s) => s.point.id === p.id)).map((p) => p.text), contexts: used() };
+    const short = refillAsk(points, (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id), (p) => firstNeed(p.id, weightOf(p), questions, rules));
+    if (short.points.length > 0) {
+      const ask: RefillInput = { ...facts, ...short, contexts: used() };
       try {
         const got = await turn(job.work, () => {
           const more = deps.teaching.refill(ask, job.work);
@@ -460,9 +471,8 @@ export function createLessons(deps: LessonsDeps): Lessons {
       live();
     } else setState(job, { step: "questions", status: null });
 
-    const criteria = new Map(lesson.criteria.map((c) => [c.keyPoint, c]));
-    const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: { opener: lesson.opener.text, cards: lesson.cards.map((c) => c.text) }, about: { space: job.space, idea: ideaId } };
-    const points = pointsOf(idea, criteria);
+    const facts = factsOf(state, idea, lessonText(lesson), job.space);
+    const points = pointsOf(idea, lesson.criteria);
     const used = contextsOf(idea);
     const questions: TeachingQuestion[] = [...lesson.checks];
     let bankBy: ModelRef | null = null;
@@ -767,9 +777,9 @@ export function createLessons(deps: LessonsDeps): Lessons {
         const rules = deps.rules();
         const now = deps.now();
         const cards = read.lesson.cards.map((c) => c.card);
-        const facts = { space: { title: state.title, contexts: state.contexts }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, lesson: read.text, about: { space, idea: ideaId } };
+        const facts = factsOf(state, idea, read.text, space);
         const contexts = contextsOf(idea);
-        const points = pointsOf(idea, new Map(idea.keyPoints.map((k) => [k.id, { mustHaves: k.mustHaves.map((m) => m.text), wrongs: k.wrongs.map((w) => ({ text: w.text, why: w.why })) }])));
+        const points = pointsOf(idea);
         // Taken now, handed back below if the replacement is not saved: a withdrawn question is only forgotten once its replacement is written.
         const withdrawn = dueReplacements(ideaId);
         replacing.set(ideaId, (replacing.get(ideaId) ?? []).filter((w) => !withdrawn.includes(w)));
@@ -783,25 +793,22 @@ export function createLessons(deps: LessonsDeps): Lessons {
         // the spent cases went); a shortfall that the last run left as it was waits out its pause. A withdrawn question is replaced all the same.
         const topUp = (entry.urgent || dueTopUp(idea)) && mayTopUp(idea);
         entry.toppingUp = topUp;
-        const asks: RefillPoint[] = [];
-        const replaced: Withdrawn[][] = [];
-        for (const p of idea.keyPoints) {
-          const mine = withdrawn.filter((w) => w.keyPoint === p.id);
-          const short = topUp ? refillNeed(p, now, rules) : null;
+        const views = new Map(idea.keyPoints.map((k) => [k.id, k]));
+        const mineOf = (id: KeyPointId): Withdrawn[] => withdrawn.filter((w) => w.keyPoint === id);
+        const refill = refillAsk(points, (p) => views.get(p.id)!.bank, (p) => {
+          const mine = mineOf(p.id);
+          const short = topUp ? refillNeed(views.get(p.id)!, now, rules) : null;
           // A withdrawn question is replaced by one, whatever the bank still holds: the bank keeps its size for the key point.
-          const need = mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
-          if (!need) continue;
-          asks.push({
-            point: points.find((x) => x.id === p.id)!,
-            need,
-            have: { types: [...new Set(p.bank.map((q) => q.type))], prompts: p.bank.map((q) => q.prompt), kinds: p.bank.flatMap((q) => kindOf(q) ?? []) },
-            ...(mine[0] ? { replaces: { prompt: mine[0].prompt, note: mine[0].note } } : {}),
-          });
-          replaced.push(mine);
-        }
+          return mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
+        });
+        const replaced = refill.points.map((a) => mineOf(a.point.id));
+        const asks: RefillPoint[] = refill.points.map((a, i) => {
+          const first = replaced[i]![0];
+          return first ? { ...a, replaces: { prompt: first.prompt, note: first.note } } : a;
+        });
         if (asks.length > 0) {
           // Every key point that needs questions, in one call: a call costs about the same however few it asks for.
-          const ask: RefillInput = { ...facts, points: asks, others: idea.keyPoints.filter((k) => !asks.some((a) => a.point.id === k.id)).map((k) => k.text), contexts };
+          const ask: RefillInput = { ...facts, points: asks, others: refill.others, contexts };
           try {
             const got = await turn(calls, () => deps.teaching.refill(ask, calls));
             if (got.value.questions.length > 0) await handle.addQuestions(got.value.questions, { lesson: read.lesson.id, cards }, got.by);
