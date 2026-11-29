@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type ProviderId, type Tiers } from "../../core/port";
+import { isObject } from "../../core/record/schema";
 import { changeSettings, readSettings } from "../files/settings";
 import { Fault } from "./fault";
 
@@ -41,8 +42,6 @@ export const defaults = (): ModelSettings => ({
   tiers: { fast: null, standard: null, deep: null },
   showThinking: true,
 });
-
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 function choiceOf(x: unknown): ModelChoice | null {
   if (!isObject(x)) return null;

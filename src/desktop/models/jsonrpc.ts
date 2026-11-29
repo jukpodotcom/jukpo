@@ -22,6 +22,7 @@
  */
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import { isObject } from "../../core/record/schema";
 import { excerpt, Fault } from "./fault";
 
 const NOT_OFFERED = -32601;
@@ -34,7 +35,6 @@ export class RpcError extends Error {
 }
 
 type Json = Record<string, unknown>;
-const isObject = (x: unknown): x is Json => typeof x === "object" && x !== null && !Array.isArray(x);
 
 export class RpcPeer {
   onNotification: (method: string, params: unknown) => void = () => undefined;
