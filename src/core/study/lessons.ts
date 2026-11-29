@@ -1,75 +1,37 @@
 /**
- * The lesson cache: which ideas have a lesson and a question bank, and when
- * they are written. One store of "work in progress" that the workspace holds
- * and the screens draw (`lessonState(idea)`).
+ * The lesson cache: which ideas have a lesson and a question bank, and when the work that writes them runs. One store of "work
+ * in progress" that the workspace holds and the screens draw (`lessonState(idea)`). The work itself lives in its own modules (a
+ * lesson and its first bank written, `writing.ts`; a bank's upkeep, `upkeep.ts`; the independent check, `check.ts`): this one
+ * decides when each runs, for whom, and what follows it, and wires them together.
  *
- * Hides: that an idea's lesson, its must-haves and wrong answers, its checklist
- * and its first bank are one piece of work (the lesson is written, then the
- * first bank from the lesson, then what is short is topped up at once); that a
- * first lesson is kept as soon as it passes, with its cards' quick checks, and
- * its first bank added when it is written, so the learner reads and answers
- * the lesson while the bank is written (a bank that fails then leaves the bank
- * short, for upkeep to fill, never the lesson unkept), while a lesson written
- * again is kept with its bank, all or none, so the one it replaces stays whole
- * until then (a failure or a stop leaves the record as it was); that the first
- * bank is only what a first practice
- * needs (the rules' `firstBank` per key point and the whole-idea question), so
- * the learner's wait is one short reply, and the rest of the bank (up to the
- * size its key point's weight gives, `bankSizeOf`, and the transfer cases) is upkeep's, written ahead
- * when practice on the idea the learner is on is about to run out
- * (`runningOut` in learning/), or when they ask for more (Keep practising, I
- * already know this), never in Practice's way, and in one call for all the
- * idea's short key points; that a lesson that passed is kept in memory when its bank fails,
- * so Retry asks for the bank alone; that an idea without a lesson is written
- * when opened (streamed, ahead of everything else) and the next New ideas are
- * prepared ahead, in the order learning/ says they are met (`ideasFrom`)
- * from where the learner is (an idea opened, a Space opened), only the rules'
- * `prepareAhead` of them, and only in the Space on screen; that a
- * prepared lesson is only written, never opened or read, so it counts for
- * nothing until the learner reads it; that each piece of work is asked for
- * (the learner opened the lesson, Retry, Keep practising, I already know
- * this) or prepared ahead (everything else), decided when it is made and
- * never by where the learner goes, except that work prepared ahead which
- * the learner then asks for becomes theirs (never the other way); that work
- * asked for always finishes, wherever the learner goes and whatever Prepare
- * ahead says, and only Stop or its Space going ends it; that where the
- * learner is only orders the waiting line (the idea on screen, then the
- * Space on screen, then elsewhere); that an idea is written once however often it is asked for
- * (two windows asking write one lesson: the write itself is refused if the idea
- * has a lesson by then); that an idea which cannot be taught as one is split in
- * the record, but only when its first lesson is written, never in a
- * regeneration; the independent check of facts and procedures (once per
- * lesson; a failure freezes the idea and one regeneration follows); the
- * upkeep of banks (a spent transfer case is retired, the idea's key
- * points topped up to the bank's size and a missing whole-idea question added,
- * but only as said above: an idea prepared ahead keeps its first bank until the
- * learner practises it); that a question reported as wrong is replaced by the same upkeep, one
- * question for its key point, told what the learner said (`answerReport`
- * decides what answers a report); that no work is prepared ahead for a Space
- * the learner has not opened since the app started (what an earlier run left
- * owed there waits until they do);
- * that a lesson written again is told what the learner reported about the one
- * before (read from the record, and the lesson it writes says which reports it
- * answers, so a report made while it was being written, or on another device,
- * is still waiting for the next one, which follows at once, and one that a
- * restart or a failure lost is written for when upkeep next runs); that a
- * learner's reports may have an idea's lesson written again only so many times
- * a day (`rewritesPerDay`), later ones waiting for a rewrite after that; that a
- * question the learner met before the lesson taught it comes back, worded
- * fairly, in the new bank; and that a withdrawn question's replacement is
- * remembered only in memory (a restart loses the learner's words for it, and
- * upkeep still fills a short bank); that work prepared ahead that failed is not tried again at once but
- * after a pause that doubles up to a cap, and upkeep that left a bank short for the same reason waits
- * the same way (a new reason, such as an answer, does not wait); and that the day's rewrites and the
- * failed checks are kept in the device folder, so a restart lifts neither cap.
+ * Hides the lifecycle:
+ * - Each piece of work is asked for (the learner opened the lesson, Retry, Keep practising, I already know this) or prepared
+ *   ahead (everything else), decided when it is made and never by where the learner goes, except that work prepared ahead which
+ *   the learner then asks for becomes theirs (never the other way). Work asked for always finishes, wherever the learner goes and
+ *   whatever Prepare ahead says; only Stop or its Space going ends it. Where the learner is only orders the waiting line (the
+ *   idea on screen, then the Space on screen, then elsewhere).
+ * - An idea's lesson is written once however often it is asked for: asking for an idea already being written joins that work.
+ *   One without a lesson is written when opened (streamed, ahead of everything else), and the next New ideas are prepared ahead
+ *   from where the learner is, in the order learning/ says they are met (`ideasFrom`), only the rules' `prepareAhead` of them,
+ *   only in the Space on screen, and never in a Space not opened since the app started (what an earlier run left owed there
+ *   waits until it is). A prepared lesson is only written, never opened or read: it counts for nothing until the learner reads it.
+ * - Work prepared ahead that failed is not tried again at once but after a pause that doubles (`backoff.ts`); it takes no place
+ *   among the ideas prepared ahead meanwhile. The learner's Retry never waits.
+ * - Once a lesson is written, its check and the rest of its bank (upkeep) follow quietly.
  *
- * What a caller may rely on: no method throws; a failure is in the idea's state
- * (`error`, with the model's code so a screen can link to Settings › Model when
- * no model is chosen) and the record is as it was; `stop` is safe at any moment
- * and nothing is written after it; asking for an idea already being written
- * joins that work; `ensure` and `regenerate` finish when the lesson is written
- * (or has failed), never waiting for its check, a regeneration that follows it,
- * or upkeep: those go on quietly (`idle` waits for them, for tests).
+ * Hides the policy (`WHY`, the one every start goes by): why a lesson is written decides whether it is asked for, whether it
+ * replaces one and so counts among the day's rewrites, whether those refuse it (`rewritesPerDay`: later reports wait for a
+ * rewrite after that), and what Prepare ahead off does to it. A failed check freezes the idea and one regeneration follows (not
+ * when the lesson before it failed too). A learner's report has the lesson written again, told what was reported, or (a
+ * question reported as wrong and withdrawn) its replacement written by upkeep. Reports are read from the record, and a lesson
+ * names the ones it answers, so one made while it was written, or on another device, has the next lesson follow at once, and
+ * one a restart or a failure lost is written for when its Space is next settled. The day's rewrites and the failed checks are
+ * kept in the device folder, so a restart lifts neither cap.
+ *
+ * What a caller may rely on: no method throws; a failure is in the idea's state (`error`, with the model's code so a screen can
+ * link to Settings › Model when no model is chosen) and the record is as it was; `stop` is safe at any moment and nothing is
+ * written after it; `ensure` and `regenerate` finish when the lesson is written (or has failed), never waiting for its check, a
+ * regeneration that follows it, or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { NEAR, toModelError, type Models } from "../models/models";
