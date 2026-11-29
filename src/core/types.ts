@@ -13,6 +13,7 @@
  * wrong answer, lesson, card, question, bank, attempt, bridge.
  */
 import type { CardId, EventId, IdeaId, KeyPointId, MustHaveId, OptionId, QuestionId, SittingId, WrongId } from "./ids";
+import type { ProviderId } from "./port";
 import type { LessonId } from "./record/lesson-id";
 export type { LessonId };
 
@@ -24,7 +25,12 @@ export const OPENERS = ["hook", "problem", "worked", "take"] as const;
 export type Opener = (typeof OPENERS)[number];
 export const isOpener = (x: unknown): x is Opener => (OPENERS as readonly unknown[]).includes(x);
 export type Mark = "gotIt" | "mostly" | "partly" | "notYet";
-export type ModelRef = { readonly provider: "claude-code" | "codex" | "antigravity" | "openai"; readonly model: string };
+/**
+ * How the record names each provider (`ModelRef`, and the events that carry one). The port's `claude` is written
+ * "claude-code", as every log so far says it: a name once written never changes. `refOf` and `providerOf` (models.ts) translate.
+ */
+export const RECORD_PROVIDER = { antigravity: "antigravity", claude: "claude-code", codex: "codex", openai: "openai" } as const satisfies Record<ProviderId, string>;
+export type ModelRef = { readonly provider: (typeof RECORD_PROVIDER)[ProviderId]; readonly model: string };
 
 /** Where a new or moved sibling goes among the others: first, last (the default), or after one of them. */
 export type Placement = "first" | "last" | { readonly after: string };

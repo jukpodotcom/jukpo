@@ -39,7 +39,7 @@
  * started; a custom prompt goes nowhere but the provider that answers the
  * task; and no provider, key or address is visible here.
  */
-import type { ModelRef } from "../types";
+import { RECORD_PROVIDER, type ModelRef } from "../types";
 import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
@@ -111,13 +111,11 @@ export interface Models {
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
    */
   ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Reply;
-  /** The model that would answer `task` now, as the record names a model; null if none is chosen. For what is shown, not for what is recorded: that is `ask`'s `by`. */
-  modelOf(task: TaskId): Promise<ModelRef | null>;
   /**
    * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote:
    * the task's own model first, then each tier's. If none is elsewhere, the task's own model answers and `independent` is false.
    */
-  askElsewhere(task: TaskId, notProvider: ModelRef["provider"], system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): ElsewhereReply;
+  askElsewhere(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): ElsewhereReply;
   /**
    * What the task's checks made of a reply: `outcome` is the value read from it, or why it was refused (a sentence safe to show).
    * A value is returned (and the task's run of refusals ends); a refusal is thrown as INVALID. If the learner changed the task, the
@@ -158,8 +156,11 @@ const guard = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
-/** How the record names a provider (the port's `claude` is the record's `claude-code`). */
-export const refOf = (choice: ModelChoice): ModelRef => ({ provider: choice.provider === "claude" ? "claude-code" : choice.provider, model: choice.model });
+/** A model as the record names it (the port's `claude` is the record's `claude-code`): for a value written to the record. */
+export const refOf = (choice: ModelChoice): ModelRef => ({ provider: RECORD_PROVIDER[choice.provider], model: choice.model });
+
+/** The provider a model the record names is on, as the port names it: for a value read from the record. */
+export const providerOf = (ref: ModelRef): ProviderId => PROVIDER_IDS.find((id) => RECORD_PROVIDER[id] === ref.provider)!;
 
 const tierChoice = (tiers: Tiers, tier: Tier): ModelChoice | null => tiers[tier] ?? tiers.standard;
 
@@ -399,7 +400,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tasks, tiers, s, task);
-        const elsewhere = checkCandidates(tasks, tiers, s, task).find((c) => refOf(c).provider !== notProvider);
+        const elsewhere = checkCandidates(tasks, tiers, s, task).find((c) => c.provider !== notProvider);
         const use = elsewhere ?? own;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
@@ -434,11 +435,6 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         return send(track, tiers[tier] ? tier : "standard", choice, "diagnostics", system, messages, options, began);
       });
     },
-    modelOf: (task) =>
-      guard(async () => {
-        const choice = resolveTask(tasks, await port.tiers(), await settings(), task);
-        return choice ? refOf(choice) : null;
-      }),
     taskSettings: () => guard(settings),
     setTaskModel: (task, model) =>
       guard(async () => {

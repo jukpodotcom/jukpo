@@ -13,7 +13,7 @@
  */
 import type { ModelChoice, ProviderStatus, Tier, Tiers } from "../port";
 import { providerName } from "./providers";
-import { refOf, resolveTask } from "./models";
+import { resolveTask } from "./models";
 import { MAX_INSTRUCTIONS, type TaskModel, type TaskSettings } from "./task-settings";
 import { TASK_GROUPS, type TaskGroup, type TaskId, type TaskInfo, type TaskTable } from "./tasks";
 import { TIER_INFO, keptName, tierMenu } from "./tiers";
@@ -71,7 +71,7 @@ export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSetti
   if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
   const check = resolveTask(tasks, tiers, settings, task);
   const writer = resolveTask(tasks, tiers, settings, checked);
-  if (!check || !writer || refOf(check).provider !== refOf(writer).provider) return null;
+  if (!check || !writer || check.provider !== writer.provider) return null;
   const name = providerName(check.provider);
   const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);
   return elsewhere

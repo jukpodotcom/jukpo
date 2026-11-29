@@ -42,6 +42,7 @@
  * reader must understand raises it. This app knows version 1 of every kind.
  */
 import type { SpaceId } from "../ids";
+import { RECORD_PROVIDER } from "../types";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
 import { OPENERS } from "../types";
 
@@ -58,7 +59,7 @@ const envelope = obj(
 /** What every line carries. `map: true` says the event may change a Space's structure (or the bridges'). */
 export type Envelope = Infer<typeof envelope>;
 
-const modelRef = obj({ provider: oneOf("claude-code", "codex", "antigravity", "openai"), model: str });
+const modelRef = obj({ provider: oneOf(...Object.values(RECORD_PROVIDER)), model: str });
 export type ModelRef = Infer<typeof modelRef>;
 const by = oneOf("learner", "model");
 export type By = Infer<typeof by>;
