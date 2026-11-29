@@ -12,12 +12,15 @@
  * and not part of the instructions, what is read of the record for it
  * (`context`, built by the caller from the lesson, the note and the
  * highlights), and the one state the screen draws (`state()`: nothing yet,
- * streaming, done or failed, the text so far and a sentence for a failure).
+ * streaming, done or failed, the text so far and a sentence for a failure, and
+ * the thoughts and how long they took, timed by the clock it is given).
  *
  * What a caller may rely on: no method throws; one reply at a time (asking
  * again stops the one under way); `stop` is safe at any moment and leaves the
  * text so far; a reply that is refused or fails leaves `error` and no text of
- * its own; `state()` is a new object after every change and `subscribe` is told.
+ * its own (and no thoughts); `thought` is there exactly when `thoughts` is and
+ * the thinking is over (the first text came, or the reply ended); `state()` is a
+ * new object after every change and `subscribe` is told.
  *
  * Design it twice
  * ---------------
@@ -54,8 +57,13 @@ export interface TutorState {
   readonly status: "streaming" | "done" | "failed";
   readonly text: string;
   readonly error: string | null;
-  /** What the model has thought so far, while it has not begun to write, if the learner allows it. Never kept past the reply. */
+  /**
+   * What the model thought before it began to write, if the learner allows it. Kept for the reply's life (it stays
+   * once the text begins, and on a reply that is done) so it can still be read; never kept past it, nor on a failure.
+   */
   readonly thoughts?: string;
+  /** Once the thinking is over: how long it took, from the call to the first text (or to the end), in whole seconds, at least 1. */
+  readonly thought?: { readonly seconds: number };
 }
 
 export interface Tutor {
@@ -71,8 +79,11 @@ export interface Tutor {
   clear(): void;
 }
 
-/** `contextOf` reads what the idea has for the tutor (see context.ts); null if the idea is gone. */
-export function createTutor(models: Models, contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>): Tutor {
+/**
+ * `contextOf` reads what the idea has for the tutor (see context.ts); null if the idea is gone. `now` is the clock, in
+ * milliseconds; the thinking is timed by it and by nothing of the window's.
+ */
+export function createTutor(models: Models, contextOf: (space: SpaceId, idea: IdeaId) => Promise<TutorContext | null>, now: () => number): Tutor {
   let current: TutorState | null = null;
   let stopCurrent: (() => void) | null = null;
   let turn = 0;
@@ -89,25 +100,41 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
     const base = { space, idea, kind, question, passage };
     publish({ ...base, status: "streaming", text: "", error: null });
     let stopped = false;
+    let text = "";
+    let thoughts: string | undefined;
+    let thought: TutorState["thought"];
+    let began = 0;
+    /** The thinking is over: time it once, if there was any. */
+    const thinkingOver = (): void => {
+      if (thoughts !== undefined && thought === undefined) thought = { seconds: Math.max(1, Math.round((now() - began) / 1000)) };
+    };
+    const mind = () => ({ ...(thoughts !== undefined && { thoughts }), ...(thought && { thought }) });
+    const done = (written: string): void => {
+      thinkingOver();
+      publish({ ...base, status: "done", text: written, error: null, ...mind() });
+    };
     stopCurrent = () => {
       stopped = true;
     };
     try {
       const known = await contextOf(space, idea);
       if (!alive()) return;
-      if (stopped) return publish({ ...base, status: "done", text: "", error: null });
+      if (stopped) return done("");
       if (!known) return publish({ ...base, status: "failed", text: "", error: "This idea could not be read." });
       const asked = kind === "explain" ? request.explain(known, passage) : request.ask(known, question ?? "", passage);
-      let text = "";
+      began = now();
       const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : ASK_TASK, asked.system, asked.messages, {
         about: { name: known.idea.title, space, idea },
-        onStatus: onThoughts((thoughts) => {
-          if (alive() && !stopped && text === "") publish({ ...base, status: "streaming", text, error: null, thoughts });
+        onStatus: onThoughts((next) => {
+          if (!alive() || stopped || text !== "") return;
+          thoughts = next;
+          publish({ ...base, status: "streaming", text, error: null, ...mind() });
         }),
         onText: (piece) => {
           if (!alive() || stopped) return;
+          if (text === "") thinkingOver();
           text += piece;
-          publish({ ...base, status: "streaming", text, error: null });
+          publish({ ...base, status: "streaming", text, error: null, ...mind() });
         },
       });
       stopCurrent = () => {
@@ -117,12 +144,13 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       const { text: whole } = await reply.result;
       if (!alive()) return;
       const read = readReply(whole);
-      publish(typeof read === "string" ? { ...base, status: "done", text: read, error: null } : { ...base, status: "failed", text: "", error: read.refused });
+      if (typeof read === "string") done(read);
+      else publish({ ...base, status: "failed", text: "", error: read.refused });
     } catch (e) {
       if (!alive()) return;
       const error = toModelError(e);
       // Stopping by the learner is not a failure: what was written stays.
-      if (error.code === "STOPPED") return publish({ ...base, status: "done", text: current?.text ?? "", error: null });
+      if (error.code === "STOPPED") return done(current?.text ?? "");
       publish({ ...base, status: "failed", text: "", error: error.message });
     }
   }
