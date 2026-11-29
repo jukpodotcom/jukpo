@@ -308,12 +308,13 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   };
 
   /**
-   * One reply from `answerer`'s model. One JSON value is asked for unless the task's row says its reply is text (the diagnostics
-   * page's calls are no task's: text). A model chosen for the task itself that cannot be reached says so, so the learner knows where to look.
+   * One reply from `answerer`'s model. The task's row says whether one JSON value is asked for (unless its reply is text) and
+   * whether its thoughts may be shown; the diagnostics page's calls are no task's: text, and no thoughts. A model chosen for the
+   * task itself that cannot be reached says so, so the learner knows where to look.
    */
   const send = async (track: Track, answerer: Answerer, task: TaskId | "diagnostics", system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
     const { model: choice, label } = answerer;
-    const json = task !== "diagnostics" && tasks.info(task).json !== false;
+    const row = task === "diagnostics" ? null : tasks.info(task);
     await workLoaded;
     const work = options.work;
     const request: CallRequest = { provider: choice.provider, ...(work ? { work } : {}) };
@@ -322,7 +323,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const asked = !work || work.asked();
       track.chose(choice, label === "own" ? null : label, asked);
       if (!asked) aheadRunning.set(track, work);
-      return port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(json ? { json: true } : {}) }, (text) => {
+      return port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(row && row.json !== false ? { json: true } : {}), ...(row?.thoughts ? { thoughts: true } : {}) }, (text) => {
         options.onText?.(text);
         if (options.progress) track.progress(options.progress());
       }, (status: ModelStatus) => {

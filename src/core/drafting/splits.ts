@@ -115,9 +115,9 @@ const SPACE_SPLIT_PROMPT: SystemPrompt = { instructions: SPACE_SPLIT_INSTRUCTION
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const SPLIT_ROWS: readonly TaskInfo[] = [
-  { id: IDEA_SPLIT_TASK, group: "planning", tier: "standard", prompt: IDEA_SPLIT_PROMPT, name: "Split an idea", line: "Divides an idea that is too big into smaller ideas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an idea")}`, done: "Split planned" } },
-  { id: AREA_SPLIT_TASK, group: "planning", tier: "standard", prompt: AREA_SPLIT_PROMPT, name: "Split an area", line: "Divides an area into smaller areas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an area")}`, done: "Split planned" } },
-  { id: SPACE_SPLIT_TASK, group: "planning", tier: "standard", prompt: SPACE_SPLIT_PROMPT, name: "Split a Space", line: "Divides a Space into smaller Spaces.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "a Space")}`, done: "Split planned" } },
+  { id: IDEA_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: IDEA_SPLIT_PROMPT, name: "Split an idea", line: "Divides an idea that is too big into smaller ideas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an idea")}`, done: "Split planned" } },
+  { id: AREA_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: AREA_SPLIT_PROMPT, name: "Split an area", line: "Divides an area into smaller areas.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "an area")}`, done: "Split planned" } },
+  { id: SPACE_SPLIT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: SPACE_SPLIT_PROMPT, name: "Split a Space", line: "Divides a Space into smaller Spaces.", activity: { doing: (about) => `Planning how to split ${nameOr(about, "a Space")}`, done: "Split planned" } },
 ];
 
 export function ideaSplitRequest(input: IdeaSplitInput): Request {

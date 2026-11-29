@@ -105,6 +105,12 @@ export interface TaskInfo {
   readonly independentOf?: TaskId;
   /** False for a task whose reply is text for the learner to read: no JSON is asked for. Every other task's reply is one JSON value, asked for as such (models.ts). */
   readonly json?: false;
+  /**
+   * Its thoughts may be shown to the learner while it works (models.ts asks for them in the request; the main process sends none
+   * unless the learner allows it too). Never for a task whose thoughts hold what the learner must not see yet: the question tasks
+   * (a question's thoughts hold its answer), nor bridges. Set only after reading what its thoughts would hold.
+   */
+  readonly thoughts?: true;
   /** What the model work feed says of its calls (activity.ts). */
   readonly activity: CallWords;
 }

@@ -1,15 +1,14 @@
 /**
  * What a reply's thoughts are while the call lasts, and when they may leave the main process at all.
  *
- * Hides: the rule (one place) that a thought is kept only when the learner allows it and the task is one whose thoughts may be
- * shown (`mayShowThoughts`, the core's list; the question tasks are not on it, and a task not in the table is not either), and
+ * Hides: the rule (one place) that a thought is kept only when the learner allows it and the request does (`thoughts`, which the
+ * core sets from the task's row: never for the question tasks), and
  * the cap: only the last `THOUGHTS_CAP` characters are held, so a model that thinks for minutes costs a fixed amount of memory
  * and of bridge traffic. A caller may rely on: `add` and `text` do nothing and give nothing when thoughts are not allowed (so
  * nothing downstream needs to check again); the text is plain, as the provider sent it, never parsed or rendered; nothing is
  * written anywhere, and `clear()` forgets it, which the adapter does when the call ends.
  */
 import { THOUGHTS_CAP } from "../../core/port";
-import { mayShowThoughts } from "../../core/thoughts";
 
 export interface Thoughts {
   /** Takes in a piece of thought text; false if it changed nothing (not allowed, or empty). */
@@ -20,8 +19,8 @@ export interface Thoughts {
   clear(): void;
 }
 
-export function createThoughts(task: string, allowed: boolean): Thoughts {
-  const on = allowed && mayShowThoughts(task);
+/** `on`: allowed by the learner and by the request both. */
+export function createThoughts(on: boolean): Thoughts {
   let held = "";
   return {
     add(piece) {

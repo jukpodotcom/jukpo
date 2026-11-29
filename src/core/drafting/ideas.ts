@@ -170,8 +170,8 @@ const REDRAFT_PROMPT: SystemPrompt = {
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const IDEAS_ROWS: readonly TaskInfo[] = [
-  { id: IDEAS_TASK, group: "planning", tier: "standard", prompt: IDEAS_PROMPT, name: "Draft an area's ideas", line: "Writes the ideas of an area, with their key points, when you open it.", activity: { doing: (about) => `Drafting the ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted" } },
-  { id: REDRAFT_TASK, group: "planning", tier: "standard", prompt: REDRAFT_PROMPT, follows: IDEAS_TASK, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small.", activity: { doing: (about) => `Redrafting ideas for ${nameOr(about, "an area")}`, done: "Redraft received" } },
+  { id: IDEAS_TASK, group: "planning", tier: "standard", thoughts: true, prompt: IDEAS_PROMPT, name: "Draft an area's ideas", line: "Writes the ideas of an area, with their key points, when you open it.", activity: { doing: (about) => `Drafting the ideas for ${nameOr(about, "an area")}`, done: "Ideas drafted" } },
+  { id: REDRAFT_TASK, group: "planning", tier: "standard", thoughts: true, prompt: REDRAFT_PROMPT, follows: IDEAS_TASK, name: "Replace refused ideas", line: "Rewrites the ideas of a new area that were too big or too small.", activity: { doing: (about) => `Redrafting ideas for ${nameOr(about, "an area")}`, done: "Redraft received" } },
 ];
 
 type Request = { system: SystemPrompt; messages: { role: "user"; content: string }[] };

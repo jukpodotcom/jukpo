@@ -112,7 +112,7 @@ export const GRADE_PROMPT: SystemPrompt = { instructions: GRADE_INSTRUCTIONS, co
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const GRADE_ROWS: readonly TaskInfo[] = [
-  { id: GRADE_TASK, group: "grading", tier: "standard", prompt: GRADE_PROMPT, name: "Grade typed answers", line: "Reads what you typed and marks each key point.", activity: { doing: (about) => (about.count === undefined ? "Grading answers" : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`), done: "Answers graded" } },
+  { id: GRADE_TASK, group: "grading", tier: "standard", thoughts: true, prompt: GRADE_PROMPT, name: "Grade typed answers", line: "Reads what you typed and marks each key point.", activity: { doing: (about) => (about.count === undefined ? "Grading answers" : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`), done: "Answers graded" } },
 ];
 
 const MARKS: readonly (Mark | "untested")[] = ["gotIt", "mostly", "partly", "notYet", "untested"];

@@ -256,6 +256,17 @@ it("pieces reach onText as they are written, and json is asked for unless the ta
   expect("json" in (port.models.requests[1] ?? {})).toBe(false);
 });
 
+it("lets a task's thoughts be shown only where its row says so: the lesson, the tutor, the drafting and splits, grading and the lesson check", async () => {
+  expect(TASKS.rows.filter((r) => r.thoughts).map((r) => r.id).sort()).toEqual(["answer.grade", "area.open", "area.redraft", "area.splitPlan", "idea.ask", "idea.check", "idea.explain", "idea.lesson", "idea.splitPlan", "space.create", "space.overview", "space.splitPlan"]);
+  const port = fakePort();
+  await choose(port, "standard", "sonnet");
+  const { models } = createCore(port);
+  await models.ask("idea.lesson", prompt, user).result;
+  // A question's thoughts hold its answer: never.
+  await models.ask("idea.bank", prompt, user).result;
+  expect(port.models.requests.map((r) => r.thoughts)).toEqual([true, undefined]);
+});
+
 it("stop ends the reply, even before it has started", async () => {
   const port = fakePort();
   await choose(port, "standard", "sonnet");

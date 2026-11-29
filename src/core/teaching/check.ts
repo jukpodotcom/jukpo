@@ -57,7 +57,7 @@ const CHECK_PROMPT: SystemPrompt = { instructions: CHECK_INSTRUCTIONS, contract:
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const CHECK_ROWS: readonly TaskInfo[] = [
-  { id: CHECK_TASK, group: "teaching", tier: "deep", prompt: CHECK_PROMPT, independentOf: LESSON_TASK, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
+  { id: CHECK_TASK, group: "teaching", tier: "deep", thoughts: true, prompt: CHECK_PROMPT, independentOf: LESSON_TASK, name: "Check a lesson", line: "Reads a new lesson for mistakes, on another provider than the one that wrote it.", activity: { doing: (about) => `Checking the lesson for ${nameOr(about, "an idea")}`, done: "Lesson checked", retried: true } },
 ];
 
 const j = (text: string) => JSON.stringify(text);
