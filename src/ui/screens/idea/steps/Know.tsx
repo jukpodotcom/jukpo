@@ -2,30 +2,30 @@
  * The "know" step, "I already know this": its questions one by one, then what they showed: Holding, not all of it
  * yet (the lesson opens at the first point missed), or the answers still being read.
  */
-import type { ReactNode } from "react";
-import type { IdeaSession, Study } from "../../../../core";
+import type { IdeaSession } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Verdict } from "../../../components/Marks";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
 import { AskView, reportsOf } from "../../../learn/AskView";
 import { WAITING } from "../../../app/words";
-import { Waiting, type StepOf } from "./parts";
+import { Leave, Waiting, type StepOf } from "./parts";
 
-export function Know({ step, rules, study, leave }: { step: StepOf<"know">; rules: IdeaSession["rules"]; study: Study; leave: ReactNode }) {
+export function Know({ step, rules }: { step: StepOf<"know">; rules: IdeaSession["rules"] }) {
+  const { study } = useWorkspace();
   return (
     <StepCard label="I already know this" testId="know">
       {step.result === null && step.ask && (
         <AskView
           ask={step.ask}
-          study={study}
           rules={rules}
           showTag={false}
           activity="prove"
           reports={reportsOf(study)}
           detail={`${step.index + 1} of ${step.of}`}
           next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.index + 1 < step.of ? "Next question" : "Finish"}</Button>}
-          leave={leave}
+          leave={<Leave />}
         />
       )}
       {step.result !== null && (

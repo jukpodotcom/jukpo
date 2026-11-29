@@ -28,6 +28,7 @@ import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
 import type { SpaceHandle } from "../record/space";
+import { isAnswerTo } from "../learning/bank";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
 import { quoted, waitsForModel } from "../learning/evidence";
@@ -78,7 +79,7 @@ export function claim(
   let again: number | null = null;
   for (const k of view?.keyPoints ?? []) {
     if (!points.has(k.id)) continue;
-    const seen = k.evidence.filter((a) => a.question === question.id && !a.cancelled).reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
+    const seen = k.evidence.filter((a) => isAnswerTo(a, question.id)).reduce<number | null>((at, a) => (at === null ? a.at : Math.max(at, a.at)), null);
     const verdict = judge(
       {
         at: now, form: evidenceForm(question), claimed: options.practice ? "practice" : "cold", ...(options.practice ? { claimedWhy: options.practice } : {}),
@@ -146,12 +147,20 @@ export interface MarkPoint {
   readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
 }
 
-/** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word. */
+/**
+ * What a whole answer came to, from its word: "right" (Right or Mostly correct), "partly" (Somewhat correct) or "wrong" (Incorrect). The
+ * one reading of the word as a verdict, for what the answer counts as and the tone it is drawn in.
+ */
+type Verdict = "right" | "partly" | "wrong";
+export const VERDICT: Readonly<Record<OverallWord, Verdict>> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
+
+/** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word and its verdict. */
 interface Feedback {
   readonly typed: PointResult[];
   readonly pending: boolean;
   readonly summary: string | null;
   readonly word: OverallWord | null;
+  readonly verdict: Verdict | null;
 }
 
 const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
@@ -190,7 +199,8 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
       reteach: cards.filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
     });
   }
-  return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
+  const word = overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested"));
+  return { typed, pending, summary, word, verdict: word && VERDICT[word] };
 }
 
 /**

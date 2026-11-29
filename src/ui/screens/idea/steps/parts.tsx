@@ -1,11 +1,13 @@
 /**
  * The small pieces more than one step draws: the practice hint, the first guess
  * kept above the lesson but folded away once feedback takes over, a wait said
- * in full, and which highlights belong to a card.
+ * in full, which highlights belong to a card, and the ways out of a step, which
+ * the session's host decides (the idea page, or a sitting's lesson).
  */
 import { Clock } from "lucide-react";
 import type { IdeaSession, IdeaView } from "../../../../core";
-import { useWorkspace } from "../../../app/workspace";
+import { Button } from "../../../components/Button";
+import { useStudy, useWorkspace } from "../../../app/workspace";
 import { Elapsed } from "../../../components/Marks";
 import { Shimmer, WorkMark } from "../../../components/WorkMark";
 import { GUESS } from "../../../app/words";
@@ -53,4 +55,30 @@ export function Waiting({ what, hint, clock }: { what: string; hint?: string; cl
       {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );
+}
+
+/**
+ * Where a step's ways out go, by the session's host: on the idea page, to the idea's head and to its Space; in a sitting's lesson
+ * (`IdeaSession.sitting`), both stop the sitting for now, with its close.
+ */
+export function useWaysOut(): { readonly inSitting: boolean; toHead(): void; toSpace(): void } {
+  const ws = useWorkspace();
+  const session = useStudy();
+  if (session?.sitting) {
+    const stop = () => void ws.sittings.stop();
+    return { inSitting: true, toHead: stop, toSpace: stop };
+  }
+  return {
+    inSitting: false,
+    toHead: () => void ws.study.toHead(),
+    toSpace: () => {
+      if (session) ws.go({ page: "space", space: session.space });
+    },
+  };
+}
+
+/** The way out at a step's foot: back to the idea's head, or, in a sitting, stopping it for now. */
+export function Leave() {
+  const out = useWaysOut();
+  return <Button variant="quiet" onClick={out.toHead}>{out.inSitting ? "Stop for now" : "Back to this idea"}</Button>;
 }

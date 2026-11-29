@@ -25,7 +25,7 @@
  * (content/selection.ts): asking about a question still open would answer it.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { answerOf, kindOf, overallWord, startingAnswer, VERDICT, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
 import { ReasonFeedback } from "./ReasonFeedback";
 import { SelfMark, type SelfMarkValue } from "./SelfMark";
 import { FillAsk } from "./FillAsk";
@@ -35,10 +35,10 @@ import { TypedQuestion } from "./TypedQuestion";
 import { practiceNote } from "./tag";
 import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../app/words";
 import { askable } from "../content/selection";
+import { useWorkspace } from "../app/workspace";
 
 export interface AskProps {
   ask: Ask;
-  study: Study;
   rules: IdeaSession["rules"];
   /** Say whether the answer counts (practice and a sitting's questions). */
   showTag: boolean;
@@ -85,7 +85,8 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.question.id} {...props} />;
 }
 
-function Body({ ask, study, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {
+function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {
+  const { study } = useWorkspace();
   const q = ask.question;
   // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.
   const kind = kindOf(q);
@@ -100,7 +101,7 @@ function Body({ ask, study, rules, showTag, activity: given, hint, detail: given
   const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
   const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
-  const right = ask.tap ? ask.tap.right : ask.fill ? ask.fill.right : word === "Right" || word === "Mostly correct";
+  const right = ask.tap ? ask.tap.right : ask.fill ? ask.fill.right : word !== null && VERDICT[word] === "right";
   const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;

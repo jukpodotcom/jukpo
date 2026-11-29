@@ -15,7 +15,7 @@
  */
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { HistoryRoute, IdeaSession, IdeaView, SpaceView, Study } from "../../../core";
+import { lessonParked, type HistoryRoute, type IdeaSession, type IdeaView, type SpaceView, type Study } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
@@ -84,7 +84,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               <span className="font-medium text-ink">{found.i.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} /></SelectionTools>}
+          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} /></SelectionTools>}
         </div>
       </div>
     </Frame>
@@ -139,16 +139,14 @@ function whereOf(where: IdeaSession["where"], looking: boolean): string {
 
 const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
-function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
+function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study }) {
   const step = session.step;
   const box = useRef<HTMLDivElement>(null);
   useFocusStays(box, stepKey(step));
   const head = session.head;
-  const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice}</p>;
+  const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice.text}</p>;
   const lessonBusy = session.lesson?.phase === "writing";
-  // Prepared ahead and not begun, with Prepare ahead off: its call waits for the learner's Start, so no wait is promised.
-  const prepareAhead = useWorkSettings().settings?.prepareAhead;
-  const parked = lessonBusy && prepareAhead === false && !session.lesson?.preview && !session.lesson?.status;
+  const parked = lessonParked(session.lesson, useWorkSettings().settings?.prepareAhead ?? null);
 
   if (step.kind === "head") {
     const failed = session.lesson?.phase === "failed" ? session.lesson.error : null;
@@ -175,12 +173,10 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
         {session.lesson?.step === "questions" && <Waiting what={WAITING.writing.questionsWait} hint={WAITING.writing.questionsHead} />}
         {head && <HeadActions head={head} study={study} hasLesson={!!idea.lesson} />}
         {/* Under the way on, so it never competes with it. */}
-        {!lessonBusy && idea.lesson && <Tutor space={session.space} idea={idea.id} />}
+        {session.tutor && <Tutor space={session.space} idea={idea.id} />}
       </>
     );
   }
-
-  const leave = <Button variant="quiet" onClick={() => void study.toHead()}>Back to this idea</Button>;
 
   return (
     <>
@@ -191,11 +187,10 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       {notice}
       <PlanRail plan={session.plan} study={study}>
         <div ref={box} className="contents">
-        <StepBody step={step} session={session} study={study} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} leave={leave} onBack={onBack} />
+        <StepBody step={step} session={session} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} />
         </div>
       </PlanRail>
-      {/* The tutor works from the kept lesson: none while it is still being written. */}
-      {!session.look && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice") && <Tutor space={session.space} idea={idea.id} />}
+      {session.tutor && <Tutor space={session.space} idea={idea.id} />}
     </>
   );
 }

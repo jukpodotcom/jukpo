@@ -2,7 +2,8 @@
  * The "reading" step: the lesson read through, the opener set apart as a quiet lead and each card a section of its
  * own. After reading, the way on is practice (when the lesson is done); going back to the idea is the quiet choice.
  */
-import type { IdeaSession, IdeaView, Study } from "../../../../core";
+import type { IdeaSession, IdeaView } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
@@ -12,7 +13,8 @@ import { askable } from "../../../content/selection";
 import { Highlightable } from "../Highlights";
 import { Hint, marksOn, type StepOf } from "./parts";
 
-export function Reading({ step, hint, head, highlights, study }: { step: StepOf<"reading">; hint: IdeaSession["hint"]; head: IdeaSession["head"]; highlights: IdeaView["highlights"]; study: Study }) {
+export function Reading({ step, hint, head, highlights }: { step: StepOf<"reading">; hint: IdeaSession["hint"]; head: IdeaSession["head"]; highlights: IdeaView["highlights"] }) {
+  const { study } = useWorkspace();
   return (
     <StepCard label="The lesson" testId="lesson-reading">
       <Part>

@@ -8,8 +8,8 @@
  * with no check then, comes back as the check it owes, the card folded away if it reads as it did. Where Next goes is
  * the core's (`more`, then `then`): the card's next check, the next card, a check owed, or the end.
  */
-import type { ReactNode } from "react";
-import type { IdeaSession, IdeaView, Study } from "../../../../core";
+import type { IdeaSession, IdeaView } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Foot, Part, StepCard } from "../../../components/StepCard";
@@ -18,9 +18,10 @@ import { Objections } from "../../../learn/Objections";
 import { OPENER_ACTIVITY, WAITING, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
-import { Hint, marksOn, PinnedGuess, Waiting, type StepOf } from "./parts";
+import { Hint, Leave, marksOn, PinnedGuess, Waiting, type StepOf } from "./parts";
 
-export function LessonCard({ step, guess, hint, rules, highlights, study, leave }: { step: StepOf<"card">; guess: string; hint: IdeaSession["hint"]; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"]; study: Study; leave: ReactNode }) {
+export function LessonCard({ step, guess, hint, rules, highlights }: { step: StepOf<"card">; guess: string; hint: IdeaSession["hint"]; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"] }) {
+  const { study } = useWorkspace();
   const checking = step.ask !== null && step.ask.stage === "answered" && step.more > 0;
   const nextWords = checking ? "Next question" : step.then === "card" ? "Next card" : step.then === "check" ? WAITING.writing.toChecks(step.owed !== null) : step.draft ? WAITING.writing.doneReading : "Explain it";
   const ready = !step.coming && (step.ask === null || step.ask.stage === "answered");
@@ -59,12 +60,12 @@ export function LessonCard({ step, guess, hint, rules, highlights, study, leave 
           )}
         </Part>
         {step.answered.map((a) => (
-          <AskView key={a.question.id} ask={a} study={study} rules={rules} showTag={false} activity={null} />
+          <AskView key={a.question.id} ask={a} rules={rules} showTag={false} activity={null} />
         ))}
         {step.ask ? (
-          <AskView ask={step.ask} study={study} rules={rules} showTag activity={null} reports={reportsOf(study)} next={nextCard} leave={leave} quiet={reportCard} />
+          <AskView ask={step.ask} rules={rules} showTag activity={null} reports={reportsOf(study)} next={nextCard} leave={<Leave />} quiet={reportCard} />
         ) : (
-          <Foot quiet={reportCard}>{nextCard}{leave}</Foot>
+          <Foot quiet={reportCard}>{nextCard}<Leave /></Foot>
         )}
       </StepCard>
     </>

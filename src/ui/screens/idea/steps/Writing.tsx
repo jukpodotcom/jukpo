@@ -4,8 +4,8 @@
  * own), or, past the last card, the questions. Or the lesson could not be written: why, Try again, and what was read
  * kept on screen.
  */
-import type { ReactNode } from "react";
-import type { IdeaSession, Study } from "../../../../core";
+import type { IdeaSession } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import * as Marks from "../../../components/Marks";
@@ -13,7 +13,7 @@ import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
 import { ThinkingNotes } from "../../../components/ThinkingNotes";
 import { WAITING } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
-import { Waiting, type StepOf } from "./parts";
+import { Leave, useWaysOut, Waiting, type StepOf } from "./parts";
 
 /** What the learner has read of a lesson still being written, tucked away, to look back at while they wait. */
 function ReadSoFar({ read }: { read: readonly string[] }) {
@@ -29,7 +29,9 @@ function ReadSoFar({ read }: { read: readonly string[] }) {
 }
 
 /** `of`: about how many cards the lesson will have, once known. */
-export function Writing({ step, lesson: l, of, study, onBack, leave }: { step: StepOf<"writing">; lesson: IdeaSession["lesson"]; of: number | undefined; study: Study; onBack(): void; leave: ReactNode }) {
+export function Writing({ step, lesson: l, of }: { step: StepOf<"writing">; lesson: IdeaSession["lesson"]; of: number | undefined }) {
+  const { study } = useWorkspace();
+  const onBack = useWaysOut().toSpace;
   if (l?.phase === "failed")
     return (
       <StepCard label="The lesson could not be written" testId="lesson-error" role="alert">
@@ -54,7 +56,7 @@ export function Writing({ step, lesson: l, of, study, onBack, leave }: { step: S
         <ReadSoFar read={step.read} />
         <Foot>
           <Button variant="secondary" onClick={onBack}>Back to Space</Button>
-          {leave}
+          <Leave />
         </Foot>
       </StepCard>
     );
@@ -69,7 +71,7 @@ export function Writing({ step, lesson: l, of, study, onBack, leave }: { step: S
         <ReadSoFar read={step.read} />
         <Foot>
           <Button variant="secondary" onClick={onBack}>Back to Space</Button>
-          {leave}
+          <Leave />
         </Foot>
       </StepCard>
     );

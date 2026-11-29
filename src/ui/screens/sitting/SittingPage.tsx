@@ -12,8 +12,8 @@
  * and why some answers were practice. It never shows a count of what waits,
  * a streak or red.
  */
-import { useEffect, useMemo, useRef } from "react";
-import type { Close, IdeaSession, SittingState, Study } from "../../../core";
+import { useEffect, useRef } from "react";
+import type { Close, IdeaSession, SittingState } from "../../../core";
 import { ActivityHeader } from "../../components/ActivityHeader";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
@@ -56,7 +56,7 @@ export function SittingPage() {
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
           {/* The rail one level up: the sitting's steps, the idea under way with its own. */}
-          <PlanRail sitting={sitting.plan} plan={study?.space === sitting.space && ["question", "reask", "practice", "lesson"].includes(sitting.step.kind) ? study.plan : null} study={ws.study}>
+          <PlanRail sitting={sitting.plan} plan={sitting.ideaUnderWay && study?.space === sitting.space ? study.plan : null} study={ws.study}>
             {sitting.error ? <ErrorCard message={sitting.error} /> : <StepView sitting={sitting} />}
           </PlanRail>
         </div>
@@ -144,7 +144,6 @@ function StepView({ sitting }: { sitting: SittingState }) {
           {practice.ask ? (
             <AskView
               ask={practice.ask}
-              study={ws.study}
               rules={session.rules}
               showTag
               activity="practice"
@@ -167,16 +166,13 @@ function StepView({ sitting }: { sitting: SittingState }) {
   }
 }
 
-/** A lesson as the idea page draws it, with the sitting deciding what Next and the way out do. */
+/** A lesson as the idea page draws it: its session is the sitting's, so its ways out stop the sitting (steps/parts.tsx `useWaysOut`). */
 function Lesson({ step, session }: { step: Extract<SittingState["step"], { kind: "lesson" }>; session: IdeaSession | null }) {
-  const ws = useWorkspace();
-  const study: Study = useMemo(() => ({ ...ws.study, next: () => ws.sittings.next(), toHead: () => ws.sittings.stop() }), [ws]);
-  const stop = <Button variant="quiet" onClick={() => void ws.sittings.stop()}>Stop for now</Button>;
   return (
     <>
       {step.recap && <p data-testid="sitting-recap" className="text-body text-soft">Last time: {step.recap}</p>}
       {session && session.step.kind !== "head" ? (
-        session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} study={study} title={step.idea} sitting leave={stop} onBack={() => void ws.sittings.stop()} />
+        session.error ? <ErrorCard message={session.error} /> : <StepBody step={session.step} session={session} title={step.idea} />
       ) : (
         <Wait text={WAITING.sittingOpening} />
       )}

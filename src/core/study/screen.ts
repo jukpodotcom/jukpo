@@ -8,11 +8,12 @@
  * a read that finishes after the learner has left) can no longer reach the next
  * session's page: `live(g)` is false for it and `publish(g, …)` does nothing; that
  * the plan and the learner's place are worked out with every change (plan.ts)
- * from the trail the walk has left in `Work`; that a step put on screen is a move
+ * from the trail the walk has left in `Work`, and so is whether the tutor is offered; that a step put on screen is a move
  * of the question's turn (turns.ts), so no ticket to the question before it can
  * change the one after; that an answer given is still being written when the idea
- * is read again (`land`, `read`); and that an intent which moves the page on is
- * one at a time (`once`, `starting`).
+ * is read again (`land`, `read`); that an intent does nothing with no idea open and
+ * says its failure in the page (`intent`); and that an intent which moves the page on
+ * is one at a time (`once`, `starting`).
  *
  * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's
  * (an intent and the work it started may change the page for as long as the same idea is open: the round's "more are
@@ -40,14 +41,21 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { LessonRead, Question } from "../types";
-import { NEW_TALLY, type Tally } from "./practice";
 import { NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from "./plan";
+import { createRound, type Round } from "./round";
 import { createTurns, type Turns } from "./turns";
 import type { IdeaSession, Sit, Step } from "./study";
 
+/** Whether the tutor is offered beside what is on screen (`IdeaSession.tutor`). */
+const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
+  step.kind === "head" ? (head?.lessonKept ?? false) && lesson?.phase !== "writing"
+  : look === null && ((step.kind === "card" && !step.draft) || step.kind === "reading" || step.kind === "practice");
+
 /** What a session holds that the page does not draw. */
 export interface Work {
-  gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; /** The practice round's answers (see `inRound`). */ round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+  gen: number; lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sit: Sit | null;
+  /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
+  readonly round: Round;
   /** An intent that moves the page on is under way in this session (see `once`). */
   busy: boolean;
   /** The lesson is being started (see `starting`). */
@@ -58,14 +66,13 @@ export interface Work {
   trail: Trail;
   /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
   recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
-  /** The key point of the last question missed in this round, for the offer's "Read the lesson". */
-  lastMissed: KeyPointId | null;
-  /** This round has gone round the bank and asked for the rest of it once. */
-  toppedUp: boolean;
-  /** The upkeep asked for by the round on screen, while it is under way: only the one that holds this token puts the line "more are being written" down (a round before it may still be in flight). */
-  topUp: object | null;
-  /** Typed answers of this round tallied as not known yet, with what the tally needs of them: their grade, when it lands, counts toward the misses in a row, wherever the learner is by then. */
-  untallied: Map<EventId, { question: Question; sent: string }>;
+}
+
+/** The session open now: what the page draws, what it does not, and its generation. */
+export interface Current {
+  readonly s: IdeaSession;
+  readonly w: Work;
+  readonly g: number;
 }
 
 /** The idea as the record has it now: the Space's state, what it says of learning, and the idea. */
@@ -97,7 +104,7 @@ export interface Screen {
   end(): void;
   /** True while the idea the work began for is still the one open. */
   live(g: number): boolean;
-  current(): { s: IdeaSession; w: Work; g: number } | null;
+  current(): Current | null;
   /** A change of the page, made with a ticket (a question's own) or by the intent that owns the page. */
   emit(change: Partial<IdeaSession>): void;
   /** Every change the page draws but a question's own, for the session of generation `g`: nothing if another is open by now. A step put on screen is a move of the turn. */
@@ -110,14 +117,21 @@ export interface Screen {
   read(on?: Scope): Promise<Read | null>;
   /** Registers an answer's write as landing, until it is in the record: a read of its idea waits for it. */
   land<T>(idea: IdeaId, p: Promise<T>): Promise<T>;
-  /** An intent that moves the page on is ignored while one is under way in the same session: a double press is one press. */
-  once(run: () => Promise<void>): Promise<void>;
   /**
-   * Starting or re-teaching the lesson: a double press is one press, and Next or another intent that moves the page on is ignored
-   * while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to be written, so that the learner reads
-   * the draft's cards, presses Next, leaves and comes back meanwhile.
+   * An intent, on the session open when it is made (`run` is given it): nothing happens if no idea is open, and a failure is the page's
+   * error (`fail`), never thrown. `otherwise` is what the intent gives back then. Every intent reaches the page through this (or
+   * `once` or `starting`, which are made of it), so none throws.
    */
-  starting(run: (release: () => void) => Promise<void>): Promise<void>;
+  intent(run: (c: Current) => Promise<void>): Promise<void>;
+  intent<T>(run: (c: Current) => Promise<T>, otherwise: T): Promise<T>;
+  /** An intent that moves the page on: ignored while one is under way in the same session, so a double press is one press. */
+  once(run: (c: Current) => Promise<void>): Promise<void>;
+  /**
+   * An intent that starts or re-teaches the lesson: a double press is one press, and Next or another intent that moves the page on is
+   * ignored while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to be written, so that the learner
+   * reads the draft's cards, presses Next, leaves and comes back meanwhile.
+   */
+  starting(run: (c: Current, release: () => void) => Promise<void>): Promise<void>;
 }
 
 export interface ScreenDeps {
@@ -157,7 +171,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       if (trail.walk !== work.trail.walk) next = { ...next, look: null };
       if (next.look === null && session.look !== null) lookTurns.moved();
       work.trail = trail;
-      next = { ...next, plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null), where: placeOf(next.step) };
+      next = { ...next, plan: planOf(trail, next.step, shapeOf(next, work.lesson), next.look?.key ?? null), where: placeOf(next.step), tutor: tutorOf(next) };
     }
     session = next;
     for (const l of listeners) l();
@@ -170,6 +184,23 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
   };
 
   const spaceOf = (): SpaceHandle | null => (session ? (deps.record()?.space(session.space) ?? null) : null);
+
+  const current = (): Current | null => (session && work ? { s: session, w: work, g: work.gen } : null);
+
+  const fail = (g: number, e: unknown): void => publish(g, { error: learnerMessage(e) });
+
+  function intent(run: (c: Current) => Promise<void>): Promise<void>;
+  function intent<T>(run: (c: Current) => Promise<T>, otherwise: T): Promise<T>;
+  async function intent<T>(run: (c: Current) => Promise<T>, otherwise?: T): Promise<T | undefined> {
+    const c = current();
+    if (!c) return otherwise;
+    try {
+      return await run(c);
+    } catch (e) {
+      fail(c.g, e);
+      return otherwise;
+    }
+  }
 
   const scope = (): Scope | null => {
     const handle = spaceOf();
@@ -194,8 +225,8 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null, lastMissed: null, toppedUp: false, topUp: null, untallied: new Map() };
-      session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null };
+      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
+      session = { space, idea, sitting, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
       for (const l of listeners) l();
       return g;
     },
@@ -206,11 +237,11 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       lookTurns.moved();
     },
     live,
-    current: () => (session && work ? { s: session, w: work, g: work.gen } : null),
+    current,
     emit,
     publish,
     setStep: (g, step, extra = {}) => publish(g, { step, notice: null, error: null, ...extra }),
-    fail: (g, e) => publish(g, { error: learnerMessage(e) }),
+    fail,
     spaceOf,
     scope,
     async read(on) {
@@ -232,12 +263,13 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       });
       return p;
     },
+    intent,
     async once(run) {
       const w = work;
       if (!w || w.busy || w.starting) return;
       w.busy = true;
       try {
-        await run();
+        await intent(run);
       } finally {
         w.busy = false;
       }
@@ -252,7 +284,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
         held = false;
       };
       try {
-        await run(release);
+        await intent((c) => run(c, release));
       } finally {
         release();
       }

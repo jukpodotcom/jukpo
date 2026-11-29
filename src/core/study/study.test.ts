@@ -3,7 +3,7 @@ import { fakePort } from "../testing/fake-port";
 import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "../notes/reads";
 import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
-import { KNOW_IT_ANSWERED, KNOW_IT_READY, KNOW_IT_WAITS, createStudy } from "./study";
+import { createStudy } from "./study";
 import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
 import { settle } from "../../../tests/support/settle";
 
@@ -490,7 +490,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.knowIt();
     expect(w.study.state()!.step.kind).toBe("head");
-    expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
+    expect(w.study.state()!.notice?.kind).toBe("knowItWaits");
     await settle();
     expect(w.asked.maintain).toEqual([w.idea]);
   });
@@ -504,7 +504,7 @@ describe("I already know this, before the rest of the bank is written", () => {
     await w.study.open(w.spaceId, w.idea);
     expect(w.study.state()!.head).toMatchObject({ knowIt: false });
     await w.study.knowIt();
-    expect(w.study.state()!.notice).toBe(KNOW_IT_ANSWERED);
+    expect(w.study.state()!.notice?.kind).toBe("knowItAnswered");
     await settle();
     expect(w.asked.maintain).toEqual([]);
   });
@@ -515,12 +515,12 @@ describe("I already know this, before the rest of the bank is written", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.knowIt();
     await w.study.recordChanged();
-    expect(w.study.state()!.notice).toBe(KNOW_IT_WAITS);
+    expect(w.study.state()!.notice?.kind).toBe("knowItWaits");
     // The rest of the bank arrives, with an unseen case.
     const lesson = (await w.space.lesson(w.idea))!;
     await w.space.addQuestions([{ ...spent[0]!, id: undefined, prompt: "A new place: what then?" } as never], { lesson: lesson.id, cards: lesson.cards.map((c) => c.card) }, { provider: "claude-code", model: "sonnet" });
     await w.study.recordChanged();
-    expect(w.study.state()!.notice).toBe(KNOW_IT_READY);
+    expect(w.study.state()!.notice?.kind).toBe("knowItReady");
   });
 });
 
@@ -589,7 +589,7 @@ describe("what a report does", () => {
     expect(i.reports).toEqual([expect.objectContaining({ what: "error", question: ask.question.id, attempt: ask.attempt, note: "the key is wrong" })]);
     expect(i.keyPoints[0]!.bank.map((q) => q.id)).not.toContain(ask.question.id);
     expect(w.asked.reports).toEqual([{ idea: w.idea, report: { what: "error", on: "question", question: { keyPoints: [w.kp], type: expect.any(String), prompt: ask.question.prompt }, retired: true, note: "the key is wrong" } }]);
-    expect(w.study.state()!.notice).toMatch(/new question is being written.*minute.*carry on/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringMatching(/new question is being written.*minute.*carry on/) });
   });
 
   it("an error on a question without words stores none", async () => {
@@ -606,7 +606,7 @@ describe("what a report does", () => {
     expect(i.reports).toEqual([expect.objectContaining({ what: "notTaught", question: ask.question.id, attempt: ask.attempt, note: "never said why" })]);
     expect(i.keyPoints[0]!.bank.map((q) => q.id)).toContain(ask.question.id);
     expect(w.asked.reports).toEqual([{ idea: w.idea, report: expect.objectContaining({ what: "notTaught", on: "question", question: expect.objectContaining({ prompt: ask.question.prompt }), retired: false, note: "never said why" }) }]);
-    expect(w.study.state()!.notice).toMatch(/written again so that it teaches this.*minute.*the question comes back after it/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringMatching(/written again so that it teaches this.*minute.*the question comes back after it/) });
   });
 
   it("a question that was not taught is not asked again before a lesson answers it, in this run or the next", async () => {
@@ -627,7 +627,7 @@ describe("what a report does", () => {
     const before = (await idea(w)).reports.length;
     await w.study.report("error", "question", "again", { question: ask.question.id as `q_${string}` });
     expect((await idea(w)).reports).toHaveLength(before);
-    expect(w.study.state()!.notice).toMatch(/already been taken out/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "questionGone", text: expect.stringMatching(/already been taken out/) });
   });
 
   it("two presses of Continue the lesson are one: the lesson is begun once", async () => {
@@ -659,7 +659,7 @@ describe("what a report does", () => {
     await w.study.report("error", "card", "still wrong");
     expect((await idea(w)).reports).toHaveLength(1);
     expect(w.asked.reports).toEqual([{ idea: w.idea, report: expect.objectContaining({ what: "error", on: "card" }) }]);
-    expect(w.study.state()!.notice).toMatch(/several times today.*kept.*next time/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "reportCapped", text: expect.stringMatching(/several times today.*kept.*next time/) });
   });
 
   it("an error on a card with words: stored on it, the lesson asked for again", async () => {
@@ -690,12 +690,12 @@ describe("too big and too small", () => {
     w.asked.busy = true;
     await w.study.size("tooBig");
     expect(w.asked.propose).toEqual([]);
-    expect(w.study.state()!.notice).toMatch(/Another split or join is open/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "size", text: expect.stringMatching(/Another split or join is open/) });
     w.asked.busy = false;
     (w.deps.lessons as unknown as { lessonState: () => unknown }).lessonState = () => ({ phase: "writing" });
     await w.study.size("tooBig");
     expect(w.asked.propose).toEqual([]);
-    expect(w.study.state()!.notice).toMatch(/is being written/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "size", text: expect.stringMatching(/is being written/) });
   });
 
   it("too big on one key point says why there is no split, in the page", async () => {
@@ -703,7 +703,7 @@ describe("too big and too small", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.size("tooBig");
     expect(w.asked.propose).toEqual([]);
-    expect(w.study.state()!.notice).toMatch(/one key point, so there is nothing to divide/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "size", text: expect.stringMatching(/one key point, so there is nothing to divide/) });
   });
 
   it("too small shows the join with the neighbour; alone in its area it says why not", async () => {
@@ -711,7 +711,7 @@ describe("too big and too small", () => {
     await w.study.open(w.spaceId, w.idea);
     await w.study.size("tooSmall");
     expect(w.asked.propose).toEqual([]);
-    expect(w.study.state()!.notice).toMatch(/only idea in its area/);
+    expect(w.study.state()!.notice).toMatchObject({ kind: "size", text: expect.stringMatching(/only idea in its area/) });
     const area = (await w.space.state()).areas[0]!.id as never;
     const other = await w.space.addIdea(area, { title: "Next", kind: "concept" });
     await w.space.addKeyPoint(other, "k");
@@ -728,7 +728,7 @@ describe("a report", () => {
     await w.study.continueLesson();
     await w.study.startCards();
     await w.study.report("error", "card");
-    expect(w.study.state()!.notice).toContain("written again");
+    expect(w.study.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringContaining("written again") });
     await w.study.practice();
     const ask = (w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask;
     expect(ask.tag.counts).toBe(false);

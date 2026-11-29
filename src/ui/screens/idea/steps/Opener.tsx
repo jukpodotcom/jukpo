@@ -5,8 +5,8 @@
  * those still comes here only if the lesson being written opens otherwise than expected, and is read on at once). Its
  * buttons wait until the opener is whole.
  */
-import type { ReactNode } from "react";
-import type { IdeaSession, Study } from "../../../../core";
+import type { IdeaSession } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { TextArea } from "../../../components/Controls";
@@ -14,10 +14,11 @@ import { Foot, Part, StepCard } from "../../../components/StepCard";
 import { WorkMark } from "../../../components/WorkMark";
 import { GUESS, OPENER_ACTIVITY, WAITING, WARM_UP, WHERE } from "../../../app/words";
 import { Prose } from "../../../content/prose/Prose";
-import { Hint, type StepOf } from "./parts";
+import { Hint, Leave, type StepOf } from "./parts";
 
-/** `take` is the viewpoint being typed, held by the host; `guess` is the session's. */
-export function Opener({ step, hint, guess, take, onTake, study, leave }: { step: StepOf<"opener">; hint: IdeaSession["hint"]; guess: string; take: string; onTake(text: string): void; study: Study; leave: ReactNode }) {
+/** `take` is the viewpoint being typed, held by the host, which saves it (`onSaveTake`); `guess` is the session's. */
+export function Opener({ step, hint, guess, take, onTake, onSaveTake }: { step: StepOf<"opener">; hint: IdeaSession["hint"]; guess: string; take: string; onTake(text: string): void; onSaveTake(text: string): void }) {
+  const { study } = useWorkspace();
   return (
     <StepCard label={WHERE.before} testId="opener">
       <Part>
@@ -53,7 +54,7 @@ export function Opener({ step, hint, guess, take, onTake, study, leave }: { step
       </Part>
       <Foot>
         {step.opener.kind === "take" ? (
-          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.saveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
+          <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => onSaveTake(take)}>{take.trim() ? "Save and read" : "Skip and read"}</Button>
         ) : step.opener.kind === "problem" ? (
           <>
             <Button variant="primary" disabled={!guess.trim() || !step.whole} onClick={() => void study.submitGuess()}>{GUESS.send}</Button>
@@ -62,7 +63,7 @@ export function Opener({ step, hint, guess, take, onTake, study, leave }: { step
         ) : (
           <Button variant="primary" autoFocus disabled={!step.whole} onClick={() => void study.startCards()}>Read the lesson</Button>
         )}
-        {leave}
+        <Leave />
       </Foot>
     </StepCard>
   );
