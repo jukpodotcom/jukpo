@@ -219,19 +219,22 @@ test("maths is drawn in place, and its source shows on the line the cursor is on
     await win.keyboard.type("Area is $\\pi r^2$ and **bold**\n\n$$\n\\int_0^1 x\\,dx\n$$\n\nlast line");
     const content = editor(win, "space");
     await expect(content.locator(".katex")).toHaveCount(2);
-    // The source of the line with the cursor is not shown rendered; the others are.
-    await expect(content.locator(".cm-lp-math-src")).toHaveCount(0);
-    await expect(content.locator(".cm-lp-strong")).toContainText("bold");
+    // The source of the line with the cursor is not shown rendered; the others are (a drawn formula keeps its source only
+    // inside KaTeX's hidden MathML, never with its dollars).
+    await expect(content).not.toContainText("$\\pi");
+    await expect(content).not.toContainText("$$");
+    await expect(content.getByText("bold", { exact: true })).toHaveCSS("font-weight", "700");
     await expect(content).not.toContainText("**bold**");
     // Up from the last line, past the blank one, the cursor enters the drawn block and its source opens.
     await win.keyboard.press("ArrowUp");
     await win.keyboard.press("ArrowUp");
-    await expect(content.locator(".cm-lp-math-src")).toHaveCount(3);
+    await expect(content).toContainText("$$\\int_0^1 x\\,dx$$");
     await expect(content.locator(".katex")).toHaveCount(1);
     // A press on the drawn formula opens its source too.
     const formula = (await content.locator(".katex").boundingBox())!;
     await win.mouse.click(formula.x + formula.width / 2, formula.y + formula.height / 2);
-    await expect(content.locator(".cm-lp-math-src")).toHaveCount(1);
+    await expect(content).toContainText("$\\pi r^2$");
+    await expect(content).not.toContainText("$$");
     // The cursor blinks for ever, and a picture waits for animations to end: leave the editor first.
     await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await shot(win, "notes-math");
@@ -391,7 +394,7 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     await win.keyboard.press(`${process.platform === "darwin" ? "Alt" : "Control"}+Shift+ArrowRight`);
     await win.keyboard.press("ControlOrMeta+b");
     await win.keyboard.press("ControlOrMeta+Home");
-    await expect(editor(win, "space").locator(".cm-lp-strong")).toHaveText("alpha");
+    await expect(editor(win, "space").getByText("alpha", { exact: true })).toHaveCSS("font-weight", "700");
     // Find in note.
     await win.keyboard.press("ControlOrMeta+f");
     const find = win.getByRole("textbox", { name: "Find in note" });
