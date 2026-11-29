@@ -10,7 +10,7 @@ import { REFILL_MARKER } from "../../src/core/teaching";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";
-import { slowModel, startWritten } from "../support/slow";
+import { readWritten, slowModel, startWritten } from "../support/slow";
 import { scratchDir } from "../support/scratch";
 
 test.describe.configure({ timeout: 240_000 });
@@ -28,19 +28,8 @@ test("Practice comes with the small first bank, and the rest of the bank is writ
   try {
     const win = await app.firstWindow();
     await startWritten(win);
-    const card = win.getByTestId("lesson-card");
-    await expect(card).toContainText("Card 1 begins.", { timeout: 60_000 });
-    for (const n of [2, 3]) {
-      await win.getByRole("button", { name: "Next card" }).click();
-      await expect(card).toContainText(`Card ${n} begins.`, { timeout: 30_000 });
-    }
     // The questions come with the first bank (the bank's wait is short): the card checks, then Explain it with its whole-idea question.
-    await expect(win.getByTestId("writing-status")).toHaveCount(0, { timeout: 60_000 });
-    await win.getByRole("button", { name: "On to the quick checks" }).click();
-    for (let i = 0; i < 3; i++) {
-      await win.getByText(/^Right answer \d$/).click();
-      await win.getByRole("button", { name: i < 2 ? "Next check" : "Explain it" }).click();
-    }
+    await readWritten(win);
     // Explain it asks in words made for the kind of idea (its id and good answer are the whole-idea question's).
     await expect(win.getByTestId("explain")).toContainText("in your own words");
     // None of this asked for the rest of the bank: practice on the first bank has not begun.

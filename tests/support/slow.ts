@@ -34,3 +34,18 @@ export async function startWritten(win: Page) {
   await expect(win.getByTestId("opener")).toBeVisible({ timeout: 60_000 });
   await win.getByRole("button", { name: "Skip", exact: true }).click();
 }
+
+/**
+ * After `startWritten`: reads the lesson and answers its quick checks, to Explain it, the same way however slow the machine.
+ * The learner stays on card 1 until the lesson is kept and its first bank written, and goes on only then: a Next pressed in the
+ * moment the lesson is kept does nothing, and once it is kept the check owed by a card read while it was written comes first.
+ */
+export async function readWritten(win: Page) {
+  await expect(win.getByTestId("lesson-card")).toContainText("Card 1 begins.", { timeout: 60_000 });
+  await expect(win.getByTestId("writing-status")).toHaveCount(0, { timeout: 60_000 });
+  await win.getByRole("button", { name: "On to the quick checks" }).click();
+  for (const n of [1, 2, 3]) {
+    await win.getByText(`Right answer ${n}`, { exact: true }).click();
+    await win.getByRole("button", { name: n < 3 ? "Next card" : "Explain it" }).click();
+  }
+}

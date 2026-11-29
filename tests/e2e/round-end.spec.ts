@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 import { bare } from "../support/ring";
 import { seed } from "../support/seed";
-import { slowModel, startWritten } from "../support/slow";
+import { readWritten, slowModel, startWritten } from "../support/slow";
 import { scratchDir } from "../support/scratch";
 
 test.describe.configure({ timeout: 240_000 });
@@ -19,18 +19,7 @@ test("a round that has asked everything goes on round the bank, and takes the to
   try {
     const win = await app.firstWindow();
     await startWritten(win);
-    const card = win.getByTestId("lesson-card");
-    await expect(card).toContainText("Card 1 begins.", { timeout: 60_000 });
-    for (const n of [2, 3]) {
-      await win.getByRole("button", { name: "Next card" }).click();
-      await expect(card).toContainText(`Card ${n} begins.`, { timeout: 30_000 });
-    }
-    await expect(win.getByTestId("writing-status")).toHaveCount(0, { timeout: 60_000 });
-    await win.getByRole("button", { name: "On to the quick checks" }).click();
-    for (let i = 0; i < 3; i++) {
-      await win.getByText(/^Right answer \d$/).click();
-      await win.getByRole("button", { name: i < 2 ? "Next check" : "Explain it" }).click();
-    }
+    await readWritten(win);
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await win.getByRole("button", { name: "Practice" }).click();
     const option = win.getByText(/^Right answer \d$/);
