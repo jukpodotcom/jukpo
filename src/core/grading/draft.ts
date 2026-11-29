@@ -1,89 +1,84 @@
 /**
  * The unsent draft of a typed answer: what a learner has typed and not sent,
  * kept in the device folder (`drafts/<ideaId>.json`, never synced) so leaving
- * the idea or closing the window loses nothing.
+ * the idea or closing the window loses nothing. And a lesson's first guess at
+ * its opening problem, kept beside the drafts (`drafts/<ideaId>.guess.json`,
+ * never synced): it is neither an answer nor evidence, so it never reaches the
+ * record.
  *
- * Hides: the file's name and shape, and that a draft belongs to one question.
- * Each draft names its Space, so the drafts of a Space erased on any device
- * can be found after its folder (and with it, which ideas were its) is gone:
- * `forgetSpaceDrafts`.
+ * Hides: the files' names and shape, and that a draft belongs to one question
+ * and a guess to one lesson (its id: a rewritten lesson asks a different
+ * problem, so the old guess reads as ""). Each names its Space, so the drafts
+ * and guesses of a Space erased on any device can be found after its folder
+ * (and with it, which ideas were its) is gone: `forgetSpaceDrafts`.
  *
- * What a caller may rely on: `readDraft` never throws and answers "" for no
- * file, a file that is not ours, or a draft written for another question (the
- * question moved on, so its draft is no use); `writeDraft` of blank text
- * removes the file instead; a write that fails is not an error (a draft is a
- * convenience, never the record).
+ * What a caller may rely on: `readDraft` and `readGuess` never throw and answer
+ * "" for no file, a file that is not ours, or one written for another question
+ * or lesson (it moved on, so the text is no use); writing blank text removes
+ * the file instead; a write that fails is not an error (a draft or a guess is
+ * a convenience, never the record).
  */
 import type { DeviceFiles } from "../port";
-import type { IdeaId, QuestionId, SpaceId } from "../ids";
+import { isId, type IdeaId, type QuestionId, type SpaceId } from "../ids";
 import type { LessonId } from "../types";
 import { removeAll } from "../device/forget-once";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
-const path = (idea: IdeaId): string => `drafts/${idea}.json`;
 
-export async function readDraft(device: Pick<Files, "readText">, idea: IdeaId, question: QuestionId): Promise<string> {
+const FOLDER = "drafts";
+/** The two texts kept per idea: each one's file name ending, and the field naming what it belongs to. */
+const KEPT = {
+  draft: { ending: ".json", owner: "question" },
+  guess: { ending: ".guess.json", owner: "lesson" },
+} as const;
+type Kept = keyof typeof KEPT;
+
+const pathOf = (kept: Kept, idea: IdeaId): string => `${FOLDER}/${idea}${KEPT[kept].ending}`;
+
+/** The text kept for `idea`, if it belongs to `owner` (the question or the lesson it was written for); else "". */
+async function readKept(device: Pick<Files, "readText">, kept: Kept, idea: IdeaId, owner: string): Promise<string> {
   try {
-    const raw: unknown = JSON.parse((await device.readText(path(idea))) ?? "null");
+    const raw: unknown = JSON.parse((await device.readText(pathOf(kept, idea))) ?? "null");
     if (typeof raw !== "object" || raw === null) return "";
     const o = raw as Record<string, unknown>;
-    return o["question"] === question && typeof o["text"] === "string" ? o["text"] : "";
+    return o[KEPT[kept].owner] === owner && typeof o["text"] === "string" ? o["text"] : "";
   } catch {
     return "";
   }
 }
 
-export async function writeDraft(device: Files, idea: IdeaId, question: QuestionId, text: string, space?: SpaceId): Promise<void> {
+async function writeKept(device: Files, kept: Kept, idea: IdeaId, owner: string, text: string, space?: SpaceId): Promise<void> {
   try {
-    if (text.trim() === "") await device.remove(path(idea));
-    else await device.writeText(path(idea), JSON.stringify({ question, text, ...(space ? { space } : {}) }));
+    if (text.trim() === "") await device.remove(pathOf(kept, idea));
+    else await device.writeText(pathOf(kept, idea), JSON.stringify({ [KEPT[kept].owner]: owner, text, ...(space ? { space } : {}) }));
   } catch {
-    // A draft is a convenience.
+    // A draft or a guess is a convenience.
   }
 }
+
+export const readDraft = (device: Pick<Files, "readText">, idea: IdeaId, question: QuestionId): Promise<string> => readKept(device, "draft", idea, question);
+export const writeDraft = (device: Files, idea: IdeaId, question: QuestionId, text: string, space?: SpaceId): Promise<void> => writeKept(device, "draft", idea, question, text, space);
 
 // A draft left behind is only an unsent text that is shown again; removing it is a courtesy.
-export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> => device.remove(path(idea)).catch(() => undefined);
+export const clearDraft = (device: Pick<Files, "remove">, idea: IdeaId): Promise<void> => device.remove(pathOf("draft", idea)).catch(() => undefined);
 
-/**
- * A lesson's first guess at its opening problem, kept beside the drafts
- * (`drafts/<ideaId>.guess.json`, never synced): it is neither an answer nor
- * evidence, so it never reaches the record. It belongs to one lesson (its
- * id): a rewritten lesson asks a different problem, so the old guess
- * reads as "". Same promises as the drafts: never throws, blank removes.
- */
-const guessPath = (idea: IdeaId): string => `drafts/${idea}.guess.json`;
+export const readGuess = (device: Pick<Files, "readText">, idea: IdeaId, lesson: LessonId): Promise<string> => readKept(device, "guess", idea, lesson);
+export const writeGuess = (device: Files, idea: IdeaId, lesson: LessonId, text: string, space?: SpaceId): Promise<void> => writeKept(device, "guess", idea, lesson, text, space);
 
-export async function readGuess(device: Pick<Files, "readText">, idea: IdeaId, lesson: LessonId): Promise<string> {
-  try {
-    const raw: unknown = JSON.parse((await device.readText(guessPath(idea))) ?? "null");
-    if (typeof raw !== "object" || raw === null) return "";
-    const o = raw as Record<string, unknown>;
-    return o["lesson"] === lesson && typeof o["text"] === "string" ? o["text"] : "";
-  } catch {
-    return "";
-  }
-}
-
-export async function writeGuess(device: Files, idea: IdeaId, lesson: LessonId, text: string, space?: SpaceId): Promise<void> {
-  try {
-    if (text.trim() === "") await device.remove(guessPath(idea));
-    else await device.writeText(guessPath(idea), JSON.stringify({ lesson, text, ...(space ? { space } : {}) }));
-  } catch {
-    // A guess is a convenience.
-  }
-}
+/** Whether `name` is a draft's or a guess's file name, for an idea of any id. */
+const isKeptName = (name: string): boolean => Object.values(KEPT).some(({ ending }) => name.endsWith(ending) && isId("i", name.slice(0, -ending.length)));
 
 /** The drafts and guesses (their paths in the device folder) that name one of `spaces`; one that names none is never among them. */
 async function draftsOf(device: Pick<DeviceFiles, "list" | "readText">, spaces: ReadonlySet<string>): Promise<string[]> {
   const out: string[] = [];
   // A folder that is not there lists as empty; one that cannot be listed is a failure.
-  for (const f of await device.list("drafts")) {
-    if (f.kind !== "file" || !/^i_[0-9a-z]{12}(\.guess)?\.json$/.test(f.name)) continue;
+  for (const f of await device.list(FOLDER)) {
+    if (f.kind !== "file" || !isKeptName(f.name)) continue;
+    const path = `${FOLDER}/${f.name}`;
     try {
-      const raw: unknown = JSON.parse((await device.readText(`drafts/${f.name}`)) ?? "null");
+      const raw: unknown = JSON.parse((await device.readText(path)) ?? "null");
       const space = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["space"] : undefined;
-      if (typeof space === "string" && spaces.has(space)) out.push(`drafts/${f.name}`);
+      if (typeof space === "string" && spaces.has(space)) out.push(path);
     } catch {
       // not ours to judge
     }
