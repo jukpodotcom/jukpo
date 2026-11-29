@@ -148,14 +148,19 @@ const SPACES_REPLIES = (delay: number, think = 0, thought?: string) => [
   ...DRAFTING_REPLIES(pieces, delay),
   ...SPLIT_REPLIES,
   { when: "look for real connections", reply: [CANNED.bridges] },
-  // A lesson streams in pieces too, so the waiting screen can be seen while it is written.
+  // A lesson streams in pieces too, so a test that gives the pieces a delay sees the waiting screen while it is written.
   ...LESSON_REPLIES().map((r) => ({ ...r, reply: pieces(r.reply.join(""), 6), pieceDelayMs: delay, thinkMs: think, ...(thought !== undefined ? { thought } : {}) })),
   ...GRADING_REPLIES(),
   ...TUTOR_REPLIES(),
 ];
 
-/** A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose it for the Fast and Standard tiers. */
-export async function fakeSpacesModel(root: string, delay = 70, think = 0, thought?: string) {
+/**
+ * A signed-in fake claude (aliases haiku and sonnet) that answers the Spaces' drafting, and the device-folder settings that choose
+ * it for the Fast and Standard tiers. Its replies stream at once unless `delay` (ms between pieces) is given: only a test that
+ * watches a reply arrive needs one, and one that looks at a reply under way holds it open instead (`holdUntil`), however slow
+ * the machine. `think`: each lesson's reply thinks this long first.
+ */
+export async function fakeSpacesModel(root: string, delay = 0, think = 0, thought?: string) {
   const bin = join(root, "fakebin");
   const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: SPACES_REPLIES(delay, think, thought) });
   const codex = join(bin, "codex");
@@ -173,6 +178,7 @@ export async function fakeSpacesModel(root: string, delay = 70, think = 0, thoug
       await mkdir(device, { recursive: true });
       await writeFile(file, json({ ...old, models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } }, ...models } }));
     },
-    replies: SPACES_REPLIES,
+    /** The replies it was made with, for a test that puts its own before them. */
+    replies: () => SPACES_REPLIES(delay, think, thought),
   };
 }

@@ -12,7 +12,7 @@ import { scratchDir } from "../support/scratch";
 
 async function withModel(run: (win: Page) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-narrow-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: (h) => model.choose(h) });
   try {
     const win = await app.firstWindow();

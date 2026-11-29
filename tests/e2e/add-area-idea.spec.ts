@@ -34,7 +34,7 @@ type Model = Awaited<ReturnType<typeof fakeSpacesModel>>;
 /** A test that looks at a draft under way holds its reply open (`holdUntil`) and lets it go (`release`): no timing is relied on. */
 async function withSpace(run: (ctx: { win: Page; home: string; model: Model }) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-add-");
-  const model = await fakeSpacesModel(scratch, 40);
+  const model = await fakeSpacesModel(scratch);
   const { app, home, close } = await launch({
     env: model.env,
     before: async (h) => {

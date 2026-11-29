@@ -73,7 +73,7 @@ export const CHOPPED = {
 
 /** The fake model, writing `READABLE` for any idea's kind. */
 async function model(scratch: string) {
-  const fake = await fakeSpacesModel(scratch, 10);
+  const fake = await fakeSpacesModel(scratch);
   const config = await fake.claude.config();
   const cards = READABLE.map((text, i) => {
     const n = i + 1;

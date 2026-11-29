@@ -184,7 +184,7 @@ test("the lesson's path is keyboard-only, and the focus follows each step", asyn
 
 test("at the second success with none typed the next question is typed; the fake grader agrees and the idea is Learned", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   // One tap success 8 days ago: the typed answer now is the second success, and it survived more than the 2-day gap.
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8] }))) });
   try {
@@ -213,7 +213,7 @@ test("at the second success with none typed the next question is typed; the fake
 
 test("I already know this: a right answer for every key point and the transfer case make the idea Holding", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {
     const win = await app.firstWindow();
@@ -237,7 +237,7 @@ test("I already know this: a right answer for every key point and the transfer c
 
 test("a lesson that is not yet written is written when the learner starts it, and is read as it comes", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();
@@ -256,7 +256,7 @@ test("a lesson that is not yet written is written when the learner starts it, an
 
 test("a lesson whose model thinks first says so in words, with one clock for the wait, then shows the opening as it comes", async () => {
   const scratch = await scratchDir("jukpo-e2e-idea-");
-  const model = await fakeSpacesModel(scratch, 10, 6000);
+  const model = await fakeSpacesModel(scratch, 0, 6000);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, bare)) });
   try {
     const win = await app.firstWindow();

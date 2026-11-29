@@ -411,7 +411,7 @@ test("a note read 31 minutes back no longer makes an answer practice", async () 
 
 test("Explain it simpler and Ask anything stream a reply from the model", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seeded(h, null)) });
   try {
     const win = await app.firstWindow();
@@ -434,7 +434,7 @@ test("Explain it simpler and Ask anything stream a reply from the model", async 
 
 test("the answer to Explain it starts the idea's note", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {
     const win = await app.firstWindow();

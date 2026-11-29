@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { KeyPointId } from "../../src/core";
 import type { TeachingQuestion } from "../../src/core/record/space";
 import type { Seeder } from "./seed";
-import { windowUp } from "./ui";
+import { patiently, windowUp } from "./ui";
 
 export const DAY = 86_400_000;
 export const MODEL = { provider: "openai", model: "m" } as const;
@@ -40,7 +40,9 @@ export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold 
 }
 
 export async function open(win: Page, idea = "Ring") {
-  win.setDefaultTimeout(5000);
+  // A step that hangs fails at once rather than at the test's end; a loaded CI runner may leave the window without a frame for
+  // seconds just after it is up, so there it has longer.
+  win.setDefaultTimeout(patiently(5000));
   await windowUp(win);
   await win.locator('[data-recent="Hashing"]').click();
   await win.locator("[data-area]").first().waitFor();

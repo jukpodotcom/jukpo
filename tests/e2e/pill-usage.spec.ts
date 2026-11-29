@@ -13,7 +13,7 @@ const USAGE = { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 3
 
 async function start(scratch: string) {
   // A model that thinks for a few seconds before it writes, so the clock is seen to count.
-  const model = await fakeSpacesModel(scratch, 10, 4000);
+  const model = await fakeSpacesModel(scratch, 0, 4000);
   await model.claude.configure({ ...(await model.claude.config()), usage: USAGE });
   await fakePlans(join(scratch, "fakebin"));
   return launch({
@@ -140,7 +140,7 @@ test("the pill names each call waiting for a turn, prepared ahead, with its Spac
   test.setTimeout(120_000);
   const scratch = await scratchDir("jukpo-e2e-pill-queue-");
   // A model that thinks for a while, and two calls at once: one slot is the learner's, so the lessons prepared ahead wait in line.
-  const model = await fakeSpacesModel(scratch, 10, 15_000);
+  const model = await fakeSpacesModel(scratch, 0, 15_000);
   const launched = await launch({
     env: model.env,
     before: async (h) => {

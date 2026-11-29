@@ -30,7 +30,7 @@ async function lessonFiles(home: string): Promise<number[]> {
 
 test("a not-taught report whose rewrite failed is written for after a restart, once its Space is opened, without the idea being opened", async () => {
   const scratch = await scratchDir("jukpo-e2e-settle-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const config = await model.claude.config();
   // The first run: the model is busy whenever the lesson is to be written again.
   await model.claude.configure({ ...config, replies: [{ when: REWRITE, reply: [], error: "the service is busy" }, ...(config.replies ?? [])] });
