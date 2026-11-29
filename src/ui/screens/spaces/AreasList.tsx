@@ -29,8 +29,8 @@ import { Steps } from "../../components/Marks";
 import { cx } from "../../components/cx";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { useNoted } from "../../notes/useNotebook";
-import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
-import { ADDING, cardsLeft, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
+import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
+import { ADDING, WAITING, WORTH_REVISITING } from "../../app/words";
 import { AddDialog } from "./AddDialog";
 import { TidiedNote } from "./TidiedNote";
 import type { SpaceLearning } from "../../../core";
@@ -357,7 +357,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
           {area.ideas.map((i) => {
             const standing = standingFor(how, i.id);
             const mine = how.ideas.get(i.id);
-            const second = [i.afterThis, mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null].filter(Boolean).join(" · ");
+            const second = [i.afterThis, ...progressWords(how, i.id)].filter(Boolean).join(" · ");
             const word = standingWord(standing);
             const isNext = standing.next;
             const hasNote = noted.has(i.id);

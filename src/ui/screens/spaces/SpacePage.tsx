@@ -20,8 +20,8 @@ import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
 import { layoutOf, spaceGraph } from "./graph/graphModel";
-import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
-import { cardsLeft, HISTORY, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
+import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
+import { cardsLeft, HISTORY, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
 import { InlineRename } from "../../components/InlineRename";
 import { StyleDialog } from "../../style/StyleDialog";
@@ -152,7 +152,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
             <p className="truncate text-body font-semibold">{picked.idea.title}</p>
             <p className="truncate text-tiny text-faint">
               {picked.area.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>{standingWord(standingFor(view!.learning, picked.idea.id))}</span>
-              {view!.learning.ideas.get(picked.idea.id)?.rememberedFor ? <span> · {rememberedFor(view!.learning.ideas.get(picked.idea.id)!.rememberedFor!)}</span> : null}
+              {progressWords(view!.learning, picked.idea.id).map((w) => <span key={w}> · {w}</span>)}
               {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
