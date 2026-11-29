@@ -92,7 +92,7 @@ describe("Spaces", () => {
     expect(s.route).toEqual({ page: "space", space: made!.id });
     expect(w.work.state().newSpace.open).toBe(false);
     const view = await w.readSpace(made!.id);
-    expect(view.state.areas.map((a) => a.title)).toEqual(["First area"]);
+    expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
   });
   it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
     const { w } = await started();
@@ -120,17 +120,17 @@ describe("Spaces", () => {
     await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
     await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
     await w.refresh();
-    const view = await w.readSpace(plants.id);
+    const view = (await w.readSpace(plants.id))!;
     expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
       expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
     );
-    const back = await w.readSpace(cells.id);
+    const back = (await w.readSpace(cells.id))!;
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
     await w.archiveSpace(cells.id);
     await w.commitArchive();
-    expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+    expect((await w.readSpace(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
     const { w, port } = await started();
@@ -556,9 +556,9 @@ describe("notes", () => {
     const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
-    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
     await w.removeHighlight(id, h);
-    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {

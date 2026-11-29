@@ -213,8 +213,8 @@ export interface Workspace {
   startSitting(options: BeginOptions): Promise<void>;
   /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
   readonly tutor: Tutor;
-  /** A Space as its page shows it, and its History, read now. */
-  readSpace(id: SpaceId): Promise<SpaceView>;
+  /** A Space as its page shows it, read now; null while the record is not open. */
+  readSpace(id: SpaceId): Promise<SpaceView | null>;
   /**
    * History, read now: one Space's, or (null) every Space's that has not been erased, archived ones included (they can come
    * back). Read only when History is opened: nothing else reads every line.
@@ -769,7 +769,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       },
     },
     async readSpace(id) {
-      if (!record) throw new Error("the record is not open");
+      if (!record) return null;
       const pass = await lastReading(record);
       const state = await pass.state(id);
       // One reading of the Space: its bridges are those of the ideas this state shows.
