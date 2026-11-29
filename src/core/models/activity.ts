@@ -34,8 +34,8 @@ import type { IdeaId } from "../ids";
 import type { ModelChoice, ModelErrorCode, ModelStatus, ProviderId, Tier } from "../port";
 import type { About, CallWords, TaskId } from "./tasks";
 
-/** How a call ended. A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
-type CallOutcome = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
+/** How a call ended (the feed's word for it; the call log's `CallOutcome` is the line's). A stop (the learner pressed Stop, or what it was for is gone) is not a failure. */
+type CallEnd = { readonly kind: "done" } | { readonly kind: "stopped" } | { readonly kind: "failed"; readonly code: ModelErrorCode; readonly reason: string };
 
 /** How far a call's work is, in its caller's units ("card 2 of about 4"): `of` may be a guess that grows, never below `done`. */
 export interface CallProgress {
@@ -65,7 +65,7 @@ export interface ModelCall {
   /** The port clock's milliseconds. */
   readonly startedAt: number;
   readonly endedAt: number | null;
-  readonly outcome: CallOutcome | null;
+  readonly outcome: CallEnd | null;
 }
 
 /** A call waiting for a turn, in the words the feed uses once it runs. */
@@ -103,7 +103,7 @@ export interface CallTrack {
   progress(progress: CallProgress | null): void;
   /** The learner asked for the work this call, prepared ahead, belongs to. */
   asked(): void;
-  end(outcome: CallOutcome): void;
+  end(outcome: CallEnd): void;
 }
 
 export interface Activity {
