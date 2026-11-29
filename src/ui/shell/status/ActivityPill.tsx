@@ -11,7 +11,9 @@
  * what waits (a line that unfolds into each waiting call, in the feed's words,
  * asked for or prepared ahead, with its Space when it is not the one on
  * screen), what just finished (✓) and what failed (its reason, and Try again
- * where the core can start the work again), and at its foot the Prepare ahead
+ * where the core can start the work again; a call that can say how far it is,
+ * a lesson being written, shows a ring that fills as its cards come and says
+ * "card 2 of about 4" beside its phase), and at its foot the Prepare ahead
  * switch (the same setting as Settings › Model › Model work,
  * `useWorkSettings`; words in `PREPARE_AHEAD`). When work the
  * learner waits for ends well, the pill says so briefly ("✓ Lesson ready ·
@@ -29,8 +31,11 @@
  * (the lesson of the idea on screen) are left to the page.
  *
  * Screen readers hear failures, and the start and end of what the learner
- * asked for, once each, politely; never the seconds. The pill's button has a
+ * asked for, once each, politely; never the seconds, never how far a call is
+ * (the ring is hidden from them; its words are read in the list). The pill's button has a
  * fixed name ("Model activity"), so its changing text is not its name.
+ *
+ * Adapted from Beautiful UI's TaskRows (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown } from "lucide-react";
@@ -39,7 +44,7 @@ import { resolveMotion, waitedFor, canRetry, doneLine, endedBetween, shortModel,
 import { Button } from "../../components/Button";
 import { Switch } from "../../components/Controls";
 import { useWorkSettings } from "../../app/useWorkSettings";
-import { PREPARE_AHEAD, workHeading } from "../../app/words";
+import { PREPARE_AHEAD, callProgress, workHeading } from "../../app/words";
 import { cx } from "../../components/cx";
 import { core } from "../../app/core";
 import { useSystemReducesMotion } from "../../app/systemMotion";
@@ -233,7 +238,15 @@ function ActivityList({ view, onScreen, spaceOnScreen }: { view: ActivityView; o
       {count + recent.length === 0 && <p className="px-2.5 pb-2 text-faint">What the model writes, checks and grades shows here while it happens, what is prepared ahead too.</p>}
       <ul>
         {view.running.map((call) => (
-          <Row key={call.id} call={call} mark={<span aria-hidden className="size-3 rounded-full border-2 border-sage border-t-transparent motion-safe:animate-spin" />} highlight={call === lead} detail={`${call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead} · ${PHASE[call.phase]}`} right={duration(now - call.startedAt)} statuses={statuses} />
+          <Row
+            key={call.id}
+            call={call}
+            mark={call.progress ? <Ring done={call.progress.done} of={call.progress.of} /> : <span aria-hidden className="size-3 rounded-full border-2 border-sage border-t-transparent motion-safe:animate-spin" />}
+            highlight={call === lead}
+            detail={[call.asked ? PREPARE_AHEAD.asked : PREPARE_AHEAD.ahead, PHASE[call.phase], callProgress(call.progress)].filter((p) => p !== null).join(" · ")}
+            right={duration(now - call.startedAt)}
+            statuses={statuses}
+          />
         ))}
         {view.queued.length > 0 && <Waiting queued={view.queued} spaceOnScreen={spaceOnScreen} />}
       </ul>
@@ -321,6 +334,25 @@ function Row({ call, mark, detail, right, highlight, danger, children }: { call:
       {children}
       <span className="shrink-0 font-mono text-tiny tabular-nums text-faint">{right}</span>
     </li>
+  );
+}
+
+/** The ring's radius in its 12 px box, inside its 2 px stroke, and its length. */
+const RING_R = 5;
+const RING_C = 2 * Math.PI * RING_R;
+
+/**
+ * How far a call is: a 12 px ring, its track in the line colour and its arc in sage, filling clockwise from the top. When a card
+ * comes the arc eases on over 300 ms (and jumps under Reduce motion, as every transition does). Hidden from screen readers: the
+ * row's words say the same.
+ */
+function Ring({ done, of }: { done: number; of: number }) {
+  const part = of > 0 ? Math.min(1, done / of) : 0;
+  return (
+    <svg aria-hidden data-testid="activity-ring" data-done={done} data-of={of} viewBox="0 0 12 12" className="size-3 -rotate-90">
+      <circle cx={6} cy={6} r={RING_R} fill="none" strokeWidth={2} className="stroke-line" />
+      <circle cx={6} cy={6} r={RING_R} fill="none" strokeWidth={2} strokeLinecap={part > 0 ? "round" : "butt"} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - part)} className="stroke-sage transition-[stroke-dashoffset] duration-300 ease-out" />
+    </svg>
   );
 }
 

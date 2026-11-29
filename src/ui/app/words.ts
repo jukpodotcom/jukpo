@@ -527,3 +527,6 @@ export const ALL_NOTES = {
   orIdeaAfter: "to write beside its lesson.",
   choose: "Choose a note on the left.",
 } as const;
+
+/** How far a call in the model work list is, after its phase: the lesson page's own words ("card 2 of about 4"); null when its caller cannot say. */
+export const callProgress = (progress: { readonly done: number; readonly of: number } | null): string | null => (progress === null ? null : WAITING.writing.cardsSoFar(progress.done, progress.of));
