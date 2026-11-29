@@ -100,9 +100,9 @@ function fold(char: string): string {
 }
 const folded = (text: string): string => Array.from(text, fold).join("");
 
-/** What was typed, as the words to find: folded. */
+/** What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is searched for. */
 export function words(query: string): string[] {
-  return folded(query).split(/\s+/).filter(Boolean);
+  return folded(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
 /** Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in "(hash)". */
