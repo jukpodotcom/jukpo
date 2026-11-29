@@ -49,6 +49,7 @@ export { activityGrid, activityOf, activityWords } from "./record/history";
 export type { HistoryShow } from "./record/timeline";
 export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
 export type { SpaceState, AreaView, IdeaView, IdeaPlace } from "./record/replay";
+export { plural, spaceCounts } from "./counts";
 export { UNSORTED, ideaIn, placeOf } from "./record/replay";
 export type { Notebook, NotebookView, CardView } from "./notes/notebook";
 export { noteTitle } from "./notes/notebook";
@@ -129,6 +130,7 @@ export { quoted, succeeded, readAnswer } from "./learning/evidence";
 
 // Learning standing and the rules behind it.
 export type { SpaceLearning, Level } from "./learning";
+export { levelGroup } from "./learning";
 export { DEFAULT_RULES } from "./learning/rules";
 
 // Studying: sessions, plans, sittings, the tutor.

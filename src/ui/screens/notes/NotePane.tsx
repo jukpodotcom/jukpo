@@ -15,7 +15,7 @@
  */
 import { ArrowLeft, Download, File, Files, FolderDown, NotebookText, SquareArrowOutUpRight, TextQuote } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { dueCover, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, noteTitle, placeOf } from "../../../core";
+import { dueCover, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, noteTitle, placeOf, plural } from "../../../core";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { cx } from "../../components/cx";
@@ -227,8 +227,6 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
     </section>
   );
 }
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * A highlight under a note: the passage, where it was kept, and Quote (only its icon when `tight`: the note is the whole page).

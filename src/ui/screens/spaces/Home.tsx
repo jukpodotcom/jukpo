@@ -12,7 +12,7 @@
  */
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { activityWords, historyRoute, ideaIn } from "../../../core";
+import { activityWords, historyRoute, ideaIn, plural, spaceCounts } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { EmptyState } from "../../components/Marks";
@@ -28,7 +28,6 @@ import { useHome } from "../../app/useRead";
 import { FullGraph, useHomeGraph } from "./HomeGraph";
 
 const SHOWN = 6;
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** "Good morning", "Good afternoon" or "Good evening", by the hour on this computer's clock. */
 export const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
@@ -153,8 +152,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
         </Eyebrow>
         <Panel>
           {rows.map(({ entry, state, learning }) => {
-            const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
-            const opened = state.areas.filter((a) => a.ideas.length > 0).length;
+            const counts = spaceCounts(state);
             const next = nextOf(state, learning);
             const folder = folders.folders.find((f) => f.id === folders.of[entry.id])?.title ?? null;
             return (
@@ -170,7 +168,7 @@ function Content({ home, onExpand }: { home: NonNullable<ReturnType<typeof useHo
                 </span>
                 {folder && <span className="shrink-0 text-tiny text-faint">{folder}</span>}
                 <span className="shrink-0 text-tiny text-faint">
-                  {opened} of {plural(state.areas.length, "area")} · {plural(ideas, "idea")}
+                  {counts.opened} of {plural(counts.areas, "area")} · {plural(counts.ideas, "idea")}
                 </span>
                 <ChevronRight className="size-3.5 shrink-0 text-faint" />
               </button>

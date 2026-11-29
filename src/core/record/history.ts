@@ -25,6 +25,7 @@
  * first, and the newest entry first within it.
  */
 import { dayOf } from "./calendar";
+import { plural } from "../counts";
 import type { Event, EventOf } from "./events";
 import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
 import type { By, Grade, Question } from "../types";
@@ -87,7 +88,6 @@ export interface HistoryDay {
 }
 
 const quoted = (title: string | undefined) => (title ? `“${title}”` : "something");
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What a line that grows is counting, kept beside it while it grows. */
 type Run = { area: string; by: By; count: number; titles: string[] } | { areas: number; by: By; titles: string[] };

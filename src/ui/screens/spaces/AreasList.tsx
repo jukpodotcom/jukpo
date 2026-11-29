@@ -21,7 +21,7 @@
  */
 import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ADD_LIMITS, UNSORTED, newIdeaProblem, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
+import { ADD_LIMITS, UNSORTED, levelGroup, newIdeaProblem, plural, spaceCounts, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { DropdownMenu } from "../../components/Menu";
@@ -38,14 +38,12 @@ import { ModelLink } from "../../components/ModelLink";
 import { WorkMark } from "../../components/WorkMark";
 import { useWork, useWorkspace } from "../../app/workspace";
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** Where what hangs under an area's row starts: under its name (the row's left padding, the lead glyph and the gap). */
 const INDENT = "ml-[38px] mr-3";
 
 export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; focus: string | null; selected: string | null; onIdea(idea: string): void }) {
   const { state } = view;
-  const opened = state.areas.filter((a) => a.ideas.length > 0).length;
-  const ideas = state.areas.reduce((n, a) => n + a.ideas.length, 0);
+  const counts = spaceCounts(state);
   const upNext = nextOf(state, view.learning);
   const noted = useNoted(state.id);
   const ws = useWorkspace();
@@ -62,9 +60,9 @@ export function AreasList({ view, focus, selected, onIdea }: { view: SpaceView; 
         <h2 className="text-eyebrow font-semibold uppercase tracking-wide text-faint">Areas</h2>
         <p className="text-tiny text-faint">
           <span data-testid="areas-summary">
-            {plural(state.areas.length, "area")} · {opened} opened
+            {plural(counts.areas, "area")} · {counts.opened} opened
           </span>{" "}
-          · {plural(ideas, "idea")}
+          · {plural(counts.ideas, "idea")}
         </p>
       </div>
       <Panel>
@@ -115,9 +113,9 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
     setFolded(!folded);
     ws.spaceViews.setAreaOpen(space, area.id, folded);
   };
-  const levelOf = (i: AreaView["ideas"][number]) => how.ideas.get(i.id)?.level;
-  const holding = area.ideas.filter((i) => levelOf(i) === "holding" || levelOf(i) === "mastered").length;
-  const learning = area.ideas.filter((i) => levelOf(i) === "learning" || levelOf(i) === "learned").length;
+  const groupOf = (i: AreaView["ideas"][number]) => levelGroup(how.ideas.get(i.id)?.level ?? "new");
+  const holding = area.ideas.filter((i) => groupOf(i) === "holding").length;
+  const learning = area.ideas.filter((i) => groupOf(i) === "learning").length;
 
   // An area that has just been opened shows its ideas (adjusting state while rendering, as React advises).
   const [was, setWas] = useState(isOpened);

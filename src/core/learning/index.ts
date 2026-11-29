@@ -30,6 +30,7 @@ import { rankOf } from "./schedule";
 import type { Rules } from "./rules";
 
 export type { IdeaStanding, Level, PointStanding } from "./levels";
+export { levelGroup } from "./levels";
 
 export interface SpaceLearning {
   readonly ideas: ReadonlyMap<IdeaId, IdeaStanding>;
