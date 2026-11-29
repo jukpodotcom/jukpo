@@ -91,9 +91,9 @@ import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
-import { addFolder, arrange, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
+import { addFolder, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
 import { orderSpaces, type SortId } from "../sidebar/order";
-import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "../sidebar/store";
+import { clampWidth, DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows, serializeSidebar, withFolders, type Sidebar } from "../sidebar/store";
 import type { Port } from "../port";
 
 /**
@@ -339,9 +339,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => {
       const id = makeFolderId();
-      let next = addFolder(state.sidebar.folders, id, name);
-      for (const s of spaces) next = moveTo(next, s, id);
-      setSidebar({ ...state.sidebar, folders: next });
+      setSidebar(withFolders(state.sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
     },
   });
   const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
@@ -412,11 +410,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         return { entry, daysAgo, unarchivable: entry.status === "archived" };
       })
       .sort((a, b) => b.entry.archivedAt! - a.entry.archivedAt! || (a.entry.id < b.entry.id ? -1 : 1));
-    const rows = arrange(spaces, parts.sidebar.folders, parts.sidebar.sort).filter((e, _i, list) => {
-      if (e.kind === "folder" || e.folder === null) return true;
-      return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
-    });
-    return { ...parts, spaces, rows, archive };
+    return { ...parts, spaces, rows: rows(spaces, parts.sidebar), archive };
   }
 
   function set(change: Partial<Parts>): void {
@@ -465,16 +459,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!shown && moves === here) visit(on);
   }
 
-  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}, save = true): void {
+  /** Shows `sidebar` (with `change`), and writes it if it changed. */
+  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}): void {
+    const changed = sidebar !== state.sidebar;
     set({ sidebar, ...change });
-    if (save) persist(SIDEBAR, serializeSidebar(sidebar));
+    if (changed) persist(SIDEBAR, serializeSidebar(sidebar));
   }
 
   const folders = () => state.sidebar.folders;
   const makeFolderId = (): FolderId => newId("f", port.random);
 
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
-  const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+  const searchOrder = (): SpaceEntry[] => inSidebarOrder(state.spaces, state.sidebar);
 
   /**
    * What All notes holds, and so what exporting everything writes: the live Spaces of one reading, in search's order, without
@@ -558,8 +554,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
    */
   function forgetErased(gone: ReadonlySet<string>): Promise<void> {
-    const kept = forgetSpaces(folders(), gone);
-    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
+    setSidebar(withFolders(state.sidebar, (f) => forgetSpaces(f, gone)));
     return forgetLeftovers(gone);
   }
 
@@ -675,15 +670,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (route.page === "space") void spaceWork.ensureOverview(route.space, true);
     const opened = spaceIn(route);
     publishShown(route);
-    const revealed = opened ? reveal(folders(), opened) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
     // Never rejects (an intent's failure is the session's `error`); the catch only keeps `opening` from throwing.
     if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
-    if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
-    else set({ route, editing: null });
+    setSidebar(opened ? withFolders(state.sidebar, (f) => reveal(f, opened)) : state.sidebar, { route, editing: null });
     // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
     showTutor();
     keepPlace();
@@ -719,8 +712,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     open(target) {
       if (target.note !== undefined) {
         // Shown on All notes (which shows it as the learner's choice); its Space's folder unfolds as for any result.
-        const revealed = reveal(folders(), target.space);
-        if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed });
+        setSidebar(withFolders(state.sidebar, (f) => reveal(f, target.space)));
         go({ page: "notes", open: { space: target.space, note: target.note } });
         return;
       }
@@ -918,28 +910,28 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
     createFolder() {
       const id = makeFolderId();
-      setSidebar({ ...state.sidebar, folders: addFolder(folders(), id) }, { editing: { kind: "folder", id }, notice: null });
+      setSidebar(withFolders(state.sidebar, (f) => addFolder(f, id)), { editing: { kind: "folder", id }, notice: null });
     },
     renameFolder(id, title) {
-      setSidebar({ ...state.sidebar, folders: renameFolder(folders(), id, title) }, { editing: null });
+      setSidebar(withFolders(state.sidebar, (f) => renameFolder(f, id, title)), { editing: null });
     },
     deleteFolder(id) {
-      setSidebar({ ...state.sidebar, folders: deleteFolder(folders(), id) });
+      setSidebar(withFolders(state.sidebar, (f) => deleteFolder(f, id)));
     },
     toggleFolder(id) {
       const open = folders().folders.find((f: Folder) => f.id === id)?.open ?? true;
-      setSidebar({ ...state.sidebar, folders: setOpen(folders(), id, !open) });
+      setSidebar(withFolders(state.sidebar, (f) => setOpen(f, id, !open)));
     },
     edit(editing) {
       set({ editing });
     },
 
     drop(space, onto) {
-      setSidebar({ ...state.sidebar, folders: dropOnto(folders(), space, onto) });
+      setSidebar(withFolders(state.sidebar, (f) => dropOnto(f, space, onto)));
     },
     moveTo(space, row) {
       const picked = pick(folders(), space, row, makeFolderId);
-      setSidebar({ ...state.sidebar, folders: picked.state }, picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
+      setSidebar(withFolders(state.sidebar, () => picked.state), picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
     },
 
     setSort(sort) {
