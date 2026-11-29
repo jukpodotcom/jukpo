@@ -303,19 +303,14 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       });
     },
 
-    async dispute(point: KeyPointId, attempt?: EventId) {
-      const c = screen.current();
+    dispute: (point: KeyPointId, attempt?: EventId) => screen.intent(async (c) => {
       const on = attempt ?? askOf()?.attempt;
-      if (!c || !on) return;
-      try {
-        await dispute(screen.spaceOf()!, on, point);
-        screen.publish(c.g, { notice: "Noted. We'll look at this again." });
-        // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
-        void redraw(on, null).catch(() => undefined);
-        deps.settle();
-      } catch (e) {
-        screen.fail(c.g, e);
-      }
-    },
+      if (!on) return;
+      await dispute(screen.spaceOf()!, on, point);
+      screen.publish(c.g, { notice: "Noted. We'll look at this again." });
+      // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
+      void redraw(on, null).catch(() => undefined);
+      deps.settle();
+    }),
   };
 }

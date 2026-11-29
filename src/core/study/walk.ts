@@ -284,10 +284,10 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     if (!c) return;
     const m = reading.moved(c.s.idea, atOf(c.s, c.w));
     if (m.to === "settle") {
-      void (async () => {
+      void screen.intent(async () => {
         const lesson = await lessonOf();
         if (lesson && !lesson.stale && live(c.g)) await settleReading(c.g, lesson);
-      })().catch((e) => screen.fail(c.g, e));
+      });
       return;
     }
     // The job is gone: stopped, or the idea was split into others. If the idea is gone with it, so is its reading.
@@ -305,7 +305,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const step = c.s.step;
     // The first bank is in (or its job is over): the wait for it after the last card becomes Explain it, and the head offers Practice.
     if (head.firstBankComing(c.s.idea)) return;
-    if (step.kind === "writing" && step.waiting.for === "questions" && c.w.lesson) void toExplain(c.g).catch((e) => screen.fail(c.g, e));
+    if (step.kind === "writing" && step.waiting.for === "questions" && c.w.lesson) void screen.intent(() => toExplain(c.g));
     else if (step.kind === "head") {
       void screen.read().then((r) => {
         if (r && live(c.g) && screen.session?.step.kind === "head") publish(c.g, { head: head.headOf(r) });

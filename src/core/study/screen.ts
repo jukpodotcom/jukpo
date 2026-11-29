@@ -11,8 +11,9 @@
  * from the trail the walk has left in `Work`; that a step put on screen is a move
  * of the question's turn (turns.ts), so no ticket to the question before it can
  * change the one after; that an answer given is still being written when the idea
- * is read again (`land`, `read`); and that an intent which moves the page on is
- * one at a time (`once`, `starting`).
+ * is read again (`land`, `read`); that an intent does nothing with no idea open and
+ * says its failure in the page (`intent`); and that an intent which moves the page on
+ * is one at a time (`once`, `starting`).
  *
  * The generation and the turn are two lifetimes on purpose, and stay two counters: the generation is the idea's
  * (an intent and the work it started may change the page for as long as the same idea is open: the round's "more are
@@ -111,14 +112,21 @@ export interface Screen {
   read(on?: Scope): Promise<Read | null>;
   /** Registers an answer's write as landing, until it is in the record: a read of its idea waits for it. */
   land<T>(idea: IdeaId, p: Promise<T>): Promise<T>;
-  /** An intent that moves the page on is ignored while one is under way in the same session: a double press is one press. */
-  once(run: () => Promise<void>): Promise<void>;
   /**
-   * Starting or re-teaching the lesson: a double press is one press, and Next or another intent that moves the page on is ignored
-   * while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to be written, so that the learner reads
-   * the draft's cards, presses Next, leaves and comes back meanwhile.
+   * An intent, on the session open when it is made (`run` is given it): nothing happens if no idea is open, and a failure is the page's
+   * error (`fail`), never thrown. `otherwise` is what the intent gives back then. Every intent reaches the page through this (or
+   * `once` or `starting`, which are made of it), so none throws.
    */
-  starting(run: (release: () => void) => Promise<void>): Promise<void>;
+  intent(run: (c: Current) => Promise<void>): Promise<void>;
+  intent<T>(run: (c: Current) => Promise<T>, otherwise: T): Promise<T>;
+  /** An intent that moves the page on: ignored while one is under way in the same session, so a double press is one press. */
+  once(run: (c: Current) => Promise<void>): Promise<void>;
+  /**
+   * An intent that starts or re-teaches the lesson: a double press is one press, and Next or another intent that moves the page on is
+   * ignored while one is under way. Unlike `once` it lets go (`release`) before the wait for a lesson to be written, so that the learner
+   * reads the draft's cards, presses Next, leaves and comes back meanwhile.
+   */
+  starting(run: (c: Current, release: () => void) => Promise<void>): Promise<void>;
 }
 
 export interface ScreenDeps {
@@ -172,6 +180,23 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
 
   const spaceOf = (): SpaceHandle | null => (session ? (deps.record()?.space(session.space) ?? null) : null);
 
+  const current = (): Current | null => (session && work ? { s: session, w: work, g: work.gen } : null);
+
+  const fail = (g: number, e: unknown): void => publish(g, { error: learnerMessage(e) });
+
+  function intent(run: (c: Current) => Promise<void>): Promise<void>;
+  function intent<T>(run: (c: Current) => Promise<T>, otherwise: T): Promise<T>;
+  async function intent<T>(run: (c: Current) => Promise<T>, otherwise?: T): Promise<T | undefined> {
+    const c = current();
+    if (!c) return otherwise;
+    try {
+      return await run(c);
+    } catch (e) {
+      fail(c.g, e);
+      return otherwise;
+    }
+  }
+
   const scope = (): Scope | null => {
     const handle = spaceOf();
     return handle && session ? { handle, idea: session.idea } : null;
@@ -207,11 +232,11 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       lookTurns.moved();
     },
     live,
-    current: () => (session && work ? { s: session, w: work, g: work.gen } : null),
+    current,
     emit,
     publish,
     setStep: (g, step, extra = {}) => publish(g, { step, notice: null, error: null, ...extra }),
-    fail: (g, e) => publish(g, { error: learnerMessage(e) }),
+    fail,
     spaceOf,
     scope,
     async read(on) {
@@ -233,12 +258,13 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
       });
       return p;
     },
+    intent,
     async once(run) {
       const w = work;
       if (!w || w.busy || w.starting) return;
       w.busy = true;
       try {
-        await run();
+        await intent(run);
       } finally {
         w.busy = false;
       }
@@ -253,7 +279,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
         held = false;
       };
       try {
-        await run(release);
+        await intent((c) => run(c, release));
       } finally {
         release();
       }
