@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EVERYTHING_FOLDER, exportEverything, exportNote, exportNotes, exportNotice, safeName, withKept } from "./export";
+import { EVERYTHING_FOLDER, exportEverything, exportNote, exportNotes, exportNotice, withKept } from "./export";
+import { safeName } from "./export-names";
 import type { NoteCard } from "./notes";
 
 const card = (key: string, kind: NoteCard["kind"], title: string, text: string, area: string | null = null) => ({ key, kind, title, area, text });

@@ -12,12 +12,12 @@
  *
  * Hides: how a title becomes a name that every file system and Obsidian's
  * links accept (characters they forbid replaced, Windows' reserved names
- * avoided, trimmed, at most 80 characters) and stays unique whatever the case
+ * avoided, trimmed, cut to so many bytes: export-names.ts) and stays unique whatever the case
  * (a Mac or Windows folder cannot hold "Idea.md" and "idea.md"), with `space`
  * and `index` kept for themselves. The notes' text is written as it is, so what
  * Obsidian opens is exactly what the record holds.
  */
-import { collisionKey, cutBytes, unreserved } from "./export-names";
+import { collisionKey, safeName } from "./export-names";
 import type { ExportFile } from "../port";
 import type { Kept } from "./all-notes";
 import { quoteBlock } from "./note-text";
@@ -35,25 +35,13 @@ interface Exported {
 /** An idea's highlights by its key, for the end of its file. */
 type KeptBy = ReadonlyMap<string, readonly Kept[]>;
 
-// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
-const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
-/** A file name's stem is cut to this many bytes: room for ".md" and a number under the 200 the bridge allows. */
-const FILE_BYTES = 185;
 const FOLDER_BYTES = 100;
-
-/** A title as a file's name (without ".md"): NFC, never empty, never a path, never reserved, at most `max` bytes. */
-export function safeName(title: string, max = FILE_BYTES): string {
-  let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
-  name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
-  if (name === "") name = "Untitled";
-  return unreserved(name);
-}
 
 /**
  * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used beside
  * them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside it is.
  */
-function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max = FILE_BYTES): string[] {
+function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max?: number): string[] {
   const used = new Set([...taken].map(collisionKey));
   return titles.map((title) => {
     const base = safeName(title, max);

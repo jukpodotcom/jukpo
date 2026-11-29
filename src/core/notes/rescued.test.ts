@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { rescueNotes, safeName } from "./rescued";
+import { rescueNotes } from "./rescued";
 
 describe("rescued notes", () => {
-  it("makes a title a file name", () => {
-    expect(safeName('Math: a/b "c"?  ')).toBe("Math a b c");
-    expect(safeName("Done...")).toBe("Done");
-    expect(safeName("///")).toBe("Space");
+  it("names the file by the Space's title, made a file name as an export makes one", async () => {
+    const { record } = fakePort();
+    const drafts = { a: { text: "kept", base: "h" } };
+    expect(await rescueNotes(record, 'Math: a/b "c"?  ', drafts, "2026-11-24")).toBe("Rescued notes/Math- a-b -c-- – 2026-11-24.md");
+    expect(await rescueNotes(record, "Done...", drafts, "2026-11-24")).toBe("Rescued notes/Done – 2026-11-24.md");
+    expect(await rescueNotes(record, "", drafts, "2026-11-24")).toBe("Rescued notes/Untitled – 2026-11-24.md");
   });
   it("never overwrites a file that is there", async () => {
     const { record } = fakePort();

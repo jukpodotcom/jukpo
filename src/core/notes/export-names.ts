@@ -1,10 +1,12 @@
 /**
- * The rules for the name of a file or folder an export makes, in one place so
- * that the core (which makes the names) and the bridge (which refuses any that
- * break them) cannot disagree: at most so many UTF-8 bytes (file systems count
- * bytes, 255 at the most), in Unicode's NFC form (so "café" typed two ways is
- * one name), and never one of Windows' reserved device names, with or without
- * an extension.
+ * The rules for the name of a file or folder the notes make for the learner
+ * (an export, a rescued note), and how a title becomes one (`safeName`), in
+ * one place so that the core (which makes the names) and the bridge (which
+ * refuses any that break them) cannot disagree: no character a file system or
+ * Obsidian's links read specially, at most so many UTF-8 bytes (file systems
+ * count bytes, 255 at the most), in Unicode's NFC form (so "café" typed two
+ * ways is one name), and never one of Windows' reserved device names, with or
+ * without an extension.
  */
 
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i;
@@ -42,6 +44,19 @@ export function cutBytes(text: string, max: number): string {
     bytes += n;
   }
   return out;
+}
+
+// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
+const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
+/** A file name's stem is cut to this many bytes: room for ".md" and a number under the 200 the bridge allows. */
+const FILE_BYTES = 185;
+
+/** A title as a file's name (without ".md"): NFC, never empty ("Untitled"), never a path, never reserved, at most `max` bytes. */
+export function safeName(title: string, max = FILE_BYTES): string {
+  let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
+  name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
+  if (name === "") name = "Untitled";
+  return unreserved(name);
 }
 
 /** The key two names collide on in a folder on a case-insensitive system: NFC, lower case. */
