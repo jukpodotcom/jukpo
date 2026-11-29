@@ -126,6 +126,12 @@ export interface ModelInfo {
   readonly id: string;
   /** What a person reads: "GPT-5.5 (Low)". */
   readonly name: string;
+  /**
+   * For a model offered at several thinking levels, each level its own entry: `model` is the model's name without the level
+   * ("GPT-5.5"), the same in each of its entries, and `level` this entry's as a person reads it ("Low"). A provider lists a
+   * model's levels lowest first. Absent for a model with no levels.
+   */
+  readonly thinking?: { readonly model: string; readonly level: string };
 }
 
 export interface ProviderStatus {

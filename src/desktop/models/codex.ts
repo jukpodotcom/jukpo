@@ -26,7 +26,8 @@
  * the plan's limits (`account/rateLimits/read`: each limit's used percent,
  * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking effort apart from
  * the model: a model offered at several efforts is several entries here,
- * `<model>@<effort>` named "<Name> (<Level>)"; `stream` splits the id again.
+ * `<model>@<effort>` named "<Name> (<Level>)" with the level in `thinking`, and
+ * which efforts it offers as which levels; `stream` splits the id again.
  */
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
@@ -82,7 +83,7 @@ export function modelsOf(page: unknown): ModelInfo[] {
     if (!id) continue;
     const name = text(model["displayName"]) ?? id;
     const efforts = Array.isArray(model["supportedReasoningEfforts"]) ? model["supportedReasoningEfforts"].map((e: unknown) => obj(e)["reasoningEffort"]) : [];
-    for (const [effort, level] of LEVELS) if (efforts.includes(effort)) out.push({ id: `${id}@${effort}`, name: `${name} (${level})` });
+    for (const [effort, level] of LEVELS) if (efforts.includes(effort)) out.push({ id: `${id}@${effort}`, name: `${name} (${level})`, thinking: { model: name, level } });
   }
   return out;
 }

@@ -68,6 +68,15 @@ describe("Antigravity's status", () => {
     expect(append.endsWith("You teach caching.")).toBe(true);
     expect(newSession("/w", "  ")._meta.antigravity.systemPrompt.append).toMatch(/Follow the instructions below exactly\.$/);
   });
+
+  it("reads a level agy writes in a model's name as that model's level, its levels together and lowest first", () => {
+    const session = { models: { availableModels: [{ modelId: "pro-high", name: "Gemini 3 Pro (High)" }, { modelId: "sonnet", name: "Claude Sonnet (Thinking)" }, { modelId: "pro-low", name: "Gemini 3 Pro (Low)" }] } };
+    expect(modelsOf(session)).toEqual([
+      { id: "pro-low", name: "Gemini 3 Pro (Low)", thinking: { model: "Gemini 3 Pro", level: "Low" } },
+      { id: "pro-high", name: "Gemini 3 Pro (High)", thinking: { model: "Gemini 3 Pro", level: "High" } },
+      { id: "sonnet", name: "Claude Sonnet (Thinking)" },
+    ]);
+  });
 });
 
 describe("an Antigravity reply", () => {
