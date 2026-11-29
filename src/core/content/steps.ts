@@ -108,7 +108,8 @@ function read(lines: readonly string[]): Paragraph {
   const plain =
     only !== null &&
     !/^\s/.test(only) &&
-    !/^([-*+\u2022] |\d{1,9}[.)] |#|>|\||```|~~~|\$\$)/.test(t) &&
+    !/^([-*+\u2022] |\d{1,9}[.)] |#|>|\||\$\$)/.test(t) &&
+    !pieces(t)[0]!.code &&
     !/^(\*\*|__|\*|_)[^*_][\s\S]*\1$/.test(t) &&
     !/:\W*$/.test(t);
   if (!plain) return { lines, prose: false, sentences: 0 };
@@ -124,22 +125,27 @@ export function paragraphs(text: string): Paragraph[] {
 function blocksOf(text: string): { gap: string; lines: string[] }[] {
   const out: { gap: string; lines: string[] }[] = [];
   let gap = "";
-  let open: string | null = null;
   let current: string[] | null = null;
-  for (const line of text.split("\n")) {
-    if (open === null && line.trim() === "") {
-      current = null;
-      gap += `${line}\n`;
-      continue;
-    }
+  const add = (line: string): void => {
     if (current === null) {
       current = [];
       out.push({ gap, lines: current });
       gap = "";
     }
     current.push(line);
-    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence && (open === null || (fence[0] === open[0] && fence.length >= open.length && line.trim() === fence))) open = open === null ? fence : null;
+  };
+  for (const p of pieces(text)) {
+    if (p.code) {
+      p.lines.forEach(add);
+      continue;
+    }
+    for (const line of p.lines) {
+      if (line.trim() !== "") add(line);
+      else {
+        current = null;
+        gap += `${line}\n`;
+      }
+    }
   }
   return out;
 }
