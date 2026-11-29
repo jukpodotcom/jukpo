@@ -91,15 +91,6 @@ const graded = (answers: unknown[]) => json({ answers });
 const one = (points: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ answer: "A1", summary: "Mostly there.", points, ...extra });
 const marks = { P1: { mark: "gotIt", quote: "my words" }, P2: { mark: "notYet", missing: "Not mentioned", tip: "Look at the second point again." } };
 
-/** A reader that refuses by throwing, as one that returns its refusal: the sentence it would show. */
-const refusal = <T,>(read: () => T): T | string => {
-  try {
-    return read();
-  } catch (e) {
-    return (e as Error).message;
-  }
-};
-
 const fenced = (text: string) => `\`\`\`markdown\n${text}\n\`\`\``;
 
 const ROWS: readonly Row[] = [
@@ -311,7 +302,7 @@ const ROWS: readonly Row[] = [
   },
   {
     task: "answer.grade",
-    read: (t) => refusal(() => readGrades(t, [gradeAsk])),
+    read: (t) => readGrades(t, [gradeAsk]),
     ok: graded([one(marks)]),
     okIs: (got: { points: Record<string, { mark: string }>; summary?: string }[]) => expect([got[0]!.points[K[0]!]!.mark, got[0]!.points[K[1]!]!.mark, got[0]!.summary]).toEqual(["gotIt", "notYet", "Mostly there."]),
     limits: [

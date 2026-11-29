@@ -365,24 +365,25 @@ describe("a reply", () => {
           onText("ok");
         },
       });
-      const asking = (task: string) => ({ ...request("claude", "m"), task });
-      const thoughtsOf = async (models: ReturnType<typeof adapter>, task: string) => {
+      /** A request for the lesson task; `thoughts` is what the core says of its row (true for the lesson), absent in `{}`. */
+      const asking = (said: { thoughts?: boolean } = { thoughts: true }) => ({ ...request("claude", "m"), task: "idea.lesson", ...said });
+      const thoughtsOf = async (models: ReturnType<typeof adapter>, said?: { thoughts?: boolean }) => {
         const seen: (string | undefined)[] = [];
-        await onFakeClock(models.complete(asking(task), () => undefined, (s) => seen.push(s.thoughts)).result);
+        await onFakeClock(models.complete(asking(said), () => undefined, (s) => seen.push(s.thoughts)).result);
         return seen;
       };
 
-      it("is passed on with the status, in one piece for a burst, when the setting is on (the default) and the task allows it", async () => {
-        const seen = await thoughtsOf(adapter(all(aloud("Let me ", "think."))), "idea.lesson");
+      it("is passed on with the status, in one piece for a burst, when the setting is on (the default) and the request allows it", async () => {
+        const seen = await thoughtsOf(adapter(all(aloud("Let me ", "think."))));
         const said = seen.filter((t) => t !== undefined);
         expect(said.length).toBeGreaterThan(0);
         expect(new Set(said)).toEqual(new Set(["Let me think."]));
       });
 
-      it("is never passed on for the question tasks, a refill, a whole-idea question, or a task it does not know", async () => {
-        for (const task of ["idea.bank", "bank.refill", "bank.whole", "bridge.suggest", "t"]) {
-          const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), task);
-          expect(seen.filter((t) => t !== undefined), task).toEqual([]);
+      it("is never passed on for a request that does not allow it (the question tasks' never do), whatever task it names", async () => {
+        for (const said of [{ thoughts: false }, {}]) {
+          const seen = await thoughtsOf(adapter(all(aloud("the answer is B"))), said);
+          expect(seen.filter((t) => t !== undefined), JSON.stringify(said)).toEqual([]);
         }
       });
 
@@ -391,13 +392,13 @@ describe("a reply", () => {
         expect(await models.showThinking()).toBe(true);
         await models.setShowThinking(false);
         expect(await models.showThinking()).toBe(false);
-        expect((await thoughtsOf(models, "idea.lesson")).filter((t) => t !== undefined)).toEqual([]);
+        expect((await thoughtsOf(models)).filter((t) => t !== undefined)).toEqual([]);
         await models.setShowThinking(true);
-        expect((await thoughtsOf(models, "idea.lesson")).some((t) => t === "hidden")).toBe(true);
+        expect((await thoughtsOf(models)).some((t) => t === "hidden")).toBe(true);
       });
 
       it("is only the last 4000 characters, however long the model thinks", async () => {
-        const seen = (await thoughtsOf(adapter(all(aloud(...Array.from({ length: 30 }, () => "y".repeat(500)), "THE END"))), "idea.explain")).filter((t): t is string => t !== undefined);
+        const seen = (await thoughtsOf(adapter(all(aloud(...Array.from({ length: 30 }, () => "y".repeat(500)), "THE END"))))).filter((t): t is string => t !== undefined);
         expect(seen.length).toBeGreaterThan(0);
         expect(Math.max(...seen.map((t) => t.length))).toBe(THOUGHTS_CAP);
         expect(seen.at(-1)!.endsWith("THE END")).toBe(true);
@@ -407,7 +408,7 @@ describe("a reply", () => {
         const lines: string[] = [];
         const models = adapter(all(aloud("PRIVATE THOUGHT")), { log: (l) => lines.push(formatCall(l)) });
         const pieces: string[] = [];
-        expect(await onFakeClock(models.complete(asking("idea.lesson"), (t) => pieces.push(t)).result)).toBe("ok");
+        expect(await onFakeClock(models.complete(asking(), (t) => pieces.push(t)).result)).toBe("ok");
         expect(pieces).toEqual(["ok"]);
         expect(lines.join("\n")).not.toMatch(/PRIVATE/);
       });
@@ -415,7 +416,7 @@ describe("a reply", () => {
       it("is not sent after the call ends", async () => {
         const seen: string[] = [];
         const p = scripted({ stream: async (_job, onText, _signal, onActivity) => { onActivity?.("thinking", "late"); onText("ok"); begin(); } });
-        await onFakeClock(adapter(all(p)).complete(asking("idea.lesson"), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
+        await onFakeClock(adapter(all(p)).complete(asking(), () => undefined, (s) => s.thoughts !== undefined && seen.push(s.thoughts)).result);
         const before = seen.length;
         await vi.advanceTimersByTimeAsync(300); // longer than the delay a thought waits to be sent
         expect(seen.length).toBe(before);

@@ -102,8 +102,8 @@ const ASK_PROMPT: SystemPrompt = { instructions: ASK_INSTRUCTIONS, contract: RUL
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const TUTOR_ROWS: readonly TaskInfo[] = [
-  { id: EXPLAIN_TASK, group: "tutor", tier: "standard", prompt: EXPLAIN_PROMPT, name: "Explain it simpler", line: "Says an idea again, more plainly, with an everyday example.", activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered" } },
-  { id: ASK_TASK, group: "tutor", tier: "standard", prompt: ASK_PROMPT, name: "Answer your question", line: "Answers a question you ask about an idea.", activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered" } },
+  { id: EXPLAIN_TASK, group: "tutor", tier: "standard", thoughts: true, json: false, prompt: EXPLAIN_PROMPT, name: "Explain it simpler", line: "Says an idea again, more plainly, with an everyday example.", activity: { doing: (about) => `Explaining ${nameOr(about, "an idea")} more simply`, done: "Answered" } },
+  { id: ASK_TASK, group: "tutor", tier: "standard", thoughts: true, json: false, prompt: ASK_PROMPT, name: "Answer your question", line: "Answers a question you ask about an idea.", activity: { doing: (about) => `Answering your question on ${nameOr(about, "an idea")}`, done: "Answered" } },
 ];
 
 /** The lesson's pieces, whole ones first, until the limit: the last piece that fits is cut. */
@@ -134,19 +134,19 @@ const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessag
   },
 ];
 
-/** The passage, shaped, as the message's own field; nothing at all when there is none, so a request without one is as it was. */
+/** The passage, as the message's own field; nothing at all when there is none, so a request without one is as it was. */
 const about = (passage: string | null): { passage?: string } => (passage === null ? {} : { passage });
 
+/** `passage` is the selection already shaped by `passageOf` (the tutor shapes it once, for what it shows and sends), or null. */
 export const request = {
-  explain(context: TutorContext, passage?: string | null): { system: SystemPrompt; messages: ChatMessage[] } {
-    const p = passageOf(passage);
-    return { system: EXPLAIN_PROMPT, messages: data(context, p === null ? { task: "explain this idea simpler" } : { task: "explain this passage simpler", ...about(p) }) };
+  explain(context: TutorContext, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } {
+    return { system: EXPLAIN_PROMPT, messages: data(context, passage === null ? { task: "explain this idea simpler" } : { task: "explain this passage simpler", ...about(passage) }) };
   },
-  ask: (context: TutorContext, question: string, passage?: string | null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passageOf(passage)) }) }),
+  ask: (context: TutorContext, question: string, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passage) }) }),
 };
 
-/** A finished reply as the learner reads it, or a sentence saying why not. */
-export function readReply(text: string): string | { refused: string } {
+/** A finished reply as the learner reads it (`said`), or a sentence saying why not. */
+export function readReply(text: string): { readonly said: string } | string {
   const out = repairMarkdown(text.trim());
-  return out === "" ? { refused: "The tutor sent nothing back. Try again." } : out;
+  return out === "" ? "The tutor sent nothing back. Try again." : { said: out };
 }

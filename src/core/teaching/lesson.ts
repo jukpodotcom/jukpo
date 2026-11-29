@@ -243,7 +243,7 @@ const LESSON_AGAIN: SystemPrompt = { instructions: LESSON_INSTRUCTIONS, contract
 
 /** This module's rows of the task table (the core's entry assembles it). */
 export const LESSON_ROWS: readonly TaskInfo[] = [
-  { id: LESSON_TASK, group: "teaching", tier: "standard", prompt: LESSON_PROMPT, name: "Write a lesson", line: "Writes an idea's lesson: the opener, the cards and their checks.", activity: { doing: (about) => `Writing the lesson for ${nameOr(about, "an idea")}`, done: "Lesson ready", retried: true } },
+  { id: LESSON_TASK, group: "teaching", tier: "standard", thoughts: true, prompt: LESSON_PROMPT, name: "Write a lesson", line: "Writes an idea's lesson: the opener, the cards and their checks.", activity: { doing: (about) => `Writing the lesson for ${nameOr(about, "an idea")}`, done: "Lesson ready", retried: true } },
 ];
 
 export function lessonRequest(input: LessonInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {

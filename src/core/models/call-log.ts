@@ -23,9 +23,11 @@
  * a log not written yet.
  */
 import { DEVICE_FILES } from "../device/device-files";
-import type { DeviceFiles, ProviderId, Tier } from "../port";
+import { TIERS, type DeviceFiles, type ProviderId, type Tier } from "../port";
 
-export type CallOutcome = "ok" | "invalid" | "timeout" | "stopped" | "error";
+/** How a call ended, as its line says it. */
+const CALL_OUTCOMES = ["ok", "invalid", "timeout", "stopped", "error"] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 
 /** One call, as the log keeps it. A count is null when it is not known (a provider that does not report tokens). */
 export interface CallLine {
@@ -65,8 +67,8 @@ export function formatCall(c: CallLine): string {
   return `${PREFIX}${parts.join(" ")}`;
 }
 
-const OUTCOMES: readonly CallOutcome[] = ["ok", "invalid", "timeout", "stopped", "error"];
-const TIER_WORDS: readonly string[] = ["fast", "standard", "deep", "own"];
+/** The line's tier words: a tier's name, or "own" for a task's own model. */
+const TIER_WORDS: readonly string[] = [...TIERS, "own"];
 
 /** A line of the log as a call; null if it is not one. */
 export function parseCall(line: string): CallLine | null {
@@ -84,7 +86,7 @@ export function parseCall(line: string): CallLine | null {
   const task = fields.get("task");
   const outcome = fields.get("outcome") as CallOutcome | undefined;
   const total = num("total-ms");
-  if (!task || task === "-" || !outcome || !OUTCOMES.includes(outcome) || total === null) return null;
+  if (!task || task === "-" || !outcome || !CALL_OUTCOMES.includes(outcome) || total === null) return null;
   const tier = fields.get("tier");
   return {
     task,

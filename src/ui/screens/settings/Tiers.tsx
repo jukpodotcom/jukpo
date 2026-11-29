@@ -23,7 +23,7 @@ import { Card, SettingRow } from "../../components/Card";
 import { SelectButton } from "../../components/Controls";
 import { DropdownMenu } from "../../components/Menu";
 import { PROVIDER_ICONS } from "../../components/provider-icons";
-import { core } from "../../app/core";
+import { core, modelSettings } from "../../app/core";
 
 const NONE: Tiers = { fast: null, standard: null, deep: null };
 
@@ -43,7 +43,7 @@ export function TiersCard({
   const choose = useCallback(async (tier: Tier, choice: ModelChoice | null) => {
     setError(null);
     try {
-      await core.models.setTier(tier, choice);
+      await modelSettings.setTier(tier, choice);
       setTiers(await core.models.tiers());
       onChanged?.();
     } catch (e) {

@@ -10,7 +10,7 @@
  * The window's one core: built once from the port the preload supplies. The UI
  * knows the core, never the platform (`window.jukpo` is only read here).
  */
-import { createCore, createWorkspace, type Platform } from "../../core";
+import { createCore, createWorkspace, type Platform, type Port } from "../../core";
 import { useAsync } from "./useAsync";
 
 export const core = createCore(window.jukpo);
@@ -23,6 +23,13 @@ export const windowPort = window.jukpo.window;
 
 /** The right-click menu's say in asking about the selection (one boolean, and which entry was chosen). */
 export const menuPort = window.jukpo.menu;
+
+/**
+ * The model settings the main process keeps (providers and signing in, a tier's model, showing the model's thinking): fixed
+ * operations, read and changed as they are. A reply is the core's (`core.models`), never asked here, and the core's own reads
+ * of the tiers go through it too.
+ */
+export const modelSettings: Pick<Port["models"], "providers" | "setProvider" | "signIn" | "setTier" | "showThinking" | "setShowThinking"> = window.jukpo.models;
 
 /** Whose buttons the window has, once it is known: the system's until then, so a window with a frame never shows a second set. */
 export function useWindowFrame(): "system" | "own" {

@@ -194,6 +194,8 @@ export interface CompleteRequest {
   readonly messages: readonly ChatMessage[];
   /** Ask for one JSON value and nothing else. */
   readonly json?: boolean;
+  /** Whether its thoughts may be shown to the learner (the core says so from the task's row); absent: never. The main process sends thoughts only when the learner allows them too. */
+  readonly thoughts?: boolean;
   /** An opaque label for the workload, from the section that asks; never sent to a provider. */
   readonly task: string;
   /** The tier whose model answers, or "own" for a task's own model: a label for the call log only, never sent to a provider and never used to choose the model (`model` is that). */

@@ -4,8 +4,9 @@
  *
  * A row says what a learner reads about the task in Settings (its name, one
  * line on what it does, its group), the tier it runs on unless the learner
- * moves it, the task whose work it checks if any, what the model work feed says
- * of its calls, and its default system prompt, split in two:
+ * moves it, the task whose work it checks if any, whether its reply is one JSON
+ * value or text to read, what the model work feed says of its calls, and its
+ * default system prompt, split in two:
  *
  * - **instructions**: the role, the teaching style, the tone and what to
  *   emphasise. A learner may replace them for a task (task-settings.ts keeps
@@ -102,6 +103,14 @@ export interface TaskInfo {
   readonly follows?: TaskId;
   /** A check of another task's work, so made on another provider than the one that answers that task (`Models.askElsewhere`). */
   readonly independentOf?: TaskId;
+  /** False for a task whose reply is text for the learner to read: no JSON is asked for. Every other task's reply is one JSON value, asked for as such (models.ts). */
+  readonly json?: false;
+  /**
+   * Its thoughts may be shown to the learner while it works (models.ts asks for them in the request; the main process sends none
+   * unless the learner allows it too). Never for a task whose thoughts hold what the learner must not see yet: the question tasks
+   * (a question's thoughts hold its answer), nor bridges. Set only after reading what its thoughts would hold.
+   */
+  readonly thoughts?: true;
   /** What the model work feed says of its calls (activity.ts). */
   readonly activity: CallWords;
 }

@@ -4,8 +4,8 @@
  * calls summed up per task (the call log: medians of time and tokens), so a
  * change to the learner's waits is judged on numbers. For developers and
  * the live check; the window shows it only when the app was started
- * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models`
- * and nothing else.
+ * unpackaged with JUKPO_DIAGNOSTICS=1 (main.ts). It uses the core's `Models` and the
+ * model settings (`modelSettings`), nothing else.
  *
  * This folder is that page and the stand-in hosts it shows the question kinds in
  * (`TapHarness`, `FillHarness`, `TypedHarness` with `CodeHarness`); none of it is
@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PROVIDER_IDS, TIERS, learnerMessage, type Completion, type Models, type ProviderId, type ProviderStatus, type TaskCalls, type Tier } from "../../../core";
+import { modelSettings } from "../../app/core";
 
 const label = (p: ProviderStatus) => [p.state, p.account].filter(Boolean).join(" · ");
 const shown = (n: number | null, unit = "") => (n === null ? "–" : `${n}${unit}`);
@@ -57,11 +58,11 @@ export function Diagnostics({ models }: { models: Models }) {
   // The providers are looked at once the page opens (`checking` starts true), and again on "Check providers".
   const look = useCallback(
     () =>
-      models
+      modelSettings
         .providers(true)
         .then(setProviders, (e: unknown) => setProblem(learnerMessage(e)))
         .finally(() => setChecking(false)),
-    [models],
+    [],
   );
   useEffect(() => void look(), [look]);
   const check = () => {
@@ -74,7 +75,7 @@ export function Diagnostics({ models }: { models: Models }) {
     const [provider, ...rest] = value.split("|");
     const model = rest.join("|");
     const known = PROVIDER_IDS.find((id) => id === provider);
-    await models.setTier(tier, known && model ? { provider: known as ProviderId, model } : null).catch((e: unknown) => setProblem(learnerMessage(e)));
+    await modelSettings.setTier(tier, known && model ? { provider: known as ProviderId, model } : null).catch((e: unknown) => setProblem(learnerMessage(e)));
   };
 
   const ask = async () => {

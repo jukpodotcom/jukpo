@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, serializeWorkSettings, storedWorkSettings } from "./model-work-settings";
+import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings } from "./model-work-settings";
 
 describe("per-device model work settings", () => {
   it("uses defaults for missing, malformed and non-object files", () => {
@@ -17,14 +17,20 @@ describe("per-device model work settings", () => {
   it("keeps Prepare ahead under the file's earlier key, apart from the learning rules' count of the same name", () => {
     // A file written before the rename keeps its meaning; the rules' `prepareAhead` (a number) is not this setting.
     expect(parseWorkSettings('{"background":false,"prepareAhead":2}')).toEqual({ callsAtOnce: 4, prepareAhead: false });
-    expect(storedWorkSettings({ callsAtOnce: 3, prepareAhead: false })).toEqual({ callsAtOnce: 3, background: false });
+    expect(JSON.parse(mergeWorkSettings(null, { callsAtOnce: 3, prepareAhead: false }))).toEqual({ callsAtOnce: 3, background: false });
   });
 
-  it("validates writes and reads back serialized settings", () => {
+  it("validates writes and reads back what was written", () => {
     const settings = { callsAtOnce: 3, prepareAhead: false };
     expect(isWorkSettings(settings)).toBe(true);
     expect(isWorkSettings({ callsAtOnce: 3, prepareAhead: 0 })).toBe(false);
     expect(isWorkSettings({ callsAtOnce: 7, prepareAhead: true })).toBe(false);
-    expect(parseWorkSettings(serializeWorkSettings(settings))).toEqual(settings);
+    expect(parseWorkSettings(mergeWorkSettings(null, settings))).toEqual(settings);
+  });
+
+  it("writes over its own keys and keeps the rules file's others; a torn or non-object file keeps nothing", () => {
+    const settings = { callsAtOnce: 5, prepareAhead: true };
+    expect(JSON.parse(mergeWorkSettings('{"format":1,"prepareAhead":2,"callsAtOnce":2}', settings))).toEqual({ format: 1, prepareAhead: 2, callsAtOnce: 5, background: true });
+    for (const text of ["{", "[1]", "3"]) expect(JSON.parse(mergeWorkSettings(text, settings))).toEqual({ callsAtOnce: 5, background: true });
   });
 });

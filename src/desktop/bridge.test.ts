@@ -89,14 +89,14 @@ describe("the models port's arguments", () => {
 
   it("a reply is a request id and a request of a provider's model, a system prompt, messages and a task", () => {
     expect(() => checkArgs("models:complete", [id, completion])).not.toThrow();
-    expect(() => checkArgs("models:complete", [id, { ...completion, json: true }])).not.toThrow();
+    expect(() => checkArgs("models:complete", [id, { ...completion, json: true, thoughts: false }])).not.toThrow();
     // The tier, for the call log: a tier's name or "own".
     for (const tier of ["fast", "standard", "deep", "own"]) expect(() => checkArgs("models:complete", [id, { ...completion, tier }])).not.toThrow();
     expect(() => checkArgs("models:stop", [id])).not.toThrow();
     expect(() => checkArgs("models:stop", ["../../x"])).toThrow(/request id/);
     expect(() => checkArgs("models:complete", ["short", completion])).toThrow(/request id/);
     const bads = [
-      { ...completion, model: null }, { ...completion, model: { provider: "shell", model: "x" } }, { ...completion, model: { provider: "claude", model: "" } }, { ...completion, model: { provider: "claude", model: "--help" } }, { ...completion, model: { provider: "claude", model: "a b" } }, { ...completion, model: { provider: "claude", model: "m\nx" } }, { ...completion, model: { provider: "claude", model: "m", path: "/x" } }, { ...completion, tier: "gold" }, { ...completion, tier: null }, { ...completion, command: "x" }, { ...completion, task: "" }, { ...completion, system: 5 }, { ...completion, json: "yes" },
+      { ...completion, model: null }, { ...completion, model: { provider: "shell", model: "x" } }, { ...completion, model: { provider: "claude", model: "" } }, { ...completion, model: { provider: "claude", model: "--help" } }, { ...completion, model: { provider: "claude", model: "a b" } }, { ...completion, model: { provider: "claude", model: "m\nx" } }, { ...completion, model: { provider: "claude", model: "m", path: "/x" } }, { ...completion, tier: "gold" }, { ...completion, tier: null }, { ...completion, command: "x" }, { ...completion, task: "" }, { ...completion, system: 5 }, { ...completion, json: "yes" }, { ...completion, thoughts: "yes" },
       { ...completion, messages: [] }, { ...completion, messages: [{ role: "system", content: "x" }] }, { ...completion, messages: [{ role: "user", content: 1 }] }, { ...completion, messages: [{ role: "user", content: "x", extra: 1 }] },
       { ...completion, messages: [{ role: "user", content: "x".repeat(5 * 1024 * 1024) }, { role: "user", content: "y".repeat(5 * 1024 * 1024) }] }, null, "x",
     ];

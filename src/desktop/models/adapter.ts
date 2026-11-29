@@ -49,7 +49,7 @@
  * or off is not asked.
  *
  * Thoughts: a provider's thinking text is passed on with the status, as the last few thousand characters, only when the learner
- * allows it (Settings › Model, per device) and the task is one whose thoughts may be shown (thoughts.ts). It is read once, as the
+ * allows it (Settings › Model, per device) and the request does (`thoughts`, from the task's row; thoughts.ts). It is read once, as the
  * call begins, never stored or logged, and forgotten when the call ends.
  *
  * The bridge's side of a reply (which window asked for which, and ending a window's replies when it goes) is replies.ts.
@@ -398,7 +398,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       let phase: ModelStatus["phase"] | null = null;
       let ticker: ReturnType<typeof setInterval> | undefined;
       /** Set once the settings are read; until then (and when not allowed) a thought is nothing. */
-      let thoughts: Thoughts = createThoughts(request.task, false);
+      let thoughts: Thoughts = createThoughts(false);
       let soon: ReturnType<typeof setTimeout> | undefined;
       const report = () => {
         clearTimeout(soon);
@@ -421,7 +421,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       const result = (async () => {
         const settings = await store.settings();
         const choice = request.model;
-        thoughts = createThoughts(request.task, settings.showThinking);
+        thoughts = createThoughts(request.thoughts === true && settings.showThinking);
         if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model)) throw invalid("A reply needs a provider and a model's id.");
         if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${providerName(choice.provider)} is turned off.`);
         controller.signal.throwIfAborted();

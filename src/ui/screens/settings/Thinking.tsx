@@ -3,17 +3,17 @@ import { useState } from "react";
 import { Card, SettingRow } from "../../components/Card";
 import { Switch } from "../../components/Controls";
 import { learnerMessage } from "../../../core";
-import { core } from "../../app/core";
+import { modelSettings } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 
 export function ThinkingCard() {
-  const [shown, setOn] = useAsync(() => core.models.showThinking(), []);
+  const [shown, setOn] = useAsync(() => modelSettings.showThinking(), []);
   const on = shown ?? true;
   const [error, setError] = useState<string | null>(null);
   const change = (next: boolean) => {
     setOn(next);
     setError(null);
-    core.models.setShowThinking(next).catch((e: unknown) => {
+    modelSettings.setShowThinking(next).catch((e: unknown) => {
       setOn(!next);
       setError(learnerMessage(e));
     });

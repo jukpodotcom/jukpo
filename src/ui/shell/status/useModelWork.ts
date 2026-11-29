@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { providersInUse, type ActivityView, type ProviderId, type ProviderStatus, type ProviderUsage } from "../../../core";
-import { core } from "../../app/core";
+import { core, modelSettings } from "../../app/core";
 import { useAsync } from "../../app/useAsync";
 export { useNow } from "../../app/now";
 
@@ -61,7 +61,7 @@ export function useInUse(): { readonly inUse: readonly ProviderId[]; readonly st
     // A call that ends asks at once, and the next timed ask is a full MODEL_EVERY after it.
   }, [ended]);
   const [state] = useAsync(
-    () => Promise.all([core.models.tiers(), core.models.taskSettings(), core.models.providers()]).then(([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses })),
+    () => Promise.all([core.models.tiers(), core.models.taskSettings(), modelSettings.providers()]).then(([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses })),
     [ended, asked],
   );
   return state ?? NOT_READ;
