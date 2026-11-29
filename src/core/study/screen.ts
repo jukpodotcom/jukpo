@@ -40,14 +40,16 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { SpaceHandle } from "../record/space";
 import type { LessonRead, Question } from "../types";
-import { NEW_TALLY, type Tally } from "./practice";
 import { NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from "./plan";
+import { createRound, type Round } from "./round";
 import { createTurns, type Turns } from "./turns";
 import type { IdeaSession, Sit, Step } from "./study";
 
 /** What a session holds that the page does not draw. */
 export interface Work {
-  gen: number; lesson: LessonRead | null; asked: Set<QuestionId>; /** The practice round's answers (see `inRound`). */ round: Tally; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+  gen: number; lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+  /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
+  readonly round: Round;
   /** An intent that moves the page on is under way in this session (see `once`). */
   busy: boolean;
   /** The lesson is being started (see `starting`). */
@@ -58,14 +60,13 @@ export interface Work {
   trail: Trail;
   /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
   recall: { points: KeyPointId[]; at: number; explained: QuestionId } | null;
-  /** The key point of the last question missed in this round, for the offer's "Read the lesson". */
-  lastMissed: KeyPointId | null;
-  /** This round has gone round the bank and asked for the rest of it once. */
-  toppedUp: boolean;
-  /** The upkeep asked for by the round on screen, while it is under way: only the one that holds this token puts the line "more are being written" down (a round before it may still be in flight). */
-  topUp: object | null;
-  /** Typed answers of this round tallied as not known yet, with what the tally needs of them: their grade, when it lands, counts toward the misses in a row, wherever the learner is by then. */
-  untallied: Map<EventId, { question: Question; sent: string }>;
+}
+
+/** The session open now: what the page draws, what it does not, and its generation. */
+export interface Current {
+  readonly s: IdeaSession;
+  readonly w: Work;
+  readonly g: number;
 }
 
 /** The idea as the record has it now: the Space's state, what it says of learning, and the idea. */
@@ -97,7 +98,7 @@ export interface Screen {
   end(): void;
   /** True while the idea the work began for is still the one open. */
   live(g: number): boolean;
-  current(): { s: IdeaSession; w: Work; g: number } | null;
+  current(): Current | null;
   /** A change of the page, made with a ticket (a question's own) or by the intent that owns the page. */
   emit(change: Partial<IdeaSession>): void;
   /** Every change the page draws but a question's own, for the session of generation `g`: nothing if another is open by now. A step put on screen is a move of the turn. */
@@ -194,7 +195,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, asked: new Set(), round: NEW_TALLY, run: null, sitting, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null, lastMissed: null, toppedUp: false, topUp: null, untallied: new Map() };
+      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sitting, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
       session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null };
       for (const l of listeners) l();
       return g;

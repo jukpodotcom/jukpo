@@ -36,7 +36,7 @@ import { openerAsks, type At, type CardMove, type DraftMove, type Reading, type 
 import type { Lessons } from "./lessons";
 import { bankOf, isTyped, type Asking } from "./asking";
 import type { HeadOf } from "./head";
-import type { Read, Screen, Work } from "./screen";
+import type { Current, Read, Screen, Work } from "./screen";
 import type { IdeaSession, Step, StudyReads } from "./study";
 
 /** The lesson kept reads differently from what was read as it was written: said once, plainly, instead of a silent swap. */
@@ -197,8 +197,9 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     const r = await screen.read();
     if (!live(g) || !r || !screen.session) return;
     const lesson = await lessonOf();
-    const session = screen.session;
-    if (!live(g) || !session) return;
+    const c = screen.current();
+    if (!c || c.g !== g) return;
+    const { s: session, w } = c;
     const idea = session.idea;
     const m = reading.begin(idea, {
       kept: lesson && !lesson.stale ? lesson : null, job: head.lessonStateOf(), progress: r.view.progress,
@@ -212,8 +213,8 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     }
     if (m.to === "settle") return settleReading(g, m.kept);
     const kept = m.kept;
-    screen.work!.lesson = kept;
-    screen.work!.recall = null;
+    w.lesson = kept;
+    w.recall = null;
     const lost = r.view.opened ? null : await keep(screen.spaceOf()!.set(idea, { opened: true }));
     const problem = kept.opener.kind === "problem" ? kept.opener.text : null;
     const job = head.lessonStateOf();
@@ -233,9 +234,8 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   };
 
   /** "Read the lesson" after a miss: the kept lesson, opened at the card that teaches the key point missed. */
-  const teach = async (g: number, lesson: LessonRead, missed: KeyPointId, r: Read): Promise<void> => {
-    const idea = screen.session!.idea;
-    screen.work!.lesson = lesson;
+  const teach = async ({ s: { idea }, w, g }: Current, lesson: LessonRead, missed: KeyPointId, r: Read): Promise<void> => {
+    w.lesson = lesson;
     const lost = r.view.opened ? null : await keep(screen.spaceOf()!.set(idea, { opened: true }));
     await go(g, reading.teaching(idea, lesson, missed));
     if (lost) screen.fail(g, lost);
@@ -244,11 +244,11 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   /** The card's next check, under it, the one answered kept above. */
   const nextCheck = async (g: number, step: Extract<Step, { kind: "card" }>): Promise<void> => {
     const r = await screen.read();
-    const session = screen.session;
-    if (!live(g) || !r || !session || !step.id) return;
+    const c = screen.current();
+    if (!c || c.g !== g || !r || !step.id) return;
     const checks = checksOf(r.view, step.id).filter((q) => q.id !== step.ask?.question.id);
-    if (!checks[0]) return go(g, reading.next(session.idea, atOf(session, screen.work!)));
-    const ask = await asking(r.state, session.idea, checks[0], true);
+    if (!checks[0]) return go(g, reading.next(c.s.idea, atOf(c.s, c.w)));
+    const ask = await asking(r.state, c.s.idea, checks[0], true);
     if (!live(g)) return;
     setStep(g, { ...step, answered: [...step.answered, step.ask!], ask, more: Math.max(0, checks.length - 1) });
   };
@@ -256,14 +256,15 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
   /** After Explain it: the next quick question on a point it missed, or, with none left, the lesson's end. */
   const recallNext = async (g: number): Promise<void> => {
     const r = await screen.read();
-    const { session, work: w } = screen;
-    if (!live(g) || !r || !session || !w) return;
+    const c = screen.current();
+    if (!c || c.g !== g || !r) return;
+    const { s: session, w } = c;
     const rc = w.recall;
     while (rc && rc.at < rc.points.length) {
       const point = rc.points[rc.at++]!;
-      const q = recallQuestion(r.view, point, deps.now(), deps.rules(), [...w.asked, rc.explained]);
+      const q = recallQuestion(r.view, point, deps.now(), deps.rules(), [...w.round.asked, rc.explained]);
       if (!q) continue;
-      w.asked.add(q.id);
+      w.round.put(q.id);
       const ask = await asking(r.state, session.idea, q, true);
       if (!live(g)) return;
       setStep(g, { kind: "recall", ask, n: rc.at, of: rc.points.length });

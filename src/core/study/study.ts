@@ -21,6 +21,7 @@
  * - head.ts: what the idea's head offers;
  * - asking.ts: the question on screen, its tag and its unsent draft;
  * - answering.ts: an answer from the press to its grade, and the practice round's tally of it;
+ * - round.ts: the practice round: what the session asked and in what order, its tally, and its one top-up;
  * - walk.ts: the lesson walk drawn from what reading.ts says, and what it writes of where the learner is.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn
@@ -35,7 +36,7 @@
  * the device folder, and so is the learner's first guess at the opening problem (never in the record; sending it goes
  * straight to the first card, it is pinned above the cards and Explain it, and the grader reads it as data beside the
  * explanation); that the lesson's cards on screen are told to reads.ts (the 30-minute rule's one module); the
- * misses in a row of a practice round that offer the lesson again and never end it (kept here, counted and judged by practice.ts); that an Explain it's words start
+ * misses in a row of a practice round that offer the lesson again and never end it (kept in round.ts, counted and judged by practice.ts); that an Explain it's words start
  * the idea's note when it has none; that a typed answer is the model's to grade: sent, it is answered at once (the
  * learner's words beside a good answer, Next live) and the grade is drawn in as it lands; the learner marks it
  * themselves only when no model can grade it now (none, or the call failed), and an answer left unmarked is offered
@@ -75,7 +76,7 @@ import { createReading } from "./reading";
 import { recallPoints } from "./wrap-up";
 import { writeGuess } from "../grading";
 import type { Level } from "../learning/levels";
-import { ask as askOn, keepOn, knowNext, knowRun, NEW_TALLY, runResult, type PracticeAt } from "./practice";
+import { ask as askOn, knowNext, knowRun, runResult, type PracticeAt } from "./practice";
 import type { Waiting } from "./draft";
 import { bankShort, isAnswerTo, pointsShort } from "../learning/bank";
 import type { ColdWhy } from "../learning/cold";
@@ -90,7 +91,7 @@ import { ideaIn } from "../record/replay";
 import type { Grade, HighlightPlace, LessonId, LessonRead, Opener, Question } from "../types";
 import type { Grader } from "./grader";
 import { along, lookAt, NO_TRAIL, type LessonShape, type Look, type Place, type Plan } from "./plan";
-import { createScreen } from "./screen";
+import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
 import { createAsking, bankOf } from "./asking";
 import { createAnswering } from "./answering";
@@ -433,44 +434,35 @@ export function createStudy(deps: StudyDeps): Study {
   // ---- the walks: free practice, and a run of "I already know this" ----------------------------
 
   /** What practice.ts is told: the idea and the Space as they stand, what this session asked, and the sitting's ask. */
-  const practiceAt = (r: NonNullable<Awaited<ReturnType<typeof read>>>): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: screen.work!.asked, sit: screen.work!.sit });
+  const practiceAt = (r: Read, w: Work): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: w.round.asked, sit: w.sit });
 
-  const askNext = async (g: number): Promise<void> => {
+  const askNext = async ({ s: { space, idea }, w, g }: Current): Promise<void> => {
     const r = await read();
-    if (!live(g) || !r || !screen.session) return;
-    const next = askOn(practiceAt(r));
+    if (!live(g) || !r) return;
+    const next = askOn(practiceAt(r, w));
     if (next.to === "nothing") {
       setStep(g, { kind: "practice", ask: null });
       return;
     }
-    // Only when the bank is short (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
-    if (next.again && !screen.work!.toppedUp && bankShort(r.view, deps.now(), deps.rules())) {
-      // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land.
-      screen.work!.toppedUp = true;
-      const space = screen.session.space;
-      const idea = screen.session.idea;
+    // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land. Only when the
+    // bank is short (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
+    const over = next.again && bankShort(r.view, deps.now(), deps.rules()) ? w.round.topUp() : null;
+    if (over) {
       // The line "more are being written" holds until that upkeep is over, whatever came of it.
-      const w = screen.work!;
-      const mine = {};
-      w.topUp = mine;
       publish(g, { moreComing: true });
       void Promise.resolve()
         .then(() => deps.lessons.maintain(space, idea, true))
         // Asking for more questions is a courtesy of the round: the round goes on with the bank it has.
         .catch(() => undefined)
         .then(() => {
-          if (screen.work === w && w.topUp === mine) {
-            w.topUp = null;
-            publish(g, { moreComing: false });
-          }
+          if (over()) publish(g, { moreComing: false });
         });
     }
     const q = next.question;
     // Last in the round's order: the next time round, it comes after the others.
-    screen.work!.asked.delete(q.id);
-    screen.work!.asked.add(q.id);
-    deps.reads.hide(screen.session.idea);
-    const ask = await asking(r.state, screen.session.idea, q, false);
+    w.round.put(q.id);
+    deps.reads.hide(idea);
+    const ask = await asking(r.state, idea, q, false);
     if (!live(g)) return;
     setStep(g, { kind: "practice", ask });
   };
@@ -488,15 +480,16 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sit(space, idea, ask) {
       const g = await enter(space, idea, ask.sitting);
-      if (g === null || !screen.work || !live(g)) return;
-      screen.work.sit = ask;
-      screen.work.run = null;
+      const c = current();
+      if (g === null || !c || c.g !== g) return;
+      c.w.sit = ask;
+      c.w.run = null;
       // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
-      screen.work.trail = NO_TRAIL;
-      if (screen.session?.look) emit({ look: null });
+      c.w.trail = NO_TRAIL;
+      if (c.s.look) emit({ look: null });
       try {
-        screen.work.lesson ??= await lessonOf();
-        await askNext(g);
+        c.w.lesson ??= await lessonOf();
+        await askNext(c);
       } catch (e) {
         fail(g, e);
       }
@@ -504,8 +497,9 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sitLesson(space, idea, sitting) {
       const g = await enter(space, idea, sitting);
-      if (g === null || !screen.work || !live(g)) return;
-      screen.work.sit = null;
+      const c = current();
+      if (g === null || !c || c.g !== g) return;
+      c.w.sit = null;
       await study.continueLesson();
     },
 
@@ -546,9 +540,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (!c) return;
       try {
         c.w.run = null;
-        c.w.round = NEW_TALLY;
-        c.w.toppedUp = false;
-        c.w.topUp = null;
+        c.w.round.begin();
         publish(c.g, { moreComing: false });
         c.w.lesson ??= await lessonOf();
         // An answer sent and left unmarked (no model could read it) is marked first: the learner's marks are its only grade.
@@ -556,11 +548,11 @@ export function createStudy(deps: StudyDeps): Study {
         const device = deps.record()?.device;
         const left = r && device ? unmarkedAsk(r.view, device) : null;
         if (left && live(c.g)) {
-          c.w.asked.add(left.question.id);
+          c.w.round.put(left.question.id);
           setStep(c.g, { kind: "practice", ask: left });
           return;
         }
-        await askNext(c.g);
+        await askNext(c);
       } catch (e) {
         fail(c.g, e);
       }
@@ -575,7 +567,7 @@ export function createStudy(deps: StudyDeps): Study {
         const q = bankOf(r.view).find((b) => b.id === question);
         if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
         c.w.lesson ??= await lessonOf();
-        c.w.asked.add(q.id);
+        c.w.round.put(q.id);
         const ask = await asking(r.state, c.s.idea, q, false);
         if (!live(c.g)) return false;
         setStep(c.g, { kind: "practice", ask });
@@ -625,7 +617,7 @@ export function createStudy(deps: StudyDeps): Study {
         const r = await read();
         if (!live(c.g) || !r) return;
         if (!lesson || lesson.stale) return beginLesson(c.g, release);
-        await walk.teach(c.g, lesson, missed, r);
+        await walk.teach(c, lesson, missed, r);
       } catch (e) {
         fail(c.g, e);
       }
@@ -652,17 +644,15 @@ export function createStudy(deps: StudyDeps): Study {
     },
 
     guess(text) {
-      const lesson = screen.work?.lesson;
-      if (!screen.session || !screen.work || screen.session.step.kind !== "opener") return;
-      const g = screen.work.gen;
-      const idea = screen.session.idea;
+      const c = current();
+      if (!c || c.s.step.kind !== "opener") return;
+      const { g, s: { idea, space }, w: { lesson } } = c;
       // A lesson still being written has no file to keep the guess with: it is held until the lesson is kept.
       if (!lesson && lessonReading.guess(idea, text)) {
         publish(g, { guess: text });
         return;
       }
       if (!lesson) return;
-      const space = screen.session.space;
       asks.later(() => writeGuess(deps.device, idea, lesson.id, text, space));
       publish(g, { guess: text });
     },
@@ -719,10 +709,10 @@ export function createStudy(deps: StudyDeps): Study {
           if (c.w.round.offer && !c.w.sitting) {
             const r = await read();
             if (!live(c.g) || !r) return;
-            setStep(c.g, { kind: "offer", missed: c.w.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
+            setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
             return;
           }
-          return askNext(c.g);
+          return askNext(c);
         }
         if (step.kind === "know") return nextKnow(c, step);
         if (step.kind === "reading") {
@@ -731,8 +721,8 @@ export function createStudy(deps: StudyDeps): Study {
         }
         // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
         if (step.kind === "offer") {
-          c.w.round = keepOn(c.w.round);
-          return askNext(c.g);
+          c.w.round.keepOn();
+          return askNext(c);
         }
       } catch (e) {
         fail(c.g, e);
@@ -935,9 +925,9 @@ export function createStudy(deps: StudyDeps): Study {
 
   /** Ends the session on screen, at once. Its grading is asked for and not waited on: navigation never waits on a model. */
   function close(): void {
-    const s = screen.session;
-    if (!s) return;
-    const sitting = screen.work?.sitting ?? null;
+    const c = current();
+    if (!c) return;
+    const { s, w: { sitting } } = c;
     screen.end();
     screen.notify();
     deps.lessons.focus(null);
@@ -952,7 +942,8 @@ export function createStudy(deps: StudyDeps): Study {
    * nothing was opened. The old session is closed and the new one's generation taken before the first await, so the last open wins.
    */
   async function enter(space: SpaceId, idea: IdeaId, sitting: SittingId | null): Promise<number | null> {
-    if (screen.session && screen.session.space === space && screen.session.idea === idea && (screen.work?.sitting ?? null) === sitting) return screen.work!.gen;
+    const open = current();
+    if (open && open.s.space === space && open.s.idea === idea && open.w.sitting === sitting) return open.g;
     close();
     const g = screen.start(space, idea, sitting);
     // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is
@@ -970,7 +961,7 @@ export function createStudy(deps: StudyDeps): Study {
   }
 
   /** A run of "I already know this": the next of its questions, or its end. */
-  async function nextKnow(c: NonNullable<ReturnType<typeof current>>, step: Extract<Step, { kind: "know" }>): Promise<void> {
+  async function nextKnow(c: Current, step: Extract<Step, { kind: "know" }>): Promise<void> {
     const run = c.w.run;
     if (!run) return;
     if (step.ask?.attempt) run.attempts.push(step.ask.attempt);
