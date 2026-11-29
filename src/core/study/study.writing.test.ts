@@ -184,7 +184,7 @@ describe("reading the lesson as it is written", () => {
     const redone = [CARDS[0]!, "### Two\nThe second card,\n\nset out again.", CARDS[2]!];
     await w.keep(redone);
     const lesson = await w.lesson();
-    expect(w.study.state()!.notice).toMatch(/set out again/);
+    expect(w.study.state()!.notice?.kind).toBe("setOutAgain");
     expect(w.step()).toMatchObject({ kind: "card", index: 1, text: redone[1] });
     // Card one was read in these words; card two is the kept one, now on screen, so it counts from now.
     expect(await w.cardReads()).toEqual([lesson.cards[0]!.card, lesson.cards[1]!.card]);

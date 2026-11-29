@@ -307,7 +307,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       const on = attempt ?? askOf()?.attempt;
       if (!on) return;
       await dispute(screen.spaceOf()!, on, point);
-      screen.publish(c.g, { notice: "Noted. We'll look at this again." });
+      screen.publish(c.g, { notice: { kind: "disputed", text: "Noted. We'll look at this again." } });
       // The notice is already said; a redraw that fails leaves the answer as it was until the next grade.
       void redraw(on, null).catch(() => undefined);
       deps.settle();

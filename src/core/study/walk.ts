@@ -37,10 +37,10 @@ import type { Lessons } from "./lessons";
 import { bankOf, isTyped, type Asking } from "./asking";
 import type { HeadOf } from "./head";
 import type { Current, Read, Screen, Work } from "./screen";
-import type { IdeaSession, Step, StudyReads } from "./study";
+import type { IdeaSession, Notice, Step, StudyReads } from "./study";
 
 /** The lesson kept reads differently from what was read as it was written: said once, plainly, instead of a silent swap. */
-const SET_OUT_AGAIN = "This lesson was set out again since you read it; the cards that changed are shown again.";
+const SET_OUT_AGAIN: Notice = { kind: "setOutAgain", text: "This lesson was set out again since you read it; the cards that changed are shown again." };
 
 export interface WalkDeps {
   rules(): Rules;

@@ -98,12 +98,27 @@ import { createAnswering } from "./answering";
 import { createWalk } from "./walk";
 // ---- what the page draws ------------------------------------------------------------------
 
-/** What "I already know this" says when the idea has no unseen case to ask yet. */
-export const KNOW_IT_WAITS = "The new situation this asks about has not been written yet. It is asked for now; try again in a little while.";
-/** "I already know this" with nothing left to ask and nothing that can be written: every question here has been answered. */
-export const KNOW_IT_ANSWERED = "Every question here has been answered already, so there is nothing new to ask. Practice is the way on.";
-/** Said in KNOW_IT_WAITS's place once the case it waited for is written. */
-export const KNOW_IT_READY = "The new situation is written: I already know this can be taken now.";
+/**
+ * What a notice is about: "I already know this" waiting for its unseen case to be written (`knowItWaits`), able to be taken since
+ * (`knowItReady`), or with nothing new to ask (`knowItAnswered`); a report taken (`reported`), held back by the day's rewrites
+ * (`reportCapped`) or on a question already taken out (`questionGone`); why "Too big" or "Too small" shows no proposal (`size`); a lesson
+ * set out again since it was read (`setOutAgain`); "I did say that" noted (`disputed`). Whatever acts on a notice reads its kind; its
+ * sentence is only ever said.
+ */
+export type NoticeKind = "knowItWaits" | "knowItReady" | "knowItAnswered" | "reported" | "reportCapped" | "questionGone" | "size" | "setOutAgain" | "disputed";
+
+/** A sentence to say once, plainly, and what it is about. */
+export interface Notice {
+  readonly kind: NoticeKind;
+  readonly text: string;
+}
+
+/** What "I already know this" says when the idea has no unseen case to ask yet, once it is written, and when there is nothing new to ask. */
+const KNOW_IT = {
+  waits: { kind: "knowItWaits", text: "The new situation this asks about has not been written yet. It is asked for now; try again in a little while." },
+  ready: { kind: "knowItReady", text: "The new situation is written: I already know this can be taken now." },
+  answered: { kind: "knowItAnswered", text: "Every question here has been answered already, so there is nothing new to ask. Practice is the way on." },
+} as const satisfies Record<string, Notice>;
 
 /** What an answer to a question would count for, said before it is given ("Practice · …"). */
 export interface Tag {
@@ -228,8 +243,8 @@ export interface IdeaSession {
   readonly moreComing: boolean;
   /** The next idea to work on, for "Next: …". */
   readonly next: { readonly idea: IdeaId; readonly title: string } | null;
-  /** A sentence to say once, plainly (a report was taken, a size was noted). */
-  readonly notice: string | null;
+  /** A sentence to say once, plainly (a report was taken, a size was noted), and what it is about. */
+  readonly notice: Notice | null;
   /** Something went wrong, for the error state; null if not. */
   readonly error: string | null;
   /** The learner's take on a viewpoint, if they gave one. */
@@ -389,21 +404,22 @@ export const MAX_QUOTE = 600;
 export const MAX_MARGIN_NOTE = 1000;
 
 /** A report on a question an earlier report has already taken out of its bank. */
-const QUESTION_GONE = "That question has already been taken out, so there is nothing more to report on it.";
+const QUESTION_GONE: Notice = { kind: "questionGone", text: "That question has already been taken out, so there is nothing more to report on it." };
 
 /** A report is in, and this idea's lesson has been written again as often as a day allows: it waits for the next one. */
-const CAPPED = "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile.";
+const CAPPED: Notice = { kind: "reportCapped", text: "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile." };
 
-/** What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. */
-const NOTICE = {
+/**
+ * What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. A report on a question
+ * says what becomes of the question; one on a card or on the lesson as a whole is one answer, since either has the lesson written again.
+ */
+const REPORTED = {
   error: {
     question: "Thank you. That answer was set aside and we won't ask that question again. A new question is being written to take its place, usually about a minute; carry on meanwhile.",
-    card: "Thank you. The lesson is being written again with what you said, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
     lesson: "Thank you. The lesson is being written again with what you said, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
   },
   notTaught: {
     question: "Thank you. That answer was set aside. The lesson is being written again so that it teaches this, usually about a minute; read it when it is ready and the question comes back after it.",
-    card: "Thank you. The lesson is being written again to teach what was missing, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
     lesson: "Thank you. The lesson is being written again to teach what was missing, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
   },
 } as const;
@@ -558,10 +574,10 @@ export function createStudy(deps: StudyDeps): Study {
       // and, if the bank can still be written, ask for the rest of it rather than ask for nothing; at its cap nothing can be.
       if (run.to === "wait") {
         if (!pointsShort(r.view, deps.now(), deps.rules())) {
-          publish(c.g, { notice: KNOW_IT_ANSWERED });
+          publish(c.g, { notice: KNOW_IT.answered });
           return;
         }
-        publish(c.g, { notice: KNOW_IT_WAITS });
+        publish(c.g, { notice: KNOW_IT.waits });
         // Asked for, not waited on: if it cannot be asked, the notice stays and the learner asks again later.
         void Promise.resolve().then(() => deps.lessons.maintain(c.s.space, c.s.idea, true)).catch(() => undefined);
         return;
@@ -670,16 +686,13 @@ export function createStudy(deps: StudyDeps): Study {
       }
     }),
 
-    async recordChanged() {
-      const c = current();
-      if (!c) return;
+    recordChanged: () => intent(async (c) => {
       // "I already know this" waited for its unseen case: once it is written, the notice says so.
-      if (screen.session?.notice === KNOW_IT_WAITS) {
-        // A read that fails leaves the notice as it is; the next change of the record asks again.
-        const r = await read().catch(() => null);
-        if (live(c.g) && r && screen.session?.notice === KNOW_IT_WAITS && knowRun(r.view, deps.rules(), deps.now()).to === "run") publish(c.g, { notice: KNOW_IT_READY });
-      }
-    },
+      if (c.s.notice?.kind !== "knowItWaits") return;
+      // A read that fails leaves the notice as it is; the next change of the record asks again.
+      const r = await read().catch(() => null);
+      if (live(c.g) && r && screen.session?.notice?.kind === "knowItWaits" && knowRun(r.view, deps.rules(), deps.now()).to === "run") publish(c.g, { notice: KNOW_IT.ready });
+    }),
 
     highlight: (card, quote, note, place) => intent(async (c) => {
       const step = c.s.step;
@@ -753,7 +766,7 @@ export function createStudy(deps: StudyDeps): Study {
         // is written; a question that was not taught stays. What work answers it is the lesson cache's (lessons.ts).
         const q = objection.on === "question" ? question! : null;
         const answered = deps.lessons.answerReport(c.s.space, idea, { what, on: objection.on, ...(q ? { question: { keyPoints: q.keyPoints, type: q.type, prompt: q.prompt } } : {}), retired, note: cleanNote(note) });
-        const notice = answered === "capped" ? CAPPED : NOTICE[what][objection.on];
+        const notice: Notice = answered === "capped" ? CAPPED : { kind: "reported", text: REPORTED[what][objection.on === "question" ? "question" : "lesson"] };
         await toHeadNow(c.g, { notice });
         settle();
       } finally {
@@ -767,9 +780,9 @@ export function createStudy(deps: StudyDeps): Study {
       const idea = ideaIn(state, c.s.idea);
       if (!idea) return;
       const answer = asked(state, idea, size);
-      if ("cannot" in answer) publish(c.g, { notice: answer.cannot });
-      else if (deps.lessons.lessonState(idea.id)?.phase === "writing") publish(c.g, { notice: `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose it. Try again when it is ready.` });
-      else if (deps.splits.busy()) publish(c.g, { notice: "Another split or join is open or being worked out. Finish or cancel it first, then try again." });
+      if ("cannot" in answer) publish(c.g, { notice: { kind: "size", text: answer.cannot } });
+      else if (deps.lessons.lessonState(idea.id)?.phase === "writing") publish(c.g, { notice: { kind: "size", text: `The lesson for “${idea.title}” is being written, and dividing or joining the idea now would lose it. Try again when it is ready.` } });
+      else if (deps.splits.busy()) publish(c.g, { notice: { kind: "size", text: "Another split or join is open or being worked out. Finish or cancel it first, then try again." } });
       else {
         publish(c.g, { notice: null });
         void deps.splits.propose(c.s.space, answer.offer);

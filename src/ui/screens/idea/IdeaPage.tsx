@@ -144,7 +144,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
   const box = useRef<HTMLDivElement>(null);
   useFocusStays(box, stepKey(step));
   const head = session.head;
-  const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice}</p>;
+  const notice = session.notice && <p role="status" data-testid="idea-notice" className="rounded-panel border border-line bg-card p-3 text-body text-soft shadow-card">{session.notice.text}</p>;
   const lessonBusy = session.lesson?.phase === "writing";
   // Prepared ahead and not begun, with Prepare ahead off: its call waits for the learner's Start, so no wait is promised.
   const prepareAhead = useWorkSettings().settings?.prepareAhead;
