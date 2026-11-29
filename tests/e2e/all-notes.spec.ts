@@ -185,6 +185,9 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
   try {
     const win = await launched.app.firstWindow();
     await windowUp(win);
+    // The window has read the record (its Spaces are listed): All notes opened before then says "No notes yet" for a moment, its
+    // search not there, and what is typed is lost.
+    await expect(space(win, "Hashing")).toBeVisible();
     // Ctrl+Shift+F from Home: All notes, with the cursor in its search.
     await win.keyboard.press("ControlOrMeta+Shift+F");
     await expect(win.getByTestId("notes-search")).toBeFocused();
