@@ -5,8 +5,14 @@
  * (`edit`) and is saved after a pause and when the editor loses the focus: the
  * schedule is here, the rules are the core's. Drawn again (with `key`) for
  * each note, so leaving a note saves what was typed in it.
+ *
+ * A note the learner asked for (the notebook's `revealed` with `focus`: picked,
+ * a search result, Add a note, chosen on All notes) gets the cursor at its end
+ * once its editor has loaded (the editor is its own chunk, and a note just
+ * added is drawn only once it is read), each request once, even by a note
+ * drawn again after it was made.
  */
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CardView, Notebook } from "../../core";
 import type { EditorApi } from "./editor/Editor";
 import { Button } from "../components/Button";
@@ -17,6 +23,9 @@ const Editor = lazy(() => import("./editor/Editor"));
 
 /** How long the learner stops typing before the note is saved. */
 export const SAVE_AFTER_MS = 800;
+
+/** The last `revealed` each notebook has been answered with. */
+const answered = new WeakMap<Notebook, number>();
 
 /** `under` is what sits below the note: the idea's highlights. `askAbout`: its words may be selected and asked about (the page's own idea's note). `onApi`: what All notes may do to the editor (Quote), given once it is made. `bare`: no padding of its own (the page lays the note out). */
 export function NoteView({ card, notebook, under, askAbout = false, onApi, bare = false }: { card: CardView; notebook: Notebook; under?: ReactNode; askAbout?: boolean; onApi?(api: EditorApi | null): void; bare?: boolean }) {
@@ -37,6 +46,21 @@ export function NoteView({ card, notebook, under, askAbout = false, onApi, bare 
     },
     [notebook, key],
   );
+
+  const revealed = useSyncExternalStore(notebook.subscribe, notebook.snapshot).revealed;
+  const api = useRef<EditorApi | null>(null);
+  const wantsFocus = useRef(false);
+  const answer = () => {
+    if (!wantsFocus.current || !api.current) return;
+    wantsFocus.current = false;
+    api.current.focusEnd();
+  };
+  useEffect(() => {
+    if (!revealed || revealed.key !== key || revealed.n === answered.get(notebook)) return;
+    answered.set(notebook, revealed.n);
+    wantsFocus.current = revealed.focus;
+    answer();
+  }, [revealed, notebook, key]);
 
   return (
     <section data-note={card.key} aria-label={card.title} className={bare ? "flex flex-col" : "flex flex-col px-5 pb-6 pt-3"}>
@@ -71,7 +95,11 @@ export function NoteView({ card, notebook, under, askAbout = false, onApi, bare 
           value={card.text}
           label={`${card.title} note`}
           autoFocus={false}
-          {...(onApi ? { onApi } : {})}
+          onApi={(a) => {
+            api.current = a;
+            onApi?.(a);
+            answer();
+          }}
           onChange={(text) => {
             notebook.edit(key, text);
             if (timer.current) clearTimeout(timer.current);
