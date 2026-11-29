@@ -32,8 +32,7 @@ import { grouped } from "./steps";
 import { isId, type CardId } from "../ids";
 import type { Port } from "../port";
 import type { IdeaId } from "../ids";
-
-type Opener = "hook" | "problem" | "worked" | "take";
+import { isOpener, type Opener } from "../types";
 
 /** Whether a line reads as one of the lesson file's own markers: judged the way `parseLesson` reads a line, after `trim()` (which also drops no-break spaces, byte order marks, em spaces and the like). */
 export const isMarkerLine = (line: string): boolean => /^<!--\s*jukpo:/i.test(line.trim());
@@ -54,7 +53,7 @@ export function parseLesson(markdown: string): { opener: { kind: Opener; text: s
   }
   const [first, ...rest] = sections;
   const kind = first?.arg;
-  if (!first || first.what !== "opener" || (kind !== "hook" && kind !== "problem" && kind !== "worked" && kind !== "take")) return null;
+  if (!first || first.what !== "opener" || !isOpener(kind)) return null;
   const cards: { card: CardId; text: string }[] = [];
   for (const section of rest) {
     if (section.what !== "card" || !isId("c", section.arg)) return null;

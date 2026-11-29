@@ -118,12 +118,12 @@ import { activityOf, addActivity, historyOf, type ActivityDay } from "./history"
 import { linesAfter, readEvents, readLines, spaceHome, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
-import type { NoteCard } from "../notes/notes";
+import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { view, whole, type IdeaView, type SpaceState } from "./replay";
+import { UNSORTED, view, whole, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 
@@ -644,14 +644,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         await ctx.refreshAll();
         // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
         if (opts?.expect) {
-          const now = view(ctx.scope(source).fold, source, ctx.rules).areas.filter((a) => a.id !== "unsorted").map((a) => a.id as string);
+          const now = view(ctx.scope(source).fold, source, ctx.rules).areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
           if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a))) throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
         }
         await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }]);
         for (const id of into) ctx.scope(id).seed(source);
       });
       // The notes follow (each new Space copies what it was given, see space.ts); a copy cut short is made again at the next read of that Space's notes.
-      for (const id of into) await space(id).readNote("space").catch(() => undefined);
+      for (const id of into) await space(id).readNote(SPACE_NOTEBOOK).catch(() => undefined);
       return into;
     },
 

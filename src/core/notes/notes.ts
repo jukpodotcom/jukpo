@@ -33,7 +33,12 @@ import type { DirEntry, Expect, Port } from "../port";
 import { headingOf } from "./note-text";
 import { hashText } from "../record/sha256";
 
-export type NoteRef = "space" | { readonly idea: IdeaId };
+/** The Space notebook's `NoteRef`, and its key among a Space's notes (an idea's note is keyed by the idea's id, which this never is). */
+export const SPACE_NOTEBOOK = "space";
+/** What the Space notebook is called wherever its title is shown. */
+export const SPACE_NOTEBOOK_TITLE = "Space notebook";
+
+export type NoteRef = typeof SPACE_NOTEBOOK | { readonly idea: IdeaId };
 
 declare const opaque: unique symbol;
 /** The file as it was when read. Opaque: hand it back to `writeNote` unchanged. */
@@ -51,8 +56,8 @@ export interface Note {
   readonly conflicts: { readonly name: string; readonly text: string }[];
 }
 
-const notesDir = (home: string, ref: NoteRef) => (ref === "space" ? `${home}/notes` : `${home}/notes/ideas`);
-const baseName = (ref: NoteRef) => (ref === "space" ? "space" : ref.idea);
+const notesDir = (home: string, ref: NoteRef) => (ref === SPACE_NOTEBOOK ? `${home}/notes` : `${home}/notes/ideas`);
+const baseName = (ref: NoteRef) => (ref === SPACE_NOTEBOOK ? "space" : ref.idea);
 const notePath = (home: string, ref: NoteRef) => `${notesDir(home, ref)}/${baseName(ref)}.md`;
 
 const isConflictOf = (name: string, base: string) =>
@@ -137,7 +142,7 @@ export async function mergeNotes(port: Port, home: string, into: { idea: IdeaId;
 }
 
 /**
- * One note as the notes panel lists it. `key` is "space" or the idea's id, and
+ * One note as the notes panel lists it. `key` is `SPACE_NOTEBOOK` or the idea's id, and
  * is what the panel names a card by. A Space's notebook is always listed (with
  * only its title line while it has no file); an idea is listed once it has a
  * note (its own file, or one it inherits from the idea it was split from);
@@ -147,7 +152,7 @@ export interface NoteCard {
   readonly key: string;
   readonly ref: NoteRef;
   readonly kind: "space" | "idea" | "removed";
-  /** "Space notebook", the idea's title, or "Notes from <title>". */
+  /** `SPACE_NOTEBOOK_TITLE`, the idea's title, or "Notes from <title>". */
   readonly title: string;
   /** The idea's area (null for the notebook, a removed idea and an idea in no area). */
   readonly area: string | null;
@@ -169,10 +174,10 @@ export async function listNotes(port: Port, home: string, space: { title: string
   // Each folder is listed once, however many notes it holds.
   const [top, many] = await Promise.all([port.record.list(`${home}/notes`), port.record.list(`${home}/notes/ideas`)]);
   const files = new Set(ideaFiles(many));
-  const notebook = await noteIn(port, home, "space", top, null);
+  const notebook = await noteIn(port, home, SPACE_NOTEBOOK, top, null);
   const out: NoteCard[] = [
     // No file yet: the notebook is offered with the title line a new note starts with, so its first write has one.
-    { key: "space", ref: "space", kind: "space", title: "Space notebook", area: null, ready: ideas.some((i) => i.ready), note: unwrap(notebook.version) === "absent" && notebook.text === "" ? { ...notebook, text: `# ${space.title}\n\n` } : notebook },
+    { key: SPACE_NOTEBOOK, ref: SPACE_NOTEBOOK, kind: "space", title: SPACE_NOTEBOOK_TITLE, area: null, ready: ideas.some((i) => i.ready), note: unwrap(notebook.version) === "absent" && notebook.text === "" ? { ...notebook, text: `# ${space.title}\n\n` } : notebook },
   ];
   for (const idea of ideas) {
     if (!files.has(idea.id) && !(idea.origin && files.has(idea.origin))) continue;
@@ -205,9 +210,9 @@ export async function copyNotesToSplitSpace(port: Port, from: { home: string; ti
     const text = await port.record.readText(notePath(from.home, { idea }));
     if (text !== null) await port.record.writeText(notePath(to.home, { idea }), text, "absent");
   }
-  const book = await port.record.readText(notePath(from.home, "space"));
+  const book = await port.record.readText(notePath(from.home, SPACE_NOTEBOOK));
   if (book === null) return;
   const body = book.replace(/^# .*\n?/, "").trim();
   if (body === "") return;
-  await port.record.writeText(notePath(to.home, "space"), `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`, "absent");
+  await port.record.writeText(notePath(to.home, SPACE_NOTEBOOK), `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`, "absent");
 }

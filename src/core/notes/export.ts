@@ -21,6 +21,7 @@ import { collisionKey, cutBytes, unreserved } from "./export-names";
 import type { ExportFile } from "../port";
 import type { Kept } from "./all-notes";
 import { quoteBlock } from "./note-text";
+import { SPACE_NOTEBOOK_TITLE } from "./notes";
 
 /** What an export needs of a note: the notebook's card (its text, drafts saved first) or the record's. */
 interface Exported {
@@ -89,7 +90,7 @@ export function exportNotes(spaceTitle: string, cards: readonly Exported[], kept
   const named = [...ideas, ...removed].map((c, i) => ({ card: c, name: names[i]! }));
   for (const { card, name } of named) files.push({ name, text: withKept(card.text, card.kind === "idea" ? (kept.get(card.key) ?? []) : []) });
 
-  const lines = [`# ${spaceTitle}`, "", `- ${link("Space notebook", "space.md")}`];
+  const lines = [`# ${spaceTitle}`, "", `- ${link(SPACE_NOTEBOOK_TITLE, "space.md")}`];
   if (ideas.length > 0) lines.push("", "## Ideas", "", ...named.filter((n) => n.card.kind === "idea").map((n) => `- ${link(n.card.title, n.name)}${n.card.area ? ` (${n.card.area})` : ""}`));
   if (removed.length > 0) lines.push("", "## Notes from removed ideas", "", ...named.filter((n) => n.card.kind === "removed").map((n) => `- ${link(n.card.title, n.name)}`));
   files.push({ name: "index.md", text: `${lines.join("\n")}\n` });

@@ -15,7 +15,7 @@
  */
 import { ArrowLeft, Clock, Download, EyeOff, File, Files, FolderDown, NotebookText, SquareArrowOutUpRight, TextQuote } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { dueCover, ideaIn, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry } from "../../../core";
+import { dueCover, ideaIn, isDue, keptOf, quoteBlock, spaceHighlights, type Kept, type Notebook, type NotebookView, type NotesSpace, type ReadLately, type SpaceEntry, SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, UNSORTED } from "../../../core";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { cx } from "../../components/cx";
@@ -40,7 +40,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   spaces: readonly NotesSpace[];
   notebook: Notebook;
   view: NotebookView;
-  /** The notebook's key: "space" or an idea's id. */
+  /** The notebook's key: `SPACE_NOTEBOOK` or an idea's id. */
   note: string;
   /** The learner opened it (a row, a search, Open in All notes); else the page showed it. */
   chosen: boolean;
@@ -52,9 +52,9 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
 }) {
   const ws = useWorkspace();
   const card = view.cards.find((c) => c.key === note);
-  const idea = note === "space" ? undefined : ideaIn(space.state, note);
+  const idea = note === SPACE_NOTEBOOK ? undefined : ideaIn(space.state, note);
   const area = idea ? space.state.areas.find((a) => a.ideas.some((i) => i.id === idea.id)) : undefined;
-  const areaTitle = area && area.id !== "unsorted" ? area.title : null;
+  const areaTitle = area && area.id !== UNSORTED ? area.title : null;
   const due = card ? dueCover(card, card.kind === "idea" && readLately(space.id, card.key as never)) : idea ? isDue(space, idea.id, readLately) : false;
   // The learner chose to show it: shown while it is on screen (the next note covers again, as the panel's next question does).
   const [shown, setShown] = useState(false);
@@ -63,7 +63,7 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const [exported, setExported] = useState<string | null>(null);
   const wide = useWide();
   const now = useNow(true, 60_000);
-  const title = card?.title ?? idea?.title ?? (note === "space" ? "Space notebook" : "Note");
+  const title = card?.title ?? idea?.title ?? (note === SPACE_NOTEBOOK ? SPACE_NOTEBOOK_TITLE : "Note");
 
   // Which note the notebook shows: the learner's choice counts as read, unless it is covered; the page's does not until touched,
   // even if the panel had the learner on that note (this page is a view of its own: `anew`). Choosing the note the page had
@@ -103,15 +103,15 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
   const kept = idea ? keptOf(idea) : [];
   const hint = ws.readsHint();
   const hintMode = view.current === note ? view.hint : null;
-  const crumbs = [...(compact && note !== "space" ? [] : [{ label: space.title, go: () => ws.go({ page: "space", space: space.id }) }]), ...(areaTitle ? [{ label: areaTitle, go: null }] : []), { label: title, go: null }];
+  const crumbs = [...(compact && note !== SPACE_NOTEBOOK ? [] : [{ label: space.title, go: () => ws.go({ page: "space", space: space.id }) }]), ...(areaTitle ? [{ label: areaTitle, go: null }] : []), { label: title, go: null }];
   const total = spaces.reduce((n, s) => n + s.cards.length, 0);
   const doExport = (scope: Parameters<typeof ws.exportNotes>[0]) => {
     setExported(null);
     void ws.exportNotes(scope).then((where) => where && setExported(where));
   };
   const standing = idea ? standingFor(space.learning, idea.id) : null;
-  const margin = wide && note !== "space" && kept.length > 0;
-  const highlights = note === "space" ? <SpaceKept space={space} readLately={readLately} onQuote={(k, from) => quote(k, from)} canQuote={card !== undefined} tight={onBack !== null} /> : kept.length > 0 && !margin ? <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} tight={onBack !== null} /> : null;
+  const margin = wide && note !== SPACE_NOTEBOOK && kept.length > 0;
+  const highlights = note === SPACE_NOTEBOOK ? <SpaceKept space={space} readLately={readLately} onQuote={(k, from) => quote(k, from)} canQuote={card !== undefined} tight={onBack !== null} /> : kept.length > 0 && !margin ? <LessonKept kept={kept} onQuote={quote} canQuote={card !== undefined && !covered} tight={onBack !== null} /> : null;
 
   /** What the note's header offers: saved, the 30-minute rule's icon, Open idea, export. */
   const actions = (
@@ -210,10 +210,10 @@ export function NotePane({ space, entry, spaces, notebook, view, note, chosen, r
       <div className="relative flex min-h-0 flex-1">
         <div data-testid="note-scroll" aria-hidden={covered || undefined} inert={covered || undefined} className={cx("min-h-0 flex-1 overflow-y-auto", covered && "select-none opacity-50 blur-md")}>
           <div className={cx("mx-auto flex w-full max-w-[640px] flex-col pb-[calc(3.5rem+var(--pill-space,0px))] pt-6", compact ? "px-6" : "px-10")}>
-            {note === "space" && (
+            {note === SPACE_NOTEBOOK && (
               <div className="mb-1 flex items-center gap-2 text-faint">
                 <NotebookText className="size-4" style={{ color: colourVar(entry.colour) }} aria-hidden />
-                <span className="text-tiny uppercase tracking-wide">Space notebook</span>
+                <span className="text-tiny uppercase tracking-wide">{SPACE_NOTEBOOK_TITLE}</span>
               </div>
             )}
             {view.status === "failed" && <p role="alert" className="py-3 text-small text-danger">{view.error}</p>}

@@ -185,8 +185,9 @@ export interface CompleteRequest {
   readonly tier?: Tier | "own";
 }
 
-/** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."). */
-export type ModelErrorCode = "NO_MODEL" | "OFF" | "NOT_INSTALLED" | "SIGNED_OUT" | "NEEDS_SETUP" | "STOPPED" | "TIMEOUT" | "INVALID" | "FAILED";
+/** What went wrong with a reply, as the first word of an error's message ("SIGNED_OUT: ..."): the one list a code is read back from (models/model-error.ts). */
+export const MODEL_ERROR_CODES = ["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "STOPPED", "TIMEOUT", "INVALID", "FAILED"] as const;
+export type ModelErrorCode = (typeof MODEL_ERROR_CODES)[number];
 
 /**
  * What a reply is doing, coarsely: "thinking" or "working" (the model has shown it is at it, but has written no text yet) or

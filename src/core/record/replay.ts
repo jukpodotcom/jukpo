@@ -206,9 +206,12 @@ export interface IdeaView {
   readonly complaints: { readonly id: EventId; readonly what: "notTaught" | "error"; readonly note: string | null; readonly card?: CardId; readonly question?: { readonly id: QuestionId; readonly prompt: string } }[];
 }
 
+/** The id of the area a Space derives for the ideas in no live area (shown as Unsorted). Never an `AreaId`, which has its prefix. */
+export const UNSORTED = "unsorted";
+
 export interface AreaView {
-  /** "unsorted" for the derived area, shown last and only while it has ideas. */
-  readonly id: AreaId | "unsorted";
+  /** `UNSORTED` for the derived area, shown last and only while it has ideas. */
+  readonly id: AreaId | typeof UNSORTED;
   readonly title: string;
   readonly afterThis: string;
   readonly by: By | null;
@@ -784,7 +787,7 @@ function body(fold: Fold, root: SpaceId, rules: Rules, base: Shell): SpaceState 
     .map((a) => ({ id: a.id as AreaId, title: text(a.id, "title"), afterThis: text(a.id, "afterThis"), by: get(a.id)?.by ?? null, ideas: ideasOfArea(ideasIn.get(a.id) ?? []) }))
     .filter((a) => !lostAndEmpty(a.id, a.ideas.length));
   const lonely = ideasOfArea(unsorted);
-  if (lonely.length > 0) areas.push({ id: "unsorted", title: "Unsorted", afterThis: "", by: null, ideas: lonely });
+  if (lonely.length > 0) areas.push({ id: UNSORTED, title: "Unsorted", afterThis: "", by: null, ideas: lonely });
   if (areas.length === 0 && rootEntity?.via && !fold.stands(rootEntity.via) && !fold.hasOwnEvents(root)) return empty({ ...base, status: "hidden" });
   // Only the points shown: the fold holds the whole lineage's answers, and a split part's are not its sibling's activity.
   let lastActivity: number | null = null;

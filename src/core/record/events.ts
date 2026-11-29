@@ -43,6 +43,7 @@
  */
 import type { SpaceId } from "../ids";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
+import { OPENERS } from "../types";
 
 export const CURRENT_VERSION = 1;
 
@@ -65,7 +66,7 @@ const spaceKind = oneOf("knowledge", "skill");
 const ideaKind = oneOf("fact", "concept", "procedure", "viewpoint");
 export type IdeaKind = Infer<typeof ideaKind>;
 const keyPlaces = arr(obj({ keyPoint: id("k"), pos }));
-const opener = oneOf("hook", "problem", "worked", "take");
+const opener = oneOf(...OPENERS);
 
 // ---- questions ------------------------------------------------------------------
 

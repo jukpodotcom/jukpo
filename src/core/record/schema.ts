@@ -2,6 +2,8 @@
  * Shape checks that are also types. A `Schema<T>` is a check that narrows an
  * unknown value to `T`; `Infer` gives the type back, so an event's TypeScript
  * type and the check that guards the disk are one declaration and cannot drift.
+ * `isObject` is the core's one test of a plain object, which every module that
+ * reads a value it did not make (a settings file, a model's reply) uses too.
  *
  * Hides: how a value is tested. A check looks only at the fields it declares:
  * a field a newer Jukpo added is allowed, and an optional field added later
@@ -17,7 +19,8 @@ export interface Schema<T> {
 export type Infer<S> = S extends Schema<infer T> ? T : never;
 
 const make = <T>(check: (x: unknown) => boolean): Schema<T> => ({ check: check as (x: unknown) => x is T });
-const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+/** A plain object: not null, not an array. */
+export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 export const str = make<string>((x) => typeof x === "string");
 export const num = make<number>((x) => typeof x === "number" && Number.isFinite(x));
@@ -35,7 +38,7 @@ export const either = <A extends Schema<unknown>[]>(...options: A): Schema<Infer
 export const both = <A, B>(a: Schema<A>, b: Schema<B>): Schema<A & B> => make((x) => a.check(x) && b.check(x));
 /** An object with these keys; each a value of this kind. */
 export const rec = <K extends string, V>(key: Schema<K>, value: Schema<V>): Schema<Partial<Record<K, V>>> =>
-  make((x) => isRecord(x) && Object.entries(x).every(([k, v]) => key.check(k) && value.check(v)));
+  make((x) => isObject(x) && Object.entries(x).every(([k, v]) => key.check(k) && value.check(v)));
 
 type Shape = Record<string, Schema<unknown>>;
 type Flat<T> = { [K in keyof T]: T[K] };
@@ -45,7 +48,7 @@ type Fields<R extends Shape, O extends Shape> = Flat<{ [K in keyof R]: Infer<R[K
 export function obj<R extends Shape, O extends Shape = Record<never, never>>(required: R, optional?: O): Schema<Fields<R, O>> {
   const req = Object.entries(required);
   const opt = Object.entries(optional ?? {});
-  return make((x) => isRecord(x) && req.every(([k, s]) => s.check(x[k])) && opt.every(([k, s]) => x[k] === undefined || s.check(x[k])));
+  return make((x) => isObject(x) && req.every(([k, s]) => s.check(x[k])) && opt.every(([k, s]) => x[k] === undefined || s.check(x[k])));
 }
 
 /** An object whose declared fields are all optional: a set of changes. */

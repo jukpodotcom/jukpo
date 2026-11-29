@@ -12,6 +12,7 @@
  *
  * What a caller may rely on: nothing here reads or writes the record.
  */
+import { isObject } from "../record/schema";
 
 export interface Rect {
   readonly x: number;
@@ -41,7 +42,6 @@ const WINDOW_MIN = { width: 480, height: 360 } as const;
 /** How much of a stored window must be on a screen for its place to be kept: enough to find and drag it. */
 const WINDOW_VISIBLE = { width: 120, height: 60 } as const;
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const whole = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const json = (text: string | null): unknown => {
   try {

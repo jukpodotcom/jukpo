@@ -21,7 +21,7 @@
  */
 import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ADD_LIMITS, newIdeaProblem, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
+import { ADD_LIMITS, UNSORTED, newIdeaProblem, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
 import { Button } from "../../components/Button";
 import { Panel } from "../../components/Card";
 import { DropdownMenu } from "../../components/Menu";
@@ -259,7 +259,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
           </span>
         </p>
         <div className="relative flex justify-center">
-          {area.id !== "unsorted" && isOpened && !job && (
+          {area.id !== UNSORTED && isOpened && !job && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button ref={menu} variant="quiet" icon aria-label={`Actions for ${area.title}`}>
@@ -279,13 +279,13 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           )}
-          {area.id !== "unsorted" && !isOpened && !job && (
+          {area.id !== UNSORTED && !isOpened && !job && (
             <Button ref={open} variant="quiet" aria-label={`Open area ${area.title}`} onClick={start}>
               Open
             </Button>
           )}
         </div>
-        {area.id !== "unsorted" && (
+        {area.id !== UNSORTED && (
           <AddDialog
             open={addOpen}
             words={ADDING.idea}

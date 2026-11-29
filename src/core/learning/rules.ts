@@ -13,6 +13,7 @@
  *
  * What a caller may rely on: every field of a `Rules` is present and usable.
  */
+import { isObject } from "../record/schema";
 
 export interface Rules {
   /** Of two cold answers on one key point within this many hours, the later is practice. */
@@ -164,7 +165,6 @@ const factor = (v: unknown): v is number => finite(v) && v >= 1;
 const share = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 /** A (least, most) pair of whole numbers, each at least one. */
 const range = (v: unknown): v is readonly [number, number] => Array.isArray(v) && v.length === 2 && v.every(atLeastOne) && (v[0] as number) <= (v[1] as number);
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** `value` if it passes `ok`, else `fallback`. */
 function pick<T>(value: unknown, ok: (v: unknown) => v is T, fallback: T): T {

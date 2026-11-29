@@ -8,8 +8,9 @@
  *
  * What a caller may rely on: `recovered` is pure and says null when the route may stay as it is.
  */
-import type { AreaId, IdeaId, SpaceId } from "../ids";
+import type { IdeaId, SpaceId } from "../ids";
 import type { HistoryShow } from "../record/timeline";
+import type { AreaView } from "../record/replay";
 
 /**
  * History: one Space's (`space`), or every Space's (null), at one picked day or every day (`day` null), showing every line,
@@ -22,10 +23,10 @@ export interface HistoryRoute {
   readonly show: HistoryShow;
 }
 
-/** `area` names the area to unfold: "unsorted" is the one a Space shows for ideas that have none (AreaView's id). */
+/** `area` names the area to unfold, Unsorted (`UNSORTED`) included: the one a Space shows for ideas that have none (AreaView's id). */
 export type Route =
   | { readonly page: "home" }
-  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaId | "unsorted"; readonly idea?: IdeaId }
+  | { readonly page: "space"; readonly space: SpaceId; readonly area?: AreaView["id"]; readonly idea?: IdeaId }
   /** One idea, to study freely: see study.ts. `back` is History as it was left, when the idea was opened from one of its rows. */
   | { readonly page: "idea"; readonly space: SpaceId; readonly idea: IdeaId; readonly back?: HistoryRoute }
   | HistoryRoute
@@ -35,7 +36,7 @@ export type Route =
   /** The Archive: the archived Spaces, each to unarchive or delete forever. */
   | { readonly page: "archive" }
   /**
-   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: "space" or an idea's id).
+   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: `SPACE_NOTEBOOK` or an idea's id).
    * Not a page in a Space: being here leaves no place in one, and asks no Space's lesson work.
    */
   | NotesRoute;

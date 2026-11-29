@@ -25,11 +25,12 @@
 import type { IdeaId, SpaceId } from "../ids";
 import type { SpaceLearning } from "../learning";
 import { dayOf } from "../record/calendar";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { UNSORTED, type IdeaView, type SpaceState } from "../record/replay";
 import { highlights as marksIn, snippet, words } from "../spaces/search";
 import { bodyOf } from "./note-text";
 import type { CardView } from "./notebook";
 import { dueCover } from "./notes-cover";
+import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE } from "./notes";
 
 /** What the page needs of a card: the notebook's view of it. */
 export type ListedCard = Pick<CardView, "key" | "kind" | "title" | "area" | "text" | "firstLine" | "edited" | "ready">;
@@ -47,10 +48,10 @@ export interface NotesSpace {
 export interface NoteRow {
   readonly space: SpaceId;
   readonly spaceTitle: string;
-  /** The notebook's key: "space" or the idea's id. */
+  /** The notebook's key: `SPACE_NOTEBOOK` or the idea's id. */
   readonly key: string;
   readonly kind: CardView["kind"];
-  /** "Space notebook", the idea's name, or "Notes from …". */
+  /** `SPACE_NOTEBOOK_TITLE`, the idea's name, or "Notes from …". */
   readonly title: string;
   readonly area: string | null;
   /** The first line written under the title; "" when nothing is. */
@@ -79,7 +80,7 @@ function rowsOf(s: NotesSpace, readLately: ReadLately): NoteRow[] {
     due: dueCover(c, c.kind === "idea" && readLately(s.id, c.key as IdeaId)),
   }));
   // Read before its notebook is: the notebook is there all the same, with nothing in it yet.
-  if (!rows.some((r) => r.kind === "space")) rows.unshift({ space: s.id, spaceTitle: s.title, key: "space", kind: "space", title: "Space notebook", area: null, firstLine: "", edited: null, idea: null, due: false });
+  if (!rows.some((r) => r.kind === "space")) rows.unshift({ space: s.id, spaceTitle: s.title, key: SPACE_NOTEBOOK, kind: "space", title: SPACE_NOTEBOOK_TITLE, area: null, firstLine: "", edited: null, idea: null, due: false });
   return rows;
 }
 
@@ -111,7 +112,7 @@ export function bySpace(spaces: readonly NotesSpace[], filter: SpaceId | null, r
       const areas: { title: string | null; rows: NoteRow[] }[] = [];
       const without: { idea: IdeaId; title: string; area: string | null }[] = [];
       for (const area of s.state.areas) {
-        const title = area.id === "unsorted" ? null : area.title;
+        const title = area.id === UNSORTED ? null : area.title;
         const listed: NoteRow[] = [];
         for (const idea of area.ideas) {
           const row = byKey.get(idea.id);
@@ -121,7 +122,7 @@ export function bySpace(spaces: readonly NotesSpace[], filter: SpaceId | null, r
         if (listed.length > 0) areas.push({ title, rows: listed });
       }
       const removed = rows.filter((r) => r.kind === "removed");
-      const notebook = byKey.get("space")!;
+      const notebook = byKey.get(SPACE_NOTEBOOK)!;
       return { space: s.id, title: s.title, notebook, areas, removed, without, count: 1 + areas.reduce((n, a) => n + a.rows.length, 0) + removed.length };
     });
 }
@@ -169,7 +170,7 @@ export function spaceHighlights(s: NotesSpace, readLately: ReadLately): { readon
   return s.state.areas.flatMap((area) =>
     area.ideas
       .filter((i) => i.highlights.length > 0)
-      .map((i) => ({ idea: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, due: isDue(s, i.id, readLately), kept: keptOf(i) })),
+      .map((i) => ({ idea: i.id, title: i.title, area: area.id === UNSORTED ? null : area.title, due: isDue(s, i.id, readLately), kept: keptOf(i) })),
   );
 }
 
@@ -211,7 +212,7 @@ export function findNotes(spaces: readonly NotesSpace[], query: string, filter: 
   for (const s of spaces) {
     if (filter !== null && s.id !== filter) continue;
     const rows = rowsOf(s, readLately);
-    const ideas = new Map(s.state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, { idea: i, area: a.id === "unsorted" ? null : a.title }] as const)));
+    const ideas = new Map(s.state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, { idea: i, area: a.id === UNSORTED ? null : a.title }] as const)));
     const consider = (row: NoteRow, text: string, kept: readonly Kept[], noted: boolean) => {
       const body = bodyOf(text);
       const lines = body.split(/\r?\n/).filter((l) => l.trim() !== "" && has(l));

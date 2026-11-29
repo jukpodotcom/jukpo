@@ -31,7 +31,7 @@
  */
 import { dayOf } from "../record/calendar";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import type { IdeaView, KeyPointView, SpaceState } from "../record/replay";
+import { UNSORTED, type IdeaView, type KeyPointView, type SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
 import { levelsOf, type Level } from "./levels";
 import type { Rules } from "./rules";
@@ -156,7 +156,7 @@ export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
       ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
       : { cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.` };
   }
-  if (state.areas.find((a) => a.ideas.some((i) => i.id === idea.id))?.id === "unsorted") return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
+  if (state.areas.find((a) => a.ideas.some((i) => i.id === idea.id))?.id === UNSORTED) return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
   const into = neighbour(state, idea);
   return into
     ? { offer: { kind: "mergeIdea", idea: idea.id, into } }

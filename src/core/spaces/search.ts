@@ -32,7 +32,7 @@ import { bodyOf } from "../notes/note-text";
 import type { NoteCard } from "../notes/notes";
 import { dueCover } from "../notes/notes-cover";
 import type { ReadLately } from "../notes/all-notes";
-import type { SpaceState } from "../record/replay";
+import { UNSORTED, type SpaceState } from "../record/replay";
 
 export const GROUPS = ["Spaces", "Areas", "Ideas", "Notes"] as const;
 export type SearchGroup = (typeof GROUPS)[number];
@@ -76,7 +76,7 @@ export function searchItems(spaces: readonly SpaceState[], folders: Folders, not
     const path = folder ? [folder, space.title] : [space.title];
     spaceItems.push({ key: `space:${space.id}`, group: "Spaces", title: space.title, path: folder ? [folder] : [], target: { space: space.id } });
     for (const area of space.areas) {
-      const real = area.id !== "unsorted";
+      const real = area.id !== UNSORTED;
       if (real) areaItems.push({ key: `area:${area.id}`, group: "Areas", title: area.title, path, target: { space: space.id, area: area.id as AreaId } });
       for (const idea of area.ideas) {
         ideaItems.push({ key: `idea:${idea.id}`, group: "Ideas", title: idea.title, path: real ? [...path, area.title] : path, target: { space: space.id, ...(real ? { area: area.id as AreaId } : {}), idea: idea.id } });

@@ -15,7 +15,7 @@
  */
 import { X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_WIDTH, nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
+import { DEFAULT_WIDTH, SPACE_NOTEBOOK, nothingYet, recent, type IdeaId, type NotesRoute, type NotesSpace, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Frame } from "../../components/Page";
 import { ALL_NOTES, WORDS } from "../../app/words";
@@ -114,7 +114,7 @@ export function NotesPage() {
       )}
       <div ref={box} data-testid="notes-page" data-layout={narrow ? "one" : "two"} className="flex min-h-0 flex-1">
         {read !== null && empty ? (
-          <Empty spaces={spaces} entries={entries} onStart={(space) => open(space, "space")} />
+          <Empty spaces={spaces} entries={entries} onStart={(space) => open(space, SPACE_NOTEBOOK)} />
         ) : (
           <>
             {(!narrow || !route.open) && (

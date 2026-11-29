@@ -9,7 +9,7 @@
  * in one group only (the page's idea is not listed again under its area); an
  * empty search lists everything, and no group is ever empty.
  */
-import type { CardView } from "../../core";
+import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, type CardView } from "../../core";
 
 export interface PickerRow {
   readonly key: string;
@@ -46,7 +46,7 @@ export function pickerGroups(cards: readonly CardView[], areas: readonly PickerA
     if (kept.length > 0) groups.push({ label, rows: kept });
   };
 
-  push("Space", [row("space", "Space notebook")]);
+  push("Space", [row(SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE)]);
   const known = areas ?? groupCards(cards);
   const titleOf = (key: string) => known.flatMap((a) => a.ideas).find((i) => i.id === key)?.title ?? byKey.get(key)?.title ?? null;
   const here = idea !== null ? titleOf(idea) : null;
