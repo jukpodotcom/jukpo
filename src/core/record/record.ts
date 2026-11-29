@@ -683,7 +683,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const gone = await erased();
         // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
         const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));
-        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`);
+        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
         // Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too.
         // Each is judged from its own scope (its own logs and its lineage's), never from this one's fold; one that is live,
         // archived, waiting or hidden is never taken, and is a reader that keeps its sources.
@@ -704,7 +704,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
           }
         }
         const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
-        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`);
+        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`, kept);
         await eraseFolders(ids);
         return ids;
       });

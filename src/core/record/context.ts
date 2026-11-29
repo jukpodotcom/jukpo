@@ -1,7 +1,9 @@
 /**
  * What every part of the record shares while it is open: the port, this
  * device's identity, the Spaces' scopes read so far, and the one queue that
- * orders this device's work. Also the one error type the record throws.
+ * orders this device's work. Also the one error type the record throws: its
+ * code for a caller to branch on, its words for a learner, and, for a refused
+ * Delete forever, the Spaces that still read the one asked for, as data.
  *
  * Hides: how work on one device is ordered. Every call that reads or writes
  * runs after the one before, so two edits at once cannot both decide where a
@@ -22,8 +24,12 @@ type ErrorCode =
   | "invalid";    // an argument the core cannot act on
 
 export class RecordError extends Error {
-  constructor(readonly code: ErrorCode, message: string) {
-    super(`${code}: ${message}`);
+  /**
+   * @param words what a learner may read: the message without its code.
+   * @param readers the Spaces that still read the one Delete forever was asked for, which it would change; empty for every other refusal.
+   */
+  constructor(readonly code: ErrorCode, readonly words: string, readonly readers: readonly SpaceId[] = []) {
+    super(`${code}: ${words}`);
     this.name = "RecordError";
   }
 }
