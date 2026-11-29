@@ -13,7 +13,7 @@
  * operation.
  */
 import type { Identity } from "../device/device";
-import { Scope, spaceHome } from "./log";
+import { Scope } from "./log";
 import type { SpaceId } from "../ids";
 import type { SpaceState } from "./replay";
 import type { Port } from "../port";
@@ -81,7 +81,7 @@ export function makeSerial(): Ctx["serial"] {
 
 export function makeScopes(port: Port, identity: Identity, discover: (space: SpaceId) => Promise<SpaceId[]>): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & { /** Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot follow. */ forgetAll(): void } {
   const scopes = new Map<SpaceId, Scope>();
-  const bridgeScope = new Scope(port, identity, { home: "" });
+  const bridgeScope = new Scope(port, identity, {});
   return {
     forgetAll: () => scopes.clear(),
     refreshAll: async () => {
@@ -89,7 +89,7 @@ export function makeScopes(port: Port, identity: Identity, discover: (space: Spa
     },
     scope: (space) => {
       let s = scopes.get(space);
-      if (!s) scopes.set(space, (s = new Scope(port, identity, { home: spaceHome(space), space, discover })));
+      if (!s) scopes.set(space, (s = new Scope(port, identity, { space, discover })));
       return s;
     },
     bridgeScope,

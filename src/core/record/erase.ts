@@ -37,6 +37,7 @@
 import { Fold } from "./fold";
 import { parseLine } from "./events";
 import { isId, type SpaceId } from "../ids";
+import { logFiles, spaceHome, SPACES_FOLDER } from "./log";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
@@ -73,8 +74,8 @@ export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" 
   if (parts.some((p) => /[. ]$/.test(p) || /[:~]/.test(p))) return { kind: "unsafe" };
   const top = parts[0]!;
   if (top.toLowerCase() === ERASED_FOLDER) return { kind: "marker" };
-  if (top.toLowerCase() !== "spaces") return null;
-  if (top !== "spaces") return { kind: "unsafe" };
+  if (top.toLowerCase() !== SPACES_FOLDER) return null;
+  if (top !== SPACES_FOLDER) return { kind: "unsafe" };
   if (parts.length === 1) return null;
   const space = parts[1]!;
   return isId("s", space) ? { kind: "space", space } : { kind: "unsafe" };
@@ -127,17 +128,12 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
   if (marker !== null && !isMarker(space, marker)) throw new EraseRefused("MARKER_DAMAGED", space);
   if (marker === null) {
     const texts: string[] = [];
-    for (const dev of await ops.list(`spaces/${space}/log`)) {
-      if (dev.kind !== "dir") continue;
-      for (const file of await ops.list(`spaces/${space}/log/${dev.name}`)) {
-        if (file.kind === "file" && file.name.endsWith(".jsonl")) texts.push((await ops.readText(`spaces/${space}/log/${dev.name}/${file.name}`)) ?? "");
-      }
-    }
+    for await (const { path } of logFiles(ops, spaceHome(space))) texts.push((await ops.readText(path)) ?? "");
     const check = eraseCheck(space, texts);
     if (!check.gone) throw new EraseRefused("NOT_ARCHIVED", space);
     if (check.newer) throw new EraseRefused("NEWER", space);
     for (const s of check.successors) if (!isMarker(s, await ops.readText(markerPath(s)))) throw new EraseRefused("STILL_READ", space);
     await ops.writeAbsent(markerPath(space), markerText(space));
   }
-  await ops.removeFolder(`spaces/${space}`);
+  await ops.removeFolder(spaceHome(space));
 }

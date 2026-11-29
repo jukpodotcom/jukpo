@@ -24,7 +24,7 @@
  */
 import { RecordError, writeRefusal, type Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";
-import { readEvents } from "./log";
+import { readEvents, spaceHome } from "./log";
 import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "../content/content";
 import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
@@ -436,7 +436,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   };
 
   const homes = () => scope().homes;
-  const home = `spaces/${id}`;
+  const home = spaceHome(id);
 
   /**
    * A Space made by a Space split holds the notes of what the split gave it: each live idea's note, the notebook, and (in the first of
@@ -458,9 +458,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     await refresh(ctx.scope(source));
     const origin = view(ctx.scope(source).fold, source, rules);
     const firstOfSiblings = siblings[0] === id;
-    const wanted = (await ideaNotes(ctx.port, `spaces/${source}`)).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
+    const wanted = (await ideaNotes(ctx.port, spaceHome(source))).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
     const created = state.created ?? ctx.port.clock.now();
-    await copyNotesToSplitSpace(ctx.port, { home: `spaces/${source}`, title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
+    await copyNotesToSplitSpace(ctx.port, { home: spaceHome(source), title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
   };
 
   /** The idea this one was split from, whose note it shows until it has its own. */

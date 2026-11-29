@@ -3,11 +3,14 @@
  * events get their clock and their line, and where the fold is kept current
  * without rereading what has not changed.
  *
- * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, one event per line, written
- * only by the device it is named for; a new month starts a new file. A
- * Space's replay set is its own logs plus those of every Space it came from
- * (a split's source and its other successors, a merge's sources), transitively; the record's
- * bridges are a log of their own with no sources.
+ * Layout: `<home>/log/<deviceId>/<yyyy-mm>.jsonl`, `<home>` a Space's folder
+ * (`spaceHome`: `spaces/<id>`) or the record's root for its own log, one event
+ * per line, written only by the device it is named for; a new month starts a
+ * new file. Every reader walks the logs through `logFiles` (erasure's rule
+ * too), so what counts as a log is decided once. A Space's replay set is its
+ * own logs plus those of every Space it came from (a split's source and its
+ * other successors, a merge's sources), transitively; the record's bridges are
+ * a log of their own with no sources.
  *
  * Hides: files, sizes and parsing; the hybrid logical clock; the order of a
  * write (device identity first, then `lastWritten`, then the append). What a
@@ -30,36 +33,54 @@ import { monthOf } from "./calendar";
 import type { Port } from "../port";
 
 const DAY = 86_400_000;
+
+/** The record's folder of Spaces, one folder each, named by its id. */
+export const SPACES_FOLDER = "spaces";
+export const spaceHome = (space: SpaceId) => `${SPACES_FOLDER}/${space}`;
+/** The folder a log lives in: a Space's, or "" for the record's own (the bridges). */
+const homeOf = (space: SpaceId | undefined) => (space ? spaceHome(space) : "");
 const logDir = (home: string) => (home === "" ? "log" : `${home}/log`);
+/** The log `dev` writes in `home` during `month`. */
+export const logPath = (home: string, dev: DeviceId, month: string) => `${logDir(home)}/${dev}/${month}.jsonl`;
+
+/**
+ * Every log file in `home`, as `files` lists them. Only a folder named by a device id is a device's, and only a file named
+ * `<month>.jsonl` in it is a log: anything else there (a sync tool's folder, a stray file) is never read as one, by any reader.
+ */
+export async function* logFiles<E extends { name: string; kind: "file" | "dir" }>(files: { list(path: string): Promise<E[]> }, home: string): AsyncGenerator<{ path: string; dev: DeviceId; month: string; entry: E }> {
+  for (const dev of await files.list(logDir(home))) {
+    const name = dev.name;
+    if (dev.kind !== "dir" || !isId("d", name)) continue;
+    for (const file of await files.list(`${logDir(home)}/${name}`)) {
+      if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
+      const month = file.name.slice(0, -".jsonl".length);
+      yield { path: logPath(home, name, month), dev: name, month, entry: file };
+    }
+  }
+}
 
 /** One folder of logs: which files it has read, to what size. */
 class LogFolder {
   private readonly sizes = new Map<string, number>();
-  constructor(private readonly port: Port, readonly home: string) {}
-  /** The Space whose log this is; none for the record's own. */
-  get space(): SpaceId | undefined {
-    return this.home.startsWith("spaces/") ? (this.home.slice(7) as SpaceId) : undefined;
+  readonly home: string;
+  /** `space`: the Space whose log this is; none for the record's own. */
+  constructor(private readonly port: Port, private readonly space: SpaceId | undefined) {
+    this.home = homeOf(space);
   }
 
   /** Reads what changed and hands every parsed line to `sink`, an event marked with this folder's Space as the log it was read from. */
   async refresh(sink: (line: Parsed) => void): Promise<void> {
     const files = this.port.record;
-    for (const dev of await files.list(logDir(this.home))) {
-      if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
-      for (const file of await files.list(`${logDir(this.home)}/${dev.name}`)) {
-        if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
-        const path = `${logDir(this.home)}/${dev.name}/${file.name}`;
-        if (this.sizes.get(path) === file.size) continue;
-        const text = await files.readText(path);
-        if (text === null) continue;
-        // The size is from before the read: a file that grew in between is read again next time.
-        this.sizes.set(path, file.size);
-        const space = this.space;
-        for (const line of text.split("\n")) {
-          if (line.trim() === "") continue;
-          const parsed = parseLine(line);
-          sink(parsed.kind === "event" && space ? { ...parsed, log: space } : parsed);
-        }
+    for await (const { path, entry } of logFiles(files, this.home)) {
+      if (this.sizes.get(path) === entry.size) continue;
+      const text = await files.readText(path);
+      if (text === null) continue;
+      // The size is from before the read: a file that grew in between is read again next time.
+      this.sizes.set(path, entry.size);
+      for (const line of text.split("\n")) {
+        if (line.trim() === "") continue;
+        const parsed = parseLine(line);
+        sink(parsed.kind === "event" && this.space ? { ...parsed, log: this.space } : parsed);
       }
     }
   }
@@ -70,15 +91,11 @@ class LogFolder {
 }
 
 interface ScopeOptions {
-  /** The folder this scope appends to: "spaces/s_…", or "" for the record's own log. */
-  home: string;
-  /** The Space whose replay set this is, if it is a Space's: its lineage's folders are read too. */
+  /** The Space whose replay set this is, if it is a Space's (its lineage's folders are read too); none for the record's own log. */
   space?: SpaceId;
   /** Which Spaces name this one in their lineage, for a Space whose own log does not say (see `refresh`). */
   discover?: (space: SpaceId) => Promise<SpaceId[]>;
 }
-
-export const spaceHome = (space: SpaceId) => `spaces/${space}`;
 
 export class Scope {
   readonly fold = new Fold();
@@ -139,9 +156,9 @@ export class Scope {
     };
     const space = this.options.space;
     /** The folders of the replay set, as the fold knows it now, not yet read. */
-    const unread = () => [this.options.home, ...[...this.seeds].map(spaceHome), ...(space ? this.fold.lineageOf(space) : []).map(spaceHome)].filter((home) => !this.folders.has(home));
+    const unread = () => [space, ...this.seeds, ...(space ? this.fold.lineageOf(space) : [])].filter((member) => !this.folders.has(homeOf(member)));
     for (;;) {
-      for (const home of unread()) this.folders.set(home, new LogFolder(this.port, home));
+      for (const member of unread()) this.folders.set(homeOf(member), new LogFolder(this.port, member));
       for (const folder of this.folders.values()) await folder.refresh(sink);
       // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder just added.
       let learned = unread().length > 0;
@@ -149,7 +166,7 @@ export class Scope {
         const lacking = [space, ...this.fold.lineageOf(space)].filter((member) => !this.fold.entities.get(member)?.created);
         if (lacking.length > 0) {
           // Asked once per member until the list of Spaces changes: a Space that cannot be placed yet does not make every read look at all the others.
-          const listing = (await this.port.record.list("spaces")).map((e) => `${e.name}:${e.modified}`).join(",");
+          const listing = (await this.port.record.list(SPACES_FOLDER)).map((e) => `${e.name}:${e.modified}`).join(",");
           if (listing !== this.listing) {
             this.listing = listing;
             this.asked.clear();
@@ -212,10 +229,11 @@ export class Scope {
   }
 
   private async write(events: readonly Event[], now: number) {
-    const path = `${logDir(this.options.home)}/${this.identity.id}/${monthOf(now)}.jsonl`;
+    const home = homeOf(this.options.space);
+    const path = logPath(home, this.identity.id, monthOf(now));
     await this.port.record.appendText(path, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
     const after = await this.port.record.stat(path);
-    if (after) this.folders.get(this.options.home)?.setSize(path, after.size);
+    if (after) this.folders.get(home)?.setSize(path, after.size);
     for (const event of events) if (this.fold.add({ kind: "event", event, ...(this.options.space ? { log: this.options.space } : {}) })) this.track(event);
   }
 }
@@ -223,7 +241,7 @@ export class Scope {
 /** Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown lines kept: what this log adds to any replay set it is in. */
 export async function readLines(port: Port, space: SpaceId): Promise<Parsed[]> {
   const out: Parsed[] = [];
-  await new LogFolder(port, spaceHome(space)).refresh((line) => out.push(line));
+  await new LogFolder(port, space).refresh((line) => out.push(line));
   return out;
 }
 
@@ -231,15 +249,10 @@ export async function readLines(port: Port, space: SpaceId): Promise<Parsed[]> {
 export async function readEvents(port: Port, homes: readonly string[]): Promise<Event[]> {
   const out = new Map<string, Event>();
   for (const home of homes) {
-    for (const dev of await port.record.list(logDir(home))) {
-      if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
-      for (const file of await port.record.list(`${logDir(home)}/${dev.name}`)) {
-        if (file.kind !== "file" || !file.name.endsWith(".jsonl")) continue;
-        const text = await port.record.readText(`${logDir(home)}/${dev.name}/${file.name}`);
-        for (const line of (text ?? "").split("\n")) {
-          const parsed = line.trim() === "" ? null : parseLine(line);
-          if (parsed?.kind === "event") out.set(parsed.event.id, parsed.event);
-        }
+    for await (const { path } of logFiles(port.record, home)) {
+      for (const line of ((await port.record.readText(path)) ?? "").split("\n")) {
+        const parsed = line.trim() === "" ? null : parseLine(line);
+        if (parsed?.kind === "event") out.set(parsed.event.id, parsed.event);
       }
     }
   }
@@ -247,22 +260,17 @@ export async function readEvents(port: Port, homes: readonly string[]): Promise<
 }
 
 /** Lines of a Space's own logs that are ordered after `stamp`: what a device wrote without having seen it deleted. */
-export async function linesAfter(port: Port, home: string, stamp: Stamp): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
+export async function linesAfter(port: Port, space: SpaceId, stamp: Stamp): Promise<{ dev: DeviceId; month: string; lines: string[] }[]> {
   const out: { dev: DeviceId; month: string; lines: string[] }[] = [];
   const seen = new Set<string>(); // a repeated event (a file copied under another name) is one event
-  for (const dev of await port.record.list(logDir(home))) {
-    if (dev.kind !== "dir" || !isId("d", dev.name)) continue;
-    for (const file of await port.record.list(`${logDir(home)}/${dev.name}`)) {
-      if (!file.name.endsWith(".jsonl")) continue;
-      const text = await port.record.readText(`${logDir(home)}/${dev.name}/${file.name}`);
-      const lines = (text ?? "").split("\n").filter((line) => {
-        const parsed = parseLine(line);
-        if (parsed.kind !== "event" || compareEvents(parsed.event, stamp) <= 0 || seen.has(parsed.event.id)) return false;
-        seen.add(parsed.event.id);
-        return true;
-      });
-      if (lines.length > 0) out.push({ dev: dev.name, month: file.name.replace(/\.jsonl$/, ""), lines });
-    }
+  for await (const { path, dev, month } of logFiles(port.record, spaceHome(space))) {
+    const lines = ((await port.record.readText(path)) ?? "").split("\n").filter((line) => {
+      const parsed = parseLine(line);
+      if (parsed.kind !== "event" || compareEvents(parsed.event, stamp) <= 0 || seen.has(parsed.event.id)) return false;
+      seen.add(parsed.event.id);
+      return true;
+    });
+    if (lines.length > 0) out.push({ dev, month, lines });
   }
   return out;
 }

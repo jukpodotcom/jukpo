@@ -115,7 +115,7 @@ import { compareEvents } from "./events";
 import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
-import { linesAfter, readEvents, readLines, spaceHome, type Scope } from "./log";
+import { linesAfter, readEvents, readLines, spaceHome, SPACES_FOLDER, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
@@ -325,7 +325,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   /** The Spaces whose lineage names `sid`: where a split's successor, which has no log of its own to say, came from. */
   const discover = async (sid: SpaceId): Promise<SpaceId[]> => {
     const found: SpaceId[] = [];
-    for (const dir of await port.record.list("spaces")) {
+    for (const dir of await port.record.list(SPACES_FOLDER)) {
       if (dir.kind !== "dir" || !isId("s", dir.name) || dir.name === sid) continue;
       const other = scopes.scope(dir.name);
       await other.refresh(false);
@@ -360,7 +360,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const deleted = fold.entities.get(sid)?.deleted;
     let aside: SpaceEntry["keptAside"] = null;
     if (deleted) {
-      const late = await linesAfter(port, spaceHome(sid), deleted);
+      const late = await linesAfter(port, sid, deleted);
       if (late.length > 0) {
         let firstTime = false;
         for (const { dev, month, lines } of late) {
@@ -385,7 +385,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    * job of the queue, from what was read, so they are of one moment.
    */
   async function read(): Promise<Reading> {
-    const dirs = await port.record.list("spaces");
+    const dirs = await port.record.list(SPACES_FOLDER);
     const gone = await erased();
     const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId));
     // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
@@ -715,7 +715,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return ctx.serial(async () => {
         const gone = await erased();
         if (gone.size > 0) {
-          const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
+          const here = (await port.record.list(SPACES_FOLDER)).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
           if (here.length > 0) await eraseFolders(here);
         }
         return { erased: gone, forgettable: gone };
