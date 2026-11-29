@@ -19,7 +19,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { layoutGraph } from "./graph/layout";
+import { layoutOf, spaceGraph } from "./graph/graphModel";
 import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { cardsLeft, HISTORY, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
@@ -336,13 +336,9 @@ function DraftAreas({ id }: { id: SpaceId }) {
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
   const { state, learning } = view;
-  const nodes = state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: a.id as string })));
-  const ids = new Set(nodes.map((n) => n.id));
-  const layout = (() => {
-    const links = state.areas.flatMap((a) => a.ideas.flatMap((i) => i.buildsOn.filter((on) => ids.has(on)).map((on) => ({ source: i.id as string, target: on as string, kind: "builds" as const }))));
-    return layoutGraph(state.areas.map((a) => ({ id: a.id as string })), nodes, links, state.id, 3.5);
-  })();
-  if (nodes.length === 0) {
+  const model = spaceGraph(state, []);
+  const layout = layoutOf(model, state.id, 3.5);
+  if (model.nodes.length === 0) {
     const c = colourVar(state.colour);
     return (
       <Banner height={196} expandLabel="Open the graph" onExpand={onExpand}>

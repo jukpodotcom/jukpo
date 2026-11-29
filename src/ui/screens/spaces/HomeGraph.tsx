@@ -6,14 +6,14 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import type { IdeaId } from "../../../core";
+import type { IdeaId, SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
 import { Frame } from "../../components/Page";
 import { GraphCanvas, GraphControls, type CanvasControls } from "./graph/GraphCanvas";
 import { Inspector } from "./graph/Inspector";
-import { layoutGraph, type LayoutLink } from "./graph/layout";
+import { dimmedIdeas, homeGraph, layoutOf, searchIdeas } from "./graph/graphModel";
 import { standingFor, type Standing } from "../../components/Standing";
 import { colourVar } from "../../style/SpaceTile";
 import { useWorkspace } from "../../app/workspace";
@@ -21,48 +21,36 @@ import { useHome, useSpaceView } from "../../app/useRead";
 
 export type HomeData = NonNullable<ReturnType<typeof useHome>>;
 
-/** The picture of every Space: where each idea sits, each Space's colour, and how each idea stands. `aspect` is how much wider than tall it is shown. */
+/** The picture of every Space (`model`, laid out as `layout`), each Space's entry, and how each idea stands. `aspect` is how much wider than tall it is shown. */
 export function useHomeGraph(home: HomeData, aspect: number) {
-  const layout = useMemo(() => {
-    // A Space with no ideas has no cluster: nothing is drawn for it.
-    const groups = home.spaces.map((s) => ({ id: s.entry.id as string }));
-    const nodes = home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: s.entry.id as string }))));
-    const ids = new Set(nodes.map((n) => n.id));
-    const links: LayoutLink[] = [];
-    for (const s of home.spaces) for (const a of s.state.areas) for (const i of a.ideas) for (const on of i.buildsOn) if (ids.has(on)) links.push({ source: i.id, target: on, kind: "builds" });
-    for (const b of home.bridges) if (b.state !== "dismissed" && ids.has(b.ends[0]) && ids.has(b.ends[1])) links.push({ source: b.ends[0], target: b.ends[1], kind: "bridge" });
-    return layoutGraph(groups, nodes, links, "home", aspect);
-  }, [home.spaces, home.bridges, aspect]);
+  const model = useMemo(() => homeGraph(home), [home.spaces, home.bridges]); // eslint-disable-line react-hooks/exhaustive-deps
+  const layout = useMemo(() => layoutOf(model, "home", aspect), [model, aspect]);
   const byId = useMemo(() => new Map(home.spaces.map((s) => [s.entry.id as string, s.entry])), [home.spaces]);
   const standings = useMemo(() => {
     const m = new Map<string, Standing>();
     for (const s of home.spaces) for (const a of s.state.areas) for (const i of a.ideas) m.set(i.id, standingFor(s.learning, i.id));
     return m;
   }, [home.spaces]);
-  /** Every idea: its words (title, area, Space), its title and the Space it is in. */
-  const ideas = useMemo(() => home.spaces.flatMap((s) => s.state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id, title: i.title, space: s.entry.id, text: `${i.title} ${a.title} ${s.entry.title}` })))), [home.spaces]);
 
-  return { layout, byId, standings, ideas };
+  return { model, layout, byId, standings };
 }
-
-const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** The full graph: every Space's ideas, a finder, a filter by Space, the camera, and the inspector for the idea chosen (its Space's own: bridges are kept or dismissed there). */
 export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) {
   const ws = useWorkspace();
-  const { layout, byId, standings, ideas } = useHomeGraph(home, 1.5);
+  const { model, layout, byId, standings } = useHomeGraph(home, 1.5);
   const controls = useRef<CanvasControls>(null);
   const [query, setQuery] = useState("");
   const [spaces, setSpaces] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<IdeaId | null>(null);
-  const space = ideas.find((i) => i.id === selected)?.space ?? null;
+  const space = (model.nodes.find((n) => n.id === selected)?.group ?? null) as SpaceId | null;
   const view = useSpaceView(space);
 
-  const wanted = wordsOf(query);
-  const searching = wanted.length > 0;
-  const matches = useMemo(() => new Set(ideas.filter((i) => { const words = wordsOf(i.text); return wanted.every((w) => words.some((x) => x.startsWith(w))); }).map((i) => i.id)), [ideas, query]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dimmed = useMemo(() => new Set(ideas.filter((i) => (spaces.size > 0 && !spaces.has(i.space)) || (searching && !matches.has(i.id))).map((i) => i.id)), [ideas, spaces, searching, matches]);
-  const titles = useMemo(() => new Map<string, string>(ideas.map((i) => [i.id, i.title])), [ideas]);
+  const matches = useMemo(() => searchIdeas(model, query), [model, query]);
+  const searching = query.trim() !== "";
+  const dimmed = useMemo(() => dimmedIdeas(model, spaces, matches, searching), [model, spaces, matches, searching]);
+  const titles = useMemo(() => new Map(model.nodes.map((n) => [n.id, n.title])), [model]);
+  const order = useMemo(() => model.nodes.map((n) => n.id), [model]);
   const toggle = (id: string) => setSpaces((now) => {
     const next = new Set(now);
     if (!next.delete(id)) next.add(id);
@@ -93,7 +81,7 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
                 const first = [...matches][0];
                 if (e.key === "Enter" && first) {
                   e.preventDefault();
-                  setSelected(first);
+                  setSelected(first as IdeaId);
                 } else if (e.key === "Escape" && query) {
                   e.stopPropagation();
                   setQuery("");
@@ -146,9 +134,9 @@ export function FullGraph({ home, onBack }: { home: HomeData; onBack(): void }) 
             dimmed={dimmed}
             matches={searching ? matches : undefined}
             selected={selected}
-            order={ideas.map((i) => i.id)}
+            order={order}
             choose="nodes"
-            onChoose={(id) => setSelected(ideas.find((i) => i.id === id)?.id ?? null)}
+            onChoose={(id) => setSelected(id as IdeaId | null)}
           />
         </div>
         {view && space && selected && <Inspector view={view} idea={selected} onSelect={setSelected} onClose={() => setSelected(null)} onOpenArea={(area, idea) => ws.go({ page: "space", space, area, idea })} />}

@@ -23,6 +23,8 @@
  *   one in the text, and at least one word must be in the text. A note whose idea's recall is
  *   due (notes/notes-cover.ts's `dueCover`, the rule All notes and the panel follow) is
  *   still found, and says so (`due`), so its snippet is drawn covered.
+ * - A graph's search (`startsWords`): every typed word begins a word of the
+ *   idea's text, with the same folding.
  * - Shortening: the path is cut to fit a line, the middle parts first, then
  *   the first; the name is never cut.
  */
@@ -107,6 +109,12 @@ export function words(query: string): string[] {
 function startsAWord(text: string, word: string): boolean {
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
   return false;
+}
+
+/** Whether each of `typed` (see `words`) begins a word of `text`, ignoring case and accents: how the graphs find an idea ("cafe flo" finds "Café de Flore"). Nothing typed finds nothing. */
+export function startsWords(text: string, typed: readonly string[]): boolean {
+  const lower = folded(text);
+  return typed.length > 0 && typed.every((word) => startsAWord(lower, word));
 }
 
 /** How well an item matches, lower being better, or null if a word is in neither its name nor its path. No words match everything equally. */

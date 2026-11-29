@@ -78,7 +78,7 @@ export type { SortId } from "./sidebar/order";
 export { MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth } from "./sidebar/store";
 export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
 export type { Folder, PickerRow, DropTarget } from "./sidebar/folders";
-export { GROUPS, search, flatten, runs } from "./spaces/search";
+export { GROUPS, search, flatten, runs, words, startsWords } from "./spaces/search";
 export type { SearchItem, SearchGroup } from "./spaces/search";
 
 // Device: appearance, updates, icons and colours.
