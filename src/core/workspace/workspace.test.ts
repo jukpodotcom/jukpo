@@ -12,6 +12,7 @@ import { createTeaching } from "../teaching";
 import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
 import { settle, until } from "../../../tests/support/settle";
+import { createNotesDevice, type NotesDevice } from "../notes/notes-device";
 
 beforeAll(() => whenIconsLoaded());
 
@@ -36,6 +37,14 @@ async function started(port: FakePort = fakePort()) {
   const w = createWorkspace(port);
   await w.start();
   return { w, port };
+}
+/** This device's notes as another window would read them (notes-device): where a Space's unsaved note text is kept. */
+const notesOn = (port: FakePort): NotesDevice => createNotesDevice(port.device, () => port.time.now, () => undefined);
+/** Unsaved note text kept on this device for `space`, as a closing window keeps it. */
+async function keepUnsaved(port: FakePort, space: SpaceId): Promise<void> {
+  const notes = notesOn(port);
+  notes.writeStash(space, { space: { text: "half a thought", base: "" } });
+  await notes.flush();
 }
 /** A Space made on the New space page, by naming what it is for (the echo model gives it that title). */
 async function named(w: Workspace, title: string): Promise<SpaceId> {
@@ -83,7 +92,7 @@ describe("Spaces", () => {
     expect(s.route).toEqual({ page: "space", space: made!.id });
     expect(w.work.state().newSpace.open).toBe(false);
     const view = await w.readSpace(made!.id);
-    expect(view.state.areas.map((a) => a.title)).toEqual(["First area"]);
+    expect(view?.state.areas.map((a) => a.title)).toEqual(["First area"]);
   });
   it("a Space whose page was left while it was sketched is made all the same, and the learner is not moved", async () => {
     const { w } = await started();
@@ -111,17 +120,17 @@ describe("Spaces", () => {
     await rec.addBridge([plants.idea, cells.idea], "Both use a gradient.");
     await rec.addBridge([plants.idea, plants.idea === third.idea ? cells.idea : third.idea], "Not alike at all", "model");
     await w.refresh();
-    const view = await w.readSpace(plants.id);
+    const view = (await w.readSpace(plants.id))!;
     expect(view.bridges.map((b) => [b.mine === plants.idea, b.other.title, b.other.spaceTitle, b.sentence])).toEqual(
       expect.arrayContaining([[true, "Proton pumps", "Cells", "Both use a gradient."], [true, "Rhythm", "Music", "Not alike at all"]]),
     );
-    const back = await w.readSpace(cells.id);
+    const back = (await w.readSpace(cells.id))!;
     expect(back.bridges).toHaveLength(1);
     expect(back.bridges[0]).toMatchObject({ mine: cells.idea, other: { idea: plants.idea, title: "Proton gradient", space: plants.id, spaceTitle: "Plants" } });
     // Deleting the other Space takes its bridges off the page.
     await w.archiveSpace(cells.id);
     await w.commitArchive();
-    expect((await w.readSpace(plants.id)).bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
+    expect((await w.readSpace(plants.id))!.bridges.map((b) => b.other.spaceTitle)).toEqual(["Music"]);
   });
   it("a refresh that finds nothing new does not move the revision; one that finds another device's change does", async () => {
     const { w, port } = await started();
@@ -547,9 +556,9 @@ describe("notes", () => {
     const h = await handle.highlight({ idea: idea as never, lesson: lessonId("a".repeat(32)), card: "c_000000000001" as never, quote: "an old lesson's sentence" });
     // Written as by another window: this one draws it once it reads the record again.
     await w.refresh();
-    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
+    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toHaveLength(1);
     await w.removeHighlight(id, h);
-    expect((await w.readSpace(id)).state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
+    expect((await w.readSpace(id))!.state.areas.flatMap((a) => a.ideas).find((i) => i.id === idea)!.highlights).toEqual([]);
   });
 
   it("adding a note opens the panel and brings the idea's card into view; a search for its text finds it", async () => {
@@ -997,7 +1006,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const [idea, kept] = ["i_000000000001", "i_000000000002"];
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
     await port.device.writeText(`drafts/${idea}.guess.json`, JSON.stringify({ lesson: "x", text: "guess", space: id }));
-    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await port.device.writeText(`drafts/${kept}.json`, JSON.stringify({ question: "q_000000000001", text: "mine", space: other }));
     await w.archiveSpace(id);
@@ -1050,7 +1059,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const id = await named(w, "Chemistry");
     const idea = "i_000000000001";
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await w.archiveSpace(id);
     await w.commitArchive();
@@ -1073,7 +1082,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const id = await named(w, "Chem");
     const idea = "i_000000000001";
     await port.device.writeText(`drafts/${idea}.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await keepUnsaved(port, id);
     await port.device.writeText(`orphans/notes-${id}.json`, "{}");
     await (await openRecord(port)).archiveSpace(id);
     // The folder is gone already (another device's erasure, and the sync tool's removal); this device only sees the marker.
@@ -1087,7 +1096,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const { w } = await started(port);
     const id = await named(w, "Chem");
     await port.device.writeText(`drafts/i_000000000001.json`, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
-    await port.device.writeText(`drafts/notes-${id}.json`, "{}");
+    await keepUnsaved(port, id);
     await (await openRecord(port)).archiveSpace(id);
     await port.record.eraseSpace(id);
     port.device.remove = async () => {
@@ -1101,7 +1110,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.refresh();
     expect(titles(w)).toEqual(["Physics"]);
     expect(w.snapshot().notice).toBeNull();
-    expect(port.device.text(`drafts/notes-${id}.json`)).toBe("{}");
+    expect(await notesOn(port).readStash(id)).not.toEqual({});
   });
 
   it("a removal of what this device keeps for an erased Space that never ends does not stop the Space list being read", async () => {
@@ -1128,7 +1137,8 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     const marker = JSON.parse(port.record.text("jukpo-record.json")!) as Record<string, unknown>;
     port.record.put("jukpo-record.json", JSON.stringify({ ...marker, format: 2 }));
     const idea = "i_000000000001";
-    const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `drafts/notes-${id}.json`, `orphans/notes-${id}.json`, `orphans/${id}/x.jsonl`];
+    const files = [`drafts/${idea}.json`, `drafts/${idea}.guess.json`, `orphans/notes-${id}.json`, `orphans/${id}/x.jsonl`];
+    await keepUnsaved(port, id);
     await port.device.writeText(files[0]!, JSON.stringify({ question: "q_000000000001", text: "half", space: id }));
     await port.device.writeText(files[1]!, JSON.stringify({ lesson: "x", text: "guess", space: id }));
     for (const f of files.slice(2)) await port.device.writeText(f, "{}");
@@ -1136,6 +1146,7 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ status: "ready", readOnly: true });
     for (const f of files) expect(port.device.text(f)).not.toBeNull();
+    expect(await notesOn(port).readStash(id)).not.toEqual({});
   });
 });
 

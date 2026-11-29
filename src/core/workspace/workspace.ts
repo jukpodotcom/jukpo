@@ -53,16 +53,15 @@
  * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
-import { exportEverything, exportNote, exportNotes, exportNotice, NOTE_GONE } from "../notes/export";
-import { keptOf, type Kept } from "../notes/all-notes";
+import { exportEverything, exportNotice, exportSpace, NOTE_GONE, readExported } from "../notes/export";
 import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
-import { cardsKey, hintMode, hintText, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
+import { cardsKey, hintText, readLately, setShown, showCards, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
-import { forgetSpaceDrafts } from "../grading/draft";
+import { forgetSpaceDrafts } from "../grading";
 import { forgetOnce, removeAll } from "../device/forget-once";
 import { DEFAULT_RULES, parseRules, type Rules } from "../learning/rules";
 import { DEVICE_FILES } from "../device/device-files";
@@ -91,9 +90,9 @@ import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
 import { recovered, spaceIn, type Route, type SettingsSection } from "./route";
 import { searchItems, type SearchItem, type SearchTarget } from "../spaces/search";
-import { addFolder, arrange, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
+import { addFolder, deleteFolder, dropOnto, forgetSpaces, moveTo, pick, renameFolder, reveal, setOpen, type DropTarget, type Entry, type Folder, type PickerRow } from "../sidebar/folders";
 import { orderSpaces, type SortId } from "../sidebar/order";
-import { clampWidth, DEFAULT_SIDEBAR, parseSidebar, serializeSidebar, type Sidebar } from "../sidebar/store";
+import { clampWidth, DEFAULT_SIDEBAR, inSidebarOrder, parseSidebar, rows, serializeSidebar, withFolders, type Sidebar } from "../sidebar/store";
 import type { Port } from "../port";
 
 /**
@@ -120,9 +119,16 @@ export interface SpaceView {
   readonly offers: readonly Offer[];
 }
 
+/** A live Space as Home and All notes read it: its entry, its state, and how its ideas stand as of the minute it was read (learning/). */
+export interface SpaceRead {
+  readonly entry: SpaceEntry;
+  readonly state: SpaceState;
+  readonly learning: SpaceLearning;
+}
+
 /** Home: every live Space, the one most recently worked in first, with the bridges and the days that had answers or changes. */
 export interface HomeView {
-  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
+  readonly spaces: readonly SpaceRead[];
   readonly bridges: readonly BridgeView[];
   readonly activity: readonly ActivityDay[];
   /** Today, for the person using it: "2026-11-22". */
@@ -131,7 +137,7 @@ export interface HomeView {
 
 /** All notes as its page reads it: every live Space in the sidebar's order (closed folders included), as Home reads them; the notes are each Space's notebook's. */
 export interface NotesPageRead {
-  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
+  readonly spaces: readonly SpaceRead[];
 }
 
 /** What an export takes: one note ("space" is the notebook), one Space's notes, or every Space's. */
@@ -207,8 +213,8 @@ export interface Workspace {
   startSitting(options: BeginOptions): Promise<void>;
   /** "Explain it simpler" and "Ask anything" on the idea being studied: see tutor/index.ts. */
   readonly tutor: Tutor;
-  /** A Space as its page shows it, and its History, read now. */
-  readSpace(id: SpaceId): Promise<SpaceView>;
+  /** A Space as its page shows it, read now; null while the record is not open. */
+  readSpace(id: SpaceId): Promise<SpaceView | null>;
   /**
    * History, read now: one Space's, or (null) every Space's that has not been erased, archived ones included (they can come
    * back). Read only when History is opened: nothing else reads every line.
@@ -294,6 +300,18 @@ const DAY = 86_400_000;
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 
+/** The live Spaces of `entries` the window shows: one held for archive's Undo (`held`) is left out until it is written or undone. */
+const shownOf = (entries: readonly SpaceEntry[], held: Snapshot["pendingArchive"]): SpaceEntry[] => entries.filter((s) => s.status === "live" && s.id !== held?.id);
+
+/** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
+const spaceReads = (pass: Reading, rules: Rules, entries: readonly SpaceEntry[], now: number): Promise<SpaceRead[]> =>
+  Promise.all(
+    entries.map(async (entry) => {
+      const state = await pass.state(entry.id);
+      return { entry, state, learning: learningOf(state, rules, now) };
+    }),
+  );
+
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   let record: LearningRecord | null = null;
@@ -339,9 +357,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A Space split may put its new Spaces in a folder named for the old one.
     folder: (name, spaces) => {
       const id = makeFolderId();
-      let next = addFolder(state.sidebar.folders, id, name);
-      for (const s of spaces) next = moveTo(next, s, id);
-      setSidebar({ ...state.sidebar, folders: next });
+      setSidebar(withFolders(state.sidebar, (f) => spaces.reduce((next, s) => moveTo(next, s, id), addFolder(f, id, name))));
     },
   });
   const spaceWork = createSpaceWork({ models, drafting, random: port.random, record: () => record, changed: () => read(), areaWritten: (space, area) => lessonWork.areaWritten(space, area), shown: () => spaceIn(state.route) });
@@ -350,19 +366,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void read().catch(() => undefined);
   });
-  /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
-  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  /** The 30-minute rule, asked of this device's reads in the window the rules name. */
+  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => readLately(notesDevice.get().reads, space, idea, port.clock.now(), rules.notesMinutes * 60_000);
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null), () => port.clock.now());
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
     grading: grader,
     reads: {
-      // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
       show(idea, ready) {
-        const opening = notesDevice.get().reads[cardsKey(idea)]?.open !== true;
-        const mode = hintMode(notesDevice.get().hintSeen, ready);
-        notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), true, port.clock.now()), ...(opening && mode === "line" ? { hintSeen: d.hintSeen + 1 } : {}) }));
-        return mode;
+        const { seen, hint } = showCards(notesDevice.get(), idea, ready, port.clock.now());
+        notesDevice.update(() => seen);
+        return hint;
       },
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => readNow(space, idea),
@@ -405,7 +419,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
-    const spaces = orderSpaces(entries.filter((s) => s.status === "live" && s.id !== parts.pendingArchive?.id), parts.sidebar.sort);
+    const spaces = orderSpaces(shownOf(entries, parts.pendingArchive), parts.sidebar.sort);
     const now = port.clock.now();
     const archive = entries
       .filter((s) => (s.status === "archived" || s.status === "deleted") && s.archivedAt !== null && !s.stillRead)
@@ -414,11 +428,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         return { entry, daysAgo, unarchivable: entry.status === "archived" };
       })
       .sort((a, b) => b.entry.archivedAt! - a.entry.archivedAt! || (a.entry.id < b.entry.id ? -1 : 1));
-    const rows = arrange(spaces, parts.sidebar.folders, parts.sidebar.sort).filter((e, _i, list) => {
-      if (e.kind === "folder" || e.folder === null) return true;
-      return list.some((f) => f.kind === "folder" && f.folder.id === e.folder && f.folder.open);
-    });
-    return { ...parts, spaces, rows, archive };
+    return { ...parts, spaces, rows: rows(spaces, parts.sidebar), archive };
   }
 
   function set(change: Partial<Parts>): void {
@@ -428,6 +438,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   const fail = (e: unknown) => set({ notice: learnerMessage(e) });
+
+  /** The learner's day at `at`: "2026-11-22". */
+  const dayAt = (at: number): string => dayOf(at, port.clock.utcOffset(at));
 
   /** Writes a device file after the writes before it; a failure is a notice. */
   function persist(path: string, text: string): void {
@@ -467,16 +480,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!shown && moves === here) visit(on);
   }
 
-  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}, save = true): void {
+  /** Shows `sidebar` (with `change`), and writes it if it changed. */
+  function setSidebar(sidebar: Sidebar, change: Partial<Parts> = {}): void {
+    const changed = sidebar !== state.sidebar;
     set({ sidebar, ...change });
-    if (save) persist(SIDEBAR, serializeSidebar(sidebar));
+    if (changed) persist(SIDEBAR, serializeSidebar(sidebar));
   }
 
   const folders = () => state.sidebar.folders;
   const makeFolderId = (): FolderId => newId("f", port.random);
 
   /** What search goes through: the live Spaces in the sidebar's order, closed folders included (a Space in a closed folder is just as findable). */
-  const searchOrder = (): SpaceEntry[] => arrange(state.spaces, folders(), state.sidebar.sort).flatMap((e) => (e.kind === "space" ? [e.space] : []));
+  const searchOrder = (): SpaceEntry[] => inSidebarOrder(state.spaces, state.sidebar);
 
   /**
    * What All notes holds, and so what exporting everything writes: the live Spaces of one reading, in search's order, without
@@ -484,7 +499,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    */
   const notesOrder = async (r: LearningRecord) => {
     const pass = await lastReading(r);
-    const shown = new Set(pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id).map((s) => s.id));
+    const shown = new Set(shownOf(pass.spaces, state.pendingArchive).map((s) => s.id));
     return { pass, entries: searchOrder().filter((e) => shown.has(e.id)) };
   };
 
@@ -560,8 +575,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
    */
   function forgetErased(gone: ReadonlySet<string>): Promise<void> {
-    const kept = forgetSpaces(folders(), gone);
-    if (kept !== folders()) setSidebar({ ...state.sidebar, folders: kept });
+    setSidebar(withFolders(state.sidebar, (f) => forgetSpaces(f, gone)));
     return forgetLeftovers(gone);
   }
 
@@ -677,15 +691,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (route.page === "space") void spaceWork.ensureOverview(route.space, true);
     const opened = spaceIn(route);
     publishShown(route);
-    const revealed = opened ? reveal(folders(), opened) : folders();
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
     // Never rejects (an intent's failure is the session's `error`); the catch only keeps `opening` from throwing.
     if (route.page === "idea") opening = study.open(route.space, route.idea).catch(() => undefined);
     else if (route.page !== "sitting" && study.state()) void study.leave();
-    if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed }, { route, editing: null });
-    else set({ route, editing: null });
+    setSidebar(opened ? withFolders(state.sidebar, (f) => reveal(f, opened)) : state.sidebar, { route, editing: null });
     // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
     showTutor();
     keepPlace();
@@ -721,8 +733,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     open(target) {
       if (target.note !== undefined) {
         // Shown on All notes (which shows it as the learner's choice); its Space's folder unfolds as for any result.
-        const revealed = reveal(folders(), target.space);
-        if (revealed !== folders()) setSidebar({ ...state.sidebar, folders: revealed });
+        setSidebar(withFolders(state.sidebar, (f) => reveal(f, target.space)));
         go({ page: "notes", open: { space: target.space, note: target.note } });
         return;
       }
@@ -758,7 +769,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       },
     },
     async readSpace(id) {
-      if (!record) throw new Error("the record is not open");
+      if (!record) return null;
       const pass = await lastReading(record);
       const state = await pass.state(id);
       // One reading of the Space: its bridges are those of the ideas this state shows.
@@ -790,24 +801,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         set({ notice: null });
         // What was typed is written first, so the files are what the learner sees; the notes are read from the record after.
         await (scope === "everything" ? notebooks.flush() : notebooks.get(scope.space).saveAll());
-        /** A Space's title, its notes as files hold them, and each idea's highlights. */
-        const spaceOf = async (id: SpaceId) => {
-          const handle = r.space(id);
-          const [st, cards] = await Promise.all([handle.state(), handle.notes()]);
-          const kept = new Map<string, readonly Kept[]>(st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)));
-          return { title: st.title, cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })), kept };
-        };
-        let out;
-        if (scope === "everything") out = exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => spaceOf(s.id))));
-        else {
-          const one = await spaceOf(scope.space);
-          const card = scope.note === undefined ? undefined : one.cards.find((c) => c.key === scope.note);
-          // One note asked for is that note or nothing: never the whole Space in its place.
-          if (scope.note !== undefined && !card) {
-            set({ notice: NOTE_GONE });
-            return null;
-          }
-          out = card ? exportNote(one.title, card, one.kept.get(card.key) ?? []) : exportNotes(one.title, one.cards, one.kept);
+        const out = scope === "everything" ? exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => readExported(r.space(s.id))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
+        if (!out) {
+          set({ notice: NOTE_GONE });
+          return null;
         }
         return await port.shell.exportNotes(out.folder, out.files);
       } catch (e) {
@@ -818,8 +815,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     recentRead: (space, idea) => readNow(space, idea),
     readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
-      const now = port.clock.now();
-      const today = dayOf(now, port.clock.utcOffset(now));
+      const today = dayAt(port.clock.now());
       const shown = [...listed().filter((s) => s.status === "live"), ...state.archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
       const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
       if (!record) return { entries: [], spaces, today };
@@ -836,17 +832,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async readHome() {
       const now = port.clock.now();
-      const today = dayOf(now, port.clock.utcOffset(now));
+      const today = dayAt(now);
       if (!record) return { spaces: [], bridges: [], activity: [], today };
-      const r = record;
-      const pass = await lastReading(r);
-      const live = pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id);
-      const states = await Promise.all(
-        live.map(async (entry) => {
-          const state = await pass.state(entry.id);
-          return { entry, state, learning: learningOf(state, r.rules, now) };
-        }),
-      );
+      const pass = await lastReading(record);
+      const states = await spaceReads(pass, record.rules, shownOf(pass.spaces, state.pendingArchive), now);
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
@@ -856,16 +845,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async readNotesPage() {
       if (!record) return { spaces: [] };
-      const r = record;
-      const { pass, entries } = await notesOrder(r);
-      const now = port.clock.now();
-      const spaces = await Promise.all(
-        entries.map(async (entry) => {
-          const st = await pass.state(entry.id);
-          return { entry, state: st, learning: learningOf(st, r.rules, now) };
-        }),
-      );
-      return { spaces };
+      const { pass, entries } = await notesOrder(record);
+      return { spaces: await spaceReads(pass, record.rules, entries, port.clock.now()) };
     },
     dismissNotesPageHint() {
       if (!state.notesPageHint) return;
@@ -920,28 +901,28 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
     createFolder() {
       const id = makeFolderId();
-      setSidebar({ ...state.sidebar, folders: addFolder(folders(), id) }, { editing: { kind: "folder", id }, notice: null });
+      setSidebar(withFolders(state.sidebar, (f) => addFolder(f, id)), { editing: { kind: "folder", id }, notice: null });
     },
     renameFolder(id, title) {
-      setSidebar({ ...state.sidebar, folders: renameFolder(folders(), id, title) }, { editing: null });
+      setSidebar(withFolders(state.sidebar, (f) => renameFolder(f, id, title)), { editing: null });
     },
     deleteFolder(id) {
-      setSidebar({ ...state.sidebar, folders: deleteFolder(folders(), id) });
+      setSidebar(withFolders(state.sidebar, (f) => deleteFolder(f, id)));
     },
     toggleFolder(id) {
       const open = folders().folders.find((f: Folder) => f.id === id)?.open ?? true;
-      setSidebar({ ...state.sidebar, folders: setOpen(folders(), id, !open) });
+      setSidebar(withFolders(state.sidebar, (f) => setOpen(f, id, !open)));
     },
     edit(editing) {
       set({ editing });
     },
 
     drop(space, onto) {
-      setSidebar({ ...state.sidebar, folders: dropOnto(folders(), space, onto) });
+      setSidebar(withFolders(state.sidebar, (f) => dropOnto(f, space, onto)));
     },
     moveTo(space, row) {
       const picked = pick(folders(), space, row, makeFolderId);
-      setSidebar({ ...state.sidebar, folders: picked.state }, picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
+      setSidebar(withFolders(state.sidebar, () => picked.state), picked.rename ? { editing: { kind: "folder", id: picked.rename } } : {});
     },
 
     setSort(sort) {

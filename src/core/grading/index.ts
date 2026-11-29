@@ -15,4 +15,4 @@ export { GRADE_ROWS, GRADE_MARKER, gradeAnswers, gradeMessage } from "./grade";
 export type { GradeAsk, Graded } from "./grade";
 export { dispute, report } from "./objections";
 export type { Objection } from "./objections";
-export { readDraft, writeDraft, clearDraft, readGuess, writeGuess } from "./draft";
+export { readDraft, writeDraft, clearDraft, readGuess, writeGuess, forgetSpaceDrafts } from "./draft";

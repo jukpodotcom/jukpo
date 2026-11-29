@@ -13,7 +13,7 @@
  * validated arguments; never a command, an argument list or a URL chosen by
  * the renderer. Pure (no Node, no Electron) so the sandboxed preload can import it.
  */
-import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
+import { exportProblem } from "../core/notes/export-names";
 import { isId } from "../core/ids";
 import { isObject } from "../core/record/schema";
 import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
@@ -208,50 +208,6 @@ const isText = (x: unknown, min: number, max: number): x is string => typeof x =
 const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
 const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
 
-/**
- * What a file or folder name of an export may be: one level, no separators or characters a file system forbids, not a dot
- * name, in NFC, at most `max` UTF-8 bytes, and not a name Windows reserves (export-names.ts says why).
- */
-// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
-export const isExportName = (x: unknown, max: number): x is string => typeof x === "string" && x.length >= 1 && utf8Length(x) <= max && x === x.normalize("NFC") && !/[\\/:*?"<>|\u0000-\u001f]/.test(x) && !/^\.+$/.test(x) && !/^[. ]|[. ]$/.test(x) && !isReserved(x);
-/**
- * What one file of an export may be called: a safe name ending in ".md", flat or in one folder of the export ("Stoicism/space.md",
- * every Space's notes at once); never deeper, never a path out of it. Each part is held to `isExportName`.
- */
-export const isExportFile = (x: unknown, max: number): x is string => {
-  if (typeof x !== "string" || !x.endsWith(".md")) return false;
-  const parts = x.split("/");
-  return parts.length <= 2 && parts.every((p) => isExportName(p, max));
-};
-/**
- * The export's files, checked as one: each name `isExportFile`, no two that are one on a Mac or Windows folder, and no folder
- * that is also a file's name. The caller checks the count and the size.
- */
-export const exportFilesProblem = (names: readonly string[], max: number): string | null => {
-  const seen = new Set<string>();
-  const folders = new Set<string>();
-  for (const name of names) {
-    if (!isExportFile(name, max)) return "not a Markdown file name";
-    if (seen.has(collisionKey(name))) return "a name twice";
-    seen.add(collisionKey(name));
-    if (name.includes("/")) folders.add(collisionKey(name.split("/")[0]!));
-  }
-  return [...folders].some((f) => seen.has(f)) ? "a folder with a file's name" : null;
-};
-export const MAX_EXPORT_FILES = 10_000;
-export const MAX_NAME = 200;
-export const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
-const isExportFiles = (x: unknown): boolean => {
-  if (!Array.isArray(x) || x.length > MAX_EXPORT_FILES) return false;
-  let total = 0;
-  for (const f of x as unknown[]) {
-    if (!isObject(f) || !onlyKeys(f, ["name", "text"]) || typeof f["name"] !== "string" || typeof f["text"] !== "string") return false;
-    total += f["text"].length;
-  }
-  // Two names that are one on a Mac or Windows folder are refused here, not found out half-way through.
-  return total <= MAX_EXPORT_BYTES && exportFilesProblem((x as { name: string }[]).map((f) => f.name), MAX_NAME) === null;
-};
-
 const MAX_KEY = 4096;
 const MAX_SYSTEM = 1024 * 1024;
 const MAX_CONVERSATION = 8 * 1024 * 1024;
@@ -296,10 +252,8 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         if (v !== "absent" && !isStat(v)) throw bad('"absent" or a file version');
         break;
       case "folder":
-        if (!isExportName(v, MAX_NAME)) throw bad("a folder name: one level, no separators");
-        break;
       case "files":
-        if (!isExportFiles(v)) throw bad("a list of Markdown files: names ending in .md, flat or in one folder, and their text");
+        // An export's folder and files are one question, asked of them together below.
         break;
       case "boolean":
         if (typeof v !== "boolean") throw bad("a boolean");
@@ -336,4 +290,10 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         break;
     }
   });
+  // The core's one rule for what an export may be (export-names.ts): two names that are one on a Mac or Windows folder are
+  // refused here, not found out half-way through.
+  if (types.includes("files")) {
+    const problem = exportProblem(args[types.indexOf("folder")], args[types.indexOf("files")]);
+    if (problem !== null) throw new TypeError(`${channel}: ${problem}`);
+  }
 }

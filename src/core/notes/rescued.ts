@@ -11,21 +11,9 @@
  */
 import type { RecordFiles } from "../port";
 import type { Stash } from "./notes-device";
+import { safeName } from "./export-names";
 
 export const RESCUED_FOLDER = "Rescued notes";
-
-/** A title as a file name: no character a file system reads specially, no trailing dot or space, not long. */
-export function safeName(title: string): string {
-  const name = [...title]
-    .map((c) => (c.charCodeAt(0) < 32 ? " " : c))
-    .join("")
-    .replace(/[\\/:*?"<>|~]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80)
-    .replace(/[. ]+$/, "");
-  return name || "Space";
-}
 
 /** Writes the drafts (one after another, each under its own rule) and returns the file's path. */
 export async function rescueNotes(record: RecordFiles, title: string, drafts: Stash, day: string): Promise<string> {

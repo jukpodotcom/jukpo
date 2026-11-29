@@ -30,7 +30,7 @@
  */
 import type { IdeaId } from "../ids";
 import type { DirEntry, Expect, Port } from "../port";
-import { headingOf } from "./note-text";
+import { bodyOf, headingOf } from "./note-text";
 import { hashText } from "../record/sha256";
 
 /** The Space notebook's `NoteRef`, and its key among a Space's notes (an idea's note is keyed by the idea's id, which this never is). */
@@ -130,7 +130,7 @@ export async function mergeNotes(port: Port, home: string, into: { idea: IdeaId;
   for (const part of parts) {
     const text = await port.record.readText(notePath(home, { idea: part.idea }));
     if (text === null) continue;
-    const body = text.replace(/^# .*\n?/, "").trim();
+    const body = bodyOf(text);
     if (body !== "") sections.push(`## ${part.title}\n\n${body}\n`);
   }
   if (sections.length === 0) return;
@@ -212,7 +212,7 @@ export async function copyNotesToSplitSpace(port: Port, from: { home: string; ti
   }
   const book = await port.record.readText(notePath(from.home, SPACE_NOTEBOOK));
   if (book === null) return;
-  const body = book.replace(/^# .*\n?/, "").trim();
+  const body = bodyOf(book);
   if (body === "") return;
   await port.record.writeText(notePath(to.home, SPACE_NOTEBOOK), `# ${to.title}\n\nCopied from the ${from.title} notebook when it was split on ${day}.\n\n${body}\n`, "absent");
 }

@@ -39,6 +39,9 @@ export const noFolders = (): Folders => ({ folders: [], of: {} });
 export type Entry<S> = { readonly kind: "folder"; readonly folder: Folder; readonly count: number } | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
 
 
+/** The state as stored, two fields of the sidebar's file (store.ts): what `parseFolders` reads back. */
+export const serializeFolders = (state: Folders): { readonly folders: readonly Folder[]; readonly of: Readonly<Record<string, FolderId>> } => ({ folders: state.folders, of: state.of });
+
 /** The state as stored: anything unreadable is no folders; a malformed entry is dropped. */
 export function parseFolders(raw: unknown): Folders {
   if (!isObject(raw)) return noFolders();
@@ -68,8 +71,8 @@ export const folderTitleOf = (state: Folders, space: string): string | null => f
  * The sidebar's order, as entries. `ordered` is the Spaces in the learner's
  * sort. Folders come first, ordered among themselves (order.ts), each followed
  * by its Spaces in the sort, an empty folder included; then the Spaces in no
- * folder, in the sort. A closed folder's Spaces are left out only by the
- * caller, which still needs them for drops and search.
+ * folder, in the sort. A closed folder's Spaces are here too: what the
+ * sidebar draws leaves them out (`rows`, store.ts), search keeps them.
  */
 export function arrange<S extends { readonly id: string }>(ordered: readonly S[], state: Folders, sort: SortId): Entry<S>[] {
   const entries: Entry<S>[] = [];

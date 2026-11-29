@@ -3,23 +3,26 @@
  * (`exportNotes`): `space.md` (the Space notebook), one file per idea named by
  * its title, one per removed idea ("Notes from …"), and `index.md` linking them
  * all; one note alone (`exportNote`); or every Space's (`exportEverything`), a
- * folder per Space under one, with an index of the Spaces. An idea's highlights
+ * folder per Space under one, with an index of the Spaces. What an export reads
+ * of a Space (`readExported`) is here too: its notes as their files hold them
+ * and each idea's highlights. An idea's highlights
  * go at the end of its file, each quoted with the lesson card it was kept on;
  * a note whose recall is due is exported whole, as the files are the learner's
- * to keep. Pure: it says what the files are called and what they hold; the
+ * to keep. Apart from that read, pure: it says what the files are called and what they hold; the
  * platform (a fixed port operation, ShellPort.exportNotes) picks the folder and
  * writes them.
  *
  * Hides: how a title becomes a name that every file system and Obsidian's
  * links accept (characters they forbid replaced, Windows' reserved names
- * avoided, trimmed, at most 80 characters) and stays unique whatever the case
+ * avoided, trimmed, cut to so many bytes: export-names.ts) and stays unique whatever the case
  * (a Mac or Windows folder cannot hold "Idea.md" and "idea.md"), with `space`
  * and `index` kept for themselves. The notes' text is written as it is, so what
  * Obsidian opens is exactly what the record holds.
  */
-import { collisionKey, cutBytes, unreserved } from "./export-names";
+import { collisionKey, safeName } from "./export-names";
 import type { ExportFile } from "../port";
-import type { Kept } from "./all-notes";
+import { keptOf, type Kept } from "./all-notes";
+import type { SpaceHandle } from "../record/space";
 import { quoteBlock } from "./note-text";
 import { SPACE_NOTEBOOK_TITLE } from "./notes";
 
@@ -35,25 +38,27 @@ interface Exported {
 /** An idea's highlights by its key, for the end of its file. */
 type KeptBy = ReadonlyMap<string, readonly Kept[]>;
 
-// eslint-disable-next-line no-control-regex -- control characters are exactly what a file name may not hold
-const FORBIDDEN = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
-/** A file name's stem is cut to this many bytes: room for ".md" and a number under the 200 the bridge allows. */
-const FILE_BYTES = 185;
-const FOLDER_BYTES = 100;
-
-/** A title as a file's name (without ".md"): NFC, never empty, never a path, never reserved, at most `max` bytes. */
-export function safeName(title: string, max = FILE_BYTES): string {
-  let name = title.normalize("NFC").replace(FORBIDDEN, "-").replace(/\s+/g, " ").trim().replace(/^[. ]+|[. ]+$/g, "");
-  name = cutBytes(name, max).trim().replace(/[. ]+$/g, "");
-  if (name === "") name = "Untitled";
-  return unreserved(name);
+/** A Space as an export takes it: its title, its notes and each idea's highlights. */
+export interface ExportedSpace {
+  readonly title: string;
+  readonly cards: readonly Exported[];
+  readonly kept: KeptBy;
 }
+
+/** A Space's title, its notes as their files hold them (so drafts are saved first), and each idea's highlights. */
+export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
+  const [st, cards] = await Promise.all([space.state(), space.notes()]);
+  const kept = new Map<string, readonly Kept[]>(st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)));
+  return { title: st.title, cards: cards.map((c) => ({ key: c.key, kind: c.kind, title: c.title, area: c.area, text: c.note.text })), kept };
+}
+
+const FOLDER_BYTES = 100;
 
 /**
  * The names, unique ignoring case: a repeat gets " 2", " 3"… before `ext`. `taken` are the whole names already used beside
  * them, compared as the names made are (with `ext`), so a folder (no `ext`) is never called what a file beside it is.
  */
-function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max = FILE_BYTES): string[] {
+function uniqueNames(titles: readonly string[], taken: ReadonlySet<string>, ext = ".md", max?: number): string[] {
   const used = new Set([...taken].map(collisionKey));
   return titles.map((title) => {
     const base = safeName(title, max);
@@ -103,11 +108,18 @@ export function exportNote(spaceTitle: string, card: Exported, kept: readonly Ke
   return { folder: safeName(title, FOLDER_BYTES), files: [{ name: `${safeName(title)}.md`, text: withKept(card.text, card.kind === "idea" ? kept : []) }] };
 }
 
+/** A Space's notes, or (`note`) that one note alone: null if it is not there any more (`NOTE_GONE`), never the whole Space in its place. */
+export function exportSpace(space: ExportedSpace, note?: string): Export | null {
+  if (note === undefined) return exportNotes(space.title, space.cards, space.kept);
+  const card = space.cards.find((c) => c.key === note);
+  return card ? exportNote(space.title, card, space.kept.get(card.key) ?? []) : null;
+}
+
 /** The folder every Space's notes go in together. */
 export const EVERYTHING_FOLDER = "Jukpo notes";
 
 /** Every Space's notes: a folder per Space (its title, unique whatever the case), each as `exportNotes` makes it, and an index of the Spaces. */
-export function exportEverything(spaces: readonly { readonly title: string; readonly cards: readonly Exported[]; readonly kept?: KeptBy }[]): Export {
+export function exportEverything(spaces: readonly (Omit<ExportedSpace, "kept"> & { readonly kept?: KeptBy })[]): Export {
   // A folder sits beside the index: "index.md" is taken as a folder's name too.
   const folders = uniqueNames(spaces.map((s) => s.title), new Set(["index.md"]), "", FOLDER_BYTES);
   const files: ExportFile[] = [];
