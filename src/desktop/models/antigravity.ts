@@ -58,8 +58,8 @@ export function tokensOf(usage: unknown): Tokens {
   return { prompt: tokenCount(u["inputTokens"]), cached: tokenCount(u["cachedReadTokens"]), output: tokenCount(u["outputTokens"]) };
 }
 
-/** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 3 Pro (High)" is Gemini 3 Pro at High. */
-const LEVELS = ["Low", "Medium", "High"];
+/** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at XHigh. */
+const LEVELS = ["Low", "Medium", "High", "XHigh", "Max"];
 
 /** The models a `session/new` result offers: each model's levels together, where `agy` lists the first of them, and lowest first. */
 export function modelsOf(session: unknown): ModelInfo[] {

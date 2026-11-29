@@ -70,8 +70,10 @@ describe("Antigravity's status", () => {
   });
 
   it("reads a level agy writes in a model's name as that model's level, its levels together and lowest first", () => {
-    const session = { models: { availableModels: [{ modelId: "pro-high", name: "Gemini 3 Pro (High)" }, { modelId: "sonnet", name: "Claude Sonnet (Thinking)" }, { modelId: "pro-low", name: "Gemini 3 Pro (Low)" }] } };
+    const session = { models: { availableModels: [{ modelId: "neon-xhigh", name: "Gemini 4 Neon (XHigh)" }, { modelId: "pro-high", name: "Gemini 3 Pro (High)" }, { modelId: "sonnet", name: "Claude Sonnet (Thinking)" }, { modelId: "pro-low", name: "Gemini 3 Pro (Low)" }, { modelId: "neon-low", name: "Gemini 4 Neon (Low)" }] } };
     expect(modelsOf(session)).toEqual([
+      { id: "neon-low", name: "Gemini 4 Neon (Low)", thinking: { model: "Gemini 4 Neon", level: "Low" } },
+      { id: "neon-xhigh", name: "Gemini 4 Neon (XHigh)", thinking: { model: "Gemini 4 Neon", level: "XHigh" } },
       { id: "pro-low", name: "Gemini 3 Pro (Low)", thinking: { model: "Gemini 3 Pro", level: "Low" } },
       { id: "pro-high", name: "Gemini 3 Pro (High)", thinking: { model: "Gemini 3 Pro", level: "High" } },
       { id: "sonnet", name: "Claude Sonnet (Thinking)" },
