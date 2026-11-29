@@ -142,7 +142,8 @@ export interface Lessons {
    * reported as wrong and withdrawn is replaced by one on its key point, told its prompt and what the learner said, so the bank keeps
    * its size (a whole-idea or transfer question is left to upkeep: "none"); anything else (a card, the lesson, a question it did not
    * teach) has the lesson written again, unless that has been done `rewritesPerDay` times in the last day ("capped": the report
-   * waits in the record for a later rewrite). Returns at once; `idle` waits for the work.
+   * waits in the record for a later rewrite). The day's rewrites are counted again when the rewrite starts (Prepare ahead may hold it
+   * till later): refused then, the report waits in the record the same way. Returns at once; `idle` waits for the work.
    */
   answerReport(space: SpaceId, idea: IdeaId, report: LessonReport): ReportAnswer;
   /**
@@ -562,18 +563,18 @@ export function createLessons(deps: LessonsDeps): Lessons {
    * - `again`: the idea has a lesson and this replaces it, counted among the day's rewrites (`rewritesPerDay`).
    * - `capped`: refused once the day's rewrites are used up.
    * - `owed`: refused while Prepare ahead is off, it is kept and written when its Space is next settled. Reports need no such
-   *   memory: they wait in the record, where settling finds them.
+   *   memory: they wait in the record, where settling finds them and counts the day's rewrites again.
    */
   const WHY = {
     /** The learner opened the lesson (Start, Retry). */
     opened: { asked: true, again: false, capped: false, owed: false },
     /** One of the next New ideas, prepared ahead (`prepare`). */
     ahead: { asked: false, again: false, capped: false, owed: false },
-    /** Reports no lesson has answered yet: made while the last one was written, or lost to a restart or a failure. */
+    /** Reports no lesson has answered yet: just made (`answerReport`), made while the last one was written, or lost to a restart or a failure. */
     reports: { asked: false, again: true, capped: true, owed: false },
     /** Its check failed: the one regeneration that follows, whatever the day's rewrites. */
     check: { asked: false, again: true, capped: false, owed: false },
-    /** `regenerate`: a split or a merge changed the idea, or `answerReport` answers a report the day's rewrites let through when it was made. */
+    /** `regenerate`: a split or a merge changed the idea. */
     regenerate: { asked: false, again: true, capped: false, owed: true },
   } as const;
   type Why = keyof typeof WHY;
@@ -709,6 +710,13 @@ export function createLessons(deps: LessonsDeps): Lessons {
     const handle = handleOf(space);
     return handle ? ideaIn(await handle.state(), idea) : undefined;
   };
+
+  /** Writes the idea's lesson again for `why`, if the idea is still there with key points to teach (a split or a merge may have changed it). */
+  async function rewrite(space: SpaceId, idea: IdeaId, why: Why): Promise<void> {
+    const view = await lessonOf(space, idea);
+    if (!view || view.keyPoints.length === 0) return;
+    await start(space, idea, why);
+  }
 
   /**
    * Spent transfer cases retired, withdrawn questions replaced, the bank topped up when it is due (or the learner asked: `urgent`), and
@@ -878,11 +886,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       if (space) opened.add(space);
       void Promise.resolve().then(pump);
     },
-    async regenerate(space, idea) {
-      const view = await lessonOf(space, idea);
-      if (!view || view.keyPoints.length === 0) return;
-      await start(space, idea, "regenerate");
-    },
+    regenerate: (space, idea) => rewrite(space, idea, "regenerate"),
     maintain: (space, idea, urgent) => maintainIdea(space, idea, urgent ?? false),
     answerReport(space, idea, report) {
       if (report.on === "question" && report.what === "error") {
@@ -894,7 +898,7 @@ export function createLessons(deps: LessonsDeps): Lessons {
       }
       // A card, the lesson, or a question it did not teach: the lesson is written again, as far as the day's rewrites allow.
       if (refused(idea, "reports")) return "capped";
-      detach(lessons.regenerate(space, idea));
+      detach(rewrite(space, idea, "reports"));
       return "rewrite";
     },
     async settle(space) {
