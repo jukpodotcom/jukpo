@@ -36,7 +36,7 @@ export interface SpaceLearning {
   readonly ideas: ReadonlyMap<IdeaId, IdeaStanding>;
   /** Points ready now, most at risk first. Never shown as a count. */
   readonly ready: readonly { point: KeyPointId; idea: IdeaId; rank: number }[];
-  /** Ideas whose lesson is partly read, for Continue. */
+  /** Ideas with a lesson under way (`hasLesson`: begun or not, read to its end or not), in the Space's order: for Continue and the sitting. */
   readonly inProgress: readonly IdeaId[];
   readonly nextNew: IdeaId | null;
   /**
@@ -46,8 +46,11 @@ export interface SpaceLearning {
   readonly here: IdeaId | null;
 }
 
-/** A lesson begun and not read to its end, on an idea still being learned and not frozen. */
-const partlyRead = (s: IdeaStanding): boolean => s.level === "learning" && !s.frozen && s.lesson !== null && s.lesson.cardsRead > 0 && s.lesson.cardsRead < s.lesson.cards;
+/** An idea still being learned, not frozen, that has a lesson: what Continue offers. */
+const hasLesson = (s: IdeaStanding): boolean => s.level === "learning" && !s.frozen && s.lesson !== null;
+
+/** Of those, one whose lesson is begun and not read to its end: where `here` stops (a lesson not begun, or read through, is not a place to go on from). */
+const partlyRead = (s: IdeaStanding): boolean => hasLesson(s) && s.lesson!.cardsRead > 0 && s.lesson!.cardsRead < s.lesson!.cards;
 
 /**
  * The first New idea in the Space's order whose builds-on ideas are all opened, else the first New idea.
@@ -127,7 +130,7 @@ export function learningOf(state: SpaceState, rules: Rules, now: number): SpaceL
   const result: SpaceLearning = {
     ideas,
     ready: ready.map(({ point, idea, rank }) => ({ point, idea, rank })),
-    inProgress: order.filter((id) => ideas.get(id)!.lesson !== null && ideas.get(id)!.level === "learning" && !ideas.get(id)!.frozen),
+    inProgress: order.filter((id) => hasLesson(ideas.get(id)!)),
     nextNew,
     here: order.find((id) => id === nextNew || partlyRead(ideas.get(id)!)) ?? null,
   };
