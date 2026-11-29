@@ -134,15 +134,15 @@ const data = (context: TutorContext, extra: Record<string, unknown>): ChatMessag
   },
 ];
 
-/** The passage, shaped, as the message's own field; nothing at all when there is none, so a request without one is as it was. */
+/** The passage, as the message's own field; nothing at all when there is none, so a request without one is as it was. */
 const about = (passage: string | null): { passage?: string } => (passage === null ? {} : { passage });
 
+/** `passage` is the selection already shaped by `passageOf` (the tutor shapes it once, for what it shows and sends), or null. */
 export const request = {
-  explain(context: TutorContext, passage?: string | null): { system: SystemPrompt; messages: ChatMessage[] } {
-    const p = passageOf(passage);
-    return { system: EXPLAIN_PROMPT, messages: data(context, p === null ? { task: "explain this idea simpler" } : { task: "explain this passage simpler", ...about(p) }) };
+  explain(context: TutorContext, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } {
+    return { system: EXPLAIN_PROMPT, messages: data(context, passage === null ? { task: "explain this idea simpler" } : { task: "explain this passage simpler", ...about(passage) }) };
   },
-  ask: (context: TutorContext, question: string, passage?: string | null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passageOf(passage)) }) }),
+  ask: (context: TutorContext, question: string, passage: string | null = null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passage) }) }),
 };
 
 /** A finished reply as the learner reads it (`said`), or a sentence saying why not. */

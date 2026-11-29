@@ -183,8 +183,8 @@ describe("the tutor", () => {
   it("with no passage, the request is today's: no passage field, the idea's own task", async () => {
     const base = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: ["p"], lesson: ["L"], note: null, highlights: [] };
     for (const none of [undefined, null, "", " \n\t "]) {
-      expect(request.explain(base, none)).toEqual(request.explain(base));
-      expect(request.ask(base, "Why?", none)).toEqual(request.ask(base, "Why?"));
+      expect(request.explain(base, passageOf(none))).toEqual(request.explain(base));
+      expect(request.ask(base, "Why?", passageOf(none))).toEqual(request.ask(base, "Why?"));
     }
     const explain = JSON.parse(request.explain(base).messages[0]!.content);
     expect(explain).not.toHaveProperty("passage");
@@ -199,7 +199,7 @@ describe("the tutor", () => {
     const long = "y".repeat(MAX_PASSAGE_CHARS + 500);
     expect(passageOf(long)).toHaveLength(MAX_PASSAGE_CHARS);
     const base = { space: { title: "S", kind: "knowledge" as const }, idea: { title: "I", kind: "concept" as const, afterThis: "" }, points: ["p"], lesson: null, note: null, highlights: [] };
-    expect(JSON.parse(request.ask(base, "Why?", long).messages[0]!.content).passage).toHaveLength(MAX_PASSAGE_CHARS);
+    expect(JSON.parse(request.ask(base, "Why?", passageOf(long)).messages[0]!.content).passage).toHaveLength(MAX_PASSAGE_CHARS);
     expect(passageOf("  for x in xs:  \r\n    print(x)\n\n\n\nend ")).toBe("for x in xs:\n    print(x)\n\nend");
   });
 });
