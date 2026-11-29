@@ -87,6 +87,7 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
         <div data-testid="tutor-reply" aria-live="polite" className="flex flex-col gap-2">
           {mine.passage && <p data-testid="tutor-reply-about" className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint">About: “{mine.passage}”</p>}
           {mine.question && <p className="text-small text-faint">You asked: {mine.question}</p>}
+          <ThinkingNotes thoughts={mine.thoughts} settled={mine.thought} />
           {mine.text !== "" && <Prose text={mine.text} />}
           {streaming && (
             <p role="status" className="flex items-center gap-2 text-small text-faint">
@@ -94,7 +95,6 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
               <Button variant="quiet" onClick={() => tutor.stop()}>Stop</Button>
             </p>
           )}
-          {streaming && <ThinkingNotes thoughts={mine.thoughts} />}
           {mine.status === "failed" && <p role="alert" data-testid="tutor-error" className="text-body text-danger">{mine.error}</p>}
         </div>
       )}

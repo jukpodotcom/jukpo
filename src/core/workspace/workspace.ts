@@ -352,7 +352,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   });
   /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
   const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
-  const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null));
+  const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null), () => port.clock.now());
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
     grading: grader,

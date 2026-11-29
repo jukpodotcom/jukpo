@@ -25,10 +25,11 @@ test("the lesson wait has a quiet button; pressing it shows the thinking as plai
   try {
     const toggle = writing.getByTestId("thinking-toggle");
     await expect(toggle).toHaveText("Show thinking");
-    // Nothing of the thought is on the page until it is asked for.
-    await expect(writing).not.toContainText("Weighing the opener");
-    await toggle.click();
+    // Nothing of the thought shows until it is asked for (the closed panel is there, hidden, so it can ease open).
     const panel = writing.getByTestId("thinking-panel");
+    await expect(panel).toBeHidden();
+    await toggle.click();
+    await expect(panel).toBeVisible();
     // Plain text: the tags a model wrote are letters on the screen, not markup.
     await expect(panel).toContainText(THOUGHT);
     expect(await panel.locator("b").count()).toBe(0);

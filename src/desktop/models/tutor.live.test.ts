@@ -32,7 +32,7 @@ describe.skipIf(process.env["JUKPO_LIVE"] !== "tutor")("tutor live", () => {
     const adapter = createModelsAdapter({ device, home: homedir(), platform: process.platform, version: "live", env: process.env, limits: { check: 90_000, reply: 120_000 } });
     try {
       await adapter.setTier("standard", { provider: "claude", model: "haiku" });
-      const tutor = createTutor(createModels(adapter, TASKS), async () => CONTEXT);
+      const tutor = createTutor(createModels(adapter, TASKS), async () => CONTEXT, () => Date.now());
       let pieces = 0;
       tutor.subscribe(() => pieces++);
       await tutor.explain("s_000000000001" as never, "i_000000000001" as never);
