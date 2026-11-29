@@ -72,23 +72,22 @@
  * or upkeep: those go on quietly (`idle` waits for them, for tests).
  */
 import type { IdeaId, SpaceId } from "../ids";
-import { ModelError, NEAR, toModelError, type Models } from "../models/models";
+import { NEAR, toModelError, type Models } from "../models/models";
 import { RecordError } from "../record/context";
-import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";
 import { ideasFrom, type Place } from "../learning";
 import { DAY_MS } from "../learning/schedule";
 import type { Rules } from "../learning/rules";
 import type { ModelErrorCode, ModelStatus } from "../port";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { LearningRecord } from "../record/record";
-import type { SpaceHandle, TeachingQuestion } from "../record/space";
-import type { LessonId, ModelRef, Question } from "../types";
-import { MAX_COMPLAINTS } from "../teaching";
+import type { SpaceHandle } from "../record/space";
+import type { Question } from "../types";
 import { createBackoff } from "./backoff";
 import { createChecks, type CheckOwner } from "./check";
-import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
+import { Stopped, type Work } from "./lesson-calls";
 import { createUpkeep } from "./upkeep";
-import type { BankPoint, Complaint, LessonPreview, LessonWritten, RefillInput, Teaching as Teacher } from "../teaching";
+import { writeLesson, type Kept } from "./writing";
+import type { LessonPreview, Teaching as Teacher } from "../teaching";
 
 interface LessonError {
   readonly code: ModelErrorCode | "RECORD";
@@ -212,16 +211,6 @@ const errorOf = (e: unknown): LessonError => {
 
 const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.ideas);
 
-/** A lesson that passed and waits for its bank, kept so a retry does not pay for it again. */
-interface Kept {
-  readonly lesson: LessonWritten;
-  readonly by: ModelRef;
-  /** The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept for the same idea state. */
-  readonly expect: string | null;
-  readonly points: string;
-}
-const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
-
 interface Job {
   idea: IdeaId;
   state: LessonState;
@@ -229,7 +218,7 @@ interface Job {
   asked: boolean;
   /** A lesson written again (not the idea's first). */
   again: boolean;
-  /** Its calls' place in the queue. */
+  /** Its calls' place in the queue; each call made is the one `stop` ends. */
   work: Work;
   stopped: boolean;
   stop: () => void;
@@ -305,150 +294,6 @@ export function createLessons(deps: LessonsDeps): Lessons {
   };
 
   const handleOf = (space: SpaceId): SpaceHandle | null => deps.record()?.space(space) ?? null;
-
-  // ---- topping a first bank up ------------------------------------------------------------------------------------
-  /**
-   * Asks for what the key points still need for a first practice, all in one call, and the whole-idea question Explain it asks,
-   * in the job's turn; a call that fails is left for upkeep. Adds to `questions`. Only a first bank the filters left short pays this.
-   */
-  async function topUp(job: Job, facts: Facts, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
-    const rules = deps.rules();
-    const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
-    const short = refillAsk(points, (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id), (p) => firstNeed(p.id, weightOf(p), questions, rules));
-    if (short.points.length > 0) {
-      const ask: RefillInput = { ...facts, ...short, contexts: used() };
-      try {
-        const got = await turn(job.work, () => {
-          const more = deps.teaching.refill(ask, job.work);
-          job.stop = () => more.stop();
-          return more;
-        });
-        questions.push(...got.value.questions);
-      } catch (e) {
-        if (e instanceof Stopped || job.stopped) throw new Stopped();
-      }
-    }
-    if (points.length > 1 && !questions.some((q) => q.keyPoints.length > 1)) {
-      try {
-        const got = await turn(job.work, () => {
-          const made = deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work);
-          job.stop = () => made.stop();
-          return made;
-        });
-        questions.push(...got.value.questions);
-      } catch (e) {
-        if (e instanceof Stopped || job.stopped) throw new Stopped();
-      }
-    }
-  }
-
-  // ---- writing a lesson --------------------------------------------------------------------------------
-  async function write(job: Job, handle: SpaceHandle, ideaId: IdeaId, again: boolean): Promise<"written" | "split" | "elsewhere"> {
-    const live = () => {
-      if (job.stopped) throw new Stopped();
-    };
-    const state = await handle.state();
-    const idea = ideaIn(state, ideaId);
-    if (!idea || idea.keyPoints.length === 0) throw new RecordError("not-found", "no idea");
-    const expect = idea.lesson?.id ?? null;
-    if (!again && expect !== null) return "elsewhere";
-    const rules = deps.rules();
-    // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
-    const told = again ? idea.complaints.slice(0, MAX_COMPLAINTS) : [];
-
-    let kept = job.kept?.expect === expect && job.kept.points === pointsKey(idea) ? job.kept : null;
-    if (!kept) {
-      const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
-      const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
-      // What the learner said of the lesson on show: a card is told by its words, not its id.
-      const cardText = again && told.some((c) => c.card) ? new Map((await handle.lesson(ideaId))?.cards.map((c) => [c.card, c.text]) ?? []) : new Map<string, string>();
-      const complaints: Complaint[] = again
-        ? told.map((c) => ({ what: c.what, note: c.note, ...(c.card && cardText.has(c.card) ? { card: cardText.get(c.card)! } : {}), ...(c.question ? { question: c.question.prompt } : {}) }))
-        : [];
-      const { value, by } = await turn(job.work, () => {
-        const made = deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, rules, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
-          if (!job.stopped) setState(job, { preview });
-        }, (status) => {
-          if (!job.stopped) setState(job, { status });
-        }, job.work);
-        job.stop = () => made.stop();
-        return made;
-      });
-      live();
-      if (value.kind === "split") {
-        // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been answered.
-        await handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] })));
-        return "split";
-      }
-      kept = { lesson: value, by, expect, points: pointsKey(idea) };
-      job.kept = kept;
-    }
-    const lesson = kept.lesson;
-    const teaching = (questions: readonly TeachingQuestion[], questionsBy: ModelRef) =>
-      handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, questionsBy, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
-
-    // A first lesson is kept now, with its cards' quick checks (the lesson's model wrote them): the learner reads and answers
-    // while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it replaces stays whole until then.
-    let lessonKept: LessonId | null = null;
-    if (!again) {
-      setState(job, { step: "saving", status: null });
-      lessonKept = await teaching(lesson.checks, kept.by);
-      job.kept = null;
-      if (lessonKept === null) return "elsewhere";
-      // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
-      setState(job, { phase: "ready", step: "questions", preview: null, status: null });
-      await deps.changed();
-      live();
-    } else setState(job, { step: "questions", status: null });
-
-    const facts = factsOf(state, idea, lessonText(lesson), job.space);
-    const points = pointsOf(idea, lesson.criteria);
-    const used = contextsOf(idea);
-    const questions: TeachingQuestion[] = [...lesson.checks];
-    let bankBy: ModelRef | null = null;
-    try {
-      const bank = await turn(job.work, () => {
-        const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
-        // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it is written.
-        const making = deps.teaching.bank({ ...facts, points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })), used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
-          if (!job.stopped) setState(job, { status });
-        }, job.work);
-        job.stop = () => making.stop();
-        return making;
-      });
-      live();
-      bankBy = bank.by;
-      questions.push(...bank.value.questions);
-    } catch (e) {
-      // A first lesson is kept already: a bank that failed leaves it short, and upkeep writes what it lacks.
-      if (e instanceof Stopped || job.stopped || again) throw e;
-    }
-    await topUp(job, facts, points, questions, used);
-    live();
-
-    if (lessonKept !== null) {
-      // What the first lesson's bank came to, added to it: the cards it names are the kept lesson's.
-      const bank = questions.slice(lesson.checks.length);
-      const now = ideaIn(await handle.state(), ideaId)?.lesson;
-      // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
-      try {
-        if (bank.length > 0 && now?.id === lessonKept) await handle.addQuestions(bank, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
-      } catch {
-        // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
-      }
-      return "written";
-    }
-
-    // Topped up as far as could be, once; upkeep brings it to the bank's size from there. A rewrite too thin to study from is not
-    // written (thinner than the refill threshold, or than the first bank itself if the rules ask for a smaller one).
-    for (const p of points) {
-      if (haveOf(p.id, questions, () => true, () => true).practice < Math.min(rules.refillBelow, rules.firstBank)) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
-    }
-    setState(job, { step: "saving", status: null });
-    const written = await teaching(questions, bankBy ?? kept.by);
-    job.kept = null;
-    return written === null ? "elsewhere" : "written";
-  }
 
   const checks = createChecks({ teaching: deps.teaching, aheadOn, workOf: (space, idea, stopped, onCall) => workOf(space, idea, () => false, stopped, onCall), retry: checkRetry, changed: deps.changed });
   /** The job as its lesson's check sees it: the check ends with it, and shows in its state. */
@@ -547,14 +392,14 @@ export function createLessons(deps: LessonsDeps): Lessons {
     }
     const failed = had?.state.phase === "failed" ? had : null;
     const job: Job = { idea, state: { phase: "writing", step: "lesson", preview: null, status: null, checking: false, error: null }, asked, again, stopped: false, stop: () => {}, space, done: Promise.resolve(), kept: failed?.kept ?? null,
-      work: workOf(space, idea, () => job.asked, () => job.stopped),
+      work: workOf(space, idea, () => job.asked, () => job.stopped, (stop) => (job.stop = stop)),
     };
     jobs.set(idea, job);
     const release = deps.models.reserveWork(job.work);
     notify();
     job.done = (async () => {
       try {
-        const outcome = await write(job, handle, idea, again);
+        const outcome = await writeLesson({ teaching: deps.teaching, rules: deps.rules, changed: deps.changed, show: (change) => setState(job, change) }, job, handle, idea);
         if (job.stopped) throw new Stopped();
         jobRetry.clear(idea);
         if (outcome === "split") {
