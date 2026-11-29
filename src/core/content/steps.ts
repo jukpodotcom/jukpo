@@ -25,6 +25,8 @@
  * sentence end, at its end. Anything else is never joined to anything.
  */
 
+import { pieces } from "./rich";
+
 /** `line` with `code` spans and $maths$ blanked to spaces of the same length, so markers inside them are not found. */
 const masked = (line: string): string => line.replace(/`[^`]*`|\$[^$]*\$/g, (m) => " ".repeat(m.length));
 
@@ -66,27 +68,24 @@ function bulleted(line: string): string[] | null {
 
 /** `text` with inline numbered steps and bullets each on their own line; everything else untouched. */
 export function listed(text: string): string {
-  let fenced = false;
   let maths = false;
-  return text
-    .split("\n")
-    .flatMap((line) => {
-      if (/^\s*(```|~~~)/.test(line)) {
-        fenced = !fenced;
-        return [line];
-      }
-      // A `$$` block is maths, and a table row is a table's: neither is prose to be set into steps.
-      const t = line.trim();
-      if (!fenced && t.startsWith("$$") && !t.includes("$$", 2)) {
-        maths = !maths;
-        return [line];
-      }
-      if (maths && t.includes("$$")) {
-        maths = false;
-        return [line];
-      }
-      if (fenced || maths || t.startsWith("|") || /^( {4}|\t|#|>)/.test(line)) return [line];
-      return numbered(line) ?? bulleted(line) ?? [line];
+  return pieces(text)
+    .flatMap((p) => {
+      if (p.code) return p.lines;
+      return p.lines.flatMap((line) => {
+        // A `$$` block is maths, and a table row is a table's: neither is prose to be set into steps.
+        const t = line.trim();
+        if (t.startsWith("$$") && !t.includes("$$", 2)) {
+          maths = !maths;
+          return [line];
+        }
+        if (maths && t.includes("$$")) {
+          maths = false;
+          return [line];
+        }
+        if (maths || t.startsWith("|") || /^( {4}|\t|#|>)/.test(line)) return [line];
+        return numbered(line) ?? bulleted(line) ?? [line];
+      });
     })
     .join("\n");
 }
@@ -109,7 +108,8 @@ function read(lines: readonly string[]): Paragraph {
   const plain =
     only !== null &&
     !/^\s/.test(only) &&
-    !/^([-*+\u2022] |\d{1,9}[.)] |#|>|\||```|~~~|\$\$)/.test(t) &&
+    !/^([-*+\u2022] |\d{1,9}[.)] |#|>|\||\$\$)/.test(t) &&
+    !pieces(t)[0]!.code &&
     !/^(\*\*|__|\*|_)[^*_][\s\S]*\1$/.test(t) &&
     !/:\W*$/.test(t);
   if (!plain) return { lines, prose: false, sentences: 0 };
@@ -125,22 +125,27 @@ export function paragraphs(text: string): Paragraph[] {
 function blocksOf(text: string): { gap: string; lines: string[] }[] {
   const out: { gap: string; lines: string[] }[] = [];
   let gap = "";
-  let open: string | null = null;
   let current: string[] | null = null;
-  for (const line of text.split("\n")) {
-    if (open === null && line.trim() === "") {
-      current = null;
-      gap += `${line}\n`;
-      continue;
-    }
+  const add = (line: string): void => {
     if (current === null) {
       current = [];
       out.push({ gap, lines: current });
       gap = "";
     }
     current.push(line);
-    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence && (open === null || (fence[0] === open[0] && fence.length >= open.length && line.trim() === fence))) open = open === null ? fence : null;
+  };
+  for (const p of pieces(text)) {
+    if (p.code) {
+      p.lines.forEach(add);
+      continue;
+    }
+    for (const line of p.lines) {
+      if (line.trim() !== "") add(line);
+      else {
+        current = null;
+        gap += `${line}\n`;
+      }
+    }
   }
   return out;
 }

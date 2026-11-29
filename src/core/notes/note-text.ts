@@ -11,6 +11,8 @@
  * has nothing in it (it is not findable, and a closed card says so).
  */
 
+import { pieces } from "../content/rich";
+
 /** The note without its `# title` first line, trimmed. */
 export const bodyOf = (text: string): string => text.replace(/^# .*(\r?\n|$)/, "").trim();
 
@@ -25,9 +27,11 @@ const MARKS = /^(?:#{1,6}\s+|>+\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+/;
  * Empty when the note has only its title.
  */
 export function firstLine(text: string): string {
-  for (const line of bodyOf(text).split(/\r?\n/)) {
+  // A fence's own lines say how to draw, not what the note says; the code inside them does.
+  const lines = pieces(bodyOf(text).replace(/\r\n/g, "\n")).flatMap((p) => (p.code ? p.lines.slice(1, p.closed ? -1 : undefined) : p.lines));
+  for (const line of lines) {
     // Marks that only say how to draw (`**`, `` ` ``, `[text](address)`) are not part of what a closed card says.
-    if (/^\s*(```|~~~|\$\$)/.test(line)) continue;
+    if (/^\s*\$\$/.test(line)) continue;
     const plain = line.trim().replace(MARKS, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`/g, "").trim();
     if (plain !== "") return Array.from(plain).slice(0, 140).join("");
   }

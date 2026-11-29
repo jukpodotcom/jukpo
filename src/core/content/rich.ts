@@ -4,8 +4,9 @@
  * (raw HTML and images taken out, an unclosed code fence closed), and what a
  * Mermaid diagram may be (a few kinds, bounded in size, no click handlers).
  *
- * Hides: the list of diagram kinds, the size limits, the shape of a fence, and
- * how a diagram's source is cleaned. The renderer (`src/ui/content/prose`) and every
+ * Hides: the list of diagram kinds, the size limits, the shape of a fence (every
+ * module that must step around code asks `pieces`), and how a diagram's source
+ * is cleaned. The renderer (`src/ui/content/prose`) and every
  * validator ask here, so what the prompt promises, what a reply is held to and
  * what is drawn cannot drift apart.
  *
@@ -34,7 +35,7 @@ Keep it short: a card is read in a minute. Use these only where they teach bette
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
 
 /** One piece of a text: ordinary lines, or a fenced block (opening line to closing line, or to the end if never closed). */
-interface Piece {
+export interface Piece {
   readonly code: boolean;
   readonly lines: string[];
   /** The block's language (the first word of its info string), lower case; "" for none or for text. */
@@ -42,7 +43,11 @@ interface Piece {
   readonly closed: boolean;
 }
 
-function pieces(text: string): Piece[] {
+/**
+ * `text` cut into its pieces, in order; joined back with "\n" they are `text`.
+ * A fence closes only on a bare line of the same character, at least as long.
+ */
+export function pieces(text: string): Piece[] {
   const out: Piece[] = [];
   let open: { fence: string; piece: Piece } | null = null;
   for (const line of text.split("\n")) {
