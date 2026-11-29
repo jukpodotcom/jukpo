@@ -12,8 +12,9 @@
  * bank's size (`refillNeed`: how many more), and when it is about to run out
  * (`runningOut`: fewer unseen practice questions than the rules'
  * `refillBelow`, or, once practised, no unused transfer case), which is the
- * only moment a bank is topped up without the learner asking; and, before a
- * lesson is ready, what its first practice needs (`firstNeed`). It reads the replayed state and the rules and `now`; it
+ * only moment a bank is topped up without the learner asking; before a
+ * lesson is ready, what its first practice needs (`firstNeed`); and what a refill request says of each key point it writes
+ * for (`refillAsk`: its need, and what its bank already has). It reads the replayed state and the rules and `now`; it
  * writes nothing and asks no model.
  *
  * What a caller may rely on: every function is pure and returns the same for
@@ -24,7 +25,7 @@
 import type { KeyPointId, QuestionId } from "../ids";
 import type { KeyPointView, IdeaView, AttemptView } from "../record/replay";
 import type { Question } from "../types";
-import { varietyOf } from "./kinds";
+import { kindOf, varietyOf, type KindFacts } from "./kinds";
 import type { Rules } from "./rules";
 
 const DAY = 86_400_000;
@@ -132,6 +133,28 @@ export function refillNeed(point: KeyPointView, now: number, rules: Rules): { pr
     weightOf(point),
     rules,
   );
+}
+
+/** What a key point needs written: practice questions, and whether a transfer case. */
+type Need = { readonly practice: number; readonly transfer: boolean };
+
+/**
+ * A refill request's key points, the one place they are built (a first bank topped up, upkeep): each of `points` that `need`
+ * says is short, in order, with what `bankOf` it already holds (the types used and the prompts, so none is repeated, and the
+ * kinds, so the cap on one kind counts them), and the words of the rest (`others`, for telling apart).
+ */
+export function refillAsk<P extends { readonly id: KeyPointId; readonly text: string }, Q extends KindFacts & { readonly prompt: string }>(
+  points: readonly P[],
+  bankOf: (point: P) => readonly Q[],
+  need: (point: P) => Need | null,
+): { points: { point: P; need: Need; have: { types: string[]; prompts: string[]; kinds: string[] } }[]; others: string[] } {
+  const short = points.flatMap((point) => {
+    const needs = need(point);
+    if (!needs) return [];
+    const mine = bankOf(point);
+    return [{ point, need: needs, have: { types: [...new Set(mine.map((q) => q.type))], prompts: mine.map((q) => q.prompt), kinds: mine.flatMap((q) => kindOf(q) ?? []) } }];
+  });
+  return { points: short, others: points.filter((p) => !short.some((s) => s.point.id === p.id)).map((p) => p.text) };
 }
 
 /**
