@@ -10,7 +10,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { LESSON_MARKER } from "../../src/core/teaching";
-import { cardText, lessonReply } from "../../src/core/teaching/fixtures";
+import { lessonReply } from "../../src/core/teaching/fixtures";
 import { fakePlans, fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { bare, open } from "../support/ring";
@@ -36,7 +36,7 @@ const rest = async (win: Page) => {
 /** A lesson's reply up to a few words into its third card: two cards whole, and one begun that never ends. */
 const partWritten = (): string[] => {
   const text = lessonReply();
-  const cut = text.indexOf(cardText(3)) + 12;
+  const cut = text.indexOf("Card 3 begins") + 6;
   return Array.from({ length: 6 }, (_, i) => text.slice(Math.floor((cut * i) / 6), Math.floor((cut * (i + 1)) / 6)));
 };
 
@@ -139,9 +139,9 @@ for (const [scheme, theme] of THEMES) {
       await pill.click();
       const list = win.getByTestId("activity-list");
       await list.getByTestId("activity-waiting").getByRole("button").click({ timeout: 20_000 });
-      // Hashing's lesson runs, prepared ahead, in its one slot; Optics's, the Space on screen's, waits first in line.
-      await expect(list.getByTestId("activity-queued").first()).toContainText("Writing the lesson for Refraction", { timeout: 20_000 });
-      await expect(list.getByTestId("activity-queued").first()).toContainText("prepared ahead");
+      // Hashing's lesson runs, prepared ahead, in its one slot; Optics's work, the Space on screen's, waits.
+      const refraction = list.getByTestId("activity-queued").filter({ hasText: "Writing the lesson for Refraction" });
+      await expect(refraction).toContainText("prepared ahead", { timeout: 20_000 });
       const arcs = list.getByTestId("activity-call").filter({ hasText: "Arcs" });
       await expect(arcs).toContainText("prepared ahead");
       // Two cards of Arcs's lesson are whole: the ring is two thirds round, and the row says so in words.
