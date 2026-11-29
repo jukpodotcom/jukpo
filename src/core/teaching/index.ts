@@ -90,6 +90,7 @@ export function createTeaching(models: Models): Teaching {
       json: true,
       about,
       work,
+      read,
       onText: (piece) => {
         text += piece;
         if (!settled) onText?.(text);
@@ -97,11 +98,8 @@ export function createTeaching(models: Models): Teaching {
       ...(onStatus ? { onStatus: (status: ModelStatus) => !settled && onStatus(status) } : {}),
       ...(progress ? { progress } : {}),
     });
-    const result = (async () => {
-      // The author is the model that answered this call, not the one a later read of the settings would name.
-      const { text, by } = await reply.result;
-      return { value: models.checked(task, read(text)), by };
-    })();
+    // The author is the model that answered this call, not the one a later read of the settings would name.
+    const result = reply.result;
     void result.then(() => (settled = true), () => (settled = true));
     return { result, stop: () => reply.stop() };
   }
@@ -208,11 +206,8 @@ export function createTeaching(models: Models): Teaching {
     whole: (input, work) => run(WHOLE_TASK, wholeRequest(input), aboutOf(input), (t) => readWhole(t, input), undefined, undefined, work),
     check(input, writtenBy, work) {
       const request = checkRequest(input);
-      const reply = models.askElsewhere(CHECK_TASK, providerOf(writtenBy), request.system, request.messages, { json: true, about: aboutOf(input), work });
-      const result = reply.result.then(({ text, independent, by }) => {
-        const verdict = models.checked(CHECK_TASK, readCheck(text, input));
-        return { value: { verdict, independent }, by };
-      });
+      const reply = models.askElsewhere(CHECK_TASK, providerOf(writtenBy), request.system, request.messages, { json: true, about: aboutOf(input), work, read: (text) => readCheck(text, input) });
+      const result = reply.result.then(({ value, independent, by }) => ({ value: { verdict: value, independent }, by }));
       result.catch(() => undefined);
       return { result, stop: () => reply.stop() };
     },

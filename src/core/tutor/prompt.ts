@@ -145,8 +145,8 @@ export const request = {
   ask: (context: TutorContext, question: string, passage?: string | null): { system: SystemPrompt; messages: ChatMessage[] } => ({ system: ASK_PROMPT, messages: data(context, { question: cut(question.trim(), MAX_QUESTION_CHARS), ...about(passageOf(passage)) }) }),
 };
 
-/** A finished reply as the learner reads it, or a sentence saying why not. */
-export function readReply(text: string): string | { refused: string } {
+/** A finished reply as the learner reads it (`said`), or a sentence saying why not. */
+export function readReply(text: string): { readonly said: string } | string {
   const out = repairMarkdown(text.trim());
-  return out === "" ? { refused: "The tutor sent nothing back. Try again." } : out;
+  return out === "" ? "The tutor sent nothing back. Try again." : { said: out };
 }

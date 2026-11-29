@@ -172,7 +172,7 @@ describe("the independent check", () => {
   it("asks its own model when it is on another provider than the writer's, and says it is independent", async () => {
     const { port, models } = await two();
     const got = await models.askElsewhere("idea.check", "claude", prompt, user).result;
-    expect(got).toEqual({ text: "ok", independent: true, by: { provider: "codex", model: "gpt" } });
+    expect(got).toEqual({ value: "ok", independent: true, by: { provider: "codex", model: "gpt" } });
     expect(port.models.requests[0]?.model).toEqual({ provider: "codex", model: "gpt" });
   });
   it("uses its own model and says it is not independent when no tier is on another provider", async () => {
@@ -194,36 +194,29 @@ describe("the independent check", () => {
 });
 
 describe("a refused reply", () => {
-  it("is INVALID as it was; for a changed task it says what was changed may be why, and from the second refusal in a row the listeners hear", async () => {
+  it("is INVALID as it was; for a changed task as it was sent it says what was changed may be why, and from the second refusal in a row the listeners hear", async () => {
     const port = fakePort();
     await choose(port, "standard", "sonnet");
     const { models } = createCore(port);
     const heard: string[] = [];
     models.onCustomFailing((task) => heard.push(task));
-    const refusal = (task: Parameters<typeof models.checked>[0]) => {
-      try {
-        models.checked(task, "No cards.");
-      } catch (e) {
-        return (e as ModelError).message;
-      }
-      return "";
-    };
-    expect(refusal("idea.lesson")).toBe("No cards.");
+    const refusal = (task: "idea.lesson") => models.ask(task, prompt, user, { read: () => "No cards." }).result.then(() => "", (e: unknown) => (e as ModelError).message);
+    expect(await refusal("idea.lesson")).toBe("No cards.");
     await models.setTaskInstructions("idea.lesson", "Write one card only.");
-    await models.ask("idea.lesson", prompt, user).result;
-    expect(refusal("idea.lesson")).toMatch(/^No cards\. .*instructions were changed.*may be why/);
+    expect(await refusal("idea.lesson")).toMatch(/^No cards\. .*instructions were changed.*may be why/);
     expect(heard).toEqual([]);
     // A reply that passes ends the run: two refusals apart are not "keeps failing".
-    expect(models.checked("idea.lesson", { ok: 1 })).toEqual({ ok: 1 });
-    refusal("idea.lesson");
+    expect((await models.ask("idea.lesson", prompt, user, { read: () => ({ ok: 1 }) }).result).value).toEqual({ ok: 1 });
+    await refusal("idea.lesson");
     expect(heard).toEqual([]);
-    refusal("idea.lesson");
+    await refusal("idea.lesson");
     expect(heard).toEqual(["idea.lesson"]);
     await models.setTaskInstructions("idea.lesson", null);
-    expect(refusal("idea.lesson")).toBe("No cards.");
+    expect(await refusal("idea.lesson")).toBe("No cards.");
     await models.setTaskModel("idea.lesson", { provider: "codex", model: "gpt" });
-    await models.ask("idea.lesson", prompt, user).result;
-    expect(refusal("idea.lesson")).toMatch(/moved to another model.*may be why/);
+    expect(await refusal("idea.lesson")).toMatch(/moved to another model.*may be why/);
+    // A refusal is the task's: the call itself was answered.
+    expect(models.activity.view().recent[0]?.outcome).toEqual({ kind: "done" });
   });
 
   it("a redraft is sent with the area draft's instructions, and has none of its own", async () => {
@@ -234,7 +227,7 @@ describe("a refused reply", () => {
     await models.ask("area.redraft", prompt, user).result;
     expect(port.models.requests[0]?.system).toBe(`Small ideas, please.\n\n${FIXED}`);
     await expect(models.setTaskInstructions("area.redraft", "x")).rejects.toMatchObject({ code: "INVALID" });
-    expect(() => models.checked("area.redraft", "Too big.")).toThrow(/instructions were changed/);
+    await expect(models.ask("area.redraft", prompt, user, { read: () => "Too big." }).result).rejects.toThrow(/instructions were changed/);
   });
 });
 
@@ -255,7 +248,7 @@ it("pieces reach onText as they are written, and json is passed only when asked"
   await choose(port, "standard", "sonnet");
   port.models.script = () => ["{", '"a":1', "}"];
   const seen: string[] = [];
-  const { text } = await createCore(port).models.ask("idea.lesson", prompt, user, { json: true, onText: (p) => seen.push(p) }).result;
+  const { value: text } = await createCore(port).models.ask("idea.lesson", prompt, user, { json: true, onText: (p) => seen.push(p) }).result;
   expect(seen).toEqual(["{", '"a":1', "}"]);
   expect(text).toBe('{"a":1}');
   expect(port.models.requests[0]?.json).toBe(true);
@@ -359,8 +352,8 @@ describe("model call admission", () => {
     expect(models.activity.view().queued).toEqual([]);
     calls[0]!.resolve("asked");
     calls[1]!.resolve("ahead");
-    expect((await promoted.result).text).toBe("asked");
-    expect((await ahead.result).text).toBe("ahead");
+    expect((await promoted.result).value).toBe("asked");
+    expect((await ahead.result).value).toBe("ahead");
     expect(models.activity.view().recent.map((c) => c.outcome?.kind)).toEqual(["done", "done"]);
     later.stop();
   });

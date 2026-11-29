@@ -125,6 +125,7 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
       began = now();
       const reply = models.ask(kind === "explain" ? EXPLAIN_TASK : ASK_TASK, asked.system, asked.messages, {
         about: { name: known.idea.title, space, idea },
+        read: readReply,
         onStatus: onThoughts((next) => {
           if (!alive() || stopped || text !== "") return;
           thoughts = next;
@@ -141,11 +142,9 @@ export function createTutor(models: Models, contextOf: (space: SpaceId, idea: Id
         stopped = true;
         reply.stop();
       };
-      const { text: whole } = await reply.result;
+      const { value } = await reply.result;
       if (!alive()) return;
-      const read = readReply(whole);
-      if (typeof read === "string") done(read);
-      else publish({ ...base, status: "failed", text: "", error: read.refused });
+      done(value.said);
     } catch (e) {
       if (!alive()) return;
       const error = toModelError(e);

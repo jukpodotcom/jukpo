@@ -54,7 +54,7 @@ import { createScheduler, NEAR, type CallRequest, type Work } from "./scheduler"
 export { ModelError, toModelError, NEAR };
 export type { Work };
 
-export interface AskOptions {
+export interface AskOptions<T = string> {
   /** Ask for one JSON value and nothing else. The text comes back as written; parsing it is the caller's. */
   readonly json?: boolean;
   /** Each piece of the reply as it is written. */
@@ -67,6 +67,13 @@ export interface AskOptions {
   readonly about?: About;
   /** The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked for it, on what is on screen. */
   readonly work?: Work;
+  /**
+   * The task's checks: the value read from the whole reply (`by` answered it), or why it was refused, a sentence safe to show. A value
+   * is the reply's (and the task's run of refusals ends); a refusal rejects it as INVALID. If the learner changed the task as it was
+   * sent, the error says that may be why, and from the second refusal in a row `onCustomFailing`'s listeners hear of it. A refusal
+   * is the task's, not the call's: the model work feed says the call was answered. None: the value is the text as written.
+   */
+  readonly read?: (text: string, by: ModelRef) => T | string;
 }
 
 /**
@@ -82,15 +89,15 @@ export function onThoughts(listener: (thoughts: string) => void): (status: Model
   };
 }
 
-/** One reply under way for a task: the text, and the model that answered it, as resolved for this very call. */
-interface Reply {
-  readonly result: Promise<{ readonly text: string; readonly by: ModelRef }>;
+/** One reply under way for a task: the value read from it, and the model that answered it, as resolved for this very call. */
+interface Reply<T> {
+  readonly result: Promise<{ readonly value: T; readonly by: ModelRef }>;
   stop(): void;
 }
 
 /** A reply from a model on another provider than the one named, if any tier has one. */
-interface ElsewhereReply {
-  readonly result: Promise<{ readonly text: string; readonly independent: boolean; readonly by: ModelRef }>;
+interface ElsewhereReply<T> {
+  readonly result: Promise<{ readonly value: T; readonly independent: boolean; readonly by: ModelRef }>;
   stop(): void;
 }
 
@@ -110,22 +117,16 @@ export interface Models {
    * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
    */
-  ask(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): Reply;
+  ask<T = string>(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): Reply<T>;
   /**
    * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote:
    * the task's own model first, then each tier's. If none is elsewhere, the task's own model answers and `independent` is false.
    */
-  askElsewhere(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions): ElsewhereReply;
-  /**
-   * What the task's checks made of a reply: `outcome` is the value read from it, or why it was refused (a sentence safe to show).
-   * A value is returned (and the task's run of refusals ends); a refusal is thrown as INVALID. If the learner changed the task, the
-   * error says that may be why, and from the second refusal in a row `onCustomFailing`'s listeners hear of it.
-   */
-  checked<T>(task: TaskId, outcome: T | string): T;
+  askElsewhere<T = string>(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): ElsewhereReply<T>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
   onCustomFailing(listener: (task: TaskId) => void): () => void;
   /** One reply from `tier`'s model with `system` as it is: for the diagnostics page, which is no task. */
-  askTier(tier: Tier, system: string, messages: readonly ChatMessage[], options?: AskOptions): Completion;
+  askTier(tier: Tier, system: string, messages: readonly ChatMessage[], options?: Omit<AskOptions, "read">): Completion;
   /** What the learner changed about each task on this device. */
   taskSettings(): Promise<TaskSettings>;
   /** Moves a task to another tier or a model of its own; null puts it back on its own tier. Rejects with INVALID for a task, tier or provider that does not exist. */
@@ -308,7 +309,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   };
 
   /** One reply from `answerer`'s model. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (track: Track, answerer: Answerer, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void): Promise<string> => {
+  const send = async (track: Track, answerer: Answerer, task: string, system: string, messages: readonly ChatMessage[], options: Omit<AskOptions, "read">, began: (inner: Completion) => void): Promise<string> => {
     const { model: choice, label } = answerer;
     await workLoaded;
     const work = options.work;
@@ -339,17 +340,37 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
+  /** What the task's checks made of a reply (`AskOptions.read`), judged by the settings `sent` it was sent with. */
+  const checked = <T>(task: TaskId, sent: TaskSettings, outcome: T | string): T => {
+    if (typeof outcome !== "string") {
+      refusals.delete(task);
+      return outcome;
+    }
+    const setting = changed(tasks, sent, task);
+    if (!setting) throw new ModelError("INVALID", outcome);
+    const count = (refusals.get(task) ?? 0) + 1;
+    refusals.set(task, count);
+    if (count >= 2) for (const listener of [...listeners]) listener(task);
+    throw new ModelError("INVALID", `${outcome} ${mayBeWhy(setting)}`);
+  };
+  /** `call`'s reply with its value: read by `read` once the call has ended (so the feed counts it answered), else the text. */
+  const reading = <T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(task: TaskId, read: AskOptions<T>["read"], call: { result: Promise<R>; stop(): void }) => {
+    const result = call.result.then(({ text, sent, ...rest }) => ({ ...rest, value: read ? checked(task, sent, read(text, rest.by)) : (text as T) }));
+    // A reply nobody awaits (stopped, then forgotten) must not be an unhandled rejection.
+    result.catch(() => undefined);
+    return { result, stop: call.stop };
+  };
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
     const track = tracking(task, options.about, options.work);
-    return deferred(track, async (stopped, began) => {
+    return reading(task, options.read, deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
       const answerer = resolveTask(tasks, tiers, s, task);
       if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
       const text = await send(track, answerer, task, promptOf(s, task, system), messages, options, began);
-      return { text, by: refOf(answerer.model) };
-    });
+      return { text, by: refOf(answerer.model), sent: s };
+    }));
   };
 
   return {
@@ -383,7 +404,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     ask,
     askElsewhere(task, notProvider, system, messages, options = {}) {
       const track = tracking(task, options.about, options.work);
-      return deferred(track, async (stopped, began) => {
+      return reading(task, options.read, deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tasks, tiers, s, task);
         // The task's own model first, then each tier's.
@@ -394,20 +415,8 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         // The task's own answerer keeps its label; another tier's model checking elsewhere has none.
         const label = own && use.provider === own.model.provider && use.model === own.model.model ? own.label : null;
         const text = await send(track, { model: use, label }, task, promptOf(s, task, system), messages, options, began);
-        return { text, independent: elsewhere !== undefined, by: refOf(use) };
-      });
-    },
-    checked<T>(task: TaskId, outcome: T | string): T {
-      if (typeof outcome !== "string") {
-        refusals.delete(task);
-        return outcome;
-      }
-      const setting = changed(tasks, held, task);
-      if (!setting) throw new ModelError("INVALID", outcome);
-      const count = (refusals.get(task) ?? 0) + 1;
-      refusals.set(task, count);
-      if (count >= 2) for (const listener of [...listeners]) listener(task);
-      throw new ModelError("INVALID", `${outcome} ${mayBeWhy(setting)}`);
+        return { text, independent: elsewhere !== undefined, by: refOf(use), sent: s };
+      }));
     },
     onCustomFailing(listener) {
       listeners.add(listener);

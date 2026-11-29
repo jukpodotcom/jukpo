@@ -96,6 +96,7 @@ export function createDrafting(models: Models): Drafting {
     const reply = models.ask(task, request.system, request.messages, {
       json,
       about,
+      read,
       ...(work ? { work } : {}),
       ...(onThinking ? { onStatus: onThoughts((t) => !settled && onThinking(t)) } : {}),
       onText: (piece) => {
@@ -108,9 +109,7 @@ export function createDrafting(models: Models): Drafting {
         onPartial(partial);
       },
     });
-    const result = reply.result.then(({ text: whole, by }) => {
-      return models.checked(task, read(whole, by));
-    });
+    const result = reply.result.then(({ value }) => value);
     void result.then(() => (settled = true), () => (settled = true));
     return { result, stop: () => reply.stop() };
   }

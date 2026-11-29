@@ -30,7 +30,6 @@
  *   is empty is left out.
  */
 import type { KeyPointId, EventId } from "../ids";
-import { ModelError } from "../models/model-error";
 import type { Models, Work } from "../models/models";
 import type { Grade, Mark, ModelRef } from "../types";
 import { findJson } from "../drafting/json";
@@ -117,7 +116,9 @@ export const GRADE_ROWS: readonly TaskInfo[] = [
 ];
 
 const MARKS: readonly (Mark | "untested")[] = ["gotIt", "mostly", "partly", "notYet", "untested"];
-const refused = (why: string): ModelError => new ModelError("INVALID", `The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);
+/** A refusal, thrown from deep in the reading and caught at its edge (`readGrades`), which returns its sentence. */
+class Refused extends Error {}
+const refused = (why: string): Refused => new Refused(`The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);
 
 /** The labels a batch is shown under: answers A1… in order, key points P1… by first appearance. */
 function labelled(asks: readonly GradeAsk[]): { readonly points: ReadonlyMap<KeyPointId, string>; readonly answerLabel: (i: number) => string } {
@@ -151,8 +152,17 @@ function optional(o: Record<string, unknown>, field: string, max: number): strin
   return typeof v === "string" && v.trim() !== "" ? repairMarkdown(sentence(v, max)) : undefined;
 }
 
-/** A reply read against the batch it answers: one `Graded` per ask, or an `INVALID` `ModelError`. */
-export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] {
+/** A reply read against the batch it answers: one `Graded` per ask, or why it was refused (a sentence for the learner). */
+export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] | string {
+  try {
+    return gradesOf(text, asks);
+  } catch (e) {
+    if (e instanceof Refused) return e.message;
+    throw e;
+  }
+}
+
+function gradesOf(text: string, asks: readonly GradeAsk[]): Graded[] {
   const { points: pointLabels, answerLabel } = labelled(asks);
   const raw = asObject(findJson(text));
   const list = raw && Array.isArray(raw["answers"]) ? (raw["answers"] as unknown[]) : null;
@@ -191,18 +201,8 @@ export function readGrades(text: string, asks: readonly GradeAsk[]): Graded[] {
 }
 
 /** Asks the grading task's model to grade `asks` (`work`: given for grading the learner did not ask for; none: asked for); `by` is the model that answered, to be recorded with the grades. */
-export function gradeAnswers(models: Pick<Models, "ask" | "checked">, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
-  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length }, ...(work ? { work } : {}) });
-    // A reply that cannot be used is refused as the task's, so a custom prompt that may be why is said.
-  const result = call.result.then(({ text, by }) => {
-    let graded: Graded[] | string;
-    try {
-      graded = readGrades(text, asks);
-    } catch (e) {
-      if (!(e instanceof ModelError && e.code === "INVALID")) throw e;
-      graded = e.message;
-    }
-    return { graded: models.checked(GRADE_TASK, graded), by };
-  });
+export function gradeAnswers(models: Pick<Models, "ask">, asks: readonly GradeAsk[], work?: Work): { readonly result: Promise<{ readonly graded: Graded[]; readonly by: ModelRef }>; stop(): void } {
+  const call = models.ask(GRADE_TASK, GRADE_PROMPT, [{ role: "user", content: gradeMessage(asks) }], { json: true, about: { count: asks.length }, read: (text) => readGrades(text, asks), ...(work ? { work } : {}) });
+  const result = call.result.then(({ value, by }) => ({ graded: value, by }));
   return { result, stop: () => call.stop() };
 }
