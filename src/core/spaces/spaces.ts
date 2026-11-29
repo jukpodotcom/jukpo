@@ -1,7 +1,7 @@
 /**
  * The spaces/ folder owns the Spaces as the learner arranges them: making a
- * Space and drafting its areas and ideas (this module, its work in progress
- * kept in jobs), splits and merges
+ * Space and drafting its areas and ideas (this module, with names and overview,
+ * whose work in progress is kept in jobs), splits and merges
  * (splits), finding a Space, area or idea (search) and how each Space's page
  * was left (space-view). How a Space looks is look/'s, which drafting shares.
  *
@@ -31,24 +31,21 @@
  * drafts does nothing; opening it after a failure is Retry), and at most one idea
  * being added (adding another while one drafts does nothing).
  *
- * A name the learner types is tidied by the reply that drafts it (spelling, capitals and spacing only;
- * drafting/tidy.ts): an added idea is written under the tidied name, an added area takes it in the change that
- * writes its ideas. A tidied name the Space already has is a duplicate: an idea is refused, as for the learner's own
- * name, and an area (already written) keeps the learner's. When the name changed, `tidied` says so until the learner
- * keeps their own (`keepName`, a rename back) or puts it away; it is this window's, never written.
+ * How a name the learner types is tidied, and kept, is names'.
  */
 import type { Drafting, IdeaDraft, SpaceQuestion } from "../drafting";
-import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE, SANE_IDEAS, shortlist } from "../drafting";
+import { SANE_IDEAS } from "../drafting";
 import { line, sameKey, sentence } from "../drafting/text";
-import { isId, type AreaId, type IdeaId, type SpaceId } from "../ids";
+import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import { UNSORTED, type SpaceState } from "../record/replay";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { NEAR, type Models } from "../models/models";
-import { workError, type Refusals, type WorkError } from "../learner-message";
-import { createWorkStore, type Job } from "./jobs";
+import type { Models } from "../models/models";
+import { workError, type WorkError } from "../learner-message";
+import { createWorkStore, GONE, REFUSED, type Job } from "./jobs";
+import { ADD_LIMITS, createNames, newAreaProblem, newIdeaProblem } from "./names";
+import { createOverview } from "./overview";
 import type { By } from "../types";
 
 /** One area of a Space being made: what the model has drafted. */
@@ -122,25 +119,6 @@ interface Tidied {
   readonly learner: string;
   /** Why the learner's own could not be put back (the Space has another of that name now). */
   readonly problem?: string;
-}
-
-/** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
-export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
-
-/** Why a name cannot be an added area's (none: it can), besides the area `self` itself. Names are told apart ignoring case and spacing, as drafts are. */
-export function newAreaProblem(state: SpaceState, title: string, self?: AreaId): string | null {
-  const name = line(title, ADD_LIMITS.area.name);
-  if (name === "") return "Give the area a name.";
-  const same = state.areas.find((a) => a.id !== UNSORTED && a.id !== self && sameKey(a.title) === sameKey(name));
-  return same ? `This Space already has an area called “${same.title}”.` : null;
-}
-
-/** Why a name cannot be an added idea's, besides the idea `self` itself: an idea's name is unique in its Space (what builds on what is said by name). */
-export function newIdeaProblem(state: SpaceState, title: string, self?: IdeaId): string | null {
-  const name = line(title, ADD_LIMITS.idea.name);
-  if (name === "") return "Give the idea a name.";
-  const same = state.areas.flatMap((a) => a.ideas).find((i) => i.id !== self && sameKey(i.title) === sameKey(name));
-  return same ? `This Space already has an idea called “${same.title}”.` : null;
 }
 
 export interface SpaceWork {
@@ -219,7 +197,8 @@ export interface SpaceWorkApi {
   subscribe(listener: () => void): () => void;
 }
 
-interface WorkDeps {
+/** What the Spaces' work is given. */
+export interface WorkDeps {
   models: Models;
   drafting: Drafting;
   record(): LearningRecord | null;
@@ -243,19 +222,10 @@ const NONE: NewSpaceState = { ...COMPOSER, open: false, goal: "", hasModel: null
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
   list.map((a, i) => ({ key: `${draft}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" }));
 
-const GONE = "That Space or area is no longer there, so nothing was saved.";
-/** The record's refusals, in the learner's words. */
-const REFUSED: Refusals = {
-  "not-found": GONE,
-  "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
-};
-
 export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
   const store = createWorkStore({ newSpace: NONE, notice: null, opening: {}, areaDrafts: {}, adding: {}, tidied: {} });
   const { set, put, show } = store;
-  /** How near a Space's automatic work is: in the Space on screen, or elsewhere. */
-  const distance = (space: SpaceId) => () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere);
-
+  const { ensureOverview, proposeBridges } = createOverview(store, deps);
   let drafting: { stop(): void } | null = null;
   /** The lines that have been asked about: a line is asked about once, so a second go at it is mapped. */
   const asked = new Set<string>();
@@ -471,24 +441,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const job = store.job("adding", area);
       if (job) store.end(job);
     },
-    async keepName(id) {
-      const had = store.state().tidied[id];
-      const record = deps.record();
-      if (!had || !record) return;
-      try {
-        const space = record.space(had.space);
-        const now = await space.state();
-        const problem = isId("a", id) ? newAreaProblem(now, had.learner, id) : newIdeaProblem(now, had.learner, id as IdeaId);
-        if (problem) return put("tidied", id, { ...had, problem });
-        if (isId("a", id)) await space.set(id, { title: had.learner });
-        else await space.set(id as IdeaId, { title: had.learner });
-        put("tidied", id, null);
-        await deps.changed();
-      } catch (e) {
-        put("tidied", id, { ...had, problem: workError(e, REFUSED).message });
-      }
-    },
-    dismissTidied: (id) => put("tidied", id, null),
+    ...createNames(store, deps),
     forgetSpace: store.forget,
     subscribe: store.subscribe,
     dismissNotice() {
@@ -615,57 +568,6 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       if (error.code === "STOPPED") show(job, null);
       else failed(error);
       return null;
-    }
-  }
-
-  /** The Space's big picture, drafted and written once: asked for (part of making the Space, a Start), or prepared ahead (`ahead`: its page opened). */
-  async function ensureOverview(spaceId: SpaceId, ahead = false): Promise<void> {
-    const record = deps.record();
-    const under = store.job("overview", spaceId);
-    if (under) {
-      // Asked for while it is prepared ahead: it is the learner's now, as it is.
-      if (!ahead && !under.asked) {
-        under.asked = true;
-        deps.models.refreshWork();
-      }
-      return;
-    }
-    if (!record) return;
-    const job = store.begin("overview", spaceId, spaceId, !ahead);
-    try {
-      if (ahead && !(await deps.models.workSettings()).prepareAhead) return;
-      const space = record.space(spaceId);
-      const state = await space.state();
-      if (state.overview || state.areas.length === 0 || !store.live(job)) return;
-      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== UNSORTED).map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, { asked: () => job.asked, distance: distance(spaceId) });
-      job.stop = drafting.stop;
-      const draft = await drafting.result;
-      if (!store.live(job)) return;
-      // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.
-      // Inside the record's queue: if another window wrote one meanwhile, nothing is written. (Two windows starting at the same moment both ask; one writes.)
-      if (await space.setOverview(draft.markdown, draft.by, { ifMissing: true })) await deps.changed();
-    } catch {
-      // Not shown: nobody asked, and the next Start asks again.
-    } finally {
-      store.end(job);
-    }
-  }
-
-  /** The Fast tier chooses among the pairs the core shortlisted between this Space and the others. A failure is not shown: nobody asked. */
-  async function proposeBridges(record: LearningRecord, spaceId: SpaceId, areaId: AreaId): Promise<void> {
-    try {
-      if (!(await deps.models.workSettings()).prepareAhead) return;
-      // One reading: this Space, the others and the bridges between them.
-      const reading = await record.read();
-      const current = await reading.state(spaceId);
-      const others = await Promise.all(reading.spaces.filter((e) => e.status === "live" && e.id !== spaceId).map((e) => reading.state(e.id)));
-      if (!(await deps.models.workSettings()).prepareAhead) return;
-      const pairs = shortlist(current, areaId, others, await reading.bridges());
-      const drafts = await deps.drafting.bridges(pairs, { asked: () => false, distance: distance(spaceId) }).result;
-      for (const d of drafts) await record.addBridge([d.ends[0].id, d.ends[1].id], d.sentence, "model");
-      if (drafts.length > 0) await deps.changed();
-    } catch {
-      // Not shown, and not retried: the learner can still make a bridge by hand.
     }
   }
 }

@@ -8,9 +8,11 @@
  * Space gone, begun again) is told so by `live`, and changes nothing.
  *
  * What a caller may rely on: `end` is safe at any moment, on any job, live or not; `forget` ends every job of a
- * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away.
+ * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. A write of any of
+ * this work that the record refuses reads as `REFUSED` says.
  */
 import type { SpaceId } from "../ids";
+import type { Refusals } from "../learner-message";
 import type { SpaceWork } from "./spaces";
 
 /** What the jobs of each kind show, by area or Space (a big picture being written shows nothing). */
@@ -48,6 +50,13 @@ export interface WorkStore {
   /** The Space is gone: every job of it ends, and its tidied names are put away. */
   forget(space: SpaceId): void;
 }
+
+export const GONE = "That Space or area is no longer there, so nothing was saved.";
+/** The record's refusals, in the learner's words. */
+export const REFUSED: Refusals = {
+  "not-found": GONE,
+  "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
+};
 
 const idOf = (kind: Kind, key: string) => `${kind} ${key}`;
 
