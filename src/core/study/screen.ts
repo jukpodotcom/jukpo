@@ -53,7 +53,7 @@ const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>
 
 /** What a session holds that the page does not draw. */
 export interface Work {
-  gen: number; lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sitting: SittingId | null; sit: Sit | null;
+  gen: number; lesson: LessonRead | null; run: { id: SittingId; questions: readonly Question[]; attempts: EventId[] } | null; sit: Sit | null;
   /** The practice round: what the session asked, and the answers its tally counts (see answering.ts `inRound`). */
   readonly round: Round;
   /** An intent that moves the page on is under way in this session (see `once`). */
@@ -225,8 +225,8 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sitting, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
-      session = { space, idea, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
+      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
+      session = { space, idea, sitting, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
       for (const l of listeners) l();
       return g;
     },

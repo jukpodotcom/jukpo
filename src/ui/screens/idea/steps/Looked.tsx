@@ -5,7 +5,8 @@
  * you were" is always the way on.
  */
 import { useState } from "react";
-import type { IdeaSession, IdeaView, Look, Study } from "../../../../core";
+import type { IdeaSession, IdeaView, Look } from "../../../../core";
+import { useWorkspace } from "../../../app/workspace";
 import { ActivityHeader } from "../../../components/ActivityHeader";
 import { Button } from "../../../components/Button";
 import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
@@ -15,7 +16,8 @@ import { Prose } from "../../../content/prose/Prose";
 import { Highlightable } from "../Highlights";
 import { marksOn } from "./parts";
 
-export function Looked({ look, rules, highlights, study }: { look: Look; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"]; study: Study }) {
+export function Looked({ look, rules, highlights }: { look: Look; rules: IdeaSession["rules"]; highlights: IdeaView["highlights"] }) {
+  const { study } = useWorkspace();
   // Each Try again is a showing of its own: the question starts fresh.
   const [tries, setTries] = useState(0);
   const back = <Button variant="primary" autoFocus onClick={() => study.back()}>{PLAN.back}</Button>;
@@ -65,16 +67,16 @@ export function Looked({ look, rules, highlights, study }: { look: Look; rules: 
                 <div className="mt-2 overflow-hidden rounded-control border border-line">
                   {typedWords}
                   {/* The first answer is a past one: the session reports on the question asked again below it, so it carries no reports. */}
-                  <AskView ask={answered} study={study} rules={rules} showTag activity="practice" />
+                  <AskView ask={answered} rules={rules} showTag activity="practice" />
                 </div>
               </details>
               <Part><p data-testid="again-note" className="text-small text-faint">{PLAN.againNote}</p></Part>
-              <AskView key={tries} ask={again} study={study} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button>} />
+              <AskView key={tries} ask={again} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={canAgain ? tryAgain : <Button variant="quiet" onClick={() => study.back()}>{PLAN.back}</Button>} />
             </>
           ) : (
             <>
               {typedWords}
-              <AskView ask={answered} study={study} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={tryAgain} />
+              <AskView ask={answered} rules={rules} showTag activity="practice" reports={reportsOf(study)} next={back} leave={tryAgain} />
             </>
           )}
         </StepCard>

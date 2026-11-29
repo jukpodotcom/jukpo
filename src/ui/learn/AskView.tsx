@@ -35,10 +35,10 @@ import { TypedQuestion } from "./TypedQuestion";
 import { practiceNote } from "./tag";
 import { ACTIVITIES, KIND_HINT, PRACTICE, type ActivityKind } from "../app/words";
 import { askable } from "../content/selection";
+import { useWorkspace } from "../app/workspace";
 
 export interface AskProps {
   ask: Ask;
-  study: Study;
   rules: IdeaSession["rules"];
   /** Say whether the answer counts (practice and a sitting's questions). */
   showTag: boolean;
@@ -85,7 +85,8 @@ export function AskView(props: AskProps) {
   return <Body key={props.ask.question.id} {...props} />;
 }
 
-function Body({ ask, study, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {
+function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail, context, next, leave, quiet, reports }: AskProps) {
+  const { study } = useWorkspace();
   const q = ask.question;
   // A question of a kind with a name of its own is headed by it; the activity it is asked in follows.
   const kind = kindOf(q);

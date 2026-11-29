@@ -273,7 +273,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
     w.recall = null;
     // What the head offers besides the way on, never in a sitting (its way on is the sitting's own).
     const offers = head.headOf(r);
-    setStep(g, { kind: "end", level: r.learning.ideas.get(r.view.id)?.level ?? "learning", next: head.nextTitle(r.state, r.learning, r.view.id), ...(w.sitting !== null ? { practise: false, readAgain: false } : { practise: offers.practise, readAgain: offers.readLesson }) });
+    setStep(g, { kind: "end", level: r.learning.ideas.get(r.view.id)?.level ?? "learning", next: head.nextTitle(r.state, r.learning, r.view.id), ...(session.sitting !== null ? { practise: false, readAgain: false } : { practise: offers.practise, readAgain: offers.readLesson }) });
     deps.settle();
   };
 

@@ -84,7 +84,7 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
               <span className="font-medium text-ink">{found.i.title}</span>
             </nav>
           )}
-          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} onBack={back} /></SelectionTools>}
+          {!view || !found ? <p className="text-body text-soft">Reading this idea…</p> : !mine ? null : mine.error ? <ErrorPanel session={mine} study={ws.study} onBack={back} /> : <SelectionTools space={mine.space} study={ws.study} highlights={found.i.highlights}><Steps view={view} idea={found.i} session={mine} study={ws.study} /></SelectionTools>}
         </div>
       </div>
     </Frame>
@@ -139,7 +139,7 @@ function whereOf(where: IdeaSession["where"], looking: boolean): string {
 
 const stepKey = (step: IdeaSession["step"]): string => `${step.kind}:${"index" in step ? step.index : ""}:${"draft" in step ? step.draft : ""}:${"owed" in step ? step.owed : ""}`;
 
-function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study; onBack(): void }) {
+function Steps({ view, idea, session, study }: { view: SpaceView; idea: IdeaView; session: IdeaSession; study: Study }) {
   const step = session.step;
   const box = useRef<HTMLDivElement>(null);
   useFocusStays(box, stepKey(step));
@@ -178,8 +178,6 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
     );
   }
 
-  const leave = <Button variant="quiet" onClick={() => void study.toHead()}>Back to this idea</Button>;
-
   return (
     <>
       {/* During a walk the head is one line: the title, the level, and where the learner is. */}
@@ -189,7 +187,7 @@ function Steps({ view, idea, session, study, onBack }: { view: SpaceView; idea: 
       {notice}
       <PlanRail plan={session.plan} study={study}>
         <div ref={box} className="contents">
-        <StepBody step={step} session={session} study={study} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} leave={leave} onBack={onBack} />
+        <StepBody step={step} session={session} title={idea.title} kind={idea.kind ?? null} highlights={idea.highlights} />
         </div>
       </PlanRail>
       {session.tutor && <Tutor space={session.space} idea={idea.id} />}

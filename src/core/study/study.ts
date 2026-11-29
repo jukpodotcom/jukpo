@@ -227,6 +227,8 @@ export interface Head {
 export interface IdeaSession {
   readonly space: SpaceId;
   readonly idea: IdeaId;
+  /** The sitting the session is opened for, which hosts it (its ways on and out are the sitting's); null on the idea's own page. */
+  readonly sitting: SittingId | null;
   readonly step: Step;
   /** The lesson's writing, for the waiting screen and its Retry. */
   readonly lesson: LessonState | null;
@@ -680,7 +682,7 @@ export function createStudy(deps: StudyDeps): Study {
       if (step.kind === "end") return toHeadNow(c.g);
       if (step.kind === "practice") {
         // Misses in a row: the lesson is offered, not forced (a sitting has its own re-teach, and offers nothing here).
-        if (c.w.round.offer && !c.w.sitting) {
+        if (c.w.round.offer && !c.s.sitting) {
           const r = await read();
           if (!live(c.g) || !r) return;
           setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
@@ -860,14 +862,14 @@ export function createStudy(deps: StudyDeps): Study {
   function close(): void {
     const c = current();
     if (!c) return;
-    const { s, w: { sitting } } = c;
+    const { s } = c;
     screen.end();
     screen.notify();
     deps.lessons.focus(null);
     deps.reads.hide(s.idea);
     // A sitting's answers are read when it closes, in batches, not each time it moves to another idea.
     // Grading is the model's and asked for, not waited on: what it could not read waits for the next flush.
-    if (sitting === null) void deps.grading.flush(s.space).catch(() => undefined);
+    if (s.sitting === null) void deps.grading.flush(s.space).catch(() => undefined);
   }
 
   /**
@@ -876,7 +878,7 @@ export function createStudy(deps: StudyDeps): Study {
    */
   async function enter(space: SpaceId, idea: IdeaId, sitting: SittingId | null): Promise<number | null> {
     const open = current();
-    if (open && open.s.space === space && open.s.idea === idea && open.w.sitting === sitting) return open.g;
+    if (open && open.s.space === space && open.s.idea === idea && open.s.sitting === sitting) return open.g;
     close();
     const g = screen.start(space, idea, sitting);
     // The idea on screen goes first in the waiting line; the ideas after it are prepared ahead, quietly, so the next one is

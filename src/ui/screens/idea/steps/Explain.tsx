@@ -4,8 +4,7 @@
  * the lesson's end (`End`): where the idea stands, a line on practising now or coming back, and the way on (the next
  * idea, Practice this, Read it again).
  */
-import type { ReactNode } from "react";
-import type { IdeaKind, IdeaSession, Study } from "../../../../core";
+import type { IdeaKind, IdeaSession } from "../../../../core";
 import { Button } from "../../../components/Button";
 import { Chip } from "../../../components/Marks";
 import { STANDING_COLOUR } from "../../../components/Standing";
@@ -13,50 +12,53 @@ import { Eyebrow, Foot, Part, StepCard } from "../../../components/StepCard";
 import { AskView, reportsOf } from "../../../learn/AskView";
 import { EXPLAIN_HINT, LESSON_END, LEVEL_WORDS, WHERE } from "../../../app/words";
 import { useWorkspace } from "../../../app/workspace";
-import { PinnedGuess, type StepOf } from "./parts";
+import { Leave, PinnedGuess, useWaysOut, type StepOf } from "./parts";
 
-export function Explain({ step, kind, guess, rules, study, leave }: { step: StepOf<"explain">; kind: IdeaKind | null; guess: string; rules: IdeaSession["rules"]; study: Study; leave: ReactNode }) {
+export function Explain({ step, kind, guess, rules }: { step: StepOf<"explain">; kind: IdeaKind | null; guess: string; rules: IdeaSession["rules"] }) {
+  const { study } = useWorkspace();
   return (
     <>
       <PinnedGuess guess={guess} folded={step.ask.stage !== "asking"} />
       <StepCard label={WHERE.wrapUp} testId="explain">
         <AskView
           ask={step.ask}
-          study={study}
           rules={rules}
           showTag
           activity="explain"
           reports={reportsOf(study)}
           {...(kind ? { hint: EXPLAIN_HINT[kind] } : {})}
           next={<Button variant="primary" autoFocus onClick={() => void study.next()}>Next</Button>}
-          leave={leave}
+          leave={<Leave />}
         />
       </StepCard>
     </>
   );
 }
 
-export function Recall({ step, rules, study, leave }: { step: StepOf<"recall">; rules: IdeaSession["rules"]; study: Study; leave: ReactNode }) {
+export function Recall({ step, rules }: { step: StepOf<"recall">; rules: IdeaSession["rules"] }) {
+  const { study } = useWorkspace();
   return (
     <StepCard label={WHERE.wrapUp} testId="recall">
       <AskView
         ask={step.ask}
-        study={study}
         rules={rules}
         showTag
         activity="missed"
         reports={reportsOf(study)}
         {...(step.of > 1 ? { detail: `${step.n} of ${step.of}` } : {})}
         next={<Button variant="primary" autoFocus onClick={() => void study.next()}>{step.n < step.of ? "Next" : "Done"}</Button>}
-        leave={leave}
+        leave={<Leave />}
       />
     </StepCard>
   );
 }
 
 /** The lesson's completion card. The result and next idea are information; Continue/Done is primary, practice is secondary, and review/back are quiet ways away. */
-export function End({ step, session, title, study, sitting, leave }: { step: StepOf<"end">; session: IdeaSession; /** The idea's title. */ title: string; study: Study; sitting: boolean; leave: ReactNode }) {
+export function End({ step, session, title }: { step: StepOf<"end">; session: IdeaSession; /** The idea's title. */ title: string }) {
   const ws = useWorkspace();
+  const study = ws.study;
+  // In a sitting, the way on is the sitting's: no next idea, and its Stop beside Next.
+  const sitting = useWaysOut().inSitting;
   const next = step.next;
   const quiet = !sitting && (
     <>
@@ -87,7 +89,7 @@ export function End({ step, session, title, study, sitting, leave }: { step: Ste
           <Button variant="primary" autoFocus onClick={() => ws.go({ page: "idea", space: session.space, idea: next.idea })}>{LESSON_END.continue}</Button>
         )}
         {step.practise && <Button variant="secondary" onClick={() => void study.practice()}>{LESSON_END.practise}</Button>}
-        {sitting && leave}
+        {sitting && <Leave />}
       </Foot>
     </StepCard>
   );

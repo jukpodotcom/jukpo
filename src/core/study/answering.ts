@@ -28,7 +28,7 @@
  */
 import { answer, feedback, markPointsOf, type AnswerOptions, type Answered } from "./answers";
 import { dispute } from "../grading";
-import type { EventId, IdeaId, KeyPointId, OptionId, SpaceId } from "../ids";
+import type { EventId, IdeaId, KeyPointId, OptionId, SittingId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { checkFill, fillAnswer } from "../learning/fill";
 import { checkTap, tapAnswer, tapGrade } from "../learning/taps";
@@ -52,6 +52,8 @@ interface Given {
   readonly space: SpaceId;
   readonly idea: IdeaId;
   readonly handle: SpaceHandle;
+  /** The sitting it was given in; null in free study. */
+  readonly sitting: SittingId | null;
   /** The session it was given in: its round counts the answer even if the screen has moved on. */
   readonly w: Work;
   readonly inLesson: boolean;
@@ -88,15 +90,15 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     if (!session || !work || !handle) return null;
     if (session.look) {
       // A past question asked again: practice, outside any run, and of the sitting it is in.
-      const how: How = work.sitting ? { practice: "reAsk", via: "sitting", sitting: work.sitting } : { practice: "reAsk", via: "free" };
-      return { space: session.space, idea: session.idea, handle, w: work, inLesson: false, explain: false, how, where: "look" };
+      const how: How = session.sitting ? { practice: "reAsk", via: "sitting", sitting: session.sitting } : { practice: "reAsk", via: "free" };
+      return { space: session.space, idea: session.idea, handle, sitting: session.sitting, w: work, inLesson: false, explain: false, how, where: "look" };
     }
     const inLesson = asks.inLessonStep();
     const { practice } = asks.deviceReason(session.space, session.idea, inLesson);
     const reason = practice ? { practice } : {};
-    const via = inLesson ? ("lesson" as const) : work.sitting ? ("sitting" as const) : ("free" as const);
-    const how = work.run ? { ...reason, via: "knowIt" as const, sitting: work.run.id } : work.sitting ? { ...reason, via, sitting: work.sitting } : { ...reason, via };
-    return { space: session.space, idea: session.idea, handle, w: work, inLesson, explain: session.step.kind === "explain", how, where: "step" };
+    const via = inLesson ? ("lesson" as const) : session.sitting ? ("sitting" as const) : ("free" as const);
+    const how = work.run ? { ...reason, via: "knowIt" as const, sitting: work.run.id } : session.sitting ? { ...reason, via, sitting: session.sitting } : { ...reason, via };
+    return { space: session.space, idea: session.idea, handle, sitting: session.sitting, w: work, inLesson, explain: session.step.kind === "explain", how, where: "step" };
   };
 
   /** Reads the idea an answer is given on and writes the answer, through `answers`, as one landing: null if the idea is gone. */
@@ -131,7 +133,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
       else on.w.round.sent(question, done.attempt, known.sent);
     }
     const standing = r?.learning.ideas.get(r.view.id);
-    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.w.sitting;
+    const thatsToday = done.counts === "cold" && standing?.countsToday === false && !on.inLesson && !on.sitting;
     setAsk(t, (now) => ({ ...now, ...extra, stage: "answered", attempt: done.attempt, counted: { counts: done.counts === "cold", why: done.why }, thatsToday }), on.where);
     deps.settle();
   };
