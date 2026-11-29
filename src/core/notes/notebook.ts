@@ -36,8 +36,7 @@
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
-import type { NoteCard } from "./notes";
-import type { Note } from "./notes";
+import { SPACE_NOTEBOOK, type Note, type NoteCard } from "./notes";
 import type { NotesDevice, Stash } from "./notes-device";
 import { hashText } from "../record/sha256";
 import { hintMode, ideaKey, markOpen, spaceKey } from "./reads";
@@ -69,7 +68,7 @@ export interface NotebookView {
   readonly status: "loading" | "ready" | "failed";
   readonly error: string | null;
   readonly cards: readonly CardView[];
-  /** The note shown: "space" or an idea's id, which may have no card yet (no note: the panel offers to start one). */
+  /** The note shown: `SPACE_NOTEBOOK` or an idea's id, which may have no card yet (no note: the panel offers to start one). */
   readonly current: string;
   /** The 30-minute rule's line for the shown note: shown, shrunk to an icon, or not at all. */
   readonly hint: "line" | "icon" | null;
@@ -93,7 +92,7 @@ export interface Notebook {
   /** Whether the panel is showing: the shown note counts as read only while it is. */
   setVisible(visible: boolean): void;
   /**
-   * Shows a note ("space" or an idea's id, with a note or not). The learner asked (picked it, a search result, Add a note): it
+   * Shows a note (`SPACE_NOTEBOOK` or an idea's id, with a note or not). The learner asked (picked it, a search result, Add a note): it
    * counts as read and its editor takes the focus. With `{ page: true }` the page asked (an idea's page shows its own note): it
    * is shown, and nothing counts or moves the focus until the learner touches it; the note already shown stays as the learner
    * left it, unless `anew`: a page that is a view of its own (All notes' pick) shows it as the page's, whatever the panel had.
@@ -139,7 +138,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   let entries = new Map<string, Entry>();
   let status: NotebookView["status"] = "loading";
   let error: string | null = null;
-  let current = "space";
+  let current: string = SPACE_NOTEBOOK;
   /** The learner chose the shown note themselves (picked, searched, cursor, typing). Only then is it read: a note shown by default or by the page is not. */
   let chosen = false;
   let visible = false;
@@ -187,12 +186,12 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
   let snap = view();
   function emit(): void {
     snap = view();
-    const keys = [...entries.keys()].filter((k) => k !== "space");
+    const keys = [...entries.keys()].filter((k) => k !== SPACE_NOTEBOOK);
     if (keys.length !== noted.size || keys.some((k) => !noted.has(k))) noted = new Set(keys);
     for (const l of listeners) l();
   }
 
-  const readKey = (key: string) => (key === "space" ? spaceKey(spaceId) : ideaKey(key as IdeaId));
+  const readKey = (key: string) => (key === SPACE_NOTEBOOK ? spaceKey(spaceId) : ideaKey(key as IdeaId));
   const readKeys = () => new Set([...reading].map(readKey));
 
   /** What is being read now, for the 30-minute rule: the shown note, if the learner chose it and the panel shows, written down when that changes. */
@@ -200,7 +199,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
     const next = new Set<string>();
     const e = entries.get(current);
     // A notebook with only its title has nothing in it to have read.
-    if (visible && chosen && e && !(current === "space" && bodyOf(textOf(e)) === "")) next.add(current);
+    if (visible && chosen && e && !(current === SPACE_NOTEBOOK && bodyOf(textOf(e)) === "")) next.add(current);
     const fresh = [...next].filter((key) => !reading.has(key));
     const gone = [...reading].some((key) => !next.has(key));
     reading = next;

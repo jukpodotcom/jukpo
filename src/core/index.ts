@@ -51,6 +51,7 @@ export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
 export type { SpaceState, AreaView, IdeaView } from "./record/replay";
 export { UNSORTED, ideaIn } from "./record/replay";
 export type { Notebook, NotebookView, CardView } from "./notes/notebook";
+export { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE } from "./notes/notes";
 export { PANEL_WIDTH } from "./notes/notes-device";
 export { coverOf, dueCover } from "./notes/notes-cover";
 export { bySpace, recent, findNotes, keptOf, spaceHighlights, isDue, rowOf, nothingYet, spaceSummary, RECENT_BUCKETS } from "./notes/all-notes";

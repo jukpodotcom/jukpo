@@ -14,7 +14,7 @@
  */
 import { Check, Clock, Download, EyeOff, PanelRightClose } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ideaIn, type CardView, type IdeaId, type SpaceId } from "../../core";
+import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, ideaIn, type CardView, type IdeaId, type SpaceId } from "../../core";
 import { Button } from "../components/Button";
 import { cx } from "../components/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -80,7 +80,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
   const areas = spaceView?.state.areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => ({ id: i.id as string, title: i.title })) })) ?? null;
   const card = view.cards.find((c) => c.key === view.current);
   const ideaTitle = (spaceView ? ideaIn(spaceView.state, view.current)?.title : undefined) ?? null;
-  const title = card?.title ?? ideaTitle ?? (view.current === "space" ? "Space notebook" : "Note");
+  const title = card?.title ?? ideaTitle ?? (view.current === SPACE_NOTEBOOK ? SPACE_NOTEBOOK_TITLE : "Note");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -133,7 +133,7 @@ export function NotesPanel({ space, idea, cover, onClose }: { space: SpaceId; id
         {card ? (
           <NoteView key={card.key} card={card} notebook={notebook} askAbout={card.key === idea} under={card.kind === "idea" && spaceView ? <Gathered space={space} highlights={ideaIn(spaceView.state, card.key)?.highlights ?? []} /> : undefined} />
         ) : (
-          view.status === "ready" && view.current !== "space" && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
+          view.status === "ready" && view.current !== SPACE_NOTEBOOK && <NoNote title={title} onStart={() => void ws.addNote(space, view.current as IdeaId)} />
         )}
       </div>
       {covered && (

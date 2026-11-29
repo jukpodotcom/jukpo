@@ -36,7 +36,7 @@ export type Route =
   /** The Archive: the archived Spaces, each to unarchive or delete forever. */
   | { readonly page: "archive" }
   /**
-   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: "space" or an idea's id).
+   * All notes: every Space's notes in one place, and the one shown (`note` is the notebook's key: `SPACE_NOTEBOOK` or an idea's id).
    * Not a page in a Space: being here leaves no place in one, and asks no Space's lesson work.
    */
   | NotesRoute;
