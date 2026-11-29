@@ -269,7 +269,8 @@ test("a lesson whose model thinks first says so in words, with one clock for the
     const durations = async () => (await win.locator("body").innerText()).match(/\d+ s\b/g) ?? [];
     await expect.poll(async () => Number(/(\d+) s/.exec((await writing.textContent()) ?? "")?.[1] ?? 0)).toBeGreaterThanOrEqual(4);
     expect(await durations()).toHaveLength(1);
-    await expect(writing).not.toContainText("private thought");
+    // The thought itself is not shown unless asked for (its closed panel is there, hidden, so it can ease open).
+    await expect(writing.getByText("private thought", { exact: false })).toBeHidden();
     await expect(win.getByTestId("opener")).toBeVisible({ timeout: 30_000 });
     // Reading on, the line above says what the writing is doing in words, with no clock: the learner is not waiting.
     await expect(win.getByTestId("writing-status")).toBeVisible();
