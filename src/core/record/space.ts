@@ -22,7 +22,7 @@
  * - notes and generated content are written by the file rules of notes.ts and
  *   content.ts (written once, or only if unchanged since read), never rewritten.
  */
-import { RecordError, type Ctx } from "./context";
+import { RecordError, writeRefusal, type Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";
 import { readEvents } from "./log";
 import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "../content/content";
@@ -335,10 +335,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
    */
   const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
     read(async (state, fold) => {
-      if (ctx.frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
-      if (state.status === "waiting") throw new RecordError("not-found", `${id} has no events yet`);
-      if (state.status !== "live") throw new RecordError("read-only", `${id} is ${state.status}`);
-      if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
+      const refused = writeRefusal(ctx.frozen, state);
+      if (refused) throw refused;
       const { drafts, result, after } = await plan(state, fold);
       const events = await scope().append(drafts);
       await after?.();

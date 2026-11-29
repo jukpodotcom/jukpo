@@ -3,7 +3,9 @@
  * device's identity, the Spaces' scopes read so far, and the one queue that
  * orders this device's work. Also the one error type the record throws: its
  * code for a caller to branch on, its words for a learner, and, for a refused
- * Delete forever, the Spaces that still read the one asked for, as data.
+ * Delete forever, the Spaces that still read the one asked for, as data. And
+ * the one rule for whether the record and a Space may be written, with its
+ * words (`writeRefusal`).
  *
  * Hides: how work on one device is ordered. Every call that reads or writes
  * runs after the one before, so two edits at once cannot both decide where a
@@ -13,6 +15,7 @@
 import type { Identity } from "../device/device";
 import { Scope, spaceHome } from "./log";
 import type { SpaceId } from "../ids";
+import type { SpaceState } from "./replay";
 import type { Port } from "../port";
 
 type ErrorCode =
@@ -32,6 +35,20 @@ export class RecordError extends Error {
     super(`${code}: ${words}`);
     this.name = "RecordError";
   }
+}
+
+/**
+ * Why nothing may be written, or null if it may: the record made by a newer Jukpo, then (for `space`, as just read) a Space with
+ * no events yet ("not-found"), one whose status is not among `may` (an edit needs it live; the Archive's events and Delete forever
+ * need others), then one made by a newer Jukpo. Every check that a write may happen is this one, so each says the same.
+ */
+export function writeRefusal(frozen: boolean, space?: Pick<SpaceState, "id" | "status" | "readOnly">, may: readonly SpaceState["status"][] = ["live"]): RecordError | null {
+  if (frozen) return new RecordError("read-only", "The record was made by a newer Jukpo: update to change it.");
+  if (!space) return null;
+  if (space.status === "waiting") return new RecordError("not-found", `${space.id} has no events yet`);
+  if (!may.includes(space.status)) return new RecordError("read-only", `${space.id} is ${space.status}`);
+  if (space.readOnly) return new RecordError("read-only", "This Space was made by a newer Jukpo: update to change it.");
+  return null;
 }
 
 import type { Rules } from "../learning/rules";

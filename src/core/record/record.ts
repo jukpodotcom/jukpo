@@ -109,7 +109,7 @@
  * stale; a reading is as fresh as the call that made it, and the caller decides
  * when to make the next (the window: when it is focused, and each minute).
  */
-import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
+import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
 import { compareEvents } from "./events";
 import { Fold } from "./fold";
@@ -345,8 +345,10 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     return h;
   };
   const space = (sid: SpaceId): SpaceHandle => opened(sid).handle;
-  const guard = () => {
-    if (frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
+  /** Throws `writeRefusal`'s refusal for the record, or for `space` as just read, if there is one. */
+  const guard = (space?: SpaceState, may?: readonly SpaceState["status"][]) => {
+    const refused = writeRefusal(frozen, space, may);
+    if (refused) throw refused;
   };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
 
@@ -590,8 +592,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       await scope.refresh();
       const state = view(scope.fold, sid, rules);
       if (state.status === (from === "live" ? "archived" : "live")) return;
-      if (state.status !== from) throw new RecordError("read-only", `${sid} is ${state.status}`);
-      if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
+      guard(state, [from]);
       await scope.append([{ kind, space: sid }]);
     });
 
@@ -678,8 +679,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const scope = ctx.scope(sid);
         await scope.refresh();
         const state = view(scope.fold, sid, rules);
-        if (state.status !== "archived" && state.status !== "deleted") throw new RecordError("read-only", `${sid} is ${state.status}: only an archived Space can be deleted forever`);
-        if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to erase it");
+        guard(state, ["archived", "deleted"]);
         const gone = await erased();
         // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
         const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));
@@ -736,4 +736,4 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 }
 
 export type { SpaceHandle, NewIdea } from "./space";
-export { RecordError } from "./context";
+export { RecordError, writeRefusal } from "./context";
