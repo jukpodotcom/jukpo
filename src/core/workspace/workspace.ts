@@ -59,7 +59,7 @@ import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
 import { createNotesDevice, DEFAULT_NOTES, panelWidth } from "../notes/notes-device";
-import { cardsKey, hintMode, hintText, ideaKey, recentRead, setShown, spaceKey, tutorKey, type Recent } from "../notes/reads";
+import { cardsKey, hintText, readLately, setShown, showCards, tutorKey, type Recent } from "../notes/reads";
 import { createModels, type Models } from "../models/models";
 import { TASKS } from "../tasks";
 import { forgetSpaceDrafts } from "../grading/draft";
@@ -350,19 +350,17 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // A read that fails leaves the screens as they were; the next change reads again.
     if (!grader.state().grading) void read().catch(() => undefined);
   });
-  /** The 30-minute rule, asked in one place: the idea's cards, its note and the Space's notebook, in the window the rules name. */
-  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => recentRead(notesDevice.get().reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], port.clock.now(), rules.notesMinutes * 60_000);
+  /** The 30-minute rule, asked of this device's reads in the window the rules name. */
+  const readNow = (space: SpaceId, idea: IdeaId): Recent | null => readLately(notesDevice.get().reads, space, idea, port.clock.now(), rules.notesMinutes * 60_000);
   const tutor = createTutor(models, async (space, idea) => (record ? readContext(record.space(space), idea) : null), () => port.clock.now());
   const study = createStudy({
     record: () => record, rules: () => rules, now: () => port.clock.now(), random: port.random, device: port.device, lessons, splits: { propose: (s, o) => splits.propose(s, o), busy: () => { const phase = splits.state().proposal?.phase; return phase === "drafting" || phase === "writing"; } },
     grading: grader,
     reads: {
-      // Shown again (the heartbeat) is not a new opening: the opening line counts once per opening.
       show(idea, ready) {
-        const opening = notesDevice.get().reads[cardsKey(idea)]?.open !== true;
-        const mode = hintMode(notesDevice.get().hintSeen, ready);
-        notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), true, port.clock.now()), ...(opening && mode === "line" ? { hintSeen: d.hintSeen + 1 } : {}) }));
-        return mode;
+        const { seen, hint } = showCards(notesDevice.get(), idea, ready, port.clock.now());
+        notesDevice.update(() => seen);
+        return hint;
       },
       hide: (idea) => notesDevice.update((d) => ({ ...d, reads: setShown(d.reads, cardsKey(idea), false, port.clock.now()) })),
       recent: (space, idea) => readNow(space, idea),

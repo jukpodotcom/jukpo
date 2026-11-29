@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardsKey, HINT_LINES, hintMode, hintText, markOpen, recentRead, setShown, settle, tutorKey } from "./reads";
+import { cardsKey, HINT_LINES, hintMode, hintText, markOpen, readLately, recentRead, setShown, settle, showCards, tutorKey } from "./reads";
 import { DEFAULT_RULES } from "../learning/rules";
 
 const MIN = 60_000;
@@ -92,5 +92,24 @@ describe("lesson cards are a source of the same rule", () => {
     reads = setShown(reads, tutorKey("i_a" as never), false, 21 * MIN);
     expect(recentRead(reads, [tutorKey("i_a" as never)], 50 * MIN, 30 * MIN)).toMatchObject({ open: false, at: 21 * MIN });
     expect(recentRead(reads, [tutorKey("i_a" as never)], 51 * MIN, 30 * MIN)).toBeNull();
+  });
+});
+
+describe("an idea's material", () => {
+  const space = "s_1" as never;
+  const idea = "i_a" as never;
+
+  it("is the Space's notebook, the idea's note, its cards and a tutor's reply, and no other idea's", () => {
+    for (const key of ["space:s_1", "idea:i_a", cardsKey(idea), tutorKey(idea)]) expect(readLately(markOpen({}, new Set([key]), 0), space, idea, MIN, WINDOW), key).not.toBeNull();
+    expect(readLately(setShown({}, cardsKey("i_b" as never), true, 0), space, idea, MIN, WINDOW)).toBeNull();
+  });
+
+  it("showing the cards counts the hint's line once per opening, not on the heartbeat", () => {
+    const first = showCards({ reads: {}, hintSeen: 0 }, idea, true, 0);
+    expect(first.hint).toBe("line");
+    const beat = showCards(first.seen, idea, true, MIN);
+    expect(beat.seen.hintSeen).toBe(1);
+    expect(readLately(beat.seen.reads, space, idea, 99 * MIN, WINDOW)).toMatchObject({ open: true });
+    expect(showCards({ reads: {}, hintSeen: 0 }, idea, false, 0)).toMatchObject({ hint: null, seen: { hintSeen: 0 } });
   });
 });

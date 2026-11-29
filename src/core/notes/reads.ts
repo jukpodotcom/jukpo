@@ -10,9 +10,10 @@
  * not undo having read.
  *
  * Responsible for the record of it (`Reads`: per note, whether its card is open
- * now and the last moment it was known open), the window, the answer to "was
- * this idea's material read lately, and until when" (`recentRead`), and the
- * hint that tells the learner (`hintMode`). It is device-local (notes-device.ts
+ * now and the last moment it was known open), the window, which sources are an
+ * idea's material and the answer to "was it read lately, and until when"
+ * (`readLately`), and the hint that tells the learner (`hintMode`, counted as
+ * seen once per opening of the lesson's cards: `showCards`). It is device-local (notes-device.ts
  * keeps it in the device folder): what a learner read on another device is not
  * known here. No event models it, so none is written.
  *
@@ -96,3 +97,26 @@ export const hintMode = (seen: number, ready: boolean): "line" | "icon" | null =
 
 /** The line that says the rule, for a window of `minutes` (the rules' `notesMinutes`). */
 export const hintText = (minutes: number): string => `Reading this makes answers on it practice for the next ${minutes === 1 ? "minute" : `${minutes} minutes`}.`;
+
+/**
+ * Whether an idea's material was read within `windowMs` (the rules' `notesMinutes`) before `now`, and until when; null if not:
+ * the Space's notebook, the idea's note, its lesson cards and a tutor's reply on them. What an answer on the idea asks.
+ */
+export const readLately = (reads: Reads, space: SpaceId, idea: IdeaId, now: number, windowMs: number): Recent | null =>
+  recentRead(reads, [spaceKey(space), ideaKey(idea), cardsKey(idea), tutorKey(idea)], now, windowMs);
+
+/** What `showCards` changes: the reads, and how many times the hint's line has been seen. */
+export interface Seen {
+  readonly reads: Reads;
+  readonly hintSeen: number;
+}
+
+/**
+ * The idea's lesson cards on screen at `now` (`ready`: the idea has key points ready): `seen` with the cards open, the hint's
+ * line counted once per opening (shown again, the heartbeat, is not a new opening), and how the hint shows.
+ */
+export function showCards<T extends Seen>(seen: T, idea: IdeaId, ready: boolean, now: number): { readonly seen: T; readonly hint: ReturnType<typeof hintMode> } {
+  const opening = seen.reads[cardsKey(idea)]?.open !== true;
+  const hint = hintMode(seen.hintSeen, ready);
+  return { seen: { ...seen, reads: setShown(seen.reads, cardsKey(idea), true, now), hintSeen: seen.hintSeen + (opening && hint === "line" ? 1 : 0) }, hint };
+}
