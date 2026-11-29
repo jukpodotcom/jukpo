@@ -40,7 +40,7 @@
  * task; and no provider, key or address is visible here.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, PlanId, ProviderId, ProviderPatch, ProviderStatus, ProviderUsage, Tier, Tiers } from "../port";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
@@ -134,14 +134,8 @@ export interface Models {
   setTaskInstructions(task: TaskId, instructions: string | null): Promise<void>;
   /** Every task back to its tier and its default instructions. */
   resetTasks(): Promise<void>;
-  providers(check?: boolean): Promise<ProviderStatus[]>;
-  setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
-  signIn(id: PlanId): Promise<void>;
+  /** The tiers' models, as the port keeps them (the core reads them: whether a model is chosen at all, the providers in use). The other model settings are the port's, read and changed there. */
   tiers(): Promise<Tiers>;
-  setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
-  /** Whether a reply's thoughts may be shown to the learner (per device; on unless turned off). */
-  showThinking(): Promise<boolean>;
-  setShowThinking(on: boolean): Promise<void>;
   /** What each provider in use reports about its plan's usage (never estimated; the port reads it without a prompt); `refresh` is read again now. */
   usage(refresh?: ProviderId): Promise<ProviderUsage[]>;
   /** The device's call log summed up per task (call-log.ts): for the diagnostics page, never the learner's. Empty without a device folder. */
@@ -459,13 +453,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         refusals.clear();
         await change(() => ({}));
       }),
-    providers: (check) => guard(() => port.providers(check)),
-    setProvider: (id, patch) => guard(() => port.setProvider(id, patch)),
-    signIn: (id) => guard(() => port.signIn(id)),
     tiers: () => guard(() => port.tiers()),
-    setTier: (tier, choice) => guard(() => port.setTier(tier, choice)),
-    showThinking: () => guard(() => port.showThinking()),
-    setShowThinking: (on) => guard(() => port.setShowThinking(on)),
     usage: (refresh) =>
       guard(async () => {
         // Only the providers something points at are read: one installed and never used costs nothing.

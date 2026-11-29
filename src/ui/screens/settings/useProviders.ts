@@ -1,13 +1,13 @@
 /**
  * The providers' states for Settings. Asking a provider again is slow (its CLI
- * runs), so this shows what the core last knew at once and asks again behind
+ * runs), so this shows what was last known at once and asks again behind
  * it; the rows being asked read "Checking…" until the answer. An answer to an
- * older ask than the latest is dropped. The states are the core's: nothing here
+ * older ask than the latest is dropped. The states are the main process's: nothing here
  * works one out.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { learnerMessage, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
-import { core } from "../../app/core";
+import { modelSettings } from "../../app/core";
 
 
 export function useProviders() {
@@ -21,11 +21,11 @@ export function useProviders() {
   /** Asks the providers again; until they answer, `ids` read Checking…. */
   const check = useCallback(async (ids?: readonly ProviderId[]) => {
     const request = ++latest.current;
-    const known = await core.models.providers();
+    const known = await modelSettings.providers();
     if (!mounted.current || request !== latest.current) return;
     setStatuses(known);
     setAsking(new Set(ids ?? known.filter((s) => s.enabled).map((s) => s.id)));
-    const answered = await core.models.providers(true);
+    const answered = await modelSettings.providers(true);
     if (!mounted.current || request !== latest.current) return;
     setStatuses(answered);
     setAsking(new Set());
@@ -50,7 +50,7 @@ export function useProviders() {
     async patch(id: ProviderId, patch: ProviderPatch) {
       remember(id, null);
       try {
-        await core.models.setProvider(id, patch);
+        await modelSettings.setProvider(id, patch);
       } catch (e) {
         remember(id, learnerMessage(e));
       }
@@ -60,7 +60,7 @@ export function useProviders() {
       remember(id, null);
       setSigningIn(id);
       try {
-        await core.models.signIn(id);
+        await modelSettings.signIn(id);
       } catch (e) {
         remember(id, learnerMessage(e));
       }
