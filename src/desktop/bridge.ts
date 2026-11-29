@@ -20,8 +20,8 @@ import { PROVIDER_IDS, TIERS, isModelId, type DeviceFiles, type MenuPort, type M
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean",
  * "provider", "provider?" (a provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change), "choice" (null
  * or a provider and a model), "requestId" (the caller's name for a reply under
- * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call log only, never used to choose the model); the shell's: "guided" (a provider that has an
- * install guide and command), "folder" (the name of a folder an export makes: one safe name, no
+ * way), "completion" (a reply's request: a provider and model, the system prompt, the messages, the task, and its tier, a label for the call log only, never used to choose the model); "guided" (a provider with a CLI of its
+ * own: an install guide and command, and a sign-in); the shell's: "folder" (the name of a folder an export makes: one safe name, no
  * separators) and "files" (an export's files: names ending in .md, flat or in one folder of the export, and their text).
  */
 type ArgType = "string" | "spaceId" | "folder" | "files" | "expect" | "boolean?" | "boolean" | "provider" | "provider?" | "providers" | "tier" | "patch" | "choice" | "requestId" | "completion" | "guided";
@@ -55,7 +55,7 @@ const DEVICE_METHODS = {
 const MODELS_METHODS = {
   providers: ["boolean?"],
   setProvider: ["provider", "patch"],
-  signIn: ["provider"],
+  signIn: ["guided"],
   tiers: [],
   setTier: ["tier", "choice"],
   showThinking: [],

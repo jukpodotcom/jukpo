@@ -58,6 +58,8 @@ describe("the models port's arguments", () => {
     expect(() => checkArgs("models:tiers", [])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["claude"])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["/usr/bin/claude"])).toThrow(/provider/);
+    // Only a provider with a CLI of its own signs in; an API is given a key instead.
+    expect(() => checkArgs("models:signIn", ["openai"])).toThrow(/provider/);
     expect(() => checkArgs("models:signIn", ["claude", "--flag"])).toThrow(TypeError);
   });
 
