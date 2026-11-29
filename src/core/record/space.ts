@@ -1,8 +1,8 @@
 /**
  * One Space of the learning record: its state, and every way to change it.
  *
- * Edits are intent methods (`addIdea`, `renameIdea`-style `setIdea`,
- * `moveKeyPoint`, `splitIdea`, ...), not a draft the caller edits. See record.ts
+ * Edits are intent methods (`addIdea`, `moveKeyPoint`, `splitIdea`, ...) and
+ * `set(id, change)` for a field, not a draft the caller edits. See record.ts
  * for why. Each runs in the record's queue: it reads what is on disk, works out
  * what to say from the Space as it is now (where a new sibling goes, which
  * key points a split carries), appends the events, and returns what it made.
@@ -14,17 +14,19 @@
  *   replay repairs it (a delete wins, an edit of a gone idea is inert), so an
  *   edit never fails because of what another device did, and no method returns
  *   "conflict";
- * - a Space that is deleted, retired (split or merged away), waiting for its
- *   first event, or made by a newer Jukpo is read-only: every edit throws
- *   `RecordError("read-only")` and writes nothing;
+ * - a Space that is not live (deleted, archived, retired by a split or merge)
+ *   or was made by a newer Jukpo, and every Space of a record made by one, is
+ *   read-only: every edit throws `RecordError("read-only")` and writes
+ *   nothing; one still waiting for its first event throws "not-found" (one
+ *   rule for all: `writeRefusal`, context.ts);
  * - `state()` is always the replay of everything on disk now (only what changed
  *   is read again), and is the same object until something changes;
  * - notes and generated content are written by the file rules of notes.ts and
  *   content.ts (written once, or only if unchanged since read), never rewritten.
  */
-import { RecordError, type Ctx } from "./context";
+import { RecordError, writeRefusal, type Ctx } from "./context";
 import { historyOf, type HistoryEntry } from "./history";
-import { readEvents } from "./log";
+import { readEvents, spaceHome } from "./log";
 import { lessonFolder, lessonMarkdown, overviewFolder, parseLesson, readContent, writeContent } from "../content/content";
 import type { Draft, Event } from "./events";
 import type { Fold, PlaceIn } from "./fold";
@@ -335,10 +337,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
    */
   const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
     read(async (state, fold) => {
-      if (ctx.frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
-      if (state.status === "waiting") throw new RecordError("not-found", `${id} has no events yet`);
-      if (state.status !== "live") throw new RecordError("read-only", `${id} is ${state.status}`);
-      if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
+      const refused = writeRefusal(ctx.frozen, state);
+      if (refused) throw refused;
       const { drafts, result, after } = await plan(state, fold);
       const events = await scope().append(drafts);
       await after?.();
@@ -438,7 +438,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   };
 
   const homes = () => scope().homes;
-  const home = `spaces/${id}`;
+  const home = spaceHome(id);
 
   /**
    * A Space made by a Space split holds the notes of what the split gave it: each live idea's note, the notebook, and (in the first of
@@ -460,9 +460,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     await refresh(ctx.scope(source));
     const origin = view(ctx.scope(source).fold, source, rules);
     const firstOfSiblings = siblings[0] === id;
-    const wanted = (await ideaNotes(ctx.port, `spaces/${source}`)).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
+    const wanted = (await ideaNotes(ctx.port, spaceHome(source))).filter((idea) => mine.has(idea) || (firstOfSiblings && !elsewhere.has(idea)));
     const created = state.created ?? ctx.port.clock.now();
-    await copyNotesToSplitSpace(ctx.port, { home: `spaces/${source}`, title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
+    await copyNotesToSplitSpace(ctx.port, { home: spaceHome(source), title: origin.title }, { home, title: state.title }, wanted, dayOf(created, ctx.port.clock.utcOffset(created)));
   };
 
   /** The idea this one was split from, whose note it shows until it has its own. */

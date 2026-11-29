@@ -109,25 +109,26 @@
  * stale; a reading is as fresh as the call that made it, and the caller decides
  * when to make the next (the window: when it is focused, and each minute).
  */
-import { makeScopes, makeSerial, RecordError, type Ctx } from "./context";
+import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
 import { compareEvents } from "./events";
 import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
-import { linesAfter, readEvents, readLines, spaceHome, type Scope } from "./log";
+import { linesAfter, readEvents, readLines, spaceHome, SPACES_FOLDER, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
-import { DEVICE_FILES } from "../device/device-files";
+import { DAMAGED, DEVICE_FILES, ORPHANS } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { UNSORTED, view, whole, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 
-const MARKER = "jukpo-record.json";
+/** The record's own marker file, at its root: a folder without one is not a record (the desktop's choice of folder checks it too). */
+export const RECORD_MARKER = "jukpo-record.json";
 const FORMAT = 1;
 
 interface NewSpace {
@@ -292,13 +293,13 @@ async function loadRules(port: Port): Promise<Rules> {
  */
 async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordId; frozen: boolean }> {
   for (let tries = 0; tries < 3; tries++) {
-    const text = await port.record.readText(MARKER);
+    const text = await port.record.readText(RECORD_MARKER);
     if (text === null) {
       if (identity.hasWritten || (await port.record.list("")).length > 0) {
-        throw new RecordError("missing", `the record has no ${MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
+        throw new RecordError("missing", `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
       }
       const id = newId("r", port.random);
-      if (await port.record.writeText(MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
+      if (await port.record.writeText(RECORD_MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
         // Syncthing reads this; other tools need `.tmp` excluded by hand (CONTRIBUTING).
         await port.record.writeText(".stignore", ".tmp\n", "absent");
         return { id, frozen: false };
@@ -312,10 +313,10 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
       raw = null;
     }
     const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${MARKER} does not parse; it was left alone`);
+    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${RECORD_MARKER} does not parse; it was left alone`);
     return { id: o["id"], frozen: o["format"] > FORMAT };
   }
-  throw new RecordError("damaged", `${MARKER} could not be read`);
+  throw new RecordError("damaged", `${RECORD_MARKER} could not be read`);
 }
 
 export async function openRecord(port: Port): Promise<LearningRecord> {
@@ -325,7 +326,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
   /** The Spaces whose lineage names `sid`: where a split's successor, which has no log of its own to say, came from. */
   const discover = async (sid: SpaceId): Promise<SpaceId[]> => {
     const found: SpaceId[] = [];
-    for (const dir of await port.record.list("spaces")) {
+    for (const dir of await port.record.list(SPACES_FOLDER)) {
       if (dir.kind !== "dir" || !isId("s", dir.name) || dir.name === sid) continue;
       const other = scopes.scope(dir.name);
       await other.refresh(false);
@@ -345,8 +346,10 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     return h;
   };
   const space = (sid: SpaceId): SpaceHandle => opened(sid).handle;
-  const guard = () => {
-    if (frozen) throw new RecordError("read-only", "the record was made by a newer Jukpo: update to change it");
+  /** Throws `writeRefusal`'s refusal for the record, or for `space` as just read and `write`, if there is one. */
+  const guard = (space?: SpaceState, write?: Parameters<typeof writeRefusal>[2]) => {
+    const refused = writeRefusal(frozen, space, write);
+    if (refused) throw refused;
   };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
 
@@ -358,11 +361,11 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const deleted = fold.entities.get(sid)?.deleted;
     let aside: SpaceEntry["keptAside"] = null;
     if (deleted) {
-      const late = await linesAfter(port, spaceHome(sid), deleted);
+      const late = await linesAfter(port, sid, deleted);
       if (late.length > 0) {
         let firstTime = false;
         for (const { dev, month, lines } of late) {
-          const path = `orphans/${sid}/${dev}-${month}.jsonl`;
+          const path = ORPHANS.lines(sid, dev, month);
           if ((await port.device.stat(path)) === null) firstTime = true;
           await port.device.writeText(path, `${lines.join("\n")}\n`);
         }
@@ -383,7 +386,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    * job of the queue, from what was read, so they are of one moment.
    */
   async function read(): Promise<Reading> {
-    const dirs = await port.record.list("spaces");
+    const dirs = await port.record.list(SPACES_FOLDER);
     const gone = await erased();
     const all = new Set(dirs.filter((d) => d.kind === "dir" && isId("s", d.name) && !gone.has(d.name)).map((d) => d.name as SpaceId));
     // Until nothing new is learned: a successor reads its source, and through it the rest of its lineage. Only what a Space's
@@ -444,7 +447,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       else if (text !== null && !damagedMarkers.has(id)) {
         damagedMarkers.add(id);
         // A copy of a damaged marker is for a person to look at; if it cannot be made the marker is still refused.
-        await port.device.writeText(`damaged/erased-${id}.json`, text).catch(() => undefined);
+        await port.device.writeText(DAMAGED.marker(id), text).catch(() => undefined);
       }
     }
     return out;
@@ -590,8 +593,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       await scope.refresh();
       const state = view(scope.fold, sid, rules);
       if (state.status === (from === "live" ? "archived" : "live")) return;
-      if (state.status !== from) throw new RecordError("read-only", `${sid} is ${state.status}`);
-      if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to change it");
+      guard(state, from === "live" ? "archive" : "unarchive");
       await scope.append([{ kind, space: sid }]);
     });
 
@@ -678,12 +680,11 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         const scope = ctx.scope(sid);
         await scope.refresh();
         const state = view(scope.fold, sid, rules);
-        if (state.status !== "archived" && state.status !== "deleted") throw new RecordError("read-only", `${sid} is ${state.status}: only an archived Space can be deleted forever`);
-        if (state.readOnly) throw new RecordError("read-only", "made by a newer Jukpo: update to erase it");
+        guard(state, "erase");
         const gone = await erased();
         // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
         const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));
-        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`);
+        if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
         // Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too.
         // Each is judged from its own scope (its own logs and its lineage's), never from this one's fold; one that is live,
         // archived, waiting or hidden is never taken, and is a reader that keeps its sources.
@@ -704,7 +705,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
           }
         }
         const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
-        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`);
+        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`, kept);
         await eraseFolders(ids);
         return ids;
       });
@@ -715,7 +716,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       return ctx.serial(async () => {
         const gone = await erased();
         if (gone.size > 0) {
-          const here = (await port.record.list("spaces")).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
+          const here = (await port.record.list(SPACES_FOLDER)).filter((d) => d.kind === "dir" && gone.has(d.name as SpaceId)).map((d) => d.name as SpaceId);
           if (here.length > 0) await eraseFolders(here);
         }
         return { erased: gone, forgettable: gone };
@@ -723,7 +724,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     },
 
     // Not in the record's queue: a removal that hangs holds up nothing else.
-    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(`orphans/${sid}`))),
+    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(ORPHANS.of(sid)))),
 
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");
@@ -736,4 +737,4 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
 }
 
 export type { SpaceHandle, NewIdea } from "./space";
-export { RecordError } from "./context";
+export { RecordError, writeRefusal } from "./context";

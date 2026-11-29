@@ -85,7 +85,7 @@ import { parseAppearance, serializeAppearance, type Appearance } from "../device
 import { newId, type BridgeId, type EventId, type FolderId, type IdeaId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import type { BridgeView, LearningRecord, Reading, SpaceBridge, SpaceEntry } from "../record/record";
-import { openRecord } from "../record/record";
+import { openRecord, writeRefusal } from "../record/record";
 import { RESCUED_FOLDER, rescueNotes } from "../notes/rescued";
 import { stillReadWords } from "./still-read";
 import { createStrandedWatch } from "../record/stranded";
@@ -893,7 +893,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     async archiveSpace(id) {
       const entry = listed().find((s) => s.id === id && s.status === "live");
       if (!record || !entry) return;
-      if (record.readOnly || entry.readOnly) return set({ notice: "This Space was made by a newer Jukpo: update to change it." });
+      const refused = writeRefusal(record.readOnly, entry, "archive");
+      if (refused) return set({ notice: learnerMessage(refused) });
       await commitArchive();
       const to = recovered(state.route, (s) => s === id);
       if (to) go(to);

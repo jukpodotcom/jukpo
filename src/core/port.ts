@@ -77,10 +77,14 @@ export interface RecordFiles {
    * there, then removes `spaces/<space>/` and everything in it. A marker is
    * written only for a Space whose own logs show it archived, deleted or
    * retired; with one there already the folder is removed whatever this
-   * device's logs say (another device erased it). Rejects "INVALID" for what is
-   * not a Space id and "NOT_ARCHIVED" for a live Space, touching nothing. From
-   * the marker on, every write into the Space's folder rejects "ERASED", and a
-   * write under `erased/` always rejects "DENIED": only this makes a marker.
+   * device's logs say (another device erased it). Rejects, touching nothing,
+   * "INVALID" for what is not a Space id, "NOT_ARCHIVED" for a Space its logs
+   * do not show gone, "NEWER" for one whose logs hold a line from a newer
+   * Jukpo, "STILL_READ" for one a Space it was split or merged into (not yet
+   * marked) still reads, and "MARKER_DAMAGED" when its marker file is there
+   * but is not exactly a marker. From the marker on, every write into the
+   * Space's folder rejects "ERASED", and a write under `erased/` always
+   * rejects "DENIED": only this makes a marker.
    * The rule is erase.ts's, shared by every adapter.
    */
   eraseSpace(space: string): Promise<void>;

@@ -6,6 +6,7 @@
 import type { Id, SpaceId } from "../ids";
 import type { FakeRecordFiles } from "./fake-port";
 import { monthOf } from "../record/calendar";
+import { logPath, spaceHome } from "../record/log";
 import { isStructuralKind, parseLine, type Draft, type Event, type Parsed } from "../record/events";
 
 /** A valid id of kind `prefix` for a small number or a short name: tid("i", 1), tid("d", "a"). */
@@ -52,7 +53,7 @@ export function ev(draft: Draft, at: At = {}): Event {
  */
 export function putLegacyDelete(record: FakeRecordFiles, space: SpaceId, at: number): void {
   const dev = tid("d", "legacy");
-  const path = `spaces/${space}/log/${dev}/${monthOf(at)}.jsonl`;
+  const path = logPath(spaceHome(space), dev, monthOf(at));
   const line = JSON.stringify({ id: tid("e", `del${++serial}`), kind: "space.delete", v: 1, h: [at, 0], dev, at, tz: 0, map: true, space });
   record.put(path, `${record.text(path) ?? ""}${line}\n`);
 }

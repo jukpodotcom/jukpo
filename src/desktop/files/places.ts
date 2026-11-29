@@ -41,8 +41,8 @@ import { cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { changeSettings, readSettings, type Settings } from "./settings";
+import { RECORD_MARKER } from "../../core/record/record";
 
-export const RECORD_MARKER = "jukpo-record.json";
 const SETTINGS = "settings.json";
 
 export interface Problem {
@@ -127,7 +127,7 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
-    if (!(await isRecord(saved))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: "the folder chosen for the record holds no jukpo-record.json (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again" } };
+    if (!(await isRecord(saved))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again` } };
   }
   return { device, record: current, problem: null, notice };
 }

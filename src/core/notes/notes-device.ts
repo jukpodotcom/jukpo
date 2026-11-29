@@ -21,7 +21,7 @@
  */
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
-import { DEVICE_FILES } from "../device/device-files";
+import { DEVICE_FILES, ORPHANS } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { DEFAULT_RULES } from "../learning/rules";
 import { isObject } from "../record/schema";
@@ -107,7 +107,6 @@ const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
 
 const stashPath = (space: string) => `drafts/notes-${space}.json`;
-const orphanPath = (space: string) => `orphans/notes-${space}.json`;
 
 function parseStash(text: string | null): Stash {
   let raw: unknown = null;
@@ -174,7 +173,7 @@ export function createNotesDevice(device: DeviceFiles, now: () => number, onErro
     update,
     flush: () => writes,
     forgetSpaces(gone) {
-      const files = writes.then(() => removeAll([...gone].flatMap((s) => [device.remove(stashPath(s)), device.remove(orphanPath(s))])));
+      const files = writes.then(() => removeAll([...gone].flatMap((s) => [device.remove(stashPath(s)), device.remove(ORPHANS.notes(s))])));
       // The queue goes on whatever happened; the caller hears of a failure.
       writes = files.catch(() => undefined);
       forgetKept(gone);

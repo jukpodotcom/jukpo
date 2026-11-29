@@ -1,7 +1,11 @@
 /**
  * What every part of the record shares while it is open: the port, this
  * device's identity, the Spaces' scopes read so far, and the one queue that
- * orders this device's work. Also the one error type the record throws.
+ * orders this device's work. Also the one error type the record throws: its
+ * code for a caller to branch on, its words for a learner, and, for a refused
+ * Delete forever, the Spaces that still read the one asked for, as data. And
+ * the one rule for whether the record and a Space may be written, with its
+ * words (`writeRefusal`).
  *
  * Hides: how work on one device is ordered. Every call that reads or writes
  * runs after the one before, so two edits at once cannot both decide where a
@@ -9,8 +13,9 @@
  * operation.
  */
 import type { Identity } from "../device/device";
-import { Scope, spaceHome } from "./log";
+import { Scope } from "./log";
 import type { SpaceId } from "../ids";
+import type { SpaceState } from "./replay";
 import type { Port } from "../port";
 
 type ErrorCode =
@@ -22,10 +27,37 @@ type ErrorCode =
   | "invalid";    // an argument the core cannot act on
 
 export class RecordError extends Error {
-  constructor(readonly code: ErrorCode, message: string) {
-    super(`${code}: ${message}`);
+  /**
+   * @param words what a learner may read: the message without its code.
+   * @param readers the Spaces that still read the one Delete forever was asked for, which it would change; empty for every other refusal.
+   */
+  constructor(readonly code: ErrorCode, readonly words: string, readonly readers: readonly SpaceId[] = []) {
+    super(`${code}: ${words}`);
     this.name = "RecordError";
   }
+}
+
+/** Each change `writeRefusal` judges: the statuses a Space may have for it, and why another is refused, in words a learner reads. */
+const WRITES = {
+  edit: { may: ["live"], why: "only a live Space can be changed" },
+  archive: { may: ["live"], why: "only a live Space can be archived" },
+  unarchive: { may: ["archived"], why: "only an archived Space can be taken out of the Archive" },
+  erase: { may: ["archived", "deleted"], why: "only an archived Space can be deleted forever" },
+} as const satisfies Record<string, { may: readonly SpaceState["status"][]; why: string }>;
+
+/**
+ * Why `write` may not happen, or null if it may: the record made by a newer Jukpo, then (for `space`, as just read) a Space with
+ * no events yet ("not-found"), one whose status `write` does not allow (with the reason), then one made by a newer Jukpo. Every
+ * check that a write may happen is this one, so each says the same.
+ */
+export function writeRefusal(frozen: boolean, space?: Pick<SpaceState, "id" | "status" | "readOnly">, write: keyof typeof WRITES = "edit"): RecordError | null {
+  if (frozen) return new RecordError("read-only", "The record was made by a newer Jukpo: update to change it.");
+  if (!space) return null;
+  if (space.status === "waiting") return new RecordError("not-found", `${space.id} has no events yet`);
+  const { may, why } = WRITES[write];
+  if (!(may as readonly string[]).includes(space.status)) return new RecordError("read-only", `${space.id} is ${space.status}: ${why}`);
+  if (space.readOnly) return new RecordError("read-only", "This Space was made by a newer Jukpo: update to change it.");
+  return null;
 }
 
 import type { Rules } from "../learning/rules";
@@ -58,7 +90,7 @@ export function makeSerial(): Ctx["serial"] {
 
 export function makeScopes(port: Port, identity: Identity, discover: (space: SpaceId) => Promise<SpaceId[]>): Pick<Ctx, "scope" | "bridgeScope" | "refreshAll"> & { /** Drops every Space's scope, to be read afresh: after an erasure, which a fold (it never forgets an event) cannot follow. */ forgetAll(): void } {
   const scopes = new Map<SpaceId, Scope>();
-  const bridgeScope = new Scope(port, identity, { home: "" });
+  const bridgeScope = new Scope(port, identity, {});
   return {
     forgetAll: () => scopes.clear(),
     refreshAll: async () => {
@@ -66,7 +98,7 @@ export function makeScopes(port: Port, identity: Identity, discover: (space: Spa
     },
     scope: (space) => {
       let s = scopes.get(space);
-      if (!s) scopes.set(space, (s = new Scope(port, identity, { home: spaceHome(space), space, discover })));
+      if (!s) scopes.set(space, (s = new Scope(port, identity, { space, discover })));
       return s;
     },
     bridgeScope,
