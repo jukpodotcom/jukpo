@@ -1,20 +1,15 @@
 /** Whether the model's thinking may be shown while it works: one switch, per device, on unless turned off. The button that shows it lives by each wait. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Card, SettingRow } from "../../components/Card";
 import { Switch } from "../../components/Controls";
 import { learnerMessage } from "../../../core";
 import { core } from "../../app/core";
+import { useAsync } from "../../app/useAsync";
 
 export function ThinkingCard() {
-  const [on, setOn] = useState(true);
+  const [shown, setOn] = useAsync(() => core.models.showThinking(), []);
+  const on = shown ?? true;
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    void core.models.showThinking().then((v) => current && setOn(v), () => undefined);
-    return () => {
-      current = false;
-    };
-  }, []);
   const change = (next: boolean) => {
     setOn(next);
     setError(null);

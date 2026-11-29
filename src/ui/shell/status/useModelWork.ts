@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { providersInUse, type ActivityView, type ProviderId, type ProviderStatus, type ProviderUsage } from "../../../core";
 import { core } from "../../app/core";
+import { useAsync } from "../../app/useAsync";
 export { useNow } from "../../app/now";
 
 const activity = core.models.activity;
@@ -26,19 +27,14 @@ const lastEnded = (view: ActivityView): number | null => view.recent[0]?.id ?? n
 /** How often the providers in use are asked for while something shows them. */
 const MODEL_EVERY = 15_000;
 
+/** The providers in use before the first answer: none, and no word from them. */
+const NOT_READ = { inUse: [], statuses: null };
+
 /** What each provider reports about its plan's usage (null until the first answer), and how to read one, or all, again now. */
 export function useUsage(): { readonly usage: readonly ProviderUsage[] | null; readonly refreshing: ReadonlySet<ProviderId>; refresh(ids: readonly ProviderId[]): void } {
   const ended = lastEnded(useActivity());
-  const [usage, setUsage] = useState<readonly ProviderUsage[] | null>(null);
+  const [usage, setUsage] = useAsync(() => core.models.usage(), [ended]);
   const [refreshing, setRefreshing] = useState<ReadonlySet<ProviderId>>(new Set());
-  useEffect(() => {
-    let current = true;
-    const ask = () => void core.models.usage().then((u) => current && setUsage(u), () => undefined);
-    ask();
-    return () => {
-      current = false;
-    };
-  }, [ended]);
   const refresh = useCallback((ids: readonly ProviderId[]) => {
     setRefreshing((r) => new Set([...r, ...ids]));
     for (const id of ids)
@@ -46,31 +42,29 @@ export function useUsage(): { readonly usage: readonly ProviderUsage[] | null; r
         .usage(id)
         .then(setUsage, () => undefined)
         .finally(() => setRefreshing((r) => new Set([...r].filter((x) => x !== id))));
-  }, []);
+  }, [setUsage]);
   return { usage, refreshing, refresh };
 }
 
 /** The providers some tier or task points at (`providersInUse`), and what the providers last said; read again after each call and on focus. */
 export function useInUse(): { readonly inUse: readonly ProviderId[]; readonly statuses: readonly ProviderStatus[] | null } {
   const ended = lastEnded(useActivity());
-  const [state, setState] = useState<{ inUse: readonly ProviderId[]; statuses: readonly ProviderStatus[] | null }>({ inUse: [], statuses: null });
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
-    let current = true;
-    const ask = () =>
-      void Promise.all([core.models.tiers(), core.models.taskSettings(), core.models.providers()]).then(
-        ([tiers, settings, statuses]) => current && setState({ inUse: providersInUse(tiers, settings), statuses }),
-        () => undefined,
-      );
-    ask();
-    const timer = setInterval(ask, MODEL_EVERY);
-    window.addEventListener("focus", ask);
+    const again = () => setAsked((n) => n + 1);
+    const timer = setInterval(again, MODEL_EVERY);
+    window.addEventListener("focus", again);
     return () => {
-      current = false;
       clearInterval(timer);
-      window.removeEventListener("focus", ask);
+      window.removeEventListener("focus", again);
     };
+    // A call that ends asks at once, and the next timed ask is a full MODEL_EVERY after it.
   }, [ended]);
-  return state;
+  const [state] = useAsync(
+    () => Promise.all([core.models.tiers(), core.models.taskSettings(), core.models.providers()]).then(([tiers, settings, statuses]) => ({ inUse: providersInUse(tiers, settings), statuses })),
+    [ended, asked],
+  );
+  return state ?? NOT_READ;
 }
 
 /** "11:50 PM", or "Fri 9:00 AM" beyond a day: the local time a limit resets. */

@@ -9,12 +9,23 @@
 import type { WorkError } from "../../core";
 import { useWorkspace } from "../app/workspace";
 
-/** The errors that Settings › Model can fix. */
-const FIXABLE = new Set(["NO_MODEL", "OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP"]);
+/** Whether Settings › Model can fix each error: every code is listed, so a code added to the port must be decided here. */
+const FIXABLE: Record<WorkError["code"], boolean> = {
+  NO_MODEL: true,
+  OFF: true,
+  NOT_INSTALLED: true,
+  SIGNED_OUT: true,
+  NEEDS_SETUP: true,
+  STOPPED: false,
+  TIMEOUT: false,
+  INVALID: false,
+  FAILED: false,
+  RECORD: false,
+};
 
 export function ModelLink({ error, onGo }: { error: WorkError; onGo?(): void }) {
   const ws = useWorkspace();
-  if (!FIXABLE.has(error.code)) return null;
+  if (!FIXABLE[error.code]) return null;
   return (
     <button
       type="button"

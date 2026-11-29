@@ -1,29 +1,25 @@
 /** About: the version, whether the app can update itself, the licence, and what the brand is and is not. */
 import { useCallback, useEffect, useState } from "react";
-import { updateLine, type UpdateStatus } from "../../../core";
+import { updateLine } from "../../../core";
 import { Button } from "../../components/Button";
 import { Card, SettingRow } from "../../components/Card";
 import { shell, updates } from "../../app/core";
+import { useAsync } from "../../app/useAsync";
 
 /** The updates status, looked at again every couple of seconds while a look or a download is under way. */
 function useUpdates() {
-  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [looks, setLooks] = useState(0);
+  const [status, setStatus] = useAsync(() => updates.status(), [looks]);
   const moving = status !== null && updateLine(status).moving;
   useEffect(() => {
-    let current = true;
-    const look = () => void updates.status().then((s) => current && setStatus(s));
-    look();
-    if (!moving) return () => void (current = false);
-    const timer = setInterval(look, 1500);
-    return () => {
-      current = false;
-      clearInterval(timer);
-    };
+    if (!moving) return;
+    const timer = setInterval(() => setLooks((n) => n + 1), 1500);
+    return () => clearInterval(timer);
   }, [moving]);
   const check = useCallback(() => {
     setStatus({ state: "checking" });
     void updates.check().then(setStatus, () => setStatus({ state: "failed" }));
-  }, []);
+  }, [setStatus]);
   return { status, check };
 }
 

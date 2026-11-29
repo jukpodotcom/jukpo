@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { learnerMessage, type WorkSettings } from "../../core";
 import { core } from "./core";
+import { useAsync } from "./useAsync";
 
 export interface WorkSettingsHandle {
   readonly settings: WorkSettings | null;
@@ -20,22 +21,10 @@ export interface WorkSettingsHandle {
 
 
 export function useWorkSettings(): WorkSettingsHandle {
-  const [settings, setSettings] = useState<WorkSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    const stop = core.models.onWorkSettings((value) => current && setSettings(value));
-    void core.models.workSettings().then(
-      (value) => current && setSettings(value),
-      (e: unknown) => current && setError(learnerMessage(e)),
-    );
-    return () => {
-      current = false;
-      stop();
-    };
-  }, []);
+  const [settings, setSettings] = useAsync(() => core.models.workSettings(), [], (e) => setError(learnerMessage(e)));
+  useEffect(() => core.models.onWorkSettings(setSettings), [setSettings]);
 
   const change = (next: WorkSettings) => {
     setBusy(true);

@@ -2,21 +2,17 @@
  * How UI state flows. The core is the source of truth: `createWorkspace`
  * (core/workspace/workspace.ts) holds the record's Spaces, the sidebar, the route and the
  * appearance, and every change is one of its methods. This file is the whole of
- * React's side of that: a context that carries the workspace and a hook that
- * subscribes to it (`useSyncExternalStore`), so a component reads
- * `useSnapshot()` and calls `useWorkspace().someIntent()`, and there is no
- * Redux and no second copy.
+ * React's side of that: a context that carries the workspace, a hook that
+ * subscribes to it (`useSnapshot`), and one that subscribes to any of the core's
+ * own stores (`useStore`; the work in progress, the tutor, the study and the
+ * sitting have named hooks on it), so a component reads them and calls
+ * `useWorkspace().someIntent()`, and there is no Redux and no second copy.
  *
  * What stays in a component's own `useState` is only what no one else needs
  * and the core should not remember: whether a menu or the search is open, what
  * has been typed in a field, whether the sidebar is collapsed, a drag in
  * progress. Anything that survives a restart, or that two screens must agree on,
  * is the workspace's.
- *
- * This folder (`app/`) is the wiring every screen shares: the one core
- * (`core.ts`), this subscription, a screen's reads of the record (`useRead.ts`),
- * the system's reduced motion, and the words (`words.ts`, the one place for the
- * window's wording).
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";
@@ -38,32 +34,42 @@ export function useSnapshot(): Snapshot {
   return useSyncExternalStore(workspace.subscribe, workspace.snapshot);
 }
 
+/** What a store of the core's offers React: its state, and word when that state is replaced. */
+interface Store<S> {
+  subscribe(listener: () => void): () => void;
+  state(): S;
+}
+
 /**
- * The work in progress (the New space form, areas being opened). Its own subscription: a streamed chunk redraws what shows it, not the sidebar and the window.
- * Given `select`, only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when that fact changes.
- * `select` must give the same value for the same state (a field of it, a boolean), never a new object.
+ * One of the core's stores (the work in progress, the tutor, the study, the sittings, the splits) as React state, on its own
+ * subscription: a streamed chunk redraws what shows that store, not the sidebar and the window.
+ * Given `select`, only what it picks is watched: a component that needs one fact (is the form open) is drawn again only when
+ * that fact changes. `select` must give the same value for the same state (a field of it, a boolean), never a new object.
  */
+export function useStore<S>(store: Store<S>): S;
+export function useStore<S, T>(store: Store<S>, select: (state: S) => T): T;
+export function useStore<S, T>(store: Store<S>, select: (state: S) => T = (state) => state as unknown as T): T {
+  return useSyncExternalStore(store.subscribe, () => select(store.state()));
+}
+
+/** The work in progress (the New space form, areas being opened); `select` as in `useStore`. */
 export function useWork(): SpaceWork;
 export function useWork<T>(select: (work: SpaceWork) => T): T;
-export function useWork<T>(select: (work: SpaceWork) => T = (work) => work as T): T {
-  const { work } = useWorkspace();
-  return useSyncExternalStore(work.subscribe, () => select(work.state()));
+export function useWork<T>(select?: (work: SpaceWork) => T): SpaceWork | T {
+  return useStore<SpaceWork, SpaceWork | T>(useWorkspace().work, select ?? ((w) => w));
 }
 
 /** The tutor's reply on the idea page, if there is one: see core/tutor. */
 export function useTutor(): TutorState | null {
-  const { tutor } = useWorkspace();
-  return useSyncExternalStore(tutor.subscribe, tutor.state);
+  return useStore(useWorkspace().tutor);
 }
 
 /** The idea being studied (its session, if its page is open): see core/study/study.ts. */
 export function useStudy(): IdeaSession | null {
-  const { study } = useWorkspace();
-  return useSyncExternalStore(study.subscribe, study.state);
+  return useStore(useWorkspace().study);
 }
 
 /** The sitting under way, if there is one: see core/study/sittings.ts. */
 export function useSitting(): SittingState | null {
-  const { sittings } = useWorkspace();
-  return useSyncExternalStore(sittings.subscribe, sittings.state);
+  return useStore(useWorkspace().sittings);
 }

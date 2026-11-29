@@ -15,7 +15,7 @@ import { Card } from "../../components/Card";
 import { Switch, TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
 import { PROVIDER_ICONS } from "../../components/provider-icons";
-import { shell } from "../../app/core";
+import { shell, usePlatform } from "../../app/core";
 import type { Providers } from "./useProviders";
 
 const DOT: Record<Tone, string> = { good: "bg-sage", attention: "bg-peach", error: "bg-danger", muted: "bg-edge" };
@@ -80,7 +80,7 @@ function Row({ status, providers, open, onToggle }: { status: ProviderStatus; pr
 /** `plan` is `status.id`, known to be a plan's. */
 function PlanSteps({ plan, status, providers }: { plan: PlanId; status: ProviderStatus; providers: Providers }) {
   const advice = planAdvice(status);
-  const steps = connectSteps(status, providers.platform);
+  const steps = connectSteps(status, usePlatform());
   const cli = GUIDES[plan].cli;
   const [copied, setCopied] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);

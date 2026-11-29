@@ -6,8 +6,8 @@
  * works one out.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { learnerMessage, type Platform, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
-import { core, shell } from "../../app/core";
+import { learnerMessage, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
+import { core } from "../../app/core";
 
 
 export function useProviders() {
@@ -15,7 +15,6 @@ export function useProviders() {
   const [asking, setAsking] = useState<ReadonlySet<ProviderId>>(new Set());
   const [signingIn, setSigningIn] = useState<ProviderId | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ProviderId, string>>>({});
-  const [platform, setPlatform] = useState<Platform>("linux");
   const latest = useRef(0);
   const mounted = useRef(true);
 
@@ -34,7 +33,6 @@ export function useProviders() {
 
   useEffect(() => {
     mounted.current = true;
-    void shell.about().then((a) => mounted.current && setPlatform(a.platform));
     void check().catch(() => undefined);
     return () => {
       mounted.current = false;
@@ -48,7 +46,6 @@ export function useProviders() {
     asking,
     signingIn,
     errors,
-    platform,
     check,
     async patch(id: ProviderId, patch: ProviderPatch) {
       remember(id, null);

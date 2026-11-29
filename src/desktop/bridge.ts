@@ -15,6 +15,7 @@
  */
 import { collisionKey, isReserved, utf8Length } from "../core/notes/export-names";
 import { isId } from "../core/ids";
+import { isObject } from "../core/record/schema";
 import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
@@ -202,7 +203,6 @@ const isStat = (x: unknown): boolean => {
   return (o["kind"] === "file" || o["kind"] === "dir") && isCount(o["size"]) && isCount(o["modified"]) && typeof o["hash"] === "string" && /^[0-9a-f]{32}$/.test(o["hash"]);
 };
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, min: number, max: number): x is string => typeof x === "string" && x.length >= min && x.length <= max;
 const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);

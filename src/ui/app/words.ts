@@ -1,3 +1,4 @@
+/** The window's wording, the one place for it: what each screen says of its own things, in the learning design's words. */
 import type { Intent, Opener } from "../../core";
 
 /** The words the window uses for its own things, in one place: the learning design's (Space, area, idea, key point). */

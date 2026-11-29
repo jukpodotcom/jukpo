@@ -391,7 +391,7 @@ export interface UpdatesPort {
  * bounded time, and closes. Nothing here takes a path or a command.
  *
  * The rest is for a window with no system frame, where the app draws the buttons
- * (the appearance's `windowButtons`, Linux only): four fixed operations on this
+ * (the appearance's `windowButtons`, Linux only): five fixed operations on this
  * one window, and the state they change. `close` is the system's own close, so it
  * goes through the same save-before-close as any other. Hides: that the frame is
  * made once, at start, from the device's settings, and which window is meant.
