@@ -14,14 +14,17 @@
  * The ask box is a composer: it grows with the question from one line to six, Enter asks and Shift+Enter starts a
  * new line (Enter that finishes an input method's composing is the method's), and the arrow beside it asks too.
  *
+ * Quoted words selected in a lesson card say which ("Card 2 · The lesson"), under the quote and under the reply
+ * about them, in a chip that scrolls back to the card and shows the words there for a moment.
+ *
  * The reply as it arrives: each new block fades in and a solid caret follows the last (both CSS, `reply-stream` in
  * the theme, so Prose is untouched and Reduce motion simply shows the blocks), the work mark and Stop below it; once
  * it is done, a quiet Copy puts its text (the Markdown it was written in) on the clipboard.
  *
- * Adapted from Beautiful UI's StreamingText, StreamText and PromptBar (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
+ * Adapted from Beautiful UI's StreamingText, StreamText, PromptBar and ContextCards (MIT, © 2026 Shane Levine); see THIRD_PARTY_NOTICES.md.
  */
 import { ArrowUp, Copy, MessageCircle, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ABOUT_SELECTION, type AboutSelection, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { ThinkingNotes } from "../../components/ThinkingNotes";
@@ -29,6 +32,7 @@ import { WorkMark } from "../../components/WorkMark";
 import { TUTOR } from "../../app/words";
 import { useTutor, useWorkspace } from "../../app/workspace";
 import { Prose } from "../../content/prose/Prose";
+import { cardOnPage, showQuoted, watchPage, type Quoted } from "../../content/selection";
 import { useOfferAsk } from "./SelectionToolbar";
 
 export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
@@ -37,7 +41,10 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
   // The comment on a first guess has its own step; it is not this panel's reply.
   const mine = reply && reply.idea === idea ? reply : null;
   const [question, setQuestion] = useState("");
-  const [quote, setQuote] = useState<string | null>(null);
+  // The words quoted above the box, and the card they were selected in, if any.
+  const [quote, setQuote] = useState<{ passage: string; from: Quoted | null } | null>(null);
+  // The card the words of the reply on screen came from, if it is about words selected in one.
+  const [replyFrom, setReplyFrom] = useState<Quoted | null>(null);
   const streaming = mine?.status === "streaming";
   const [opened, setOpened] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -56,13 +63,17 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
     panel.current?.scrollIntoView({ block: "nearest" });
   }, [arrived]);
 
-  const about = (what: AboutSelection, passage: string) => {
+  const explain = (passage: string | null, from: Quoted | null) => {
+    setReplyFrom(from);
+    void tutor.explain(space, idea, passage);
+  };
+  const about = (what: AboutSelection, passage: string, from: Quoted | null) => {
     setOpened(true);
     if (what === "explain") {
       setQuote(null);
-      void tutor.explain(space, idea, passage);
+      explain(passage, from);
     } else {
-      setQuote(passage);
+      setQuote({ passage, from });
     }
     setArrived((a) => ({ what, n: (a?.n ?? 0) + 1 }));
   };
@@ -80,18 +91,22 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
     <section ref={panel} aria-label="Ask about this idea" data-testid="tutor" className="scroll-mb-20 flex flex-col gap-3 rounded-panel border border-line bg-card p-4 shadow-card">
       {quote !== null && (
         <figure data-testid="tutor-quote" className="flex items-start gap-2">
-          <blockquote aria-label="The selected words" className="line-clamp-4 min-w-0 flex-1 whitespace-pre-line border-l-2 border-line pl-3 text-body text-soft">{quote}</blockquote>
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <blockquote aria-label="The selected words" className="line-clamp-4 whitespace-pre-line border-l-2 border-line pl-3 text-body text-soft">{quote.passage}</blockquote>
+            <QuotedFrom from={quote.from} />
+          </div>
           <Button variant="quiet" icon aria-label="Take off the quote" onClick={() => setQuote(null)}><X className="size-3.5" aria-hidden /></Button>
         </figure>
       )}
       <div className="flex flex-wrap items-start gap-2">
-        <Button className="mt-1" onClick={() => void tutor.explain(space, idea, quote)} disabled={streaming}>{quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}</Button>
+        <Button className="mt-1" onClick={() => explain(quote?.passage ?? null, quote?.from ?? null)} disabled={streaming}>{quote !== null ? ABOUT_SELECTION.explain : "Explain it simpler"}</Button>
         <form
           className="flex min-w-[16rem] flex-1 items-end gap-2 rounded-panel border border-edge bg-input py-1 pl-3 pr-1 shadow-composer focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--sage)_15%,transparent)]"
           onSubmit={(e) => {
             e.preventDefault();
             if (!canAsk) return;
-            void tutor.ask(space, idea, question, quote);
+            setReplyFrom(quote?.from ?? null);
+            void tutor.ask(space, idea, question, quote?.passage ?? null);
             setQuestion("");
             setQuote(null);
           }}
@@ -117,7 +132,12 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
       </div>
       {mine && (
         <div data-testid="tutor-reply" aria-live="polite" className="flex flex-col gap-2">
-          {mine.passage && <p data-testid="tutor-reply-about" className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint">About: “{mine.passage}”</p>}
+          {mine.passage && (
+            <div className="flex flex-col items-start gap-1.5">
+              <p data-testid="tutor-reply-about" className="line-clamp-2 whitespace-pre-line border-l-2 border-line pl-3 text-small text-faint">About: “{mine.passage}”</p>
+              <QuotedFrom from={replyFrom} />
+            </div>
+          )}
           {mine.question && <p className="text-small text-faint">You asked: {mine.question}</p>}
           <ThinkingNotes thoughts={mine.thoughts} settled={mine.thought} />
           {mine.text !== "" && (
@@ -136,6 +156,20 @@ export function Tutor({ space, idea }: { space: SpaceId; idea: IdeaId }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Where quoted words came from: a quiet chip naming their card ("Card 2 · The lesson") that brings the words back
+ * into view. Shown only while that card is drawn on the page; words not from a card show nothing.
+ */
+function QuotedFrom({ from }: { from: Quoted | null }) {
+  const drawn = useSyncExternalStore(watchPage, () => from !== null && cardOnPage(from.card) !== null);
+  if (from === null || !drawn) return null;
+  return (
+    <button type="button" data-testid="quoted-from" aria-label={TUTOR.showFrom(from.n)} onClick={() => showQuoted(from)} className="inline-flex h-5 shrink-0 items-center rounded-chip border border-line bg-recessed px-1.5 text-tiny text-soft hover:bg-hover hover:text-ink">
+      {TUTOR.from(from.n)}
+    </button>
   );
 }
 

@@ -1183,6 +1183,35 @@ for (const [scheme, theme] of THEMES) {
   });
 }
 
+// Words from card 2 asked about: the quote above the ask box, and under it the chip that names their card.
+for (const [scheme, theme] of THEMES) {
+  test(`the tutor's quote and where it came from in ${theme}`, async () => {
+    const scratch = await scratchDir("jukpo-screens-tutor-");
+    const model = await fakeSpacesModel(scratch, 10);
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await win.getByRole("button", { name: "Read the lesson" }).click();
+      const words = win.getByRole("region", { name: "Card 2 of 3" }).getByTestId("card-text").locator("p").first();
+      await expect(words).toHaveText("Card two says few move.");
+      await words.evaluate((n) => {
+        getSelection()?.removeAllRanges();
+        getSelection()?.selectAllChildren(n);
+      });
+      await win.getByTestId("selection-toolbar").getByRole("button", { name: "Ask about this" }).click();
+      await expect(win.getByTestId("quoted-from")).toHaveText("Card 2 · The lesson");
+      await win.getByRole("textbox", { name: "Ask anything" }).fill("Why do so few keys move?");
+      await rest(win);
+      await snap(win, "76b-idea-tutor-quote-from-card", theme);
+    } finally {
+      await close();
+    }
+  });
+}
+
 for (const [scheme, theme] of THEMES) {
   test(`the model's thinking beside a lesson's wait, in ${theme}`, async () => {
     const scratch = await scratchDir("jukpo-screens-thinking-");

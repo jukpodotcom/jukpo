@@ -537,4 +537,7 @@ export const TUTOR = {
   stop: "Stop",
   copy: "Copy",
   copied: "Copied",
+  /** The chip under quoted words that names the card they were selected in, and its accessible name. */
+  from: (n: number) => `Card ${n} \u00b7 ${WHERE.reading}`,
+  showFrom: (n: number) => `Show these words in card ${n}`,
 } as const;

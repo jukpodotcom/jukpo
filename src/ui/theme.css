@@ -200,6 +200,8 @@ body {
 button, input { font: inherit; color: inherit; }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 ::selection { background: var(--selection); }
+/* Quoted words shown again in their card, for a moment (`showQuoted`): the selection's colour, no motion. */
+::highlight(quoted) { background-color: var(--selection); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 }
 

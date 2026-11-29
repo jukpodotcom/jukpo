@@ -19,6 +19,12 @@
  *
  * Which: each drawn piece of a highlight carries its id (`highlightPiece`); its first piece is the one the keyboard
  * reaches, as a button.
+ *
+ * From where: words asked about inside a card (`highlightable(card, n)`, which also says the card's place in its
+ * lesson) keep that card, its place and the words' range (`Quoted`), so they can be shown again (`showQuoted`):
+ * the card scrolled into view and the words painted in the selection colour for a moment, as a named CSS highlight
+ * (`::highlight(quoted)` in the theme), never as a real selection, which would bring the toolbar back. Words since
+ * drawn differently (the range collapsed or gone from the card) are not painted; the card is still scrolled to.
  */
 
 import type { HighlightPlace } from "../../core";
@@ -30,14 +36,49 @@ const ASKABLE = "data-askable";
 export const askable = (on = true): Record<string, string> => (on ? { [ASKABLE]: "" } : {});
 
 const CARD = "data-highlight-card";
+const CARD_N = "data-card-n";
 const NOT_TEXT = "data-not-text";
 
 /** Spread on words a card shows that are not its text (a label): they are not where a highlight is. */
 export const notText = (): Record<string, string> => ({ [NOT_TEXT]: "" });
 const HIGHLIGHT = "data-highlight";
 
-/** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's. */
-export const highlightable = (card: string): Record<string, string> => ({ [CARD]: card });
+/** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's; `n` is its place in the lesson, from 1. */
+export const highlightable = (card: string, n: number): Record<string, string> => ({ [CARD]: card, [CARD_N]: String(n) });
+
+/** Words asked about in a card: which card, its place in the lesson (from 1), and where the words are on the page. */
+export interface Quoted {
+  readonly card: string;
+  readonly n: number;
+  readonly words: Range;
+}
+
+/** The card's text on the page, if it is drawn now. */
+export const cardOnPage = (card: string): HTMLElement | null => document.querySelector<HTMLElement>(`[${CARD}="${CSS.escape(card)}"]`);
+
+/** Calls `change` whenever the page's elements change, so a caller can ask again whether a card is drawn; returns the stop. */
+export function watchPage(change: () => void): () => void {
+  const watch = new MutationObserver(change);
+  watch.observe(document.body, { childList: true, subtree: true });
+  return () => watch.disconnect();
+}
+
+/** The name the painted words go by: `::highlight(quoted)` gives them the selection's colour. */
+const QUOTED = "quoted";
+/** How long words shown again stay painted, in ms. */
+const SHOWN_MS = 2000;
+let unpaint: ReturnType<typeof setTimeout> | undefined;
+
+/** Brings quoted words back into view: their card scrolled to the middle (smoothly, unless Reduce motion), the words painted for a moment. */
+export function showQuoted(quoted: Quoted): void {
+  const home = cardOnPage(quoted.card);
+  if (!home) return;
+  home.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (quoted.words.collapsed || !home.contains(quoted.words.commonAncestorContainer)) return;
+  CSS.highlights.set(QUOTED, new Highlight(quoted.words));
+  clearTimeout(unpaint);
+  unpaint = setTimeout(() => CSS.highlights.delete(QUOTED), SHOWN_MS);
+}
 
 /** Spread on each drawn piece of a highlight. The first is a button the keyboard reaches; `noted` says words are written beside it. */
 export function highlightPiece(id: string, first: boolean, noted: boolean): Record<string, string | number | undefined> {
@@ -160,9 +201,9 @@ function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: 
 
 /**
  * The selection, if anything may be done with it: where it is drawn (for the toolbar), its text if it may be asked
- * about, and its card and words if it may be highlighted.
+ * about (and, if that is in a card, where: `from`), and its card and words if it may be highlighted.
  */
-export function selectionNow(): { rect: DOMRect; ask: string | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null } | null {
+export function selectionNow(): { rect: DOMRect; ask: string | null; from: Quoted | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null } | null {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
   const range = sel.getRangeAt(0);
@@ -171,7 +212,9 @@ export function selectionNow(): { rect: DOMRect; ask: string | null; highlight: 
   const home = ends[0].parentElement?.closest(`[${ASKABLE}]`);
   const text = home && ends[1].parentElement?.closest(`[${ASKABLE}]`) === home ? textOfRange(range) : "";
   const ask = text.trim() === "" ? null : text;
+  const card = ask !== null ? home?.getAttribute(CARD) : null;
+  const from = card ? { card, n: Number(home!.getAttribute(CARD_N)), words: range.cloneRange() } : null;
   const highlight = toHighlight(sel, range, ends);
   if (ask === null && highlight === null) return null;
-  return { rect: range.getBoundingClientRect(), ask, highlight };
+  return { rect: range.getBoundingClientRect(), ask, from, highlight };
 }
