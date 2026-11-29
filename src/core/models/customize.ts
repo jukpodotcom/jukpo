@@ -45,7 +45,7 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
     label: g.label,
     rows: tasks.rows.filter((t) => t.group === g.id).map((task): TaskRow => {
       const chosen = settings[task.id]?.model;
-      const answers = resolveTask(tasks, tiers, settings, task.id);
+      const answers = resolveTask(tasks, tiers, settings, task.id)?.model;
       const model = answers ? modelName(statuses, answers) : "no model yet";
       const runsOn = chosen === undefined ? `${tierLabel(task.tier)} · ${model}` : typeof chosen === "string" ? `Moved to ${tierLabel(chosen)} · ${model}` : `Its own model · ${model}`;
       return {
@@ -69,8 +69,8 @@ export function taskRows(tasks: TaskTable, statuses: readonly ProviderStatus[] |
 export function checkWarning(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): string | null {
   const checked = tasks.info(task).independentOf;
   if (checked === undefined || (settings[task]?.model === undefined && settings[checked]?.model === undefined)) return null;
-  const check = resolveTask(tasks, tiers, settings, task);
-  const writer = resolveTask(tasks, tiers, settings, checked);
+  const check = resolveTask(tasks, tiers, settings, task)?.model;
+  const writer = resolveTask(tasks, tiers, settings, checked)?.model;
   if (!check || !writer || check.provider !== writer.provider) return null;
   const name = providerName(check.provider);
   const elsewhere = [...Object.values(tiers)].some((c) => c !== null && c.provider !== writer.provider);

@@ -162,21 +162,23 @@ export const refOf = (choice: ModelChoice): ModelRef => ({ provider: RECORD_PROV
 /** The provider a model the record names is on, as the port names it: for a value read from the record. */
 export const providerOf = (ref: ModelRef): ProviderId => PROVIDER_IDS.find((id) => RECORD_PROVIDER[id] === ref.provider)!;
 
-const tierChoice = (tiers: Tiers, tier: Tier): ModelChoice | null => tiers[tier] ?? tiers.standard;
-
-/** The model that answers `task`: the learner's choice for it if any (a tier, or a model), else its own tier; a tier with none uses Standard's. Null if there is none. */
-export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice | null {
-  const chosen = settings[task]?.model;
-  if (chosen === undefined) return tierChoice(tiers, tasks.info(task).tier);
-  return typeof chosen === "string" ? tierChoice(tiers, chosen) : chosen;
+/** Who answers a call: the model, and the label the call log and the feed get (the tier whose model it is, "own" for a task's own model, null for another tier's model checking elsewhere). */
+interface Answerer {
+  readonly model: ModelChoice;
+  readonly label: Tier | "own" | null;
 }
 
-/** The tier whose model answers `task`, or null when the task has a model of its own. A tier with none falls back to Standard, as `resolveTask` does. */
-function resolveTier(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Tier | null {
+/** `tier`'s model, and the tier it is: a tier with no model of its own uses Standard's (the one place that rule is). Null if neither has one. */
+function tierAnswerer(tiers: Tiers, tier: Tier): Answerer | null {
+  const label = tiers[tier] ? tier : "standard";
+  const model = tiers[label];
+  return model ? { model, label } : null;
+}
+
+/** Who answers `task`: the learner's choice for it if any (a tier, or a model of its own), else its own tier (`tierAnswerer`). Null if no model is chosen. */
+export function resolveTask(tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): Answerer | null {
   const chosen = settings[task]?.model;
-  if (typeof chosen === "object") return null;
-  const tier = chosen ?? tasks.info(task).tier;
-  return tiers[tier] ? tier : "standard";
+  return typeof chosen === "object" ? { model: chosen, label: "own" } : tierAnswerer(tiers, chosen ?? tasks.info(task).tier);
 }
 
 /** The providers some tier or task points at, in the providers' order: the ones whose usage the learner cares about. */
@@ -184,10 +186,6 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
   const used = new Set<ProviderId>([...TIERS.map((t) => tiers[t]?.provider), ...Object.values(settings).map((s) => (typeof s?.model === "object" ? s.model.provider : undefined))].filter((p): p is ProviderId => p !== undefined));
   return PROVIDER_IDS.filter((p) => used.has(p));
 }
-
-/** The models `askElsewhere` tries, in order: the task's own, then each tier's. */
-const checkCandidates = (tasks: TaskTable, tiers: Tiers, settings: TaskSettings, task: TaskId): ModelChoice[] =>
-  [resolveTask(tasks, tiers, settings, task), ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null);
 
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
 const WHERE = "Settings › Model › Customize by task";
@@ -315,17 +313,18 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     return task;
   };
 
-  /** One reply from `choice`. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
-  const send = async (track: Track, tier: Tier | null, choice: ModelChoice, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void, own = false): Promise<string> => {
+  /** One reply from `answerer`'s model. A model chosen for the task itself that cannot be reached says so, so the learner knows where to look. */
+  const send = async (track: Track, answerer: Answerer, task: string, system: string, messages: readonly ChatMessage[], options: AskOptions, began: (inner: Completion) => void): Promise<string> => {
+    const { model: choice, label } = answerer;
     await workLoaded;
     const work = options.work;
     const request: CallRequest = { provider: choice.provider, ...(work ? { work } : {}) };
     purposes.set(request, track.purpose);
     const inner = scheduler.schedule(request, () => {
       const asked = !work || work.asked();
-      track.chose(choice, tier, asked);
+      track.chose(choice, label === "own" ? null : label, asked);
       if (!asked) aheadRunning.set(track, work);
-      return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => {
+      return port.complete({ model: choice, system, messages, task, ...(label !== null ? { tier: label } : {}), ...(options.json ? { json: true } : {}) }, (text) => {
         options.onText?.(text);
         if (options.progress) track.progress(options.progress());
       }, (status: ModelStatus) => {
@@ -338,7 +337,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       return await inner.result;
     } catch (e) {
       const error = toModelError(e);
-      if (!own || !UNREACHABLE.includes(error.code)) throw error;
+      if (label !== "own" || !UNREACHABLE.includes(error.code)) throw error;
       throw new ModelError(error.code, `${error.message} This task is set to run on its own model in ${WHERE}.`);
     } finally {
       aheadRunning.delete(track);
@@ -346,17 +345,16 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   };
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
-  const ownModel = (s: TaskSettings, task: TaskId) => typeof s[task]?.model === "object";
 
   const ask: Models["ask"] = (task, system, messages, options = {}) => {
     const track = tracking(task, options.about, options.work);
     return deferred(track, async (stopped, began) => {
       const [tiers, s] = await Promise.all([port.tiers(), settings()]);
-      const choice = resolveTask(tasks, tiers, s, task);
-      if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
+      const answerer = resolveTask(tasks, tiers, s, task);
+      if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
       if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-      const text = await send(track, resolveTier(tasks, tiers, s, task), choice, task, promptOf(s, task, system), messages, options, began, ownModel(s, task));
-      return { text, by: refOf(choice) };
+      const text = await send(track, answerer, task, promptOf(s, task, system), messages, options, began);
+      return { text, by: refOf(answerer.model) };
     });
   };
 
@@ -400,12 +398,14 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       return deferred(track, async (stopped, began) => {
         const [tiers, s] = await Promise.all([port.tiers(), settings()]);
         const own = resolveTask(tasks, tiers, s, task);
-        const elsewhere = checkCandidates(tasks, tiers, s, task).find((c) => c.provider !== notProvider);
-        const use = elsewhere ?? own;
+        // The task's own model first, then each tier's.
+        const elsewhere = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].find((c): c is ModelChoice => c !== null && c.provider !== notProvider);
+        const use = elsewhere ?? own?.model;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        const mine = s[task]?.model;
-        const text = await send(track, own && use.provider === own.provider && use.model === own.model ? resolveTier(tasks, tiers, s, task) : null, use, task, promptOf(s, task, system), messages, options, began, typeof mine === "object" && mine.provider === use.provider && mine.model === use.model);
+        // The task's own answerer keeps its label; another tier's model checking elsewhere has none.
+        const label = own && use.provider === own.model.provider && use.model === own.model.model ? own.label : null;
+        const text = await send(track, { model: use, label }, task, promptOf(s, task, system), messages, options, began);
         return { text, independent: elsewhere !== undefined, by: refOf(use) };
       });
     },
@@ -428,11 +428,10 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     askTier(tier, system, messages, options = {}) {
       const track = tracking("diagnostics", options.about, options.work);
       return deferred(track, async (stopped, began) => {
-        const tiers = await port.tiers();
-        const choice = tierChoice(tiers, tier);
-        if (!choice) throw new ModelError("NO_MODEL", NO_MODEL);
+        const answerer = tierAnswerer(await port.tiers(), tier);
+        if (!answerer) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
-        return send(track, tiers[tier] ? tier : "standard", choice, "diagnostics", system, messages, options, began);
+        return send(track, answerer, "diagnostics", system, messages, options, began);
       });
     },
     taskSettings: () => guard(settings),
