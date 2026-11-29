@@ -65,7 +65,7 @@ rule of its own.
 
 | Desktop | Owns |
 | --- | --- |
-| `main.ts`, `bridge.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the build's flags |
+| `main.ts`, `bridge.ts`, `serve.ts`, `env.d.ts` | The composition root; the one table of what crosses the bridge and the checks on every argument (pure, so the preload imports it too); the one place that answers it (the own-page guard, then the check, then the call); the build's flags |
 | `files/` | The two folders on disk: where they are and how the record is moved (`places.ts`), `settings.json`'s one writer, which lands one change after another (`settings.ts`), and the port's files over them (`files.ts`: no escape from the root, atomic writes, conditional writes) |
 | `window/` | The window, made by `window.ts` from what `main.ts` gives it, and what it does once made: its remembered size and place, the buttons of a frameless window, saving before it closes, its right-click menu |
 | `models/` | The models port: one module per provider behind `provider.ts`, put behind the port by `adapter.ts`; `replies.ts` is the bridge's side of a reply (which window asked for which) |
@@ -84,8 +84,10 @@ this and moves the record. Core and port paths are relative to a root and use
 process lists (not Chromium's files, not `settings.json`). Randomness and time
 reach the core as the port's `random` and `clock`; tests seed them.
 `src/desktop/bridge.ts` is the one table of port methods that cross the
-bridge, for both roots and `machine`; adding a method to the port is a compile
-error there until it has a signature.
+bridge, by section (`record`, `device`, `models`, `shell` and the rest), with
+each argument's type; the channel names come from it. Adding a method to the
+port, or changing an argument's type, is a compile error there until its
+signature matches. `serve.ts` is the only place that answers a channel.
 
 ## Language models
 

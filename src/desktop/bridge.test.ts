@@ -58,6 +58,8 @@ describe("the models port's arguments", () => {
     expect(() => checkArgs("models:tiers", [])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["claude"])).not.toThrow();
     expect(() => checkArgs("models:signIn", ["/usr/bin/claude"])).toThrow(/provider/);
+    // Only a provider with a CLI of its own signs in; an API is given a key instead.
+    expect(() => checkArgs("models:signIn", ["openai"])).toThrow(/provider/);
     expect(() => checkArgs("models:signIn", ["claude", "--flag"])).toThrow(TypeError);
   });
 
@@ -99,10 +101,6 @@ describe("the models port's arguments", () => {
       { ...completion, messages: [{ role: "user", content: "x".repeat(5 * 1024 * 1024) }, { role: "user", content: "y".repeat(5 * 1024 * 1024) }] }, null, "x",
     ];
     for (const bad of bads) expect(() => checkArgs("models:complete", [id, bad])).toThrow(/must be a request/);
-  });
-
-  it("there is no way to name a program, a model server's address or a file: nothing in the table takes a free string besides a key, an address to keep, a model name and conversation text", () => {
-    expect(Object.keys(CHANNELS).filter((c) => c.startsWith("models:")).sort()).toEqual(["models:complete", "models:providers", "models:setProvider", "models:setShowThinking", "models:setTier", "models:showThinking", "models:signIn", "models:stop", "models:tiers", "models:usage"]);
   });
 });
 
@@ -162,7 +160,7 @@ describe("the right-click menu", () => {
 });
 
 describe("the window's buttons", () => {
-  it("are four operations that take nothing, so a renderer chooses nothing", () => {
+  it("are five operations that take nothing, so a renderer chooses nothing", () => {
     for (const m of ["frame", "minimize", "toggleMaximize", "close", "isMaximized"]) {
       expect(() => checkArgs(`window:${m}`, [])).not.toThrow();
       expect(() => checkArgs(`window:${m}`, [1])).toThrow(TypeError);

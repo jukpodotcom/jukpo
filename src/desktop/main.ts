@@ -3,7 +3,7 @@
  * answers the bridge's channels with file adapters rooted at the record and
  * device folders, and locks the window down. Everything else (rules, record) lives in
  * the core, in the renderer. It is the composition root: the parts it wires
- * live in `bridge.ts` (what crosses), `files/` (the two folders), `window/`
+ * live in `bridge.ts` (what crosses), `serve.ts` (how it is answered), `files/` (the two folders), `window/`
  * (the window: made and wired by `window/window.ts`), `models/` (the providers and replies),
  * `shell.ts`, `updates.ts` and `machine.ts`.
  *
@@ -11,14 +11,12 @@
  * methods, from the app's own page, with validated arguments; it cannot
  * navigate away, open windows, or hold any permission.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, session, shell } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkArgs, DEVICE_METHOD_NAMES, MODELS_METHOD_NAMES, PORT_METHOD_NAMES, RECORD_METHOD_NAMES, SHELL_METHOD_NAMES, UPDATES_METHOD_NAMES } from "./bridge";
 import { clearTemp, createDeviceFiles, createRecordFiles, refusingRecordFiles } from "./files/files";
 import { machine } from "./machine";
 import { homedir } from "node:os";
-import type { CompleteRequest } from "../core/port";
 import { DEVICE_FILES, DEVICE_VISIBLE } from "../core/device/device-files";
 import { createCallLog, formatCall, type CallLine } from "../core/models/call-log";
 import { createReplies } from "./models/replies";
@@ -27,6 +25,7 @@ import { frameFor } from "./window/window-controls";
 import { openWindow } from "./window/window";
 import { readFile } from "node:fs/promises";
 import { resolvePlaces } from "./files/places";
+import { createServer, type Sent } from "./serve";
 import { createShell } from "./shell";
 import { createUpdates, offUpdates, updatesOff, type Updater } from "./updates";
 
@@ -45,12 +44,15 @@ const pageUrl = devUrl ?? pathToFileURL(pagePath).href;
 const diagnostics = !app.isPackaged && process.env["JUKPO_DIAGNOSTICS"] === "1";
 
 /** True only for a call from the top frame of the app's own page (whatever its query). */
-function isOwnPage(event: IpcMainInvokeEvent): boolean {
+function isOwnPage(event: Sent): boolean {
   const frame = event.senderFrame;
   if (!frame || frame !== event.sender.mainFrame) return false;
   const url = frame.url.split(/[?#]/)[0] ?? "";
   return devUrl ? url.startsWith(devUrl.split(/[?#]/)[0] ?? devUrl) : url === pageUrl;
 }
+
+/** What answers the bridge, for this page only: the main process's handlers and the window's are all registered through it. */
+const server = createServer(isOwnPage);
 
 let models: ModelsAdapter | null = null;
 
@@ -70,11 +72,9 @@ async function registerPort(): Promise<string> {
   await clearTemp(places.device);
   const record = places.problem ? refusingRecordFiles(places.problem.code, places.problem.message) : createRecordFiles(places.record);
   const device = createDeviceFiles(places.device, { visible: DEVICE_VISIBLE });
-  const handlers: Record<string, (...args: never[]) => unknown> = {};
-  for (const m of RECORD_METHOD_NAMES) handlers[`record:${m}`] = record[m] as (...args: never[]) => unknown;
-  for (const m of DEVICE_METHOD_NAMES) handlers[`device:${m}`] = device[m] as (...args: never[]) => unknown;
-  const own: Record<(typeof PORT_METHOD_NAMES)[number], () => Promise<string>> = { machine };
-  for (const m of PORT_METHOD_NAMES) handlers[`port:${m}`] = own[m];
+  server.serve("record", { calls: record });
+  server.serve("device", { calls: device });
+  server.serve("port", { calls: { machine } });
   // Each call's entry goes to the device's call log, and to the terminal for a developer watching.
   const calls = createCallLog(device);
   const log = (call: CallLine) => {
@@ -83,7 +83,9 @@ async function registerPort(): Promise<string> {
   };
   const adapter = createModelsAdapter({ device: places.device, home: homedir(), platform: process.platform, version: app.getVersion(), env: process.env, log });
   models = adapter;
-  for (const m of MODELS_METHOD_NAMES.filter((name) => name !== "complete")) handlers[`models:${m}`] = adapter[m] as (...args: never[]) => unknown;
+  // A reply is answered per asking window (replies.ts): the window that asked gets its pieces, and can stop only its own.
+  const replies = createReplies(adapter);
+  server.serve("models", { calls: adapter, streams: { complete: (sender, id, request) => replies.start(sender, id, request), stop: async (sender, id) => replies.stop(sender, id) } });
   const theShell = createShell({
     version: app.getVersion(),
     platform: process.platform,
@@ -104,17 +106,8 @@ async function registerPort(): Promise<string> {
       return answer.canceled ? null : (answer.filePaths[0] ?? null);
     },
   });
-  for (const m of SHELL_METHOD_NAMES) handlers[`shell:${m}`] = theShell[m] as (...args: never[]) => unknown;
-  const updates = await createUpdatesPort(adapter);
-  for (const m of UPDATES_METHOD_NAMES) handlers[`updates:${m}`] = updates[m] as (...args: never[]) => unknown;
-  for (const [channel, run] of Object.entries(handlers)) {
-    ipcMain.handle(channel, (event, ...args: unknown[]) => {
-      if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
-      checkArgs(channel, args);
-      return (run as (...a: unknown[]) => unknown)(...args);
-    });
-  }
-  registerReplies(adapter);
+  server.serve("shell", { calls: theShell });
+  server.serve("updates", { calls: await createUpdatesPort(adapter) });
   return places.device;
 }
 
@@ -141,21 +134,6 @@ async function createUpdatesPort(adapter: ModelsAdapter) {
   return updates;
 }
 
-/** `models:complete` and `models:stop`; see replies.ts. */
-function registerReplies(adapter: ModelsAdapter): void {
-  const replies = createReplies(adapter);
-  ipcMain.handle("models:complete", (event, ...args: unknown[]) => {
-    if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
-    checkArgs("models:complete", args);
-    return replies.start(event.sender, args[0] as string, args[1] as CompleteRequest);
-  });
-  ipcMain.handle("models:stop", (event, ...args: unknown[]) => {
-    if (!isOwnPage(event)) throw new Error("EDENIED: not the app's own page");
-    checkArgs("models:stop", args);
-    replies.stop(event.sender, args[0] as string);
-  });
-}
-
 function lockDown(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -176,7 +154,7 @@ const windowParts = {
   preload: join(__dirname, "../preload/index.js"),
   icon: app.isPackaged ? null : join(__dirname, "../../build/icon.png"), // packaged apps get theirs from the installer
   page: devUrl ? { url: diagnostics ? `${devUrl}?diagnostics` : devUrl } : { file: pagePath, ...(diagnostics ? { query: { diagnostics: "1" } } : {}) },
-  isOwnPage,
+  server,
   quitting: () => quitting,
 };
 
