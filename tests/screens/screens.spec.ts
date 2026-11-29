@@ -14,6 +14,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { IdeaId, SpaceId } from "../../src/core";
+import { EXPLAIN_MARKER } from "../../src/core/tutor";
 import { fakeEnvironment, fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
@@ -1149,6 +1150,62 @@ for (const [scheme, theme] of THEMES) {
       await settings(win, "Appearance");
       await rest(win);
       await snap(win, "98-settings-window-buttons", theme);
+    } finally {
+      await close();
+    }
+  });
+}
+
+// The tutor's reply as it arrives: its first block in, the second still being written with the caret after it, the work mark and Stop below.
+for (const [scheme, theme] of THEMES) {
+  test(`the tutor's reply as it arrives in ${theme}`, async () => {
+    const scratch = await scratchDir("jukpo-screens-tutor-");
+    const model = await fakeSpacesModel(scratch, 10);
+    const config = await model.claude.config();
+    const reply = ["Think of a ring of lockers, each with a number. ", "A new key goes in the nearest free one going round.\n\n", "When a locker is added, only the keys just before it", " move in."];
+    await model.claude.configure({ ...config, replies: [{ when: EXPLAIN_MARKER, reply, pieceDelayMs: 3000 }, ...(config.replies ?? [])] });
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await win.getByRole("button", { name: "Ask about this idea" }).click();
+      await win.getByRole("button", { name: "Explain it simpler" }).click();
+      await expect(win.getByTestId("tutor-reply-text")).toContainText("only the keys just before it", { timeout: 20_000 });
+      await expect(win.getByTestId("tutor-reply-text")).toHaveAttribute("data-streaming");
+      await win.getByTestId("tutor").scrollIntoViewIfNeeded();
+      await rest(win);
+      await snap(win, "76a-idea-tutor-reply-arriving", theme);
+    } finally {
+      await close();
+    }
+  });
+}
+
+// Words from card 2 asked about: the quote above the ask box, and under it the chip that names their card.
+for (const [scheme, theme] of THEMES) {
+  test(`the tutor's quote and where it came from in ${theme}`, async () => {
+    const scratch = await scratchDir("jukpo-screens-tutor-");
+    const model = await fakeSpacesModel(scratch, 10);
+    const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 3 * DAY }))) });
+    try {
+      const win = await app.firstWindow();
+      await scaled(app, win);
+      await win.emulateMedia({ colorScheme: scheme });
+      await open(win);
+      await win.getByRole("button", { name: "Read the lesson" }).click();
+      const words = win.getByRole("region", { name: "Card 2 of 3" }).getByTestId("card-text").locator("p").first();
+      await expect(words).toHaveText("Card two says few move.");
+      await words.evaluate((n) => {
+        getSelection()?.removeAllRanges();
+        getSelection()?.selectAllChildren(n);
+      });
+      await win.getByTestId("selection-toolbar").getByRole("button", { name: "Ask about this" }).click();
+      await expect(win.getByTestId("quoted-from")).toHaveText("Card 2 · The lesson");
+      await win.getByRole("textbox", { name: "Ask anything" }).fill("Why do so few keys move?");
+      await rest(win);
+      await snap(win, "76b-idea-tutor-quote-from-card", theme);
     } finally {
       await close();
     }

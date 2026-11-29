@@ -530,3 +530,14 @@ export const ALL_NOTES = {
 
 /** How far a call in the model work list is, after its phase: the lesson page's own words ("card 2 of about 4"); null when its caller cannot say. */
 export const callProgress = (progress: { readonly done: number; readonly of: number } | null): string | null => (progress === null ? null : WAITING.writing.cardsSoFar(progress.done, progress.of));
+
+/** The tutor panel's own words: its reply as it is written and once it is done. */
+export const TUTOR = {
+  writing: "Writing…",
+  stop: "Stop",
+  copy: "Copy",
+  copied: "Copied",
+  /** The chip under quoted words that names the card they were selected in, and its accessible name. */
+  from: (n: number) => `Card ${n} \u00b7 ${WHERE.reading}`,
+  showFrom: (n: number) => `Show these words in card ${n}`,
+} as const;

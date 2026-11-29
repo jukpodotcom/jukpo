@@ -23,17 +23,18 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { ABOUT_SELECTION, passageOf, type AboutSelection, type CardId, type EventId, type HighlightPlace, type IdeaView, type SpaceId, type Study } from "../../../core";
 import { menuPort, usePlatform } from "../../app/core";
-import { activate, highlightOf, highlightOnPage, selectionNow } from "../../content/selection";
+import { activate, highlightOf, highlightOnPage, selectionNow, type Quoted } from "../../content/selection";
 import { NoteBeside } from "./NoteBeside";
 
 /** Room kept between the words and the toolbar, and from the window's edges. */
 const GAP = 6;
 
-type Ask = (what: AboutSelection, passage: string) => void;
+/** Asks about `passage`; `from` is the card it was selected in, when it was in one, so the tutor can show where it came from. */
+type Ask = (what: AboutSelection, passage: string, from: Quoted | null) => void;
 
 /** What the toolbar is by. `at` is where the words were when it opened, for a highlight not drawn yet. */
 type Showing =
-  | { kind: "selection"; rect: DOMRect; passage: string | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null }
+  | { kind: "selection"; rect: DOMRect; passage: string | null; from: Quoted | null; highlight: { card: string; quote: string; place: HighlightPlace | null } | null }
   | { kind: "highlight"; id: EventId; at: DOMRect | null; focus: boolean }
   | { kind: "note"; id: EventId; at: DOMRect | null; /** Taken as the box opens: what it saves goes here, whatever is shown by then. */ space: SpaceId };
 
@@ -50,7 +51,7 @@ export function useOfferAsk(ask: Ask) {
     latest.current = ask;
   });
   useEffect(() => {
-    offer((what, passage) => latest.current(what, passage));
+    offer((what, passage, from) => latest.current(what, passage, from));
     return () => offer(null);
   }, [offer]);
 }
@@ -92,7 +93,7 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
     const s = now.current;
     if (s?.kind !== "selection" || s.passage === null || !asking.current) return;
     window.getSelection()?.removeAllRanges();
-    asking.current(what, s.passage);
+    asking.current(what, s.passage, s.from);
   }, []);
 
   // The selection, and the window's menu told whether it may offer asking.
@@ -120,7 +121,7 @@ function Toolbar({ space, study, highlights, ask }: { space: SpaceId; study: Stu
       // The selection gone, what was said of it goes; what was said of a highlight made from it stays.
       if (!usable) setAnnounce((a) => (a === said ? "" : a));
       wasKey = key;
-      if (usable) setShowing({ kind: "selection", rect: usable.rect, passage: usable.passage, highlight: usable.highlight });
+      if (usable) setShowing({ kind: "selection", rect: usable.rect, passage: usable.passage, from: usable.passage !== null ? usable.from : null, highlight: usable.highlight });
       // The selection gone: its toolbar goes; a highlight's or a note's stays until it is put away.
       else setShowing((s) => (s?.kind === "selection" ? null : s));
     };

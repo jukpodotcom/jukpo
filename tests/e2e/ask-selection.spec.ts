@@ -1,7 +1,8 @@
 /**
  * Asking the tutor about selected words: from the floating action by the selection, the right-click menu and
  * Ctrl+Shift+A, with a selection made by the mouse or the keyboard; the request carries the words as data; never
- * offered on a question still being answered, offered once it is.
+ * offered on a question still being answered, offered once it is. Words from a lesson card say which card, and
+ * bring it back into view.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -72,6 +73,7 @@ test("words selected in a card: the floating action asks about them, and the req
     const box = win.getByRole("textbox", { name: "Ask anything" });
     await expect(box).toBeFocused();
     await expect(box).toHaveValue("");
+    await expect(win.getByTestId("tutor-quote").getByTestId("quoted-from")).toHaveText("Card 1 · The lesson");
     await win.keyboard.type("Why only some?");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
@@ -138,6 +140,8 @@ test("a question being answered is not offered, by the action, the right-click m
     await win.keyboard.press("Control+Shift+A");
     await expect(win.getByTestId("tutor-quote")).toContainText("Which moves when a node joins");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
+    // Not a card's words: nothing says where they came from.
+    await expect(win.getByTestId("quoted-from")).toHaveCount(0);
   } finally {
     await close();
   }
@@ -187,10 +191,62 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     await win.keyboard.press("Control+Shift+A");
     await expect(win.getByTestId("tutor-quote")).toContainText("My words about the ring.");
     await expect(win.getByRole("textbox", { name: "Ask anything" })).toBeFocused();
+    await expect(win.getByTestId("quoted-from")).toHaveCount(0);
     await win.keyboard.type("Is this right?");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
     await expect.poll(async () => (await sent(scratch, ASK_MARKER)).at(-1)).toMatchObject({ question: "Is this right?", passage: "My words about the ring." });
+  } finally {
+    await close();
+  }
+});
+
+test("words asked about from card 2 say so under the quote and the reply, and the chip brings the card back with the words shown", async () => {
+  const scratch = await scratchDir("jukpo-e2e-ask-sel-");
+  const model = await fakeSpacesModel(scratch, 10);
+  // A long third card, so the second is out of view once the tutor is.
+  const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of card three says the rest stay where they are.`).join("\n\n");
+  const text = { opener: "Suppose a node joins. What moves?", card: "Card one says keys move.", more: ["Card two says few move.", long] as const };
+  const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, text }))) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Read the lesson" }).click();
+    const two = win.getByRole("region", { name: "Card 2 of 3" });
+    const words = two.getByTestId("card-text").locator("p").first();
+    await expect(words).toHaveText("Card two says few move.");
+    await words.scrollIntoViewIfNeeded();
+    await selectAll(words);
+    await win.getByTestId("selection-toolbar").getByRole("button", { name: "Ask about this" }).click();
+
+    // Under the quote: the card, by its place in the lesson, named for what pressing it does.
+    const chip = win.getByTestId("tutor-quote").getByRole("button", { name: "Show these words in card 2" });
+    await expect(chip).toHaveText("Card 2 · The lesson");
+    await expect(two).not.toBeInViewport();
+    await chip.click();
+    await expect(two).toBeInViewport();
+    // The words are shown in the selection's colour for a moment, never selected (the toolbar stays away).
+    expect(await win.evaluate(() => [...CSS.highlights.get("quoted")!][0]!.toString())).toBe("Card two says few move.");
+    await expect(win.getByTestId("selection-toolbar")).toHaveCount(0);
+    await expect.poll(() => win.evaluate(() => CSS.highlights.has("quoted")), { timeout: 4000 }).toBe(false);
+
+    // Asked: the reply about them says where they came from too, and brings them back the same way.
+    await win.getByRole("textbox", { name: "Ask anything" }).fill("Why few?");
+    await win.keyboard.press("Enter");
+    await expect(win.getByTestId("tutor-reply")).toContainText(TUTOR_ASK);
+    await expect(win.getByTestId("tutor-quote")).toHaveCount(0);
+    await win.getByTestId("tutor").scrollIntoViewIfNeeded();
+    await expect(two).not.toBeInViewport();
+    await win.getByTestId("tutor-reply").getByRole("button", { name: "Show these words in card 2" }).click();
+    await expect(two).toBeInViewport();
+
+    // Words asked about from the opener are not a card's: no chip.
+    const opener = win.getByTestId("lesson-opener").locator("p").first();
+    await opener.scrollIntoViewIfNeeded();
+    await selectAll(opener);
+    await win.getByTestId("selection-toolbar").getByRole("button", { name: "Ask about this" }).click();
+    await expect(win.getByTestId("tutor-quote")).toContainText("Suppose a node joins.");
+    await expect(win.getByTestId("tutor-quote").getByTestId("quoted-from")).toHaveCount(0);
   } finally {
     await close();
   }
