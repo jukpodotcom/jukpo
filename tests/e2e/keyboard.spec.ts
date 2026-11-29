@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
-import { expectRows, shot, windowUp } from "../support/ui";
+import { expectRows, patiently, shot, windowUp } from "../support/ui";
 
 test("keyboard only: make, rename, move and archive a Space, delete a folder, and turn a Settings switch", async () => {
   const { app, close } = await launch();
@@ -137,7 +137,9 @@ test("the search palette is a combobox over its results: the active option is na
     const field = win.getByRole("combobox", { name: "Search Spaces, areas and ideas" });
     const list = win.getByRole("listbox", { name: "Results" });
     await expect(field).toBeFocused();
-    await expect(field).toHaveAttribute("aria-expanded", "true");
+    // The palette searches what the window has read of the record, and 343 ideas take a loaded machine a few seconds to read
+    // after the window is up: until then it has nothing to list.
+    await expect(field).toHaveAttribute("aria-expanded", "true", { timeout: patiently(10_000) });
     await expect(field).toHaveAttribute("aria-controls", (await list.getAttribute("id")) ?? "none");
     const options = list.getByRole("option");
     await expect(options).toHaveCount(18);
