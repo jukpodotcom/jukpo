@@ -68,7 +68,7 @@
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:e2e": "node scripts/on-display.mjs playwright test --project=main && node scripts/on-display.mjs playwright test --project=drag --workers=1",
+    "test:e2e": "node scripts/e2e-shards.mjs && node scripts/on-display.mjs playwright test --project=drag --workers=1",
     "screens": "npm run build && node scripts/on-display.mjs playwright test --project=screens",
     "screens:compare": "bash scripts/compare-screens.sh",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e",
