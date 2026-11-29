@@ -6,7 +6,7 @@ import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
 import { fileOf, lessonId } from "../record/lesson-id";
 import { openRecord } from "../record/record";
-import { createLessons, lessonIsReady, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
+import { createLessons, RETRY_FIRST_MS, type LessonReport, type Lessons } from "./lessons";
 import { createLessonWork } from "./lesson-work";
 import { nextNewIdeas } from "../learning";
 import { DEFAULT_RULES } from "../learning/rules";
@@ -258,7 +258,7 @@ describe("a first lesson is kept before its bank is written", () => {
     const bank = kept.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => all.findIndex((o) => o.id === q.id) === i);
     expect(bank.length).toBe(kept.lesson!.cards.length);
     expect(bank.every((q) => q.card !== undefined)).toBe(true);
-    expect(lessonIsReady(w.lessons.lessonState(id))).toBe(true);
+    expect(w.lessons.lessonState(id)?.phase).toBe("ready");
     await w.release();
     await done;
     expect(w.lessons.lessonState(id)).toMatchObject({ phase: "ready", step: null });
@@ -1810,15 +1810,5 @@ describe("trying again", () => {
     expect(checks()).toBe(2);
     expect((await w.view(id)).lesson?.checked).toMatchObject({ ok: true });
     void DAY;
-  });
-});
-
-describe("lessonIsReady", () => {
-  const state = (phase: "writing" | "ready" | "failed") => ({ phase, step: null, preview: null, status: null, checking: false, error: null });
-  it("is true only for a finished job: no job yet is the moment after Start, still waiting", () => {
-    expect(lessonIsReady(null)).toBe(false);
-    expect(lessonIsReady(state("writing"))).toBe(false);
-    expect(lessonIsReady(state("failed"))).toBe(false);
-    expect(lessonIsReady(state("ready"))).toBe(true);
   });
 });

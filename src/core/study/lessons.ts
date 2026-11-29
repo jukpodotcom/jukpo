@@ -108,12 +108,6 @@ export interface LessonState {
   readonly error: LessonError | null;
 }
 
-/**
- * Whether the lesson may be started from its waiting screen. Only a job that has finished says so: no job yet
- * (null) is the moment between the learner's Start and the job being made, and that is still waiting, never ready.
- */
-export const lessonIsReady = (state: LessonState | null): boolean => state?.phase === "ready";
-
 /** Whether the job is at work: writing the lesson, or (a first lesson, kept) writing its first bank. */
 const busy = (state: LessonState | null): boolean => state?.phase === "writing" || state?.step === "questions";
 
