@@ -127,7 +127,8 @@ import { UNSORTED, view, whole, type IdeaView, type SpaceState } from "./replay"
 import { spread } from "./positions";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 
-const MARKER = "jukpo-record.json";
+/** The record's own marker file, at its root: a folder without one is not a record (the desktop's choice of folder checks it too). */
+export const RECORD_MARKER = "jukpo-record.json";
 const FORMAT = 1;
 
 interface NewSpace {
@@ -292,13 +293,13 @@ async function loadRules(port: Port): Promise<Rules> {
  */
 async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordId; frozen: boolean }> {
   for (let tries = 0; tries < 3; tries++) {
-    const text = await port.record.readText(MARKER);
+    const text = await port.record.readText(RECORD_MARKER);
     if (text === null) {
       if (identity.hasWritten || (await port.record.list("")).length > 0) {
-        throw new RecordError("missing", `the record has no ${MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
+        throw new RecordError("missing", `the record has no ${RECORD_MARKER}: it may not have synced yet, or this is the wrong folder. Nothing was made`);
       }
       const id = newId("r", port.random);
-      if (await port.record.writeText(MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
+      if (await port.record.writeText(RECORD_MARKER, `${JSON.stringify({ format: FORMAT, id, created: port.clock.now() }, null, 2)}\n`, "absent")) {
         // Syncthing reads this; other tools need `.tmp` excluded by hand (CONTRIBUTING).
         await port.record.writeText(".stignore", ".tmp\n", "absent");
         return { id, frozen: false };
@@ -312,10 +313,10 @@ async function openMarker(port: Port, identity: Identity): Promise<{ id: RecordI
       raw = null;
     }
     const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${MARKER} does not parse; it was left alone`);
+    if (!o || typeof o["format"] !== "number" || !isId("r", o["id"])) throw new RecordError("damaged", `${RECORD_MARKER} does not parse; it was left alone`);
     return { id: o["id"], frozen: o["format"] > FORMAT };
   }
-  throw new RecordError("damaged", `${MARKER} could not be read`);
+  throw new RecordError("damaged", `${RECORD_MARKER} could not be read`);
 }
 
 export async function openRecord(port: Port): Promise<LearningRecord> {
