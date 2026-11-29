@@ -24,6 +24,7 @@ import { settle, type Reads } from "./reads";
 import { DEVICE_FILES } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { DEFAULT_RULES } from "../learning/rules";
+import { isObject } from "../record/schema";
 
 /** The rules' default window, for a caller that has no rules of its own (tests). */
 const DEFAULT_WINDOW_MS = DEFAULT_RULES.notesMinutes * 60_000;
@@ -58,7 +59,6 @@ interface DeviceNotes {
 export const DEFAULT_NOTES: DeviceNotes = { panelOpen: false, panelWidth: PANEL_WIDTH.initial, hintSeen: 0, pageHintDismissed: false, reads: {}, dismissed: {}, spaces: {} };
 
 const FILE = DEVICE_FILES.notes;
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** A kept view that says nothing the page's defaults do not: it is not written. */
 export const isDefaultKept = (k: KeptView): boolean => !k.graph && k.idea === null && Object.keys(k.areas).length === 0;

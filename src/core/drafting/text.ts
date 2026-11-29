@@ -6,6 +6,7 @@
  * What a caller may rely on: nothing here throws, and a cleaned string is
  * trimmed, on one line where asked, and never longer than the limit.
  */
+import { isObject } from "../record/schema";
 
 /** A string cleaned for a title: one line, trimmed, at most `max` characters; "" for anything that is not a string. */
 export function line(value: unknown, max: number): string {
@@ -39,4 +40,4 @@ export function strings(value: unknown, max: number, limit: number): string[] {
 export const sameKey = (title: string): string => title.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** `value` as an object, or null. */
-export const asObject = (value: unknown): Record<string, unknown> | null => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+export const asObject = (value: unknown): Record<string, unknown> | null => (isObject(value) ? value : null);

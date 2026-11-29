@@ -13,6 +13,7 @@
  * `isWorkSettings` is the one check a change must pass before it is kept; `storedWorkSettings` is the
  * one shape written to the file.
  */
+import { isObject } from "../record/schema";
 
 /** Per-device limits for model work. */
 export interface WorkSettings {
@@ -25,7 +26,6 @@ export const DEFAULT_WORK_SETTINGS: WorkSettings = { callsAtOnce: 4, prepareAhea
 /** The rules file's key for Prepare ahead. */
 const PREPARE_AHEAD_KEY = "background";
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isCallsAtOnce = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 2 && value <= 6;
 
 export function isWorkSettings(value: unknown): value is WorkSettings {

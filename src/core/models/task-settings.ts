@@ -16,6 +16,7 @@
  */
 import { PROVIDER_IDS, TIERS, isModelId, type ModelChoice, type Tier } from "../port";
 import type { TaskId, TaskTable } from "./tasks";
+import { isObject } from "../record/schema";
 
 /** The most a task's instructions may hold, in characters. */
 export const MAX_INSTRUCTIONS = 8000;
@@ -30,7 +31,6 @@ export interface TaskSetting {
 
 export type TaskSettings = Readonly<Partial<Record<TaskId, TaskSetting>>>;
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 // eslint-disable-next-line no-control-regex -- control characters are what plain text may not hold (a tab and a line break may)
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;

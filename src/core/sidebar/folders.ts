@@ -16,6 +16,7 @@
  */
 import type { FolderId } from "../ids";
 import { orderFolders, plain, type SortId } from "./order";
+import { isObject } from "../record/schema";
 
 export interface Folder {
   readonly id: FolderId;
@@ -37,7 +38,6 @@ export const noFolders = (): Folders => ({ folders: [], of: {} });
 /** A folder row says how many Spaces are in it, whether or not they are drawn. */
 export type Entry<S> = { readonly kind: "folder"; readonly folder: Folder; readonly count: number } | { readonly kind: "space"; readonly space: S; readonly folder: FolderId | null };
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** The state as stored: anything unreadable is no folders; a malformed entry is dropped. */
 export function parseFolders(raw: unknown): Folders {
