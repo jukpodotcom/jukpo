@@ -18,13 +18,13 @@
  */
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { BridgeView } from "../record/record";
-import type { SpaceState } from "../record/replay";
+import type { AreaView, SpaceState } from "../record/replay";
 
 export interface IdeaRef {
   readonly id: IdeaId;
   readonly title: string;
   readonly area: string;
-  readonly areaId: AreaId | "unsorted";
+  readonly areaId: AreaView["id"];
   readonly space: SpaceId;
   readonly spaceTitle: string;
   readonly afterThis: string;

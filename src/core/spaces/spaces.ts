@@ -42,7 +42,7 @@ import { line, sameKey, sentence } from "../drafting/text";
 import { isId, type AreaId, type IdeaId, type SpaceId } from "../ids";
 import type { ModelErrorCode, RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import type { SpaceState } from "../record/replay";
+import { UNSORTED, type SpaceState } from "../record/replay";
 import { RecordError } from "../record/context";
 import { newSpaceColour, whenIconsLoaded } from "../look/style";
 import { colourOfHue } from "../record/colour";
@@ -134,7 +134,7 @@ export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea
 export function newAreaProblem(state: SpaceState, title: string, self?: AreaId): string | null {
   const name = line(title, ADD_LIMITS.area.name);
   if (name === "") return "Give the area a name.";
-  const same = state.areas.find((a) => a.id !== "unsorted" && a.id !== self && sameKey(a.title) === sameKey(name));
+  const same = state.areas.find((a) => a.id !== UNSORTED && a.id !== self && sameKey(a.title) === sameKey(name));
   return same ? `This Space already has an area called “${same.title}”.` : null;
 }
 
@@ -725,7 +725,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       const state = await space.state();
       if (state.overview || state.areas.length === 0 || writing.stopped) return;
       const work = { asked: () => writing.asked, distance: () => (!deps.shown || deps.shown() === spaceId ? NEAR.space : NEAR.elsewhere) };
-      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== "unsorted").map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, work);
+      const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== UNSORTED).map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, work);
       writing.stop = drafting.stop;
       const draft = await drafting.result;
       if (writing.stopped) return;

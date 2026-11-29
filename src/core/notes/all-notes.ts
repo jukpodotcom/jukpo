@@ -25,7 +25,7 @@
 import type { IdeaId, SpaceId } from "../ids";
 import type { SpaceLearning } from "../learning";
 import { dayOf } from "../record/calendar";
-import type { IdeaView, SpaceState } from "../record/replay";
+import { UNSORTED, type IdeaView, type SpaceState } from "../record/replay";
 import { highlights as marksIn, snippet, words } from "../spaces/search";
 import { bodyOf } from "./note-text";
 import type { CardView } from "./notebook";
@@ -111,7 +111,7 @@ export function bySpace(spaces: readonly NotesSpace[], filter: SpaceId | null, r
       const areas: { title: string | null; rows: NoteRow[] }[] = [];
       const without: { idea: IdeaId; title: string; area: string | null }[] = [];
       for (const area of s.state.areas) {
-        const title = area.id === "unsorted" ? null : area.title;
+        const title = area.id === UNSORTED ? null : area.title;
         const listed: NoteRow[] = [];
         for (const idea of area.ideas) {
           const row = byKey.get(idea.id);
@@ -169,7 +169,7 @@ export function spaceHighlights(s: NotesSpace, readLately: ReadLately): { readon
   return s.state.areas.flatMap((area) =>
     area.ideas
       .filter((i) => i.highlights.length > 0)
-      .map((i) => ({ idea: i.id, title: i.title, area: area.id === "unsorted" ? null : area.title, due: isDue(s, i.id, readLately), kept: keptOf(i) })),
+      .map((i) => ({ idea: i.id, title: i.title, area: area.id === UNSORTED ? null : area.title, due: isDue(s, i.id, readLately), kept: keptOf(i) })),
   );
 }
 
@@ -211,7 +211,7 @@ export function findNotes(spaces: readonly NotesSpace[], query: string, filter: 
   for (const s of spaces) {
     if (filter !== null && s.id !== filter) continue;
     const rows = rowsOf(s, readLately);
-    const ideas = new Map(s.state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, { idea: i, area: a.id === "unsorted" ? null : a.title }] as const)));
+    const ideas = new Map(s.state.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, { idea: i, area: a.id === UNSORTED ? null : a.title }] as const)));
     const consider = (row: NoteRow, text: string, kept: readonly Kept[], noted: boolean) => {
       const body = bodyOf(text);
       const lines = body.split(/\r?\n/).filter((l) => l.trim() !== "" && has(l));

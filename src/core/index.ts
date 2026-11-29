@@ -49,7 +49,7 @@ export { activityGrid, activityOf, activityWords } from "./record/history";
 export type { HistoryShow } from "./record/timeline";
 export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
 export type { SpaceState, AreaView, IdeaView } from "./record/replay";
-export { ideaIn } from "./record/replay";
+export { UNSORTED, ideaIn } from "./record/replay";
 export type { Notebook, NotebookView, CardView } from "./notes/notebook";
 export { PANEL_WIDTH } from "./notes/notes-device";
 export { coverOf, dueCover } from "./notes/notes-cover";

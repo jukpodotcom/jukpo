@@ -34,7 +34,7 @@ import { dismiss, mergeLevels, offers as offersOf, parseDismissed, serializeDism
 import type { Level } from "../learning/levels";
 import type { DeviceFiles, ModelErrorCode } from "../port";
 import type { LearningRecord } from "../record/record";
-import { ideaIn, type SpaceState } from "../record/replay";
+import { UNSORTED, ideaIn, type SpaceState } from "../record/replay";
 import type { Rules } from "../learning/rules";
 import type { IdeaKind } from "../types";
 import { toModelError } from "../models/models";
@@ -246,7 +246,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       }
 
       // splitSpace
-      const areas = current.areas.filter((a) => a.id !== "unsorted");
+      const areas = current.areas.filter((a) => a.id !== UNSORTED);
       opening = base(space, offer, current.title);
       set({ proposal: opening });
       const draft = deps.drafting.splitSpace({ title: current.title, areas: areas.map((a) => ({ title: a.title, ideas: a.ideas.map((i) => i.title) })) });
