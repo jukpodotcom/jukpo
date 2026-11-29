@@ -119,9 +119,16 @@ export interface SpaceView {
   readonly offers: readonly Offer[];
 }
 
+/** A live Space as Home and All notes read it: its entry, its state, and how its ideas stand as of the minute it was read (learning/). */
+export interface SpaceRead {
+  readonly entry: SpaceEntry;
+  readonly state: SpaceState;
+  readonly learning: SpaceLearning;
+}
+
 /** Home: every live Space, the one most recently worked in first, with the bridges and the days that had answers or changes. */
 export interface HomeView {
-  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
+  readonly spaces: readonly SpaceRead[];
   readonly bridges: readonly BridgeView[];
   readonly activity: readonly ActivityDay[];
   /** Today, for the person using it: "2026-11-22". */
@@ -130,7 +137,7 @@ export interface HomeView {
 
 /** All notes as its page reads it: every live Space in the sidebar's order (closed folders included), as Home reads them; the notes are each Space's notebook's. */
 export interface NotesPageRead {
-  readonly spaces: readonly { readonly entry: SpaceEntry; readonly state: SpaceState; readonly learning: SpaceLearning }[];
+  readonly spaces: readonly SpaceRead[];
 }
 
 /** What an export takes: one note ("space" is the notebook), one Space's notes, or every Space's. */
@@ -293,6 +300,18 @@ const DAY = 86_400_000;
 const SIDEBAR = DEVICE_FILES.sidebar;
 const APPEARANCE = DEVICE_FILES.appearance;
 
+/** The live Spaces of `entries` the window shows: one held for archive's Undo (`held`) is left out until it is written or undone. */
+const shownOf = (entries: readonly SpaceEntry[], held: Snapshot["pendingArchive"]): SpaceEntry[] => entries.filter((s) => s.status === "live" && s.id !== held?.id);
+
+/** Each of `entries` as read from one reading, its ideas as they stand at `now` under the record's rules. */
+const spaceReads = (pass: Reading, rules: Rules, entries: readonly SpaceEntry[], now: number): Promise<SpaceRead[]> =>
+  Promise.all(
+    entries.map(async (entry) => {
+      const state = await pass.state(entry.id);
+      return { entry, state, learning: learningOf(state, rules, now) };
+    }),
+  );
+
 /** `models` is shared with Settings, so both see the same task settings and a refusal is heard where Settings listens. */
 export function createWorkspace(port: Port, models: Models = createModels(port.models, TASKS, port.device)): Workspace {
   let record: LearningRecord | null = null;
@@ -400,7 +419,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** The snapshot for these parts: the Spaces sorted, the rows drawn. */
   function build(parts: Parts, entries: readonly SpaceEntry[]): Snapshot {
-    const spaces = orderSpaces(entries.filter((s) => s.status === "live" && s.id !== parts.pendingArchive?.id), parts.sidebar.sort);
+    const spaces = orderSpaces(shownOf(entries, parts.pendingArchive), parts.sidebar.sort);
     const now = port.clock.now();
     const archive = entries
       .filter((s) => (s.status === "archived" || s.status === "deleted") && s.archivedAt !== null && !s.stillRead)
@@ -419,6 +438,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   }
 
   const fail = (e: unknown) => set({ notice: learnerMessage(e) });
+
+  /** The learner's day at `at`: "2026-11-22". */
+  const dayAt = (at: number): string => dayOf(at, port.clock.utcOffset(at));
 
   /** Writes a device file after the writes before it; a failure is a notice. */
   function persist(path: string, text: string): void {
@@ -477,7 +499,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
    */
   const notesOrder = async (r: LearningRecord) => {
     const pass = await lastReading(r);
-    const shown = new Set(pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id).map((s) => s.id));
+    const shown = new Set(shownOf(pass.spaces, state.pendingArchive).map((s) => s.id));
     return { pass, entries: searchOrder().filter((e) => shown.has(e.id)) };
   };
 
@@ -793,8 +815,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     recentRead: (space, idea) => readNow(space, idea),
     readsHint: () => hintText(rules.notesMinutes),
     async readHistory(id) {
-      const now = port.clock.now();
-      const today = dayOf(now, port.clock.utcOffset(now));
+      const today = dayAt(port.clock.now());
       const shown = [...listed().filter((s) => s.status === "live"), ...state.archive.map((t) => t.entry)].filter((e) => id === null || e.id === id);
       const spaces = new Map(shown.map((e) => [e.id, { title: e.title, icon: e.icon, colour: e.colour }] as const));
       if (!record) return { entries: [], spaces, today };
@@ -811,17 +832,10 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async readHome() {
       const now = port.clock.now();
-      const today = dayOf(now, port.clock.utcOffset(now));
+      const today = dayAt(now);
       if (!record) return { spaces: [], bridges: [], activity: [], today };
-      const r = record;
-      const pass = await lastReading(r);
-      const live = pass.spaces.filter((s) => s.status === "live" && s.id !== state.pendingArchive?.id);
-      const states = await Promise.all(
-        live.map(async (entry) => {
-          const state = await pass.state(entry.id);
-          return { entry, state, learning: learningOf(state, r.rules, now) };
-        }),
-      );
+      const pass = await lastReading(record);
+      const states = await spaceReads(pass, record.rules, shownOf(pass.spaces, state.pendingArchive), now);
       const when = (e: SpaceEntry) => e.lastActivity ?? e.created ?? 0;
       states.sort((a, b) => when(b.entry) - when(a.entry) || (a.entry.id < b.entry.id ? -1 : 1));
       // A bridge into a Space held for Undo would lead nowhere: only bridges between the Spaces shown.
@@ -831,16 +845,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     },
     async readNotesPage() {
       if (!record) return { spaces: [] };
-      const r = record;
-      const { pass, entries } = await notesOrder(r);
-      const now = port.clock.now();
-      const spaces = await Promise.all(
-        entries.map(async (entry) => {
-          const st = await pass.state(entry.id);
-          return { entry, state: st, learning: learningOf(st, r.rules, now) };
-        }),
-      );
-      return { spaces };
+      const { pass, entries } = await notesOrder(record);
+      return { spaces: await spaceReads(pass, record.rules, entries, port.clock.now()) };
     },
     dismissNotesPageHint() {
       if (!state.notesPageHint) return;
