@@ -25,11 +25,11 @@ const pieces = (text: string) => [text.slice(0, 40), text.slice(40)];
 
 test("a typed answer is graded by the model at once: the question and marks lead, the full answers are optional, each thing is said once", async () => {
   const scratch = await scratchDir("jukpo-e2e-feedback-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 10 * DAY, successesAt: [8, 5] }))) });
   try {
     // The grade is held until the test has seen the answer being read, so how long that takes does not matter.
-    await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), holdUntil: "grade" }, ...model.replies(10)] });
+    await model.claude.configure({ ...(await model.claude.config()), replies: [{ when: GRADE_MARKER, reply: pieces(reply("partly")), holdUntil: "grade" }, ...model.replies()] });
     const win = await app.firstWindow();
     await open(win);
     await win.getByRole("button", { name: "Practice" }).first().click();

@@ -53,7 +53,7 @@ for (const [place, go] of Object.entries(PLACES)) {
   for (const prepareAhead of [true, false]) {
     test(`Start the lesson, then ${place}, with Prepare ahead ${prepareAhead ? "on" : "off"}: the lesson and its questions are there on return, written once`, async () => {
       const scratch = await scratchDir("jukpo-e2e-asked-");
-      const model = await fakeSpacesModel(scratch, 10);
+      const model = await fakeSpacesModel(scratch);
       // Every lesson streams its pieces and then waits for the test to let it end.
       const config = await model.claude.config();
       await model.claude.configure({ ...config, replies: (config.replies ?? []).map((r) => (r.when.startsWith("Kind: ") ? { ...r, holdUntil: "lessons" } : r)) });

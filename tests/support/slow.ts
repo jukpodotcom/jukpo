@@ -13,7 +13,7 @@ import { open } from "./ring";
 const pieces = (text: string, n: number) => Array.from({ length: n }, (_, i) => text.slice(Math.floor((text.length * i) / n), Math.floor((text.length * (i + 1)) / n)));
 
 export async function slowModel(scratch: string, options: { pieceMs?: number; bankMs?: number; redo?: boolean; /** The bank is a first bank (what the prompt asks for), and each refill takes this long, in two pieces. */ refillMs?: number } = {}) {
-  const fake = await fakeSpacesModel(scratch, 10);
+  const fake = await fakeSpacesModel(scratch);
   const config = await fake.claude.config();
   const first = options.redo ? lessonReply({ cards: JSON.parse(lessonReply()).cards.map((c: { text: string }, i: number) => (i === 0 ? { ...c, text: `Card 1 begins. ${sentenceOf(1)} It ends.` } : { ...c, text: cardText(i + 1) })) }) : lessonReply();
   const slow = [

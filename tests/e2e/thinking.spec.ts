@@ -12,7 +12,7 @@ const THOUGHT = "Weighing the opener against the <b>cards</b> before I write.";
 
 async function startLesson(options: { showThinking?: boolean } = {}) {
   const scratch = await scratchDir("jukpo-e2e-thinking-");
-  const model = await fakeSpacesModel(scratch, 10, 3500, THOUGHT);
+  const model = await fakeSpacesModel(scratch, 0, 3500, THOUGHT);
   const launched = await launch({ env: model.env, before: async (h) => (await model.choose(h, options), await seed(h, bare)) });
   const win = await launched.app.firstWindow();
   await open(win, "Vnodes");

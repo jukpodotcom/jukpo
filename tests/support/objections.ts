@@ -21,7 +21,7 @@ export async function ring3(s: Seeder, options: { neighbour?: boolean; unread?: 
 
 export async function withModel(before: (s: Seeder) => Promise<void>, run: (win: Page, asked: () => Promise<{ system: string; input: string }[]>) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-objections-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, before)) });
   try {
     const win = await app.firstWindow();

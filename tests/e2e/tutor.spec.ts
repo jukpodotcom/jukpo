@@ -18,7 +18,7 @@ const SLOW_TEXT = SLOW.join("");
 
 /** The fake model, its Explain reply written slowly (`pieceMs` between pieces). */
 async function slowTutor(scratch: string, pieceMs: number) {
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const config = await model.claude.config();
   await model.claude.configure({ ...config, replies: [{ when: EXPLAIN_MARKER, reply: SLOW, pieceDelayMs: pieceMs }, ...(config.replies ?? [])] });
   return model;
@@ -72,7 +72,7 @@ test("the reply arrives with a caret after its last block, each block fading in;
 
 test("the ask box: Enter asks, Shift+Enter is a new line, the box grows to six lines, and Enter while composing is the input method's", async () => {
   const scratch = await scratchDir("jukpo-e2e-tutor-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
   try {
     const win = await app.firstWindow();

@@ -22,7 +22,7 @@ const twoPointBank = JSON.stringify({ questions: [question(1, 0), question(1, 1)
 
 test("an area's first idea is written ahead once the area is opened: the learner starts its lesson with no wait", async () => {
   const scratch = await scratchDir("jukpo-e2e-ahead-");
-  const model = await fakeSpacesModel(scratch, 30);
+  const model = await fakeSpacesModel(scratch);
   const config = await model.claude.config();
   await model.claude.configure({
     ...config,

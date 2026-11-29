@@ -51,7 +51,7 @@ const selectAll = (el: ReturnType<Page["locator"]>) =>
 
 test("words selected in a card: the floating action asks about them, and the request carries them as data", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s))) });
   try {
     const win = await app.firstWindow();
@@ -97,7 +97,7 @@ test("words selected in a card: the floating action asks about them, and the req
 
 test("a question being answered is not offered, by the action, the right-click menu or the shortcut; once answered it is", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await seed(h, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY }))) });
   try {
     const win = await app.firstWindow();
@@ -149,7 +149,7 @@ test("a question being answered is not offered, by the action, the right-click m
 
 test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announced first", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   const { app, close } = await launch({
     env: model.env,
     before: async (h) => {
@@ -203,7 +203,7 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
 
 test("words asked about from card 2 say so under the quote and the reply, and the chip brings the card back with the words shown", async () => {
   const scratch = await scratchDir("jukpo-e2e-ask-sel-");
-  const model = await fakeSpacesModel(scratch, 10);
+  const model = await fakeSpacesModel(scratch);
   // A long third card, so the second is out of view once the tutor is.
   const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of card three says the rest stay where they are.`).join("\n\n");
   const text = { opener: "Suppose a node joins. What moves?", card: "Card one says keys move.", more: ["Card two says few move.", long] as const };

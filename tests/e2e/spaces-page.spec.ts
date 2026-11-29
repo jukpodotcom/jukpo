@@ -34,7 +34,8 @@ async function events(home: string): Promise<{ kind: string; [k: string]: unknow
   return out;
 }
 
-async function withModel(run: (ctx: { win: Page; home: string; claude: Awaited<ReturnType<typeof fakeSpacesModel>>["claude"]; model: Awaited<ReturnType<typeof fakeSpacesModel>> }) => Promise<void>, delay = 70, before?: (home: string) => Promise<void>) {
+/** `delay`: milliseconds between the pieces of each reply, for a test that watches one stream in (none: each comes at once). `before`: as launch's. */
+async function withModel(run: (ctx: { win: Page; home: string; claude: Awaited<ReturnType<typeof fakeSpacesModel>>["claude"]; model: Awaited<ReturnType<typeof fakeSpacesModel>> }) => Promise<void>, { delay, before }: { delay?: number; before?: (home: string) => Promise<void> } = {}) {
   const scratch = await scratchDir("jukpo-e2e-spaces-");
   const model = await fakeSpacesModel(scratch, delay);
   const { app, home, close } = await launch({ env: model.env, before: async (h) => (await model.choose(h), await before?.(h)) });
@@ -210,10 +211,13 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await expect(win.getByTestId("history")).toContainText("Opened “Light reactions”: 4 ideas drafted");
     await expect(win.getByTestId("history").locator("section[data-day]")).toHaveCount(1);
     await shot(win, "spaces-history");
-  }, 70, async (home) => {
-    await seed(home, async (sd) => {
-      await sd.space("Cell energy", { Transport: ["Proton gradient pump", "ATP and NADPH carriers"] }, Date.now() - 7200_000);
-    });
+  }, {
+    delay: 70,
+    before: async (home) => {
+      await seed(home, async (sd) => {
+        await sd.space("Cell energy", { Transport: ["Proton gradient pump", "ATP and NADPH carriers"] }, Date.now() - 7200_000);
+      });
+    },
   });
 });
 
@@ -231,7 +235,7 @@ test("leaving a sketch and choosing New space again shows the sketch under way; 
     await expect(dialog(win).getByText("You wrote “the basics of photosynthesis”")).toBeVisible();
     await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis", { timeout: 20_000 });
     expect((await events(home)).filter((e) => e.kind === "space.create")).toHaveLength(1);
-  }, 700);
+  }, { delay: 700 });
 });
 
 test("a fresh record's Home says so and offers New space", async () => {
@@ -328,7 +332,7 @@ test("Stop ends an area's draft and writes nothing; a failure says why and Retry
     await win.evaluate(() => window.jukpo.models.setTier("standard", { provider: "claude", model: "sonnet" }));
 
     // Retry, once the model answers, opens it.
-    await claude.configure({ ...config, replies: model.replies(20) });
+    await claude.configure({ ...config, replies: model.replies() });
     await light.getByRole("button", { name: "Retry" }).click();
     await expect(light.getByTestId("area-status")).toHaveText("4 ideas", { timeout: 10_000 });
     expect((await events(home)).filter((e) => e.kind === "idea.create")).toHaveLength(4);
@@ -363,7 +367,7 @@ test("with no model chosen the New space page says so and links to Settings › 
 });
 
 test("keyboard only (no click, no focus call): New space, draft, Create, Open area, the graph; and where the focus lands each time", async () => {
-  await withModel(async ({ win, home }) => {
+  await withModel(async ({ win, home, claude }) => {
     const key = (k: string) => win.keyboard.press(k);
     const focused = (name: string | RegExp) => expect.poll(() => focusedName(win)).toMatch(typeof name === "string" ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : name);
 
@@ -378,11 +382,16 @@ test("keyboard only (no click, no focus call): New space, draft, Create, Open ar
     // The page opened by the keyboard has the focus on its title.
     await expect(win.getByTestId("space-title")).toHaveText("Photosynthesis");
     await expect.poll(() => win.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("space-title");
+    // Each area's draft is held open until the test has seen the focus on its Stop (Light reactions' is stopped, never let go).
+    const config = await claude.config();
+    const held: Record<string, string> = { 'Area to open: "Calvin cycle"': "calvin", 'Area to open: "Light reactions"': "light" };
+    await claude.configure({ ...config, replies: (config.replies ?? []).map((r) => (held[r.when] ? { ...r, holdUntil: held[r.when] } : r)) });
 
     // Open the Calvin cycle: Tab to its button; Enter moves the focus to its Stop; when the ideas are in, it is on the first idea.
     await tabTo(win, "Open area Calvin cycle");
     await key("Enter");
     await focused("Stop drafting Calvin cycle");
+    await claude.release("calvin");
     await expect(win.locator('[data-area]:has(h3:text-is("Calvin cycle"))').getByTestId("area-status")).toHaveText("3 ideas", { timeout: 10_000 });
     await focused("Carbon fixation");
     expect((await events(home)).filter((e) => e.kind === "idea.create")).toHaveLength(3);
@@ -450,12 +459,13 @@ test("Home shows the Space, the day's activity and every Space as a cluster; sea
       await expect(win.getByTestId("space-title")).toHaveText("Biology");
       await expect(win.locator("[data-area][data-focused] h3")).toHaveText("Cells");
     },
-    70,
-    async (home) => {
-      await seed(home, async (s) => {
-        await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
-        await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
-      });
+    {
+      before: async (home) => {
+        await seed(home, async (s) => {
+          await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
+          await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
+        });
+      },
     },
   );
 });
@@ -482,12 +492,13 @@ test("Home's full graph has Find, a Spaces filter, the camera in the title bar, 
       await win.getByRole("button", { name: "Zoom in" }).click();
       await win.getByRole("button", { name: "Fit to the window" }).click();
     },
-    70,
-    async (home) => {
-      await seed(home, async (s) => {
-        await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
-        await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
-      });
+    {
+      before: async (home) => {
+        await seed(home, async (s) => {
+          await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
+          await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
+        });
+      },
     },
   );
 });
@@ -510,12 +521,13 @@ test("an idea clicked at the right edge of Home's full graph is still in view, n
         return n !== null && p !== null && n.x + n.width <= p.x;
       }).toBe(true);
     },
-    70,
-    async (home) => {
-      await seed(home, async (s) => {
-        await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
-        await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
-      });
+    {
+      before: async (home) => {
+        await seed(home, async (s) => {
+          await s.space("Biology", { Cells: ["Mitochondria"], Genetics: [] }, Date.now() - 3600_000);
+          await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
+        });
+      },
     },
   );
 });
@@ -544,13 +556,14 @@ test("in Graphite the colours, the graph and the inspector read as well as in Pa
       await expect(win.locator('[data-recent="Astronomy"] [data-tile]')).toHaveAttribute("data-colour", "hue:210");
       await shot(win, "spaces-home-dark");
     },
-    70,
-    async (home) => {
-      await writeFile(join(home, "appearance.json"), '{"theme":"dark"}');
-      await seed(home, async (s) => {
-        await s.space("Biology", { Cells: ["Mitochondria"] }, Date.now() - 3600_000);
-        await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
-      });
+    {
+      before: async (home) => {
+        await writeFile(join(home, "appearance.json"), '{"theme":"dark"}');
+        await seed(home, async (s) => {
+          await s.space("Biology", { Cells: ["Mitochondria"] }, Date.now() - 3600_000);
+          await s.space("Astronomy", { Stars: ["Fusion", "Nebula"], Planets: ["Orbits"] }, Date.now());
+        });
+      },
     },
   );
 });
@@ -595,9 +608,10 @@ test("a Space with no areas offers Draft its areas: steps while it works, the ar
       await expect(win.getByRole("list", { name: "Areas" }).locator("> li")).toHaveCount(4, { timeout: 15_000 });
       expect((await events(home)).filter((e) => e.kind === "area.create").map((e) => e["by"])).toEqual(["model", "model", "model", "model"]);
     },
-    70,
-    async (home) => {
-      await seed(home, async (s) => void (await s.space("Photosynthesis", {})));
+    {
+      before: async (home) => {
+        await seed(home, async (s) => void (await s.space("Photosynthesis", {})));
+      },
     },
   );
 });
@@ -617,9 +631,10 @@ test("Remove icon gives the Space no icon again, and the dialog shows nothing ch
       await expect(style.locator('[role="radio"][aria-checked="true"][data-icon-choice]')).toHaveCount(0);
       expect((await events(home)).filter((e) => e.kind === "space.set").map((e) => (e["set"] as { icon?: string }).icon)).toEqual(["telescope", "none"]);
     },
-    70,
-    async (home) => {
-      await seed(home, async (s) => void (await s.space("Astronomy", { Stars: ["Fusion"] })));
+    {
+      before: async (home) => {
+        await seed(home, async (s) => void (await s.space("Astronomy", { Stars: ["Fusion"] })));
+      },
     },
   );
 });
