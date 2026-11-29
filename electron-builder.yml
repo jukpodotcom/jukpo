@@ -6,6 +6,8 @@ directories:
 files:
   - out/**
   - package.json
+  - LICENSE
+  - THIRD_PARTY_NOTICES.md
 asar: true
 # One predictable name for every installer: update metadata (latest*.yml) links to these, and GitHub rewrites spaces in uploaded names.
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}

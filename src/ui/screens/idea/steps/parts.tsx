@@ -3,10 +3,11 @@
  * kept above the lesson but folded away once feedback takes over, a wait said
  * in full, and which highlights belong to a card.
  */
-import { Clock, Loader2 } from "lucide-react";
+import { Clock } from "lucide-react";
 import type { IdeaSession, IdeaView } from "../../../../core";
 import { useWorkspace } from "../../../app/workspace";
 import { Elapsed } from "../../../components/Marks";
+import { Shimmer, WorkMark } from "../../../components/WorkMark";
 import { GUESS } from "../../../app/words";
 
 /** One kind of step of the study session, narrowed from the union. */
@@ -44,11 +45,11 @@ export function PinnedGuess({ guess, folded = false }: { guess: string; folded?:
   );
 }
 
-/** A wait, said in full: a spinner and what is happening (with its one clock, if `clock`), then (muted) how long and what to do meanwhile. */
+/** A wait, said in full: the work mark and what (shimmering: the one wait line the learner reads) is happening (with its one clock, if `clock`), then (muted) how long and what to do meanwhile. */
 export function Waiting({ what, hint, clock }: { what: string; hint?: string; clock?: boolean }) {
   return (
     <div role="status" className="flex flex-col gap-0.5">
-      <p className="flex items-center gap-2 text-body font-medium text-ink"><Loader2 className="size-3.5 animate-spin" aria-hidden /> <span data-testid="wait-what">{what}{clock && <Elapsed />}</span></p>
+      <p className="flex items-center gap-2 text-body font-medium text-ink"><WorkMark /> <span data-testid="wait-what"><Shimmer>{what}</Shimmer>{clock && <Elapsed />}</span></p>
       {hint && <p className="pl-5.5 text-small text-faint">{hint}</p>}
     </div>
   );

@@ -1,6 +1,6 @@
 /**
  * The Space's areas as one card of ruled rows, every area drawn the same way so the list scans
- * as one: a lead glyph (the fold of an opened area, a spinner while it is drafted, a dashed
+ * as one: a lead glyph (the fold of an opened area, the work mark while it is drafted, a dashed
  * circle while it is not opened), its name and what it covers, how it stands ("6 ideas ·
  * 2 learning", "Not opened", the draft's step), and its one action (⋯, or Open) in a fixed slot.
  * The area holding the Next idea has an ink dot. An opened area is folded until the learner
@@ -19,7 +19,7 @@
  * ideas, with Cancel, a failure's Try again, and the focus on the new idea when it lands; `useWork().adding`). A name the
  * model tidied says so under the area's row, or under the area's ideas for an idea, with Keep (`TidiedNote`).
  */
-import { ChevronRight, CircleDashed, Loader2, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
+import { ChevronRight, CircleDashed, MoreHorizontal, NotebookPen, NotebookText, Plus, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ADD_LIMITS, newIdeaProblem, type AreaId, type AreaView, type IdeaId, type SpaceView } from "../../../core";
 import { Button } from "../../components/Button";
@@ -35,6 +35,7 @@ import { AddDialog } from "./AddDialog";
 import { TidiedNote } from "./TidiedNote";
 import type { SpaceLearning } from "../../../core";
 import { ModelLink } from "../../components/ModelLink";
+import { WorkMark } from "../../components/WorkMark";
 import { useWork, useWorkspace } from "../../app/workspace";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -231,7 +232,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
             <ChevronRight aria-hidden className={cx("size-3.5 transition-transform", !folded && "rotate-90")} />
           </button>
         ) : job && job.phase !== "failed" ? (
-          <Loader2 aria-hidden className="size-3.5 animate-spin justify-self-center text-faint" />
+          <WorkMark className="justify-self-center" />
         ) : (
           <CircleDashed aria-hidden className="size-3.5 justify-self-center text-faint" />
         )}
@@ -431,7 +432,7 @@ function AreaRow({ view, fresh, space, area, learning: how, unfolded, focused, s
           ) : (
             <>
               <p data-testid="adding-status" role="status" aria-live="polite" className="flex items-center gap-2 text-small text-soft">
-                <Loader2 className="size-3.5 animate-spin text-faint" aria-hidden="true" />
+                <WorkMark />
                 {adding.phase === "writing" ? ADDING.idea.saving(adding.title) : ADDING.idea.drafting(adding.title)}
               </p>
               <p className="text-small text-faint">{ADDING.waiting}</p>

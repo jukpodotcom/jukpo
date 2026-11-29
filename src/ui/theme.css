@@ -234,6 +234,45 @@ button, input { font: inherit; color: inherit; }
 }
 
 /*
+ * The work mark (components/WorkMark.tsx): nine 4 px ink cells, off at 0.15 and lit at full, each lit in turn so a
+ * chevron drives right; the 650 ms cycle is shorter than the sweep, so two fronts are always in flight. Its label,
+ * Shimmer, sweeps from soft to ink and back, slowly (2.4 s): the words stay at least soft, which reads on every surface.
+ */
+@keyframes pixel-on {
+  0%, 100% { opacity: 0.15; }
+  18%, 42% { opacity: 1; }
+  62% { opacity: 0.15; }
+}
+@keyframes shimmer-text {
+  from { background-position: 150% center; }
+  to { background-position: -50% center; }
+}
+.work-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 4px);
+  gap: 1.5px;
+}
+.work-mark > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--ink);
+  opacity: 0.15;
+  animation: pixel-on 650ms ease-in-out infinite;
+}
+.shimmer {
+  display: inline-block;
+  color: transparent;
+  background: linear-gradient(90deg, var(--soft) 35%, var(--ink) 50%, var(--soft) 65%) 0 0 / 200% 100%;
+  background-clip: text;
+  animation: shimmer-text 2.4s linear infinite;
+}
+@media (forced-colors: active) {
+  .work-mark > span { forced-color-adjust: none; background: CanvasText; }
+  .shimmer { color: CanvasText; background: none; }
+}
+
+/*
  * The pane's foot: a band where the activity pill floats, there whether or not it shows, so nothing moves when it
  * appears. The blur ramps from none at its top to strongest at the bottom edge: four layers, each blurring more and
  * masked to a lower part of the band, under a light fade to the page colour. Without backdrop-filter, or when the
@@ -277,6 +316,9 @@ button, input { font: inherit; color: inherit; }
   animation: none !important;
   scroll-behavior: auto !important;
 }
+/* Still, the work mark keeps saying "working": its centre cell lit, its label plain ink. */
+:root[data-motion="reduced"] .work-mark > span:nth-child(5) { opacity: 1; }
+:root[data-motion="reduced"] .shimmer { background: none; color: var(--ink); }
 
 /* Paper is the only theme that needs saying: Graphite is the default look. */
 @custom-variant light (:where([data-theme="light"]) &);

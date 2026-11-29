@@ -6,9 +6,9 @@
  * already marked on its option; this is only about the why, so the words are
  * said once. It only presents what the core's `PointResult`s hold.
  */
-import { Loader2 } from "lucide-react";
 import type { PointResult } from "../../core";
 import { Eyebrow } from "../components/StepCard";
+import { WorkMark } from "../components/WorkMark";
 import { Line } from "../content/prose/Prose";
 import { ANSWERED } from "../app/words";
 
@@ -21,7 +21,7 @@ export function ReasonFeedback({ reason, points, summary, pending, reading }: { 
       <p className="whitespace-pre-wrap text-body text-ink">{reason}</p>
       {pending && (
         <p className="flex flex-wrap items-center gap-x-1.5 text-small text-faint">
-          {reading && <Loader2 className="size-3 animate-spin" aria-hidden />}
+          {reading && <WorkMark />}
           <span data-testid="feedback-state" className="text-soft">{reading ? ANSWERED.readingReason : ANSWERED.laterReason}</span>
         </p>
       )}
