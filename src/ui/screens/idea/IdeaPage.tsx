@@ -46,22 +46,13 @@ function Body({ space, idea, back: history }: { space: IdeaSession["space"]; ide
   const mine = session && session.idea === idea ? session : null;
   const found = view ? placeOf(view.state, idea) : null;
   const back = () => ws.go({ page: "space", space });
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const none = !document.activeElement || document.activeElement === document.body || document.activeElement === document.querySelector("main");
-      if (none) heading.current?.focus();
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
 
   return (
     <Frame
       title={found?.idea.title ?? ""}
       testId="idea-title"
-      headingRef={heading}
+      // The focus goes to the title when the page opens, so the next Tab starts in it; what the learner does next puts it on the step.
+      focusTitle
       aside={<Notes space={space} idea={idea} />}
     >
       <div className="min-h-0 flex-1 overflow-y-auto">

@@ -61,15 +61,6 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const main = heading.current?.closest("main");
-      if (heading.current && main && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('[role="dialog"]')) heading.current.focus();
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
 
   // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises, not in an effect).
   const key = `${route?.idea ?? ""}|${route?.area ?? ""}`;
@@ -119,7 +110,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -151,8 +142,9 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   const picked = view && route?.idea && route.area ? placeOf(view.state, route.idea) : null;
 
+  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts it on the title.
   return (
-    <Page title={title} testId="space-title" headingRef={heading} aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
+    <Page title={title} testId="space-title" focusTitle aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
           <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
@@ -256,14 +248,14 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 }
 
 /** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, heading, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <Frame
       title={title}
       testId="space-title"
-      headingRef={heading}
+      focusTitle
       onTitle={onBack}
       after={
         <>

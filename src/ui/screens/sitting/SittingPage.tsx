@@ -12,7 +12,7 @@
  * and why some answers were practice. It never shows a count of what waits,
  * a streak or red.
  */
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { Close, IdeaSession, SittingState } from "../../../core";
 import { ActivityHeader } from "../../components/ActivityHeader";
 import { Button } from "../../components/Button";
@@ -32,7 +32,6 @@ const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 s
 export function SittingPage() {
   const ws = useWorkspace();
   const sitting = useSitting();
-  const heading = useRef<HTMLHeadingElement>(null);
   // The idea being asked or taught, whose note the panel shows (without counting it as read).
   const study = useStudy();
 
@@ -41,17 +40,9 @@ export function SittingPage() {
     if (!sitting) ws.go({ page: "home" });
   }, [sitting, ws]);
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const none = !document.activeElement || document.activeElement === document.body || document.activeElement === document.querySelector("main");
-      if (none) heading.current?.focus();
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
-
   if (!sitting) return null;
   return (
-    <Frame title={sitting.title} testId="sitting-title" headingRef={heading} aside={<Notes space={sitting.space} idea={study?.space === sitting.space ? study.idea : null} />}>
+    <Frame title={sitting.title} testId="sitting-title" focusTitle aside={<Notes space={sitting.space} idea={study?.space === sitting.space ? study.idea : null} />}>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <Bar sitting={sitting} />
