@@ -50,7 +50,10 @@ export const bankSizeOf = (weight: number, rules: Pick<Rules, "bankRange">): num
 /** How many practice questions the first bank asks for on a key point of this weight: the rules' `firstBank`, never more than its bank. */
 export const firstSizeOf = (weight: number, rules: Pick<Rules, "bankRange" | "firstBank">): number => Math.min(rules.firstBank, bankSizeOf(weight, rules));
 
-const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => point.evidence.filter((a) => a.question === question && !a.cancelled);
+/** Whether the attempt is an answer to the question that stands (a cancelled one does not): the one reading of "this question has been answered". */
+export const isAnswerTo = (a: Pick<AttemptView, "question" | "cancelled">, question: QuestionId): boolean => a.question === question && !a.cancelled;
+
+const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => point.evidence.filter((a) => isAnswerTo(a, question));
 
 /** When the question was last answered, or null if it never was. */
 const lastAnswered = (point: KeyPointView, question: QuestionId): number | null => answers(point, question).reduce<number | null>((m, a) => (m === null || a.at > m ? a.at : m), null);

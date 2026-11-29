@@ -26,6 +26,7 @@
  */
 import { readGuess, writeGuess } from "../grading";
 import type { CardId, KeyPointId } from "../ids";
+import { isAnswerTo } from "../learning/bank";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles } from "../port";
 import type { IdeaView } from "../record/replay";
@@ -77,7 +78,7 @@ export function createWalk(screen: Screen, asks: Asking, head: HeadOf, reading: 
 
   /** A card's checks (none to two, a tap or a fill of any shape) that the learner has not answered, in order. */
   const checksOf = (view: IdeaView, card: CardId) =>
-    bankOf(view).filter((q) => q.card === card && !isTyped(q) && !view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled)));
+    bankOf(view).filter((q) => q.card === card && !isTyped(q) && !view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id))));
 
   /** A card of the kept lesson: a card shown is a card read (unless reading says it counts nothing more), with its quick check. */
   const showCard = async (g: number, m: CardMove): Promise<void> => {

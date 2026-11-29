@@ -77,7 +77,7 @@ import { writeGuess } from "../grading";
 import type { Level } from "../learning/levels";
 import { ask as askOn, keepOn, knowNext, knowRun, NEW_TALLY, runResult, type PracticeAt } from "./practice";
 import type { Waiting } from "./draft";
-import { bankShort, pointsShort } from "../learning/bank";
+import { bankShort, isAnswerTo, pointsShort } from "../learning/bank";
 import type { ColdWhy } from "../learning/cold";
 import { asked, type Offer } from "../learning/size";
 import type { OverallWord } from "../learning/marks";
@@ -573,7 +573,7 @@ export function createStudy(deps: StudyDeps): Study {
         const r = await read();
         if (!live(c.g) || !r) return false;
         const q = bankOf(r.view).find((b) => b.id === question);
-        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => a.question === q.id && !a.cancelled))) return false;
+        if (!q || r.view.keyPoints.some((k) => k.evidence.some((a) => isAnswerTo(a, q.id)))) return false;
         c.w.lesson ??= await lessonOf();
         c.w.asked.add(q.id);
         const ask = await asking(r.state, c.s.idea, q, false);
