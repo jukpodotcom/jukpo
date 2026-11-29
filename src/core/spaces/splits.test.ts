@@ -353,3 +353,20 @@ describe("what is added to a split that was written", () => {
     expect(w.splits.state().notice).toContain("colour and icon could not be copied");
   });
 });
+
+describe("a split that cannot be written", () => {
+  it("writes nothing and says so in words for the learner, never the system's (they name paths)", async () => {
+    const w = await world(() => splitReply(["P1", "P2"], ["P3", "P4", "P5"]));
+    const s = await seeded(w, 5);
+    const before = await s.space.state();
+    await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
+    w.port.record.appendText = async () => {
+      throw new Error("ENOSPC: no space left on device, write '/home/someone/record/spaces/x'");
+    };
+    await w.splits.accept();
+    const p = w.splits.state().proposal!;
+    expect(p.phase).toBe("failed");
+    expect(p.error).toEqual({ code: "RECORD", message: "Something went wrong while saving, so nothing was changed. Try again." });
+    expect(await s.space.state()).toBe(before);
+  });
+});

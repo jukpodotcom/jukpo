@@ -37,7 +37,7 @@ import type { LearningRecord } from "../record/record";
 import { UNSORTED, ideaIn, type SpaceState } from "../record/replay";
 import type { Rules } from "../learning/rules";
 import type { IdeaKind } from "../types";
-import { toModelError } from "../models/models";
+import { ModelError } from "../models/models";
 import { DEVICE_FILES } from "../device/device-files";
 
 export type { Offer, Proposable } from "../learning/size";
@@ -113,19 +113,17 @@ interface SplitsDeps {
 
 const STALE = "This changed on another device. Ask again?";
 
+/** A failure in words for the learner: the model's own, or a write's, never a record message (it names ids) or a system one (it names paths). */
 const failure = (e: unknown): SplitsError => {
-  if (e instanceof RecordError) {
-    return {
-      code: "RECORD",
-      message: e.code === "stale"
-        ? STALE
-        : e.code === "not-found" || e.code === "read-only"
-        ? "That is no longer there, or can no longer be changed, so nothing was changed."
-        : "Something went wrong while saving, so nothing was changed. Try again.",
-    };
-  }
-  const m = toModelError(e);
-  return { code: m.code, message: m.message };
+  if (e instanceof ModelError) return { code: e.code, message: e.message };
+  return {
+    code: "RECORD",
+    message: e instanceof RecordError && e.code === "stale"
+      ? STALE
+      : e instanceof RecordError && (e.code === "not-found" || e.code === "read-only")
+      ? "That is no longer there, or can no longer be changed, so nothing was changed."
+      : "Something went wrong while saving, so nothing was changed. Try again.",
+  };
 };
 
 /** Whether a Space can be offered "Split this Space": it has more than one area the learner can see as a part (Unsorted is not one). */
