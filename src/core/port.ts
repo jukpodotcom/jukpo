@@ -109,6 +109,11 @@ export interface RandomPort {
 export const PROVIDER_IDS = ["antigravity", "claude", "codex", "openai"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
+/** The providers that are a plan: reached through the person's own CLI, signed in there, with an install guide (`GUIDES`). */
+export const PLAN_IDS = ["antigravity", "claude", "codex"] as const satisfies readonly ProviderId[];
+export type PlanId = (typeof PLAN_IDS)[number];
+export const isPlan = (id: ProviderId): id is PlanId => (PLAN_IDS as readonly ProviderId[]).includes(id);
+
 /** How demanding a request is: which of the three saved models answers it. */
 export const TIERS = ["fast", "standard", "deep"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -126,6 +131,12 @@ export interface ModelInfo {
   readonly id: string;
   /** What a person reads: "GPT-5.5 (Low)". */
   readonly name: string;
+  /**
+   * For a model offered at several thinking levels, each level its own entry: `model` is the model's name without the level
+   * ("GPT-5.5"), the same in each of its entries, and `level` this entry's as a person reads it ("Low"). A provider lists a
+   * model's levels lowest first. Absent for a model with no levels.
+   */
+  readonly thinking?: { readonly model: string; readonly level: string };
 }
 
 export interface ProviderStatus {
@@ -265,7 +276,7 @@ export interface ModelsPort {
   /** Turns a provider on or off, or sets the API's address or key. Rejects with INVALID for an address that is not http(s) or a field the provider does not have. */
   setProvider(id: ProviderId, patch: ProviderPatch): Promise<void>;
   /** Signs in through the provider's own browser flow (claude, codex, antigravity); resolves when it finished, rejects with TIMEOUT or FAILED. */
-  signIn(id: Exclude<ProviderId, "openai">): Promise<void>;
+  signIn(id: PlanId): Promise<void>;
   tiers(): Promise<Tiers>;
   /** Chooses a tier's model; null clears it. */
   setTier(tier: Tier, choice: ModelChoice | null): Promise<void>;
@@ -324,9 +335,9 @@ export interface ExportFile {
 export interface ShellPort {
   about(): Promise<AppInfo>;
   /** Puts a CLI provider's install command for this computer's system on the clipboard; the main process picks the command, so the renderer cannot put anything else there. */
-  copyInstallCommand(provider: Exclude<ProviderId, "openai">): Promise<void>;
+  copyInstallCommand(provider: PlanId): Promise<void>;
   /** Opens a CLI provider's install guide in the system browser. */
-  openGuide(provider: Exclude<ProviderId, "openai">): Promise<void>;
+  openGuide(provider: PlanId): Promise<void>;
   storage(): Promise<StorageInfo>;
   /** Opens the system's folder picker; the choice is kept to be used from the next start. Null if the learner cancelled. */
   chooseRecordFolder(): Promise<StorageInfo | null>;

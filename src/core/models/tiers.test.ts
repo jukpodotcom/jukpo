@@ -1,22 +1,31 @@
 import { describe, expect, it } from "vitest";
-import type { ProviderStatus, Tiers } from "../port";
+import type { ModelInfo, ProviderStatus, Tiers } from "../port";
 import { levelsOf, shortModel, NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
 
-const st = (id: ProviderStatus["id"], names: string[], over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models: names.map((name) => ({ id: name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, ""), name })), detail: null, account: null, baseUrl: null, hasKey: null, ...over });
+/** A model by its name, or one level of a model as `[model, level]`, as a provider lists it ("Gemini 4 Neon (High)"). */
+const model = (m: string | [string, string]): ModelInfo => {
+  const name = typeof m === "string" ? m : `${m[0]} (${m[1]})`;
+  const id = name.toLowerCase().replace(/\W+/g, "-").replace(/-$/, "");
+  return typeof m === "string" ? { id, name } : { id, name, thinking: { model: m[0], level: m[1] } };
+};
+const st = (id: ProviderStatus["id"], models: (string | [string, string])[], over: Partial<ProviderStatus> = {}): ProviderStatus => ({ id, name: id, enabled: true, state: "available", models: models.map(model), detail: null, account: null, baseUrl: null, hasKey: null, ...over });
 const none: Tiers = { fast: null, standard: null, deep: null };
-const statuses = [st("antigravity", ["Gemini 4 Neon (Low)", "Gemini 4 Neon (High)", "Gemini 4 Neon (Medium)", "Gemini Flash"]), st("claude", ["Sonnet", "Opus"]), st("codex", ["GPT (Low)"], { enabled: false }), st("openai", ["llama3:8b"], { state: "error" })];
+const statuses = [st("antigravity", [["Gemini 4 Neon", "Low"], ["Gemini 4 Neon", "Medium"], ["Gemini 4 Neon", "High"], "Gemini Flash"]), st("claude", ["Sonnet", "Opus"]), st("codex", [["GPT", "Low"]], { enabled: false }), st("openai", ["llama3:8b"], { state: "error" })];
 
 describe("the menu: provider, then model", () => {
   const menu = tierMenu(statuses, none, "fast");
   it("lists only providers that are on and available, in the order given", () => expect(menu.providers.map((p) => p.name)).toEqual(["Antigravity", "Claude"]));
-  it("a model offered at several levels is one entry, choosing it picks High, and its levels are listed lowest first", () => {
+  it("a model offered at several levels is one entry, choosing it picks High, and its levels are listed as the provider lists them", () => {
     expect(menu.providers[0]!.entries[0]).toMatchObject({ label: "Gemini 4 Neon", usual: { provider: "antigravity", model: "gemini-4-neon-high" } });
     expect(menu.providers[0]!.entries[0]!.levels.map((l) => l.label)).toEqual(["Low", "Medium", "High"]);
   });
   it("a model with no level is one entry with no levels; with no High the usual level is the middle one", () => {
     expect(menu.providers[0]!.entries[1]).toMatchObject({ label: "Gemini Flash", levels: [] });
-    const m = tierMenu([st("codex", ["X (Low)", "X (Medium)", "X (XHigh)", "X (Max)"])], none, "standard").providers[0]!.entries[0]!;
+    const m = tierMenu([st("codex", [["X", "Low"], ["X", "Medium"], ["X", "XHigh"], ["X", "Max"]])], none, "standard").providers[0]!.entries[0]!;
     expect(m.usual.model).toBe("x-medium");
+  });
+  it("a name that only looks like a level is a model of its own", () => {
+    expect(tierMenu([st("openai", ["Mixtral (High)"])], none, "standard").providers[0]!.entries[0]).toMatchObject({ label: "Mixtral (High)", levels: [] });
   });
 });
 

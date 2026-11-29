@@ -56,8 +56,9 @@
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type Completion, type ModelChoice, type ModelsPort, type ModelStatus, type PlanId, type ProviderId, type ProviderPatch, type ProviderStatus, type ProviderUsage, type Tier, type Tiers, type UsageWindow } from "../../core/port";
 import type { CallLine } from "../../core/models/call-log";
+import { providerName } from "../../core/models/providers";
 import { createAntigravity } from "./antigravity";
 import { createClaude } from "./claude";
 import { createCodex } from "./codex";
@@ -70,8 +71,6 @@ import type { Environment, PlanReading, Provider, Standing } from "./provider";
 import { checkedBaseUrl, createStore, originOf } from "./store";
 import { createThoughts, type Thoughts } from "./thoughts";
 import { NO_TOKENS, startTiming, type Outcome, type Tokens } from "./timing";
-
-const NAMES: Record<ProviderId, string> = { antigravity: "Antigravity", claude: "Claude", codex: "Codex", openai: "OpenAI-compatible" };
 
 export interface Limits {
   /** One reply, start to end. */
@@ -203,7 +202,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     };
   }
   /** Sign-ins under way: a second call for the same provider gets the one running, not a second browser flow. */
-  const signingIn = new Map<ProviderId, Promise<void>>();
+  const signingIn = new Map<PlanId, Promise<void>>();
   const epoch = options.epoch ?? (() => Date.now());
   /** The last good usage reading of each provider, and those a reply has ended on since. */
   const readings = new Map<ProviderId, { reading: PlanReading | null; at: number }>();
@@ -217,7 +216,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   function readUsage(id: ProviderId, read: (signal: AbortSignal) => Promise<PlanReading | null>): Promise<void> {
     const running = readingUsage.get(id);
     if (running) return running;
-    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not say its usage in time.`));
+    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${providerName(id)} did not say its usage in time.`));
     lastTried.set(id, epoch());
     const run = (async () => {
       controller.signal.throwIfAborted();
@@ -240,7 +239,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
   }
 
   async function askOne(id: ProviderId): Promise<void> {
-    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${NAMES[id]} did not answer within ${seconds(limits.check)}.`));
+    const { controller, done } = admit(limits.check, new Fault("TIMEOUT", `${providerName(id)} did not answer within ${seconds(limits.check)}.`));
     if (controller.signal.aborted) {
       done();
       throw controller.signal.reason;
@@ -249,7 +248,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     try {
       found.set(id, await providers[id].status(controller.signal));
     } catch (e) {
-      found.set(id, { state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${NAMES[id]} did not answer.` });
+      found.set(id, { state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${providerName(id)} did not answer.` });
     } finally {
       done();
     }
@@ -265,7 +264,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       const asked = enabled && standing !== undefined && standing !== "checking" ? standing : null;
       return {
         id,
-        name: NAMES[id],
+        name: providerName(id),
         enabled,
         state,
         models: state === "available" && asked ? asked.models : [],
@@ -300,7 +299,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
     async setProvider(id: ProviderId, patch: ProviderPatch) {
       if (!PROVIDER_IDS.includes(id)) throw invalid("There is no such provider.");
-      if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined)) throw invalid(`${NAMES[id]} has no address or key.`);
+      if (id !== "openai" && (patch.baseUrl !== undefined || patch.apiKey !== undefined)) throw invalid(`${providerName(id)} has no address or key.`);
       const baseUrl = patch.baseUrl === undefined ? undefined : checkedBaseUrl(patch.baseUrl);
       if (baseUrl === null) throw invalid("The address must be an http or https address, such as https://api.openai.com/v1.");
       // A key is for one origin: a new address elsewhere forgets it unless a new key comes with it.
@@ -313,10 +312,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
     },
 
     signIn(id) {
-      if (id !== "claude" && id !== "codex" && id !== "antigravity") return Promise.reject(invalid("Only Claude, Codex and Antigravity sign in; give an API a key instead."));
+      if (!isPlan(id)) return Promise.reject(invalid("Only a plan signs in; give an API a key instead."));
       const running = signingIn.get(id);
       if (running) return running;
-      const { controller, done } = admit(limits.signIn, new Fault("TIMEOUT", `Signing in with ${NAMES[id]} was not finished in time. Try again.`));
+      const { controller, done } = admit(limits.signIn, new Fault("TIMEOUT", `Signing in with ${providerName(id)} was not finished in time. Try again.`));
       const run = (async () => {
         try {
           controller.signal.throwIfAborted();
@@ -324,7 +323,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           found.delete(id);
         } catch (e) {
           controller.signal.throwIfAborted();
-          throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${NAMES[id]} did not finish.`);
+          throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${providerName(id)} did not finish.`);
         } finally {
           done();
           signingIn.delete(id);
@@ -424,7 +423,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         const choice = request.model;
         thoughts = createThoughts(request.task, settings.showThinking);
         if (!PROVIDER_IDS.includes(choice.provider) || !isModelId(choice.model)) throw invalid("A reply needs a provider and a model's id.");
-        if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${NAMES[choice.provider]} is turned off.`);
+        if (!settings.enabled[choice.provider]) throw new Fault("OFF", `${providerName(choice.provider)} is turned off.`);
         controller.signal.throwIfAborted();
         let text = "";
         const timer = startTiming({ task: request.task, tier: request.tier ?? null, provider: choice.provider, model: choice.model, promptChars: request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0) }, clock);
@@ -455,10 +454,10 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
           } catch (e) {
             controller.signal.throwIfAborted();
             if (e instanceof Fault && e.code === "SIGNED_OUT") found.set(choice.provider, { state: "signed-out", models: [], account: null, detail: null });
-            throw e instanceof Fault ? e : new Fault("FAILED", `${NAMES[choice.provider]} did not answer.`);
+            throw e instanceof Fault ? e : new Fault("FAILED", `${providerName(choice.provider)} did not answer.`);
           }
           controller.signal.throwIfAborted();
-          if (text === "") throw new Fault("FAILED", `${NAMES[choice.provider]} sent no text.`);
+          if (text === "") throw new Fault("FAILED", `${providerName(choice.provider)} sent no text.`);
           outcome = "ok";
           return text;
         } catch (e) {

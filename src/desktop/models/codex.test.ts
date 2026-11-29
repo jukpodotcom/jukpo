@@ -90,7 +90,13 @@ describe("Codex's status", () => {
     });
     expect(await provider.status(live())).toEqual({
       state: "available", account: "a@b.c · plus", detail: null,
-      models: [{ id: "gpt-5.5@low", name: "GPT-5.5 (Low)" }, { id: "gpt-5.5@high", name: "GPT-5.5 (High)" }, { id: "gpt-5.5@xhigh", name: "GPT-5.5 (XHigh)" }, { id: "mini@medium", name: "Mini (Medium)" }, { id: "mini@max", name: "Mini (Max)" }],
+      models: [
+        { id: "gpt-5.5@low", name: "GPT-5.5 (Low)", thinking: { model: "GPT-5.5", level: "Low" } },
+        { id: "gpt-5.5@high", name: "GPT-5.5 (High)", thinking: { model: "GPT-5.5", level: "High" } },
+        { id: "gpt-5.5@xhigh", name: "GPT-5.5 (XHigh)", thinking: { model: "GPT-5.5", level: "XHigh" } },
+        { id: "mini@medium", name: "Mini (Medium)", thinking: { model: "Mini", level: "Medium" } },
+        { id: "mini@max", name: "Mini (Max)", thinking: { model: "Mini", level: "Max" } },
+      ],
     });
   });
 

@@ -26,16 +26,17 @@
  * the plan's limits (`account/rateLimits/read`: each limit's used percent,
  * window length and reset time, as the server reports them) and the models are read, and that Codex has a thinking effort apart from
  * the model: a model offered at several efforts is several entries here,
- * `<model>@<effort>` named "<Name> (<Level>)"; `stream` splits the id again.
+ * `<model>@<effort>` named "<Name> (<Level>)" with the level in `thinking`, and
+ * which efforts it offers as which levels; `stream` splits the id again.
  */
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { cleanWindow, cleanWord, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
+import { cleanWindow, cleanWord, notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
-const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed. Install it from https://developers.openai.com/codex/cli, then check again.");
+const NOT_INSTALLED = notInstalled("codex");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
 /** The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c features.<name>=false`. */
@@ -82,7 +83,7 @@ export function modelsOf(page: unknown): ModelInfo[] {
     if (!id) continue;
     const name = text(model["displayName"]) ?? id;
     const efforts = Array.isArray(model["supportedReasoningEfforts"]) ? model["supportedReasoningEfforts"].map((e: unknown) => obj(e)["reasoningEffort"]) : [];
-    for (const [effort, level] of LEVELS) if (efforts.includes(effort)) out.push({ id: `${id}@${effort}`, name: `${name} (${level})` });
+    for (const [effort, level] of LEVELS) if (efforts.includes(effort)) out.push({ id: `${id}@${effort}`, name: `${name} (${level})`, thinking: { model: name, level } });
   }
   return out;
 }

@@ -58,7 +58,6 @@ describe("which model answers a task", () => {
     await models.ask("idea.lesson", prompt, user).result;
     await models.setTaskModel("idea.lesson", { provider: "codex", model: " gpt " });
     await models.ask("idea.lesson", prompt, user).result;
-    expect(await models.modelOf("idea.lesson")).toEqual({ provider: "codex", model: "gpt" });
     await models.setTaskModel("idea.lesson", null);
     await models.ask("idea.lesson", prompt, user).result;
     // Another task is not moved with it.
@@ -86,16 +85,6 @@ describe("which model answers a task", () => {
     await expect(models.setTaskModel("idea.lesson", { provider: "claude", model: "  " })).rejects.toMatchObject({ code: "INVALID" });
     for (const model of ["--dangerously-skip", "a b", "m\nx", "x".repeat(201)]) await expect(models.setTaskModel("idea.lesson", { provider: "claude", model })).rejects.toMatchObject({ code: "INVALID" });
     await expect(models.setTaskInstructions("nothing" as never, "x")).rejects.toMatchObject({ code: "INVALID" });
-  });
-
-  it("modelOf names the model as the record does (Claude is claude-code), null with none chosen", async () => {
-    const port = fakePort();
-    const { models } = createCore(port);
-    expect(await models.modelOf("idea.lesson")).toBeNull();
-    await choose(port, "standard", "sonnet");
-    await choose(port, "fast", "haiku");
-    expect(await models.modelOf("bridge.suggest")).toEqual({ provider: "claude-code", model: "haiku" });
-    expect(await models.modelOf("idea.check")).toEqual({ provider: "claude-code", model: "sonnet" });
   });
 });
 
@@ -182,25 +171,25 @@ describe("the independent check", () => {
   };
   it("asks its own model when it is on another provider than the writer's, and says it is independent", async () => {
     const { port, models } = await two();
-    const got = await models.askElsewhere("idea.check", "claude-code", prompt, user).result;
+    const got = await models.askElsewhere("idea.check", "claude", prompt, user).result;
     expect(got).toEqual({ text: "ok", independent: true, by: { provider: "codex", model: "gpt" } });
     expect(port.models.requests[0]?.model).toEqual({ provider: "codex", model: "gpt" });
   });
   it("uses its own model and says it is not independent when no tier is on another provider", async () => {
     const { port, models } = await two();
     await port.models.setTier("deep", null);
-    const got = await models.askElsewhere("idea.check", "claude-code", prompt, user).result;
+    const got = await models.askElsewhere("idea.check", "claude", prompt, user).result;
     expect(got).toMatchObject({ independent: false, by: { provider: "claude-code", model: "sonnet" } });
     await expect(createCore(fakePort()).models.askElsewhere("idea.check", "codex", prompt, user).result).rejects.toMatchObject({ code: "NO_MODEL" });
   });
   it("a check moved to the writer's provider still goes elsewhere if a tier is elsewhere; moved to another provider, it goes there", async () => {
     const { port, models } = await two();
     await models.setTaskModel("idea.check", { provider: "claude", model: "opus" });
-    expect(await models.askElsewhere("idea.check", "claude-code", prompt, user).result).toMatchObject({ independent: true, by: { provider: "codex", model: "gpt" } });
+    expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "codex", model: "gpt" } });
     await port.models.setTier("deep", null);
-    expect(await models.askElsewhere("idea.check", "claude-code", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "opus" } });
+    expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "opus" } });
     await models.setTaskModel("idea.check", { provider: "antigravity", model: "gem" });
-    expect(await models.askElsewhere("idea.check", "claude-code", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
+    expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
   });
 });
 

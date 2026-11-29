@@ -6,7 +6,7 @@
  * works one out.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { learnerMessage, type Platform, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
+import { learnerMessage, type Platform, PlanId, ProviderId, ProviderPatch, ProviderStatus } from "../../../core";
 import { core, shell } from "../../app/core";
 
 
@@ -59,7 +59,7 @@ export function useProviders() {
       }
       await check([id]);
     },
-    async signIn(id: Exclude<ProviderId, "openai">) {
+    async signIn(id: PlanId) {
       remember(id, null);
       setSigningIn(id);
       try {

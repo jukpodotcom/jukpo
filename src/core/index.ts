@@ -89,15 +89,15 @@ export type { IconEntry } from "./look/style";
 export { HUES, colourOfHue } from "./record/colour";
 
 // The port's value types the UI shows (the `Port` itself is for the desktop).
-export type { Port, ProviderId, ProviderStatus, ProviderPatch, ModelChoice, Tier, Tiers, Completion, ProviderUsage, UsageWindow, UpdateStatus, StorageInfo, Platform, RandomPort } from "./port";
-export { PROVIDER_IDS, TIERS } from "./port";
+export type { Port, PlanId, ProviderId, ProviderStatus, ProviderPatch, ModelChoice, Tier, Tiers, Completion, ProviderUsage, UsageWindow, UpdateStatus, StorageInfo, Platform, RandomPort } from "./port";
+export { PROVIDER_IDS, TIERS, isPlan } from "./port";
 
 // Models: providers, tiers, tasks, settings, usage, and the activity of calls.
 export { providersInUse } from "./models/models";
 export type { Models } from "./models/models";
 export type { TaskCalls } from "./models/call-log";
 export { learnerMessage } from "./learner-message";
-export { GUIDES, isPlan, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
+export { GUIDES, showLink, statusLine, planAdvice, connectSteps, openaiChange } from "./models/providers";
 export type { Tone } from "./models/providers";
 export { TIER_INFO, tierMenu, tierSummary, sameChoice, isModel, levelsOf, shortModel } from "./models/tiers";
 export { fixedPart } from "./models/tasks";

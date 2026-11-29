@@ -36,7 +36,7 @@ import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
 import type { ChatMessage, ModelStatus } from "../port";
 import type { ModelRef } from "../types";
-import { ModelError, type AskOptions, type Models } from "../models/models";
+import { ModelError, providerOf, type AskOptions, type Models } from "../models/models";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
@@ -208,7 +208,7 @@ export function createTeaching(models: Models): Teaching {
     whole: (input, work) => run(WHOLE_TASK, wholeRequest(input), aboutOf(input), (t) => readWhole(t, input), undefined, undefined, work),
     check(input, writtenBy, work) {
       const request = checkRequest(input);
-      const reply = models.askElsewhere(CHECK_TASK, writtenBy.provider, request.system, request.messages, { json: true, about: aboutOf(input), work });
+      const reply = models.askElsewhere(CHECK_TASK, providerOf(writtenBy), request.system, request.messages, { json: true, about: aboutOf(input), work });
       const result = reply.result.then(({ text, independent, by }) => {
         const verdict = models.checked(CHECK_TASK, readCheck(text, input));
         return { value: { verdict, independent }, by };

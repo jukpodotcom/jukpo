@@ -21,16 +21,17 @@
  * Hides: the ACP calls and their order (initialize, session/new, set_model,
  * prompt, cancel, close, authenticate), how the models and the sign-in are
  * read (a new session lists the models; with nobody signed in it fails with
- * -32000), and how a conversation becomes one prompt.
+ * -32000), that `agy` writes a model's thinking level in its name ("Gemini 3
+ * Pro (High)"), and how a conversation becomes one prompt.
  */
 import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
 import type { Tokens } from "./timing";
 
-const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Antigravity CLI is not installed. Install it from https://antigravity.google/docs/cli, then check again.");
+const NOT_INSTALLED = notInstalled("antigravity");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign in from Settings, then try again.");
 
 /** The error code `agy` answers a session with when nobody is signed in. */
@@ -57,17 +58,25 @@ export function tokensOf(usage: unknown): Tokens {
   return { prompt: tokenCount(u["inputTokens"]), cached: tokenCount(u["cachedReadTokens"]), output: tokenCount(u["outputTokens"]) };
 }
 
-/** The models a `session/new` result offers. */
+/** The thinking levels `agy` writes after a model's name, lowest first: "Gemini 4 Neon (XHigh)" is Gemini 4 Neon at XHigh. */
+const LEVELS = ["Low", "Medium", "High", "XHigh", "Max"];
+
+/** The models a `session/new` result offers: each model's levels together, where `agy` lists the first of them, and lowest first. */
 export function modelsOf(session: unknown): ModelInfo[] {
   const list = obj(obj(session)["models"])["availableModels"];
-  const out: ModelInfo[] = [];
+  const models = new Map<string, ModelInfo[]>();
   for (const entry of Array.isArray(list) ? list : []) {
     const model = obj(entry);
     const id = model["modelId"];
     if (typeof id !== "string" || id === "") continue;
-    out.push({ id, name: typeof model["name"] === "string" && model["name"] !== "" ? model["name"] : id });
+    const name = typeof model["name"] === "string" && model["name"] !== "" ? model["name"] : id;
+    // "Claude Sonnet (Thinking)" is a model of its own: only a level `agy` uses makes an entry a level of a model.
+    const found = /^(.*\S)\s*\(([^()]+)\)$/.exec(name);
+    const info: ModelInfo = found && LEVELS.includes(found[2]!) ? { id, name, thinking: { model: found[1]!, level: found[2]! } } : { id, name };
+    const key = info.thinking?.model ?? `\u0000${id}`;
+    models.set(key, [...(models.get(key) ?? []), info]);
   }
-  return out;
+  return [...models.values()].flatMap((levels) => levels.sort((a, b) => LEVELS.indexOf(a.thinking?.level ?? "") - LEVELS.indexOf(b.thinking?.level ?? "")));
 }
 
 /** The `session/new` parameters: the empty folder, no MCP servers, and Jukpo's system prompt after the rule to only write. */
