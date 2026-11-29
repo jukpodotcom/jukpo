@@ -40,13 +40,13 @@ import { ModelError, type AskOptions, type Models } from "../models/models";
 import type { About, SystemPrompt, TaskId, TaskInfo } from "../models/tasks";
 import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
-import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
+import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, lessonSoFar, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
 export type { BankPoint, LessonText, RefillInput, RefillPoint } from "./bank";
 export type { Complaint, LessonPreview, LessonWritten } from "./lesson";
 export { BANK_MARKER, REFILL_MARKER, WHOLE_MARKER } from "./bank";
 export { CHECK_MARKER, CHECK_TASK } from "./check";
-export { LESSON_MARKER, LESSON_TASK, MAX_CARDS, MAX_COMPLAINTS, MIN_CARDS, openerFor } from "./lesson";
+export { LESSON_MARKER, LESSON_TASK, MAX_CARDS, MAX_COMPLAINTS, MIN_CARDS, aboutCards, lessonSoFar, openerFor } from "./lesson";
 
 /** Work under way, with the model that did it. */
 interface Taught<T> {
@@ -82,8 +82,8 @@ const refillAbout = (ask: RefillInput): About => {
 };
 
 export function createTeaching(models: Models): Teaching {
-  /** A started reply and how to read it: `read` turns the whole text into a value or a reason. */
-  function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Taught<T> {
+  /** A started reply and how to read it: `read` turns the whole text into a value or a reason; `progress`, how far it is, for the feed. */
+  function run<T>(task: TaskId, request: { system: SystemPrompt; messages: readonly ChatMessage[] }, about: About, read: (text: string) => T | string, onText?: (soFar: string) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"], progress?: AskOptions["progress"]): Taught<T> {
     let text = "";
     let settled = false;
     const reply = models.ask(task, request.system, request.messages, {
@@ -95,6 +95,7 @@ export function createTeaching(models: Models): Teaching {
         if (!settled) onText?.(text);
       },
       ...(onStatus ? { onStatus: (status: ModelStatus) => !settled && onStatus(status) } : {}),
+      ...(progress ? { progress } : {}),
     });
     const result = (async () => {
       // The author is the model that answered this call, not the one a later read of the settings would name.
@@ -120,7 +121,13 @@ export function createTeaching(models: Models): Teaching {
       };
       let stopped = false;
       let reply = "";
-      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), aboutOf(input), (t) => ((reply = t), readLesson(t, input)), show, onStatus, work);
+      // The feed hears the cards the page would show as whole, of about how many: the page's count, from the same preview.
+      const progress = () => {
+        if (!shown) return null;
+        const so = lessonSoFar(shown.cards, false, input.points.length);
+        return { done: so.cards.length, of: so.of };
+      };
+      let current: Taught<LessonResult> = run(LESSON_TASK, lessonRequest(input), aboutOf(input), (t) => ((reply = t), readLesson(t, input)), show, onStatus, work, progress);
       const result = (async () => {
         try {
           return await current.result;

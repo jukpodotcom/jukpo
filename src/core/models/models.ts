@@ -45,7 +45,7 @@ import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
 import { ModelError, toModelError } from "./model-error";
-import { createActivity, type Activity, type CallTrack, type Waiting } from "./activity";
+import { createActivity, type Activity, type CallProgress, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, parseWorkSettings, storedWorkSettings, type WorkSettings } from "./model-work-settings";
@@ -59,6 +59,8 @@ export interface AskOptions {
   readonly json?: boolean;
   /** Each piece of the reply as it is written. */
   readonly onText?: (text: string) => void;
+  /** How far the reply is, as its caller reads what it has had so far: asked after each piece has gone to `onText`, for the model work feed. */
+  readonly progress?: () => CallProgress | null;
   /** What the model is doing before and while it writes (thinking, writing, and the seconds so far); no content. */
   readonly onStatus?: (status: ModelStatus) => void;
   /** What the call is for, for the model work feed (a title, a count, the idea's ids): never prompt text. */
@@ -263,6 +265,7 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
         current.chose(choice, tier);
       },
       status(status) { current?.status(status); },
+      progress(progress) { current?.progress(progress); },
       asked() { current?.asked(); },
       end(outcome) {
         if (!current && outcome.kind === "failed") current = activity.begin(task, words, about, !work || work.asked());
@@ -321,7 +324,10 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
       const asked = !work || work.asked();
       track.chose(choice, tier, asked);
       if (!asked) aheadRunning.set(track, work);
-      return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => options.onText?.(text), (status: ModelStatus) => {
+      return port.complete({ model: choice, system, messages, task, ...(tier !== null ? { tier } : own ? { tier: "own" as const } : {}), ...(options.json ? { json: true } : {}) }, (text) => {
+        options.onText?.(text);
+        if (options.progress) track.progress(options.progress());
+      }, (status: ModelStatus) => {
         track.status(status);
         options.onStatus?.(status);
       });
