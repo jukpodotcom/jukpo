@@ -31,6 +31,7 @@ import { hashText, type Hash } from "../record/sha256";
 import { grouped } from "./steps";
 import { isId, type CardId } from "../ids";
 import type { Port } from "../port";
+import { DAMAGED } from "../device/device-files";
 import type { IdeaId } from "../ids";
 import { isOpener, type Opener } from "../types";
 
@@ -64,7 +65,7 @@ export function parseLesson(markdown: string): { opener: { kind: Opener; text: s
 
 /** Copies a file that is not what its name says to the device's `damaged/`, once per name: reading it again does not set another aside. */
 async function setAside(port: Port, file: Hash, bytes: string): Promise<void> {
-  const path = `damaged/${file}.md`;
+  const path = DAMAGED.content(file);
   if ((await port.device.stat(path)) === null) await port.device.writeText(path, bytes);
 }
 

@@ -30,7 +30,7 @@
 import { isId, newId, type DeviceId, type EventId } from "../ids";
 import { compareHlc, type Hlc } from "../record/events";
 import type { Port } from "../port";
-import { DEVICE_FILES } from "./device-files";
+import { DAMAGED, DEVICE_FILES } from "./device-files";
 
 const FILE = DEVICE_FILES.device;
 
@@ -87,7 +87,7 @@ export class Identity {
     const found = parse(text);
     const now = port.clock.now();
     if (found && found.machine === machine) return new Identity(port, found, found.lastWritten ?? null);
-    if (text !== null && !found) await port.device.writeText(`damaged/device-${now}.json`, text);
+    if (text !== null && !found) await port.device.writeText(DAMAGED.device(now), text);
     const fresh: DeviceFile = { ...(found ?? {}), id: newId("d", port.random), created: now, machine };
     delete fresh.lastWritten;
     await port.device.writeText(FILE, `${JSON.stringify(fresh, null, 2)}\n`);

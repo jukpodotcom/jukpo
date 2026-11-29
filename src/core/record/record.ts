@@ -120,7 +120,7 @@ import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
-import { DEVICE_FILES } from "../device/device-files";
+import { DAMAGED, DEVICE_FILES, ORPHANS } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
 import { UNSORTED, view, whole, type IdeaView, type SpaceState } from "./replay";
@@ -364,7 +364,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       if (late.length > 0) {
         let firstTime = false;
         for (const { dev, month, lines } of late) {
-          const path = `orphans/${sid}/${dev}-${month}.jsonl`;
+          const path = ORPHANS.lines(sid, dev, month);
           if ((await port.device.stat(path)) === null) firstTime = true;
           await port.device.writeText(path, `${lines.join("\n")}\n`);
         }
@@ -446,7 +446,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       else if (text !== null && !damagedMarkers.has(id)) {
         damagedMarkers.add(id);
         // A copy of a damaged marker is for a person to look at; if it cannot be made the marker is still refused.
-        await port.device.writeText(`damaged/erased-${id}.json`, text).catch(() => undefined);
+        await port.device.writeText(DAMAGED.marker(id), text).catch(() => undefined);
       }
     }
     return out;
@@ -723,7 +723,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     },
 
     // Not in the record's queue: a removal that hangs holds up nothing else.
-    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(`orphans/${sid}`))),
+    forgetKeptAside: (spaces) => removeAll([...spaces].map((sid) => port.device.remove(ORPHANS.of(sid)))),
 
     addBridge: (ends, sentence, by = "learner") => {
       const bridge = mk("b");
