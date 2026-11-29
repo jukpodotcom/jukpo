@@ -3,6 +3,7 @@
 Parts of Jukpo's interface are adapted from Beautiful UI (https://www.beautifului.dev), MIT License, Copyright (c) 2026 Shane Levine:
 
 - `src/ui/components/WorkMark.tsx`: LoadingState, Shimmer
+- `src/ui/components/ThinkingNotes.tsx`: ThinkingState (the settled line and the expand)
 
 ```
 MIT License
