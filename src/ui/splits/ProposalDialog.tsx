@@ -10,15 +10,14 @@ import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { LEVEL_WORDS } from "../app/words";
 import { ModelLink } from "../components/ModelLink";
-import { useWorkspace } from "../app/workspace";
-import { useSplits } from "./useSplits";
+import { useStore, useWorkspace } from "../app/workspace";
 import type { SpaceId } from "../../core";
 
 const TITLES = { splitIdea: "Split this idea?", mergeIdea: "Join this idea to its neighbour?", splitArea: "Split this area?", splitSpace: "Split this Space?" } as const;
 
 export function ProposalDialog({ space }: { space: SpaceId }) {
   const { splits } = useWorkspace();
-  const { proposal } = useSplits();
+  const { proposal } = useStore(splits);
   const [folder, setFolder] = useState(true);
   const here = proposal && proposal.space === space ? proposal : null;
   const kind = here?.offer.kind;

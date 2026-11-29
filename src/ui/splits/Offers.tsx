@@ -1,7 +1,7 @@
 /**
- * The splits/ folder is the split and merge offer: the card (this module), the
- * dialog that shows a plan and asks yes (ProposalDialog) and the core's splits
- * store as React state (useSplits). When to offer, and the plan, are the core's.
+ * The splits/ folder is the split and merge offer: the card (this module) and the
+ * dialog that shows a plan and asks yes (ProposalDialog), both drawing the core's
+ * splits store (`useStore`). When to offer, and the plan, are the core's.
  *
  * The offer card: what a Space is offered from the learner's evidence (an idea that
  * may be two, or one that could join its neighbour), one row each, with "Look at it" (which asks for the plan; nothing
@@ -18,9 +18,8 @@
 import { Scissors } from "lucide-react";
 import { ideaIn, type IdeaId, type Offer, type SpaceId, type SpaceView } from "../../core";
 import { Button } from "../components/Button";
-import { useWorkspace } from "../app/workspace";
+import { useStore, useWorkspace } from "../app/workspace";
 import { ProposalDialog } from "./ProposalDialog";
-import { useSplits } from "./useSplits";
 
 type View = Pick<SpaceView, "state" | "offers">;
 
@@ -41,7 +40,7 @@ export function offerSentence(view: View, offer: Offer): string {
 
 export function Offers({ space, view, only }: { space: SpaceId; view: View; /** Only the offers about this idea (the idea page). */ only?: IdeaId }) {
   const { splits } = useWorkspace();
-  const { notice } = useSplits();
+  const { notice } = useStore(splits);
   const list = view.offers.filter((o) => only === undefined || ((o.kind === "splitIdea" || o.kind === "mergeIdea") && o.idea === only));
   const said = notice && (
     <div role="status" data-testid="splits-notice" className="flex items-start gap-3 rounded-panel border border-line bg-card p-3 text-body shadow-card">
