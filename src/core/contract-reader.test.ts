@@ -4,8 +4,8 @@
  * trimmed, as the reader documents. Each limit names the words of the contract that state it, so a change to the contract's
  * number fails here until the reader and this table are looked at together. No model is called: the replies are written by hand.
  */
-import { beforeAll, describe, expect, it } from "vitest";
-import { whenIconsLoaded } from "./look/style";
+import { describe, expect, it } from "vitest";
+import { iconShortlist } from "./look/style";
 import { TASKS } from "./tasks";
 import type { TaskId } from "./models/tasks";
 import { tid } from "./testing/testkit";
@@ -22,7 +22,7 @@ import { readGrades, type GradeAsk } from "./grading/grade";
 import { CONTEXTS, bankReply, cardText, firstBankReply, lessonReply, question, refillReply, sentenceOf, transfer, whole } from "./teaching/fixtures";
 import type { IdeaRef } from "./drafting/shortlist";
 
-beforeAll(() => whenIconsLoaded());
+const icons = await iconShortlist();
 
 const json = JSON.stringify;
 const words = (n: number, word = "word") => Array.from({ length: n }, () => word).join(" ");
@@ -96,7 +96,7 @@ const fenced = (text: string) => `\`\`\`markdown\n${text}\n\`\`\``;
 const ROWS: readonly Row[] = [
   {
     task: "space.create",
-    read: (t) => readSpaceReply(t, "plants", true),
+    read: (t) => readSpaceReply(t, icons, "plants", true),
     ok: plan(),
     okIs: (got: { kind: string; draft: unknown }) => expect(planOf(got)).toMatchObject({ hue: 130, areas: [{ title: "Light reactions" }], contexts: contexts(6) }),
     limits: [

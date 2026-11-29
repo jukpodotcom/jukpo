@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createDrafting } from "../drafting";
 import { fakePort } from "../testing/fake-port";
 import { createModels, NEAR, type Work } from "../models/models";
@@ -6,10 +6,7 @@ import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
 import { createSpaceWork, type SpaceWork } from "./spaces";
 import type { AreaId, SpaceId } from "../ids";
-import { whenIconsLoaded } from "../look/style";
 import { settle } from "../../../tests/support/settle";
-
-beforeAll(() => whenIconsLoaded());
 
 const SPACE = JSON.stringify({ title: "Photosynthesis", contexts: ["a lab", "a garden", "a classroom", "a farm", "a kitchen", "a hospital"], areas: [{ title: "Light reactions", afterThis: "Explain light capture." }, { title: "Calvin cycle", afterThis: "Trace carbon fixation." }] });
 const IDEAS = JSON.stringify({

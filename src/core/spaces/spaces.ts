@@ -43,7 +43,7 @@ import { isId, type AreaId, type IdeaId, type SpaceId } from "../ids";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED, type SpaceState } from "../record/replay";
-import { newSpaceColour, whenIconsLoaded } from "../look/style";
+import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
 import { NEAR, type Models } from "../models/models";
 import { workError, type Refusals, type WorkError } from "../learner-message";
@@ -319,10 +319,6 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     const mine = ++epoch;
     const areasOf = (list: readonly { title: string; afterThis: string }[]) => list.map((a, i) => ({ key: `d${mine}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" as const }));
     form({ stage: "sketch", phase: "drafting", question: null, title: "", icon: null, areas: [], error: null, thoughts: "" });
-    // The icon shortlist is made from the catalogue: have it before the request is made.
-    // Without the catalogue the shortlist is empty and the model chooses an icon unaided.
-    await whenIconsLoaded().catch(() => undefined);
-    if (mine !== epoch) return null;
     const draft = deps.drafting.spaceOrAsk(goal, { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk }, (partial) => {
       if (mine === epoch) form({ title: partial.title, areas: areasOf(partial.areas) });
     }, (thoughts) => {
@@ -423,12 +419,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
       return words === "" ? Promise.resolve(null) : make({ goal: words, from: f.goal.trim(), mayAsk: false });
     },
     stopDrafting() {
-      if (drafting) return drafting.stop();
-      // Still waiting for the icon names, before the draft was asked for: back to the composer, and the draft never starts.
-      if (state.newSpace.stage === "sketch" && state.newSpace.phase === "drafting") {
-        epoch++;
-        form({ stage: "write", phase: "idle", question: null, title: "", icon: null, areas: [], error: null });
-      }
+      drafting?.stop();
     },
     changeWords() {
       form({ stage: "write", phase: "idle", question: null, title: "", icon: null, areas: [], error: null });

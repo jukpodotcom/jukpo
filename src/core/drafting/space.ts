@@ -4,8 +4,8 @@
  *
  * Hides: the prompt, the shape of the reply (`{"title", "icon", "hue", "areas":
  * [{"title", "afterThis"}], "contexts"}`; the icon and the hue are optional and is kept only if it is one of the names
- * the core offered, found from the learner's words and the title), how a reply still being written is previewed, and what makes
- * a finished one acceptable. The UI sees only `SpaceDraft`, or, when the line names a whole discipline (Chemistry, Nursing),
+ * the core offered, found from the learner's words and the title by the shortlist the caller has from `iconShortlist()`),
+ * how a reply still being written is previewed, and what makes a finished one acceptable. The UI sees only `SpaceDraft`, or, when the line names a whole discipline (Chemistry, Nursing),
  * a `SpaceQuestion`: the reply `{"ask": {"question", "choices"}}` with 2 to 4 focused starting Spaces to pick from. A question
  * is only a possible reply when the request says it may be asked (never twice for one line; a choice or "keep" is mapped).
  *
@@ -17,7 +17,7 @@
  * learner's words reach the model as data in the user message, never as
  * instructions.
  */
-import { chosenHue, chosenIcon, iconShortlist } from "../look/style";
+import { chosenHue, chosenIcon, type IconShortlist } from "../look/style";
 import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { asObject, line, objects, sameKey, sentence, strings } from "./text";
@@ -108,9 +108,9 @@ export interface SpaceAsking {
 }
 
 /** The messages that ask for a draft of what `goal` says (or, if `mayAsk`, a question about it). */
-export function spaceRequest(goal: string, asking: SpaceAsking = {}): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
-  const icons = iconShortlist(goal);
-  const offer = icons.length > 0 ? `\nIcon names you may choose from, as a JSON list: ${JSON.stringify(icons)}` : "";
+export function spaceRequest(goal: string, icons: IconShortlist, asking: SpaceAsking = {}): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
+  const offered = icons(goal);
+  const offer = offered.length > 0 ? `\nIcon names you may choose from, as a JSON list: ${JSON.stringify(offered)}` : "";
   const from = asking.from !== undefined && asking.from.trim() !== "" ? `\nThis is the part I picked of what I first wrote, as a JSON string: ${JSON.stringify(asking.from.trim().slice(0, 2000))}` : "";
   return { system: SPACE_PROMPT, messages: [{ role: "user", content: `What I want to learn, as a JSON string: ${JSON.stringify(goal.trim().slice(0, 2000))}${from}\nAsking which part to start with is ${asking.mayAsk ? "allowed" : "not allowed"}.${offer}` }] };
 }
@@ -132,7 +132,7 @@ export function previewSpace(text: string): SpacePreview {
 }
 
 /** The finished reply as a draft, or why it is not one (a sentence safe to show the learner). */
-export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
+export function readSpaceDraft(text: string, icons: IconShortlist, goal = ""): SpaceDraft | string {
   const value = asObject(findJson(text));
   if (!value) return "The model did not answer with the title and areas that were asked for.";
   const title = line(value["title"], MAX_TITLE);
@@ -152,7 +152,7 @@ export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
   const contexts = strings(value["contexts"], 200, 40).map((c) => line(c, 80)).filter((c, i, all) => c !== "" && all.findIndex((d) => sameKey(d) === sameKey(c)) === i).slice(0, MAX_CONTEXTS);
   if (contexts.length < MIN_CONTEXTS) return `The model gave ${contexts.length === 0 ? "no" : `only ${contexts.length}`} settings to draw questions from, and a Space needs at least ${MIN_CONTEXTS}.`;
   // The icon must be one the core would have offered: for the learner's words or for the title it drafted.
-  const icon = chosenIcon(value["icon"], [...iconShortlist(goal), ...iconShortlist(title)]);
+  const icon = chosenIcon(value["icon"], [...icons(goal), ...icons(title)]);
   return { title, icon, hue: chosenHue(value["hue"]), areas, contexts };
 }
 
@@ -161,11 +161,11 @@ export function readSpaceDraft(text: string, goal = ""): SpaceDraft | string {
  * `MAX_QUESTION` characters and 2 to 4 choices: blank ones, repeats and the learner's own words are dropped
  * (so a question whose choices were mostly those is refused); more than 4 are cut to the first 4.
  */
-export function readSpaceReply(text: string, goal: string, mayAsk: boolean): SpaceReply | string {
+export function readSpaceReply(text: string, icons: IconShortlist, goal: string, mayAsk: boolean): SpaceReply | string {
   const value = asObject(findJson(text));
   const ask = asObject(value?.["ask"]);
   if (!ask) {
-    const draft = readSpaceDraft(text, goal);
+    const draft = readSpaceDraft(text, icons, goal);
     return typeof draft === "string" ? draft : { kind: "plan", draft };
   }
   if (!mayAsk) return "The model asked which part to start with when it was asked to map the line as it is.";

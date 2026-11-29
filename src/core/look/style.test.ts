@@ -4,6 +4,7 @@ import { chosenHue, chosenIcon, newSpaceColour, iconOf, icons, iconShortlist, wh
 import { colourOfHue, DEFAULT_HUE, HUES } from "../record/colour";
 
 beforeAll(() => whenIconsLoaded());
+const shortlist = await iconShortlist();
 
 describe("the icon catalogue", () => {
   it("has distinct ids of the kebab-case lucide shape, and enough to choose from", () => {
@@ -66,20 +67,20 @@ describe("the stored icon", () => {
 
 describe("the icon shortlist", () => {
   it("finds candidates by a name part, a name start or a tag, best first, at most the limit", () => {
-    const list = iconShortlist("how do vaccines train the immune system");
+    const list = shortlist("how do vaccines train the immune system");
     expect(list.length).toBeGreaterThan(0);
     expect(list.length).toBeLessThanOrEqual(40);
-    expect(iconShortlist("the leaf and the guitar", 5)).toEqual(expect.arrayContaining(["leaf", "guitar"]));
-    expect(iconShortlist("photosynthesis plants")[0]).toBeDefined();
+    expect(shortlist("the leaf and the guitar", 5)).toEqual(expect.arrayContaining(["leaf", "guitar"]));
+    expect(shortlist("photosynthesis plants")[0]).toBeDefined();
   });
   it("is empty for words that mean nothing to the catalogue, and treats a plural as its singular", () => {
-    expect(iconShortlist("")).toEqual([]);
-    expect(iconShortlist("the and for")).toEqual([]);
-    expect(iconShortlist("zzqx")).toEqual([]);
-    expect(iconShortlist("guitars")).toContain("guitar");
+    expect(shortlist("")).toEqual([]);
+    expect(shortlist("the and for")).toEqual([]);
+    expect(shortlist("zzqx")).toEqual([]);
+    expect(shortlist("guitars")).toContain("guitar");
   });
   it("is the same for the same words", () => {
-    expect(iconShortlist("organic chemistry")).toEqual(iconShortlist("organic chemistry"));
+    expect(shortlist("organic chemistry")).toEqual(shortlist("organic chemistry"));
   });
 });
 

@@ -23,7 +23,7 @@ const context: TutorContext = { space: { title: "S", kind: "knowledge" }, idea: 
 
 /** What each request builder sends as its system prompt, by task. */
 const SENT: Record<Exclude<TaskId, "answer.grade">, () => SystemPrompt> = {
-  "space.create": () => spaceRequest("x").system,
+  "space.create": () => spaceRequest("x", () => []).system,
   "area.open": () => ideasRequest(ideas).system,
   "area.redraft": () => redraftRequest(ideas, [], [{ title: "T", afterThis: "", reasons: [] }]).system,
   "idea.draft": () => ideaRequest({ ...ideas, siblings: [], title: "T", about: "" }, ["a reason"]).system,

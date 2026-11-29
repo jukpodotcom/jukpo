@@ -1,10 +1,9 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakePort, type FakePort } from "../testing/fake-port";
 import type { AreaId, FolderId, IdeaId, SpaceId } from "../ids";
 import { lessonId } from "../record/lesson-id";
 import { openRecord } from "../record/record";
 import { createWorkspace, type Workspace } from "./workspace";
-import { whenIconsLoaded } from "../look/style";
 import { createLessons } from "../study/lessons";
 import { createModels } from "../models/models";
 import { TASKS } from "../tasks";
@@ -13,8 +12,6 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
 import { settle, until } from "../../../tests/support/settle";
 import { createNotesDevice, type NotesDevice } from "../notes/notes-device";
-
-beforeAll(() => whenIconsLoaded());
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
 const rowNames = (w: Workspace) => w.snapshot().rows.map((r) => (r.kind === "folder" ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]` : r.folder ? `  ${r.space.title}` : r.space.title));

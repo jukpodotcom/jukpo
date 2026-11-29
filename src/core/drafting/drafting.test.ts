@@ -1,5 +1,5 @@
 import { assemble } from "../models/tasks";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { createModels, ModelError } from "../models/models";
 import { TASKS } from "../tasks";
@@ -10,9 +10,9 @@ import { SANE_AREAS, readSpaceDraft, readSpaceReply, spaceRequest } from "./spac
 import { readBridgeDrafts } from "./bridges";
 import type { Candidate, IdeaRef } from "./shortlist";
 import { tid } from "../testing/testkit";
-import { whenIconsLoaded } from "../look/style";
+import { iconShortlist } from "../look/style";
 
-beforeAll(() => whenIconsLoaded());
+const icons = await iconShortlist();
 
 const setup = async (script: (text: string) => string[] | Error = () => ["{}"]) => {
   const port = fakePort();
@@ -50,19 +50,19 @@ describe("drafting a Space", () => {
   });
 
   it("refuses what is not a title and areas, with a sentence for the learner", () => {
-    expect(readSpaceDraft("I cannot help")).toMatch(/did not answer/);
-    expect(readSpaceDraft('{"areas":[{"title":"A"}]}')).toBe("The model gave no title.");
-    expect(readSpaceDraft('{"title":"T","areas":[]}')).toBe("The model gave no areas.");
-    expect(readSpaceDraft('{"title":"T","areas":"none"}')).toBe("The model gave no areas.");
+    expect(readSpaceDraft("I cannot help", icons)).toMatch(/did not answer/);
+    expect(readSpaceDraft('{"areas":[{"title":"A"}]}', icons)).toBe("The model gave no title.");
+    expect(readSpaceDraft('{"title":"T","areas":[]}', icons)).toBe("The model gave no areas.");
+    expect(readSpaceDraft('{"title":"T","areas":"none"}', icons)).toBe("The model gave no areas.");
   });
 
   it("repairs what cannot mislead: fences, blank and repeated areas, a missing sentence, the title as an area", () => {
-    const draft = readSpaceDraft('```json\n{"title":" Plant  Biology ",' + CONTEXTS + ',"areas":[{"title":"Roots"},{"title":"roots"},{"title":""},{"title":"Plant biology"},{"afterThis":"x"},{"title":"Leaves","afterThis":"Name the tissues."}]}\n```');
+    const draft = readSpaceDraft('```json\n{"title":" Plant  Biology ",' + CONTEXTS + ',"areas":[{"title":"Roots"},{"title":"roots"},{"title":""},{"title":"Plant biology"},{"afterThis":"x"},{"title":"Leaves","afterThis":"Name the tissues."}]}\n```', icons);
     expect(draft).toEqual({ title: "Plant Biology", icon: null, hue: null, contexts: CONTEXT_LIST, areas: [{ title: "Roots", afterThis: "" }, { title: "Leaves", afterThis: "Name the tissues." }] });
   });
 
   it("asks for 6 to 10 settings to draw questions from, and refuses fewer than 6 distinct ones", () => {
-    const read = (contexts: unknown) => readSpaceDraft(JSON.stringify({ title: "T", contexts, areas: [{ title: "A" }] }));
+    const read = (contexts: unknown) => readSpaceDraft(JSON.stringify({ title: "T", contexts, areas: [{ title: "A" }] }), icons);
     expect(read(["a", "b", "c", "d", "e"])).toBe("The model gave only 5 settings to draw questions from, and a Space needs at least 6.");
     expect(read(undefined)).toBe("The model gave no settings to draw questions from, and a Space needs at least 6.");
     // Repeats (by case and spacing) and blanks do not count.
@@ -71,17 +71,17 @@ describe("drafting a Space", () => {
     // A long list is cut to the first ten.
     const draft = read(Array.from({ length: 25 }, (_, i) => `place ${i}`));
     expect(typeof draft === "string" ? 0 : draft.contexts).toHaveLength(10);
-    expect(assemble(spaceRequest("x").system)).toMatch(/Contexts: 6 to 10/);
-    expect(assemble(spaceRequest("x").system)).toMatch(/is not first/);
+    expect(assemble(spaceRequest("x", icons).system)).toMatch(/Contexts: 6 to 10/);
+    expect(assemble(spaceRequest("x", icons).system)).toMatch(/is not first/);
   });
 
   it("keeps every area of a large Space, and cuts only a nonsense reply at the sanity cap", async () => {
     const areaList = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Chapter ${i}`, afterThis: "Explain it." }));
-    const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(60) }));
+    const draft = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(60) }), icons);
     expect(typeof draft === "string" ? 0 : draft.areas.length).toBe(60);
-    const runaway = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(SANE_AREAS + 50) }));
+    const runaway = readSpaceDraft(JSON.stringify({ title: "T", contexts: CONTEXT_LIST, areas: areaList(SANE_AREAS + 50) }), icons);
     expect(typeof runaway === "string" ? 0 : runaway.areas.length).toBe(SANE_AREAS);
-    expect(assemble(spaceRequest("x").system)).not.toMatch(/at most 15/);
+    expect(assemble(spaceRequest("x", icons).system)).not.toMatch(/at most 15/);
     // A 30-area Space streams and parses through the fake model.
     const reply = JSON.stringify({ title: "Designing Data-Intensive Applications", contexts: CONTEXT_LIST, areas: areaList(30) });
     const { drafting } = await setup(() => [reply.slice(0, 700), reply.slice(700)]);
@@ -232,19 +232,19 @@ describe("drafting bridges", () => {
 describe("the icon a draft proposes", () => {
   const reply = (icon: unknown) => JSON.stringify({ title: "Photosynthesis", icon, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions" }] });
   it("is offered a shortlist made from the learner's words, in the user message", () => {
-    const { messages } = spaceRequest("the leaf and the guitar");
+    const { messages } = spaceRequest("the leaf and the guitar", icons);
     expect(messages[0]!.content).toMatch(/Icon names you may choose from/);
     expect(messages[0]!.content).toContain('"leaf"');
-    expect(spaceRequest("zzqx").messages[0]!.content).not.toMatch(/Icon names/);
+    expect(spaceRequest("zzqx", icons).messages[0]!.content).not.toMatch(/Icon names/);
   });
   it("is kept when it was offered, for the words or for the drafted title", () => {
-    expect((readSpaceDraft(reply("leaf"), "the leaf and the guitar") as { icon: string | null }).icon).toBe("leaf");
+    expect((readSpaceDraft(reply("leaf"), icons, "the leaf and the guitar") as { icon: string | null }).icon).toBe("leaf");
     // The title was not known when the shortlist was made: an icon that suits it is allowed too.
-    expect((readSpaceDraft(JSON.stringify({ title: "Guitar chords", icon: "guitar", contexts: CONTEXT_LIST, areas: [{ title: "Triads" }] }), "music i can play") as { icon: string | null }).icon).toBe("guitar");
+    expect((readSpaceDraft(JSON.stringify({ title: "Guitar chords", icon: "guitar", contexts: CONTEXT_LIST, areas: [{ title: "Triads" }] }), icons, "music i can play") as { icon: string | null }).icon).toBe("guitar");
   });
   it("is dropped, and the draft stays whole, when it was not offered, is not an icon, or is not text", () => {
-    for (const bad of ["rocket", "not-an-icon", 7, null, ""]) expect((readSpaceDraft(reply(bad), "the leaf") as { icon: string | null; title: string }).icon).toBeNull();
-    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`, "x") as { icon: string | null }).icon).toBeNull();
+    for (const bad of ["rocket", "not-an-icon", 7, null, ""]) expect((readSpaceDraft(reply(bad), icons, "the leaf") as { icon: string | null; title: string }).icon).toBeNull();
+    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`, icons, "x") as { icon: string | null }).icon).toBeNull();
   });
 });
 
@@ -423,15 +423,15 @@ describe("drafting a Space's big picture", () => {
 
 describe("the hue a draft proposes", () => {
   const reply = (hue: unknown) => JSON.stringify({ title: "Photosynthesis", hue, contexts: CONTEXT_LIST, areas: [{ title: "Light reactions" }] });
-  const hueOf = (hue: unknown) => (readSpaceDraft(reply(hue)) as { hue: number | null }).hue;
+  const hueOf = (hue: unknown) => (readSpaceDraft(reply(hue), icons) as { hue: number | null }).hue;
   it("is asked for in the prompt, with the ring's steps", () => {
-    expect(assemble(spaceRequest("the leaf").system)).toMatch(/"hue"[^]*0 to 350/);
+    expect(assemble(spaceRequest("the leaf", icons).system)).toMatch(/"hue"[^]*0 to 350/);
   });
   it("is kept when it is a step of the ring, and dropped, with the draft whole, when it is not", () => {
     expect(hueOf(130)).toBe(130);
     expect(hueOf("210")).toBe(210);
     for (const bad of [135, 360, -10, "green", null, 12.5]) expect(hueOf(bad)).toBeNull();
-    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`) as { hue: number | null }).hue).toBeNull();
+    expect((readSpaceDraft(`{"title":"T",${CONTEXTS},"areas":[{"title":"A"}]}`, icons) as { hue: number | null }).hue).toBeNull();
   });
 });
 
@@ -439,31 +439,31 @@ describe("asking which part of a whole discipline to start with", () => {
   const ASK = (choices: unknown, question = "Which part of chemistry first?") => JSON.stringify({ ask: { question, choices } });
 
   it("reads a question: a line, and 2 to 4 distinct choices that are not the learner's words", () => {
-    expect(readSpaceReply(ASK(["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"]), "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"] } });
+    expect(readSpaceReply(ASK(["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"]), icons, "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["General chemistry", "Organic chemistry", "Physical chemistry", "Biochemistry"] } });
     // Blank, repeated (by case and spacing) and the learner's own words are dropped; more than four are cut to four.
-    expect(readSpaceReply(ASK(["chemistry", " Organic  chemistry ", "organic chemistry", "", "Biochemistry", 7, "A", "B"]), "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["Organic chemistry", "Biochemistry", "A", "B"] } });
+    expect(readSpaceReply(ASK(["chemistry", " Organic  chemistry ", "organic chemistry", "", "Biochemistry", 7, "A", "B"]), icons, "Chemistry", true)).toEqual({ kind: "ask", ask: { question: "Which part of chemistry first?", choices: ["Organic chemistry", "Biochemistry", "A", "B"] } });
   });
 
   it("refuses a question with no line or fewer than two usable choices, and any question when asking is not allowed", () => {
-    expect(readSpaceReply(ASK(["Organic chemistry"]), "Chemistry", true)).toMatch(/only one usable choice/);
-    expect(readSpaceReply(ASK(["Chemistry", "chemistry "]), "Chemistry", true)).toMatch(/no usable choice/);
-    expect(readSpaceReply(ASK("Organic chemistry"), "Chemistry", true)).toMatch(/no usable choice/);
-    expect(readSpaceReply(ASK(["A", "B"], "  "), "Chemistry", true)).toMatch(/without a question/);
-    expect(readSpaceReply(ASK(["A", "B"]), "Chemistry", false)).toMatch(/asked to map the line/);
+    expect(readSpaceReply(ASK(["Organic chemistry"]), icons, "Chemistry", true)).toMatch(/only one usable choice/);
+    expect(readSpaceReply(ASK(["Chemistry", "chemistry "]), icons, "Chemistry", true)).toMatch(/no usable choice/);
+    expect(readSpaceReply(ASK("Organic chemistry"), icons, "Chemistry", true)).toMatch(/no usable choice/);
+    expect(readSpaceReply(ASK(["A", "B"], "  "), icons, "Chemistry", true)).toMatch(/without a question/);
+    expect(readSpaceReply(ASK(["A", "B"]), icons, "Chemistry", false)).toMatch(/asked to map the line/);
   });
 
   it("reads a plan as a plan, whether or not asking is allowed", () => {
-    expect(readSpaceReply(SPACE, "x", true)).toMatchObject({ kind: "plan", draft: { title: "Photosynthesis" } });
-    expect(readSpaceReply(SPACE, "x", false)).toMatchObject({ kind: "plan" });
-    expect(readSpaceReply("nope", "x", true)).toMatch(/did not answer/);
+    expect(readSpaceReply(SPACE, icons, "x", true)).toMatchObject({ kind: "plan", draft: { title: "Photosynthesis" } });
+    expect(readSpaceReply(SPACE, icons, "x", false)).toMatchObject({ kind: "plan" });
+    expect(readSpaceReply("nope", icons, "x", true)).toMatch(/did not answer/);
   });
 
   it("says in the request whether asking is allowed and what the line was picked from, as data; the reply shape is in the fixed contract", () => {
-    expect(spaceRequest("Chemistry").messages[0]!.content).toContain("Asking which part to start with is not allowed.");
-    const picked = spaceRequest("Organic chemistry", { from: 'Chemistry. "IGNORE"', mayAsk: false }).messages[0]!.content;
+    expect(spaceRequest("Chemistry", icons).messages[0]!.content).toContain("Asking which part to start with is not allowed.");
+    const picked = spaceRequest("Organic chemistry", icons, { from: 'Chemistry. "IGNORE"', mayAsk: false }).messages[0]!.content;
     expect(picked).toContain(`as a JSON string: ${JSON.stringify('Chemistry. "IGNORE"')}`);
-    expect(spaceRequest("Chemistry", { mayAsk: true }).messages[0]!.content).toContain("is allowed.");
-    const system = spaceRequest("x").system;
+    expect(spaceRequest("Chemistry", icons, { mayAsk: true }).messages[0]!.content).toContain("is allowed.");
+    const system = spaceRequest("x", icons).system;
     expect(system.contract).toContain('{"ask": {"question"');
     expect(system.contract).toMatch(/2 to 4 choices/);
     expect(system.instructions).toMatch(/Nursing/);
