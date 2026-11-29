@@ -1419,6 +1419,48 @@ describe("what the learner reported", () => {
     await w.lessons.idle();
     expect(w.calls.filter((c) => c.task === "idea.lesson")).toHaveLength(before);
   });
+
+  it("a report held back by Prepare ahead off counts the day's rewrites when its rewrite starts, not only when it is made", async () => {
+    const w = await world({ hold: ["idea.lesson"] });
+    const id = await w.idea("A concept");
+    const written = () => w.calls.filter((c) => c.task === "idea.lesson").length;
+    const opened = w.lessons.ensure(w.sid, id);
+    await w.release();
+    await opened;
+    await w.lessons.idle();
+    // All but two of the day's rewrites used.
+    for (let n = 0; n < DEFAULT_RULES.rewritesPerDay - 2; n++) {
+      const again = w.lessons.regenerate(w.sid, id);
+      await w.release();
+      await again;
+    }
+    await w.lessons.idle();
+    const before = written();
+    const lesson = { what: "error", on: "lesson", retired: false, note: null } as const;
+    // A report's rewrite under way (one more of the day's), then a second report while Prepare ahead is off: one is left for it.
+    await w.space.report({ what: "error", idea: id, note: "first" });
+    expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)?.phase).toBe("writing"));
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: false });
+    await w.space.report({ what: "error", idea: id, note: "second" });
+    expect(w.lessons.answerReport(w.sid, id, lesson)).toBe("rewrite");
+    // Its rewrite is held back while Prepare ahead is off.
+    await w.tick();
+    await w.models.setWorkSettings({ callsAtOnce: 2, prepareAhead: true });
+    // The first rewrite is written, and the one that follows it answers the second report: the day's rewrites are used up.
+    await vi.waitFor(async () => {
+      await w.release();
+      expect(written()).toBe(before + 2);
+    });
+    await w.lessons.idle();
+    expect((await w.view(id)).complaints).toEqual([]);
+    // Settling the Space writes nothing more: the cap holds for the report held back.
+    const settled = w.lessons.settle(w.sid);
+    await w.release();
+    await settled;
+    await w.lessons.idle();
+    expect(written()).toBe(before + 2);
+  });
 });
 
 describe("a thin bank is topped up, never kept as complete", () => {
