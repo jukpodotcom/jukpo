@@ -168,10 +168,6 @@ export interface Lessons {
   forgetSpace(space: SpaceId): void;
   /** Resolves when no quiet work (a check, the regeneration after one, upkeep) is left. */
   idle(): Promise<void>;
-  /** How many model calls wait for a turn now (read-only: what the model work feed shows as queued). */
-  queued(): number;
-  /** Calls `listener` whenever that number may have changed. Returns the unsubscribe. */
-  onQueue(listener: () => void): () => void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -545,8 +541,6 @@ export function createLessons(deps: LessonsDeps): Lessons {
     async idle() {
       for (let left = [...quiet, ...upkeep.running()]; left.length > 0; left = [...quiet, ...upkeep.running()]) await Promise.all(left);
     },
-    queued: deps.models.queuedWork,
-    onQueue: deps.models.onWorkQueue,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
