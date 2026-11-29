@@ -48,9 +48,11 @@ export type { HistoryEntry, HistoryKind, ActivityDay } from "./record/history";
 export { activityGrid, activityOf, activityWords } from "./record/history";
 export type { HistoryShow } from "./record/timeline";
 export { timelineOf, HISTORY_SHOWS } from "./record/timeline";
-export type { SpaceState, AreaView, IdeaView } from "./record/replay";
-export { UNSORTED, ideaIn } from "./record/replay";
+export type { SpaceState, AreaView, IdeaView, IdeaPlace } from "./record/replay";
+export { plural, spaceCounts } from "./counts";
+export { UNSORTED, ideaIn, placeOf } from "./record/replay";
 export type { Notebook, NotebookView, CardView } from "./notes/notebook";
+export { noteTitle } from "./notes/notebook";
 export { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE } from "./notes/notes";
 export { PANEL_WIDTH } from "./notes/notes-device";
 export { coverOf, dueCover } from "./notes/notes-cover";
@@ -70,6 +72,7 @@ export type { Camera } from "./spaces/space-view";
 export type { SpaceWork, WorkError } from "./spaces/spaces";
 export { ADD_LIMITS, newIdeaProblem } from "./spaces/spaces";
 export type { SplitsState } from "./spaces/splits";
+export { canSplitSpace } from "./spaces/splits";
 export type { Offer } from "./learning/size";
 
 // Sidebar: order, width, folders, search.
@@ -78,7 +81,7 @@ export type { SortId } from "./sidebar/order";
 export { MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth } from "./sidebar/store";
 export { pickerRows, stepRow, choosable, isInFolder } from "./sidebar/folders";
 export type { Folder, PickerRow, DropTarget } from "./sidebar/folders";
-export { GROUPS, search, flatten, runs } from "./spaces/search";
+export { GROUPS, search, flatten, runs, words, startsWords } from "./spaces/search";
 export type { SearchItem, SearchGroup } from "./spaces/search";
 
 // Device: appearance, updates, icons and colours.
@@ -127,6 +130,7 @@ export { quoted, succeeded, readAnswer } from "./learning/evidence";
 
 // Learning standing and the rules behind it.
 export type { SpaceLearning, Level } from "./learning";
+export { levelGroup } from "./learning";
 export { DEFAULT_RULES } from "./learning/rules";
 
 // Studying: sessions, plans, sittings, the tutor.

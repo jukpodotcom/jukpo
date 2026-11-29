@@ -49,6 +49,12 @@ describe("matching", () => {
     expect(search(it, "ETUDE").length).toBe(1);
     expect(search([{ ...it[0]!, title: "etude" }], "Étu").length).toBe(1);
   });
+  it("splits what is typed at punctuation, so a hyphen typed finds the words apart, accents folded too", () => {
+    const it: SearchItem[] = [{ key: "x", group: "Ideas", title: "ATP synthase", path: ["Café"], target: { space: s(9) } }];
+    expect(words("ATP-synthase, (café)")).toEqual(["atp", "synthase", "cafe"]);
+    expect(search(it, "atp-synthase").length).toBe(1);
+    expect(search(it, "synthase/cafe").length).toBe(1);
+  });
   it("the path is matched, so a search for the folder lists the Spaces in it", () => {
     expect(lines("chemistry").map((l) => l.split(":")[0])).toEqual(["Spaces", "Areas", "Ideas"]);
     expect(lines("chemistry")[0]).toBe("Spaces: Chemistry › Organic chemistry");

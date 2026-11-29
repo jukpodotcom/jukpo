@@ -8,8 +8,8 @@
  * only the words and colours that go with it, so the mark and the lists that carry its words
  * ("Holding", "Learning", "Next") say the same thing.
  */
-import type { AreaView, IdeaId, IdeaView, Level, SpaceLearning, SpaceState } from "../../core";
-import { LEVEL_WORDS } from "../app/words";
+import { placeOf, type IdeaId, type IdeaPlace, type Level, type SpaceLearning, type SpaceState } from "../../core";
+import { cardsLeft, LEVEL_WORDS, rememberedFor } from "../app/words";
 
 /** What a mark says of an idea: its level, whether it is worth revisiting, and whether it is the next new idea. */
 export interface Standing {
@@ -25,13 +25,16 @@ export function standingFor(learning: SpaceLearning, idea: IdeaId | string): Sta
 }
 
 /** The Space's next new idea, with its area, for "Next · …". */
-export function nextOf(state: SpaceState, learning: SpaceLearning): { idea: IdeaView; area: AreaView } | null {
-  for (const area of state.areas) for (const idea of area.ideas) if (idea.id === learning.here) return { idea, area };
-  return null;
+export const nextOf = (state: SpaceState, learning: SpaceLearning): IdeaPlace | null => (learning.here ? placeOf(state, learning.here) : null);
+
+/** The word beside the mark: the level ("Learned"), and for the idea marked next "Next" (a New one) or "Continue" (one under way). */
+export const standingWord = (s: Standing): string => (s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level]);
+/** What a line about an idea says of how it is going, in order: the cards left of a lesson left halfway, and how long it is remembered. Each line joins them, with its own words, by " · ". */
+export function progressWords(learning: SpaceLearning, idea: IdeaId | string): string[] {
+  const s = learning.ideas.get(idea as IdeaId);
+  return [s?.lesson ? cardsLeft(s.lesson) : null, s?.rememberedFor ? rememberedFor(s.rememberedFor) : null].filter((w) => w !== null);
 }
 
-/** The word beside the mark: "Learned", and for the next new idea "New · next". */
-export const standingWord = (s: Standing): string => (s.next ? (s.level === "new" ? "Next" : "Continue") : LEVEL_WORDS[s.level]);
 export const STANDING_COLOUR: Record<Level, string> = { new: "var(--faint)", learning: "var(--ink)", learned: "var(--sage-ink)", holding: "var(--sage-ink)", mastered: "var(--sage-ink)" };
 const LIT: Record<Level, string> = { new: "var(--soft)", learning: "var(--learning)", learned: "var(--sage)", holding: "var(--sage)", mastered: "var(--sage)" };
 const BARS: Record<Level, number> = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 };

@@ -36,11 +36,12 @@
 import type { IdeaId, SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { appendSection, bodyOf, firstLine, keepBoth } from "./note-text";
-import { SPACE_NOTEBOOK, type Note, type NoteCard } from "./notes";
+import { SPACE_NOTEBOOK, SPACE_NOTEBOOK_TITLE, type Note, type NoteCard } from "./notes";
 import type { NotesDevice, Stash } from "./notes-device";
 import { hashText } from "../record/sha256";
 import { hintMode, ideaKey, markOpen, spaceKey } from "./reads";
 import type { SpaceHandle } from "../record/space";
+import { ideaIn, type SpaceState } from "../record/replay";
 
 export interface CardView {
   readonly key: string;
@@ -132,6 +133,11 @@ interface Entry {
 
 
 /** `list` is where the notes are listed from (the window's one reading of the record, so a refresh reads no Space twice); the Space's handle by default. */
+/** What the note `key` is called where it is shown: its card's title; for an idea with no note yet, the idea's (once the Space is read); the Space notebook's; else "Note" (a note that is gone). */
+export function noteTitle(view: NotebookView, key: string, state: SpaceState | null): string {
+  return view.cards.find((c) => c.key === key)?.title ?? (state ? ideaIn(state, key)?.title : undefined) ?? (key === SPACE_NOTEBOOK ? SPACE_NOTEBOOK_TITLE : "Note");
+}
+
 export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; device: NotesDevice; now: () => number; list?: () => Promise<NoteCard[]> }): Notebook {
   const { space, spaceId, device, now } = deps;
   const list = deps.list ?? (() => space.notes());

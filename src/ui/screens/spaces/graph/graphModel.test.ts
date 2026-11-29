@@ -64,6 +64,21 @@ describe("a Space as a graph", () => {
     expect(found("  ")).toEqual([]);
   });
 
+  it("searches ignoring case and accents, as the window's search does", async () => {
+    const w = await world();
+    const cafe = await w.space.addIdea(w.ids.light, { title: "Café crème", kind: "concept" });
+    const model = spaceGraph(await w.space.state(), w.bridges);
+    expect([...searchIdeas(model, "cafe CREME")]).toEqual([cafe]);
+    expect([...searchIdeas(model, "CAFÉ")]).toEqual([cafe]);
+  });
+
+  it("searches words split at punctuation, so a hyphen typed finds the words apart", async () => {
+    const w = await world();
+    const model = spaceGraph(await w.space.state(), w.bridges);
+    expect([...searchIdeas(model, "atp-synthase")]).toEqual([w.ids.b]);
+    expect([...searchIdeas(model, "(proton)")]).toEqual([w.ids.a]);
+  });
+
   it("dims what the area filter and the search leave out, and nothing when neither is used", async () => {
     const w = await world();
     const model = spaceGraph(await w.space.state(), w.bridges);

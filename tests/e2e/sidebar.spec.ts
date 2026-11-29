@@ -335,7 +335,8 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chem");
     await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry", "Science › Organic chemistry › Reactions", "Science › Organic chemistry › Structure", "Science › Organic chemistry › Reactions › Substitution", "Science › Organic chemistry › Reactions › Elimination", "Science › Organic chemistry › Structure › Chirality"]);
     // Matched words are bold.
-    expect(await result("Science › Organic chemistry › Reactions").first().locator(".font-semibold").allTextContents()).toEqual(["chem"]);
+    const bold = await result("Science › Organic chemistry › Reactions").first().evaluate((el) => [...el.querySelectorAll("span")].filter((s) => s.children.length === 0 && Number(getComputedStyle(s).fontWeight) >= 600).map((s) => s.textContent));
+    expect(bold).toEqual(["chem"]);
     // A name match ranks above a path match: "reac" puts the area before the ideas under it.
     await win.getByRole("combobox", { name: /Search Spaces/ }).fill("subst");
     await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry › Reactions › Substitution"]);

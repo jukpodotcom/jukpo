@@ -70,6 +70,9 @@ import { isReady, needsTyped, overdueBy, waitFor } from "./schedule";
 
 export type Level = "new" | "learning" | "learned" | "holding" | "mastered";
 
+/** The coarser groups a summary counts ideas in ("2 learning · 3 holding"): not begun, under way (learning, learned), and held (holding, mastered). */
+export const levelGroup = (level: Level): "new" | "learning" | "holding" => (level === "holding" || level === "mastered" ? "holding" : level === "new" ? "new" : "learning");
+
 export interface PointStanding {
   id: KeyPointId;
   text: string;

@@ -98,7 +98,8 @@ async function both(win: Page, name: string, keepFocus = false) {
   }
 }
 
-const scroll = (win: Page, to: number) => win.evaluate((y) => { const el = document.querySelector("main .overflow-y-auto"); if (el) el.scrollTop = y; }, to);
+/** Scrolls the page's body: the first element in the page that scrolls up and down. */
+const scroll = (win: Page, to: number) => win.evaluate((y) => { const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto"); if (el) el.scrollTop = y; }, to);
 const area = (win: Page, title: string) => win.locator(`[data-area]:has(h3:text-is("${title}"))`);
 
 test("a big Space's areas list", async () => {

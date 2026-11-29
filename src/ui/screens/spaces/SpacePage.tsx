@@ -9,7 +9,7 @@
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { UNSORTED, historyRoute, ideaIn, type Camera, type IdeaId, type SpaceId } from "../../../core";
+import { canSplitSpace, historyRoute, ideaIn, placeOf, type Camera, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -19,9 +19,9 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { layoutGraph } from "./graph/layout";
-import { Mark, nextOf, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
-import { cardsLeft, HISTORY, rememberedFor, WAITING, WORTH_REVISITING } from "../../app/words";
+import { layoutOf, spaceGraph } from "./graph/graphModel";
+import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
+import { cardsLeft, HISTORY, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
 import { InlineRename } from "../../components/InlineRename";
 import { StyleDialog } from "../../style/StyleDialog";
@@ -56,20 +56,10 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   // An idea alone in the route is a view of the graph; an area (with or without the idea) is the page.
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
-  const [left] = useState(() => ws.spaceViews.get(id));
-  const explicit = !!(route?.idea || route?.area);
-  const [graph, setGraph] = useState(wantsGraph(route) || (!explicit && left.graph));
+  const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
+  const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts the focus on its title, so the next Tab starts in the page; anything already focused keeps it.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const main = heading.current?.closest("main");
-      if (heading.current && main && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('[role="dialog"]')) heading.current.focus();
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
 
   // A search result or "Open in its area" says which view it wants (adjusting state while rendering, as React advises, not in an effect).
   const key = `${route?.idea ?? ""}|${route?.area ?? ""}`;
@@ -88,19 +78,18 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   useEffect(() => {
     if (!view || restored.current) return;
     restored.current = true;
-    const idea = left.idea;
-    if (!explicit && left.graph && idea && ideaIn(view.state, idea) !== undefined) ws.go({ page: "space", space: id, idea: idea as IdeaId });
-  }, [view, ws, id, left, explicit]);
+    if (left.idea && ideaIn(view.state, left.idea) !== undefined) ws.go({ page: "space", space: id, idea: left.idea as IdeaId });
+  }, [view, ws, id, left]);
 
-  // The page scrolls back to where it was, unless the route names an idea or area (that scrolls to itself).
+  // The page scrolls back to where it was (`left.scroll` is null when the route names an idea or area: that scrolls to itself).
   const body = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   const showing = !!view && !graph;
   useEffect(() => {
     if (!showing || scrolled.current) return;
     scrolled.current = true;
-    if (!explicit && body.current) body.current.scrollTop = left.scroll;
-  }, [showing, explicit, left]);
+    if (left.scroll !== null && body.current) body.current.scrollTop = left.scroll;
+  }, [showing, left]);
 
   const select = (idea: IdeaId | null) => {
     if (!idea) ws.spaceViews.set(id, { idea: null });
@@ -119,7 +108,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} heading={heading} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -136,7 +125,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
         <DropdownMenu.Item icon={<Palette className="size-3.5" />} onSelect={() => setStyling(true)}>
           Icon and colour
         </DropdownMenu.Item>
-        {view && view.state.areas.filter((a) => a.id !== UNSORTED).length > 1 && (
+        {view && canSplitSpace(view.state) && (
           <DropdownMenu.Item icon={<Scissors className="size-3.5" />} onSelect={() => void ws.splits.propose(id, { kind: "splitSpace", space: id })}>
             Split this Space…
           </DropdownMenu.Item>
@@ -149,22 +138,23 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
     </DropdownMenu.Root>
   );
 
-  const picked = view && route?.idea && route.area ? view.state.areas.flatMap((a) => a.ideas.map((i) => ({ i, a }))).find((x) => x.i.id === route.idea) : undefined;
+  const picked = view && route?.idea && route.area ? placeOf(view.state, route.idea) : null;
 
+  // A page opened with the focus nowhere (a Space just made, the page it was made on gone) puts it on the title.
   return (
-    <Page title={title} testId="space-title" headingRef={heading} aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
+    <Page title={title} testId="space-title" focusTitle aside={aside} bodyRef={body} onScrolled={(top) => ws.spaceViews.set(id, { scroll: top })}>
       {picked && (
         <div data-testid="selected-idea" className="flex items-center gap-3 rounded-panel border border-sage bg-card px-4 py-3 shadow-card">
-          <Mark standing={standingFor(view!.learning, picked.i.id)} size={20} />
+          <Mark standing={standingFor(view!.learning, picked.idea.id)} size={20} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-body font-semibold">{picked.i.title}</p>
+            <p className="truncate text-body font-semibold">{picked.idea.title}</p>
             <p className="truncate text-tiny text-faint">
-              {picked.a.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.i.id).level] }}>{standingWord(standingFor(view!.learning, picked.i.id))}</span>
-              {view!.learning.ideas.get(picked.i.id)?.rememberedFor ? <span> · {rememberedFor(view!.learning.ideas.get(picked.i.id)!.rememberedFor!)}</span> : null}
-              {view!.learning.ideas.get(picked.i.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
+              {picked.area.title} · <span style={{ color: STANDING_COLOUR[standingFor(view!.learning, picked.idea.id).level] }}>{standingWord(standingFor(view!.learning, picked.idea.id))}</span>
+              {progressWords(view!.learning, picked.idea.id).map((w) => <span key={w}> · {w}</span>)}
+              {view!.learning.ideas.get(picked.idea.id)?.worthRevisiting && <span className="ml-1.5 rounded-full bg-hover px-1.5 text-amber">{WORTH_REVISITING}</span>}
             </p>
           </div>
-          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.i.id })}>Open idea</Button>
+          <Button variant="secondary" onClick={() => ws.go({ page: "idea", space: id, idea: picked.idea.id })}>Open idea</Button>
         </div>
       )}
       <header className="flex items-center gap-3.5">
@@ -256,14 +246,14 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 }
 
 /** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, heading, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <Frame
       title={title}
       testId="space-title"
-      headingRef={heading}
+      focusTitle
       onTitle={onBack}
       after={
         <>
@@ -336,13 +326,9 @@ function DraftAreas({ id }: { id: SpaceId }) {
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
   const { state, learning } = view;
-  const nodes = state.areas.flatMap((a) => a.ideas.map((i) => ({ id: i.id as string, group: a.id as string })));
-  const ids = new Set(nodes.map((n) => n.id));
-  const layout = (() => {
-    const links = state.areas.flatMap((a) => a.ideas.flatMap((i) => i.buildsOn.filter((on) => ids.has(on)).map((on) => ({ source: i.id as string, target: on as string, kind: "builds" as const }))));
-    return layoutGraph(state.areas.map((a) => ({ id: a.id as string })), nodes, links, state.id, 3.5);
-  })();
-  if (nodes.length === 0) {
+  const model = spaceGraph(state, []);
+  const layout = layoutOf(model, state.id, 3.5);
+  if (model.nodes.length === 0) {
     const c = colourVar(state.colour);
     return (
       <Banner height={196} expandLabel="Open the graph" onExpand={onExpand}>

@@ -42,7 +42,8 @@ async function snap(win: Page, name: string, theme: string) {
 }
 
 /** The page's own scroller, scrolled: stands in for a person scrolling. */
-const scroll = (win: Page, to: number | "end") => win.evaluate((y) => { const el = document.querySelector("main .overflow-y-auto"); if (el) el.scrollTop = y === "end" ? el.scrollHeight : y; }, to);
+/** Scrolls the page's body: the first element in the page that scrolls up and down. */
+const scroll = (win: Page, to: number | "end") => win.evaluate((y) => { const el = [...document.querySelectorAll("main *")].find((e) => getComputedStyle(e).overflowY === "auto"); if (el) el.scrollTop = y === "end" ? el.scrollHeight : y; }, to);
 const settings = (win: Page, section: "Appearance" | "Model" | "Storage" | "About") => win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
 /** A Space's page, once it has been read (not "Reading this Space…"). */
 const openSpace = async (win: Page, title: string) => {

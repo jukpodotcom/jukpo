@@ -23,6 +23,8 @@
  *   one in the text, and at least one word must be in the text. A note whose idea's recall is
  *   due (notes/notes-cover.ts's `dueCover`, the rule All notes and the panel follow) is
  *   still found, and says so (`due`), so its snippet is drawn covered.
+ * - A graph's search (`startsWords`): every typed word begins a word of the
+ *   idea's text, with the same folding.
  * - Shortening: the path is cut to fit a line, the middle parts first, then
  *   the first; the name is never cut.
  */
@@ -98,15 +100,21 @@ function fold(char: string): string {
 }
 const folded = (text: string): string => Array.from(text, fold).join("");
 
-/** What was typed, as the words to find: folded. */
+/** What was typed, as the words to find: folded, and split at anything that is not a letter or a number, so "atp-synthase" looks for "atp" and "synthase" (and "c++" for "c"): punctuation is how a name is written, not what is searched for. */
 export function words(query: string): string[] {
-  return folded(query).split(/\s+/).filter(Boolean);
+  return folded(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
 /** Whether `word` begins somewhere in `text` that is not the middle of a word: "hash" in "consistent hashing" and in "(hash)". */
 function startsAWord(text: string, word: string): boolean {
   for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return true;
   return false;
+}
+
+/** Whether each of `typed` (see `words`) begins a word of `text`, ignoring case and accents: how the graphs find an idea ("cafe flo" finds "Café de Flore"). Nothing typed finds nothing. */
+export function startsWords(text: string, typed: readonly string[]): boolean {
+  const lower = folded(text);
+  return typed.length > 0 && typed.every((word) => startsAWord(lower, word));
 }
 
 /** How well an item matches, lower being better, or null if a word is in neither its name nor its path. No words match everything equally. */

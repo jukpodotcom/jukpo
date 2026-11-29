@@ -10,8 +10,8 @@ import { Button } from "../../components/Button";
 import { Chip } from "../../components/Marks";
 import { DropdownMenu } from "../../components/Menu";
 import { ObjectionForm } from "../../learn/Objections";
-import { cardsLeft, LEVEL_WORDS, rememberedFor, WORTH_REVISITING } from "../../app/words";
-import { Mark, standingFor, STANDING_COLOUR } from "../../components/Standing";
+import { LEVEL_WORDS, WORTH_REVISITING } from "../../app/words";
+import { Mark, progressWords, standingFor, STANDING_COLOUR } from "../../components/Standing";
 
 const card = "flex flex-col gap-4 rounded-panel border border-line bg-card p-5 shadow-card";
 
@@ -29,7 +29,7 @@ export function Head({ view, idea, session, where }: { view: SpaceView; idea: Id
   const mine = view.learning.ideas.get(idea.id);
   const buildsOn = session.head?.buildsOn ?? [];
   const line =
-    [mine?.lesson ? cardsLeft(mine.lesson) : null, mine?.rememberedFor ? rememberedFor(mine.rememberedFor) : null, buildsOn.length > 0 ? `Builds on ${buildsOn.join(", ")}` : null].filter(Boolean).join(" · ") ||
+    [...progressWords(view.learning, idea.id), ...(buildsOn.length > 0 ? [`Builds on ${buildsOn.join(", ")}`] : [])].join(" · ") ||
     (idea.keyPoints.some((k) => k.evidence.length > 0) ? idea.afterThis : "Nothing has been shown on your own yet.");
   return (
     <section aria-label="Where it stands" data-testid="idea-head" className={card}>
