@@ -87,9 +87,9 @@ describe("a Claude reply", () => {
     await expect(claude.stream(job(), () => undefined, live())).rejects.toThrow("FAILED: Claude Code stopped without a reply: cannot read <path>");
   });
 
-  it("without claude it is NOT_INSTALLED", async () => {
+  it("without claude it is NOT_INSTALLED, pointing at the install guide Settings shows", async () => {
     const { claude } = await setup(null);
-    await expect(claude.stream(job(), () => undefined, live())).rejects.toThrow(/^NOT_INSTALLED/);
+    await expect(claude.stream(job(), () => undefined, live())).rejects.toThrow("NOT_INSTALLED: Claude Code is not installed. Install it from https://code.claude.com/docs/en/setup, then check again.");
   });
 
   it("stopping kills the process and rejects with the signal's reason", async () => {

@@ -28,10 +28,10 @@ import type { ModelInfo } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
+import { notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type Provider } from "./provider";
 import type { Tokens } from "./timing";
 
-const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Antigravity CLI is not installed. Install it from https://antigravity.google/docs/cli, then check again.");
+const NOT_INSTALLED = notInstalled("antigravity");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Antigravity is not signed in. Sign in from Settings, then try again.");
 
 /** The error code `agy` answers a session with when nobody is signed in. */

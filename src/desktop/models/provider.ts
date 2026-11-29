@@ -6,9 +6,18 @@
  * ends its process or connection and rejects with that reason.
  *
  * Also here, because two or more providers share them: how a conversation
- * becomes the one prompt a CLI takes, and the rules added to a system prompt.
+ * becomes the one prompt a CLI takes, the rules added to a system prompt, and
+ * what a plan's provider says when its CLI is not on this computer.
  */
-import type { ChatMessage, ModelInfo, UsageFact, UsageWindow } from "../../core/port";
+import { GUIDES } from "../../core/models/providers";
+import type { ChatMessage, ModelInfo, PlanId, UsageFact, UsageWindow } from "../../core/port";
+import { Fault } from "./fault";
+
+/** A plan's CLI is not on this computer: its name and install guide, as Settings shows them. */
+export function notInstalled(plan: PlanId): Fault {
+  const cli = GUIDES[plan].cli;
+  return new Fault("NOT_INSTALLED", `${cli.name} is not installed. Install it from ${cli.guide}, then check again.`);
+}
 
 /** A word a provider reports about its plan, made safe to lay out: trimmed, no control characters, at most `max` characters; null if nothing is left. */
 export function cleanWord(x: unknown, max = 40): string | null {

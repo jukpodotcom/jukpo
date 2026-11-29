@@ -4,10 +4,11 @@
  * how its state reads. Pure.
  *
  * Responsible for the words and the facts a learner needs to get a provider
- * working, in one place: the vendor's install command for each family of
- * operating system, the install guide (which the main process opens by
- * provider, never by an address the renderer names), what the sign-in button
- * says, and the numbered steps for someone who has never used a terminal.
+ * working, in one place: its name (the main process's messages use it too),
+ * the vendor's install command for each family of operating system, the
+ * install guide (which the main process opens by provider, never by an address
+ * the renderer names, and names when a CLI is not installed), what the sign-in
+ * button says, and the numbered steps for someone who has never used a terminal.
  *
  * Hides: how a state becomes a line (an off provider reads Off whatever was
  * last learned of it), and which steps apply to which state and system. The

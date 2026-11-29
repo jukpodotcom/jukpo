@@ -27,13 +27,13 @@ import { createInterface } from "node:readline";
 import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
-import { cleanWindow, cleanWord, systemPrompt, tokenCount, transcript, type Activity, type Environment, type Job, type PlanReading, type Provider, type Standing } from "./provider";
+import { cleanWindow, cleanWord, notInstalled, systemPrompt, tokenCount, transcript, type Activity, type Environment, type Job, type PlanReading, type Provider, type Standing } from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
 /** The models Claude Code takes by alias; it picks the latest of each. */
 const ALIASES = ["sonnet", "opus", "haiku"] as const;
 
-const NOT_INSTALLED = new Fault("NOT_INSTALLED", "Claude Code is not installed. Install it from https://claude.com/claude-code, then check again.");
+const NOT_INSTALLED = notInstalled("claude");
 
 /** A model id as a person reads it: "claude-opus-5-5" is "Opus 5.5" (a release date is left out); an alias is capitalised. */
 export function displayName(id: string): string {

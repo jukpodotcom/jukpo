@@ -33,10 +33,10 @@ import type { ModelInfo, UsageFact, UsageWindow } from "../../core/port";
 import { excerpt, Fault } from "./fault";
 import { killOnAbort, runToEnd } from "./launcher";
 import { RpcError, RpcPeer } from "./jsonrpc";
-import { cleanWindow, cleanWord, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
+import { cleanWindow, cleanWord, notInstalled, systemPrompt, tokenCount, transcript, whileLive, type Activity, type Environment, type Job, type PlanReading, type Provider } from "./provider";
 import { NO_TOKENS, type Tokens } from "./timing";
 
-const NOT_INSTALLED = new Fault("NOT_INSTALLED", "The Codex CLI is not installed. Install it from https://developers.openai.com/codex/cli, then check again.");
+const NOT_INSTALLED = notInstalled("codex");
 const SIGNED_OUT = new Fault("SIGNED_OUT", "Codex is not signed in. Sign in from Settings, then try again.");
 
 /** The server's own arguments, minus what a text-only reply must not reach. `--disable <feature>` is `-c features.<name>=false`. */
