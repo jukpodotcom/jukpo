@@ -16,10 +16,10 @@
  *
  * It only presents. Whether marks agree is the host's (from evidence:
  * `confirmed`); this draws what it is told, plus the whole answer's word from
- * the marks shown (the core's `overallWord`). A button with no handler is not shown.
+ * the marks shown (the core's `overallWord`), in the tone of its verdict (the core's `VERDICT`). A button with no handler is not shown.
  */
 import type { ReactNode } from "react";
-import { MARK_WORDS, overallWord, succeeded, type KeyPointId, type Mark, type OverallWord } from "../../core";
+import { MARK_WORDS, overallWord, succeeded, VERDICT, type KeyPointId, type Mark } from "../../core";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
 import { Verdict, type Tone } from "../components/Marks";
@@ -52,7 +52,6 @@ export interface PointFeedback {
 }
 
 const TONE: Record<Mark, Tone> = { gotIt: "right", mostly: "right", partly: "partly", notYet: "wrong" };
-const WORD_TONE: Record<OverallWord, Tone> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
 const credited = (m: Mark | "untested" | null): boolean => m !== null && m !== "untested" && succeeded(m);
 
 /** What a point is shown as now: the grader's mark once it has read it (Left out when it says the answer did not get to it), else the learner's; null while neither is in. */
@@ -130,7 +129,7 @@ export function TypedFeedback({ points, summary, reading, compare, onDispute, on
       <Part>
         <ActivityHeader
           kind="typedFeedback"
-          status={word && <span data-testid="overall-word" className="inline-flex"><Verdict tone={WORD_TONE[word]}>{word}</Verdict></span>}
+          status={word && <span data-testid="overall-word" className="inline-flex"><Verdict tone={VERDICT[word]}>{word}</Verdict></span>}
           note={(!read || note) && (
             <div className="flex flex-col gap-0.5">
               {!read && (

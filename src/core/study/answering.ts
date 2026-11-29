@@ -144,8 +144,8 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
     const u = w.round.waiting(attempt);
     if (!u) return;
     const fb = feedback(view, u.question, attempt, u.sent, []);
-    if (fb.pending || fb.word === null) return;
-    w.round.graded(attempt, fb.word !== "Incorrect");
+    if (fb.pending || fb.verdict === null) return;
+    w.round.graded(attempt, fb.verdict !== "wrong");
   };
 
   /** An answer's failure, said only while its question is on screen. */
@@ -294,7 +294,7 @@ export function createAnswering(screen: Screen, asks: Asking, deps: AnsweringDep
           const fb = feedback(after.view, question, attempt, sent, on.w.lesson?.cards ?? []);
           // The model could not read it just now: the learner's marks stand, and the next flush has it graded. The round
           // counts them now (it took the answer as not known yet when it was sent).
-          on.w.round.graded(attempt, fb.word !== "Incorrect");
+          on.w.round.graded(attempt, fb.verdict !== "wrong");
           setAsk(t, (now) => ({ ...now, stage: "answered", typed: fb.typed, pending: fb.pending, reading: false, summary: fb.summary, word: fb.word }), on.where);
           deps.settle();
         } catch (e) {

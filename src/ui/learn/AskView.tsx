@@ -25,7 +25,7 @@
  * (content/selection.ts): asking about a question still open would answer it.
  */
 import { useState, type ReactNode } from "react";
-import { answerOf, kindOf, overallWord, startingAnswer, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
+import { answerOf, kindOf, overallWord, startingAnswer, VERDICT, type Ask, type DraftAnswer, type IdeaSession, type Study } from "../../core";
 import { ReasonFeedback } from "./ReasonFeedback";
 import { SelfMark, type SelfMarkValue } from "./SelfMark";
 import { FillAsk } from "./FillAsk";
@@ -100,7 +100,7 @@ function Body({ ask, study, rules, showTag, activity: given, hint, detail: given
   const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
   const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
-  const right = ask.tap ? ask.tap.right : ask.fill ? ask.fill.right : word === "Right" || word === "Mostly correct";
+  const right = ask.tap ? ask.tap.right : ask.fill ? ask.fill.right : word !== null && VERDICT[word] === "right";
   const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;

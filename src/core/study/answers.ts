@@ -147,12 +147,20 @@ export interface MarkPoint {
   readonly mustHaves: { readonly id: MustHaveId; readonly text: string }[];
 }
 
-/** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word. */
+/**
+ * What a whole answer came to, from its word: "right" (Right or Mostly correct), "partly" (Somewhat correct) or "wrong" (Incorrect). The
+ * one reading of the word as a verdict, for what the answer counts as and the tone it is drawn in.
+ */
+type Verdict = "right" | "partly" | "wrong";
+export const VERDICT: Readonly<Record<OverallWord, Verdict>> = { Right: "right", "Mostly correct": "right", "Somewhat correct": "partly", Incorrect: "wrong" };
+
+/** What an answer came to: each key point, whether the model is still to read it, its one sentence on the whole, and the overall word and its verdict. */
 interface Feedback {
   readonly typed: PointResult[];
   readonly pending: boolean;
   readonly summary: string | null;
   readonly word: OverallWord | null;
+  readonly verdict: Verdict | null;
 }
 
 const learnerMark = (g: readonly Grade[], k: KeyPointId): Mark | null => {
@@ -191,7 +199,8 @@ export function feedback(view: IdeaView, question: Question, attempt: EventId, s
       reteach: cards.filter((c) => c.keyPoints.includes(k.id)).map((c) => c.text),
     });
   }
-  return { typed, pending, summary, word: overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested")) };
+  const word = overallWord(typed.map((p) => p.mark ?? p.learner ?? "untested"));
+  return { typed, pending, summary, word, verdict: word && VERDICT[word] };
 }
 
 /**
