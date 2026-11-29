@@ -1,8 +1,8 @@
 /**
  * One Space of the learning record: its state, and every way to change it.
  *
- * Edits are intent methods (`addIdea`, `renameIdea`-style `setIdea`,
- * `moveKeyPoint`, `splitIdea`, ...), not a draft the caller edits. See record.ts
+ * Edits are intent methods (`addIdea`, `moveKeyPoint`, `splitIdea`, ...) and
+ * `set(id, change)` for a field, not a draft the caller edits. See record.ts
  * for why. Each runs in the record's queue: it reads what is on disk, works out
  * what to say from the Space as it is now (where a new sibling goes, which
  * key points a split carries), appends the events, and returns what it made.
@@ -14,9 +14,11 @@
  *   replay repairs it (a delete wins, an edit of a gone idea is inert), so an
  *   edit never fails because of what another device did, and no method returns
  *   "conflict";
- * - a Space that is deleted, retired (split or merged away), waiting for its
- *   first event, or made by a newer Jukpo is read-only: every edit throws
- *   `RecordError("read-only")` and writes nothing;
+ * - a Space that is not live (deleted, archived, retired by a split or merge)
+ *   or was made by a newer Jukpo, and every Space of a record made by one, is
+ *   read-only: every edit throws `RecordError("read-only")` and writes
+ *   nothing; one still waiting for its first event throws "not-found" (one
+ *   rule for all: `writeRefusal`, context.ts);
  * - `state()` is always the replay of everything on disk now (only what changed
  *   is read again), and is the same object until something changes;
  * - notes and generated content are written by the file rules of notes.ts and
