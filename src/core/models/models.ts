@@ -41,7 +41,7 @@
  * task; and no provider, key or address is visible here.
  */
 import { RECORD_PROVIDER, type ModelRef } from "../types";
-import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelStatus, ModelsPort, ProviderId, ProviderUsage, Tier, Tiers } from "../port";
+import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode, ModelStatus, ModelsPort, ProviderId, ProviderUsage, Tier, Tiers } from "../port";
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
@@ -181,6 +181,7 @@ export function providersInUse(tiers: Tiers, settings: TaskSettings): ProviderId
   return PROVIDER_IDS.filter((p) => used.has(p));
 }
 
+/** Why a call fails as NO_MODEL (Settings' menu for Standard then says tiers.ts's `CHOOSE_A_MODEL`). */
 const NO_MODEL = "No model is chosen yet: pick one for the Standard tier.";
 const WHERE = "Settings › Model › Customize by task";
 /** Why a changed task's reply may have been refused: what was changed. */
@@ -191,7 +192,7 @@ const mayBeWhy = (setting: TaskSetting): string =>
       ? `This task's instructions were changed in ${WHERE}, which may be why.`
       : `This task was moved to another model in ${WHERE}, which may be why.`;
 /** Failures that mean the model itself cannot be reached, which a task's own model choice may explain. */
-const UNREACHABLE: readonly string[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
+const UNREACHABLE: readonly ModelErrorCode[] = ["OFF", "NOT_INSTALLED", "SIGNED_OUT", "NEEDS_SETUP", "INVALID"];
 
 /** What was changed about `task` as it is sent (its model, and the instructions it is sent with), or null if nothing was. */
 function changed(tasks: TaskTable, s: TaskSettings, task: TaskId): TaskSetting | null {

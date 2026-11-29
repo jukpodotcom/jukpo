@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelInfo, ProviderStatus, Tiers } from "../port";
-import { levelsOf, shortModel, NO_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
+import { levelsOf, shortModel, CHOOSE_A_MODEL, SAME_AS_STANDARD, tierMenu, tierSummary } from "./tiers";
 
 /** A model by its name, or one level of a model as `[model, level]`, as a provider lists it ("Gemini 4 Neon (High)"). */
 const model = (m: string | [string, string]): ModelInfo => {
@@ -46,7 +46,7 @@ describe("Same as Standard", () => {
     expect([tierMenu(statuses, none, "fast").same, tierMenu(statuses, none, "deep").same, tierMenu(statuses, none, "standard").same]).toEqual([true, true, false]);
   });
   it("a tier with no model of its own reads Same as Standard; Standard with none reads Choose a model", () => {
-    expect([tierSummary(statuses, none, "fast"), tierSummary(statuses, none, "standard")]).toEqual([SAME_AS_STANDARD, NO_MODEL]);
+    expect([tierSummary(statuses, none, "fast"), tierSummary(statuses, none, "standard")]).toEqual([SAME_AS_STANDARD, CHOOSE_A_MODEL]);
   });
 });
 

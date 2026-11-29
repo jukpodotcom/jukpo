@@ -23,7 +23,8 @@ export const TIER_INFO: readonly { readonly id: Tier; readonly label: string; re
 ];
 
 export const SAME_AS_STANDARD = "Same as Standard";
-export const NO_MODEL = "Choose a model";
+/** What Standard's closed menu says with no model chosen (the error a call then fails with is models.ts's `NO_MODEL`). */
+export const CHOOSE_A_MODEL = "Choose a model";
 
 /** The level choosing a model picks, when its provider offers a level by this name. */
 const USUAL_LEVEL = "High";
@@ -93,7 +94,7 @@ export function levelsOf(menu: TierMenu, current: ModelChoice | null): readonly 
 /** What a tier's closed menu says: "Gemini 4 Neon · Antigravity", "Same as Standard", or "Choose a model". */
 export function tierSummary(statuses: readonly ProviderStatus[] | null, tiers: Tiers, tier: Tier): string {
   const saved = tiers[tier];
-  if (!saved) return tier === "standard" ? NO_MODEL : SAME_AS_STANDARD;
+  if (!saved) return tier === "standard" ? CHOOSE_A_MODEL : SAME_AS_STANDARD;
   // The thinking level is the second select's to show, so the menu says only the model.
   return `${offered(statuses, saved)?.thinking?.model ?? keptName(statuses, saved)} · ${providerName(saved.provider)}`;
 }
