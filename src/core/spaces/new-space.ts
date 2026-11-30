@@ -9,28 +9,69 @@
  * the least used by the learner's live Spaces), and that a Space's first areas are written only if it still has none
  * then (another window may have given it some). Either starts the Space's big picture once it is written.
  */
-import { sameKey } from "../drafting/text";
+import type { Drafting } from "../drafting";
+import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
 import { workError } from "../learner-message";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { REFUSED, type WorkStore } from "./jobs";
-import type { DraftArea, NewSpaceState, SpaceWorkApi, WorkDeps } from "./spaces";
+import type { Models } from "../models/models";
+import type { RandomPort } from "../port";
+import type { LearningRecord } from "../record/record";
+import { REFUSED, type DraftArea, type NewSpaceFields, type NewSpaceStage, type NewSpaceState, type WorkStore } from "./jobs";
 
 /** The page with nothing drafted on it. */
-const BLANK = { question: null, title: "", icon: null, areas: [], error: null } as const;
+const BLANK = { title: "", icon: null, areas: [], error: null } as const;
+/** The stages that ask nothing. */
+const WRITE = { stage: "write", question: null } as const;
+const SKETCH = { stage: "sketch", question: null } as const;
+const FAILED = { stage: "failed", question: null } as const;
 /** Back on the composer, the learner's words as they were. */
-const COMPOSER = { ...BLANK, stage: "write", phase: "idle" } as const;
+const COMPOSER = { ...BLANK, phase: "idle" } as const;
 /** The page as it is before it is first opened, and after a Space is made or the page put away. */
-export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, open: false, goal: "", hasModel: null };
+export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, ...WRITE, open: false, goal: "", hasModel: null };
+
+/** A page's stage as it is now, apart from what else it shows. */
+const stageOf = (page: NewSpaceState): NewSpaceStage => (page.stage === "ask" ? { stage: "ask", question: page.question } : { stage: page.stage, question: null });
 
 /** Areas as a draft shows them: `draft` keeps their keys apart from another draft's, so a streamed list keeps its places on screen. */
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
   list.map((a, i) => ({ key: `${draft}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" }));
 
-type NewSpaceApi = Pick<SpaceWorkApi, "openNewSpace" | "closeNewSpace" | "setGoal" | "startNewSpace" | "answerQuestion" | "stopDrafting" | "changeWords" | "draftAreas" | "stopAreaDraft">;
+/** The New space page, and the areas of a Space that has none. */
+export interface NewSpaceWork {
+  /** The New space page: opens on the composer, empty, and asks whether a model is chosen; while a Space is being sketched it shows that sketch again instead. */
+  openNewSpace(): void;
+  /** Leaves the page. A Space being sketched goes on being made (it appears in the sidebar when it is ready); a page not yet started is thrown away. */
+  closeNewSpace(): void;
+  setGoal(goal: string): void;
+  /** Sketches a Space from the goal (title, icon, areas) and saves it: resolves to the new Space and whether the page was still shown, or null if it could not be made (the state says why). */
+  startNewSpace(): Promise<{ id: SpaceId; here: boolean } | null>;
+  /**
+   * Answers the question the page is asking, with one new request that keeps the learner's line as context: a choice (by its place in
+   * the list), "keep" (the broad line mapped as it is), or other words. Like `startNewSpace` in what it returns; none of the three asks again.
+   */
+  answerQuestion(answer: { choice: number } | { keep: true } | { words: string }): Promise<{ id: SpaceId; here: boolean } | null>;
+  /** Ends the model's work and goes back to the composer with the words as they were; nothing is written. */
+  stopDrafting(): void;
+  /** From the failure page, back to the composer. */
+  changeWords(): void;
+  /** Drafts the areas of a Space that has none, from its title, and writes them. */
+  draftAreas(space: SpaceId): Promise<void>;
+  stopAreaDraft(space: SpaceId): void;
+}
 
-export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview: SpaceWorkApi["ensureOverview"]): NewSpaceApi {
+/** What sketching a Space is given: whether a model is chosen, the drafts, the record, a colour's chance, and who hears the record change. */
+interface NewSpaceDeps {
+  models: Pick<Models, "tiers">;
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  random: RandomPort;
+  changed(): Promise<void>;
+}
+
+/** `ensureOverview` starts a Space's big picture once the Space, or its first areas, are written. */
+export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverview: (space: SpaceId) => Promise<void>): NewSpaceWork {
   const { set, show } = store;
   let drafting: { stop(): void } | null = null;
   /** The lines that have been asked about: a line is asked about once, so a second go at it is mapped. */
@@ -39,7 +80,11 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
   let last: { goal: string; from: string | undefined; mayAsk: boolean } | null = null;
   /** The generation of the page: a reply that comes after it was closed or drafted again is ignored. */
   let epoch = 0;
-  const form = (change: Partial<NewSpaceState>) => set({ newSpace: { ...store.state().newSpace, ...change } });
+  /** Changes what the page shows, and (`stage`) where it is: its question comes and goes with the stage "ask". */
+  const form = (change: Partial<NewSpaceFields>, stage?: NewSpaceStage) => {
+    const page = store.state().newSpace;
+    set({ newSpace: { ...page, ...change, ...(stage ?? stageOf(page)) } });
+  };
 
   async function checkModel(): Promise<void> {
     const mine = epoch;
@@ -54,7 +99,7 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
     if (goal === "" || store.state().newSpace.stage === "sketch" || !record) return null;
     last = req;
     const mine = ++epoch;
-    form({ ...BLANK, stage: "sketch", phase: "drafting", thoughts: "" });
+    form({ ...BLANK, phase: "drafting", thoughts: "" }, SKETCH);
     const draft = deps.drafting.spaceOrAsk(goal, { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk }, (partial) => {
       if (mine === epoch) form({ title: partial.title, areas: shownAreas(`d${mine}`, partial.areas) });
     }, (thoughts) => {
@@ -68,7 +113,7 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
       if (reply.kind === "ask") {
         // A line is asked about once: the same line again is mapped.
         asked.add(sameKey(goal));
-        form({ ...BLANK, stage: "ask", phase: "idle", question: reply.ask, hasModel: true });
+        form({ ...BLANK, phase: "idle", hasModel: true }, { stage: "ask", question: reply.ask });
         return null;
       }
       const done = reply.draft;
@@ -89,8 +134,8 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
       drafting = null;
       const error = workError(e, REFUSED);
       // A stop is the learner's: back to the composer, the words as they were. Anything else is told.
-      if (error.code === "STOPPED") form(COMPOSER);
-      else form({ stage: "failed", phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) });
+      if (error.code === "STOPPED") form(COMPOSER, WRITE);
+      else form({ phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) }, FAILED);
       return null;
     }
   }
@@ -126,7 +171,7 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
     },
     answerQuestion(answer) {
       const f = store.state().newSpace;
-      if (f.stage !== "ask" || !f.question) return Promise.resolve(null);
+      if (f.stage !== "ask") return Promise.resolve(null);
       if ("choice" in answer) {
         const picked = f.question.choices[answer.choice];
         return picked === undefined ? Promise.resolve(null) : make({ goal: picked, from: f.goal.trim(), mayAsk: false });
@@ -139,7 +184,7 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
       drafting?.stop();
     },
     changeWords() {
-      form(COMPOSER);
+      form(COMPOSER, WRITE);
     },
 
     async draftAreas(spaceId) {
@@ -153,14 +198,17 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
       drafted();
       try {
         const title = (await space.state()).title;
-        const draft = deps.drafting.space(title, (partial) => {
-          areas = shownAreas(`r${spaceId}`, partial.areas);
-          drafted();
-        }, (said) => {
-          thoughts = said;
-          drafted();
-        });
-        job.stop = draft.stop;
+        // Asked only if not stopped while the Space was read.
+        const draft = store.ask(job, () =>
+          deps.drafting.space(title, (partial) => {
+            areas = shownAreas(`r${spaceId}`, partial.areas);
+            drafted();
+          }, (said) => {
+            thoughts = said;
+            drafted();
+          }),
+        );
+        if (!draft) return;
         const done = await draft.result;
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });

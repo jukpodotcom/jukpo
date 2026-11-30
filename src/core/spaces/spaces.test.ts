@@ -4,7 +4,8 @@ import { fakePort } from "../testing/fake-port";
 import { createModels, NEAR, type Work } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
-import { createSpaceWork, type SpaceWork } from "./spaces";
+import { createSpaceWork } from "./spaces";
+import type { SpaceWork } from "./jobs";
 import type { AreaId, SpaceId } from "../ids";
 import { settle } from "../../../tests/support/settle";
 
@@ -214,6 +215,15 @@ describe("drafting the areas of a Space that has none", () => {
     await done;
     expect(w.work.state().areaDrafts).toEqual({});
     expect((await w.record.space(id).state()).areas).toEqual([]);
+  });
+  it("Stop pressed while the Space is still being read asks no model", async () => {
+    const w = await world(() => [SPACE]);
+    const id = await w.record.createSpace({ title: "Chess" });
+    const done = w.work.draftAreas(id);
+    w.work.stopAreaDraft(id);
+    await done;
+    expect(w.port.models.requests).toEqual([]);
+    expect(w.work.state().areaDrafts).toEqual({});
   });
   it("writes nothing when areas arrived while it drafted", async () => {
     const w = await world(() => [SPACE]);
@@ -841,7 +851,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
     const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
     const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
-    await work.ensureOverview(id, true);
+    await work.prepareOverview(id);
     expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(0);
     // On: the page's retry is prepared ahead; the learner's Start while it runs makes it theirs, with no second call.
     await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: true });
@@ -852,7 +862,7 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
       const reply = base(...args);
       return { result: held.then(() => reply.result), stop: reply.stop };
     };
-    const opened = work.ensureOverview(id, true);
+    const opened = work.prepareOverview(id);
     for (let i = 0; i < 20 && models.activity.view().running.length === 0; i++) await w.settle();
     expect(models.activity.view().running.map((c) => [c.task, c.asked])).toEqual([["space.overview", false]]);
     await work.ensureOverview(id);

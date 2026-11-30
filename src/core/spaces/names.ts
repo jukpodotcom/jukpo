@@ -8,16 +8,16 @@
  * name, and an area (already written) keeps the learner's. When the name changed, `tidied` says so until the learner
  * keeps their own (`keepName`, a rename back) or puts it away; it is this window's, never written.
  *
- * Hides: that names are told apart ignoring case and spacing, as drafts are, and that an idea's name is unique in
- * its Space (what builds on what is said by name) while an area's is unique among its areas.
+ * Which names a Space has is the record's rule (record/names.ts), checked again where it writes: the checks here
+ * only say so before the model is asked, and a name that came meanwhile is refused by the write.
  */
 import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE } from "../drafting";
-import { line, sameKey } from "../drafting/text";
+import { line } from "../drafting/text";
 import { isId, type AreaId, type IdeaId } from "../ids";
-import { workError } from "../learner-message";
-import { UNSORTED, type SpaceState } from "../record/replay";
-import { REFUSED, type WorkStore } from "./jobs";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
+import { areaNameTaken, ideaNameTaken } from "../record/names";
+import type { LearningRecord } from "../record/record";
+import type { SpaceState } from "../record/replay";
+import { refusal, type WorkStore } from "./jobs";
 
 /** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
 export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
@@ -25,20 +25,24 @@ export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea
 /** Why a name cannot be an added area's (none: it can), besides the area `self` itself. */
 export function newAreaProblem(state: SpaceState, title: string, self?: AreaId): string | null {
   const name = line(title, ADD_LIMITS.area.name);
-  if (name === "") return "Give the area a name.";
-  const same = state.areas.find((a) => a.id !== UNSORTED && a.id !== self && sameKey(a.title) === sameKey(name));
-  return same ? `This Space already has an area called “${same.title}”.` : null;
+  return name === "" ? "Give the area a name." : areaNameTaken(state, name, self);
 }
 
 /** Why a name cannot be an added idea's, besides the idea `self` itself. */
 export function newIdeaProblem(state: SpaceState, title: string, self?: IdeaId): string | null {
   const name = line(title, ADD_LIMITS.idea.name);
-  if (name === "") return "Give the idea a name.";
-  const same = state.areas.flatMap((a) => a.ideas).find((i) => i.id !== self && sameKey(i.title) === sameKey(name));
-  return same ? `This Space already has an idea called “${same.title}”.` : null;
+  return name === "" ? "Give the idea a name." : ideaNameTaken(state, name, self);
 }
 
-export function createNames(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkApi, "keepName" | "dismissTidied"> {
+/** A tidied name: the learner's own put back, or its notice put away. */
+export interface Names {
+  /** Puts the learner's own name back on an area or idea whose name was tidied (a rename, theirs), unless the Space has another of that name now (`tidied` says so). */
+  keepName(id: AreaId | IdeaId): Promise<void>;
+  /** Puts a tidied name's notice away; the tidied name stays. */
+  dismissTidied(id: AreaId | IdeaId): void;
+}
+
+export function createNames(store: WorkStore, deps: { record(): LearningRecord | null; changed(): Promise<void> }): Names {
   return {
     async keepName(id) {
       const had = store.state().tidied[id];
@@ -46,15 +50,13 @@ export function createNames(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkApi
       if (!had || !record) return;
       try {
         const space = record.space(had.space);
-        const now = await space.state();
-        const problem = isId("a", id) ? newAreaProblem(now, had.learner, id) : newIdeaProblem(now, had.learner, id as IdeaId);
-        if (problem) return store.put("tidied", id, { ...had, problem });
-        if (isId("a", id)) await space.set(id, { title: had.learner });
-        else await space.set(id as IdeaId, { title: had.learner });
+        // The record checks, as it writes, that no other area or idea has the learner's name now: if one has, it says which.
+        if (isId("a", id)) await space.set(id, { title: had.learner }, { unique: true });
+        else await space.set(id as IdeaId, { title: had.learner }, { unique: true });
         store.put("tidied", id, null);
         await deps.changed();
       } catch (e) {
-        store.put("tidied", id, { ...had, problem: workError(e, REFUSED).message });
+        store.put("tidied", id, { ...had, problem: refusal(e).message });
       }
     },
     dismissTidied: (id) => store.put("tidied", id, null),

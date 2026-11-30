@@ -40,6 +40,7 @@ import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
 import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { areaNameTaken, ideaNameTaken, sameKey } from "./names";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -66,11 +67,13 @@ export interface SpaceHandle {
    * Changes one thing, named by its id; what may change depends on what it is.
    * An idea's change also carries the learner's acts on it (opened, mastered, a
    * take, a size, a card read). Throws `not-found` for an id that is not in this
-   * Space; for one that was deleted elsewhere it does nothing harmful.
+   * Space; for one that was deleted elsewhere it does nothing harmful. With
+   * `unique`, an area or idea is renamed only to a name no other one has now
+   * (names.ts), checked inside the record's queue; else this throws `taken`.
    */
   set(space: SpaceId, change: SpaceChange): Promise<void>;
-  set(area: AreaId, change: AreaChange): Promise<void>;
-  set(idea: IdeaId, change: IdeaChange): Promise<void>;
+  set(area: AreaId, change: AreaChange, opts?: { unique?: boolean }): Promise<void>;
+  set(idea: IdeaId, change: IdeaChange, opts?: { unique?: boolean }): Promise<void>;
   set(keyPoint: KeyPointId, change: KeyPointChange): Promise<void>;
   set(mustHave: MustHaveId, change: MustHaveChange): Promise<void>;
   set(wrong: WrongId, change: WrongChange): Promise<void>;
@@ -78,7 +81,8 @@ export interface SpaceHandle {
   /** Deletes an area, idea, key point, must-have, wrong answer or checklist item (and, for an area or idea, what was merged into it). A delete is final. */
   remove(id: AreaId | IdeaId | KeyPointId | MustHaveId | WrongId | ChecklistId): Promise<void>;
 
-  addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }): Promise<AreaId>;
+  /** Adds an area. With `unique`, throws `taken`, and writes nothing, if the Space has an area of that name now (names.ts, inside the record's queue). */
+  addArea(area: { title: string; afterThis?: string; by?: By; at?: Placement }, opts?: { unique?: boolean }): Promise<AreaId>;
   /**
    * Adds areas, in order after the last, as one change: all or none. With `ifEmpty` the Space must have no areas *now*,
    * inside the record's queue, else nothing is written and this answers null (another window or device gave it areas first).
@@ -94,9 +98,9 @@ export interface SpaceHandle {
    * `backlinks` (titles: an idea the Space already has, and one of these new ideas) make the existing idea build on the
    * new one, in the same change; one whose titles name nothing is left out, and the existing idea is otherwise untouched.
    * The area must be live *now* (not removed, split or merged away meanwhile), else this throws `not-found`. With `unique`
-   * nothing is written, and this answers null, if the Space already has an idea of one of these titles (ignoring case and
-   * spacing), checked inside the record's queue. `areaTitle` renames the area in the same change (before its ideas): an
-   * added area taking the name its draft tidied.
+   * nothing is written, and this throws `taken`, if the Space already has an idea of one of these titles (names.ts),
+   * checked inside the record's queue. `areaTitle` renames the area in the same change (before its ideas), unless another
+   * area has that name now (then the area keeps its own): an added area taking the name its draft tidied.
    */
   addIdeas(area: AreaId, ideas: NewIdea[], opts?: { ifEmpty?: boolean; unique?: boolean; backlinks?: readonly { from: string; to: string }[]; areaTitle?: string }): Promise<IdeaId[] | null>;
   addKeyPoint(idea: IdeaId, text: string, opts?: { by?: By; at?: Placement }): Promise<KeyPointId>;
@@ -262,9 +266,6 @@ const ideasOf = (state: SpaceState): IdeaView[] => state.areas.flatMap((a) => a.
 const findArea = (state: SpaceState, area: AreaId): AreaView | undefined => state.areas.find((a) => a.id === area);
 const findKeyPoint = (state: SpaceState, kp: KeyPointId) => ideasOf(state).flatMap((i) => i.keyPoints).find((k) => k.id === kp);
 
-/** An item's words as a checklist compares them: case and spacing do not make a second one. */
-const sameWords = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
-
 type Mk = <P extends string>(prefix: P) => Id<P>;
 
 /**
@@ -386,11 +387,15 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     }
     return { drafts, ids };
   };
-  const emit = (ids: string[], drafts: (fold: Fold) => Draft[]) =>
-    change((_state, fold) => {
+  const emit = (ids: string[], drafts: (fold: Fold, state: SpaceState) => Draft[]) =>
+    change((state, fold) => {
       need(fold, ...ids);
-      return { drafts: drafts(fold), result: undefined };
+      return { drafts: drafts(fold, state), result: undefined };
     });
+  /** Throws `taken`, in its words, for a name the Space has (names.ts). */
+  const free = (taken: string | null) => {
+    if (taken !== null) throw new RecordError("taken", taken);
+  };
   /** Throws `stale` unless every idea and area named in `opts.expect` is live and holds exactly the listed key points or ideas. */
   const holds = (state: SpaceState, opts: Held | undefined) => {
     for (const [container, items] of Object.entries(opts?.expect ?? {})) {
@@ -403,15 +408,19 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
   const keyPointOrder = (state: SpaceState, idea: IdeaId) => ideaIn(state, idea)?.keyPoints.map((k) => k.id) ?? [];
 
   const pick = (from: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
-  const setThing = (target: string, c: Record<string, unknown>): Promise<void> => {
+  const setThing = (target: string, c: Record<string, unknown>, unique: boolean): Promise<void> => {
     switch (target.slice(0, 2)) {
       case "s_":
         if (target !== id) return Promise.reject(new RecordError("not-found", `${target} is not this Space`));
         return emit([], () => [{ kind: "space.set", space: id, set: pick(c, ["title", "kind", "icon", "colour", "contexts"]) } as Draft]);
       case "a_":
-        return emit([target], () => [{ kind: "area.set", area: target as AreaId, set: pick(c, ["title", "afterThis"]) } as Draft]);
+        return emit([target], (_fold, state) => {
+          if (unique && typeof c["title"] === "string") free(areaNameTaken(state, c["title"], target));
+          return [{ kind: "area.set", area: target as AreaId, set: pick(c, ["title", "afterThis"]) } as Draft];
+        });
       case "i_":
-        return emit([target], () => {
+        return emit([target], (_fold, state) => {
+          if (unique && typeof c["title"] === "string") free(ideaNameTaken(state, c["title"], target));
           const idea = target as IdeaId;
           const drafts: Draft[] = [];
           const own = pick(c, ["title", "kind", "afterThis", "sampleQuestion"]);
@@ -488,7 +497,7 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return historyOf(await readEvents(ctx.port, homes()), { space: id, opens: (idea) => live.has(idea) });
       }),
 
-    set: ((target: string, changes: Record<string, unknown>) => setThing(target, changes)) as SpaceHandle["set"],
+    set: ((target: string, changes: Record<string, unknown>, { unique = false }: { unique?: boolean } = {}) => setThing(target, changes, unique)) as SpaceHandle["set"],
     remove: (target) => {
       const kind = ({ a: "area.delete", i: "idea.delete", k: "keyPoint.delete", m: "mustHave.delete", w: "wrong.delete", x: "checklist.delete" } as const)[target.slice(0, 1) as "a"];
       if (!kind || target.charAt(1) !== "_") return Promise.reject(new RecordError("invalid", `${target} cannot be removed`));
@@ -509,9 +518,12 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return { drafts: now === note ? [] : [{ kind: "margin", highlight, note }], result: undefined };
       }),
 
-    addArea: ({ title, afterThis = "", by = "learner", at }) => {
+    addArea: ({ title, afterThis = "", by = "learner", at }, { unique = false } = {}) => {
       const area = mk("a");
-      return change((state, fold) => ({ drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area }));
+      return change((state, fold) => {
+        if (unique) free(areaNameTaken(state, title));
+        return { drafts: [{ kind: "area.create", area, space: id, pos: placeAmong(fold, areaOrder(state), at), title, afterThis, by }], result: area };
+      });
     },
     moveArea: (area, at) => change((state, fold) => (need(fold, area), { drafts: [{ kind: "area.place", area, space: id, pos: placeAmong(fold, areaOrder(state), at, area) }], result: undefined })),
     splitArea: (area, parts, opts) => {
@@ -567,12 +579,10 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         if (ifEmpty && ((findArea(state, area)?.ideas.length ?? 1) > 0)) return { drafts: [], result: null };
         // An area removed, split or merged away while the ideas were drafted is still known to the fold, but is not live: nothing goes into it.
         if (!findArea(state, area)) throw new RecordError("not-found", `${area} is no longer in this Space`);
-        if (unique) {
-          const taken = new Set(ideasOf(state).map((i) => sameWords(i.title)));
-          if (ideas.some((i) => taken.has(sameWords(i.title)))) return { drafts: [], result: null };
-        }
+        if (unique) for (const idea of ideas) free(ideaNameTaken(state, idea.title));
         const { drafts, ids } = ideaDrafts(state, fold, [{ area, ideas }], backlinks);
-        const rename: Draft[] = areaTitle !== undefined ? [{ kind: "area.set", area, set: { title: areaTitle } }] : [];
+        // A tidied name another area has now is a duplicate: the area keeps its own.
+        const rename: Draft[] = areaTitle !== undefined && areaNameTaken(state, areaTitle, area) === null ? [{ kind: "area.set", area, set: { title: areaTitle } }] : [];
         return { drafts: [...rename, ...drafts], result: ids };
       }),
     moveIdea: (idea, area, at) => change((state, fold) => (need(fold, idea, area), { drafts: [{ kind: "idea.place", idea, area, space: id, pos: placeAmong(fold, ideaOrder(state, area), at, idea) }], result: undefined })),
@@ -662,14 +672,14 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
           c.wrongs.forEach((w, i) => drafts.push({ kind: "wrong.create", wrong: ids[i]!, keyPoint: c.keyPoint, pos: wrongSlots[i]!, text: w.text, why: w.why, lesson: file }));
           wrongIds.set(c.keyPoint, ids);
         }
-        const keep = new Set(teaching.checklist.map(sameWords));
+        const keep = new Set(teaching.checklist.map(sameKey));
         const have = new Set<string>();
         for (const item of view?.checklist ?? []) {
-          if (keep.has(sameWords(item.text)) && !have.has(sameWords(item.text))) have.add(sameWords(item.text));
+          if (keep.has(sameKey(item.text)) && !have.has(sameKey(item.text))) have.add(sameKey(item.text));
           else drafts.push({ kind: "checklist.delete", item: item.id });
         }
-        const fresh = teaching.checklist.filter((text) => !have.has(sameWords(text)));
-        const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameWords(c.text))).map((c) => c.id), fresh.length);
+        const fresh = teaching.checklist.filter((text) => !have.has(sameKey(text)));
+        const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameKey(c.text))).map((c) => c.id), fresh.length);
         fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
         for (const q of teaching.questions) {
           need(fold, ...q.keyPoints);

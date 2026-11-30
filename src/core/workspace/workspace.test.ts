@@ -12,6 +12,10 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
 import { settle, until } from "../../../tests/support/settle";
 import { createNotesDevice, type NotesDevice } from "../notes/notes-device";
+import { markerPath, markerText } from "../record/erase";
+import { STRANDED_AFTER } from "../record/stranded";
+import { ev, tid } from "../testing/testkit";
+import { recovered, type Route } from "./route";
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
 const rowNames = (w: Workspace) => w.snapshot().rows.map((r) => (r.kind === "folder" ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]` : r.folder ? `  ${r.space.title}` : r.space.title));
@@ -100,6 +104,21 @@ describe("Spaces", () => {
     w.go({ page: "settings" });
     expect(await made).toMatchObject({ here: false });
     expect(titles(w)).toEqual(["Chemistry"]);
+    expect(w.snapshot().route).toEqual({ page: "settings" });
+  });
+  it("a learner who goes elsewhere while the new Space is being listed stays there: the move after the save wins", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    let moved = false;
+    // The Space is saved, and the learner goes to Settings the moment it shows in the sidebar, before the page has landed anywhere.
+    w.subscribe(() => {
+      if (moved || w.snapshot().spaces.length === 0) return;
+      moved = true;
+      w.go({ page: "settings" });
+    });
+    expect(await w.work.startNewSpace()).not.toBeNull();
+    expect(moved).toBe(true);
     expect(w.snapshot().route).toEqual({ page: "settings" });
   });
   it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
@@ -325,6 +344,31 @@ describe("going somewhere", () => {
     await other.commitArchive();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
+  });
+  it("a refresh publishes the Space list with where the route goes: no snapshot shows a list the route's Space has left, even with a notice to say", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    w.go({ page: "space", space: id });
+    // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
+    const waiting = tid("s", "waiting");
+    const area = ev({ kind: "area.create", area: tid("a", "w"), space: waiting, pos: "i", title: "Left", afterThis: "", by: "learner" });
+    port.record.put(`spaces/${waiting}/log/${tid("d", "b")}/1970-01.jsonl`, `${JSON.stringify(area)}\n`);
+    port.record.put(markerPath(tid("s", "gone")), markerText(tid("s", "gone")));
+    await w.refresh();
+    port.time.now += STRANDED_AFTER;
+    const other = createWorkspace(port);
+    await other.start();
+    await other.archiveSpace(id);
+    await other.commitArchive();
+    const torn: Route[] = [];
+    w.subscribe(() => {
+      const s = w.snapshot();
+      if (recovered(s.route, (space) => !s.spaces.some((e) => e.id === space))) torn.push(s.route);
+    });
+    await w.refresh();
+    expect(w.snapshot()).toMatchObject({ route: { page: "home" }, notice: expect.stringContaining("whose beginning was deleted forever") });
+    expect(torn).toEqual([]);
   });
   it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
     const port = fakePort();
@@ -664,6 +708,23 @@ describe("notes", () => {
     expect(await w.exportNotes({ space: id, note: idea })).toBeNull();
     expect(port.shell.exported).toEqual([]);
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
+  });
+
+  it("what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and says which note", async () => {
+    const { w, port, id, idea } = await withNotes();
+    await w.addNote(id, idea);
+    const handle = (await openRecord(port)).space(id);
+    const before = await handle.readNote({ idea });
+    w.notebook(id).edit(idea, "# Dichotomy\n\nmine");
+    await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
+    for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
+      w.dismissNotice();
+      expect(await w.exportNotes(scope)).toBeNull();
+      expect(w.snapshot().notice).toBe("Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.");
+    }
+    expect(port.shell.exported).toEqual([]);
+    // Only what the export takes: another note of the Space exports.
+    expect(await w.exportNotes({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
   });
 
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {

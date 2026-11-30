@@ -14,7 +14,7 @@
  */
 import type { SpaceId } from "../ids";
 import type { LearningRecord } from "../record/record";
-import { createNotebook, type Notebook } from "./notebook";
+import { createNotebook, type Notebook, type Unsaved } from "./notebook";
 import type { NotesDevice, Stash } from "./notes-device";
 import type { NoteCard } from "./notes";
 
@@ -23,6 +23,8 @@ interface Notebooks {
   get(space: SpaceId): Notebook;
   /** Reads the notes again (files another device may have changed): one Space's notebook if it is kept, else every one kept. */
   refresh(space?: SpaceId): Promise<void>;
+  /** Writes what was typed in these Spaces' notebooks (those kept: nothing is typed in one never drawn); answers the notes still not written after. */
+  saveAll(spaces: readonly SpaceId[]): Promise<Unsaved[]>;
   /** Saves every note's unsaved text, and keeps in the device folder what could not be saved (the window is closing or reloading). */
   flush(): Promise<void>;
   /** Lets go of the notebooks of Spaces not in `live`; for each that had unsaved text, `rescue` keeps it and `rescued` is called; if keeping it failed, `notKept` is. */
@@ -63,6 +65,9 @@ export function createNotebooks(deps: NotebooksDeps): Notebooks {
     async refresh(space) {
       if (space === undefined) await Promise.all([...kept.values()].map((nb) => nb.refresh()));
       else await kept.get(space)?.refresh();
+    },
+    async saveAll(spaces) {
+      return (await Promise.all(spaces.flatMap((s) => kept.get(s)?.saveAll() ?? []))).flat();
     },
     async flush() {
       const all = [...kept.values()];

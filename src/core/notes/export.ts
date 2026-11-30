@@ -45,7 +45,7 @@ export interface ExportedSpace {
   readonly kept: KeptBy;
 }
 
-/** A Space's title, its notes as their files hold them (so drafts are saved first), and each idea's highlights. */
+/** A Space's title, its notes as their files hold them (what was typed must be written first: `unsavedNotice`), and each idea's highlights. */
 export async function readExported(space: Pick<SpaceHandle, "state" | "notes">): Promise<ExportedSpace> {
   const [st, cards] = await Promise.all([space.state(), space.notes()]);
   const kept = new Map<string, readonly Kept[]>(st.areas.flatMap((a) => a.ideas.map((i) => [i.id as string, keptOf(i)] as const)));
@@ -145,6 +145,16 @@ const REASONS: Record<string, string> = {
 
 /** What the learner reads when one note was asked for and it is not there (gone since the menu was opened): nothing is written. */
 export const NOTE_GONE = "Couldn't export: that note is not there any more.";
+
+/**
+ * What the learner reads when what they typed in a note the export takes could not be written (it changed on another device,
+ * or the save failed): nothing is exported, as the files would not hold what they see.
+ */
+export function unsavedNotice(titles: readonly string[]): string {
+  const others = titles.length - 1;
+  const which = `“${titles[0] ?? "a note"}”${others > 0 ? ` and ${others} other note${others === 1 ? "" : "s"}` : ""}`;
+  return `Couldn't export: what you typed in ${which} is not saved yet. Save it in the notes panel, then export again.`;
+}
 
 /**
  * What the learner reads when an export fails: the port's error (`CODE: <name>`, perhaps wrapped in the platform's own

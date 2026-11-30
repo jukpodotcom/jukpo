@@ -7,14 +7,37 @@
  * the learner's to; that the write checks, inside the record's queue, that the area is still there and that no idea
  * of the name came meanwhile; and that Try again sends the learner's words as they were.
  */
+import type { Drafting } from "../drafting";
 import { line, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import { workError, type WorkError } from "../learner-message";
-import { GONE, REFUSED, type WorkStore } from "./jobs";
+import type { WorkError } from "../learner-message";
+import type { LearningRecord } from "../record/record";
+import { GONE, refusal, type WorkStore } from "./jobs";
 import { ADD_LIMITS, newIdeaProblem } from "./names";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
-export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkApi, "addIdea" | "retryIdea" | "stopIdea"> {
+/** The learner's own idea, added to an opened area. */
+export interface Adding {
+  /**
+   * Adds the learner's own idea to an opened area: the model drafts its key points within the Space and the area, and the
+   * idea is written, last in the area, only once the whole draft has passed (a New idea, named by the learner, its key points
+   * by the model). Answers the new idea, or null if nothing was written (the state says why). Does nothing while the area
+   * has an idea being added, or for a name `newIdeaProblem` refuses.
+   */
+  addIdea(space: SpaceId, area: AreaId, words: { title: string; about: string }): Promise<IdeaId | null>;
+  /** Try again, after an added idea failed, with the learner's words as they were. */
+  retryIdea(area: AreaId): Promise<IdeaId | null>;
+  /** Ends an added idea's draft (nothing is written), or puts a failure away. */
+  stopIdea(area: AreaId): void;
+}
+
+/** What adding an idea is given: the drafts, the record, and who hears it change. */
+interface AddingDeps {
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  changed(): Promise<void>;
+}
+
+export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
   const { put, show } = store;
 
   /** One idea the learner adds. Its words are already cleaned. */
@@ -31,24 +54,26 @@ export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkAp
     try {
       const space = record.space(spaceId);
       const before = await space.state();
-      if (!store.live(job)) return null;
       const area = before.areas.find((a) => a.id === areaId);
       if (!area) return (failed({ code: "RECORD", message: GONE }), null);
       const problem = newIdeaProblem(before, title);
       if (problem) return (failed({ code: "RECORD", message: problem }), null);
       const everyIdea = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
-      const draft = deps.drafting.idea(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
-        (idea) => {
-          keyPoints = idea.keyPoints;
-          drafted();
-        },
-        (said) => {
-          thoughts = said;
-          drafted();
-        },
+      // Asked only if not stopped (or its Space gone) while the Space was read.
+      const draft = store.ask(job, () =>
+        deps.drafting.idea(
+          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
+          (idea) => {
+            keyPoints = idea.keyPoints;
+            drafted();
+          },
+          (said) => {
+            thoughts = said;
+            drafted();
+          },
+        ),
       );
-      job.stop = draft.stop;
+      if (!draft) return null;
       const done = await draft.result;
       if (!store.live(job)) return null;
       // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name would be.
@@ -56,20 +81,18 @@ export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkAp
       if (tidiedProblem) return (failed({ code: "RECORD", message: tidiedProblem }), null);
       show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
       // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
-      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's queue).
+      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's
+      // queue, which refuses with the name it found).
       const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
       if (!store.live(job)) return null;
-      if (!ids) {
-        failed({ code: "RECORD", message: newIdeaProblem(await space.state(), done.title) ?? `This Space already has an idea called “${done.title}”.` });
-        return null;
-      }
       show(job, null);
-      if (done.title !== title && ids[0]) put("tidied", ids[0], { space: spaceId, saved: done.title, learner: title });
+      const id = ids?.[0] ?? null;
+      if (done.title !== title && id) put("tidied", id, { space: spaceId, saved: done.title, learner: title });
       await deps.changed();
-      return ids[0] ?? null;
+      return id;
     } catch (e) {
       // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.
-      const error = workError(e, REFUSED);
+      const error = refusal(e);
       if (error.code === "STOPPED") show(job, null);
       else failed(error);
       return null;
