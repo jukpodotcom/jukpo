@@ -60,8 +60,6 @@ export interface Work {
   busy: boolean;
   /** The lesson is being started (see `starting`). */
   starting: boolean;
-  /** A report is being written in this session: a second press is not a second report. */
-  reporting: boolean;
   /** What the walk on screen has kept of its steps, for its plan. */
   trail: Trail;
   /** After Explain it: the key points still to get their quick question, and the explanation's question (never asked again). */
@@ -225,7 +223,7 @@ export function createScreen(deps: ScreenDeps, shapeOf: (s: IdeaSession, kept: L
     },
     start(space, idea, sitting) {
       const g = ++gen;
-      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, reporting: false, trail: NO_TRAIL, recall: null };
+      work = { gen: g, lesson: null, round: createRound(deps.rules), run: null, sit: null, busy: false, starting: false, trail: NO_TRAIL, recall: null };
       session = { space, idea, sitting, step: { kind: "head" }, lesson: null, writing: null, head: null, moreComing: false, next: null, notice: null, error: null, take: null, guess: "", problem: null, hint: null, rules: { selfMark: deps.rules().selfMark, answerMaxChars: deps.rules().answerMaxChars }, plan: null, where: null, look: null, tutor: false };
       for (const l of listeners) l();
       return g;
