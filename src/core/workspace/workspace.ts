@@ -925,7 +925,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record || !entry) return;
       const refused = writeRefusal(record.readOnly, entry, "archive");
       if (refused) return set({ notice: learnerMessage(refused) });
-      await commitArchive();
+      // One hold at a time: what was held (or came to be held while an earlier one was written) is written first, and the new one is
+      // installed only when none is left, with nothing waited for in between, so an archiving that overlaps another never replaces it.
+      while (state.pendingArchive) await commitArchive();
       const to = recovered(state.route, (s) => s === id);
       if (to) go(to);
       // Home and the pages read again (`revision`): the Space leaves every list at once, not only the sidebar.

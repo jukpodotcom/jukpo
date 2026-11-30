@@ -1095,6 +1095,21 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
   });
 
+  it("archivings that overlap each keep their intent: every one but the last is written, the last is held", async () => {
+    const { w, port } = await started();
+    const a = await named(w, "A");
+    const b = await named(w, "B");
+    const c = await named(w, "C");
+    await w.archiveSpace(a);
+    // B writes A's while C asks: neither B nor C is lost.
+    await Promise.all([w.archiveSpace(b), w.archiveSpace(c)]);
+    const held = w.snapshot().pendingArchive?.id;
+    expect(held === b || held === c).toBe(true);
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, held === b ? c : b].sort());
+    await port.window.closing();
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b, c].sort());
+  });
+
   it("Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved notes for it", async () => {
     const { w, port } = await started();
     const id = await named(w, "Chemistry");
