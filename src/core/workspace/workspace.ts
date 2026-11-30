@@ -513,9 +513,11 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /**
    * Reads the Space list, and moves off a selection that is gone. A deleted Space's folder entry is left: `arrange` ignores it, and
-   * it is right again if the Space comes back by sync. The list, its change token and where the route goes are published together,
-   * after the last read: a read overtaken by a later one that is already shown publishes nothing (what it read is older), so it
-   * can neither send the learner Home from a Space the later one found nor forget what this device keeps for that Space.
+   * it is right again if the Space comes back by sync. One reading is one update (`reconcile`): the list, its change token, where
+   * the route goes, the sidebar without the Spaces erased and anything to say are published in one `set`, after the last read, and
+   * what follows from them runs after that, so no snapshot shows a list without its route. A read overtaken by a later one that is
+   * already shown publishes no list (what it read is older), so it can neither send the learner Home from a Space the later one
+   * found nor forget what this device keeps for that Space.
    */
   async function read(force = true): Promise<void> {
     if (!record) return;
@@ -523,36 +525,34 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // What another device erased goes here too, before anything is listed; then what this device keeps for it (and for one erased
     // here), for the Spaces the record says may be forgotten. Not waited for: a removal that fails or hangs never holds up the list.
     const swept = await record.sweep();
-    void forgetErased(swept.forgettable);
+    void forgetLeftovers(swept.forgettable);
     // The token and the list are of one moment (one reading), so a change can never look old.
     const pass = await record.read();
-    const { token } = pass;
+    // From here to `set`, nothing waits.
+    const sidebar = withFolders(state.sidebar, (f) => forgetSpaces(f, swept.forgettable));
     if (mine < readShown) {
       // A read asked for by a change outside the token (a dismissed offer) still has the pages read again.
-      if (force) set({ revision: state.revision + 1 });
+      setSidebar(sidebar, force ? { revision: state.revision + 1 } : {});
       return;
     }
     readShown = mine;
-    // From here to `set`, nothing waits.
-    const before = new Set(listed().filter((s) => s.status === "live").map((s) => s.id));
-    const titles = new Map(listed().map((s) => [s.id, s.title]));
+    const { change, after } = reconcile(pass, swept.erased.size > 0, force);
     reading = pass;
     pending = null;
-    const all = pass.spaces;
-    if (stranded.check(all, swept.erased.size > 0, port.clock.now())) set({ notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." });
-    // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
+    setSidebar(sidebar, change);
+    after();
+  }
+
+  /**
+   * What one reading changes, worked out against the window as it is now and publishing nothing: `change` is all the snapshot
+   * takes from it (the list is the reading's), and `after` is what follows from it, for once it is shown.
+   */
+  function reconcile(pass: Reading, erased: boolean, force: boolean): { change: Partial<Parts>; after: () => void } {
+    const { token, spaces: all } = pass;
+    const before = new Set(listed().filter((s) => s.status === "live").map((s) => s.id));
+    const titles = new Map(listed().map((s) => [s.id, s.title]));
     const live = new Set(all.filter((s) => s.status === "live").map((s) => s.id));
-    for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
-    for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
-    spaceViews.keepSpaces([...live]);
-    // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
-    // the learner's day, as Home and History say it.
-    notebooks.keepSpaces(
-      live,
-      async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayAt(port.clock.now()))),
-      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
-      (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
-    );
+    const strandedNow = stranded.check(all, erased, port.clock.now());
     // A re-read that finds nothing new (the window gaining the focus) leaves `revision` alone, so no screen reads its Space again for it.
     // What time decides (ready, worth revisiting, remembered for) changes with the minute, so a new minute counts as new.
     // Only where marks are drawn (not Settings).
@@ -560,24 +560,47 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     const seen = `${token}${minute}`;
     const same = seen === lastSeen && state.status === "ready";
     lastSeen = seen;
-    // The record changed (by sync, or here): the Space on screen may owe lesson work (a report from another device, say).
-    const on = spaceIn(state.route);
-    if (lastToken !== null && token !== lastToken) {
-      if (on) lessonWork.recordChanged(on);
-      void study.recordChanged();
-    }
+    const changed = lastToken !== null && token !== lastToken;
     lastToken = token;
     // Asked of the route as it is now: a person who went somewhere while the record was being read must not be sent Home by a route read before they moved.
-    const to = recovered(state.route, (s) => !live.has(s) || s === state.pendingArchive?.id);
-    if (to) publishShown(to);
-    if (to && sittings.state()) void sittings.leave();
-    if (to && study.state()) void study.leave();
-    set({ ...(to ? { route: to } : {}), status: "ready", ...(force || !same ? { revision: state.revision + 1 } : {}) });
+    const from = state.route;
+    const to = recovered(from, (s) => !live.has(s) || s === state.pendingArchive?.id);
+    const change: Partial<Parts> = {
+      ...(to ? { route: to } : {}),
+      status: "ready",
+      ...(force || !same ? { revision: state.revision + 1 } : {}),
+      ...(strandedNow ? { notice: "Some answers in your record belong to a Space whose beginning was deleted forever on another device. They are kept in its folder, not shown." } : {}),
+    };
+    const after = () => {
+      // A Space that sync took away (or another window deleted) takes with it its drafts, what its page remembered, and its notebook.
+      for (const s of all) if (s.status !== "live") forgetDrafts(s.id);
+      for (const id of before) if (!all.some((s) => s.id === id)) forgetDrafts(id);
+      spaceViews.keepSpaces([...live]);
+      // What was typed in a Space that sync took away is not lost with it, and the learner is told once. The file is named for
+      // the learner's day, as Home and History say it.
+      notebooks.keepSpaces(
+        live,
+        async (id, drafts) => void (await rescueNotes(port.record, titles.get(id) ?? "", drafts, dayAt(port.clock.now()))),
+        (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” was saved to ${RESCUED_FOLDER}.` }),
+        (id) => set({ notice: `Your unsaved note for “${titles.get(id) ?? "a Space"}” could not be kept on this device.` }),
+      );
+      // The record changed (by sync, or here): the Space that was on screen may owe lesson work (a report from another device, say).
+      if (changed) {
+        const on = spaceIn(from);
+        if (on) lessonWork.recordChanged(on);
+        void study.recordChanged();
+      }
+      if (!to) return;
+      publishShown(to, from);
+      if (sittings.state()) void sittings.leave();
+      if (study.state()) void study.leave();
+    };
+    return { change, after };
   }
 
   /**
-   * What this device keeps for Spaces erased from the record (their folder entries, kept-aside lines, unsaved notes, unsent
-   * answers), given only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
+   * What this device keeps for Spaces erased here (their folder entries, kept-aside lines, unsaved notes, unsent answers), given
+   * only the Spaces the record says may be forgotten. Never rejects: a failure is a notice, once per Space.
    */
   function forgetErased(gone: ReadonlySet<string>): Promise<void> {
     setSidebar(withFolders(state.sidebar, (f) => forgetSpaces(f, gone)));
@@ -669,9 +692,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
   }
 
-  /** Whatever moves the window (a visit, or sync recovering it to Home) tells the lesson work which Space is now on screen. */
-  function publishShown(to: Route): void {
-    lessonWork.opened(spaceIn(to), spaceIn(state.route));
+  /** Whatever moves the window (a visit, or sync recovering it to Home) tells the lesson work which Space is now on screen, and which was. */
+  function publishShown(to: Route, from: Route = state.route): void {
+    lessonWork.opened(spaceIn(to), spaceIn(from));
   }
 
   /** The idea session being opened by the last visit, for an entry that goes on from it. */

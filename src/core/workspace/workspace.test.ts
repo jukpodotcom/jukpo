@@ -12,6 +12,10 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { CONTEXTS, bankReply, lessonReply, refillAnswer, refillReply } from "../teaching/fixtures";
 import { settle, until } from "../../../tests/support/settle";
 import { createNotesDevice, type NotesDevice } from "../notes/notes-device";
+import { markerPath, markerText } from "../record/erase";
+import { STRANDED_AFTER } from "../record/stranded";
+import { ev, tid } from "../testing/testkit";
+import { recovered, type Route } from "./route";
 
 const titles = (w: Workspace) => w.snapshot().spaces.map((s) => s.title);
 const rowNames = (w: Workspace) => w.snapshot().rows.map((r) => (r.kind === "folder" ? `[${r.folder.title}${r.folder.open ? "" : " (closed)"}]` : r.folder ? `  ${r.space.title}` : r.space.title));
@@ -325,6 +329,31 @@ describe("going somewhere", () => {
     await other.commitArchive();
     await w.refresh();
     expect(w.snapshot()).toMatchObject({ route: { page: "home" }, spaces: [] });
+  });
+  it("a refresh publishes the Space list with where the route goes: no snapshot shows a list the route's Space has left, even with a notice to say", async () => {
+    const port = fakePort();
+    const { w } = await started(port);
+    const id = await named(w, "Chem");
+    w.go({ page: "space", space: id });
+    // A Space whose beginning never arrives, in a record with an erased Space: the learner is told once it has waited long enough.
+    const waiting = tid("s", "waiting");
+    const area = ev({ kind: "area.create", area: tid("a", "w"), space: waiting, pos: "i", title: "Left", afterThis: "", by: "learner" });
+    port.record.put(`spaces/${waiting}/log/${tid("d", "b")}/1970-01.jsonl`, `${JSON.stringify(area)}\n`);
+    port.record.put(markerPath(tid("s", "gone")), markerText(tid("s", "gone")));
+    await w.refresh();
+    port.time.now += STRANDED_AFTER;
+    const other = createWorkspace(port);
+    await other.start();
+    await other.archiveSpace(id);
+    await other.commitArchive();
+    const torn: Route[] = [];
+    w.subscribe(() => {
+      const s = w.snapshot();
+      if (recovered(s.route, (space) => !s.spaces.some((e) => e.id === space))) torn.push(s.route);
+    });
+    await w.refresh();
+    expect(w.snapshot()).toMatchObject({ route: { page: "home" }, notice: expect.stringContaining("whose beginning was deleted forever") });
+    expect(torn).toEqual([]);
   });
   it("a read asked for by a change, overtaken by a later refresh that found nothing new, still has the pages read again", async () => {
     const port = fakePort();
