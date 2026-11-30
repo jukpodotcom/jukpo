@@ -53,6 +53,7 @@ import { parseLine, type Parsed } from "./events";
 import { isId, type SpaceId } from "../ids";
 import { everyFileOfLogs, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
 import { view, whole } from "./replay";
+import { isRecordPath } from "./record-path";
 import { DEFAULT_RULES } from "../learning/rules";
 
 /** The record's folder of markers. */
@@ -73,30 +74,19 @@ export async function markerFiles(files: LogReads): Promise<{ space: SpaceId; te
   return out;
 }
 
-/** A relative path as its segments, "." and ".." resolved; null if it climbs out of the root (the adapter refuses those anyway). */
-function segments(path: string): string[] | null {
-  const out: string[] = [];
-  for (const part of path.split(/[\\/]+/)) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (out.length === 0) return null;
-      out.pop();
-    } else out.push(part);
-  }
-  return out;
-}
-
 /**
  * Why a write to `path` in the record must be refused, if it must:
  * - "marker": anything under `erased/` (only `eraseSpace` makes one);
- * - "unsafe": a name a file system may read as another (a trailing dot or space, which Windows drops; ":" or "~", a stream
- *   or an 8.3 short name), or a folder under `spaces/` that is not exactly a Space's id, or `spaces` or `erased` spelt in
- *   other case: each could reach a folder the checks below would not recognise;
+ * - "unsafe": a path not spelt as a record path (record-path.ts), which the file system could read as another; a name a
+ *   file system may read as another (a trailing dot or space, which Windows drops; ":" or "~", a stream or an 8.3 short
+ *   name), or a folder under `spaces/` that is not exactly a Space's id, or `spaces` or `erased` spelt in other case: each
+ *   could reach a folder the checks below would not recognise;
  * - "space": the Space whose folder it is in (the caller refuses it if that Space has a marker file).
  */
 export function writeGuard(path: string): { kind: "marker" } | { kind: "unsafe" } | { kind: "space"; space: SpaceId } | null {
-  const parts = segments(path);
-  if (!parts || parts.length === 0) return null;
+  if (!isRecordPath(path)) return { kind: "unsafe" };
+  if (path === "") return null;
+  const parts = path.split("/");
   if (parts.some((p) => /[. ]$/.test(p) || /[:~]/.test(p))) return { kind: "unsafe" };
   const top = parts[0]!;
   if (top.toLowerCase() === ERASED_FOLDER) return { kind: "marker" };

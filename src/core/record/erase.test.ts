@@ -464,11 +464,10 @@ describe("the erase port is a boundary", () => {
   it("a marker can be made only by eraseSpace, and nothing is written into a marked Space, however the path is spelt", async () => {
     const port = fakePort();
     await expect(port.record.writeText(markerPath(S), "{}", "absent")).rejects.toThrow(/^DENIED/);
-    await expect(port.record.writeText(`./Erased/${S}.json`, "{}", "absent")).rejects.toThrow(/^DENIED/);
     await expect(port.record.appendText(`erased/x`, "{}")).rejects.toThrow(/^DENIED/);
-    expect(writeGuard(`spaces/x/../${S}/log/a.jsonl`)).toEqual({ kind: "space", space: S });
-    // Other spellings a file system may read as the same folder are refused outright.
-    for (const odd of [`SPACES/${S}/notes/space.md`, `spaces/${S.toUpperCase()}/notes/space.md`, `spaces/${S}./log/a.jsonl`, `spaces/${S} /log/a.jsonl`, `erased./${S}.json`, `spaces/S_0000~1/log/a.jsonl`, `spaces/${S}/notes/space.md:stream`, "spaces/notanid/x"]) {
+    expect(writeGuard(`spaces/${S}/log/a.jsonl`)).toEqual({ kind: "space", space: S });
+    // A path not spelt as a record path, and other spellings a file system may read as the same folder, are refused outright.
+    for (const odd of [`./Erased/${S}.json`, `spaces/x/../${S}/log/a.jsonl`, `spaces/x\\..\\../../spaces/${S}/log/a.jsonl`, `spaces//${S}/log/a.jsonl`, `SPACES/${S}/notes/space.md`, `spaces/${S.toUpperCase()}/notes/space.md`, `spaces/${S}./log/a.jsonl`, `spaces/${S} /log/a.jsonl`, `erased./${S}.json`, `spaces/S_0000~1/log/a.jsonl`, `spaces/${S}/notes/space.md:stream`, "spaces/notanid/x"]) {
       expect(writeGuard(odd), odd).not.toEqual({ kind: "space", space: S });
       expect(writeGuard(odd), odd).not.toBeNull();
       await expect(port.record.appendText(odd, "x"), odd).rejects.toThrow(/^(UNSAFE|DENIED)/);

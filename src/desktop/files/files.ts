@@ -13,7 +13,10 @@
  *   escapes (`..`, absolute paths) are refused, and so is any path that goes
  *   through a symlink below the root, wherever the link leads, in every
  *   operation (ESCAPE). The root itself and the folders above it may be links.
- *   Nothing outside the root is touched.
+ *   Nothing outside the root is touched. The record's files take only a path
+ *   spelt as a record path (the core's record-path.ts: no "\", ".", ".." or
+ *   empty name), refusing any other (UNSAFE), so the erasure rule and the file
+ *   system read one name alike on every platform.
  * - Links below the root are not part of either folder, even one that leads
  *   elsewhere inside it: `list` does not show them, and naming one is
  *   refused. (Hidden rather than failing a listing, so one stray link from a
@@ -48,6 +51,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
 import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../../core/port";
 import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../../core/record/erase";
+import { isRecordPath } from "../../core/record/record-path";
 import { isId } from "../../core/ids";
 
 const TEMP = ".tmp";
@@ -220,7 +224,10 @@ function createRoot(root: string, visible: ReadonlySet<string> | null) {
 /** The record's files: a write only if the file is as expected, and no removal but the erasure of one Space. */
 export function createRecordFiles(root: string): RecordFiles {
   const { files, resolveInside, guard, viaTemp, placeIfAbsent } = createRoot(root, null);
-  /** Refuses a write the erasure rule forbids: any under `erased/`, and any into the folder of a Space with a marker. */
+  /** A read of a path spelt as a record path; any other is refused (a write is refused by `writeGuard` alike). */
+  const spelt = <T>(op: string, read: (path: string) => Promise<T>) => (path: string): Promise<T> =>
+    isRecordPath(path) ? read(path) : Promise.reject(new FilesError("UNSAFE", op, path));
+  /** Refuses a write the erasure rule forbids: one not spelt as a record path, any under `erased/`, and any into the folder of a Space with a marker. */
   const allowWrite = async (op: string, path: string) => {
     const g = writeGuard(path);
     if (g?.kind === "marker") throw new FilesError("DENIED", op, path);
@@ -228,7 +235,9 @@ export function createRecordFiles(root: string): RecordFiles {
     if (g?.kind === "space" && (await files.stat(markerPath(g.space))) !== null) throw new FilesError("ERASED", op, path);
   };
   return {
-    ...files,
+    readText: spelt("readText", files.readText),
+    list: spelt("list", files.list),
+    stat: spelt("stat", files.stat),
     appendText: (path: string, text: string) =>
       guard("appendText", path, async () => {
         await allowWrite("appendText", path);

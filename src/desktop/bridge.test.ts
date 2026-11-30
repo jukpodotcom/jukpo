@@ -18,6 +18,17 @@ it("rejects wrong counts and types, and channels that are not in the table", () 
   expect(() => checkArgs("device:exists", ["a"])).toThrow(/not a method/);
 });
 
+it("a record path is spelt the one way the erasure rule and every file system read alike", () => {
+  for (const ok of ["", "jukpo-record.json", "spaces/s_000000000001/notes/space.md"]) expect(() => checkArgs("record:readText", [ok])).not.toThrow();
+  for (const odd of ["erased/a\\..\\../../erased/s_000000000002.json", "spaces/x/../s_000000000001/log/a.jsonl", "./erased/x.json", "spaces//x", "spaces/", "/etc", "a\\b"]) {
+    for (const [channel, args] of [["record:readText", [odd]], ["record:list", [odd]], ["record:stat", [odd]], ["record:appendText", [odd, "x"]], ["record:writeText", [odd, "x", "absent"]]] as const) {
+      expect(() => checkArgs(channel, args), `${channel} ${odd}`).toThrow(/a path into the record/);
+    }
+  }
+  // The device folder is this device's own: its paths are the adapter's to resolve.
+  expect(() => checkArgs("device:readText", ["a/../b"])).not.toThrow();
+});
+
 it("the record's write carries an expectation that is \"absent\" or a file version, nothing else", () => {
   const stat = { kind: "file", size: 3, modified: 1700000000000, hash: "0123456789abcdef0123456789abcdef" };
   expect(() => checkArgs("record:writeText", ["a", "b", "absent"])).not.toThrow();
