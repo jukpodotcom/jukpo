@@ -167,10 +167,7 @@ export function createUpkeep(deps: UpkeepDeps): Upkeep {
           return mine.length > 0 ? { practice: Math.max(short?.practice ?? 0, mine.length), transfer: short?.transfer ?? false } : short;
         });
         const replaced = refill.points.map((a) => mineOf(a.point.id));
-        const asks: RefillPoint[] = refill.points.map((a, i) => {
-          const first = replaced[i]![0];
-          return first ? { ...a, replaces: { prompt: first.prompt, note: first.note } } : a;
-        });
+        const asks: RefillPoint[] = refill.points.map((a, i) => (replaced[i]!.length > 0 ? { ...a, replaces: replaced[i]!.map((w) => ({ prompt: w.prompt, note: w.note })) } : a));
         if (asks.length > 0) {
           // Every key point that needs questions, in one call: a call costs about the same however few it asks for.
           const ask: RefillInput = { ...facts, points: asks, others: refill.others, contexts };

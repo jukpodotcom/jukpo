@@ -78,8 +78,8 @@ describe("when an idea is offered a merge", () => {
     await read(w, small.i, small.kps);
     w.port.time.now += 3 * DAY;
     for (let n = 0; n < 3; n++) await answer(w, small.i, small.kps[0]!, "gotIt", "");
-    // A one-word typed answer fails the quote check (so it is Partly, not a miss), and is short.
-    await answer(w, small.i, small.kps[0]!, "gotIt", "the ion");
+    // A short typed answer graded Partly: not a miss, and short.
+    await answer(w, small.i, small.kps[0]!, "partly", "the ion");
     expect(offers(await w.state(), R, w.port.time.now)).toEqual([{ kind: "mergeIdea", idea: small.i, into: first.i }]);
   });
 
@@ -95,7 +95,7 @@ describe("when an idea is offered a merge", () => {
         await answer(w, small.i, small.kps[0]!, m, "");
         w.port.time.now += 3 * DAY;
       }
-      await answer(w, small.i, small.kps[0]!, "gotIt", typedLast);
+      await answer(w, small.i, small.kps[0]!, "partly", typedLast);
       expect(offers(await w.state(), R, w.port.time.now)).toEqual([]);
     }
   });

@@ -191,6 +191,13 @@ describe("the independent check", () => {
     await models.setTaskModel("idea.check", { provider: "antigravity", model: "gem" });
     expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
   });
+  it("skips a provider that is turned off: another one elsewhere if there is one, else one on the writer's provider, not independent", async () => {
+    const { port, models } = await two();
+    port.models.statuses = [{ id: "codex", name: "Codex", enabled: false, state: "off", models: [], detail: null, account: null, baseUrl: null, hasKey: null }];
+    expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: false, by: { provider: "claude-code", model: "sonnet" } });
+    await port.models.setTier("fast", { provider: "antigravity", model: "gem" });
+    expect(await models.askElsewhere("idea.check", "claude", prompt, user).result).toMatchObject({ independent: true, by: { provider: "antigravity", model: "gem" } });
+  });
 });
 
 describe("a refused reply", () => {
