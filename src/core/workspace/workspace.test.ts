@@ -666,6 +666,23 @@ describe("notes", () => {
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
   });
 
+  it("what was typed in a note that cannot be saved (changed on another device) stops an export that takes it, and says which note", async () => {
+    const { w, port, id, idea } = await withNotes();
+    await w.addNote(id, idea);
+    const handle = (await openRecord(port)).space(id);
+    const before = await handle.readNote({ idea });
+    w.notebook(id).edit(idea, "# Dichotomy\n\nmine");
+    await handle.writeNote({ idea }, "# Dichotomy\n\ntheirs", before);
+    for (const scope of [{ space: id }, { space: id, note: idea }, "everything"] as const) {
+      w.dismissNotice();
+      expect(await w.exportNotes(scope)).toBeNull();
+      expect(w.snapshot().notice).toBe("Couldn't export: what you typed in “Dichotomy” is not saved yet. Save it in the notes panel, then export again.");
+    }
+    expect(port.shell.exported).toEqual([]);
+    // Only what the export takes: another note of the Space exports.
+    expect(await w.exportNotes({ space: id, note: "space" })).toBe("~/exports/Stoicism notebook");
+  });
+
   it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {
     // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
     const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));

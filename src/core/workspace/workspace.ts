@@ -53,7 +53,7 @@
  * that sync takes away, is replaced by Home (route.ts).
  */
 import { createDrafting } from "../drafting";
-import { exportEverything, exportNotice, exportSpace, NOTE_GONE, readExported } from "../notes/export";
+import { exportEverything, exportNotice, exportSpace, NOTE_GONE, readExported, unsavedNotice } from "../notes/export";
 import type { Notebook } from "../notes/notebook";
 import { createNotebooks } from "../notes/notebooks";
 import { createSpaceViews, type SpaceViews } from "../spaces/space-view";
@@ -250,7 +250,8 @@ export interface Workspace {
   removeHighlight(space: SpaceId, highlight: EventId): Promise<void>;
   /**
    * Writes notes as Markdown files into a folder the learner picks (one note, a Space's, or every Space's; an idea's highlights at
-   * the end of its file; what was typed saved first); where they went, or null if they cancelled or it failed (then `notice` says).
+   * the end of its file; what was typed saved first); where they went, or null if they cancelled, it failed, or what was typed in a
+   * note it takes could not be saved (then `notice` says).
    */
   exportNotes(scope: ExportScope): Promise<string | null>;
   /**
@@ -803,9 +804,15 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       const r = record;
       try {
         set({ notice: null });
-        // What was typed is written first, so the files are what the learner sees; the notes are read from the record after.
-        await (scope === "everything" ? notebooks.flush() : notebooks.get(scope.space).saveAll());
-        const out = scope === "everything" ? exportEverything(await Promise.all((await notesOrder(r)).entries.map((s) => readExported(r.space(s.id))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
+        const spaces = scope === "everything" ? (await notesOrder(r)).entries.map((s) => s.id) : [scope.space];
+        // What was typed is written first, so the files are what the learner sees; the notes are read from the record after. Text
+        // that could not be written (changed elsewhere, a failed save) in a note this export takes stops it: the files would not hold it.
+        const unsaved = (await notebooks.saveAll(spaces)).filter((u) => scope === "everything" || scope.note === undefined || u.key === scope.note);
+        if (unsaved.length > 0) {
+          set({ notice: unsavedNotice(unsaved.map((u) => u.title)) });
+          return null;
+        }
+        const out = scope === "everything" ? exportEverything(await Promise.all(spaces.map((s) => readExported(r.space(s))))) : exportSpace(await readExported(r.space(scope.space)), scope.note);
         if (!out) {
           set({ notice: NOTE_GONE });
           return null;

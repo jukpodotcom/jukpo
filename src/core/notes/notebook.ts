@@ -79,6 +79,12 @@ export interface NotebookView {
 
 type Choice = "mine" | "theirs" | "both";
 
+/** A note whose text the learner typed is not written yet, by its card's key and title. */
+export interface Unsaved {
+  readonly key: string;
+  readonly title: string;
+}
+
 export interface Notebook {
   snapshot(): NotebookView;
   subscribe(listener: () => void): () => void;
@@ -87,7 +93,11 @@ export interface Notebook {
   edit(key: string, text: string): void;
   /** Writes the card's draft if it has one and the file is as it was read. */
   save(key: string): Promise<void>;
-  saveAll(): Promise<void>;
+  /**
+   * Writes every card's draft as `save` does; answers the notes whose text is still not written after (changed elsewhere,
+   * or a save that failed): what anything that reads the files now would miss.
+   */
+  saveAll(): Promise<Unsaved[]>;
   /** Whether any card has text not yet written (for the window to ask before it goes). */
   unsaved(): boolean;
   /** Whether the panel is showing: the shown note counts as read only while it is. */
@@ -387,6 +397,7 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       }),
     saveAll: async () => {
       await Promise.all([...entries.keys()].map((k) => notebook.save(k)));
+      return [...entries.values()].filter((e) => e.draft !== null).map((e) => ({ key: e.card.key, title: e.card.title }));
     },
     unsaved: () => [...entries.values()].some((e) => e.draft !== null),
 
