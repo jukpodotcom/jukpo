@@ -288,10 +288,19 @@ export function createReading(): Reading {
     return { ...base, shown, step: { kind: "card", index: s.index, of: r.of, about: !r.done, text: s.text, then: s.index + 1 < r.of || !r.done ? "card" : "end", opener: top, coming: false } };
   };
 
-  /** On from the learner's place in the lesson being written: only while it is being written (once kept or failed, the settle or the failure says where they are). */
-  const forwardDraft = (idea: IdeaId, job: LessonState | null): DraftMove | Stay => {
+  /**
+   * On from the learner's place in the lesson being written, once from the step on screen (a second press before it is drawn
+   * would pass a card never shown). While it is written, the new place is drawn. Once it is kept, with the news of it still
+   * on the way, nothing is drawn but the press is not lost: settling the reading against the kept lesson, which that news
+   * brings, puts the learner at the new place. Once failed, the failure says where they are.
+   */
+  const forwardDraft = (idea: IdeaId, at: At): DraftMove | Stay => {
     const w = written.get(idea);
-    if (!w || job?.phase !== "writing") return STAY;
+    const job = at.job;
+    if (!w || (job?.phase !== "writing" && job?.phase !== "ready")) return STAY;
+    const p = w.draft.place;
+    const onPlace = at.step.kind === "opener" ? p.at === "opener" : at.step.kind === "card" && p.at === "card" && p.index === at.step.index;
+    if (!onPlace) return STAY;
     w.draft = forward(w.draft, readableOf(w, job));
     return draw(idea, job);
   };
@@ -310,14 +319,7 @@ export function createReading(): Reading {
   const start = (idea: IdeaId, at: At): Walk => {
     // An opening still being written cannot be passed: the learner would leave a problem they have not seen whole.
     if (at.step.kind === "opener" && !at.step.whole) return STAY;
-    const w = written.get(idea);
-    if (!at.kept && w && w.draft.place.at === "opener" && at.job?.phase === "ready") {
-      // Kept, and the news of it still on the way: the press is not lost. The reading goes on to the first card, where
-      // settling it against the kept lesson (which that news brings) puts the learner.
-      w.draft = forward(w.draft, readableOf(w, at.job));
-      return STAY;
-    }
-    if (!at.kept) return forwardDraft(idea, at.job);
+    if (!at.kept) return forwardDraft(idea, at);
     return card(idea, at.kept, 0, null);
   };
 
@@ -349,7 +351,7 @@ export function createReading(): Reading {
       if (step.kind === "opener") return start(idea, at);
       if (step.kind !== "card") return STAY;
       // A first card whose own text is still to come cannot be passed: the learner would skip it.
-      if (step.draft) return step.coming ? STAY : forwardDraft(idea, at.job);
+      if (step.draft) return step.coming ? STAY : forwardDraft(idea, at);
       // Checks owed by cards read as the lesson was written come first, in order; then on from where the learner was.
       const o = owedOf(idea, at.kept);
       const owed = o?.list.shift();

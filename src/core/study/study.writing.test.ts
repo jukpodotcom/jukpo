@@ -103,7 +103,23 @@ async function world() {
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);
   const lesson = async () => (await space.lesson(idea))!;
-  return { hold, study, next, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
+  /** Holds the record's write that the lesson was opened (a settling's first write) until `release`. */
+  const holdOpened = () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let reached!: () => void;
+    const at = new Promise<void>((r) => (reached = r));
+    const append = port.record.appendText.bind(port.record);
+    port.record.appendText = async (path, text) => {
+      if (text.includes('"kind":"open"')) {
+        reached();
+        await gate;
+      }
+      return append(path, text);
+    };
+    return { reached: at, release };
+  };
+  return { hold, holdOpened, study, next, step, stream, keep, keepFirst, bankIn, fail, gone, settled, cardReads, lesson, spaceId, idea, space };
 }
 
 describe("reading the lesson as it is written", () => {
@@ -346,7 +362,7 @@ describe("reading the lesson as it is written", () => {
     expect(w.study.state()!.guess).toBe("Some of it.");
   });
 
-  it("Next pressed once the lesson is kept, before the reading is settled, does not walk into a wait for a card that is not coming", async () => {
+  it("Next pressed on a card once the lesson is kept, before the reading is settled, is not lost, and does not walk into a wait for a card that is not coming", async () => {
     const w = await world();
     await w.study.open(w.spaceId, w.idea);
     await w.study.continueLesson();
@@ -356,7 +372,27 @@ describe("reading the lesson as it is written", () => {
     await w.next();
     expect(w.step().kind).not.toBe("writing");
     await w.settled();
-    expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: false });
+    expect(w.step()).toMatchObject({ kind: "card", index: 1, draft: false });
+  });
+
+  it("Next pressed on a card while the reading is settled against the kept lesson waits for it, and is taken on the card it settles at", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.continueLesson();
+    w.stream("A leaf uses some light.", CARDS, true);
+    await w.study.startCards();
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: true });
+    // The settling is held at its first write: the reading as written is let go of, the kept lesson not yet on screen.
+    const held = w.holdOpened();
+    await w.keep(CARDS, "A leaf uses some light.", [0, 1, 2], true);
+    await held.reached;
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, draft: true });
+    const pressed = w.next();
+    held.release();
+    await pressed;
+    await w.settled();
+    // Settled on the card read, its check owed: the press brings that check, as it would once the kept lesson is shown.
+    expect(w.step()).toMatchObject({ kind: "card", index: 0, owed: "folded", draft: false });
   });
 
   it("the opening passed once the lesson is kept, before the reading is settled, is not lost: the learner lands on the first card", async () => {
