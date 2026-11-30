@@ -145,7 +145,7 @@ export interface ErasePlan {
  * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the markers.
  * Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too or
  * gone, and only if the port would mark each when its turn comes (`markRefusal`, and no marker file there that is not a
- * marker), so the port never refuses one after a folder is gone; one that is live, archived, waiting, made by a newer
+ * marker, nor a folder), so the port never refuses one after a folder is gone; one that is live, archived, waiting, made by a newer
  * Jukpo or without a folder is never taken, and is a reader if its state would change. The port removes the folders one
  * at a time and may be stopped between two, so a Space that stays is judged after each, not only after the last: two
  * folders that cancel out together may not when one is gone. The logs that stay are folded first in every fold compared,
@@ -155,6 +155,11 @@ export async function erasePlan(files: LogReads, space: SpaceId): Promise<EraseP
   const markers = await markerFiles(files);
   const gone = new Set(markers.filter((m) => isMarker(m.space, m.text)).map((m) => m.space));
   const damaged = new Set(markers.filter((m) => m.text !== null && !isMarker(m.space, m.text)).map((m) => m.space));
+  // A folder where a marker goes is no marker either, and the port could not read one there once it reached that Space.
+  for (const e of await files.list(ERASED_FOLDER)) {
+    const named = e.name.slice(0, -".json".length);
+    if (e.kind === "dir" && e.name.endsWith(".json") && isId("s", named)) damaged.add(named);
+  }
   const lines = new Map<SpaceId, Parsed[]>();
   for (const dir of await files.list(SPACES_FOLDER)) if (dir.kind === "dir" && isId("s", dir.name)) lines.set(dir.name, await readLines(files, dir.name));
   const foldOf = (members: readonly SpaceId[]) => {
