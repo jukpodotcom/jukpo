@@ -5,12 +5,24 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShell, display, type ShellHost } from "./shell";
 
-/** While `stale` is on, the shell's every look at the disk finds nothing: as if what is there appeared just after it looked. */
-const looks = vi.hoisted(() => ({ stale: false }));
+/**
+ * While `stale` is on, the shell's every look at the disk finds nothing: as if what is there appeared just after it looked.
+ * `beforeWrite`, when set, runs once before the next file write: what another writer (a sync client) could do meanwhile.
+ */
+const looks = vi.hoisted(() => ({ stale: false, beforeWrite: null as null | ((path: string) => Promise<void>) }));
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof Fs>();
   const missing = () => Promise.reject(Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" }));
-  return { ...fs, stat: (...a: Parameters<typeof fs.stat>) => (looks.stale ? missing() : fs.stat(...a)) };
+  return {
+    ...fs,
+    stat: (...a: Parameters<typeof fs.stat>) => (looks.stale ? missing() : fs.stat(...a)),
+    writeFile: async (...a: Parameters<typeof fs.writeFile>) => {
+      const before = looks.beforeWrite;
+      looks.beforeWrite = null;
+      await before?.(String(a[0]));
+      return fs.writeFile(...a);
+    },
+  };
 });
 
 /** A marker the record opens. */
@@ -23,7 +35,10 @@ beforeEach(async () => {
   await mkdir(join(root, "record"));
   await writeFile(join(root, "record", "jukpo-record.json"), MARKER);
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+  looks.beforeWrite = null;
+  await rm(root, { recursive: true, force: true });
+});
 
 function host(over: Partial<ShellHost> = {}): ShellHost & { copied: string[]; opened: string[]; paths: string[] } {
   const spy = { copied: [] as string[], opened: [] as string[], paths: [] as string[] };
@@ -212,6 +227,18 @@ describe("exporting notes", () => {
       expect(error).not.toContain(root);
     }
     expect((await readdir(target)).length).toBe(0);
+  });
+  it("a failure half-way removes only what this export wrote, never a file another writer put there meanwhile", async () => {
+    const shell = createShell(host({ pickFolder: async () => root }));
+    const theirs = join(root, "Stoicism", "Dichotomy.md");
+    looks.beforeWrite = async () => {
+      looks.beforeWrite = async (path) => {
+        if (path === theirs) await writeFile(theirs, "theirs");
+      };
+    };
+    await expect(shell.exportNotes("Stoicism", files)).rejects.toThrow(/^EEXIST: Stoicism\/Dichotomy\.md$/);
+    expect(await readdir(join(root, "Stoicism"))).toEqual(["Dichotomy.md"]);
+    expect(await readFile(theirs, "utf8")).toBe("theirs");
   });
   it("a folder that cannot be made is a code and the folder's name, not its place", async () => {
     await writeFile(join(root, "blocker"), "");
