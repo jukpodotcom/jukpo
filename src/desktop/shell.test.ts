@@ -13,12 +13,15 @@ vi.mock("node:fs/promises", async (original) => {
   return { ...fs, stat: (...a: Parameters<typeof fs.stat>) => (looks.stale ? missing() : fs.stat(...a)) };
 });
 
+/** A marker the record opens. */
+const MARKER = `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 })}\n`;
+
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "jukpo-shell-"));
   await mkdir(join(root, "device"));
   await mkdir(join(root, "record"));
-  await writeFile(join(root, "record", "jukpo-record.json"), "{}");
+  await writeFile(join(root, "record", "jukpo-record.json"), MARKER);
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -84,7 +87,7 @@ describe("choosing where the record is kept", () => {
   it("a folder that holds a record is used as it is", async () => {
     const target = join(root, "synced");
     await mkdir(target);
-    await writeFile(join(target, "jukpo-record.json"), "{}");
+    await writeFile(join(target, "jukpo-record.json"), MARKER);
     expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "synced"), how: "uses-existing" });
   });
   it("any other folder gets Jukpo/ inside it", async () => {
@@ -147,7 +150,7 @@ describe("choosing where the record is kept", () => {
     expect((await createShell(host({ problem })).storage()).next).toBeNull();
     const synced = join(root, "synced");
     await mkdir(synced);
-    await writeFile(join(synced, "jukpo-record.json"), "{}");
+    await writeFile(join(synced, "jukpo-record.json"), MARKER);
     expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe("uses-existing");
   });
   it("tells of a move that failed at the start", async () => {

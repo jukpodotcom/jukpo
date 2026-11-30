@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { requestRecordFolder, resolvePlaces } from "./places";
+import { planRecordMove, requestRecordFolder, resolvePlaces } from "./places";
 
 let root: string;
 let userData: string;
@@ -17,6 +17,8 @@ const at = (env: Record<string, string>, platform = "linux", home = "/home/u") =
 const settings = (value: unknown) => writeFile(join(userData, "settings.json"), typeof value === "string" ? value : JSON.stringify(value));
 const saved = async () => JSON.parse(await readFile(join(userData, "settings.json"), "utf8"));
 const defaultRecord = (home: string) => join(home, ".local", "share", "Jukpo", "record");
+/** A marker the record opens. */
+const MARKER = `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 })}\n`;
 
 describe("where the folders are", () => {
   it("JUKPO_HOME is the device folder and its record/ the record, ignoring a saved choice", async () => {
@@ -62,7 +64,7 @@ describe("a saved record folder is never replaced by an empty record", () => {
   it("uses a saved folder that holds a record", async () => {
     const saved = join(root, "Sync", "Jukpo");
     await mkdir(saved, { recursive: true });
-    await writeFile(join(saved, "jukpo-record.json"), "{}");
+    await writeFile(join(saved, "jukpo-record.json"), MARKER);
     await settings({ format: 1, record: { path: saved } });
     expect(await at({})).toEqual({ device: userData, record: saved, problem: null, notice: null });
   });
@@ -98,7 +100,7 @@ describe("moving the record happens at start, before anything opens", () => {
   const current = () => join(root, "current");
   beforeEach(async () => {
     await mkdir(join(current(), "spaces", "s_x"), { recursive: true });
-    await writeFile(join(current(), "jukpo-record.json"), "{}");
+    await writeFile(join(current(), "jukpo-record.json"), MARKER);
     await writeFile(join(current(), "spaces", "s_x", "note.md"), "mine");
     await settings({ format: 1, appearance: { theme: "dark" }, future: [1], record: { path: current(), other: true } });
   });
@@ -117,9 +119,21 @@ describe("moving the record happens at start, before anything opens", () => {
   it("uses a folder that already holds a record as it is, and changes nothing in it", async () => {
     const synced = join(root, "Dropbox");
     await mkdir(synced);
-    await writeFile(join(synced, "jukpo-record.json"), "{\"mine\":1}");
+    await writeFile(join(synced, "jukpo-record.json"), MARKER);
     const places = await move(synced);
     expect(places).toMatchObject({ record: synced, problem: null, notice: null });
+    expect(await readdir(synced)).toEqual(["jukpo-record.json"]);
+  });
+
+  it("refuses a folder whose jukpo-record.json does not parse, as the record would, and keeps the record where it was", async () => {
+    const synced = join(root, "Dropbox");
+    await mkdir(synced);
+    await writeFile(join(synced, "jukpo-record.json"), "{}");
+    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "EDAMAGED" });
+    const places = await move(synced);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toMatch(/EDAMAGED/);
+    expect((await saved()).record).toEqual({ path: current(), other: true });
     expect(await readdir(synced)).toEqual(["jukpo-record.json"]);
   });
 

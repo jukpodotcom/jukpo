@@ -40,11 +40,11 @@
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
-import { cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { changeSettings, readSettings, type Settings } from "./settings";
-import { RECORD_MARKER } from "../../core/record/record";
+import { parseMarker, RECORD_MARKER } from "../../core/record/record";
 import { isObject } from "../../core/record/schema";
 
 const SETTINGS = "settings.json";
@@ -142,7 +142,8 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
-    if (!(await isRecord(saved))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again` } };
+    // A marker that is there but does not parse is the record's to refuse ("damaged"), in its own words.
+    if (!(await exists(join(saved, RECORD_MARKER)))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again` } };
   }
   return { device, record: current, problem: null, notice };
 }
@@ -154,7 +155,15 @@ export async function requestRecordFolder(device: string, chosen: string): Promi
 }
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
-const isRecord = (p: string) => exists(join(p, RECORD_MARKER));
+/** What `dir`'s marker says: a record the core opens (`parseMarker`), a marker that does not parse, or none; any other failure to read it throws. */
+async function markerOf(dir: string): Promise<"record" | "damaged" | "none"> {
+  try {
+    return parseMarker(await readFile(join(dir, RECORD_MARKER), "utf8")) ? "record" : "damaged";
+  } catch (e) {
+    if (codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR") return "none";
+    throw e;
+  }
+}
 async function isEmptyOrMissing(p: string): Promise<boolean> {
   try {
     return (await readdir(p)).length === 0;
@@ -207,7 +216,7 @@ async function removeStaging(device: string, staging: string): Promise<void> {
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /** EOCCUPIED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  /** EOCCUPIED, EDAMAGED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
   readonly code: string;
   readonly message: string;
 }
@@ -220,9 +229,12 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * and for the start that carries it out: a folder holding a record is used as
  * it is; an empty or missing one receives a copy of `current`; any other gets a
  * `Jukpo/` folder inside it, treated the same way (and that is the folder
- * named). A copy is refused when `Jukpo/` holds other files, when there is no
- * record to copy, when the two folders contain each other, or when a folder
- * cannot be read (by the filesystem's code; nothing thrown names a place).
+ * named). A record is a marker the core opens (`parseMarker`): a folder whose
+ * marker does not parse is refused, never used, so the switch saved at start
+ * is never to a record that will not open. A copy is refused when `Jukpo/`
+ * holds other files, when there is no sound record to copy, when the two
+ * folders contain each other, or when a folder cannot be read (by the
+ * filesystem's code; nothing thrown names a place).
  */
 export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
   try {
@@ -235,14 +247,19 @@ export async function planRecordMove(current: string, chosen: string): Promise<M
 
 async function plan(current: string, chosen: string): Promise<MovePlan> {
   const picked = resolve(chosen);
-  const intoJukpo = !(await isRecord(picked)) && !(await isEmptyOrMissing(picked));
+  const pickedMarker = await markerOf(picked);
+  const intoJukpo = pickedMarker === "none" && !(await isEmptyOrMissing(picked));
   const where = intoJukpo ? join(picked, "Jukpo") : picked;
   const refuse = (code: string, message: string): MovePlan => ({ kind: "refuse", where, code, message });
-  if (await isRecord(where)) return { kind: "use", where };
+  const marker = intoJukpo ? await markerOf(where) : pickedMarker;
+  if (marker === "record") return { kind: "use", where };
+  if (marker === "damaged") return refuse("EDAMAGED", `the folder's ${RECORD_MARKER} does not parse (has it finished syncing?), so it cannot be used`);
   if (!(await isEmptyOrMissing(where))) return refuse("EOCCUPIED", "the folder already has a Jukpo folder that is not a record");
   const from = resolve(current);
+  const fromMarker = await markerOf(from);
   // Nothing to copy (an unplugged drive, or no record made yet) must not become a new, empty record somewhere else.
-  if (!(await isRecord(from))) return refuse("ENOTHING", "there is no record to move yet");
+  if (fromMarker === "none") return refuse("ENOTHING", "there is no record to move yet");
+  if (fromMarker === "damaged") return refuse("EDAMAGED", `the current record's ${RECORD_MARKER} does not parse, so it cannot be copied`);
   if (inside(from, where) || inside(where, from)) return refuse("ENESTED", "the new record folder and the current one must not contain each other");
   return { kind: "copy", where, intoJukpo };
 }
