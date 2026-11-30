@@ -42,6 +42,7 @@ import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { changeSettings, readSettings, type Settings } from "./settings";
 import { RECORD_MARKER } from "../../core/record/record";
+import { isObject } from "../../core/record/schema";
 
 const SETTINGS = "settings.json";
 
@@ -73,11 +74,11 @@ const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json doe
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
   if (record === undefined) return true;
-  if (typeof record !== "object" || record === null || Array.isArray(record)) return false;
-  return (["path", "next"] as const).every((key) => (record as Settings)[key] === undefined || absolutePath((record as Settings)[key]) !== null);
+  if (!isObject(record)) return false;
+  return (["path", "next"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
 }
 
-const recordOf = (s: Settings): Settings => (typeof s["record"] === "object" && s["record"] !== null ? (s["record"] as Settings) : {});
+const recordOf = (s: Settings): Settings => (isObject(s["record"]) ? s["record"] : {});
 const withoutNext = (r: Settings): Settings => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "next"));
 const absolutePath = (x: unknown): string | null => (typeof x === "string" && isAbsolute(x) ? x : null);
 

@@ -25,6 +25,7 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createDeviceFiles } from "./files";
+import { isObject } from "../../core/record/schema";
 
 const SETTINGS = "settings.json";
 
@@ -41,7 +42,7 @@ export async function readSettings(device: string): Promise<Settings | "damaged"
   }
   try {
     const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Settings) : "damaged";
+    return isObject(parsed) ? parsed : "damaged";
   } catch {
     return "damaged";
   }

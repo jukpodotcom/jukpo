@@ -197,11 +197,8 @@ export interface ReplyEvents {
 const MAX_STRING = 64 * 1024 * 1024;
 
 const isCount = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
-const isStat = (x: unknown): boolean => {
-  if (typeof x !== "object" || x === null) return false;
-  const o = x as Record<string, unknown>;
-  return (o["kind"] === "file" || o["kind"] === "dir") && isCount(o["size"]) && isCount(o["modified"]) && typeof o["hash"] === "string" && /^[0-9a-f]{32}$/.test(o["hash"]);
-};
+const isStat = (o: unknown): boolean =>
+  isObject(o) && (o["kind"] === "file" || o["kind"] === "dir") && isCount(o["size"]) && isCount(o["modified"]) && typeof o["hash"] === "string" && /^[0-9a-f]{32}$/.test(o["hash"]);
 
 const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, min: number, max: number): x is string => typeof x === "string" && x.length >= min && x.length <= max;
