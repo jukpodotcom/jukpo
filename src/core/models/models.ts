@@ -118,7 +118,8 @@ export interface Models {
   ask<T = string>(task: TaskId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): Reply<T>;
   /**
    * One reply for `task` from a model on a different provider than `notProvider`, so a check is not made by the one that wrote:
-   * the task's own model first, then each tier's. If none is elsewhere, the task's own model answers and `independent` is false.
+   * the task's own model first, then each tier's, passing over a provider that is turned off. If none is elsewhere, the first of
+   * those on a provider that is on answers (the task's own model if every one is off) and `independent` is false.
    */
   askElsewhere<T = string>(task: TaskId, notProvider: ProviderId, system: SystemPrompt, messages: readonly ChatMessage[], options?: AskOptions<T>): ElsewhereReply<T>;
   /** Called with a changed task whose replies keep being refused. Returns the unsubscribe. */
@@ -408,11 +409,13 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
     askElsewhere(task, notProvider, system, messages, options = {}) {
       const track = tracking(task, options.about, options.work);
       return reading(task, options.read, deferred(track, async (stopped, began) => {
-        const [tiers, s] = await Promise.all([port.tiers(), settings()]);
+        const [tiers, s, statuses] = await Promise.all([port.tiers(), settings(), port.providers()]);
         const own = resolveTask(tasks, tiers, s, task);
-        // The task's own model first, then each tier's.
-        const elsewhere = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].find((c): c is ModelChoice => c !== null && c.provider !== notProvider);
-        const use = elsewhere ?? own?.model;
+        const off = new Set(statuses.filter((p) => !p.enabled).map((p) => p.id));
+        // The task's own model first, then each tier's, skipping a provider that is turned off: it would only refuse.
+        const on = [own?.model ?? null, ...TIERS.map((t) => tiers[t])].filter((c): c is ModelChoice => c !== null && !off.has(c.provider));
+        const elsewhere = on.find((c) => c.provider !== notProvider);
+        const use = elsewhere ?? on[0] ?? own?.model;
         if (!use) throw new ModelError("NO_MODEL", NO_MODEL);
         if (stopped()) throw new ModelError("STOPPED", "Stopped.");
         // The task's own answerer keeps its label; another tier's model checking elsewhere has none.
