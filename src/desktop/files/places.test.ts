@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -152,6 +152,26 @@ describe("moving the record happens at start, before anything opens", () => {
     expect((await saved()).record).toEqual({ path: current(), other: true });
     const inside = await move(join(current(), "spaces"));
     expect(inside.notice).toContain("must not contain each other");
+  });
+
+  it("a move that fails on the disk says so by a code, never with a place on this computer", async () => {
+    const locked = join(root, "locked");
+    await mkdir(locked);
+    await writeFile(join(locked, "a.txt"), "x");
+    await chmod(locked, 0o000);
+    try {
+      const places = await move(locked);
+      expect(places).toMatchObject({ record: current(), problem: null });
+      expect(places.notice).toMatch(/EACCES/);
+      expect(places.notice).not.toContain(root);
+    } finally {
+      await chmod(locked, 0o755);
+    }
+    await chmod(join(current(), "spaces", "s_x", "note.md"), 0o000);
+    const failed = await move(join(root, "new"));
+    expect(failed).toMatchObject({ record: current(), problem: null });
+    expect(failed.notice).toMatch(/EACCES/);
+    expect(failed.notice).not.toContain(root);
   });
 
   it("a move with no record to copy (a drive not mounted) makes no new record", async () => {

@@ -98,6 +98,22 @@ describe("choosing where the record is kept", () => {
     await writeFile(join(target, "Jukpo", "other.txt"), "x");
     expect((await shell.storage()).next).toEqual({ where: join("~", "docs", "Jukpo"), how: "refused" });
   });
+  it("a folder that cannot be read is refused by a code, never with a place on this computer", async () => {
+    const target = join(root, "locked");
+    await mkdir(target);
+    const shell = createShell(host({ pickFolder: async () => target }));
+    await shell.chooseRecordFolder();
+    await chmod(target, 0o000);
+    try {
+      expect((await shell.storage()).next).toEqual({ where: join("~", "locked"), how: "refused" });
+      const error = await shell.chooseRecordFolder().catch((e: unknown) => e as Error);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/^EACCES: /);
+      expect((error as Error).message).not.toContain(root);
+    } finally {
+      await chmod(target, 0o755);
+    }
+  });
   it("a choice can be cancelled, and the record stays where it was", async () => {
     const target = join(root, "empty");
     await mkdir(target);

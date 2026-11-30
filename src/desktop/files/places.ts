@@ -33,7 +33,8 @@
  * then renamed into place; any other folder gets a `Jukpo/` folder inside it,
  * treated the same way, refused if that `Jukpo/` holds other files. The old record is kept, nothing is merged or deleted.
  * If the move fails (or there is no record yet to move) the current record
- * stays in use and `notice` says why.
+ * stays in use and `notice` says why, by a code and fixed words, never a place
+ * on this computer (the raw error goes to the main process's log).
  * Hidden `.<name>.copy-*` siblings left by a crashed move are removed at start.
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
@@ -69,6 +70,15 @@ export interface Environment {
   readonly userData: string;
 }
 
+/** An error whose message is a code and words safe to show the renderer: no absolute path. Any other error is told by its code alone. */
+class Safe extends Error {}
+
+/** A filesystem error's code ("EACCES"), or EIO when it has none. */
+const codeOf = (e: unknown): string => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^E[A-Z]+$/.test(code) ? code : "EIO";
+};
+
 const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again" };
 
 /** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
@@ -90,7 +100,7 @@ async function changeRecord(device: string, change: (record: Settings) => Settin
     const after = change(before);
     return after === before ? settings : { ...settings, record: after };
   });
-  if (!changed) throw new Error(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
+  if (!changed) throw new Safe(`EDAMAGED: ${SETTINGS} does not parse and is left alone`);
 }
 
 function defaultRecord({ env, platform, home, userData }: Environment): string {
@@ -121,8 +131,10 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
       saved = target;
       current = target;
     } catch (e) {
+      // The raw error names places on this computer: it stays in the main process's log.
+      console.warn("The record was not moved:", e);
       await changeRecord(device, withoutNext);
-      notice = `The record was not moved, and is still where it was: ${(e as Error).message}`;
+      notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}`;
     }
   }
   await removeStaleCopies(current);
@@ -136,7 +148,7 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
 /** Saves the learner's choice of folder; it takes effect, and is carried out, at the next start. */
 export async function requestRecordFolder(device: string, chosen: string): Promise<void> {
-  if (!isAbsolute(chosen)) throw new Error("EINVAL: the record folder must be an absolute path");
+  if (!isAbsolute(chosen)) throw new Safe("EINVAL: the record folder must be an absolute path");
   await changeRecord(device, (record) => ({ ...record, next: resolve(chosen) }));
 }
 
@@ -173,7 +185,7 @@ async function copyInto(from: string, to: string): Promise<void> {
   const sibling = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
   try {
     await cp(from, sibling, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
-    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(sibling))) throw new Error("the copy does not match the original");
+    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(sibling))) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
     await rename(sibling, to);
   } catch (e) {
@@ -184,7 +196,8 @@ async function copyInto(from: string, to: string): Promise<void> {
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  readonly code: "EOCCUPIED" | "ENOTHING" | "ENESTED";
+  /** EOCCUPIED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  readonly code: string;
   readonly message: string;
 }
 
@@ -197,13 +210,23 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * it is; an empty or missing one receives a copy of `current`; any other gets a
  * `Jukpo/` folder inside it, treated the same way (and that is the folder
  * named). A copy is refused when `Jukpo/` holds other files, when there is no
- * record to copy, or when the two folders contain each other.
+ * record to copy, when the two folders contain each other, or when a folder
+ * cannot be read (by the filesystem's code; nothing thrown names a place).
  */
 export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
+  try {
+    return await plan(current, chosen);
+  } catch (e) {
+    console.warn("A record folder could not be read:", e);
+    return { kind: "refuse", where: resolve(chosen), code: codeOf(e), message: "a folder could not be read" };
+  }
+}
+
+async function plan(current: string, chosen: string): Promise<MovePlan> {
   const picked = resolve(chosen);
   const intoJukpo = !(await isRecord(picked)) && !(await isEmptyOrMissing(picked));
   const where = intoJukpo ? join(picked, "Jukpo") : picked;
-  const refuse = (code: MoveRefusal["code"], message: string): MovePlan => ({ kind: "refuse", where, code, message });
+  const refuse = (code: string, message: string): MovePlan => ({ kind: "refuse", where, code, message });
   if (await isRecord(where)) return { kind: "use", where };
   if (!(await isEmptyOrMissing(where))) return refuse("EOCCUPIED", "the folder already has a Jukpo folder that is not a record");
   const from = resolve(current);
@@ -215,10 +238,10 @@ export async function planRecordMove(current: string, chosen: string): Promise<M
 
 /** Makes `chosen` the record by `planRecordMove`, planned again now, just before writing. Returns the folder to use. */
 async function moveRecord(current: string, chosen: string): Promise<string> {
-  const plan = await planRecordMove(current, chosen);
-  if (plan.kind === "refuse") throw new Error(plan.message);
-  if (plan.kind === "copy") await copyInto(resolve(current), plan.where);
-  return plan.where;
+  const planned = await planRecordMove(current, chosen);
+  if (planned.kind === "refuse") throw new Safe(`${planned.code}: ${planned.message}`);
+  if (planned.kind === "copy") await copyInto(resolve(current), planned.where);
+  return planned.where;
 }
 
 /** A crashed move leaves `.<name>.copy-xxxxxxxx` beside the folder it was making; nothing else matches. */
