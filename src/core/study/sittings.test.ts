@@ -499,3 +499,18 @@ describe("a sitting left while its question loads", () => {
     expect(w.study.state()).toMatchObject({ idea, sitting: null });
   });
 });
+
+describe("a report whose refresh of the idea fails", () => {
+  it("was written: it is acknowledged, and the sitting goes on to its next step", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    w.studyReads.failAfterRetire = true;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported" });
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:here"]);
+    expect(w.sittings.state()!.error).toBeNull();
+  });
+});
+
