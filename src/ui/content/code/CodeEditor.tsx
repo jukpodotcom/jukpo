@@ -136,8 +136,8 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
     view.current?.dispatch({ effects: props.current.reconfigure(propsOf(label, describedBy, disabled)) });
   }, [label, describedBy, disabled]);
 
-  // The language is loaded as its own chunk; until it is, the code is plain, and a language that is not known stays plain.
-  const [support] = useAsync(() => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null), [language]);
+  // The language is loaded as its own chunk; until it is, the code is plain (never the last language's), and a language that is not known stays plain.
+  const [support] = useAsync(() => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null), [], { key: language });
   useEffect(() => {
     view.current?.dispatch({ effects: lang.current.reconfigure(support ?? []) });
   }, [support]);

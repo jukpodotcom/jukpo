@@ -23,7 +23,7 @@ export interface WorkSettingsHandle {
 export function useWorkSettings(): WorkSettingsHandle {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useAsync(() => core.models.workSettings(), [], (e) => setError(learnerMessage(e)));
+  const [settings, setSettings] = useAsync(() => core.models.workSettings(), [], { failed: (e) => setError(learnerMessage(e)) });
   useEffect(() => core.models.onWorkSettings(setSettings), [setSettings]);
 
   const change = (next: WorkSettings) => {

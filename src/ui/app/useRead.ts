@@ -1,8 +1,8 @@
 /**
  * Reading from the workspace for a screen: the value of an async read, read
  * again whenever the record has been read again (`revision`) or what is asked
- * for changes. An answer that comes after a newer question was asked is
- * dropped, so a slow read never shows an old Space.
+ * for changes. What was read for one key (another Space) is never shown for
+ * another (`useAsync`'s key), so a slow read never shows an old Space.
  */
 import type { ActivityDay, HistoryRead, HomeView, NotesPageRead, SpaceId, SpaceView } from "../../core";
 import { useAsync } from "./useAsync";
@@ -10,10 +10,7 @@ import { useSnapshot, useWorkspace } from "./workspace";
 
 function useRead<T>(key: string, read: () => Promise<T>): T | null {
   const { revision } = useSnapshot();
-  // `key` and `revision` say when it would answer differently.
-  const [value] = useAsync(() => read().then((v) => ({ key, value: v })), [key, revision]);
-  // What was read for another Space is not this Space's.
-  return value && value.key === key ? value.value : null;
+  return useAsync(read, [revision], { key })[0];
 }
 
 /** `null` for no Space: nothing is read, and the answer is null. */

@@ -14,14 +14,16 @@
  * in code blocks, maths or diagrams (those are drawn, not text). Each marked piece carries its
  * highlight's id (`content/selection.ts` says how), so pressing it can offer that highlight;
  * one with words beside it has a small sign after it. `missingMarks` says which highlights
- * the text cannot show, so the caller can show them another way.
+ * the text cannot show, so the caller can show them another way. The leaves highlights are
+ * placed in are the ones a selection's place is read from: the text gives them to
+ * `content/selection.ts` (`readingOrder`) and marks each text leaf it draws (`leafAt`).
  */
 import { StickyNote } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAsync } from "../../app/useAsync";
 import { MAX_TEX, loadKatex, renderMath } from "../katex";
 import type { HighlightPlace } from "../../../core";
-import { highlightPiece, notText } from "../selection";
+import { highlightPiece, leafAt, readingOrder } from "../selection";
 import { UNMATCHED, placeQuotes, type Piece } from "./spans";
 import { parse, type Block, type Inline } from "./parse";
 
@@ -33,8 +35,8 @@ export interface ProseMark {
   readonly noted: boolean;
 }
 
-/** How the highlights fall in one text: each leaf node's marked pieces. Null when there are none to draw. */
-type Drawing = { readonly at: ReadonlyMap<Inline, number>; readonly pieces: readonly (readonly Piece[])[]; readonly noted: ReadonlySet<string> } | null;
+/** How the highlights fall in one text: its leaves, which leaf each text node is, and each leaf's marked pieces. Null for a line, which is never highlighted. */
+type Drawing = { readonly leaves: readonly string[]; readonly at: ReadonlyMap<Inline, number>; readonly pieces: readonly (readonly Piece[])[]; readonly noted: ReadonlySet<string> } | null;
 
 /** The text's leaves in reading order (each text and inline code node), a space for each break between blocks, and a stand-in for each formula. */
 function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, number> } {
@@ -72,11 +74,10 @@ function leavesOf(tree: readonly Block[]): { leaves: string[]; at: Map<Inline, n
   return { leaves, at };
 }
 
-function drawing(tree: readonly Block[], marks: readonly ProseMark[]): { drawing: Drawing; missing: string[] } {
-  if (marks.length === 0) return { drawing: null, missing: [] };
+function drawing(tree: readonly Block[], marks: readonly ProseMark[]): { drawing: NonNullable<Drawing>; missing: string[] } {
   const { leaves, at } = leavesOf(tree);
   const { pieces, missing } = placeQuotes(leaves, marks);
-  return { drawing: { at, pieces, noted: new Set(marks.filter((m) => m.noted).map((m) => m.id)) }, missing };
+  return { drawing: { leaves, at, pieces, noted: new Set(marks.filter((m) => m.noted).map((m) => m.id)) }, missing };
 }
 
 /** Which of `marks` the text cannot show (not found in its running text, or the same words as another). */
@@ -112,8 +113,8 @@ function inline(nodes: readonly Inline[], d: Drawing, key: string): ReactNode[] 
   return nodes.map((n, i) => {
     const k = `${key}.${i}`;
     switch (n.t) {
-      case "text": return <Fragment key={k}>{marked(n, n.v, d, k)}</Fragment>;
-      case "code": return <code key={k} className="rounded-chip bg-hover px-1 font-mono text-small">{marked(n, n.v, d, k)}</code>;
+      case "text": return d ? <span key={k} {...leafAt(d.at.get(n)!)}>{marked(n, n.v, d, k)}</span> : <Fragment key={k}>{n.v}</Fragment>;
+      case "code": return <code key={k} {...(d ? leafAt(d.at.get(n)!) : {})} className="rounded-chip bg-hover px-1 font-mono text-small">{marked(n, n.v, d, k)}</code>;
       case "math": return <Maths key={k} tex={n.tex} display={false} />;
       case "br": return <br key={k} />;
       case "strong": return <strong key={k}>{inline(n.c, d, k)}</strong>;
@@ -145,9 +146,7 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
 
 /** A code block: plain at once, coloured when its language's highlighter arrives. */
 function Code({ lang, code }: { lang: string; code: string }) {
-  const key = `${lang}\n${code}`;
-  const [done] = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)).then((runs) => ({ key, runs })), [key]);
-  const runs = done?.key === key ? done.runs : null;
+  const runs = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)), [], { key: `${lang}\n${code}` })[0];
   return (
     <pre data-testid="code-block" data-lang={lang} tabIndex={0} aria-label={lang === "" ? "Code" : `Code, ${lang}`} className="overflow-x-auto rounded-row border border-line bg-recessed p-3 font-mono text-small leading-[1.5]">
       <code>{runs ? runs.map((r, i) => (r.cls === "" ? r.text : <span key={i} className={r.cls}>{r.text}</span>)) : code}</code>
@@ -167,13 +166,13 @@ function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
 }
 
 function Drawn({ source }: { source: string }) {
-  // What came back is kept with the source it was drawn for, and shown only for that source: a new source shows loading, never the last one's picture.
+  // A picture is shown only for the source it was drawn for: a new source shows loading, never the last one's picture; a new theme redraws behind the one shown.
   const theme = useTheme();
-  const [done] = useAsync(
-    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ source, result: { svg } as { svg: string } | "failed" }), () => ({ source, result: "failed" as const })),
-    [source, theme],
+  const [state] = useAsync<{ svg: string } | "failed">(
+    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ svg }), () => "failed"),
+    [theme],
+    { key: source },
   );
-  const state = done?.source === source ? done.result : null;
   if (state === "failed") {
     return (
       <div data-testid="diagram-failed" className="flex flex-col gap-1.5">
@@ -224,7 +223,7 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
       case "key":
         return (
           <aside key={k} data-testid="key-idea" aria-label="Key idea" className="flex flex-col gap-1 rounded-row border border-line bg-recessed px-3.5 py-2.5">
-            <span {...notText()} className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
+            <span className="text-eyebrow font-semibold uppercase text-faint">Key idea</span>
             <div className="flex flex-col gap-2 text-ink">{blocks(b.c, marks, k)}</div>
           </aside>
         );
@@ -240,7 +239,8 @@ function blocks(list: readonly Block[], marks: Drawing, key: string, tight = fal
  */
 export function Prose({ text, marks = NONE, lead = false }: { text: string; marks?: readonly ProseMark[]; lead?: boolean }) {
   const tree = parse(text);
-  return <div className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(tree, drawing(tree, marks).drawing, "p")}</div>;
+  const d = drawing(tree, marks).drawing;
+  return <div {...readingOrder(d.leaves)} className={lead ? "flex min-w-0 flex-col gap-3 text-title font-normal leading-[1.6] text-soft" : "flex min-w-0 flex-col gap-3 text-body leading-[1.6]"}>{blocks(tree, d, "p")}</div>;
 }
 const NONE: readonly ProseMark[] = [];
 
