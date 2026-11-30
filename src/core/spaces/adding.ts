@@ -31,24 +31,26 @@ export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkAp
     try {
       const space = record.space(spaceId);
       const before = await space.state();
-      if (!store.live(job)) return null;
       const area = before.areas.find((a) => a.id === areaId);
       if (!area) return (failed({ code: "RECORD", message: GONE }), null);
       const problem = newIdeaProblem(before, title);
       if (problem) return (failed({ code: "RECORD", message: problem }), null);
       const everyIdea = before.areas.flatMap((a) => a.ideas.map((i) => i.title));
-      const draft = deps.drafting.idea(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
-        (idea) => {
-          keyPoints = idea.keyPoints;
-          drafted();
-        },
-        (said) => {
-          thoughts = said;
-          drafted();
-        },
+      // Asked only if not stopped (or its Space gone) while the Space was read.
+      const draft = store.ask(job, () =>
+        deps.drafting.idea(
+          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, siblings: area.ideas.map((i) => i.title), known: everyIdea, title, about },
+          (idea) => {
+            keyPoints = idea.keyPoints;
+            drafted();
+          },
+          (said) => {
+            thoughts = said;
+            drafted();
+          },
+        ),
       );
-      job.stop = draft.stop;
+      if (!draft) return null;
       const done = await draft.result;
       if (!store.live(job)) return null;
       // The duplicate check holds for the tidied name too: an idea the Space has is refused, as the learner's own name would be.

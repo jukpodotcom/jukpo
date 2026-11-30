@@ -56,23 +56,25 @@ export function createAreaWork(store: WorkStore, deps: WorkDeps, overview: Overv
       const before = await space.state();
       const area = before.areas.find((a) => a.id === areaId);
       if (!area || area.ideas.length > 0) return show(job, null); // gone, or opened meanwhile: the page already shows what is true
-      if (!store.live(job)) return; // stopped while the Space was being read: it asks nothing
       const everyIdea = before.areas.flatMap((a) => a.ideas);
       const known = everyIdea.map((i) => i.title);
       const titleOf = new Map(everyIdea.map((i) => [i.id as string, i.title]));
       const links = everyIdea.flatMap((i) => i.buildsOn.flatMap((on) => (titleOf.has(on) ? [[i.title, titleOf.get(on)!] as const] : [])));
-      const draft = deps.drafting.ideas(
-        { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links, named: named.has(areaId) },
-        (next) => {
-          ideas = next;
-          drafted();
-        },
-        (said) => {
-          thoughts = said;
-          drafted();
-        },
+      // Asked only if not stopped while the Space was read (or while waiting in line).
+      const draft = store.ask(job, () =>
+        deps.drafting.ideas(
+          { space: before.title, area: { title: area.title, afterThis: area.afterThis }, otherAreas: before.areas.filter((a) => a.id !== areaId).map((a) => a.title), known, links, named: named.has(areaId) },
+          (next) => {
+            ideas = next;
+            drafted();
+          },
+          (said) => {
+            thoughts = said;
+            drafted();
+          },
+        ),
       );
-      job.stop = draft.stop;
+      if (!draft) return;
       const done = await draft.result;
       if (!store.live(job)) return;
       show(job, { phase: "writing", ideas: done.ideas, error: null });

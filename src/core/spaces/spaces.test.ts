@@ -215,6 +215,15 @@ describe("drafting the areas of a Space that has none", () => {
     expect(w.work.state().areaDrafts).toEqual({});
     expect((await w.record.space(id).state()).areas).toEqual([]);
   });
+  it("Stop pressed while the Space is still being read asks no model", async () => {
+    const w = await world(() => [SPACE]);
+    const id = await w.record.createSpace({ title: "Chess" });
+    const done = w.work.draftAreas(id);
+    w.work.stopAreaDraft(id);
+    await done;
+    expect(w.port.models.requests).toEqual([]);
+    expect(w.work.state().areaDrafts).toEqual({});
+  });
   it("writes nothing when areas arrived while it drafted", async () => {
     const w = await world(() => [SPACE]);
     const id = await w.record.createSpace({ title: "Chess" });

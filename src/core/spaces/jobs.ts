@@ -5,7 +5,8 @@
  * Hides: that a job and what it shows are kept in step. A job changes the state only while it is the live job of
  * its kind for its area or Space; putting what it shows away (`show(job, null)`), ending it (`end`), or a new job of
  * its kind for the same area or Space makes it no longer live. Work that settles after it was ended (stopped, its
- * Space gone, begun again) is told so by `live`, and changes nothing.
+ * Space gone, begun again) is told so by `live`, and changes nothing. And that a job's model request is its own: it
+ * is started through the job (`ask`) only while the job is live, and ending the job stops it, whenever either comes.
  *
  * What a caller may rely on: `end` is safe at any moment, on any job, live or not; `forget` ends every job of a
  * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. A write of any of
@@ -27,8 +28,6 @@ export interface Job<K extends Kind = Kind> {
   /** The area or Space it is about: one live job of a kind for each. */
   readonly key: string;
   readonly space: SpaceId;
-  /** Ends the model's reply (safe at any moment): the job sets it when it asks for one. */
-  stop: () => void;
   /** Whether the learner asked for it, rather than it being prepared ahead (only a big picture ever is). */
   asked: boolean;
 }
@@ -44,6 +43,11 @@ export interface WorkStore {
   /** The live job of a kind for an area or Space, if there is one. */
   job<K extends Kind>(kind: K, key: string): Job<K> | undefined;
   live(job: Job): boolean;
+  /**
+   * Starts the job's model request: `start` is called only while the job is live, and what it makes is stopped when the job
+   * ends. Answers that, or null if the job had already ended (stopped while its Space was read, say): then nothing is asked.
+   */
+  ask<R extends { stop(): void }>(job: Job, start: () => R): R | null;
   /** Changes what a live job shows; null puts it away, and the job with it. Does nothing for a job no longer live. */
   show<K extends keyof Shown>(job: Job<K>, next: Shown[K][string] | null): void;
   /** Ends a job: its reply is stopped and what it shows is put away, so nothing it does later is shown or written. */
@@ -67,6 +71,8 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
   let state = initial;
   const listeners = new Set<() => void>();
   const jobs = new Map<string, Job>();
+  /** The model request of each job that has asked: what `end` stops. */
+  const requests = new WeakMap<Job, { stop(): void }>();
 
   const set = (change: Partial<SpaceWork>) => {
     state = { ...state, ...change };
@@ -81,7 +87,7 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
   const end = (job: Job) => {
     if (!live(job)) return;
     jobs.delete(idOf(job.kind, job.key));
-    job.stop();
+    requests.get(job)?.stop();
     if (job.kind !== "overview") put(job.kind as keyof Shown, job.key, null);
   };
 
@@ -94,12 +100,18 @@ export function createWorkStore(initial: SpaceWork): WorkStore {
       return () => void listeners.delete(listener);
     },
     begin(kind, key, space, asked = true) {
-      const job = { kind, key, space, stop: () => {}, asked };
+      const job = { kind, key, space, asked };
       jobs.set(idOf(kind, key), job);
       return job;
     },
     job: (kind, key) => jobs.get(idOf(kind, key)) as Job<typeof kind> | undefined,
     live,
+    ask(job, start) {
+      if (!live(job)) return null;
+      const request = start();
+      requests.set(job, request);
+      return request;
+    },
     show(job, next) {
       if (!live(job)) return;
       if (next === null) jobs.delete(idOf(job.kind, job.key));

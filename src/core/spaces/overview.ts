@@ -46,9 +46,9 @@ export function createOverview(store: WorkStore, deps: WorkDeps): Overview {
         if (ahead && !(await deps.models.workSettings()).prepareAhead) return;
         const space = record.space(spaceId);
         const state = await space.state();
-        if (state.overview || state.areas.length === 0 || !store.live(job)) return;
-        const drafting = deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== UNSORTED).map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, { asked: () => job.asked, distance: distance(spaceId) });
-        job.stop = drafting.stop;
+        if (state.overview || state.areas.length === 0) return;
+        const drafting = store.ask(job, () => deps.drafting.overview({ space: state.title, areas: state.areas.filter((a) => a.id !== UNSORTED).map((a) => ({ title: a.title, afterThis: a.afterThis, ideas: a.ideas.map((i) => i.title) })) }, { asked: () => job.asked, distance: distance(spaceId) }));
+        if (!drafting) return;
         const draft = await drafting.result;
         if (!store.live(job)) return;
         // Model Markdown, stored as it came: whatever renders it later must not render raw HTML or load remote images.

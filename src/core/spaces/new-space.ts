@@ -153,14 +153,17 @@ export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview:
       drafted();
       try {
         const title = (await space.state()).title;
-        const draft = deps.drafting.space(title, (partial) => {
-          areas = shownAreas(`r${spaceId}`, partial.areas);
-          drafted();
-        }, (said) => {
-          thoughts = said;
-          drafted();
-        });
-        job.stop = draft.stop;
+        // Asked only if not stopped while the Space was read.
+        const draft = store.ask(job, () =>
+          deps.drafting.space(title, (partial) => {
+            areas = shownAreas(`r${spaceId}`, partial.areas);
+            drafted();
+          }, (said) => {
+            thoughts = said;
+            drafted();
+          }),
+        );
+        if (!draft) return;
         const done = await draft.result;
         if (!store.live(job)) return; // ended by the learner or by the Space going
         show(job, { phase: "writing", areas: shownAreas(`r${spaceId}`, done.areas), error: null });
