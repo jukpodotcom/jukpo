@@ -351,6 +351,14 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     const refused = writeRefusal(frozen, space, write);
     if (refused) throw refused;
   };
+  /** In the queue: `sid` as its scope reads now, if it may be changed; else `guard`'s refusal. Every Space a change writes to is checked before the first line. */
+  const writable = async (sid: SpaceId): Promise<SpaceState> => {
+    const scope = ctx.scope(sid);
+    await scope.refresh();
+    const state = view(scope.fold, sid, rules);
+    guard(state);
+    return state;
+  };
   const mk = <P extends string>(prefix: P) => newId(prefix, port.random);
 
   /** Copies events written to a deleted Space after its delete to this device's `orphans/`, once, and says what was found. */
@@ -608,14 +616,13 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
     async splitSpace(source, parts, opts) {
       guard();
       const into = parts.map(() => mk("s"));
-      const before = await space(source).state();
-      const { kind } = before;
       // One event retires the source and makes every successor: a crash cannot leave one without the other.
       await ctx.serial(async () => {
         await ctx.refreshAll();
+        const { kind, areas } = await writable(source);
         // Only the areas the plan placed: if another device added, removed or deleted one since, nothing is written.
         if (opts?.expect) {
-          const now = view(ctx.scope(source).fold, source, ctx.rules).areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
+          const now = areas.filter((a) => a.id !== UNSORTED).map((a) => a.id as string);
           if (now.length !== opts.expect.length || !opts.expect.every((a) => now.includes(a))) throw new RecordError("stale", "the Space's areas are not what the split was worked out from");
         }
         await ctx.scope(source).append([{ kind: "space.split", from: source, into: parts.map((p, i) => ({ space: into[i]!, title: p.title, spaceKind: kind, areas: p.areas })) }]);
@@ -634,6 +641,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       // a source still live (and read by the target too), never a source retired with nothing reading it.
       await ctx.serial(async () => {
         await ctx.refreshAll();
+        for (const sid of [target, ...from]) await writable(sid);
         await ctx.scope(target).append([{ kind: "space.merge", from, into: target }], from.map((s) => ctx.scope(s)));
       });
     },

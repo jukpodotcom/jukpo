@@ -1127,6 +1127,28 @@ describe("what is unknown", () => {
   });
 });
 
+describe("splitting and merging Spaces that cannot be changed", () => {
+  const newer = JSON.stringify({ id: "e_00000000zzzy", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "idea.explode", map: true });
+
+  it("an archived Space, or one made by a newer Jukpo, is neither split, merged, nor merged into: nothing is written", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const archived = await oneSpace(record);
+    const live = await oneSpace(record);
+    const fromNewer = await oneSpace(record);
+    await record.archiveSpace(archived.id);
+    port.record.put(`spaces/${fromNewer.id}/log/d_00000000zzzz/2026-11.jsonl`, `${newer}\n`);
+    const before = port.record.calls.length;
+    for (const source of [archived, fromNewer]) {
+      await expect(record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])).rejects.toMatchObject({ code: "read-only" });
+      await expect(record.mergeSpaces([source.id], live.id)).rejects.toMatchObject({ code: "read-only" });
+      await expect(record.mergeSpaces([live.id], source.id)).rejects.toMatchObject({ code: "read-only" });
+    }
+    expect(port.record.calls.length).toBe(before);
+    expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual([[archived.id, "archived"], [live.id, "live"], [fromNewer.id, "live"]].sort());
+  });
+});
+
 describe("a question of a shape a reader does not know", () => {
   const line = (question: object) => JSON.stringify({ id: "e_00000000zzzz", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "question.add", map: true, by: { provider: "openai", model: "m" }, question });
   const base = { id: "q_00000000zzzz", keyPoints: ["k_000000000001"], type: "recall", taughtBy: { sentence: "s" } };
