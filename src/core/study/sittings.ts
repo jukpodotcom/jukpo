@@ -282,10 +282,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
         // The idea session is the sitting's to open: not for a sitting that has ended or closed.
         if (!going(g)) return;
-        await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
+        const sat = await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
-        const step = deps.study.state()?.step;
-        if (step?.kind === "practice" && step.ask === null) {
+        // A question that could not be loaded is the sitting's error: Try again plans this step again.
+        if (sat.to === "failed") return void publish({ error: sat.error });
+        if (sat.to === "unavailable") {
           // No question to give: it is passed over, and not asked for again.
           r.visit.done(item, null);
           return advance(g);

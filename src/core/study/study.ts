@@ -83,6 +83,7 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn } from "../record/replay";
 import type { Grade, HighlightPlace, LessonRead } from "../types";
 import type { Grader } from "./grader";
+import { learnerMessage } from "../learner-message";
 import { along, lookAt, NO_TRAIL, type LessonShape } from "./plan";
 import type { IdeaSession, Notice, Sit, Step } from "./session";
 import { createScreen, type Current, type Read, type Work } from "./screen";
@@ -106,6 +107,9 @@ const KNOW_IT = {
 export const lessonParked = (lesson: LessonState | null, prepareAhead: boolean | null): boolean =>
   lesson?.phase === "writing" && prepareAhead === false && !lesson.preview && !lesson.status;
 
+/** What came of opening a sitting's question (`Study.sit`). */
+export type Sat = { readonly to: "ready" } | { readonly to: "unavailable" } | { readonly to: "failed"; readonly error: string };
+
 export interface Study {
   state(): IdeaSession | null;
   subscribe(listener: () => void): () => void;
@@ -113,8 +117,11 @@ export interface Study {
   open(space: SpaceId, idea: IdeaId): Promise<void>;
   /** The page was left (or the window is going): the session ends at once, and the grading of what waits is asked for, not waited on. */
   leave(): Promise<void>;
-  /** A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. */
-  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<void>;
+  /**
+   * A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. Only "ready" puts a
+   * question on screen; "unavailable" has none to give, and "failed" could not load one (`error` says why, for the sitting to show).
+   */
+  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<Sat>;
   /** A sitting's lesson: opens the idea for the sitting and starts or goes on from its card. */
   sitLesson(space: SpaceId, idea: IdeaId, sitting: SittingId): Promise<void>;
   /** Starts the lesson, or goes on from the card it was left at. */
@@ -286,13 +293,14 @@ export function createStudy(deps: StudyDeps): Study {
   /** What practice.ts is told: the idea and the Space as they stand, what this session asked, and the sitting's ask. */
   const practiceAt = (r: Read, w: Work): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: w.round.asked, sit: w.sit });
 
-  const askNext = async ({ s: { space, idea }, w, g }: Current): Promise<void> => {
+  /** Puts the next question on screen: "unavailable" when there is none to ask (or the idea is no longer open). */
+  const askNext = async ({ s: { space, idea }, w, g }: Current): Promise<"ready" | "unavailable"> => {
     const r = await read();
-    if (!live(g) || !r) return;
+    if (!live(g) || !r) return "unavailable";
     const next = askOn(practiceAt(r, w));
     if (next.to === "nothing") {
       setStep(g, { kind: "practice", ask: null });
-      return;
+      return "unavailable";
     }
     // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land. Only when the
     // bank is short (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
@@ -313,8 +321,9 @@ export function createStudy(deps: StudyDeps): Study {
     w.round.put(q.id);
     deps.reads.hide(idea);
     const ask = await asking(r.state, idea, q, false);
-    if (!live(g)) return;
+    if (!live(g)) return "unavailable";
     setStep(g, { kind: "practice", ask });
+    return "ready";
   };
 
   const study: Study = {
@@ -330,16 +339,21 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sit(space, idea, ask) {
       const g = await enter(space, idea, ask.sitting);
-      await intent(async (c) => {
-        if (c.g !== g) return;
+      return intent<Sat>(async (c) => {
+        if (c.g !== g) return { to: "unavailable" };
         c.w.sit = ask;
         c.w.run = null;
         // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
         c.w.trail = NO_TRAIL;
         if (c.s.look) emit({ look: null });
-        c.w.lesson ??= await lessonOf();
-        await askNext(c);
-      });
+        try {
+          c.w.lesson ??= await lessonOf();
+          return { to: await askNext(c) };
+        } catch (e) {
+          // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
+          return { to: "failed", error: learnerMessage(e) };
+        }
+      }, { to: "unavailable" });
     },
 
     async sitLesson(space, idea, sitting) {
@@ -512,7 +526,8 @@ export function createStudy(deps: StudyDeps): Study {
             setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
             return;
           }
-          return askNext(c);
+          await askNext(c);
+          return;
         }
         if (step.kind === "know") return nextKnow(c, step);
         if (step.kind === "reading") {
@@ -522,7 +537,8 @@ export function createStudy(deps: StudyDeps): Study {
         // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
         if (step.kind === "offer") {
           c.w.round.keepOn();
-          return askNext(c);
+          await askNext(c);
+          return;
         }
       });
     },
