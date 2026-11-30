@@ -121,6 +121,32 @@ describe("Spaces", () => {
     expect(moved).toBe(true);
     expect(w.snapshot().route).toEqual({ page: "settings" });
   });
+  it("a learner who goes elsewhere and opens a fresh New space page while the new Space is being listed keeps that page", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    let moved = false;
+    w.subscribe(() => {
+      if (moved || w.snapshot().spaces.length === 0) return;
+      moved = true;
+      w.go({ page: "settings" });
+      w.work.openNewSpace();
+    });
+    expect(await w.work.startNewSpace()).not.toBeNull();
+    expect(moved).toBe(true);
+    expect(w.snapshot().route).toEqual({ page: "settings" });
+    expect(w.work.state().newSpace.open).toBe(true);
+  });
+  it("a learner who leaves the page while it sketches and comes back to it lands on the new Space", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    const made = w.work.startNewSpace();
+    w.go({ page: "settings" });
+    w.work.openNewSpace();
+    const id = (await made)!.id;
+    expect(w.snapshot().route).toEqual({ page: "space", space: id });
+  });
   it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
     const { w, port } = await started();
     const rec = await openRecord(port);

@@ -679,19 +679,36 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
   }
 
-  /** The move at which the learner was last on the New space page: when they opened it, or asked it for a Space. */
-  let newSpaceAt = -1;
+  /**
+   * The request the New space page is making, and the move at which the learner was last on the page showing it: when they asked,
+   * or came back to its sketch or question. A fresh page (any other opening) is not that request's, so it drops it. Null: none.
+   */
+  let newSpaceRequest: { at: number } | null = null;
 
   /**
    * A learner still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. Asked now, as
-   * the Space is ready: the page was shown when it was saved (`here`), and the learner has not moved since they were last on it, so
-   * a move made while it was being saved or listed (or one still being made, into a Space read first) wins.
+   * the Space is ready: the page was shown when it was saved (`here`), it is still this request's page, and the learner has not
+   * moved since they were last on it, so a move made while it was being saved or listed (or one still being made, into a Space
+   * read first), or a fresh page opened meanwhile, wins.
    */
   async function landed(make: () => Promise<{ id: SpaceId; here: boolean } | null>) {
-    newSpaceAt = moves;
+    // A page already sketching refuses a second request: the one under way keeps its landing.
+    if (spaceWork.state().newSpace.stage === "sketch") return make();
+    const mine = { at: moves };
+    newSpaceRequest = mine;
     const made = await make();
-    if (made?.here && moves === newSpaceAt) go({ page: "space", space: made.id });
+    const stays = newSpaceRequest === mine && moves === mine.at;
+    if (newSpaceRequest === mine) newSpaceRequest = null;
+    if (made?.here && stays) go({ page: "space", space: made.id });
     return made;
+  }
+
+  /** The New space page opened: back on the request under way (its sketch or question), or a fresh page that is no request's. */
+  function openNewSpace(): void {
+    const stage = spaceWork.state().newSpace.stage;
+    spaceWork.openNewSpace();
+    if (newSpaceRequest && (stage === "sketch" || stage === "ask")) newSpaceRequest.at = moves;
+    else newSpaceRequest = null;
   }
 
   /** The sitting's page opens as soon as the sitting is under way: its first step (a lesson being written, say) is waited for there. */
@@ -802,10 +819,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     tutor,
     work: {
       ...spaceWork,
-      openNewSpace() {
-        newSpaceAt = moves;
-        spaceWork.openNewSpace();
-      },
+      openNewSpace,
       startNewSpace: () => landed(() => spaceWork.startNewSpace()),
       answerQuestion: (answer) => landed(() => spaceWork.answerQuestion(answer)),
     },
