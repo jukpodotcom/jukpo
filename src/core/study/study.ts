@@ -602,6 +602,8 @@ export function createStudy(deps: StudyDeps): Study {
       // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
       c.w.reporting = true;
       try {
+        // The Space it is made in, taken now: another idea may be open by the time the bank is read.
+        const handle = spaceOf()!;
         const step = c.s.step;
         // What is on screen is what is reported on: a past step looked at, else the step.
         const look = c.s.look;
@@ -618,7 +620,7 @@ export function createStudy(deps: StudyDeps): Study {
           on === "question" && question ? { on: "question", idea, question: question.id, ...(attempt ? { attempt } : {}) }
           : on === "card" && card ? { on: "card", idea, card }
           : { on: "lesson", idea };
-        const retired = await report(spaceOf()!, what, objection, note);
+        const retired = await report(handle, what, objection, note);
         // A question reported as wrong is retired and its answer cancelled; a card or the lesson freezes the idea until a new lesson
         // is written; a question that was not taught stays. What work answers it is the lesson cache's (lessons.ts).
         const q = objection.on === "question" ? question! : null;
