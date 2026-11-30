@@ -8,6 +8,7 @@ import { ev, parsedOf, putLegacyDelete, tid } from "../testing/testkit";
 import { eraseCheck, eraseSpaceWith, markerPath, markerText, writeGuard } from "./erase";
 import { checkArgs } from "../../desktop/bridge";
 import type { AreaId, SpaceId } from "../ids";
+import { SPACE_NOTEBOOK } from "../notes/notes";
 
 const S = tid("s", 1);
 const create = ev({ kind: "space.create", space: S, title: "Stoicism" }, { h: 1 });
@@ -81,6 +82,19 @@ describe("the record's Archive", () => {
     expect(back.areas.flatMap((a) => a.ideas).map((i) => i.title)).toEqual(["Dichotomy"]);
     const kinds = port.record.paths().flatMap((p) => (port.record.text(p) ?? "").split("\n")).filter((l) => l.includes('"space.archive"') || l.includes('"space.unarchive"'));
     expect(kinds).toHaveLength(2);
+  });
+
+  it("an archived Space's notes can be read, but not written or started", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space, idea } = await oneSpace(record);
+    const note = await space.startNote(SPACE_NOTEBOOK);
+    await record.archiveSpace(id);
+    const files = new Map(port.record.paths().map((p) => [p, port.record.text(p)]));
+    expect((await space.readNote(SPACE_NOTEBOOK)).text).toBe(note.text);
+    await expect(space.writeNote(SPACE_NOTEBOOK, "# Stoicism\n\nmine\n", note)).rejects.toMatchObject({ code: "read-only" });
+    await expect(space.startNote({ idea })).rejects.toMatchObject({ code: "read-only" });
+    expect(new Map(port.record.paths().map((p) => [p, port.record.text(p)]))).toEqual(files);
   });
 
   it("Delete forever refuses a live Space, says why, and touches nothing", async () => {
