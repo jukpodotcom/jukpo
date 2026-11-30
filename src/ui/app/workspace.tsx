@@ -10,9 +10,9 @@
  *
  * What stays in a component's own `useState` is only what no one else needs
  * and the core should not remember: whether a menu or the search is open, what
- * has been typed in a field, whether the sidebar is collapsed, a drag in
- * progress. Anything that survives a restart, or that two screens must agree on,
- * is the workspace's.
+ * has been typed in a field, a drag in progress. Anything that survives a
+ * restart, or that two screens must agree on, is the workspace's: whether the
+ * sidebar is collapsed is, as it is remembered on this device.
  */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { IdeaSession, SittingState, Snapshot, SpaceWork, TutorState, Workspace } from "../../core";
