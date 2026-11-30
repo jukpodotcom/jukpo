@@ -32,7 +32,7 @@ const openStoicism = async (win: Page) => {
   if (await rail(win).isVisible()) await rail(win).getByRole("button").click();
   await expect(panel(win)).toBeVisible();
 };
-const editor = (win: Page, note: string) => win.locator(`[data-note="${note}"] .cm-content`);
+const editor = (win: Page, note: string) => win.locator(`[data-note="${note}"]`).getByTestId("note-text");
 const picker = (win: Page) => panel(win).getByTestId("note-picker");
 /** Chooses a note from the picker by its title. */
 const pick = async (win: Page, title: string) => {
@@ -113,14 +113,14 @@ test("an idea's note is started from the picker or the areas list, ready to type
     const empty = panel(win).getByTestId("no-note");
     await expect(empty).toContainText("No note for Premeditation yet");
     await empty.getByRole("button", { name: "Start a note" }).click();
-    await expect(panel(win).locator(".cm-content")).toBeFocused();
+    await expect(panel(win).getByTestId("note-text")).toBeFocused();
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("Imagine it going wrong.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
     // Add a note from an idea in the areas list: made and shown, the cursor in it.
     await win.getByRole("button", { name: "Add a note to Virtue" }).click();
     await expect(picker(win)).toContainText("Virtue");
-    await expect(panel(win).locator("section[aria-label='Virtue'] .cm-content")).toBeFocused();
+    await expect(panel(win).locator("section[aria-label='Virtue']").getByTestId("note-text")).toBeFocused();
     await win.keyboard.press("ControlOrMeta+End");
     await win.keyboard.type("The only good.");
     await expect(panel(win).getByTestId("note-status")).toHaveText("Saved");
@@ -294,7 +294,7 @@ test("notes are in the search: the Notes group, the path, and the match in the n
     // A note opens on All notes, the cursor in it.
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
-    await expect(win.getByTestId("note-pane").locator("section[aria-label='Dichotomy'] .cm-content")).toBeFocused();
+    await expect(win.getByTestId("note-pane").locator("section[aria-label='Dichotomy']").getByTestId("note-text")).toBeFocused();
   } finally {
     await launched.close();
   }
@@ -325,6 +325,7 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     await expect(find).toBeFocused();
     await find.fill("gamma");
     await win.keyboard.press("Enter");
+    // The match is marked: CodeMirror's own mark (the find is the library's; nothing of the app's draws it).
     await expect(editor(win, "space").locator(".cm-searchMatch").first()).toBeVisible();
     await win.keyboard.press("Escape");
     // Shift+Tab leaves the editor (it is no trap) for the panel's header; the picker is worked from the keyboard.
@@ -343,7 +344,7 @@ test("the keyboard path: Tab reaches the panel's controls and its editor, undo a
     await win.keyboard.type("dich");
     await win.keyboard.press("Enter");
     await expect(picker(win)).toContainText("Dichotomy");
-    await expect(panel(win).locator("section[aria-label='Dichotomy'] .cm-content")).toBeFocused();
+    await expect(panel(win).locator("section[aria-label='Dichotomy']").getByTestId("note-text")).toBeFocused();
   } finally {
     await launched.close();
   }

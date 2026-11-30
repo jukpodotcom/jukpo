@@ -168,7 +168,7 @@ test("words selected with the keyboard in the idea's note: Ctrl+Shift+A, announc
     await open(win);
     // Opened from the keyboard, the cursor in the note; the last line selected with Shift+Home.
     await win.keyboard.press("Control+Shift+N");
-    const editor = win.getByTestId("notes-panel").locator(".cm-content").first();
+    const editor = win.getByTestId("notes-panel").getByTestId("note-text").first();
     await expect(editor).toBeFocused();
     await win.keyboard.press("Control+End");
     await win.keyboard.press("Shift+Home");

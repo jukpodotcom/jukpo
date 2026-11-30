@@ -56,7 +56,7 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     // The notices rise above the pill while it shows; the band it floats over is always there. The pill sets the space in an
     // effect after it is drawn, so the space is waited for, not read the moment the pill appears.
     await expect.poll(() => pillSpace(win)).toBe("52px");
-    await expect(win.locator(".pane-foot")).toHaveCount(1);
+    await expect(win.getByTestId("pane-foot")).toHaveCount(1);
     // A screen reader hears what the learner asked for start, never the seconds.
     await expect(win.getByTestId("activity-announce")).toContainText("Started: Writing the lesson for Vnodes.");
     await expect(win.getByTestId("activity-announce")).not.toHaveText(/\d+ s\b/);
@@ -216,13 +216,13 @@ test("leaves fall once when work finishes, the Appearance switch removes them an
     await win.getByRole("button", { name: "Start the lesson" }).click();
     await expect(pill.getByTestId("pill-line")).toBeVisible({ timeout: 15_000 });
     // When the work ends and the pill is quiet again, three leaves fall.
-    await expect(leaves.locator(".pill-leaf")).toHaveCount(3, { timeout: 90_000 });
+    await expect(leaves.getByTestId("pill-leaf")).toHaveCount(3, { timeout: 90_000 });
     await toAppearance(win);
     await win.getByRole("switch", { name: "Falling leaves" }).click();
     await expect(leaves).toHaveCount(0);
     await expect.poll(() => savedLeaves(launched.home)).toBe(false);
     await win.getByRole("switch", { name: "Falling leaves" }).click();
-    await expect(leaves.locator(".pill-leaf")).toHaveCount(3);
+    await expect(leaves.getByTestId("pill-leaf")).toHaveCount(3);
     // Reduce motion overrides the switch.
     await win.getByRole("switch", { name: "Reduce motion" }).click();
     await expect(leaves).toHaveCount(0);

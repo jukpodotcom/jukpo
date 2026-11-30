@@ -13,7 +13,7 @@ const areas = (prefix: string) => Object.fromEntries(Array.from({ length: 8 }, (
 
 const open = (win: Page, space: string) => win.locator(`aside [data-space="${space}"]`).first().click();
 const toggle = (win: Page, area: string) => win.getByRole("button", { name: `the ideas of ${area}` });
-const scroller = (win: Page) => win.locator("[data-area]").first().evaluateHandle((el) => el.closest(".overflow-y-auto")!);
+const scroller = (win: Page) => win.locator("[data-area]").first().evaluateHandle((el) => el.closest('[data-testid="page-body"]')!);
 const scrollTop = async (win: Page) => (await scroller(win)).evaluate((el) => el.scrollTop);
 
 test("a Space is found as it was left, each Space on its own, the full graph too; a search result still wins", async () => {

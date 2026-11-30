@@ -81,7 +81,7 @@ export default function Editor({ value, label, onChange, onBlur, onFocus, autoFo
       editorTheme,
       EditorView.lineWrapping,
       placeholder("Write in your own words…"),
-      EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true" }),
+      EditorView.contentAttributes.of({ "aria-label": label, "aria-multiline": "true", "data-testid": "note-text" }),
       keymap.of([...noteKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((t) => t.annotation(external))) handlers.current.onChange(u.state.sliceDoc());

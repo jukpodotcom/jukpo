@@ -14,7 +14,7 @@ async function openNotebook(win: Page) {
   await expect(panel.or(rail)).toBeVisible();
   if (await rail.isVisible()) await rail.getByRole("button").click();
   await expect(panel).toBeVisible();
-  const content = win.locator("[data-note='space'] .cm-content");
+  const content = win.locator("[data-note='space']").getByTestId("note-text");
   await content.click();
   return { panel, content };
 }
