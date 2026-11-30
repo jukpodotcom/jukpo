@@ -37,7 +37,7 @@
  * title: of an earlier idea in this reply or of one the Space already has (`known`); the caller turns it
  * into an id.
  */
-import type { IdeaKind } from "../types";
+import { IDEA_KINDS, type IdeaKind } from "../types";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { sameKey } from "../record/names";
@@ -78,7 +78,7 @@ export const SANE_IDEAS = 60;
 const MIN_KEY_POINTS = 2;
 const MAX_KEY_POINTS = 4;
 const MAX_BACKLINKS = 8;
-const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
+const KINDS = IDEA_KINDS;
 
 export const IDEAS_TASK = "area.open";
 export const REDRAFT_TASK = "area.redraft";

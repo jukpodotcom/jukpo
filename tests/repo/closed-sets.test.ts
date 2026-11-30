@@ -1,22 +1,28 @@
 /**
  * Proves each closed set of words the app decides once is spelled out only by the module that owns it: the Unsorted area's
- * id, the Space notebook's key and title, and the lesson opener kinds. Anywhere else in src a copy is a second place one change
- * would have to edit, so it imports the owner's constant instead. Test files may spell a value out to pin it, and are not read.
+ * id, the Space notebook's key and title, the lesson opener kinds, the idea kinds, the question types, the marks, the device
+ * drafts folder and the event envelope's version. Anywhere else in src a copy is a second place one change would have to edit,
+ * so it imports the owner's constant instead. Test files may spell a value out to pin it, and are not read.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** Every source file under `dir`, test files left out. */
+/** Every source file under `dir`, test files and the test scaffolding in core/testing (which pins values too) left out. */
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
-    if (e.isDirectory()) return sources(path);
+    if (e.isDirectory()) return path.split("\\").join("/") === "src/core/testing" ? [] : sources(path);
     return /\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [path] : [];
   });
 }
 
 const OPENER = `["'](?:hook|problem|worked|take)["']`;
+const KIND = `["'](?:fact|concept|procedure|viewpoint)["']`;
+const TYPE = `["'](?:recall|apply|tellApart|spotError|transfer)["']`;
+const MARK = `["'](?:gotIt|mostly|partly|notYet)["']`;
+/** A list or union of `n` or more of one set's words. */
+const run = (word: string, n: number) => new RegExp(`(?:${word}\\s*[,|]\\s*){${n - 1}}${word}`);
 
 const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] }[] = [
   { what: "the Unsorted area's id", owner: "src/core/record/replay.ts", patterns: [/["'`]unsorted["'`]/] },
@@ -32,6 +38,13 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
     // A list or union of them, or a chain of comparisons that spells them out one by one.
     patterns: [new RegExp(`(?:${OPENER}\\s*[,|]\\s*){3}${OPENER}`), new RegExp(`!==\\s*${OPENER}\\s*&&[^\\n]*!==\\s*${OPENER}`)],
   },
+  { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4)] },
+  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own.
+  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`)] },
+  { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },
+  // A path or folder name in code; comments may name it, and the notes file's own "drafts" field is another word.
+  { what: "the device drafts folder", owner: "src/core/device/device-files.ts", patterns: [/^(?!\s*(?:\*|\/\/)).*(?<!\[)["'`]drafts[/"'`]/] },
+  { what: "the event envelope's version", owner: "src/core/record/events.ts", patterns: [/\bv:\s*\d/] },
 ];
 
 const files = sources("src").map((path) => ({ path: path.split("\\").join("/"), text: readFileSync(path, "utf8") }));

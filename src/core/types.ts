@@ -18,13 +18,20 @@ import type { LessonId } from "./record/lesson-id";
 export type { LessonId };
 
 export type By = "learner" | "model";
-export type IdeaKind = "fact" | "concept" | "procedure" | "viewpoint";
+/** The kinds of idea: the one list the type, the event check and the model replies' readers are made from. */
+export const IDEA_KINDS = ["fact", "concept", "procedure", "viewpoint"] as const;
+export type IdeaKind = (typeof IDEA_KINDS)[number];
 export type SpaceKind = "knowledge" | "skill";
 /** How a lesson opens (by the idea's kind: teaching/lesson.ts). The one list the type, the event check and the lesson file's reader are made from. */
 export const OPENERS = ["hook", "problem", "worked", "take"] as const;
 export type Opener = (typeof OPENERS)[number];
 export const isOpener = (x: unknown): x is Opener => (OPENERS as readonly unknown[]).includes(x);
-export type Mark = "gotIt" | "mostly" | "partly" | "notYet";
+/** How well an answer met a key point: the one list the type, the event check and the grading reader are made from. */
+export const MARKS = ["gotIt", "mostly", "partly", "notYet"] as const;
+export type Mark = (typeof MARKS)[number];
+/** The mechanics a question can test: the one list the type, the event check and the bank reader are made from. */
+export const QUESTION_TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
 /**
  * How the record names each provider (`ModelRef`, and the events that carry one). The port's `claude` is written
  * "claude-code", as every log so far says it: a name once written never changes. `refOf` and `providerOf` (models.ts) translate.
@@ -104,7 +111,7 @@ export interface LessonRead {
 interface QuestionBase {
   readonly id: QuestionId;
   readonly keyPoints: KeyPointId[];
-  readonly type: "recall" | "apply" | "tellApart" | "spotError" | "transfer";
+  readonly type: QuestionType;
   readonly context?: string;
   /** The way the question is put, when it is one of the framings of the mechanic it already is: predict what happens, teach it to a beginner, recall it from a cue. */
   readonly frame?: "predict" | "teach" | "cue";

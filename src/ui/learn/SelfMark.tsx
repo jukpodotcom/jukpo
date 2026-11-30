@@ -14,7 +14,7 @@
  * side by side (ruled down the middle), one ruled row per point, and the foot
  * with Save and the host's way out.
  */
-import { MARK_WORDS, selfGrade, selfMarks, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
+import { MARK_WORDS, MARKS, selfGrade, selfMarks, type Grade, type KeyPointId, type Mark, type MustHaveId } from "../../core";
 import { useState, type ReactNode } from "react";
 import { ActivityHeader } from "../components/ActivityHeader";
 import { Button } from "../components/Button";
@@ -35,7 +35,6 @@ export interface SelfMarkValue {
   chosen: Partial<Record<KeyPointId, Mark>>;
 }
 
-const MARKS: readonly Mark[] = ["gotIt", "mostly", "partly", "notYet"];
 const CHOICES = MARKS.map((m) => ({ id: m, label: MARK_WORDS[m] }));
 
 export function SelfMark({ answer, reference, language, points, value, onChange, onDone, rules, note, leave, quiet }: { /** What the learner sent, shown beside the good answer. */ answer: string | null; reference: string | null; /** Set when the answer is code: both answers are drawn as highlighted code. */ language?: string; points: readonly SelfMarkPoint[]; value: SelfMarkValue; onChange(value: SelfMarkValue): void; onDone(grade: Grade): void; rules: { selfMark: { mostly: number } }; /** The head's note (the practice note). */ note?: ReactNode; /** The way out, at the foot. */ leave?: ReactNode; /** More quiet words at the foot's right, before the grader's (a line that more questions are being written). */ quiet?: ReactNode }) {

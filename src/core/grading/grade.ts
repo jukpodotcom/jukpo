@@ -31,7 +31,7 @@
  */
 import type { KeyPointId, EventId } from "../ids";
 import type { Models, Work } from "../models/models";
-import type { Grade, Mark, ModelRef } from "../types";
+import { MARKS as KEPT_MARKS, type Grade, type Mark, type ModelRef } from "../types";
 import { findJson } from "../drafting/json";
 import { asObject, sentence } from "../drafting/text";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
@@ -115,7 +115,7 @@ export const GRADE_ROWS: readonly TaskInfo[] = [
   { id: GRADE_TASK, group: "grading", tier: "standard", thoughts: true, prompt: GRADE_PROMPT, name: "Grade typed answers", line: "Reads what you typed and marks each key point.", activity: { doing: (about) => (about.count === undefined ? "Grading answers" : `Grading ${about.count} ${about.count === 1 ? "answer" : "answers"}`), done: "Answers graded" } },
 ];
 
-const MARKS: readonly (Mark | "untested")[] = ["gotIt", "mostly", "partly", "notYet", "untested"];
+const MARKS: readonly (Mark | "untested")[] = [...KEPT_MARKS, "untested"];
 /** A refusal, thrown from deep in the reading and caught at its edge (`readGrades`), which returns its sentence. */
 class Refused extends Error {}
 const refused = (why: string): Refused => new Refused(`The grading came back in a form that could not be used (${why}). Your answer is kept and will be graded again.`);

@@ -21,11 +21,12 @@
 import type { DeviceFiles } from "../port";
 import { isId, type IdeaId, type QuestionId, type SpaceId } from "../ids";
 import type { LessonId } from "../types";
+import { DRAFTS_FOLDER } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 
 type Files = Pick<DeviceFiles, "readText" | "writeText" | "remove">;
 
-const FOLDER = "drafts";
+const FOLDER = DRAFTS_FOLDER;
 /** The two texts kept per idea: each one's file name ending, and the field naming what it belongs to. */
 const KEPT = {
   draft: { ending: ".json", owner: "question" },

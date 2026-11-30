@@ -21,7 +21,7 @@
  */
 import type { DeviceFiles } from "../port";
 import { settle, type Reads } from "./reads";
-import { DEVICE_FILES, ORPHANS } from "../device/device-files";
+import { DEVICE_FILES, DRAFTS_FOLDER, ORPHANS } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
 import { DEFAULT_RULES } from "../learning/rules";
 import { isObject } from "../record/schema";
@@ -106,7 +106,7 @@ const serializeNotes = (n: DeviceNotes): string => `${JSON.stringify({ format: 1
 /** Unsaved text kept in the device folder: per note, the words and the hash of the note they were written against. */
 export type Stash = Readonly<Record<string, { readonly text: string; readonly base: string }>>;
 
-const stashPath = (space: string) => `drafts/notes-${space}.json`;
+const stashPath = (space: string) => `${DRAFTS_FOLDER}/notes-${space}.json`;
 
 function parseStash(text: string | null): Stash {
   let raw: unknown = null;

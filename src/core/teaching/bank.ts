@@ -36,7 +36,7 @@
  * something that is not there, or nothing in it survived.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import type { IdeaKind } from "../types";
+import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
 import type { TeachingQuestion } from "../record/space";
 import { findJson } from "../drafting/json";
 import { asObject, line, objects, sentence } from "../drafting/text";
@@ -79,8 +79,7 @@ function readLanguage(value: unknown): string | undefined {
   return /^[a-z][a-z0-9+#.-]{0,19}$/.test(name) ? name : undefined;
 }
 
-const TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
-type QuestionType = (typeof TYPES)[number];
+const TYPES = QUESTION_TYPES;
 
 /** An idea's lesson as the filters need it: the opener, then each card's text. */
 export interface LessonText {
