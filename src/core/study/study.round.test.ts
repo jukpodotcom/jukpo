@@ -30,7 +30,7 @@ async function world(options: { reasoned?: boolean } = {}) {
   await space.setTeaching(idea, {
     lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [...(options.reasoned ? [choice(1), choice(2), choice(3)] : [typed(1), typed(2), typed(3), typed(4)]), { ...typed(9), type: "transfer" as const }], questionsBy: MODEL,
+    questions: [{ questions: [...(options.reasoned ? [choice(1), choice(2), choice(3)] : [typed(1), typed(2), typed(3), typed(4)]), { ...typed(9), type: "transfer" as const }], by: MODEL }],
   });
   port.time.now = 1_000 * DAY - 2 * DAY;
   await space.set(idea, { opened: true });

@@ -93,7 +93,7 @@ describe("a lesson with rich text", () => {
 
   it("keeps a table, maths and a diagram, takes out HTML and closes an open fence", () => {
     const r = read(`### Card 1\n${sentenceOf(1)}\n\n| a | b |\n| - | - |\n| 1 | $x$ |\n\n<b>hi</b>\n\n\`\`\`mermaid\nflowchart TD\n  A --> B`);
-    if (typeof r === "string") throw new Error(r);
+    if (typeof r === "string" || !("kind" in r)) throw new Error(JSON.stringify(r));
     if (r.kind !== "lesson") throw new Error("split");
     const text = r.cards[0]!.text;
     expect(text).toContain("| 1 | $x$ |");

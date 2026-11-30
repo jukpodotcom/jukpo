@@ -16,6 +16,7 @@ import { readOverview } from "./drafting/overview";
 import { readBridgeDrafts } from "./drafting/bridges";
 import { readAreaSplit, readIdeaSplit, readSpaceSplit } from "./drafting/splits";
 import { readLesson, type LessonInput } from "./teaching/lesson";
+import { Refusal } from "./models/models";
 import { readCheck } from "./teaching/check";
 import { readBank, readRefill, readWhole, type BankInput, type RefillInput, type WholeInput } from "./teaching/bank";
 import { readGrades, type GradeAsk } from "./grading/grade";
@@ -273,6 +274,7 @@ const ROWS: readonly Row[] = [
       { says: "whose \"points\" lists EVERY key point", reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true) },
       { says: "write 1 typed \"whole-idea\" question", reply: questions(question(1, 0), question(1, 1), whole(), whole({ prompt: "Whole again: use all three together." })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.filter((q) => q.keyPoints.length > 1)).toHaveLength(1) },
       { says: "not more than once for a key point", reply: questions(...[0, 1].map((n) => question(1, n, { form: "typed", language: "python", prompt: `Write code ${n}.`, reference: `print(${n})` }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
+      { says: "at most 15 lines", reply: questions(question(1, 0), question(1, 1, { language: "python", reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
       { says: "Never more than two of one kind", reply: questions(...[0, 1, 2].map((n) => question(1, n, { form: "tap", shape: "sort", prompt: `Sort ${n}.`, groups: ["x", "y"], items: [{ text: `a${n}`, group: "x" }, { text: `b${n}`, group: "y" }, { text: `c${n}`, group: "x" }] }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(2) },
       { says: '"reference"', reply: questions(question(1, 0), question(1, 1, { reference: "" })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
     ],
@@ -298,6 +300,7 @@ const ROWS: readonly Row[] = [
       { says: "lists EVERY key point", reply: questions(whole({ points: ["P1", "P2"] })), becomes: "refused" },
       { says: "typed question", reply: questions(whole({ form: "tap", shape: "choose", options: [{ text: "a", right: true }, { text: "b", wrong: "P1.W1" }, { text: "c", wrong: "P1.W2" }] })), becomes: "refused" },
       { says: "never transfer", reply: questions(whole({ type: "transfer" })), becomes: "refused" },
+      { says: "type apply or tellApart", reply: questions(whole({ type: "recall" })), becomes: "refused" },
     ],
   },
   {
@@ -341,14 +344,19 @@ describe("a task's contract and the reader of its reply", () => {
   for (const row of ROWS) {
     describe(row.task, () => {
       const contract = TASKS.info(row.task).prompt.contract;
+      /** The reader's answer, with a refusal that has a reason as its sentence: refused either way. */
+      const read = (reply: string) => {
+        const got = row.read(reply);
+        return got instanceof Refusal ? got.why : got;
+      };
       it("accepts a reply built from what the contract asks for", () => {
-        const got = row.read(row.ok);
+        const got = read(row.ok);
         expect(typeof got === "string" ? got : "accepted", typeof got === "string" ? got : "").toBe("accepted");
         row.okIs(got as never);
       });
       it.each(row.limits.map((l) => [l.says, l] as const))("states %s, and a reply that breaks it is refused or trimmed as the reader does", (_says, limit) => {
         expect(contract).toContain(limit.says);
-        const got = row.read(limit.reply);
+        const got = read(limit.reply);
         if (limit.becomes === "refused") expect(typeof got, String(got)).toBe("string");
         else {
           expect(typeof got, String(got)).not.toBe("string");

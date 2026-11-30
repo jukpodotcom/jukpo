@@ -12,11 +12,13 @@
  * lesson's Explain it asks it). Refills write the rest later (upkeep): more
  * practice up to the bank's size, and each key point's typed transfer case in
  * a context found nowhere else. The prompt asks for no more than that, since
- * the length of the reply is the learner's wait, so the reader holds a first
- * bank to it: no more practice questions per key point than were asked for (the
- * first written, and a fair version of each missed question besides), and no
- * transfer case, however many the model wrote; they are dropped and counted, as
- * a refill's reader trims each key point's questions to its `need`. Also hidden: the labels (P1 for key points, P1.W2 for a key point's
+ * the length of the reply is the learner's wait, so the reader holds every
+ * reply to what its request asked for (a `Quota`): a first bank to the practice
+ * questions asked per key point (the first written, and a fair version of each missed question besides), no transfer
+ * case and one whole-idea question; a refill to each key point's `need`; a whole-idea question to that one question. What is
+ * over its quota is dropped and counted as it is read, before a transfer case is judged against the contexts kept, so a
+ * question that is not kept never takes a context from one that is, and a reply left with none is refused. Also hidden: the
+ * labels (P1 for key points, P1.W2 for a key point's
  * wrong answers) and their mapping back, the tap rules (see `shared.ts`), and
  * the two cheap filters:
  * - **taught before asked:** a question names the lesson sentence it depends
@@ -31,9 +33,9 @@
  *
  * What a caller may rely on: `readBank` and `readRefill` never throw. They
  * return only questions that passed every rule, ready for `Space.addQuestions`
- * (with `card` and `taughtBy.card` naming the lesson's card by place), or a
- * sentence saying why the whole reply is refused: it is not JSON (`NOT_QUESTIONS`), a label names
- * something that is not there, or nothing in it survived.
+ * (with `card` and `taughtBy.card` naming the lesson's card by place), or why the whole reply is refused: a sentence
+ * (a label names something that is not there, or nothing in it survived), or a `Refusal` whose reason is `NOT_JSON` when the
+ * reply is not JSON, as a cut-off one is not.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
@@ -44,6 +46,7 @@ import { MIN_TYPES } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
+import type { Refusal } from "../models/model-error";
 import { FILL_FORM, FRAMES, LABEL_FORM, ReplyError, SORT_FORM, TAP_FORMS, appearsIn, frameFits, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";
@@ -64,9 +67,9 @@ export const WHOLE_MARKER = "You write one question that uses all the key points
 
 /** One whole-idea question for an idea: the grid asks for exactly one. */
 const MAX_WHOLE = 1;
-/** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program. */
+/** The longest reference solution a code question keeps, and the most lines: a few lines to write, not a program (the prompt says so). */
 const MAX_CODE = 1500;
-const MAX_CODE_LINES = 25;
+const MAX_CODE_LINES = 15;
 
 /** Code is the one kind capped at once: the contract says "not more than once for a key point". */
 const MAX_CODE_QUESTIONS = 1;
@@ -80,6 +83,9 @@ function readLanguage(value: unknown): string | undefined {
 }
 
 const TYPES = QUESTION_TYPES;
+/** The types a whole-idea question may have: the prompts ask for these, and the reader keeps no other. */
+const WHOLE_TYPES: readonly QuestionType[] = ["apply", "tellApart"];
+const WHOLE_TYPE_WORDS = `type ${WHOLE_TYPES.join(" or ")}, never transfer`;
 
 /** An idea's lesson as the filters need it: the opener, then each card's text. */
 export interface LessonText {
@@ -166,7 +172,7 @@ The rest are new ways of answering:
 ${SORT_FORM}
 ${FILL_FORM}
 - reason: a "choose" question with "reason": "..." (one short line: why the right option is right) is a choice the learner must also say why for, which a grader reads. Use it where the why matters more than the pick (a concept, a viewpoint, a tell-apart), and write the options so that a lucky guess is not enough.
-- code: {"form": "typed", "language": "python", "prompt": "...", "reference": "..."} asks the learner to write code, in a code editor. "language" is the plain lower-case name of the language (python, javascript, sql, bash, ...). "reference" is a short, complete solution in that language, as plain code with its line breaks and indentation (no fence, no explanation; at most 15 lines), and the prompt says exactly what to write. It is read by a grader and never run. Use it only when the idea is itself about writing code (a programming idea, or a command, query or pattern), never to quiz a concept that is not code, and not more than once for a key point; never for a transfer case or a whole-idea question.
+- code: {"form": "typed", "language": "python", "prompt": "...", "reference": "..."} asks the learner to write code, in a code editor. "language" is the plain lower-case name of the language (python, javascript, sql, bash, ...). "reference" is a short, complete solution in that language, as plain code with its line breaks and indentation (no fence, no explanation; at most ${MAX_CODE_LINES} lines), and the prompt says exactly what to write. It is read by a grader and never run. Use it only when the idea is itself about writing code (a programming idea, or a command, query or pattern), never to quiz a concept that is not code, and not more than once for a key point; never for a transfer case or a whole-idea question.
 ${LABEL_FORM}`;
 
 const GRID_RULES = `A transfer case is typed, on one key point, in a context found nowhere in the lesson and in no other question: a new situation in which the same idea has to be used.`;
@@ -180,7 +186,7 @@ const BANK_INSTRUCTIONS = `${BANK_MARKER}.
 ${KINDS_FIT}`;
 const BANK_CONTRACT = `${DATA} Key points are labelled P1, P2, ...; a key point's wrong answers P1.W1, P1.W2, ... in the order given.
 
-Write the first questions of the bank: the ones the learner practises with right after the lesson. The rest of the bank (more practice and a transfer question for each key point) is written later, so write no more than is asked. For EACH key point write exactly the number of practice questions the message asks for under it (a heavier key point is asked for more), each of a different type where it can be, set in the Space's contexts (listed in the message; use a context from the list, varied); at least one of each key point's questions is in the form its idea's kind calls for (see the kinds below), at least one is typed, and when it has two or more, at least one is a tap. Write no transfer question here. Then, when the idea has two key points or more, write 1 typed "whole-idea" question whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer).
+Write the first questions of the bank: the ones the learner practises with right after the lesson. The rest of the bank (more practice and a transfer question for each key point) is written later, so write no more than is asked. For EACH key point write exactly the number of practice questions the message asks for under it (a heavier key point is asked for more), each of a different type where it can be, set in the Space's contexts (listed in the message; use a context from the list, varied); at least one of each key point's questions is in the form its idea's kind calls for (see the kinds below), at least one is typed, and when it has two or more, at least one is a tap. Write no transfer question here. Then, when the idea has two key points or more, write 1 typed "whole-idea" question whose "points" lists EVERY key point and which can only be answered by using them together (${WHOLE_TYPE_WORDS}).
 
 The whole-idea prompt must explicitly ask for every part its reference answer expects, without giving those answers away. The reference must not require a fact, reason or distinction the prompt did not ask for.
 
@@ -216,7 +222,7 @@ ${REPLY}`;
 const WHOLE_INSTRUCTIONS = `${WHOLE_MARKER}.`;
 const WHOLE_CONTRACT = `${DATA} Key points are labelled P1, P2, ...
 
-Write one typed question whose "points" lists EVERY key point and which can only be answered by using them together (type apply or tellApart, never transfer), in a context from the Space's list.
+Write one typed question whose "points" lists EVERY key point and which can only be answered by using them together (${WHOLE_TYPE_WORDS}), in a context from the Space's list.
 
 The prompt must explicitly ask for every part its reference answer expects, without giving those answers away. The reference must not require a fact, reason or distinction the prompt did not ask for.
 
@@ -310,20 +316,21 @@ interface Candidate {
   readonly transfer: boolean;
 }
 
+/** What one reply may give a key point: how many practice questions, and whether a transfer case (a refill's `need`). */
+type Quota = RefillPoint["need"];
+
 interface ReadContext {
   readonly points: readonly PointInfo[];
   readonly lesson: LessonText;
   readonly contexts: readonly string[];
-  /** Whole-idea questions are allowed (the bank, not a refill). */
-  readonly wholeAllowed: boolean;
   /** Contexts that other questions of the idea already use. */
   readonly used: readonly string[];
   /** Prompts the point already has. */
   readonly prompts: readonly string[];
   /** Kinds each key point already has (a refill): they count toward the cap. */
   readonly kinds?: ReadonlyMap<KeyPointId, readonly string[]>;
-  /** The first bank: no transfer case, and no more questions on a key point than its entry (the first ones written). */
-  readonly first?: { readonly perPoint: ReadonlyMap<KeyPointId, number> };
+  /** What the request asked for, the first written kept: each key point's quota (none if absent), and how many whole-idea questions. */
+  readonly quota: { readonly perPoint: ReadonlyMap<KeyPointId, Quota>; readonly wholes: number };
 }
 
 const empty = (): Record<DropReason, number> => ({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
@@ -342,8 +349,8 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const form = raw["form"];
     const prompt = repairMarkdown(sentence(raw["prompt"], 500));
     const isWhole = on.length > 1;
-    // Whole-idea: every key point of the idea, typed, never a transfer case. Anything else is on one key point.
-    if (!type || (form !== "tap" && form !== "typed" && form !== "fill") || prompt === "" || (isWhole && !(ctx.wholeAllowed && on.length === ctx.points.length && form === "typed" && type !== "transfer"))) {
+    // Whole-idea: every key point of the idea, typed, of a whole-idea type. Anything else is on one key point.
+    if (!type || (form !== "tap" && form !== "typed" && form !== "fill") || prompt === "" || (isWhole && !(ctx.quota.wholes > 0 && on.length === ctx.points.length && form === "typed" && WHOLE_TYPES.includes(type)))) {
       dropped[type && isWhole ? "misplaced" : "shape"]++;
       continue;
     }
@@ -402,39 +409,46 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     candidates.push({ question, points: on, transfer: type === "transfer" });
   }
 
-  // A transfer case: a context of its own, in neither the lesson nor another question; one per key point.
+  // What the request asked for, the first written kept: whole-idea and practice questions first, so that a transfer case is
+  // judged against the contexts of the questions kept, and only one that is wanted takes its context.
   const kept: TeachingQuestion[] = [];
-  const transferred = new Set<KeyPointId>();
-  const contextsUsed = [...ctx.used, ...candidates.filter((c) => !c.transfer).flatMap((c) => (c.question.context ? [c.question.context] : []))];
   const ways = new Map<string, number>();
   const written = new Map<KeyPointId, number>();
+  let wholes = 0;
   // In a refill, what a key point already has counts toward the cap.
   for (const [point, kinds] of ctx.kinds ?? []) for (const k of kinds) ways.set(`${point}:${k}`, (ways.get(`${point}:${k}`) ?? 0) + 1);
-  for (const c of candidates) {
-    if (!c.transfer) {
-      // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
-      const single = c.question.keyPoints.length === 1;
-      const kind = single ? kindOf(c.question) : null;
-      const key = `${c.points[0]!.id}:${kind}`;
-      if (kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= (kind === "code" ? MAX_CODE_QUESTIONS : MAX_PER_KIND)) {
-        dropped.misplaced++;
-        continue;
+  for (const c of candidates.filter((c) => !c.transfer)) {
+    if (c.points.length > 1) {
+      if (wholes >= ctx.quota.wholes) dropped.misplaced++;
+      else {
+        wholes++;
+        kept.push(c.question);
       }
-      if (ctx.first && single && (written.get(c.points[0]!.id) ?? 0) >= (ctx.first.perPoint.get(c.points[0]!.id) ?? 0)) {
-        dropped.misplaced++;
-        continue;
-      }
-      if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
-      if (single) written.set(c.points[0]!.id, (written.get(c.points[0]!.id) ?? 0) + 1);
-      kept.push(c.question);
       continue;
     }
-    if (ctx.first) {
+    // A flaw is the spot-the-error type the grid already asks for; every other kind is capped.
+    const point = c.points[0]!.id;
+    const kind = kindOf(c.question);
+    const key = `${point}:${kind}`;
+    const capped = kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= (kind === "code" ? MAX_CODE_QUESTIONS : MAX_PER_KIND);
+    if (capped || (written.get(point) ?? 0) >= (ctx.quota.perPoint.get(point)?.practice ?? 0)) {
+      dropped.misplaced++;
+      continue;
+    }
+    if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
+    written.set(point, (written.get(point) ?? 0) + 1);
+    kept.push(c.question);
+  }
+  // A transfer case: a context of its own, in neither the lesson nor another question; one per key point that wants one.
+  const transferred = new Set<KeyPointId>();
+  const contextsUsed = [...ctx.used, ...kept.flatMap((q) => (q.context ? [q.context] : []))];
+  for (const c of candidates.filter((c) => c.transfer)) {
+    const point = c.points[0]!.id;
+    if (!ctx.quota.perPoint.get(point)?.transfer) {
       dropped.misplaced++;
       continue;
     }
     const context = c.question.context;
-    const point = c.points[0]!.id;
     if (!context || transferred.has(point) || appearsIn(context, text) || contextsUsed.some((u) => sameWords(u, context))) {
       dropped.transferContext++;
       continue;
@@ -443,62 +457,52 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     contextsUsed.push(context);
     kept.push(c.question);
   }
-  const wholes = kept.filter((q) => q.keyPoints.length > 1);
-  const out = kept.filter((q) => q.keyPoints.length === 1 || wholes.indexOf(q) < MAX_WHOLE);
-  dropped.misplaced += kept.length - out.length;
-  if (out.length === 0) throw new ReplyError("None of the questions the model wrote could be used.");
-  return { questions: out, dropped };
+  if (kept.length === 0) throw new ReplyError("None of the questions the model wrote could be used.");
+  return { questions: kept, dropped };
 }
 
-/** Why a reply that is not JSON is refused: also how a cut-off bank is told from one with a bad label. */
-export const NOT_QUESTIONS = "The model did not answer with questions.";
+/** The reason a reply that is not JSON is refused with: also how a cut-off bank is told from one with a bad label. */
+export const NOT_JSON = "notJson";
 
 function parse(text: string): Record<string, unknown> {
   const value = asObject(findJson(text));
-  if (!value) throw new ReplyError(NOT_QUESTIONS);
+  if (!value) throw new ReplyError("The model did not answer with questions.", NOT_JSON);
   return value;
 }
 
 /** The finished bank reply as questions, or why it is refused. */
-export function readBank(text: string, input: BankInput): BankResult | string {
+export function readBank(text: string, input: BankInput): BankResult | string | Refusal {
   try {
     const points = labelled(input.points);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.used ?? [], prompts: [], first: { perPoint: new Map(input.points.map((p) => [p.id, p.practice + (input.missed?.length ?? 0)] as const)) } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.used ?? [], prompts: [], quota: { perPoint: new Map(input.points.map((p) => [p.id, { practice: p.practice + (input.missed?.length ?? 0), transfer: false }] as const)), wholes: MAX_WHOLE } });
     return { questions, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }
 
 /** The finished refill reply as questions on the key points written for, or why it is refused. */
-export function readRefill(text: string, input: RefillInput): RefillResult | string {
+export function readRefill(text: string, input: RefillInput): RefillResult | string | Refusal {
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: false, used: input.contexts, prompts: input.points.flatMap((p) => p.have.prompts), kinds });
-    // No more than were asked for, key point by key point: practice questions, and a transfer case only if one was wanted.
-    const kept = input.points.flatMap((p) => {
-      const mine = questions.filter((q) => q.keyPoints[0] === p.point.id);
-      return [...mine.filter((q) => q.type !== "transfer").slice(0, p.need.practice), ...(p.need.transfer ? mine.filter((q) => q.type === "transfer").slice(0, 1) : [])];
-    });
-    return { questions: kept, dropped };
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => p.have.prompts), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), wholes: 0 } });
+    return { questions, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }
 
 /** The finished reply to a whole-idea question as that one question, or why it is refused. */
-export function readWhole(text: string, input: WholeInput): RefillResult | string {
+export function readWhole(text: string, input: WholeInput): RefillResult | string | Refusal {
   try {
     const points = labelled(input.points);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.have.contexts, prompts: input.have.prompts });
-    const wholes = questions.filter((q) => q.keyPoints.length > 1).slice(0, 1);
-    if (wholes.length === 0) return "None of the questions the model wrote could be used.";
-    return { questions: wholes, dropped };
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.have.contexts, prompts: input.have.prompts, quota: { perPoint: new Map(), wholes: MAX_WHOLE } });
+    return { questions, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }

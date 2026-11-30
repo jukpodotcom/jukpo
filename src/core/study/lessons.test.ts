@@ -247,6 +247,45 @@ describe("writing a lesson", () => {
   });
 });
 
+describe("who wrote each question", () => {
+  /** Every question added to the record (its files' events), in order, with the model the record names as its author. */
+  const added = (files: ReadonlyMap<string, { readonly text: string }>) =>
+    [...files.values()].flatMap((f) => f.text.split("\n")).flatMap((line) => {
+      if (!line.includes('"question.add"')) return [];
+      const e = JSON.parse(line) as { by: { model: string }; question: { keyPoints: string[]; card?: string } };
+      return [{ keyPoints: e.question.keyPoints, card: e.question.card, model: e.by.model }];
+    });
+
+  it("is the model that wrote its batch when a cut bank is written point by point by different models", async () => {
+    let refill = 0;
+    const w = await world({
+      reply: (r) => {
+        if (r.task === "idea.bank") return '{"questions": [{"points": ["P1"], "ty';
+        // The learner moves the refill task to another model while the first key point's call is answered.
+        if (r.task === "bank.refill" && ++refill === 1) void w.models.setTaskModel("bank.refill", { provider: "codex", model: "gpt" });
+        return undefined;
+      },
+    });
+    const id = await w.idea("Light capture");
+    await w.lessons.ensure(w.sid, id);
+    const [k1, k2, k3] = (await w.view(id)).keyPoints.map((k) => k.id);
+    const practice = added(w.port.record.store).filter((q) => q.card === undefined && q.keyPoints.length === 1);
+    expect(practice.filter((q) => q.keyPoints[0] === k1).map((q) => q.model)).toEqual(["sonnet", "sonnet"]);
+    expect(practice.filter((q) => q.keyPoints[0] !== k1).map((q) => [q.keyPoints[0] === k2 || q.keyPoints[0] === k3, q.model])).toEqual([[true, "gpt"], [true, "gpt"], [true, "gpt"], [true, "gpt"]]);
+  });
+
+  it("is the lesson's model for a rewritten lesson's quick checks, and the bank's for its bank", async () => {
+    const w = await world();
+    const id = await w.idea("A");
+    await w.lessons.ensure(w.sid, id);
+    await w.models.setTaskModel("idea.bank", { provider: "codex", model: "gpt" });
+    await w.lessons.regenerate(w.sid, id);
+    const questions = added(w.port.record.store);
+    expect(new Set(questions.filter((q) => q.card !== undefined).map((q) => q.model))).toEqual(new Set(["sonnet"]));
+    expect(questions.filter((q) => q.card === undefined).map((q) => q.model)).toContain("gpt");
+  });
+});
+
 describe("a first lesson is kept before its bank is written", () => {
   it("is in the record with its cards' quick checks while its first bank is written, and the bank is added when it is", async () => {
     const w = await world({ hold: ["idea.bank"] });
@@ -1006,16 +1045,16 @@ describe("preparing ahead", () => {
     const w = await world({ gate: true });
     const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];
     let told = 0;
-    w.models.onWorkQueue(() => told++);
+    w.models.activity.subscribe(() => told++);
     const asked = Promise.all([...ids, ...ids, ids[0]!].map((i) => w.lessons.ensure(w.sid, i)));
     await w.tick();
     // Two run; the other two wait for a turn, and the feed can read how many, and hears when it moves.
-    expect(w.models.queuedWork()).toBe(2);
+    expect(w.models.activity.view().queued).toHaveLength(2);
     expect(told).toBeGreaterThan(0);
     await w.release();
     await asked;
     expect(w.most()).toBeLessThanOrEqual(2);
-    expect(w.models.queuedWork()).toBe(0);
+    expect(w.models.activity.view().queued).toHaveLength(0);
     expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(4);
     for (const id of ids) expect((await w.view(id)).lesson).not.toBeNull();
   });

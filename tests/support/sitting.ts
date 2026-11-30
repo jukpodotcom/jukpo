@@ -32,8 +32,7 @@ export async function sittingSpace(s: Seeder, specs: IdeaSpec[], title = "Hashin
       lesson: { opener: spec.take ? { kind: "take", text: `What is your take on ${spec.title}?` } : { kind: "problem", text: `A problem about ${spec.title}.` }, cards: [{ text: `${spec.title} card one says **keys** move.`, keyPoints: [kp] }, { text: `${spec.title} card two says few move.`, keyPoints: [kp] }, { text: `${spec.title} card three sums up.`, keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
       checklist: [],
-      questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), tap(6), tap(7), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: `Explain ${spec.title}.`, reference: "Only nearby keys move." }],
-      questionsBy: MODEL,
+      questions: [{ questions: [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), tap(6), tap(7), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: `Explain ${spec.title}.`, reference: "Only nearby keys move." }], by: MODEL }],
     });
     if (spec.readDaysAgo !== null) {
       s.clock.now = now - spec.readDaysAgo * DAY;

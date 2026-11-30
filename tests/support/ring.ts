@@ -23,8 +23,7 @@ export async function ring(s: Seeder, options: { readCardsAt?: number; /** Cold 
     lesson: { opener: { kind: "problem", text: options.text?.opener ?? "Suppose a node joins. What moves?" }, cards: [{ text: options.text?.card ?? "Card one says **keys** move.", keyPoints: [kp] }, { text: options.text?.more?.[0] ?? "Card two says few move.", keyPoints: [kp] }, { text: options.text?.more?.[1] ?? "Card three says the rest stay.", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["only nearby keys"], wrongs: [{ text: "all keys", why: "That is mod N." }] }],
     checklist: [],
-    questions: options.questions ? options.questions(kp) : [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." }, { keyPoints: [kp], type: "transfer", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "A new case: what moves?", reference: "Only nearby keys move." }],
-    questionsBy: MODEL,
+    questions: [{ questions: options.questions ? options.questions(kp) : [tap(1, 0), tap(2, 1), tap(3), tap(4), tap(5), { keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Explain the ring.", reference: "Only nearby keys move." }, { keyPoints: [kp], type: "transfer", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "A new case: what moves?", reference: "Only nearby keys move." }], by: MODEL }],
   });
   if (options.readCardsAt !== undefined) {
     s.clock.now = options.readCardsAt;

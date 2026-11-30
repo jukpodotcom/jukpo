@@ -23,12 +23,22 @@ import type { FillGap, TapQuestion } from "../types";
 import type { TeachingQuestion, WrongRef } from "../record/space";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
+import { Refusal } from "../models/model-error";
 
 /** A line of a question as the learner will see it: one line, in a form the renderer can show. */
 const shown = (value: unknown, max: number): string => repairMarkdown(line(value, max));
 
-/** A reply that cannot be used: the whole reply is refused, with a sentence for the learner. */
-export class ReplyError extends Error {}
+/** A reply that cannot be used: the whole reply is refused, with a sentence for the learner and, when its caller recovers from it, a reason. */
+export class ReplyError extends Error {
+  constructor(message: string, readonly reason: string | null = null) {
+    super(message);
+  }
+
+  /** The refusal as a task's checks return it (`AskOptions.read`): the sentence, or a `Refusal` when it has a reason. */
+  get refusal(): string | Refusal {
+    return this.reason === null ? this.message : new Refusal(this.message, this.reason);
+  }
+}
 
 /** One key point as a prompt shows it: its label, and what is written under it. */
 export interface PointInfo {

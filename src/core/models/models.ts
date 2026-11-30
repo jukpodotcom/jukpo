@@ -45,14 +45,14 @@ import type { ChatMessage, Completion, DeviceFiles, ModelChoice, ModelErrorCode,
 import { PROVIDER_IDS, TIERS, isModelId } from "../port";
 import { DEVICE_FILES } from "../device/device-files";
 import { createCallLog, summarize, type TaskCalls } from "./call-log";
-import { ModelError, toModelError } from "./model-error";
+import { ModelError, Refusal, toModelError } from "./model-error";
 import { createActivity, type Activity, type CallProgress, type CallTrack, type Waiting } from "./activity";
 import { assemble, type About, type CallWords, type SystemPrompt, type TaskId, type TaskTable } from "./tasks";
 import { cleanInstructions, parseTaskSettings, serializeTaskSettings, withTask, type TaskModel, type TaskSetting, type TaskSettings } from "./task-settings";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings, type WorkSettings } from "./model-work-settings";
 import { createScheduler, NEAR, nearSpace, type CallRequest, type Work } from "./scheduler";
 
-export { ModelError, toModelError, NEAR, nearSpace };
+export { ModelError, Refusal, toModelError, NEAR, nearSpace };
 export type { Work };
 
 export interface AskOptions<T = string> {
@@ -67,12 +67,13 @@ export interface AskOptions<T = string> {
   /** The work it belongs to: who asked for it and how near it is (scheduler.ts). None: the learner asked for it, on what is on screen. */
   readonly work?: Work;
   /**
-   * The task's checks: the value read from the whole reply (`by` answered it), or why it was refused, a sentence safe to show. A value
-   * is the reply's (and the task's run of refusals ends); a refusal rejects it as INVALID. If the learner changed the task as it was
-   * sent, the error says that may be why, and from the second refusal in a row `onCustomFailing`'s listeners hear of it. A refusal
-   * is the task's, not the call's: the model work feed says the call was answered. None: the value is the text as written.
+   * The task's checks: the value read from the whole reply (`by` answered it), or why it was refused: a sentence safe to show, or a
+   * `Refusal` when the caller recovers from it. A value is the reply's (and the task's run of refusals ends); a refusal rejects it as
+   * INVALID, with a `Refusal`'s reason. If the learner changed the task as it was sent, the error's message says that may be why
+   * (the reason stays as it was), and from the second refusal in a row `onCustomFailing`'s listeners hear of it. A refusal is the
+   * task's, not the call's: the model work feed says the call was answered. None: the value is the text as written.
    */
-  readonly read?: (text: string, by: ModelRef) => T | string;
+  readonly read?: (text: string, by: ModelRef) => T | string | Refusal;
 }
 
 /**
@@ -110,8 +111,6 @@ export interface Models {
   refreshWork(): void;
   /** Keep a multi-call job's place in the waiting line between its calls, without taking a model slot. */
   reserveWork(work: Work): () => void;
-  queuedWork(): number;
-  onWorkQueue(listener: () => void): () => void;
   /**
    * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
@@ -346,17 +345,18 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
   /** The prompt sent for `task`: its instructions (or those of the task it follows), then the fixed part. */
   const promptOf = (s: TaskSettings, task: TaskId, system: SystemPrompt) => assemble(system, s[tasks.instructionsTask(task)]?.instructions ?? null);
   /** What the task's checks made of a reply (`AskOptions.read`), judged by the settings `sent` it was sent with. */
-  const checked = <T>(task: TaskId, sent: TaskSettings, outcome: T | string): T => {
-    if (typeof outcome !== "string") {
+  const checked = <T>(task: TaskId, sent: TaskSettings, outcome: T | string | Refusal): T => {
+    if (typeof outcome !== "string" && !(outcome instanceof Refusal)) {
       refusals.delete(task);
-      return outcome;
+      return outcome as T;
     }
+    const [why, reason] = typeof outcome === "string" ? [outcome, null] : [outcome.why, outcome.reason];
     const setting = changed(tasks, sent, task);
-    if (!setting) throw new ModelError("INVALID", outcome);
+    if (!setting) throw new ModelError("INVALID", why, reason);
     const count = (refusals.get(task) ?? 0) + 1;
     refusals.set(task, count);
     if (count >= 2) for (const listener of [...listeners]) listener(task);
-    throw new ModelError("INVALID", `${outcome} ${mayBeWhy(setting)}`);
+    throw new ModelError("INVALID", `${why} ${mayBeWhy(setting)}`, reason);
   };
   /** `call`'s reply with its value: read by `read` once the call has ended (so the feed counts it answered), else the text. */
   const reading = <T, R extends { readonly text: string; readonly by: ModelRef; readonly sent: TaskSettings }>(task: TaskId, read: AskOptions<T>["read"], call: { result: Promise<R>; stop(): void }) => {
@@ -380,8 +380,6 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
 
   return {
     activity,
-    queuedWork: () => scheduler.waiting().length,
-    onWorkQueue: scheduler.onQueue,
     reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {
       await workLoaded;

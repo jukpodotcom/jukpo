@@ -24,8 +24,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     await space.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-      questions: [0, 1, 2, 3, 4, 5].map((q) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[q % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `I${i} q${q}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] })),
-      questionsBy: MODEL,
+      questions: [{ questions: [0, 1, 2, 3, 4, 5].map((q) => ({ keyPoints: [kp], type: (["recall", "apply", "tellApart"] as const)[q % 3]!, form: "tap" as const, shape: "choose" as const, taughtBy: { sentence: "t" }, prompt: `I${i} q${q}`, options: [{ text: "right" }, { text: "wrong" }], key: [0] })), by: MODEL }],
     });
     if (!options.unread) {
       port.time.now = options.readNow ? NOW : NOW - 3 * DAY;

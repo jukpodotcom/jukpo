@@ -5,9 +5,20 @@
  */
 import { MODEL_ERROR_CODES, type ModelErrorCode } from "../port";
 
-/** A reply that did not come: `code` says what kind, `message` is safe to show the learner. */
+/**
+ * A reply a task's checks refused for a reason its caller recovers from (a lesson set out wrongly, a bank cut off): `why` is the
+ * sentence for the learner, `reason` the stable name the caller tells it by. A refusal nobody recovers from is just its sentence.
+ */
+export class Refusal {
+  constructor(readonly why: string, readonly reason: string) {}
+}
+
+/**
+ * A reply that did not come: `code` says what kind, `message` is safe to show the learner (and may say more than the task's checks
+ * did, such as that the learner changed the task). `reason` is a `Refusal`'s, for an INVALID reply refused with one: never shown.
+ */
 export class ModelError extends Error {
-  constructor(readonly code: ModelErrorCode, message: string) {
+  constructor(readonly code: ModelErrorCode, message: string, readonly reason: string | null = null) {
     super(message);
     this.name = "ModelError";
   }

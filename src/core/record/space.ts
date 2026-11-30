@@ -200,15 +200,20 @@ export type TeachingQuestion =
   | (TeachingBase & { readonly form: "typed"; readonly prompt: string; readonly reference: string; readonly language?: string })
   | (TeachingBase & { readonly form: "fill"; readonly prompt: string; readonly gaps: FillGap[] });
 
+/** Questions as one model wrote them: each is recorded with `by` as its author. */
+export interface AuthoredQuestions {
+  readonly questions: readonly TeachingQuestion[];
+  readonly by: ModelRef;
+}
+
 /** What a lesson is written with (see `setTeaching`). */
 export interface Teaching {
   /** The lesson's cards, each with the key points it teaches; `by` is the model that wrote the lesson. */
   readonly lesson: LessonDraft;
   readonly criteria: readonly { readonly keyPoint: KeyPointId; readonly mustHaves: readonly string[]; readonly wrongs: readonly { readonly text: string; readonly why: string }[] }[];
   readonly checklist: readonly string[];
-  readonly questions: readonly TeachingQuestion[];
-  /** The model that wrote the questions. */
-  readonly questionsBy: ModelRef;
+  /** The questions, in batches by the model that wrote them. */
+  readonly questions: readonly AuthoredQuestions[];
   /** The reports of the learner this lesson was written to answer (replay stops offering those to a rewrite). */
   readonly told?: readonly EventId[];
 }
@@ -681,9 +686,11 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         const fresh = teaching.checklist.filter((text) => !have.has(sameKey(text)));
         const itemSlots = after(fold, (view?.checklist ?? []).filter((c) => have.has(sameKey(c.text))).map((c) => c.id), fresh.length);
         fresh.forEach((text, i) => drafts.push({ kind: "checklist.create", item: mk("x"), idea, pos: itemSlots[i]!, text }));
-        for (const q of teaching.questions) {
-          need(fold, ...q.keyPoints);
-          drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: teaching.questionsBy, lesson: file });
+        for (const batch of teaching.questions) {
+          for (const q of batch.questions) {
+            need(fold, ...q.keyPoints);
+            drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by, lesson: file });
+          }
         }
         return { drafts, result: lessonId(file) };
       }),

@@ -25,7 +25,7 @@ async function world(readDaysAgo?: number) {
   await space.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "### One\n\nc1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }, { text: "c3", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6)], questionsBy: MODEL,
+    questions: [{ questions: [tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6)], by: MODEL }],
   });
   if (readDaysAgo !== undefined) {
     port.time.now = 1_000 * DAY - readDaysAgo * DAY;

@@ -142,7 +142,7 @@ describe("a merge into an idea that shows another lesson", () => {
     const k = await s.space.addKeyPoint(other, "Neighbour point");
     const by = { provider: "claude-code", model: "m" } as const;
     const teach = (idea: IdeaId, kp: KeyPointId) =>
-      s.space.setTeaching(idea, { lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by }, criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }], checklist: [], questions: [], questionsBy: by });
+      s.space.setTeaching(idea, { lesson: { opener: { kind: "hook", text: "h" }, cards: [{ text: "c", keyPoints: [kp] }], by }, criteria: [{ keyPoint: kp, mustHaves: ["the must-have"], wrongs: [] }], checklist: [], questions: [{ questions: [], by: by }] });
     await teach(s.idea, s.kps[0]!);
     await teach(other, k);
     await w.splits.propose(s.id, { kind: "mergeIdea", idea: s.idea, into: other });

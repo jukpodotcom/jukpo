@@ -1,45 +1,38 @@
 /**
- * Teaching: asking a model for an idea's lesson, its question bank, more
- * questions for one key point, and an independent check of a lesson, and
- * getting validated results back.
+ * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the validated
+ * results that come back. This directory is the one place that knows every teaching prompt, every reply's schema, the labels
+ * that stand for ids and the checks a finished reply passes (`lesson.ts`, `bank.ts`, `check.ts`, and what they share,
+ * `shared.ts`). It never writes the record: study/ does, with what `result` resolved to.
  *
- * This directory is the one place that knows what the model is asked and how it
- * must answer for teaching: every prompt, every reply's schema, the labels that
- * stand for ids, and the checks a finished reply passes (`lesson.ts`,
- * `bank.ts`, `check.ts`, and what they share, `shared.ts`). Nothing here writes the record; `../study/lessons.ts` does,
- * after `result` has resolved.
+ * Hides: which tier answers (Standard writes; the check goes to a model on another provider if any is on); that a refused
+ * reply is `INVALID`, recovered from by the refusal's reason and never its words (a lesson refused only for how it is set out
+ * is asked for once more with what to fix, and a second refusal is final; a first bank that timed out or came back cut is
+ * written again one key point at a time with the refill prompt); and how many calls a result took.
  *
- * Hides: tiers (Standard writes; the check goes to another provider's tier if
- * any), that a refused reply is `INVALID` with a
- * sentence for the learner, which model wrote (`by`), and the fallback when a
- * whole bank cannot be had (it timed out, or came back cut): the bank is then
- * written one key point at a time with the refill prompt (a refill asked for
- * otherwise covers every short key point of the idea in one call). A lesson refused only
- * for how it is set out (no card heading, sentences each their own paragraph)
- * is asked for once more with what to fix (`lessonRedo`); a second refusal is final.
- *
- * What a caller may rely on: `result` resolves with a validated value or rejects
- * with a `ModelError`; `stop()` is safe at any moment and ends the work with
- * `STOPPED`; `onPartial` is called with what a lesson has said so far, only
- * when it grew, and never after `result` has settled; a second reply that only
- * re-sets the lesson out is not streamed: the first reply's text is sent once
- * more, marked `done`, and stands for it.
+ * What a caller may rely on:
+ * - every operation returns `{ result, stop }`: `result` resolves with what the reader accepted and the model that wrote it
+ *   (a first bank: in batches, each with the model that wrote it, so no question is credited to another call's model), or
+ *   rejects with a `ModelError`; `stop()` is safe at any moment and ends the work with `STOPPED`;
+ * - a reply is held to what its request asked for (no more questions, of no other kind, than asked), and one left with
+ *   nothing usable is refused, never resolved empty;
+ * - `onPartial` hears what a lesson has said so far, only when it grew, and never after `result` has settled; a second reply
+ *   that only sets the lesson out again is not streamed: the first reply's preview is sent once more, marked `done`.
  *
  * Design it twice
  * ---------------
- * Chosen: four functions returning `{ result, stop }`, as `drafting/` does,
- * because each has its own input, output and checks. Rejected: one `teach(kind,
- * input)` that returns a union; the caller would narrow it every time and the
- * prompts still would not share anything but streaming.
+ * Chosen: one function per kind of request, each returning `{ result, stop }` as `drafting/` does, because each has its own
+ * input, output and checks. Rejected: one `teach(kind, input)` that returns a union; the caller would narrow it every time and
+ * the prompts still would not share anything but streaming.
  */
 import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
 import type { ModelStatus } from "../port";
 import type { ModelRef } from "../types";
+import type { AuthoredQuestions } from "../record/space";
 import { ModelError, providerOf, type AskOptions, type Models } from "../models/models";
 import { streamed, type Streamed } from "../models/streamed";
 import type { About, TaskInfo } from "../models/tasks";
-import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
+import { BANK_ROWS, BANK_TASK, NOT_JSON, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type Dropped, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, lessonSoFar, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
@@ -55,11 +48,20 @@ interface CheckedLesson {
   readonly independent: boolean;
 }
 
+/** An idea's first bank: its questions in batches by the model that wrote each, and what the reader dropped from the replies. */
+export interface WrittenBank {
+  readonly batches: readonly AuthoredQuestions[];
+  readonly dropped: Dropped;
+}
+
 export interface Teaching {
   /** An idea's lesson, or the answer that it is several ideas (Standard tier, streamed). */
   lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Streamed<LessonResult>;
-  /** The whole grid of questions (Standard tier). Falls back to one refill call per key point if the whole reply cannot be had. */
-  bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Streamed<BankResult>;
+  /**
+   * An idea's first bank (Standard tier): one batch, or, if the whole reply cannot be had, one per key point that a refill call
+   * could write for.
+   */
+  bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): { readonly result: Promise<WrittenBank>; stop(): void };
   /** More questions for an idea's short key points, all of them in one call (Standard tier). */
   refill(input: RefillInput, work?: AskOptions["work"]): Streamed<RefillResult>;
   /** One whole-idea question, on every key point of the idea (Standard tier). */
@@ -102,7 +104,7 @@ export function createTeaching(models: Models): Teaching {
         try {
           return await current.result;
         } catch (e) {
-          const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
+          const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.reason) : null;
           if (!redo) throw e;
           // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but only
           // a first reply that ended whole (its JSON complete), so a card it was cut off in is never shown as whole.
@@ -126,19 +128,20 @@ export function createTeaching(models: Models): Teaching {
         const first = streamed(models, BANK_TASK, bankRequest(input), { about: aboutOf(input), read: (t) => readBank(t, input), onStatus, work });
         current = first;
         try {
-          return await first.result;
+          const { value, by } = await first.result;
+          return { batches: [{ questions: value.questions, by }], dropped: value.dropped };
         } catch (e) {
           // Too big a reply: it timed out, or came back cut. Ask for each key point alone.
           const m = e instanceof ModelError ? e : null;
-          const cut = m?.code === "INVALID" && m.message === NOT_QUESTIONS;
+          const cut = m?.code === "INVALID" && m.reason === NOT_JSON;
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
-        const questions: BankResult["questions"][number][] = [];
+        const batches: AuthoredQuestions[] = [];
         const dropped = { untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 };
-        let by: ModelRef | null = null;
         let failure: unknown = null;
         for (const point of input.points) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
+          const questions = batches.flatMap((b) => b.questions);
           const ask: RefillInput = {
             space: input.space,
             idea: input.idea,
@@ -153,8 +156,7 @@ export function createTeaching(models: Models): Teaching {
           current = one;
           try {
             const got = await one.result;
-            by = got.by;
-            questions.push(...got.value.questions);
+            batches.push({ questions: got.value.questions, by: got.by });
             for (const k of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[k] += got.value.dropped[k];
           } catch (e) {
             // One key point that cannot be had is left for the top-up; if none can, the idea fails with the last reason.
@@ -162,8 +164,8 @@ export function createTeaching(models: Models): Teaching {
             failure = e;
           }
         }
-        if (!by) throw failure;
-        return { value: { questions, dropped }, by };
+        if (batches.length === 0) throw failure;
+        return { batches, dropped };
       })();
       result.catch(() => undefined);
       return {

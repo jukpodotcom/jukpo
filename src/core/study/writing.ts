@@ -25,7 +25,7 @@ import type { Rules } from "../learning/rules";
 import { ModelError } from "../models/models";
 import { RecordError } from "../record/context";
 import { ideaIn, type IdeaView } from "../record/replay";
-import type { SpaceHandle, TeachingQuestion } from "../record/space";
+import type { AuthoredQuestions, SpaceHandle } from "../record/space";
 import { MAX_COMPLAINTS, type BankPoint, type Complaint, type LessonWritten, type RefillInput, type Teaching } from "../teaching";
 import type { LessonId, ModelRef } from "../types";
 import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
@@ -64,25 +64,28 @@ interface WritingDeps {
 
 /**
  * Asks for what the key points still need for a first practice, all in one call, and the whole-idea question Explain it asks,
- * in the job's turn; a call that fails is left for upkeep. Adds to `questions`. Only a first bank the filters left short pays this.
+ * in the job's turn; a call that fails is left for upkeep. Adds a batch to `batches` for each reply. Only a first bank the
+ * filters left short pays this.
  */
-async function topUp(deps: WritingDeps, job: Writer, facts: Facts, points: readonly BankPoint[], questions: TeachingQuestion[], contexts: readonly string[]): Promise<void> {
+async function topUp(deps: WritingDeps, job: Writer, facts: Facts, points: readonly BankPoint[], batches: AuthoredQuestions[], contexts: readonly string[]): Promise<void> {
   const rules = deps.rules();
-  const used = () => [...contexts, ...questions.flatMap((q) => (q.context ? [q.context] : []))];
+  const all = () => batches.flatMap((b) => b.questions);
+  const used = () => [...contexts, ...all().flatMap((q) => (q.context ? [q.context] : []))];
+  const questions = all();
   const short = refillAsk(points, (p) => questions.filter((q) => q.keyPoints.length === 1 && q.keyPoints[0] === p.id), (p) => firstNeed(p.id, weightOf(p), questions, rules));
   if (short.points.length > 0) {
     const ask: RefillInput = { ...facts, ...short, contexts: used() };
     try {
       const got = await turn(job.work, () => deps.teaching.refill(ask, job.work));
-      questions.push(...got.value.questions);
+      batches.push({ questions: got.value.questions, by: got.by });
     } catch (e) {
       if (e instanceof Stopped || job.stopped) throw new Stopped();
     }
   }
-  if (points.length > 1 && !questions.some((q) => q.keyPoints.length > 1)) {
+  if (points.length > 1 && !all().some((q) => q.keyPoints.length > 1)) {
     try {
       const got = await turn(job.work, () => deps.teaching.whole({ ...facts, points, have: { prompts: [], contexts: used() } }, job.work));
-      questions.push(...got.value.questions);
+      batches.push({ questions: got.value.questions, by: got.by });
     } catch (e) {
       if (e instanceof Stopped || job.stopped) throw new Stopped();
     }
@@ -129,15 +132,17 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     job.kept = kept;
   }
   const lesson = kept.lesson;
-  const teaching = (questions: readonly TeachingQuestion[], questionsBy: ModelRef) =>
-    handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, questionsBy, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
+  const teaching = (questions: readonly AuthoredQuestions[]) =>
+    handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
+  // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.
+  const checks: AuthoredQuestions = { questions: lesson.checks, by: kept.by };
 
   // A first lesson is kept now, with its cards' quick checks (the lesson's model wrote them): the learner reads and answers
   // while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it replaces stays whole until then.
   let lessonKept: LessonId | null = null;
   if (!again) {
     deps.show({ step: "saving", status: null });
-    lessonKept = await teaching(lesson.checks, kept.by);
+    lessonKept = await teaching([checks]);
     job.kept = null;
     if (lessonKept === null) return "elsewhere";
     // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
@@ -149,8 +154,7 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   const facts = factsOf(state, idea, lessonText(lesson), job.space);
   const points = pointsOf(idea, lesson.criteria);
   const used = contextsOf(idea);
-  const questions: TeachingQuestion[] = [...lesson.checks];
-  let bankBy: ModelRef | null = null;
+  const batches: AuthoredQuestions[] = [checks];
   try {
     const missed = told.flatMap((c) => (c.what === "notTaught" && c.question ? [c.question.prompt] : []));
     const bank = await turn(job.work, () =>
@@ -160,22 +164,21 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
       }, job.work),
     );
     live();
-    bankBy = bank.by;
-    questions.push(...bank.value.questions);
+    batches.push(...bank.batches);
   } catch (e) {
     // A first lesson is kept already: a bank that failed leaves it short, and upkeep writes what it lacks.
     if (e instanceof Stopped || job.stopped || again) throw e;
   }
-  await topUp(deps, job, facts, points, questions, used);
+  await topUp(deps, job, facts, points, batches, used);
   live();
 
   if (lessonKept !== null) {
-    // What the first lesson's bank came to, added to it: the cards it names are the kept lesson's.
-    const bank = questions.slice(lesson.checks.length);
+    // What the first lesson's bank came to, added to it batch by batch: the cards it names are the kept lesson's.
+    const bank = batches.slice(1).filter((b) => b.questions.length > 0);
     const now = ideaIn(await handle.state(), ideaId)?.lesson;
     // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
     try {
-      if (bank.length > 0 && now?.id === lessonKept) await handle.addQuestions(bank, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, bankBy ?? kept.by);
+      if (now?.id === lessonKept) for (const b of bank) await handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by);
     } catch {
       // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
     }
@@ -184,11 +187,12 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
 
   // Topped up as far as could be, once; upkeep brings it to the bank's size from there. A rewrite too thin to study from is not
   // written (thinner than the refill threshold, or than the first bank itself if the rules ask for a smaller one).
+  const questions = batches.flatMap((b) => b.questions);
   for (const p of points) {
     if (haveOf(p.id, questions, () => true, () => true).practice < Math.min(rules.refillBelow, rules.firstBank)) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
   }
   deps.show({ step: "saving", status: null });
-  const written = await teaching(questions, bankBy ?? kept.by);
+  const written = await teaching(batches);
   job.kept = null;
   return written === null ? "elsewhere" : "written";
 }

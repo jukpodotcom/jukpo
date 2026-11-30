@@ -11,7 +11,7 @@
  * after the reply passed its checks); a report writes only what it says; a draft
  * never fails a caller (a missing or foreign draft reads as empty).
  */
-export { GRADE_ROWS, GRADE_MARKER, gradeAnswers, gradeMessage } from "./grade";
+export { GRADE_ROWS, GRADE_MARKER, gradeAnswers } from "./grade";
 export type { GradeAsk, Graded } from "./grade";
 export { report } from "./objections";
 export type { Objection } from "./objections";

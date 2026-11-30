@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGrader, waitingIn } from "./grader";
-import { gradeMessage } from "../grading";
 import { gradingWorld, reply, REF } from "../grading/fixtures";
 import { DEFAULT_RULES } from "../learning/rules";
 import { fakePort } from "../testing/fake-port";
@@ -252,8 +251,7 @@ describe("the criteria an answer is graded against", () => {
       lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
       criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [] }],
       checklist: [],
-      questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }],
-      questionsBy: REF,
+      questions: [{ questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }], by: REF }],
     });
     await w.handle.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
     const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((q) => q.prompt === "old question?")!;
@@ -580,7 +578,6 @@ describe("a reason given with a pick", () => {
     const attempt = await reasoned(w, "because only keys next to it change owner");
     const [waiting] = waitingIn(await w.handle.state(), w.record.device);
     expect(waiting!.ask).toMatchObject({ picked: "Only nearby keys", reference: "Only the keys next to the new node move.", answer: "because only keys next to it change owner" });
-    expect(JSON.parse(gradeMessage([waiting!.ask])).answers[0].chose).toBe("Only nearby keys");
     expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", timing: "gotIt", confirmed: false, pending: true });
   });
 
