@@ -126,6 +126,22 @@ describe("the providers", () => {
     expect(list.find((p) => p.id === "codex")?.state).toBe("available");
   });
 
+  it("a check under way when a provider's settings change does not report what the old settings found", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let asked = 0;
+    const openai = scripted({ status: async () => (++asked === 1 ? (await gate, available(["old"])) : available(["new"])) });
+    const models = adapter({ ...all(scripted()), openai });
+    await models.setProvider("openai", { enabled: true });
+    const first = models.providers(true); // asks the old address, held at the gate
+    await vi.waitFor(() => expect(asked).toBe(1));
+    await models.setProvider("openai", { baseUrl: "https://example.com/v1" });
+    const after = models.providers(true); // joins the first, whose answer no longer holds
+    open();
+    await first;
+    expect((await after).find((p) => p.id === "openai")?.models.map((m) => m.id)).toEqual(["new"]);
+  });
+
   it("a check that takes too long ends that provider's call and reads as an error with the reason", async () => {
     const hangs = scripted({ status: (signal: AbortSignal) => new Promise<Standing>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))) });
     const models = adapter({ ...all(scripted()), claude: hangs }, { limits: { check: 50 } });

@@ -180,6 +180,12 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
 
   /** What each provider last said about how it stands; absent means not asked yet. */
   const found = new Map<ProviderId, Standing | "checking">();
+  /** Each provider's settings generation: a check that began under an earlier one is not kept, as what it found no longer holds. */
+  const generation = new Map<ProviderId, number>();
+  const forget = (id: ProviderId) => {
+    generation.set(id, (generation.get(id) ?? 0) + 1);
+    found.delete(id);
+  };
   let checking: Promise<void> | null = null;
   /** The controllers of the provider work under way, all aborted by `shutdown`, after which no work is admitted. */
   const active = new Set<AbortController>();
@@ -244,11 +250,15 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       done();
       throw controller.signal.reason;
     }
-    found.set(id, "checking");
+    const began = generation.get(id) ?? 0;
+    const keep = (standing: Standing | "checking") => {
+      if ((generation.get(id) ?? 0) === began) found.set(id, standing);
+    };
+    keep("checking");
     try {
-      found.set(id, await providers[id].status(controller.signal));
+      keep(await providers[id].status(controller.signal));
     } catch (e) {
-      found.set(id, { state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${providerName(id)} did not answer.` });
+      keep({ state: "error", models: [], account: null, detail: e instanceof Fault ? e.detail : `${providerName(id)} did not answer.` });
     } finally {
       done();
     }
@@ -308,7 +318,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
       if (patch.apiKey !== undefined) await store.setKey(patch.apiKey, originOf(baseUrl ?? before));
       else if (moved) await store.setKey("", originOf(before));
       await store.change((s) => ({ ...s, enabled: { ...s.enabled, [id]: patch.enabled ?? s.enabled[id] }, baseUrl: baseUrl ?? s.baseUrl }));
-      found.delete(id); // what was found no longer holds
+      forget(id); // what was found no longer holds
     },
 
     signIn(id) {
@@ -320,7 +330,7 @@ export function createModelsAdapter(options: AdapterOptions): ModelsAdapter {
         try {
           controller.signal.throwIfAborted();
           await providers[id].signIn(controller.signal);
-          found.delete(id);
+          forget(id);
         } catch (e) {
           controller.signal.throwIfAborted();
           throw e instanceof Fault ? e : new Fault("FAILED", `Signing in with ${providerName(id)} did not finish.`);
