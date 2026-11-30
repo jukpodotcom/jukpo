@@ -1045,16 +1045,16 @@ describe("preparing ahead", () => {
     const w = await world({ gate: true });
     const ids = [await w.idea("A"), await w.idea("B"), await w.idea("C"), await w.idea("D")];
     let told = 0;
-    w.models.onWorkQueue(() => told++);
+    w.models.activity.subscribe(() => told++);
     const asked = Promise.all([...ids, ...ids, ids[0]!].map((i) => w.lessons.ensure(w.sid, i)));
     await w.tick();
     // Two run; the other two wait for a turn, and the feed can read how many, and hears when it moves.
-    expect(w.models.queuedWork()).toBe(2);
+    expect(w.models.activity.view().queued).toHaveLength(2);
     expect(told).toBeGreaterThan(0);
     await w.release();
     await asked;
     expect(w.most()).toBeLessThanOrEqual(2);
-    expect(w.models.queuedWork()).toBe(0);
+    expect(w.models.activity.view().queued).toHaveLength(0);
     expect(tasks(w.calls).filter((t) => t === LESSON_TASK)).toHaveLength(4);
     for (const id of ids) expect((await w.view(id)).lesson).not.toBeNull();
   });

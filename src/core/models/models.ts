@@ -111,8 +111,6 @@ export interface Models {
   refreshWork(): void;
   /** Keep a multi-call job's place in the waiting line between its calls, without taking a model slot. */
   reserveWork(work: Work): () => void;
-  queuedWork(): number;
-  onWorkQueue(listener: () => void): () => void;
   /**
    * One reply for `task`, from the model that answers it (`resolveTask`), with `system` sent as the task's prompt (`assemble`, with the learner's instructions if they changed them).
    * `by` is the model that was asked, chosen once for this call, so a record of who answered cannot differ from who did even if the learner changes the task meanwhile.
@@ -382,8 +380,6 @@ export function createModels(port: ModelsPort, tasks: TaskTable, files: DeviceFi
 
   return {
     activity,
-    queuedWork: () => scheduler.waiting().length,
-    onWorkQueue: scheduler.onQueue,
     reserveWork: scheduler.reserve,
     workSettings: () => guard(async () => {
       await workLoaded;

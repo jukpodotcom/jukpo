@@ -322,7 +322,6 @@ describe("model call admission", () => {
     // One slot is the learner's: the lesson runs, prepared ahead; the other Space's top-up waits.
     expect(models.activity.view().running.map((c) => [c.line, c.asked])).toEqual([["Writing the lesson for Vnodes", false]]);
     expect(models.activity.view().queued).toEqual([{ task: "bank.refill", line: "Topping up questions for Slow pushing a wave", about: { name: "Slow pushing a wave", space: "s2", idea: "i2" }, asked: false }]);
-    expect(models.queuedWork()).toBe(1);
     ends[0]!("done");
     await lesson.result.catch(() => undefined);
     await tick();
