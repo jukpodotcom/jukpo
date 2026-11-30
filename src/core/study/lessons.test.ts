@@ -350,6 +350,32 @@ describe("a first lesson is kept before its bank is written", () => {
     expect(w.lessons.lessonState(id)).toBeNull();
     expect((await w.view(id)).lesson).not.toBeNull();
   });
+
+  it("stopped while the record is read before its bank is added, adds nothing", async () => {
+    const w = await world({ hold: ["idea.bank"] });
+    const id = await w.idea("A");
+    const done = w.lessons.ensure(w.sid, id);
+    await vi.waitFor(() => expect(w.lessons.lessonState(id)?.step).toBe("questions"));
+    const kept = (await w.view(id)).keyPoints.flatMap((k) => k.bank.map((q) => q.id));
+    // The next read of the Space (the one made before the bank is added) waits until the job is stopped.
+    const read = w.space.state;
+    let reached!: () => void;
+    const atRead = new Promise<void>((r) => (reached = r));
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    w.space.state = async () => {
+      w.space.state = read;
+      reached();
+      await gate;
+      return read();
+    };
+    await w.releaseOnce();
+    await atRead;
+    w.lessons.stop(id);
+    open();
+    await done;
+    expect((await w.view(id)).keyPoints.flatMap((k) => k.bank.map((q) => q.id))).toEqual(kept);
+  });
 });
 
 describe("the first bank is only what a first practice needs", () => {

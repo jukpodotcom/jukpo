@@ -17,8 +17,9 @@
  * back, worded fairly, in its bank.
  *
  * What a caller may rely on: it returns "written", "split" (the record now holds the parts), or "elsewhere" (the idea's lesson
- * was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and otherwise the
- * failure that left the record as it was (a first lesson already kept stays kept). The job's state is told each step.
+ * was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and writes nothing to
+ * the record from then on, however late the stop came; otherwise it throws the failure that left the record as it was (a first
+ * lesson already kept stays kept). The job's state is told each step.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";
@@ -100,6 +101,11 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   const live = () => {
     if (job.stopped) throw new Stopped();
   };
+  /** Every record write is made through this: none once the job is stopped (`Stopped` instead), however late the stop came. */
+  const write = async <T>(made: () => Promise<T>): Promise<T> => {
+    live();
+    return made();
+  };
   const state = await handle.state();
   const idea = ideaIn(state, ideaId);
   if (!idea || idea.keyPoints.length === 0) throw new RecordError("not-found", "no idea");
@@ -128,7 +134,7 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     live();
     if (value.kind === "split") {
       // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been answered.
-      await handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] })));
+      await write(() => handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] }))));
       return "split";
     }
     kept = { lesson: value, by, expect, points: pointsKey(idea), told };
@@ -136,7 +142,7 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   }
   const { lesson, told } = kept;
   const teaching = (questions: readonly AuthoredQuestions[]) =>
-    handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
+    write(() => handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect }));
   // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.
   const checks: AuthoredQuestions = { questions: lesson.checks, by: kept.by };
 
@@ -181,8 +187,9 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const now = ideaIn(await handle.state(), ideaId)?.lesson;
     // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
     try {
-      if (now?.id === lessonKept) for (const b of bank) await handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by);
-    } catch {
+      if (now?.id === lessonKept) for (const b of bank) await write(() => handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by));
+    } catch (e) {
+      if (e instanceof Stopped) throw e;
       // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
     }
     return "written";
