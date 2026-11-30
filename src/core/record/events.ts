@@ -43,7 +43,7 @@
  */
 import type { SpaceId } from "../ids";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
-import { IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER } from "../types";
+import { IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER, TAP_SHAPES } from "../types";
 
 export const CURRENT_VERSION = 1;
 
@@ -81,7 +81,7 @@ const questionBase = obj(
 );
 const tapQuestion = obj({
   form: lit("tap"),
-  shape: oneOf("choose", "order", "match", "spot", "sort", "label"),
+  shape: oneOf(...TAP_SHAPES),
   prompt: str,
   options: arr(obj({ id: id("o"), text: str }, { misconception: id("w"), feedback: str, side: oneOf("left", "right") })),
   key: arr(id("o")),

@@ -229,6 +229,18 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(first(text, 2, one).questions).toHaveLength(2);
     expect(first(text, 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
   });
+  it("lets each missed question through once in all, not once on every key point", () => {
+    const text = JSON.stringify({ questions: [1, 2].flatMap((n) => [question(n, 0), question(n, 1), question(n, 2)]) });
+    const r = first(text, 2, { points: bankInput().points.slice(0, 2), missed: ["Which keys move?"] });
+    expect(r.questions).toHaveLength(5);
+    expect(r.dropped.misplaced).toBe(1);
+  });
+  it("does not let a question it dropped keep another with the same prompt out", () => {
+    const text = JSON.stringify({ questions: [transfer(1, { prompt: "Same words." }), question(1, 1, { prompt: "Same words." })] });
+    const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
+    expect(r.questions.map((q) => q.prompt)).toEqual(["Same words."]);
+    expect(r.dropped).toMatchObject({ misplaced: 1, repeated: 0 });
+  });
   it("does not count a question it dropped for another reason against the cap", () => {
     const text = JSON.stringify({ questions: [question(1, 0, { taughtBy: "Nothing like this in the lesson." }), question(1, 1), question(1, 2)] });
     const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
@@ -432,6 +444,14 @@ describe("a refill reply", () => {
     // A transfer case may not use a context the idea's questions already use.
     const used = ok(readRefill(JSON.stringify({ questions: [question(1, 3), transfer(1, { context: "a bus ride" })] }), input()));
     expect(used.dropped.transferContext).toBe(1);
+  });
+
+  it("does not give back the withdrawn question it replaces", () => {
+    const base = input({ need: { practice: 2, transfer: false } });
+    const replacing: RefillInput = { ...base, points: [{ ...base.points[0]!, replaces: { prompt: "Practice 1.3: explain it.", note: null } }] };
+    const r = ok(readRefill(JSON.stringify({ questions: [question(1, 3), question(1, 5)] }), replacing));
+    expect(r.questions.map((q) => q.prompt)).toEqual(["Practice 1.5: explain it."]);
+    expect(r.dropped.repeated).toBe(1);
   });
 
   it("writes for every short key point of the idea in one reply, each held to its own need", () => {

@@ -14,7 +14,7 @@
  * a context found nowhere else. The prompt asks for no more than that, since
  * the length of the reply is the learner's wait, so the reader holds every
  * reply to what its request asked for (a `Quota`): a first bank to the practice
- * questions asked per key point (the first written, and a fair version of each missed question besides), no transfer
+ * questions asked per key point (the first written, and one fair version of each missed question in all besides), no transfer
  * case and one whole-idea question; a refill to each key point's `need`; a whole-idea question to that one question. What is
  * over its quota is dropped and counted as it is read, before a transfer case is judged against the contexts kept, so a
  * question that is not kept never takes a context from one that is, and a reply left with none is refused. Also hidden: the
@@ -152,7 +152,7 @@ export interface RefillResult {
   readonly dropped: Dropped;
 }
 
-const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
+const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "${TYPES.join("|")}", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
 Types: recall (state it), apply (use it in a case), tellApart (tell it from a neighbouring idea), spotError (find the mistake: a tap "spot" or a typed one), transfer. "context" is the situation the question is set in.`;
 
 /** When each kind of question fits: the learner may change this, in the bank's and a refill's instructions. */
@@ -314,6 +314,8 @@ interface Candidate {
   readonly question: TeachingQuestion;
   readonly points: readonly PointInfo[];
   readonly transfer: boolean;
+  /** Its prompt's words, taken only if it is kept. */
+  readonly key: string;
 }
 
 /** What one reply may give a key point: how many practice questions, and whether a transfer case (a refill's `need`). */
@@ -325,12 +327,16 @@ interface ReadContext {
   readonly contexts: readonly string[];
   /** Contexts that other questions of the idea already use. */
   readonly used: readonly string[];
-  /** Prompts the point already has. */
+  /** Prompts no question may repeat: those the idea already has, and a refill's withdrawn ones. */
   readonly prompts: readonly string[];
   /** Kinds each key point already has (a refill): they count toward the cap. */
   readonly kinds?: ReadonlyMap<KeyPointId, readonly string[]>;
-  /** What the request asked for, the first written kept: each key point's quota (none if absent), and how many whole-idea questions. */
-  readonly quota: { readonly perPoint: ReadonlyMap<KeyPointId, Quota>; readonly wholes: number };
+  /**
+   * What the request asked for, the first written kept: each key point's quota (none if absent), how many practice questions
+   * any key point may have beyond its own (a first bank's fair versions of missed questions, whose key point the model
+   * chooses), and how many whole-idea questions.
+   */
+  readonly quota: { readonly perPoint: ReadonlyMap<KeyPointId, Quota>; readonly extra: number; readonly wholes: number };
 }
 
 const empty = (): Record<DropReason, number> => ({ untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 });
@@ -365,10 +371,6 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     }
     const card = ctx.lesson.cards.findIndex((c) => appearsIn(taught, c));
     const key = wordKey(prompt);
-    if (prompts.has(key)) {
-      dropped.repeated++;
-      continue;
-    }
     const given = line(raw["context"], 120);
     const base = { keyPoints: on.map((p) => p.id), type: type as QuestionType, taughtBy: { ...(card >= 0 ? { card } : {}), sentence: taught } };
     let question: TeachingQuestion;
@@ -405,24 +407,34 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     // A practice question keeps its context only if it is one of the Space's; a transfer case's is judged below.
     const context = type === "transfer" ? given : ctx.contexts.find((c) => sameWords(c, given));
     if (context) question = { ...question, context };
-    prompts.add(key);
-    candidates.push({ question, points: on, transfer: type === "transfer" });
+    candidates.push({ question, points: on, transfer: type === "transfer", key });
   }
 
   // What the request asked for, the first written kept: whole-idea and practice questions first, so that a transfer case is
-  // judged against the contexts of the questions kept, and only one that is wanted takes its context.
+  // judged against the contexts of the questions kept, and only one that is wanted takes its context. A prompt is taken
+  // only by a question kept, so one dropped for its quota never keeps out a later one with the same words.
   const kept: TeachingQuestion[] = [];
+  const keep = (c: Candidate) => {
+    prompts.add(c.key);
+    kept.push(c.question);
+  };
+  const repeated = (c: Candidate) => {
+    if (prompts.has(c.key)) dropped.repeated++;
+    return prompts.has(c.key);
+  };
   const ways = new Map<string, number>();
   const written = new Map<KeyPointId, number>();
   let wholes = 0;
+  let extra = ctx.quota.extra;
   // In a refill, what a key point already has counts toward the cap.
   for (const [point, kinds] of ctx.kinds ?? []) for (const k of kinds) ways.set(`${point}:${k}`, (ways.get(`${point}:${k}`) ?? 0) + 1);
   for (const c of candidates.filter((c) => !c.transfer)) {
+    if (repeated(c)) continue;
     if (c.points.length > 1) {
       if (wholes >= ctx.quota.wholes) dropped.misplaced++;
       else {
         wholes++;
-        kept.push(c.question);
+        keep(c);
       }
       continue;
     }
@@ -431,13 +443,15 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     const kind = kindOf(c.question);
     const key = `${point}:${kind}`;
     const capped = kind !== null && kind !== "flaw" && (ways.get(key) ?? 0) >= (kind === "code" ? MAX_CODE_QUESTIONS : MAX_PER_KIND);
-    if (capped || (written.get(point) ?? 0) >= (ctx.quota.perPoint.get(point)?.practice ?? 0)) {
+    const over = (written.get(point) ?? 0) >= (ctx.quota.perPoint.get(point)?.practice ?? 0);
+    if (capped || (over && extra === 0)) {
       dropped.misplaced++;
       continue;
     }
+    if (over) extra--;
     if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
     written.set(point, (written.get(point) ?? 0) + 1);
-    kept.push(c.question);
+    keep(c);
   }
   // A transfer case: a context of its own, in neither the lesson nor another question; one per key point that wants one.
   const transferred = new Set<KeyPointId>();
@@ -448,6 +462,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
       dropped.misplaced++;
       continue;
     }
+    if (repeated(c)) continue;
     const context = c.question.context;
     if (!context || transferred.has(point) || appearsIn(context, text) || contextsUsed.some((u) => sameWords(u, context))) {
       dropped.transferContext++;
@@ -455,7 +470,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     }
     transferred.add(point);
     contextsUsed.push(context);
-    kept.push(c.question);
+    keep(c);
   }
   if (kept.length === 0) throw new ReplyError("None of the questions the model wrote could be used.");
   return { questions: kept, dropped };
@@ -474,7 +489,7 @@ function parse(text: string): Record<string, unknown> {
 export function readBank(text: string, input: BankInput): BankResult | string | Refusal {
   try {
     const points = labelled(input.points);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.used ?? [], prompts: [], quota: { perPoint: new Map(input.points.map((p) => [p.id, { practice: p.practice + (input.missed?.length ?? 0), transfer: false }] as const)), wholes: MAX_WHOLE } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.used ?? [], prompts: [], quota: { perPoint: new Map(input.points.map((p) => [p.id, { practice: p.practice, transfer: false }] as const)), extra: input.missed?.length ?? 0, wholes: MAX_WHOLE } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
@@ -487,7 +502,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => p.have.prompts), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), wholes: 0 } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ? [p.replaces.prompt] : [])]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
@@ -499,7 +514,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
 export function readWhole(text: string, input: WholeInput): RefillResult | string | Refusal {
   try {
     const points = labelled(input.points);
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.have.contexts, prompts: input.have.prompts, quota: { perPoint: new Map(), wholes: MAX_WHOLE } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.have.contexts, prompts: input.have.prompts, quota: { perPoint: new Map(), extra: 0, wholes: MAX_WHOLE } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;

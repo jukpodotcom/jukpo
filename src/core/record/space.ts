@@ -44,7 +44,7 @@ import { areaNameTaken, ideaNameTaken, sameKey } from "./names";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
-  FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, WrongChange,
+  FillGap, MustHaveChange, NewQuestion, Placement, Question, ReportInput, SpaceChange, TapQuestion, TapShape, WrongChange,
 } from "../types";
 
 /**
@@ -190,7 +190,7 @@ interface TeachingBase {
 export type TeachingQuestion =
   | (TeachingBase & {
       readonly form: "tap";
-      readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
+      readonly shape: TapShape;
       readonly prompt: string;
       readonly options: readonly { readonly text: string; readonly wrong?: WrongRef; readonly feedback?: string; readonly side?: "left" | "right" }[];
       readonly key: readonly number[];

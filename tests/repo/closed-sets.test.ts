@@ -1,7 +1,7 @@
 /**
  * Proves each closed set of words the app decides once is spelled out only by the module that owns it: the Unsorted area's
  * id, the Space notebook's key and title, the lesson opener kinds, the idea kinds, the question types, the marks, the tap
- * shapes that pair options, the device drafts folder and the event envelope's version. Anywhere else in src a copy is a second
+ * shapes and those that pair options, the device drafts folder and the event envelope's version. Anywhere else in src a copy is a second
  * place one change would have to edit, so it imports the owner's constant instead. Test files may spell a value out to pin it,
  * and are not read.
  */
@@ -23,6 +23,7 @@ const KIND = `["'](?:fact|concept|procedure|viewpoint)["']`;
 const TYPE = `["'](?:recall|apply|tellApart|spotError|transfer)["']`;
 const MARK = `["'](?:gotIt|mostly|partly|notYet)["']`;
 const PAIRING = `["'](?:match|sort|label)["']`;
+const SHAPE = `["'](?:choose|order|match|spot|sort|label)["']`;
 /** A list or union of `n` or more of one set's words. */
 const run = (word: string, n: number) => new RegExp(`(?:${word}\\s*[,|]\\s*){${n - 1}}${word}`);
 
@@ -42,9 +43,12 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
   },
   // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each with or without a gloss), or a template of them.
   { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4), /^(?=.*["']fact["'])(?=.*["']concept["'])(?=.*["']procedure["'])(?=.*["']viewpoint["'])/, /\bfact\|concept\|procedure\|viewpoint\b/] },
-  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own.
-  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`)] },
+  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own. A prompt's
+  // pipe-separated list of them, inside one string, is a copy too.
+  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`), /\brecall\|apply\|tellApart\|spotError\|transfer\b/] },
   { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },
+  // A list or union of all six: the types, the event check and the readers share one.
+  { what: "the tap shapes", owner: "src/core/types.ts", patterns: [run(SHAPE, 6)] },
   // A list or union of the three, or a chain of comparisons that names them one by one.
   { what: "the tap shapes that pair options", owner: "src/core/learning/taps.ts", patterns: [run(PAIRING, 3), new RegExp(`===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}`)] },
   // A path or folder name in code; comments may name it, and the notes file's own "drafts" field is another word.
