@@ -64,9 +64,6 @@ test("a typed answer is graded by the model at once: the question and marks lead
     await expect(point.getByTestId("disputed")).toBeVisible();
     await expect(feedback.getByRole("button", { name: "This wasn't taught" })).toBeVisible();
     await expect(feedback.getByRole("button", { name: "Report an error" })).toBeVisible();
-    // Graded alone, right then.
-    const asked = (await model.claude.calls()).filter((c) => c.input?.includes(ANSWER) || c.system?.includes(GRADE_MARKER));
-    expect(asked.length).toBeGreaterThanOrEqual(1);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });

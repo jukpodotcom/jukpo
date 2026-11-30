@@ -443,7 +443,8 @@ describe("a typed answer", () => {
     await settle();
     expect(ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
     await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[w.kp, { mark: "gotIt" }]]) } as never);
-    expect(ask()).toMatchObject({ stage: "answered" });
+    // Answered on the learner's marks alone: the model is still to read it ("The grader will read it later."), and is not reading it now.
+    expect(ask()).toMatchObject({ stage: "answered", pending: true, reading: false, typed: [expect.objectContaining({ learner: "gotIt" })] });
     expect((await evidence())[0]!.grades).toHaveLength(1);
     expect(await evidence()).toHaveLength(1);
   });
