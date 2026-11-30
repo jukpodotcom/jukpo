@@ -315,8 +315,8 @@ export interface AppInfo {
 export interface StorageInfo {
   /** The record folder in use now. */
   readonly inUse: string;
-  /** A folder chosen to be used from the next start, and what that start will do with it; null if none was chosen. */
-  readonly next: { readonly where: string; readonly how: "uses-existing" | "copies" | "copies-into-jukpo" } | null;
+  /** A folder chosen to be used from the next start, and what that start will do with it ("refused": nothing, the record stays); null if none was chosen. */
+  readonly next: { readonly where: string; readonly how: "uses-existing" | "copies" | "copies-into-jukpo" | "refused" } | null;
   /** Why the record cannot be opened, if it cannot. Then only a folder that already holds a record can be chosen. */
   readonly problem: string | null;
   /** What happened to a move at the start (it failed and the record stayed where it was), to say once; null if nothing. */

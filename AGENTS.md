@@ -41,7 +41,10 @@ reaches it only through the preload's one object, `window.jukpo`.
 
 The renderer is untrusted. A port offers fixed operations with typed,
 validated arguments, never a command, an argument list or a URL chosen by the
-renderer. Every method that crosses the bridge is listed, with its argument
+renderer. The one exception is the OpenAI-compatible base URL, a learner
+setting: it is validated in the main process on every path (save, load and
+use; https anywhere, plain http only to this computer) and never used to open
+or navigate anything. Every method that crosses the bridge is listed, with its argument
 types, in `src/desktop/bridge.ts`; nothing is exposed that is not in that
 table. Errors that cross it carry a code and a relative path, never an
 absolute path. Never ship `--no-sandbox`.

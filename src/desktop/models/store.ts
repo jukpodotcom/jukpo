@@ -13,7 +13,10 @@
  *
  * Hides: the `models` value's format and secrets.json's, and their repair
  * (what is read is checked field by field, so a hand-edited or older file
- * yields defaults for what is wrong and keeps what is right), serialisation of
+ * yields defaults for what is wrong and keeps what is right), the API
+ * address's policy (`checkedBaseUrl`: https anywhere, plain http only to this
+ * computer), held on every path: an address read that fails it is the
+ * default, one being saved that fails it is refused, so no other is ever used, serialisation of
  * the key's changes (one at a time), and that the `OPENAI_API_KEY` variable,
  * when set, is the key.
  */
@@ -61,14 +64,16 @@ export function readModelSettings(stored: unknown): ModelSettings {
     if (isObject(kept) && typeof kept["enabled"] === "boolean") enabled[id] = kept["enabled"];
   }
   const openai = providers["openai"];
-  const baseUrl = isObject(openai) && typeof openai["baseUrl"] === "string" ? openai["baseUrl"] : out.baseUrl;
+  const baseUrl = (isObject(openai) && typeof openai["baseUrl"] === "string" && checkedBaseUrl(openai["baseUrl"])) || out.baseUrl;
   const saved = isObject(stored["tiers"]) ? stored["tiers"] : {};
   const showThinking = typeof stored["showThinking"] === "boolean" ? stored["showThinking"] : out.showThinking;
   return { enabled, baseUrl, tiers: { fast: choiceOf(saved["fast"]), standard: choiceOf(saved["standard"]), deep: choiceOf(saved["deep"]) }, showThinking };
 }
 
-/** The settings as written under `models`: only what differs from nothing being said. */
+/** The settings as written under `models`: only what differs from nothing being said. An address `checkedBaseUrl` refuses is never written. */
 export function writeModelSettings(settings: ModelSettings): unknown {
+  const baseUrl = checkedBaseUrl(settings.baseUrl);
+  if (baseUrl === null) throw new Fault("INVALID", "The address must be an https address, or http to this computer, such as https://api.openai.com/v1.");
   const tiers: Record<string, ModelChoice> = {};
   for (const tier of TIERS) {
     const choice = settings.tiers[tier];
@@ -79,7 +84,7 @@ export function writeModelSettings(settings: ModelSettings): unknown {
       antigravity: { enabled: settings.enabled.antigravity },
       claude: { enabled: settings.enabled.claude },
       codex: { enabled: settings.enabled.codex },
-      openai: { enabled: settings.enabled.openai, baseUrl: settings.baseUrl },
+      openai: { enabled: settings.enabled.openai, baseUrl },
     },
     tiers,
     showThinking: settings.showThinking,
