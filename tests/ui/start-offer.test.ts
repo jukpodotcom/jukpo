@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { startOffer, type StartChoices } from "../../src/ui/app/words";
+import type { Chosen, IdeaId } from "../../src/core";
+import { startOffer } from "../../src/ui/screens/sitting/startOffer";
 
-const idea = (continued: boolean) => ({ title: "Complement lookup with a hash map", continued });
-const offer = (c: Partial<StartChoices>) => startOffer({ learn: null, review: false, practice: false, both: false, ...c });
+const idea = (continued: boolean) => ({ idea: "i1" as IdeaId, title: "Complement lookup with a hash map", continued });
+const offer = (c: Partial<Pick<Chosen, "learn" | "review" | "practice" | "both">>) => startOffer({ learn: null, review: false, practice: false, both: false, ...c });
 const labels = (o: ReturnType<typeof startOffer>) => [o.primary.label, ...o.others.map((x) => x.label)];
 
 describe("what Start says and offers, for every combination of what the core offers (Chosen)", () => {

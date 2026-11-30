@@ -1,5 +1,8 @@
-/** The window's wording, the one place for it: what each screen says of its own things, in the learning design's words. */
-import { plural, type Intent, type Opener } from "../../core";
+/**
+ * The window's wording: what each screen says of its own things, in the learning design's words. Wording that a
+ * screen's own logic chooses between sits beside that screen instead (Start's offer: screens/sitting/startOffer.ts).
+ */
+import { plural, type Opener } from "../../core";
 
 /** The words the window uses for its own things, in one place: the learning design's (Space, area, idea, key point). */
 export const WORDS = {
@@ -286,7 +289,7 @@ export const PREPARE_AHEAD = {
 export const workHeading = (running: number, waiting: number): string =>
   running + waiting === 0 ? "Nothing running now" : [running > 0 ? `${running} running` : null, waiting > 0 ? `${waiting} waiting` : null].filter((x) => x !== null).join(" · ");
 
-/** The sitting's own words: Start, its steps, and "that's a full visit". */
+/** The sitting's own words: its steps, and "that's a full visit" (Start's are beside it, in screens/sitting/startOffer.ts). */
 export const SITTING = {
   everything: "A full visit",
   everythingDone: "That\u2019s a full visit.",
@@ -297,65 +300,9 @@ export const SITTING = {
     const said = ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)!}`;
     return `You can stop here, or ${said}.`;
   },
-  /** Start's offer: its eyebrow, in two cases. */
-  upNext: "Up next",
-  pickUp: "Pick up where you left off",
-  /** The quiet ways into one part of a visit. */
-  onlyLesson: "Only the lesson",
-  onlyReview: "Only review",
-  practiceInstead: "Practice instead",
   /** The step after a miss. */
   reteach: ACTIVITIES.reteach.title,
 } as const;
-
-/** What Start's row says and offers for one `Chosen` (the part of it the words need), see `startOffer`. */
-export interface StartChoices {
-  readonly learn: { readonly title: string; readonly continued: boolean } | null;
-  readonly review: boolean;
-  readonly practice: boolean;
-  readonly both: boolean;
-}
-
-export interface StartOffer {
-  readonly eyebrow: string;
-  /** One plain sentence saying exactly what the primary button does. */
-  readonly sentence: string;
-  /** The recommended way in: `both` only when it is a lesson and review together, else the one intent there is. */
-  readonly primary: { readonly intent: Intent; readonly label: string };
-  /** Quiet single-part ways in, in the order they are drawn; none when the primary is already a single part and nothing else is left. */
-  readonly others: readonly { readonly intent: Intent; readonly label: string }[];
-}
-
-/**
- * What Start tells the learner, from what the core says Start can offer (`Chosen`). The sentence must stay true to
- * what `sittings.begin` runs for the primary's intent: "both" asks what is ready first (what the next lesson builds on, then
- * up to `reviewBlock` more), then gives the lesson, and ends at "a full visit", where Keep going offers more. With nothing
- * ready, "both" is the lesson alone, and with no lesson, review alone; it never goes on to practice by itself, so practice is
- * a sentence of its own, or a quiet way in beside a lesson. `Chosen` is never empty: `both` or `practice` holds.
- */
-export function startOffer(c: StartChoices): StartOffer {
-  const lesson = c.learn ? (c.learn.continued ? `continue ${c.learn.title}` : `learn ${c.learn.title}`) : null;
-  const eyebrow = c.learn?.continued ? SITTING.pickUp : SITTING.upNext;
-  const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1) + ".";
-  if (lesson && c.review) {
-    return {
-      eyebrow,
-      sentence: sentence(`review what\u2019s ready, then ${lesson}`),
-      primary: { intent: "both", label: "Start" },
-      others: [{ intent: "learn", label: SITTING.onlyLesson }, { intent: "review", label: SITTING.onlyReview }],
-    };
-  }
-  if (lesson) {
-    return {
-      eyebrow,
-      sentence: sentence(lesson),
-      primary: { intent: "learn", label: c.learn!.continued ? "Continue" : "Learn" },
-      others: c.practice ? [{ intent: "practice", label: SITTING.practiceInstead }] : [],
-    };
-  }
-  if (c.review) return { eyebrow, sentence: "Review what\u2019s ready.", primary: { intent: "review", label: "Review" }, others: [] };
-  return { eyebrow, sentence: "Practice what you\u2019ve begun.", primary: { intent: "practice", label: "Practice" }, others: [] };
-}
 
 /** The help line under a typed answer's box. */
 /** The line over the box of a typed question of a kind that says how to answer it (the plain typed question has its own). */
