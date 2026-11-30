@@ -22,7 +22,8 @@
  *
  * The quote check is loose about case, spacing, punctuation and about one typo
  * in eight letters (a swap of two letters is one typo). It refuses a quote of
- * fewer than 3 words and under 12 characters, and is bounded: the quote is cut
+ * fewer than 3 words and under 12 characters unless it is the whole answer (a
+ * short answer, such as one line of code, is quoted whole), and is bounded: the quote is cut
  * at 400 characters, and the fuzzy search reads at most 20,000 characters of the
  * answer and verifies only where a piece of the quote is found exactly.
  *
@@ -98,8 +99,9 @@ function within(q: string, w: string, allowed: number): boolean {
 /** Whether `quote` is in `text`, loosely (see the module's opening). */
 export function quoted(text: string, quote: string | undefined): boolean {
   let q = squash(quote ?? "");
-  if (q.length < MIN_CHARS && q.split(" ").length < MIN_WORDS) return false;
   const full = squash(text);
+  // Too short to show anything, unless it is the whole answer: a short answer (a line of code) is all the evidence there is.
+  if (q.length < MIN_CHARS && q.split(" ").length < MIN_WORDS) return q !== "" && q === full;
   if (full.includes(q)) return true;
   if (q.length > MAX_QUOTE) q = q.slice(0, MAX_QUOTE);
   const t = full.length > MAX_TEXT ? full.slice(0, MAX_TEXT) : full;

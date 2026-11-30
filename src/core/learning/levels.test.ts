@@ -235,6 +235,11 @@ describe("levels", () => {
     expect(quoted("here is my owm", "my own")).toBe(false); // too short to forgive one
     expect(quoted("the successor is replicated across shards", "the succesor is replicated")).toBe(true);
     expect(quoted("something else", "my own words")).toBe(false);
+    // A short answer quoted whole is its own evidence (the grader may quote any of it); a short piece of a longer one is not.
+    expect(quoted("return 0", "return 0")).toBe(true);
+    expect(quoted("  Return 0; ", "return 0")).toBe(true);
+    expect(quoted("x = 1\nreturn 0", "return 0")).toBe(false);
+    expect(quoted("", "")).toBe(false);
     const bad = [...world(), answer(D0 + DAY, { form: "typed", grades: [learner({ [K1]: "gotIt" }), model({ [K1]: "gotIt" }, "words never said")] })];
     expect(learn(bad, D0 + DAY).points[0]!.last).toMatchObject({ mark: "partly", confirmed: false });
   });
