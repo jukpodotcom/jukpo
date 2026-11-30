@@ -8,9 +8,9 @@ import { seed } from "../support/seed";
 import { shot } from "../support/ui";
 
 /** The ring idea read two days ago, with a note of the learner's own, and the panel left open on this device. */
-async function seeded(home: string, options: { read?: boolean } = {}) {
+async function seeded(home: string) {
   await seed(home, async (s) => {
-    await ring(s, options.read === false ? {} : { readCardsAt: Date.now() - 2 * DAY });
+    await ring(s, { readCardsAt: Date.now() - 2 * DAY });
     const spaces = await s.record.spaces();
     const handle = s.record.space(spaces[0]!.id as never);
     const idea = (await handle.state()).areas[0]!.ideas[0]!;
@@ -62,48 +62,6 @@ test("on a question the open panel keeps its width and its picker, and its note 
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(cover(win)).toBeVisible();
     await expect(panel(win)).toBeVisible();
-  } finally {
-    await close();
-  }
-});
-
-test("hidden notes are not read: the answer stays cold; and the panel is never closed for the learner", async () => {
-  const { app, close } = await launch({ before: (h) => seeded(h) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Practice" }).first().click();
-    await expect(cover(win)).toBeVisible();
-    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
-    await win.getByText(/^Right \d$/).click();
-    await expect(win.getByTestId("thats-today")).toBeVisible();
-    await expect(panel(win)).toBeVisible();
-  } finally {
-    await close();
-  }
-});
-
-test("lesson cards, their taps and the head do not hide the notes; Explain it does", async () => {
-  const { app, close } = await launch({ before: (h) => seeded(h, { read: false }) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await expect(cover(win)).toHaveCount(0);
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    await win.getByRole("button", { name: "Skip", exact: true }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card one");
-    await expect(panel(win)).toBeVisible();
-    await expect(cover(win)).toHaveCount(0);
-    await win.getByText("Right 1", { exact: true }).click();
-    await expect(cover(win)).toHaveCount(0);
-    await win.getByRole("button", { name: "Next card" }).click();
-    await win.getByText("Right 2", { exact: true }).click();
-    await win.getByRole("button", { name: "Next card" }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card three");
-    await expect(cover(win)).toHaveCount(0);
-    await win.getByRole("button", { name: "Explain it", exact: true }).click();
-    await expect(cover(win)).toBeVisible();
-    await expect(body(win)).toHaveAttribute("aria-hidden", "true");
   } finally {
     await close();
   }

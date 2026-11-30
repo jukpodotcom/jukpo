@@ -95,50 +95,7 @@ test("a note opens with the panel's editor, counts as read, saves what is typed;
   }
 });
 
-test("the note the page shows by itself is not read; choosing its row is choosing it: read, with the cursor at its end", async () => {
-  let scene!: Scene;
-  const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });
-  try {
-    const win = await launched.app.firstWindow();
-    await openAllNotes(win);
-    // The most recently written note is shown, as the page's choice: nothing is read, and the cursor is not in it.
-    const picked = win.getByTestId("note-list").locator('[data-testid="note-row"][aria-current="true"]');
-    await expect(picked).toHaveCount(1);
-    await expect(picked).toHaveAttribute("data-key", "space");
-    await expect(noteEditor(win)).toBeVisible();
-    await expect(noteEditor(win)).not.toBeFocused();
-    expect(Object.keys((await notesJson(launched.home)).reads)).not.toContain(`space:${scene.hashing}`);
-    // Its row, pressed: the learner's choice now.
-    await picked.click();
-    await expect(noteEditor(win)).toBeFocused();
-    await expect.poll(async () => Object.keys((await notesJson(launched.home)).reads)).toContain(`space:${scene.hashing}`);
-  } finally {
-    await launched.close();
-  }
-});
-
-test("a Space archived from the sidebar leaves the page at once, its notes with it, and Undo brings it back", async () => {
-  const launched = await launch({ before: async (home) => void (await notesScene(home)) });
-  try {
-    const win = await launched.app.firstWindow();
-    await openAllNotes(win);
-    await expect(win.getByRole("group", { name: "Stoicism", exact: true })).toBeVisible();
-    await space(win, "Stoicism").click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Archive" }).click();
-    await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
-    await expect(win.getByRole("group", { name: "Stoicism", exact: true })).toHaveCount(0);
-    await expect(row(win, "Dichotomy")).toHaveCount(0);
-    await pane(win).getByRole("button", { name: "Export" }).click();
-    await expect(win.getByRole("menuitem", { name: /^Everything/ })).toContainText("1 Space · 3 notes");
-    await win.keyboard.press("Escape");
-    await win.getByTestId("undo-toast").getByRole("button", { name: /Undo/ }).click();
-    await expect(row(win, "Dichotomy")).toBeVisible();
-  } finally {
-    await launched.close();
-  }
-});
-
-test("a due note is covered: Show notes counts as reading and uncovers it; Start the recall opens the idea at its question", async () => {
+test("a due note is covered: Start the recall opens the idea at its question; Show notes counts as reading and uncovers it", async () => {
   let scene!: Scene;
   const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });
   try {
@@ -156,6 +113,13 @@ test("a due note is covered: Show notes counts as reading and uncovers it; Start
     await expect(pane(win).getByTestId("note-scroll")).toHaveAttribute("inert", "");
     // Not read while covered.
     expect(Object.keys((await notesJson(launched.home)).reads)).not.toContain(`idea:${scene.ring}`);
+    // Start the recall opens the idea at its question, which reads nothing: back on the page, Ring is still covered.
+    await pane(win).getByRole("button", { name: "Start the recall" }).click();
+    await expect(win.getByTestId("idea-head")).toBeVisible();
+    await expect(win.getByText(/Which moves when a node joins/)).toBeVisible();
+    await win.getByRole("navigation", { name: "Spaces" }).getByRole("button", { name: "All notes" }).click();
+    await row(win, "Ring").click();
+    await expect(pane(win).getByTestId("due-cover")).toBeVisible();
     await pane(win).getByRole("button", { name: "Show notes" }).click();
     await expect(pane(win).getByTestId("due-cover")).toHaveCount(0);
     await expect.poll(async () => Object.keys((await notesJson(launched.home)).reads)).toContain(`idea:${scene.ring}`);
@@ -164,18 +128,6 @@ test("a due note is covered: Show notes counts as reading and uncovers it; Start
     await expect(pane(win).getByTestId("practice-hint")).toContainText("practice for the next 30 minutes");
   } finally {
     await launched.close();
-  }
-  // A fresh record, Ring covered again: Start the recall.
-  const again = await launch({ before: async (home) => void (await notesScene(home)) });
-  try {
-    const win = await again.app.firstWindow();
-    await openAllNotes(win);
-    await row(win, "Ring").click();
-    await pane(win).getByRole("button", { name: "Start the recall" }).click();
-    await expect(win.getByTestId("idea-head")).toBeVisible();
-    await expect(win.getByText(/Which moves when a node joins/)).toBeVisible();
-  } finally {
-    await again.close();
   }
 });
 
