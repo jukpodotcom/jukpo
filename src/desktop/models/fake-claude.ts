@@ -24,9 +24,10 @@ export interface FakeClaudeConfig {
    * Replies chosen by what was asked: the first whose `when` is in the system prompt or the message answers; anything else gets
    * the plain fields above. Each may stream its pieces slowly (`pieceDelayMs`), fail or hang after its pieces, as the top level does,
    * or (`holdUntil`) stream its pieces and then end only once `release` has been called with that name: a test that looks at a
-   * reply under way chooses when it ends, however slow the machine.
+   * reply under way chooses when it ends, however slow the machine. `holdAt` holds it before that piece instead of before the end:
+   * a test that looks at a reply half written (a lesson's card 2 still to come) chooses when the rest comes.
    */
-  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean; holdUntil?: string }[];
+  replies?: { when: string; reply: string[]; pieceDelayMs?: number; thinkMs?: number; thought?: string; error?: string; hang?: boolean; holdUntil?: string; holdAt?: number }[];
   /** Thinks for this many milliseconds (thinking events, no text) before the first piece, as a reasoning model does; also per reply in `replies`. */
   thinkMs?: number;
   /** The text of each thinking event (also per reply in `replies`); "(private thought)" if absent. */
@@ -114,12 +115,13 @@ if (args[0] === "auth" && args[1] === "status") {
       out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: spec.thought !== undefined ? spec.thought : cfg.thought || "(private thought)" } } });
       setTimeout(think, 100);
     };
+    const holdAt = spec.holdAt !== undefined ? spec.holdAt : pieces.length;
     const next = () => {
+      if (i === holdAt && spec.holdUntil && !fs.existsSync(path.join(__dirname, "release-" + spec.holdUntil))) return void setTimeout(next, 30);
       if (i < pieces.length) {
         out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: pieces[i++] } } });
         return void setTimeout(next, delay);
       }
-      if (spec.holdUntil && !fs.existsSync(path.join(__dirname, "release-" + spec.holdUntil))) return void setTimeout(next, 30);
       if (spec.hang) { setInterval(() => {}, 1000); return; }
       out({ type: "result", is_error: !!spec.error, result: spec.error || pieces.join("") });
     };
