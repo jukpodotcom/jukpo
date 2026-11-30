@@ -60,6 +60,8 @@ export interface AskingDeps {
 export function createAsking(screen: Screen, deps: AskingDeps) {
   /** Draft writes go one after another, so an older text cannot land last. */
   let drafts: Promise<void> = Promise.resolve();
+  /** How many questions have been put to the learner: each showing's own number (`Asked.shown`). */
+  let showings = 0;
   const later = (job: () => Promise<void>): Promise<void> => (drafts = drafts.then(job));
 
   /** Seam (reads): the one place the device's own reason for practice is worked out, for the tag and for the claim written. */
@@ -84,12 +86,12 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
   /** A question put to the learner: laid out once, with its tag and, for a typed one, the draft kept for it. */
   const asking = async (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean, again = false): Promise<Ask> => {
     const tag = tagOf(state, idea, question, inLesson, again);
-    if (isTap(question)) return { ...UNANSWERED, form: "tap", question, tag, layout: layoutTap(question, deps.random), stage: "asking", tap: null };
-    if (isFill(question)) return { ...UNANSWERED, form: "fill", question, tag, stage: "asking", fill: null };
+    if (isTap(question)) return { ...UNANSWERED, shown: ++showings, form: "tap", question, tag, layout: layoutTap(question, deps.random), stage: "asking", tap: null };
+    if (isFill(question)) return { ...UNANSWERED, shown: ++showings, form: "fill", question, tag, stage: "asking", fill: null };
     // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being written: a
     // learner who leaves as they type and comes straight back finds every word.
     const draft = again ? "" : await drafts.then(() => readDraft(deps.device, idea, question.id));
-    return { ...UNANSWERED, form: "typed", question, tag, draft, markPoints: [], stage: "asking" };
+    return { ...UNANSWERED, shown: ++showings, form: "typed", question, tag, draft, markPoints: [], stage: "asking" };
   };
 
   /** The typed answer this device sent in practice and the learner left unmarked (no model could read it): marking goes on where it stopped. */
@@ -97,7 +99,7 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     const u = unmarked(view, device);
     if (!u) return null;
     const counted = { counts: u.counts === "cold", why: u.why };
-    return { ...UNANSWERED, form: "typed", question: u.question, tag: { ...counted, again: null, minutes: null, inMinutes: null }, draft: "", markPoints: markPointsOf(view, u.question), stage: "marking", sent: u.sent, attempt: u.attempt, counted };
+    return { ...UNANSWERED, shown: ++showings, form: "typed", question: u.question, tag: { ...counted, again: null, minutes: null, inMinutes: null }, draft: "", markPoints: markPointsOf(view, u.question), stage: "marking", sent: u.sent, attempt: u.attempt, counted };
   };
 
   /** Puts an Ask back into the step that holds it. */

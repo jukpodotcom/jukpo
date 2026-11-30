@@ -114,6 +114,8 @@ export interface Tag {
 
 /** What every question being asked carries, whatever its form: its tag, and once it is answered, what came of it. */
 interface Asked {
+  /** Which showing of a question this is: a question asked again (the same one, picked once more) is a new showing, begun afresh. */
+  readonly shown: number;
   readonly tag: Tag;
   /** The words sent to be read by the model: a typed answer, or the reason given with a pick; null if none. */
   readonly sent: string | null;

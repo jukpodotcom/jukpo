@@ -528,3 +528,19 @@ describe("a lesson that cannot be started", () => {
   });
 });
 
+describe("a question asked again", () => {
+  it("is a new showing each time, so nothing typed or flagged for the last one carries over", async () => {
+    const w = await world(1);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    await w.sittings.next();
+    await w.sittings.keepGoing("practice");
+    const shown: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      shown.push((w.study.state()!.step as unknown as { ask: { shown: number } }).ask.shown);
+      await w.right();
+      await w.sittings.next();
+    }
+    expect(new Set(shown).size).toBe(4);
+  });
+});
