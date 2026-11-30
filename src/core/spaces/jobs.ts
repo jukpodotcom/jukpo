@@ -28,17 +28,20 @@ export interface DraftArea {
 }
 
 /**
- * The New space page. `stage`: "write" (the composer), "ask" (the line named a whole discipline: `question`
- * offers focused Spaces to start with), "sketch" (the model is working, then the Space
- * is saved: `phase` says which), or "failed" (why, and Try again or change the words). `open` is
- * whether the page is shown: leaving it while the Space is being made does not stop the work.
+ * Where the New space page is: "write" (the composer), "ask" (the line named a whole discipline: `question`, which only
+ * this stage has, offers focused Spaces to start with), "sketch" (the model is working, then the Space is saved: `phase`
+ * says which), or "failed" (why, and Try again or change the words).
  */
-export interface NewSpaceState {
+export type NewSpaceStage =
+  | { readonly stage: "ask"; readonly question: SpaceQuestion }
+  | { readonly stage: "write" | "sketch" | "failed"; readonly question: null };
+
+/** What the New space page shows besides its stage. */
+export interface NewSpaceFields {
+  /** Whether the page is shown: leaving it while the Space is being made does not stop the work. */
   readonly open: boolean;
+  /** The learner's line (at stage "ask", the one the question is about). */
   readonly goal: string;
-  readonly stage: "write" | "ask" | "sketch" | "failed";
-  /** At stage "ask": what to ask and the choices; `goal` is the learner's line it is about. */
-  readonly question: SpaceQuestion | null;
   /** While sketching: "drafting" (the model is writing) or "saving" (it is being written to the record). */
   readonly phase: "idle" | "drafting" | "saving";
   /** What has arrived so far (the title once it has begun, the areas that have begun, the icon at the end). */
@@ -51,6 +54,9 @@ export interface NewSpaceState {
   /** What the model has thought so far while it drafts, if the learner allows it (never kept; gone with the draft). */
   readonly thoughts?: string;
 }
+
+/** The New space page: a question is there exactly when the page asks one. */
+export type NewSpaceState = NewSpaceFields & NewSpaceStage;
 
 /** The areas of a Space that has none being drafted: what has arrived, or why it stopped. */
 interface AreaDraftState {

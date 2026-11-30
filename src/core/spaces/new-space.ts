@@ -18,14 +18,21 @@ import { colourOfHue } from "../record/colour";
 import type { Models } from "../models/models";
 import type { RandomPort } from "../port";
 import type { LearningRecord } from "../record/record";
-import { REFUSED, type DraftArea, type NewSpaceState, type WorkStore } from "./jobs";
+import { REFUSED, type DraftArea, type NewSpaceFields, type NewSpaceStage, type NewSpaceState, type WorkStore } from "./jobs";
 
 /** The page with nothing drafted on it. */
-const BLANK = { question: null, title: "", icon: null, areas: [], error: null } as const;
+const BLANK = { title: "", icon: null, areas: [], error: null } as const;
+/** The stages that ask nothing. */
+const WRITE = { stage: "write", question: null } as const;
+const SKETCH = { stage: "sketch", question: null } as const;
+const FAILED = { stage: "failed", question: null } as const;
 /** Back on the composer, the learner's words as they were. */
-const COMPOSER = { ...BLANK, stage: "write", phase: "idle" } as const;
+const COMPOSER = { ...BLANK, phase: "idle" } as const;
 /** The page as it is before it is first opened, and after a Space is made or the page put away. */
-export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, open: false, goal: "", hasModel: null };
+export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, ...WRITE, open: false, goal: "", hasModel: null };
+
+/** A page's stage as it is now, apart from what else it shows. */
+const stageOf = (page: NewSpaceState): NewSpaceStage => (page.stage === "ask" ? { stage: "ask", question: page.question } : { stage: page.stage, question: null });
 
 /** Areas as a draft shows them: `draft` keeps their keys apart from another draft's, so a streamed list keeps its places on screen. */
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
@@ -73,7 +80,11 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
   let last: { goal: string; from: string | undefined; mayAsk: boolean } | null = null;
   /** The generation of the page: a reply that comes after it was closed or drafted again is ignored. */
   let epoch = 0;
-  const form = (change: Partial<NewSpaceState>) => set({ newSpace: { ...store.state().newSpace, ...change } });
+  /** Changes what the page shows, and (`stage`) where it is: its question comes and goes with the stage "ask". */
+  const form = (change: Partial<NewSpaceFields>, stage?: NewSpaceStage) => {
+    const page = store.state().newSpace;
+    set({ newSpace: { ...page, ...change, ...(stage ?? stageOf(page)) } });
+  };
 
   async function checkModel(): Promise<void> {
     const mine = epoch;
@@ -88,7 +99,7 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
     if (goal === "" || store.state().newSpace.stage === "sketch" || !record) return null;
     last = req;
     const mine = ++epoch;
-    form({ ...BLANK, stage: "sketch", phase: "drafting", thoughts: "" });
+    form({ ...BLANK, phase: "drafting", thoughts: "" }, SKETCH);
     const draft = deps.drafting.spaceOrAsk(goal, { ...(req.from !== undefined ? { from: req.from } : {}), mayAsk: req.mayAsk }, (partial) => {
       if (mine === epoch) form({ title: partial.title, areas: shownAreas(`d${mine}`, partial.areas) });
     }, (thoughts) => {
@@ -102,7 +113,7 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       if (reply.kind === "ask") {
         // A line is asked about once: the same line again is mapped.
         asked.add(sameKey(goal));
-        form({ ...BLANK, stage: "ask", phase: "idle", question: reply.ask, hasModel: true });
+        form({ ...BLANK, phase: "idle", hasModel: true }, { stage: "ask", question: reply.ask });
         return null;
       }
       const done = reply.draft;
@@ -123,8 +134,8 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       drafting = null;
       const error = workError(e, REFUSED);
       // A stop is the learner's: back to the composer, the words as they were. Anything else is told.
-      if (error.code === "STOPPED") form(COMPOSER);
-      else form({ stage: "failed", phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) });
+      if (error.code === "STOPPED") form(COMPOSER, WRITE);
+      else form({ phase: "idle", error, ...(error.code === "NO_MODEL" ? { hasModel: false } : {}) }, FAILED);
       return null;
     }
   }
@@ -160,7 +171,7 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
     },
     answerQuestion(answer) {
       const f = store.state().newSpace;
-      if (f.stage !== "ask" || !f.question) return Promise.resolve(null);
+      if (f.stage !== "ask") return Promise.resolve(null);
       if ("choice" in answer) {
         const picked = f.question.choices[answer.choice];
         return picked === undefined ? Promise.resolve(null) : make({ goal: picked, from: f.goal.trim(), mayAsk: false });
@@ -173,7 +184,7 @@ export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverv
       drafting?.stop();
     },
     changeWords() {
-      form(COMPOSER);
+      form(COMPOSER, WRITE);
     },
 
     async draftAreas(spaceId) {
