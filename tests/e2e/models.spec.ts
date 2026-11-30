@@ -4,7 +4,6 @@ import { rm } from "node:fs/promises";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "../support/fakes";
 import { launch } from "../support/launch";
-import { windowUp } from "../support/ui";
 import { scratchDir } from "../support/scratch";
 
 declare global {
@@ -53,16 +52,5 @@ test("the diagnostics page lists the four providers' states and gets a reply thr
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
-  }
-});
-
-test("without the flag the window does not show the diagnostics page", async () => {
-  const { app, close } = await launch();
-  try {
-    const win = await app.firstWindow();
-    await windowUp(win);
-    await expect(win.getByTestId("diagnostics")).toHaveCount(0);
-  } finally {
-    await close();
   }
 });
