@@ -16,6 +16,7 @@ const HOW = {
   "uses-existing": "It already holds a record, which will be used as it is. The record in use now is not copied there.",
   copies: "It is empty, so your record will be copied into it.",
   "copies-into-jukpo": "It holds other files, so your record will be copied into a Jukpo folder inside it.",
+  refused: "Jukpo cannot use it as it is now, so the record will stay where it is. Choose another folder, or cancel.",
 } as const;
 
 export function Storage() {

@@ -18,9 +18,10 @@ import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, ExportFile, PlanId, Platform, ShellPort, StorageInfo } from "../core/port";
+import type { MovePlan } from "./files/places";
 import { exportProblem } from "../core/notes/export-names";
 import { GUIDES, installCommand } from "../core/models/providers";
-import { cancelRecordFolderRequest, describeRecordFolder, pendingRecordFolder, requestRecordFolder, type Problem } from "./files/places";
+import { cancelRecordFolderRequest, pendingRecordFolder, planRecordMove, requestRecordFolder, type Problem } from "./files/places";
 
 export interface ShellHost {
   version: string;
@@ -43,6 +44,13 @@ export interface ShellHost {
 
 const SYSTEMS: Record<string, Platform> = { darwin: "macos", win32: "windows" };
 
+/** A move's plan in the port's words. */
+function howOf(plan: MovePlan): NonNullable<StorageInfo["next"]>["how"] {
+  if (plan.kind === "use") return "uses-existing";
+  if (plan.kind === "copy") return plan.intoJukpo ? "copies-into-jukpo" : "copies";
+  return "refused";
+}
+
 /** A folder as a person reads it: the home folder is "~". */
 export function display(path: string, home: string): string {
   return path === home ? "~" : path.startsWith(home + sep) ? join("~", path.slice(home.length + 1)) : path;
@@ -54,8 +62,8 @@ export function createShell(host: ShellHost): ShellPort {
 
   async function storage(): Promise<StorageInfo> {
     const pending = await pendingRecordFolder(host.device);
-    const next = pending ? await describeRecordFolder(pending) : null;
-    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: next.how } : null, problem: host.problem?.message ?? null, notice: host.notice ?? null, fixedBy: host.fixedBy ?? null };
+    const next = pending ? await planRecordMove(host.record, pending) : null;
+    return { inUse: display(host.record, home), next: next ? { where: display(next.where, home), how: howOf(next) } : null, problem: host.problem?.message ?? null, notice: host.notice ?? null, fixedBy: host.fixedBy ?? null };
   }
 
   return {
@@ -78,7 +86,9 @@ export function createShell(host: ShellHost): ShellPort {
       const chosen = await host.pickFolder("Choose a folder for the record");
       if (chosen === null) return null;
       // A record that cannot be opened has nothing to copy: only a folder that already holds a record can take its place.
-      if (host.problem && (await describeRecordFolder(chosen)).how !== "uses-existing") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
+      const plan = await planRecordMove(host.record, chosen);
+      if (host.problem && plan.kind !== "use") throw new Error("ENORECORD: that folder holds no record (jukpo-record.json). Choose a folder that does, once it has finished syncing");
+      if (plan.kind === "refuse") throw new Error(`${plan.code}: ${plan.message}`);
       await requestRecordFolder(host.device, chosen);
       return storage();
     },

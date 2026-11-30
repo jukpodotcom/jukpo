@@ -9,6 +9,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "jukpo-shell-"));
   await mkdir(join(root, "device"));
   await mkdir(join(root, "record"));
+  await writeFile(join(root, "record", "jukpo-record.json"), "{}");
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -82,6 +83,20 @@ describe("choosing where the record is kept", () => {
     await mkdir(target);
     await writeFile(join(target, "notes.txt"), "x");
     expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "docs", "Jukpo"), how: "copies-into-jukpo" });
+  });
+  it("a folder whose Jukpo/ holds other files is refused, as the start would refuse it, and is not saved", async () => {
+    const target = join(root, "docs");
+    await mkdir(join(target, "Jukpo"), { recursive: true });
+    await writeFile(join(target, "Jukpo", "other.txt"), "x");
+    const shell = createShell(host({ pickFolder: async () => target }));
+    await expect(shell.chooseRecordFolder()).rejects.toThrow(/^EOCCUPIED: /);
+    expect((await shell.storage()).next).toBeNull();
+    // Chosen while it was usable, then filled: the preview says what the start will do.
+    await rm(join(target, "Jukpo"), { recursive: true });
+    await shell.chooseRecordFolder();
+    await mkdir(join(target, "Jukpo"));
+    await writeFile(join(target, "Jukpo", "other.txt"), "x");
+    expect((await shell.storage()).next).toEqual({ where: join("~", "docs", "Jukpo"), how: "refused" });
   });
   it("a choice can be cancelled, and the record stays where it was", async () => {
     const target = join(root, "empty");
