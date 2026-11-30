@@ -185,6 +185,8 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
     await expect(win.getByTestId("notes-page-title")).toHaveText("All notes");
     await expect(pane(win).getByTestId("note-crumbs")).toContainText("Dichotomy");
     await expect(row(win, "Dichotomy")).toHaveAttribute("aria-current", "true");
+    // The cursor is in it, though the editor was loaded before: closing the search leaves the focus the note took.
+    await expect(noteEditor(win)).toBeFocused();
     void scene;
   } finally {
     await launched.close();
