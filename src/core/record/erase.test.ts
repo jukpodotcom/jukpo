@@ -516,6 +516,20 @@ describe("erasure and a Space's lineage", () => {
     expect(a.record.paths()).toEqual(files);
     expect(await titles()).toEqual(["Orig"]);
   });
+
+  it("a Space that would go with another but whose marker file is damaged stays: nothing is refused once a folder is gone", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const y = await record.createSpace({ title: "Y" });
+    await record.space(y).addArea({ title: "own" });
+    await record.mergeSpaces([id], y);
+    port.record.put(markerPath(id), "");
+    await record.archiveSpace(y);
+    expect(await record.eraseSpace(y)).toEqual([y]);
+    expect(folderOf(port.record, y)).toEqual([]);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
 });
 
 describe("the erase port is a boundary", () => {
