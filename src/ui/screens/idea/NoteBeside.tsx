@@ -10,10 +10,9 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SAVE_AFTER_MS } from "../../notes/NoteView";
+import { useAnchored } from "./anchored";
 import { noteSaver, type SaveState } from "./noteSaver";
-import { useSize } from "./SelectionToolbar";
 
-const GAP = 6;
 const WIDTH = 320;
 
 export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DOMRect; quote: string; initial: string; onSave(text: string): Promise<boolean>; onClose(refocus: boolean): void }) {
@@ -30,7 +29,7 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
   });
   const flush = () => void saver.flush(save.current);
   const box = useRef<HTMLDivElement>(null);
-  const { h: height } = useSize(box, { w: WIDTH, h: 120 });
+  const { top, left } = useAnchored(box, rect, "below", { w: WIDTH, h: 120 });
 
   useEffect(() => {
     if (saver.state() === "saved") return;
@@ -39,10 +38,6 @@ export function NoteBeside({ rect, quote, initial, onSave, onClose }: { rect: DO
   }, [text, saver]);
   // Put away however it is: what was typed is kept.
   useEffect(() => () => void saver.flush(save.current), [saver]);
-
-  const below = rect.bottom + GAP;
-  const top = below + height <= window.innerHeight - GAP ? below : Math.max(GAP, rect.top - height - GAP);
-  const left = Math.max(GAP, Math.min(rect.left, window.innerWidth - WIDTH - GAP));
 
   return (
     <div
