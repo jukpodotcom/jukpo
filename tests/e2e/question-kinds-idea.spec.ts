@@ -43,7 +43,8 @@ const HOW = { predict: "Say what happens, and why.", teach: "as you would to som
 test("each kind of question is headed by its kind and answered its way; a reason and code are read by the model after", async () => {
   const REASON = `${SAID}, because they own it.`;
   const CODE = `# ${SAID}\ndef owner(ring, key):\n    return min(n for n in ring if n >= key)`;
-  const reply = JSON.stringify({ answers: [{ answer: "A1", summary: "You said which keys move.", points: { P1: { mark: "partly", quote: SAID, missing: "It does not say who owns a key.", tip: "Say whose keys they were." } } }] });
+  // "mostly" counts as right, so every kind is reached in one round: two answers short of that would bring the lesson offer first.
+  const reply = JSON.stringify({ answers: [{ answer: "A1", summary: "You said which keys move.", points: { P1: { mark: "mostly", quote: SAID, missing: "It does not say who owns a key.", tip: "Say whose keys they were." } } }] });
   const { win, done } = await practise((kp) => [
     { ...base(kp), form: "tap", shape: "choose", prompt: "A node joins a ring. Which keys move?", reason: "Only the keys next to the new node move.", options: [{ text: "Only nearby keys" }, { text: "Every key", feedback: "That is mod N." }], key: [0] },
     { ...base(kp), form: "typed", language: "python", prompt: "Write owner(ring, key).", reference: "def owner(ring, key):\n    return min(n for n in ring if n >= key)" },
