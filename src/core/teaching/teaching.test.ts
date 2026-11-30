@@ -536,7 +536,20 @@ describe("a bank written point by point", () => {
     await models.setTaskInstructions(BANK_TASK, "Favour questions set in a kitchen.");
     const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
-    expect(got.value.questions).toHaveLength(6);
+    expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
+  });
+  it("says which model wrote each key point's questions, when the refill task moves to another model meanwhile", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const models = createModels(port.models, TASKS);
+    let n = 0;
+    port.models.script = (request) => {
+      if (request.task === BANK_TASK) return [cut];
+      if (++n === 1) void models.setTaskModel(REFILL_TASK, { provider: "codex", model: "gpt" });
+      return [refillAnswer(request.messages[0]!.content, ` #${n}`)];
+    };
+    const got = await createTeaching(models).bank(bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })) })).result;
+    expect(got.batches.map((b) => [b.questions[0]!.keyPoints[0], b.by.model])).toEqual([[K[0], "sonnet"], [K[1], "gpt"], [K[2], "gpt"]]);
   });
 });
 

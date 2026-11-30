@@ -34,7 +34,7 @@ async function world(grading: () => Grading) {
     lesson: { opener: { kind: "hook", text: "Why it matters." }, cards: [{ text: "c1", keyPoints: [k1] }, { text: "c2", keyPoints: [k2] }], by: MODEL },
     criteria: [{ keyPoint: k1, mustHaves: ["m1"], wrongs: [] }, { keyPoint: k2, mustHaves: ["m2"], wrongs: [] }], checklist: [],
     // Card 1 has two checks, card 2 none.
-    questions: [tap(k1, 1, 0), tap(k1, 2, 0), whole, typed(k1, 3), tap(k1, 4), typed(k2, 5), tap(k2, 6)], questionsBy: MODEL,
+    questions: [{ questions: [tap(k1, 1, 0), tap(k1, 2, 0), whole, typed(k1, 3), tap(k1, 4), typed(k2, 5), tap(k2, 6)], by: MODEL }],
   });
   const sent: { attempt: EventId; guess: string | undefined }[] = [];
   const reported: { prompt: string | null; what: string; on: string }[] = [];

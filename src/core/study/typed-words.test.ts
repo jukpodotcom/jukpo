@@ -26,7 +26,7 @@ async function world() {
   await space.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [0, 1, 2].map((n) => ({ text: `c${n + 1}`, keyPoints: [kp] })), by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain the ring.", reference: "r" }, tap(0), tap(1), tap(2)], questionsBy: MODEL,
+    questions: [{ questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain the ring.", reference: "r" }, tap(0), tap(1), tap(2)], by: MODEL }],
   });
   const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "rewrite", maintain: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const deps = {

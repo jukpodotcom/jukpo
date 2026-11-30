@@ -252,7 +252,7 @@ describe("what a learner says against a question", () => {
     await report(w.handle, "notTaught", { on: "lesson", idea: w.idea }, "second");
     const [first, second] = (await w.handle.state()).areas[0]!.ideas[0]!.complaints;
     // The lesson written for the first only.
-    const draft = { lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card two", keyPoints: [w.k1, w.k2] }], by }, criteria: [], checklist: [], questions: [], questionsBy: by };
+    const draft = { lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card two", keyPoints: [w.k1, w.k2] }], by }, criteria: [], checklist: [], questions: [{ questions: [], by: by }] };
     await w.handle.setTeaching(w.idea, { ...draft, told: [first!.id] });
     expect((await w.handle.state()).areas[0]!.ideas[0]!.complaints.map((c) => c.id)).toEqual([second!.id]);
     await w.handle.setTeaching(w.idea, { ...draft, lesson: { ...draft.lesson, cards: [{ text: "Card three", keyPoints: [w.k1, w.k2] }] }, told: [second!.id] });

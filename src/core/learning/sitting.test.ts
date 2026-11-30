@@ -51,8 +51,7 @@ async function world(specs: Spec[]) {
     await space.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: points }, { text: "c2", keyPoints: points }, { text: "c3", keyPoints: points }], by: MODEL },
       criteria: points.map((keyPoint) => ({ keyPoint, mustHaves: ["m"], wrongs: [] })), checklist: [],
-      questions: [...points.flatMap((kp) => [0, 1, 2, 3, 4, 5].map((n) => tap(kp, n))), ...(points.length > 1 ? [{ keyPoints: points, type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: `${spec.title} whole`, reference: "r" }] : [])],
-      questionsBy: MODEL,
+      questions: [{ questions: [...points.flatMap((kp) => [0, 1, 2, 3, 4, 5].map((n) => tap(kp, n))), ...(points.length > 1 ? [{ keyPoints: points, type: "apply" as const, form: "typed" as const, taughtBy: { sentence: "t" }, prompt: `${spec.title} whole`, reference: "r" }] : [])], by: MODEL }],
     });
     if (spec.readDaysAgo !== null) {
       port.time.now = NOW - spec.readDaysAgo * DAY;
@@ -462,7 +461,7 @@ describe("a practice step with no question to give", () => {
     await space.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-      questions: questions.map((q, n) => tap(n, q)), questionsBy: MODEL,
+      questions: [{ questions: questions.map((q, n) => tap(n, q)), by: MODEL }],
     });
     port.time.now = NOW - 3 * DAY;
     await space.set(idea, { opened: true });

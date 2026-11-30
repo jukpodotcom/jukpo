@@ -36,10 +36,11 @@ import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
 import type { ModelStatus } from "../port";
 import type { ModelRef } from "../types";
+import type { AuthoredQuestions } from "../record/space";
 import { ModelError, providerOf, type AskOptions, type Models } from "../models/models";
 import { streamed, type Streamed } from "../models/streamed";
 import type { About, TaskInfo } from "../models/tasks";
-import { BANK_ROWS, BANK_TASK, NOT_JSON, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
+import { BANK_ROWS, BANK_TASK, NOT_JSON, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type Dropped, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, lessonSoFar, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
@@ -55,11 +56,20 @@ interface CheckedLesson {
   readonly independent: boolean;
 }
 
+/** An idea's first bank: its questions in batches by the model that wrote each, and what the reader dropped from the replies. */
+export interface WrittenBank {
+  readonly batches: readonly AuthoredQuestions[];
+  readonly dropped: Dropped;
+}
+
 export interface Teaching {
   /** An idea's lesson, or the answer that it is several ideas (Standard tier, streamed). */
   lesson(input: LessonInput, onPartial: (preview: LessonPreview) => void, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Streamed<LessonResult>;
-  /** The whole grid of questions (Standard tier). Falls back to one refill call per key point if the whole reply cannot be had. */
-  bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): Streamed<BankResult>;
+  /**
+   * An idea's first bank (Standard tier): one batch, or, if the whole reply cannot be had, one per key point that a refill call
+   * could write for.
+   */
+  bank(input: BankInput, onStatus?: (status: ModelStatus) => void, work?: AskOptions["work"]): { readonly result: Promise<WrittenBank>; stop(): void };
   /** More questions for an idea's short key points, all of them in one call (Standard tier). */
   refill(input: RefillInput, work?: AskOptions["work"]): Streamed<RefillResult>;
   /** One whole-idea question, on every key point of the idea (Standard tier). */
@@ -126,19 +136,20 @@ export function createTeaching(models: Models): Teaching {
         const first = streamed(models, BANK_TASK, bankRequest(input), { about: aboutOf(input), read: (t) => readBank(t, input), onStatus, work });
         current = first;
         try {
-          return await first.result;
+          const { value, by } = await first.result;
+          return { batches: [{ questions: value.questions, by }], dropped: value.dropped };
         } catch (e) {
           // Too big a reply: it timed out, or came back cut. Ask for each key point alone.
           const m = e instanceof ModelError ? e : null;
           const cut = m?.code === "INVALID" && m.reason === NOT_JSON;
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
-        const questions: BankResult["questions"][number][] = [];
+        const batches: AuthoredQuestions[] = [];
         const dropped = { untaught: 0, shape: 0, transferContext: 0, repeated: 0, misplaced: 0 };
-        let by: ModelRef | null = null;
         let failure: unknown = null;
         for (const point of input.points) {
           if (stopped) throw new ModelError("STOPPED", "Stopped.");
+          const questions = batches.flatMap((b) => b.questions);
           const ask: RefillInput = {
             space: input.space,
             idea: input.idea,
@@ -153,8 +164,7 @@ export function createTeaching(models: Models): Teaching {
           current = one;
           try {
             const got = await one.result;
-            by = got.by;
-            questions.push(...got.value.questions);
+            batches.push({ questions: got.value.questions, by: got.by });
             for (const k of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[k] += got.value.dropped[k];
           } catch (e) {
             // One key point that cannot be had is left for the top-up; if none can, the idea fails with the last reason.
@@ -162,8 +172,8 @@ export function createTeaching(models: Models): Teaching {
             failure = e;
           }
         }
-        if (!by) throw failure;
-        return { value: { questions, dropped }, by };
+        if (batches.length === 0) throw failure;
+        return { batches, dropped };
       })();
       result.catch(() => undefined);
       return {

@@ -28,7 +28,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
   await space.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }, { text: "c2", keyPoints: [kp] }, { text: "c3", keyPoints: [kp] }], by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [...(options.typedFirst ? [typed] : []), tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6), transfer], questionsBy: MODEL,
+    questions: [{ questions: [...(options.typedFirst ? [typed] : []), tap(1, 0), tap(2, 1), tap(3, 2), tap(4), tap(5), tap(6), transfer], by: MODEL }],
   });
   if (options.readDaysAgo !== undefined) {
     port.time.now = 1_000 * DAY - options.readDaysAgo * DAY;
@@ -775,11 +775,10 @@ describe("work that finishes after the screen has moved on", () => {
     await w.space.setTeaching(idea, {
       lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [kp] }], by: MODEL },
       criteria: [{ keyPoint: kp, mustHaves: ["m"], wrongs: [] }], checklist: [],
-      questions: [
+      questions: [{ questions: [
         { ...base, form: "tap" as const, shape: "choose" as const, prompt: `${title} tap`, options: [{ text: "right" }, { text: "wrong" }], key: [0] },
         { ...base, form: "fill" as const, prompt: `${title} [[1]]`, gaps: [{ kind: "text" as const, accepted: ["yes"] }] },
-      ],
-      questionsBy: MODEL,
+      ], by: MODEL }],
     } as never);
     return idea;
   }

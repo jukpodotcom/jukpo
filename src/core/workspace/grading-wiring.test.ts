@@ -27,7 +27,7 @@ async function waiting(learnerMark: "gotIt" | "notYet" = "gotIt") {
   await h.setTeaching(idea, {
     lesson: { opener: { kind: "problem", text: "o" }, cards: [{ text: "c1", keyPoints: [k] }], by: MODEL },
     criteria: [{ keyPoint: k, mustHaves: ["m"], wrongs: [] }], checklist: [],
-    questions: [{ keyPoints: [k], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" }], questionsBy: MODEL,
+    questions: [{ questions: [{ keyPoints: [k], type: "apply", form: "typed", taughtBy: { sentence: "t" }, prompt: "Explain", reference: "r" }], by: MODEL }],
   });
   port.time.now = 997 * DAY;
   await h.set(idea, { opened: true });

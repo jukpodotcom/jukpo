@@ -29,8 +29,7 @@ async function teach(s: Seeder, spaceId: string, idea: IdeaId, cards: [string, s
     lesson: { opener: { kind: "problem", text: "Think first." }, cards: cards.map((text) => ({ text, keyPoints: [kp] })), by: MODEL },
     criteria: [{ keyPoint: kp, mustHaves: ["it"], wrongs: [] }],
     checklist: [],
-    questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Say it.", reference: "It." }],
-    questionsBy: MODEL,
+    questions: [{ questions: [{ keyPoints: [kp], type: "apply", form: "typed", taughtBy: { sentence: "Taught." }, prompt: "Say it.", reference: "It." }], by: MODEL }],
   });
   return handle.lesson(idea);
 }

@@ -252,8 +252,7 @@ describe("the criteria an answer is graded against", () => {
       lesson: { opener: { kind: "hook" as const, text: "Hi" }, cards: [{ text: "Card", keyPoints: [w.k1] }], by: REF },
       criteria: [{ keyPoint: w.k1, mustHaves: [must], wrongs: [] }],
       checklist: [],
-      questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }],
-      questionsBy: REF,
+      questions: [{ questions: [{ form: "typed" as const, keyPoints: [w.k1], type: "recall" as const, prompt, reference: "ref", taughtBy: { sentence: "t", card: 0 } }], by: REF }],
     });
     await w.handle.setTeaching(w.idea, teaching("OLD criterion", "old question?"));
     const oldQuestion = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((q) => q.prompt === "old question?")!;
