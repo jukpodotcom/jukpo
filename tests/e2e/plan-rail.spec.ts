@@ -1,11 +1,9 @@
 /**
  * The plan rail beside a step, on a Space whose lesson and bank are in the record: it shows folded and unfolds,
- * a card read before is read again and the learner goes back, an answered question is shown back and Try again is
- * practice (written as a re-ask, the level and the first answer untouched), the keyboard, a sitting's groups, and
- * the thin line of a narrow window.
+ * a card read before is read again and the learner goes back, an answered question is shown back and Try again asks
+ * it again, the keyboard, a sitting's groups (with the sitting's own window smoke: Start, the recap, Stop and the
+ * close), and the thin line of a narrow window. What each press writes is the core's (src/core/study/study.plan.test.ts).
  */
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";
@@ -20,21 +18,6 @@ const dot = (win: Page, name: RegExp) => rail(win).getByRole("link", { name });
  * where a plain click lands, is under the card while the rail is folded.
  */
 const press = (win: Page, name: RegExp) => dot(win, name).click({ position: { x: 12, y: 12 } });
-
-/** Every attempt the record holds, from every log. */
-async function attempts(home: string): Promise<{ question: string; counts: string; why?: string; via: string }[]> {
-  const spaces = join(home, "record", "spaces");
-  const out: { question: string; counts: string; why?: string; via: string; kind: string }[] = [];
-  for (const space of await readdir(spaces)) {
-    const logs = join(spaces, space, "log");
-    for (const device of await readdir(logs).catch(() => [])) {
-      for (const file of await readdir(join(logs, device))) {
-        for (const line of (await readFile(join(logs, device, file), "utf8")).split("\n").filter(Boolean)) out.push(JSON.parse(line));
-      }
-    }
-  }
-  return out.filter((e) => e.kind === "attempt");
-}
 
 /** Into the lesson, past the problem, to the third card (the first two checks answered). */
 async function toThirdCard(win: Page) {
@@ -90,30 +73,8 @@ test("the rail shows folded beside a lesson, unfolds on hover, and a card read b
   }
 });
 
-test("reading the first card again from the second leaves the lesson left at the second", async () => {
-  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s)) });
-  try {
-    const win = await app.firstWindow();
-    await open(win);
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    await win.getByRole("button", { name: "Skip", exact: true }).click();
-    await win.getByText("Right 1", { exact: true }).click();
-    await win.getByRole("button", { name: "Next card" }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card two");
-    await press(win, /Card 1 ·/);
-    await expect(win.getByTestId("looked-card")).toContainText("Card one");
-    await win.getByRole("button", { name: "Back to where you were" }).click();
-    await win.getByRole("button", { name: "Back to this idea" }).click();
-    await expect(win.getByTestId("idea-head")).toContainText("In progress · 1 card left");
-    await win.getByRole("button", { name: "Continue the lesson" }).click();
-    await expect(win.getByTestId("lesson-card")).toContainText("Card two");
-  } finally {
-    await close();
-  }
-});
-
-test("an answered question is shown back with its feedback; Try again is practice and the level and the first answer stay", async () => {
-  const { app, home, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
+test("an answered question is shown back with its feedback, Try again asks it again as practice, and the question left is as it was", async () => {
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY })) });
   try {
     const win = await app.firstWindow();
     await open(win);
@@ -123,8 +84,6 @@ test("an answered question is shown back with its feedback; Try again is practic
     await win.getByRole("button", { name: "Next question" }).click();
     await expect(dot(win, /^Step 2 of practice, you are here: Question 2/)).toBeVisible();
     await expect(rail(win).getByRole("img", { name: "More to come" })).toBeVisible();
-    const before = await attempts(home);
-    expect(before).toHaveLength(1);
 
     await press(win, /Question 1 · Recall/);
     const looked = win.getByTestId("looked-question");
@@ -138,11 +97,6 @@ test("an answered question is shown back with its feedback; Try again is practic
     await looked.getByText(/^Wrong \d$/).last().click();
     await expect(looked.getByTestId("again-note")).toBeVisible();
     await expect(looked.getByRole("button", { name: "Try again" })).toBeVisible();
-
-    await expect.poll(async () => (await attempts(home)).length).toBe(2);
-    const after = await attempts(home);
-    expect(after[0]).toEqual(before[0]);
-    expect(after[1]).toMatchObject({ question: before[0]!.question, counts: "practice", why: "reAsk", via: "free" });
 
     await looked.getByRole("button", { name: "Back to where you were" }).click();
     await expect(win.getByTestId("looked-question")).toHaveCount(0);
@@ -187,7 +141,7 @@ test("the keyboard: the rail is one Tab stop, ↑/↓ move inside it, and Alt+�
   }
 });
 
-test("in a sitting the rail is one level up: each of its steps a group, the idea under way with its own steps", async () => {
+test("a sitting for both: what is ready first, then the half-read idea with its recap, the rail one level up, and the close", async () => {
   const { app, close } = await launch({
     before: (home) => seed(home, (s) => sittingSpace(s, [{ title: "Due", readDaysAgo: 8 }, { title: "Half", readDaysAgo: 0.1, half: true }]).then(() => undefined)),
   });
@@ -197,14 +151,21 @@ test("in a sitting the rail is one level up: each of its steps a group, the idea
     await windowUp(win);
     await win.locator('[data-recent="Hashing"]').click();
     await win.locator("[data-area]").first().waitFor();
-    // Both: what is ready first, then the half-read lesson.
+    await expect(win.getByTestId("start")).toContainText("Pick up where you left off");
+    await expect(win.getByTestId("start")).toContainText("Review what\u2019s ready, then continue Half.");
+    await expect(win.getByTestId("start-learn")).toHaveText("Only the lesson");
+    await expect(win.getByTestId("start-sitting")).toHaveText("Start");
     await win.getByTestId("start-sitting").click();
     await expect(win.getByTestId("sitting-kind")).toContainText("Due");
+    await expect(win.getByTestId("practice-tag")).toHaveCount(0);
+    // The rail is one level up: each of the sitting's steps a group, the idea under way with its own steps.
     await expect(dot(win, /^Step 1 of practice, you are here: Question 1/)).toBeVisible();
     await expect(rail(win).getByText("Revisit · Due")).toBeAttached();
     await win.getByText(/^Right \d$/).click();
     await win.getByRole("button", { name: "Next" }).click();
-    await expect(win.getByTestId("sitting-kind")).toContainText("Half");
+    await expect(win.getByTestId("sitting-kind")).toContainText("Continue · Half");
+    await expect(win.getByTestId("sitting-recap")).toContainText("Half card one");
+    await expect(win.getByTestId("lesson-card")).toContainText("card two");
     await expect(dot(win, /^Step 1 of the sitting, done: Revisit · Due$/)).toBeVisible();
     await expect(rail(win).getByText(/Continue · Half|New idea · Half/).first()).toBeAttached();
     await expect(dot(win, /you are here: Card 2/)).toBeVisible();
@@ -213,6 +174,8 @@ test("in a sitting the rail is one level up: each of its steps a group, the idea
     await expect(win.getByTestId("looked-card")).toContainText("Half card one");
     await win.getByRole("button", { name: "Back to where you were" }).click();
     await expect(win.getByTestId("lesson-card")).toContainText("Half card two");
+    await win.getByTestId("sitting-stop").click();
+    await expect(win.getByTestId("sitting-close")).toContainText("ou still had 1 of 1 point.");
   } finally {
     await close();
   }
