@@ -591,7 +591,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         void study.recordChanged();
       }
       if (!to) return;
-      publishShown(to, from);
+      moved(from);
       if (sittings.state()) void sittings.leave();
       if (study.state()) void study.leave();
     };
@@ -679,19 +679,36 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     notesDevice.update((d) => ({ ...d, panelWidth: notesWidth }));
   }
 
-  /** The move at which the learner was last on the New space page: when they opened it, or asked it for a Space. */
-  let newSpaceAt = -1;
+  /**
+   * The request the New space page is making, and the move at which the learner was last on the page showing it: when they asked,
+   * or came back to its sketch or question. A fresh page (any other opening) is not that request's, so it drops it. Null: none.
+   */
+  let newSpaceRequest: { at: number } | null = null;
 
   /**
    * A learner still on the New space page lands on the new Space; one who went elsewhere finds it in the sidebar. Asked now, as
-   * the Space is ready: the page was shown when it was saved (`here`), and the learner has not moved since they were last on it, so
-   * a move made while it was being saved or listed (or one still being made, into a Space read first) wins.
+   * the Space is ready: the page was shown when it was saved (`here`), it is still this request's page, and the learner has not
+   * moved since they were last on it, so a move made while it was being saved or listed (or one still being made, into a Space
+   * read first), or a fresh page opened meanwhile, wins.
    */
   async function landed(make: () => Promise<{ id: SpaceId; here: boolean } | null>) {
-    newSpaceAt = moves;
+    // A page already sketching refuses a second request: the one under way keeps its landing.
+    if (spaceWork.state().newSpace.stage === "sketch") return make();
+    const mine = { at: moves };
+    newSpaceRequest = mine;
     const made = await make();
-    if (made?.here && moves === newSpaceAt) go({ page: "space", space: made.id });
+    const stays = newSpaceRequest === mine && moves === mine.at;
+    if (newSpaceRequest === mine) newSpaceRequest = null;
+    if (made?.here && stays) go({ page: "space", space: made.id });
     return made;
+  }
+
+  /** The New space page opened: back on the request under way (its sketch or question), or a fresh page that is no request's. */
+  function openNewSpace(): void {
+    const stage = spaceWork.state().newSpace.stage;
+    spaceWork.openNewSpace();
+    if (newSpaceRequest && (stage === "sketch" || stage === "ask")) newSpaceRequest.at = moves;
+    else newSpaceRequest = null;
   }
 
   /** The sitting's page opens as soon as the sitting is under way: its first step (a lesson being written, say) is waited for there. */
@@ -701,9 +718,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
   }
 
-  /** Whatever moves the window (a visit, or sync recovering it to Home) tells the lesson work which Space is now on screen, and which was. */
-  function publishShown(to: Route, from: Route = state.route): void {
-    lessonWork.opened(spaceIn(to), spaceIn(from));
+  /**
+   * Whatever moved the window (a visit, or sync recovering it to Home), once the route is published: the lesson work learns which Space is
+   * now on screen, and which was, and a tutor's reply off screen stops being read. Every route change runs it, so none can skip one.
+   */
+  function moved(from: Route): void {
+    lessonWork.opened(spaceIn(state.route), spaceIn(from));
+    showTutor();
   }
 
   /** The idea session being opened by the last visit, for an entry that goes on from it. */
@@ -720,6 +741,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** Shows `route`, as it is. */
   function visit(route: Route): void {
+    const from = state.route;
     moves++;
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
@@ -727,7 +749,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // waiting: prepared ahead, since opening the page asks for nothing.
     if (route.page === "space") void spaceWork.prepareOverview(route.space);
     const opened = spaceIn(route);
-    publishShown(route);
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
@@ -736,7 +757,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     else if (route.page !== "sitting" && study.state()) void study.leave();
     setSidebar(opened ? withFolders(state.sidebar, (f) => reveal(f, opened)) : state.sidebar, { route, editing: null });
     // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
-    showTutor();
+    moved(from);
     keepPlace();
   }
 
@@ -798,10 +819,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     tutor,
     work: {
       ...spaceWork,
-      openNewSpace() {
-        newSpaceAt = moves;
-        spaceWork.openNewSpace();
-      },
+      openNewSpace,
       startNewSpace: () => landed(() => spaceWork.startNewSpace()),
       answerQuestion: (answer) => landed(() => spaceWork.answerQuestion(answer)),
     },
@@ -921,7 +939,9 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record || !entry) return;
       const refused = writeRefusal(record.readOnly, entry, "archive");
       if (refused) return set({ notice: learnerMessage(refused) });
-      await commitArchive();
+      // One hold at a time: what was held (or came to be held while an earlier one was written) is written first, and the new one is
+      // installed only when none is left, with nothing waited for in between, so an archiving that overlaps another never replaces it.
+      while (state.pendingArchive) await commitArchive();
       const to = recovered(state.route, (s) => s === id);
       if (to) go(to);
       // Home and the pages read again (`revision`): the Space leaves every list at once, not only the sidebar.

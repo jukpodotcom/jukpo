@@ -273,14 +273,22 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       const done = await space.writeNote(e.card.ref, text, expected);
       const fresh = await reread(e);
       if (done) {
+        e.elsewhere = null;
+        const mine = e.draft ?? text;
+        if (fresh && fresh.text !== text && fresh.text !== mine) {
+          // A change landed between the write and the read: the other device's. What was written is the base, and the learner's text (the one
+          // just submitted, or what they typed since) stays theirs to keep: the card is "changed elsewhere".
+          e.card = { ...e.card, note: { ...e.card.note, text, inherited: false } };
+          e.versionKnown = false;
+          e.draft = mine;
+          e.elsewhere = fresh;
+          return true;
+        }
         // The text just written is what is on disk: if it cannot be read back, that is the card's text and its version is read again later.
         if (fresh) e.card = { ...e.card, note: fresh };
         else e.card = { ...e.card, note: { ...e.card.note, text, inherited: false } };
         e.versionKnown = fresh !== null;
-        e.elsewhere = null;
-        if (e.draft === text) e.draft = null;
-        // A change that landed between the write and the read is the other device's: the learner's text is theirs to keep.
-        if (fresh && fresh.text !== text && e.draft !== null) e.elsewhere = fresh;
+        if (e.draft === text || e.draft === fresh?.text) e.draft = null;
         return true;
       }
       if (fresh && fresh.text === text) {

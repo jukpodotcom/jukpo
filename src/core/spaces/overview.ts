@@ -60,7 +60,8 @@ export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
     if (!record) return;
     const job = store.begin("overview", spaceId, spaceId, asked);
     try {
-      if (!asked && !(await deps.models.workSettings()).prepareAhead) return;
+      // The job's own flag, asked again after the settings are read: a Start meanwhile made it the learner's, which runs with Prepare ahead off.
+      if (!job.asked && !(await deps.models.workSettings()).prepareAhead && !job.asked) return;
       const space = record.space(spaceId);
       const state = await space.state();
       if (state.overview || state.areas.length === 0) return;

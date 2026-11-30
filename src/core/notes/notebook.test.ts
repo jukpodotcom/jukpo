@@ -99,6 +99,21 @@ describe("a Space's notebook", () => {
     expect(t.port.record.text(t.path(t.a))).toBe("# Dichotomy\n\ntheirs");
   });
 
+  it("a sync that replaces the file between the write and its re-read keeps the learner's text, as a choice", async () => {
+    const t = await setup();
+    await t.nb.add(t.a);
+    const realWrite = t.space.writeNote.bind(t.space);
+    t.space.writeNote = async (ref, text, expected) => {
+      const done = await realWrite(ref, text, expected);
+      t.port.record.put(t.path(t.a), "# Dichotomy\n\ntheirs");
+      return done;
+    };
+    t.nb.edit(t.a, "# Dichotomy\n\nmine");
+    await t.nb.save(t.a);
+    expect(t.card(t.a)).toMatchObject({ text: "# Dichotomy\n\nmine", elsewhere: "# Dichotomy\n\ntheirs", save: "unsaved" });
+    expect(t.nb.unsaved()).toBe(true);
+  });
+
   it("the same text written elsewhere is no conflict", async () => {
     const t = await setup();
     await t.nb.add(t.a);

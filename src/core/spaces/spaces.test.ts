@@ -874,6 +874,19 @@ describe("drafting by kind: contexts, sample questions and the big picture", () 
     expect(await w.record.space(id).overview()).toBe(WORDS);
   });
 
+  it("a Start while the page's try reads the settings, with Prepare ahead off, still has it written", async () => {
+    const w = await world(() => [WORDS]);
+    const models = createModels(w.port.models, TASKS);
+    await models.setWorkSettings({ callsAtOnce: 4, prepareAhead: false });
+    const work = createSpaceWork({ models, drafting: createDrafting(models), random: w.port.random, record: () => w.record, changed: async () => {} });
+    const id = await w.record.createSpace({ title: "P", areas: [{ title: "Light", afterThis: "Explain light." }] });
+    const opened = work.prepareOverview(id);
+    await work.ensureOverview(id);
+    await opened;
+    expect(w.port.models.requests.filter((r) => r.task === "space.overview")).toHaveLength(1);
+    expect(await w.record.space(id).overview()).toBe(WORDS);
+  });
+
   it("is asked for after the areas of a Space that had none are written", async () => {
     const w = await world((task) => (task === "space.create" ? [SPACE] : [WORDS]));
     const id = await w.record.createSpace({ title: "Photosynthesis" });

@@ -121,6 +121,32 @@ describe("Spaces", () => {
     expect(moved).toBe(true);
     expect(w.snapshot().route).toEqual({ page: "settings" });
   });
+  it("a learner who goes elsewhere and opens a fresh New space page while the new Space is being listed keeps that page", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    let moved = false;
+    w.subscribe(() => {
+      if (moved || w.snapshot().spaces.length === 0) return;
+      moved = true;
+      w.go({ page: "settings" });
+      w.work.openNewSpace();
+    });
+    expect(await w.work.startNewSpace()).not.toBeNull();
+    expect(moved).toBe(true);
+    expect(w.snapshot().route).toEqual({ page: "settings" });
+    expect(w.work.state().newSpace.open).toBe(true);
+  });
+  it("a learner who leaves the page while it sketches and comes back to it lands on the new Space", async () => {
+    const { w } = await started();
+    w.work.openNewSpace();
+    w.work.setGoal("Chemistry");
+    const made = w.work.startNewSpace();
+    w.go({ page: "settings" });
+    w.work.openNewSpace();
+    const id = (await made)!.id;
+    expect(w.snapshot().route).toEqual({ page: "space", space: id });
+  });
   it("a Space's page lists its bridges to ideas in other Spaces, naming the other Space, from either side", async () => {
     const { w, port } = await started();
     const rec = await openRecord(port);
@@ -589,6 +615,19 @@ describe("notes", () => {
     expect(w.recentRead(id, idea)).not.toBeNull();
     port.time.now += 2 * 60_000;
     expect(w.recentRead(id, idea)).toBeNull();
+  });
+
+  it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
+    const { w, port, id, idea } = await withNotes();
+    const script = port.models.script;
+    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    w.go({ page: "idea", space: id, idea: idea as never });
+    await w.tutor.explain(id, idea as never);
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    await (await openRecord(port)).archiveSpace(id);
+    await w.refresh();
+    expect(w.snapshot().route).toEqual({ page: "home" });
+    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
   });
 
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
@@ -1080,6 +1119,21 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().pendingArchive?.id).toBe(b);
     await port.window.closing();
     expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
+  });
+
+  it("archivings that overlap each keep their intent: every one but the last is written, the last is held", async () => {
+    const { w, port } = await started();
+    const a = await named(w, "A");
+    const b = await named(w, "B");
+    const c = await named(w, "C");
+    await w.archiveSpace(a);
+    // B writes A's while C asks: neither B nor C is lost.
+    await Promise.all([w.archiveSpace(b), w.archiveSpace(c)]);
+    const held = w.snapshot().pendingArchive?.id;
+    expect(held === b || held === c).toBe(true);
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, held === b ? c : b].sort());
+    await port.window.closing();
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b, c].sort());
   });
 
   it("Delete forever erases the Space and forgets this device's folder entry, page state, unsent answers and unsaved notes for it", async () => {
