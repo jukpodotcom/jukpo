@@ -229,6 +229,12 @@ describe("a first bank reply is held to what the first bank asks for", () => {
     expect(first(text, 2, one).questions).toHaveLength(2);
     expect(first(text, 2, { ...one, missed: ["Which keys move?"] }).questions).toHaveLength(3);
   });
+  it("lets each missed question through once in all, not once on every key point", () => {
+    const text = JSON.stringify({ questions: [1, 2].flatMap((n) => [question(n, 0), question(n, 1), question(n, 2)]) });
+    const r = first(text, 2, { points: bankInput().points.slice(0, 2), missed: ["Which keys move?"] });
+    expect(r.questions).toHaveLength(5);
+    expect(r.dropped.misplaced).toBe(1);
+  });
   it("does not count a question it dropped for another reason against the cap", () => {
     const text = JSON.stringify({ questions: [question(1, 0, { taughtBy: "Nothing like this in the lesson." }), question(1, 1), question(1, 2)] });
     const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
