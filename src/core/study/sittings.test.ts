@@ -37,10 +37,26 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
-  // A Space whose state the study cannot read while `studyReads.fail`, as the idea session reads it to ask its question.
-  const studyReads = { fail: false };
+  // A Space whose state the study cannot read while `studyReads.fail` (or once, after `failOnce`), as the idea session reads it to ask
+  // its question; `hold` keeps the study's next read waiting until it resolves; `failAfterRetire` fails the read after a question is retired.
+  const studyReads: { fail: boolean; failOnce: boolean; hold: Promise<void> | null; failAfterRetire: boolean } = { fail: false, failOnce: false, hold: null, failAfterRetire: false };
+  const studyState = (h: { state(): Promise<unknown> }) => async () => {
+    if (studyReads.fail || studyReads.failOnce) {
+      studyReads.failOnce = false;
+      throw new Error("The Space could not be read.");
+    }
+    const hold = studyReads.hold;
+    studyReads.hold = null;
+    if (hold) await hold;
+    return h.state();
+  };
+  const studyRetire = (h: { retireQuestion(...a: never[]): Promise<unknown> }) => async (...a: never[]) => {
+    const out = await h.retireQuestion(...a);
+    if (studyReads.failAfterRetire) studyReads.failOnce = true;
+    return out;
+  };
   const studyRecord = new Proxy(record, {
-    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" && studyReads.fail ? async () => { throw new Error("The Space could not be read.") } : (h as never)[m]) }) : (t as never)[k]),
+    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" ? studyState(h) : m === "retireQuestion" ? studyRetire(h) : (h as never)[m]) }) : (t as never)[k]),
   });
   const study = createStudy({
     record: () => studyRecord, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
@@ -462,5 +478,24 @@ describe("what Start offers", () => {
     expect(await w.sittings.begin({ intent: "practice" })).toBe(true);
     expect(w.sittings.state()).toMatchObject({ intent: "practice", step: { kind: "practice" } });
     expect((w.study.state()!.step as unknown as { ask: { tag: { counts: boolean } } }).ask.tag.counts).toBe(true);
+  });
+});
+
+describe("a sitting left while its question loads", () => {
+  it("ends only its own idea session: the idea opened in its place stays open", async () => {
+    const w = await world(2);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    let release!: () => void;
+    w.studyReads.hold = new Promise<void>((r) => (release = r));
+    const nexting = w.sittings.next();
+    await settle();
+    await w.sittings.leave();
+    const idea = (await w.space.state()).areas[0]!.ideas[0]!.id;
+    await w.study.open(w.spaceId, idea);
+    release();
+    await nexting;
+    await settle();
+    expect(w.study.state()).toMatchObject({ idea, sitting: null });
   });
 });

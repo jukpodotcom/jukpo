@@ -211,9 +211,12 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const live = (g: number): boolean => run !== null && run.gen === g;
   /** Live, and not closing: nothing may replace the close, or a step after Stop. */
   const going = (g: number): boolean => live(g) && run!.closing === null;
-  /** A Stop (or the page being left) came while a step was being opened: what it opened is ended again. */
-  const endedMeanwhile = async (g: number): Promise<void> => {
-    if (run === null || (run.gen === g && run.closing !== null)) await deps.study.leave();
+  /**
+   * A Stop (or the page being left) came while a step was being opened: what it opened is ended again. Only the sitting's own idea
+   * session: by now the learner may have opened another idea, which is not the sitting's to close.
+   */
+  const endedMeanwhile = async (r: Running): Promise<void> => {
+    if ((run === null || (run.gen === r.gen && run.closing !== null)) && deps.study.state()?.sitting === r.id) await deps.study.leave();
   };
   const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
 
@@ -293,7 +296,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         // The idea session is the sitting's to open: not for a sitting that has ended or closed.
         if (!going(g)) return;
         const sat = await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
-        if (!going(g)) return void (await endedMeanwhile(g));
+        if (!going(g)) return void (await endedMeanwhile(r));
         // A question that could not be loaded is the sitting's error: Try again plans this step again.
         if (sat.to === "failed") return void publish({ error: sat.error });
         if (sat.to === "unavailable") {
@@ -313,7 +316,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
         // Publishing tells the page's listeners, which may leave or stop: the idea session is opened only for a sitting still going.
         if (!going(g)) return;
         await deps.study.sitLesson(r.space, item.idea, r.id);
-        if (!going(g)) await endedMeanwhile(g);
+        if (!going(g)) await endedMeanwhile(r);
         return;
       }
       case "everything": {
