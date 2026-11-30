@@ -250,6 +250,23 @@ test("export: this note, this Space's notes, or everything, with the highlights 
   }
 });
 
+test("the note the page chose is chosen again when another device takes its Space away: the newest note left, not an empty pane", async () => {
+  let scene!: Scene;
+  const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await openAllNotes(win);
+    await expect(pane(win).getByTestId("note-crumbs")).toContainText("Hashing");
+    await seed(launched.home, (s) => s.record.archiveSpace(scene.hashing as never), { ids: 777 });
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(row(win, "Ring")).toHaveCount(0);
+    await expect(pane(win).getByTestId("note-crumbs")).toHaveText("Control›Dichotomy");
+    await expect(pane(win)).toContainText("Some things are up to us.");
+  } finally {
+    await launched.close();
+  }
+});
+
 test("the panel and the page point to each other; with nothing written the page offers each Space's notebook; a narrow window shows the list, then the note", async () => {
   const launched = await launch({
     before: (home) =>

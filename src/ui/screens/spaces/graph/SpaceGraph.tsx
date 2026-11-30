@@ -13,21 +13,25 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AreaView, Camera, IdeaId, SpaceView } from "../../../../core";
+import type { AreaView, IdeaId, KeptCamera, SpaceView } from "../../../../core";
 import { standingFor } from "../../../components/Standing";
 import { GraphCanvas, type CanvasControls } from "./GraphCanvas";
 import { useGraphToolbar } from "./GraphToolbar";
 import { Inspector } from "./Inspector";
-import { layoutOf, signatureOf, spaceGraph } from "./graphModel";
+import { signatureOf, spaceGraph, useLayout } from "./graphModel";
 
-/** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
-export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void; tools: HTMLElement | null }) {
+/**
+ * `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because
+ * the graph owns what they filter. `kept` is the camera the graph was left with, put back only on the picture it was set on
+ * (an area opened since, say, is a new picture, fitted afresh); `onCamera` is told each one as it rests.
+ */
+export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, kept, onCamera }: { kept: KeptCamera | null; onCamera(camera: KeptCamera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void; tools: HTMLElement | null }) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
-  // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
+  const layout = useLayout(model, state.id);
   const signature = signatureOf(model);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const layout = useMemo(() => layoutOf(model, state.id), [signature, state.id]);
+  // Taken as the graph opens: the canvas reads it only then.
+  const [camera] = useState(() => (kept?.layout === signature ? kept.at : null));
   const order = useMemo(() => model.nodes.map((n) => n.id), [model]);
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
   const clicked = useRef(false);
@@ -71,7 +75,7 @@ export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera
             choose="nodes"
             centre={centre}
             camera={camera}
-            onCamera={onCamera}
+            onCamera={(at) => onCamera({ at, layout: signature })}
             onChoose={(id) => {
               clicked.current = id !== selected;
               onSelect(id as IdeaId | null);

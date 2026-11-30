@@ -8,8 +8,8 @@
  * opens straight onto it.
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { canSplitSpace, historyRoute, ideaIn, placeOf, type Camera, type IdeaId, type SpaceId } from "../../../core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { canSplitSpace, historyRoute, ideaIn, placeOf, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -19,7 +19,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { layoutOf, spaceGraph } from "./graph/graphModel";
+import { spaceGraph, useLayout } from "./graph/graphModel";
 import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { cardsLeft, HISTORY, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
@@ -57,6 +57,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
   const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
+  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target. Choosing an
+  // idea in the graph, or letting it go, changes only the route, and never leaves the graph.
   const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
@@ -66,7 +68,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [seen, setSeen] = useState(key);
   if (seen !== key) {
     setSeen(key);
-    setGraph(wantsGraph(route));
+    if (route?.idea || route?.area) setGraph(wantsGraph(route));
   }
 
   // Remembered as the learner goes: the view, and the idea chosen in the graph (choosing none is `select(null)`'s).
@@ -108,7 +110,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -245,8 +247,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   );
 }
 
-/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
+/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the graph was last left with, read as it opens. */
+function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside }: { aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
@@ -269,7 +271,7 @@ function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialog
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph camera={camera} onCamera={(c) => ws.spaceViews.set(id, { camera: c })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
+        <SpaceGraph kept={ws.spaceViews.get(id).camera} onCamera={(camera) => ws.spaceViews.set(id, { camera })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
       </div>
       {dialogs}
     </Frame>
@@ -326,8 +328,8 @@ function DraftAreas({ id }: { id: SpaceId }) {
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
   const { state, learning } = view;
-  const model = spaceGraph(state, []);
-  const layout = layoutOf(model, state.id, 3.5);
+  const model = useMemo(() => spaceGraph(state, []), [state]);
+  const layout = useLayout(model, state.id, 3.5);
   if (model.nodes.length === 0) {
     const c = colourVar(state.colour);
     return (

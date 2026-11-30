@@ -9,7 +9,7 @@ import { Frame } from "../../components/Page";
 import { GraphCanvas, type CanvasControls } from "./graph/GraphCanvas";
 import { useGraphToolbar } from "./graph/GraphToolbar";
 import { Inspector } from "./graph/Inspector";
-import { homeGraph, layoutOf } from "./graph/graphModel";
+import { homeGraph, useLayout } from "./graph/graphModel";
 import { standingFor, type Standing } from "../../components/Standing";
 import { colourVar } from "../../style/SpaceTile";
 import { useWorkspace } from "../../app/workspace";
@@ -20,7 +20,7 @@ export type HomeData = NonNullable<ReturnType<typeof useHome>>;
 /** The picture of every Space (`model`, laid out as `layout`), each Space's entry, and how each idea stands. `aspect` is how much wider than tall it is shown. */
 export function useHomeGraph(home: HomeData, aspect: number) {
   const model = useMemo(() => homeGraph(home), [home.spaces, home.bridges]); // eslint-disable-line react-hooks/exhaustive-deps
-  const layout = useMemo(() => layoutOf(model, "home", aspect), [model, aspect]);
+  const layout = useLayout(model, "home", aspect);
   const byId = useMemo(() => new Map(home.spaces.map((s) => [s.entry.id as string, s.entry])), [home.spaces]);
   const standings = useMemo(() => {
     const m = new Map<string, Standing>();

@@ -90,7 +90,7 @@ function Body({ route }: { route: HistoryRoute }) {
         </>
       }
     >
-      <div ref={body} onScroll={(e) => (top.current = e.currentTarget.scrollTop)} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={body} data-testid="page-body" onScroll={(e) => (top.current = e.currentTarget.scrollTop)} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[var(--content-width)] flex-col gap-5 px-8 pb-14 pt-7">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented<HistoryShow> label={HISTORY.switchLabel} value={route.show} onChange={(show) => go({ show })} choices={CHOICES} />

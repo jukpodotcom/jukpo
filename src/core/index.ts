@@ -67,7 +67,7 @@ export { createWorkspace } from "./workspace/workspace";
 export type { Workspace, Snapshot, SpaceView, HomeView, HistoryRead, ArchivedSpace, NotesPageRead, ExportScope } from "./workspace/workspace";
 export type { HistoryRoute, NotesRoute, SettingsSection } from "./workspace/route";
 export { historyRoute } from "./workspace/route";
-export type { Camera } from "./spaces/space-view";
+export type { Camera, KeptCamera } from "./spaces/space-view";
 
 // Adding and splitting Spaces, areas and ideas.
 export type { SpaceWork } from "./spaces/jobs";

@@ -70,15 +70,20 @@ export function NotesPage() {
   const width = useWidth(box);
   const narrow = width !== null && width < TWO_COLUMNS;
 
-  // The note shown when none was asked for: the one most recently written, as the page's choice (two columns only).
+  // The note shown when none was asked for: the one most recently written, as the page's choice (two columns only). Chosen
+  // once the notes are read and kept while the learner has not chosen another, for as long as it is still a written note:
+  // one gone (its Space archived on another device, say) gives way to the newest left (adjusting state while rendering,
+  // as React advises, not in an effect).
   const now = useNow(false);
-  const auto = useMemo(() => {
-    if (route.open || narrow || loading) return null;
-    const first = recent(spaces, null, () => true, now, 0)[0]?.rows[0];
-    return first ? { space: first.space, note: first.key } : null;
-    // Chosen once the notes are read, and kept while the learner has not chosen another.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.open, narrow, loading]);
+  const eligible = !route.open && !narrow && !loading;
+  const [auto, setAuto] = useState<{ space: SpaceId; note: string } | null>(null);
+  const [autoFor, setAutoFor] = useState(false);
+  const gone = auto !== null && !spaces.some((s) => s.id === auto.space && s.cards.some((c) => c.key === auto.note && c.edited !== null));
+  if (eligible !== autoFor || gone) {
+    const first = eligible ? recent(spaces, null, () => true, now, 0)[0]?.rows[0] : undefined;
+    setAutoFor(eligible);
+    setAuto(first ? { space: first.space, note: first.key } : null);
+  }
   const shown = route.open ?? auto;
   const shownSpace = shown ? spaces.find((s) => s.id === shown.space) : undefined;
   const book = shown ? books.find((b) => b.space === shown.space) : undefined;

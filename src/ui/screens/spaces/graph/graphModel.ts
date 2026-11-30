@@ -15,6 +15,7 @@
  * their bridges, so the layout built from it, seeded the same, is the same
  * each time.
  */
+import { useMemo } from "react";
 import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceState } from "../../../../core";
 import { layoutGraph, type Layout, type LayoutLink, type LayoutNode } from "./layout";
 
@@ -79,10 +80,25 @@ export const signatureOf = (model: GraphModel): string => JSON.stringify([model.
 /** `aspect`: how much wider than tall it is shown. */
 export const layoutOf = (model: GraphModel, seed: string, aspect?: number): Layout => layoutGraph(model.groups, model.nodes, model.links, seed, aspect);
 
-/** The ideas found by `query` (see the header). An empty query finds none (nothing is being searched). */
-export function searchIdeas(model: GraphModel, query: string): Set<string> {
+/**
+ * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes nothing
+ * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas the same
+ * layout, which it never refits.
+ */
+export function useLayout(model: GraphModel, seed: string, aspect?: number): Layout {
+  const signature = signatureOf(model);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => layoutOf(model, seed, aspect), [signature, seed, aspect]);
+}
+
+/**
+ * The ideas found by `query` (see the header) among those the filter keeps (`groups`: the groups chosen; none chosen keeps
+ * all), so what is counted, highlighted and chosen by Enter is only ever what is shown. An empty query finds none (nothing
+ * is being searched).
+ */
+export function searchIdeas(model: GraphModel, query: string, groups: ReadonlySet<string>): Set<string> {
   const typed = words(query);
-  return new Set(model.nodes.filter((n) => startsWords(n.text, typed)).map((n) => n.id));
+  return new Set(model.nodes.filter((n) => (groups.size === 0 || groups.has(n.group)) && startsWords(n.text, typed)).map((n) => n.id));
 }
 
 /** The ideas not shown: with some groups chosen, those in the others; with a search, those that do not match. An empty choice and an empty search hide nothing. */
