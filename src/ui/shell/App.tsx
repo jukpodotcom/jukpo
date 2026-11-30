@@ -13,7 +13,7 @@
  * `data-text`, `data-width` and `data-motion` on <html>.
  */
 import { PanelLeftOpen, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { resolveMotion, resolveTheme } from "../../core";
 import { cx } from "../components/cx";
 import { Button } from "../components/Button";
@@ -90,6 +90,8 @@ function Window() {
 
   // The focus follows the sidebar's button: to "Show the sidebar" when it goes, back to "Collapse" when it returns.
   // Not on the first showing, nor when the stored choice arrives with the start: only when the learner changes it.
+  // Only one of the two is drawn at a time, so one ref holds whichever is.
+  const toggle = useRef<HTMLButtonElement>(null);
   const first = useRef(true);
   const ready = snap.status === "ready";
   useEffect(() => {
@@ -97,7 +99,7 @@ function Window() {
       first.current = !ready;
       return;
     }
-    const t = setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="${collapsed ? "Show the sidebar" : "Collapse the sidebar"}"]`)?.focus(), 0);
+    const t = setTimeout(() => toggle.current?.focus(), 0);
     return () => clearTimeout(t);
   }, [collapsed, ready]);
 
@@ -146,7 +148,7 @@ function Window() {
   return (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex min-h-0 flex-1">
-      {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} />}
+      {collapsed ? <Rail onSearch={() => setSearching(true)} onShow={() => setCollapsed(false)} showRef={toggle} /> : <Sidebar onSearch={() => setSearching(true)} onCollapse={() => setCollapsed(true)} searching={searching} collapseRef={toggle} />}
       {/* The pane: the page inset 6 px from the frame on its top, right and bottom. */}
       <main className={cx("relative mr-1.5 flex min-w-0 flex-1 flex-col overflow-hidden rounded-pane border border-line bg-page", ownFrame ? "mb-1.5" : "my-1.5")}>
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -193,13 +195,13 @@ function Window() {
 }
 
 /** The sidebar folded away: a 40 px rail with the mark, a way back and search. */
-function Rail({ onSearch, onShow }: { onSearch(): void; onShow(): void }) {
+function Rail({ onSearch, onShow, showRef }: { onSearch(): void; onShow(): void; showRef: Ref<HTMLButtonElement> }) {
   return (
     <nav aria-label="Quick actions" className="flex w-10 shrink-0 flex-col items-center gap-2 pt-3">
       <img src={mark} alt="" className="hidden size-5.5 light:block" />
       <img src={markInverse} alt="" className="size-5.5 light:hidden" />
       <Tooltip label="Show the sidebar">
-        <Button variant="quiet" icon aria-label="Show the sidebar" onClick={onShow}>
+        <Button ref={showRef} variant="quiet" icon aria-label="Show the sidebar" onClick={onShow}>
           <PanelLeftOpen className="size-3.5" />
         </Button>
       </Tooltip>

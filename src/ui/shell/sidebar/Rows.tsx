@@ -86,11 +86,12 @@ export interface SpaceRowProps {
   renaming: boolean;
   onMove(id: SpaceId): void;
   onStyle(id: SpaceId): void;
+  /** Told the row's own button (the one the focus goes back to) as it is drawn, and null as it goes. */
+  buttonRef(id: SpaceId, button: HTMLButtonElement | null): void;
 }
 
-export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renaming, onMove, onStyle }: SpaceRowProps) {
+export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renaming, onMove, onStyle, buttonRef }: SpaceRowProps) {
   const ws = useWorkspace();
-  const title = useRef<HTMLButtonElement>(null);
   const { attributes, listeners, setNodeRef: dragRef, isDragging } = useDraggable({ id: `space:${space.id}` });
   const { setNodeRef: dropRef, isOver } = useDroppable({ id: `space:${space.id}` });
   const indent = depth === 1 ? "pl-5.5" : "";
@@ -124,7 +125,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
           {renaming ? (
             <InlineRename initial={space.title} label="Space name" onCommit={(name) => void ws.renameSpace(space.id, name)} onCancel={() => ws.edit(null)} />
           ) : (
-            <button ref={title} type="button" onClick={() => ws.go({ page: "space", space: space.id })} aria-current={selected ? "page" : undefined} className="min-w-0 flex-1 truncate rounded-chip text-left" title={space.title}>
+            <button ref={(el) => buttonRef(space.id, el)} type="button" onClick={() => ws.go({ page: "space", space: space.id })} aria-current={selected ? "page" : undefined} className="min-w-0 flex-1 truncate rounded-chip text-left" title={space.title}>
               {space.title}
             </button>
           )}
@@ -145,7 +146,7 @@ export const SpaceRow = memo(function SpaceRow({ space, depth, selected, renamin
       <ContextMenu.Content onCloseAutoFocus={keepFocus}>{items(ContextMenu)}</ContextMenu.Content>
     </ContextMenu.Root>
   );
-}, (a, b) => a.space.id === b.space.id && a.space.title === b.space.title && a.space.icon === b.space.icon && a.space.colour === b.space.colour && a.depth === b.depth && a.selected === b.selected && a.renaming === b.renaming && a.onMove === b.onMove && a.onStyle === b.onStyle);
+}, (a, b) => a.space.id === b.space.id && a.space.title === b.space.title && a.space.icon === b.space.icon && a.space.colour === b.space.colour && a.depth === b.depth && a.selected === b.selected && a.renaming === b.renaming && a.onMove === b.onMove && a.onStyle === b.onStyle && a.buttonRef === b.buttonRef);
 
 export interface FolderRowProps {
   folder: Folder;

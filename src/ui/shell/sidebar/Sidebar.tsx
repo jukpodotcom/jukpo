@@ -16,7 +16,7 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { Home, LibraryBig, ListFilter, PanelLeftClose, Plus, Search, FolderPlus } from "lucide-react";
 import { Foot } from "./Foot";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Ref } from "react";
 import { clampWidth, isInFolder, SORTS, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, type DropTarget, type FolderId, type SortId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { cx } from "../../components/cx";
@@ -103,17 +103,24 @@ function Heading() {
   );
 }
 
-export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void; onCollapse(): void; /** The search palette is open: its button is pressed. */ searching: boolean }) {
+/** `collapseRef` is given the Collapse button, which the window focuses when the sidebar comes back. */
+export function Sidebar({ onSearch, onCollapse, searching, collapseRef }: { onSearch(): void; onCollapse(): void; /** The search palette is open: its button is pressed. */ searching: boolean; collapseRef: Ref<HTMLButtonElement> }) {
   const snap = useSnapshot();
   const ws = useWorkspace();
   const [dragging, setDragging] = useState<SpaceId | null>(null);
   const [moving, setMoving] = useState<SpaceId | null>(null);
-  const [movedId, setMovedId] = useState<SpaceId | null>(null);
   const [styling, setStyling] = useState<SpaceId | null>(null);
+  // Each Space row's own button, by Space, so the focus can go back to a row found by id: a rename or a move does not lose it.
+  const buttons = useRef(new Map<SpaceId, HTMLButtonElement>());
+  const buttonRef = useCallback((id: SpaceId, button: HTMLButtonElement | null) => {
+    if (button) buttons.current.set(id, button);
+    else buttons.current.delete(id);
+  }, []);
   // The Space whose dialog was last open, so the focus can go back to its row after the dialog has closed.
-  const styled = useRef<SpaceId | null>(null);
+  const opened = useRef<SpaceId | null>(null);
+  const row = () => (opened.current ? (buttons.current.get(opened.current) ?? null) : null);
   const onStyle = useCallback((id: SpaceId) => {
-    styled.current = id;
+    opened.current = id;
     setStyling(id);
   }, []);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -126,7 +133,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
   const dragged = snap.spaces.find((s) => s.id === dragging);
   const inFolder = dragging !== null && isInFolder(snap.sidebar.folders, dragging);
   const onMove = useCallback((id: SpaceId) => {
-    setMovedId(id);
+    opened.current = id;
     setMoving(id);
   }, []);
 
@@ -169,7 +176,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
           </Button>
         </Tooltip>
         <Tooltip label="Collapse the sidebar">
-          <Button variant="quiet" icon aria-label="Collapse the sidebar" onClick={onCollapse}>
+          <Button ref={collapseRef} variant="quiet" icon aria-label="Collapse the sidebar" onClick={onCollapse}>
             <PanelLeftClose className="size-3.5" />
           </Button>
         </Tooltip>
@@ -186,7 +193,7 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
               row.kind === "folder" ? (
                 <FolderRow key={row.folder.id} folder={row.folder} count={row.count} renaming={editing?.kind === "folder" && editing.id === row.folder.id} />
               ) : (
-                <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} selected={route.page === "space" && route.space === row.space.id} renaming={editing?.kind === "space" && editing.id === row.space.id} onMove={onMove} onStyle={onStyle} />
+                <SpaceRow key={row.space.id} space={row.space} depth={row.folder ? 1 : 0} selected={route.page === "space" && route.space === row.space.id} renaming={editing?.kind === "space" && editing.id === row.space.id} onMove={onMove} onStyle={onStyle} buttonRef={buttonRef} />
               ),
             )}
             {dragging && inFolder && <MoveOutRow />}
@@ -215,8 +222,9 @@ export function Sidebar({ onSearch, onCollapse, searching }: { onSearch(): void;
         className="group/grip absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-transparent after:content-[''] hover:after:bg-edge focus-visible:after:bg-sage"
         onDoubleClick={() => ws.setWidth(DEFAULT_WIDTH)}
       />
-      <StyleDialog space={styling} onClose={() => setStyling(null)} returnFocus={() => (styled.current ? document.querySelector<HTMLElement>(`aside [data-space-id="${CSS.escape(styled.current)}"] button`) : null)} />
-      <MoveDialog space={moving} returnTo={movedId} onClose={() => setMoving(null)} />
+      <StyleDialog space={styling} onClose={() => setStyling(null)} returnFocus={row} />
+      {/* A folder the move made is being named: its field keeps the focus, not the row. */}
+      <MoveDialog space={moving} onClose={() => setMoving(null)} returnFocus={() => (ws.snapshot().editing ? null : row())} />
     </aside>
   );
 }

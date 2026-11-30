@@ -12,8 +12,8 @@ import { TextInput } from "../../components/Controls";
 import { cx } from "../../components/cx";
 import { useSnapshot, useWorkspace } from "../../app/workspace";
 
-/** `returnTo` is the Space that was being moved, kept by the sidebar after the dialog closes: the focus goes back to its row (found by id, so a rename or a move does not lose it). */
-export function MoveDialog({ space, returnTo, onClose }: { space: SpaceId | null; returnTo: SpaceId | null; onClose(): void }) {
+/** `returnFocus` finds what takes the focus once the dialog has closed and the move is drawn (the moved Space's row, wherever the move put it), or null to leave it where it is. */
+export function MoveDialog({ space, returnFocus, onClose }: { space: SpaceId | null; returnFocus(): HTMLElement | null; onClose(): void }) {
   const snap = useSnapshot();
   const title = snap.spaces.find((s) => s.id === space)?.title ?? "";
   return (
@@ -24,14 +24,10 @@ export function MoveDialog({ space, returnTo, onClose }: { space: SpaceId | null
       subtitle={title}
       place="top"
       className="w-[420px] h-[520px] max-h-[calc(100vh-96px)] max-w-[calc(100vw-2rem)]"
-      // The menu that opened this is gone, so the focus goes to the Space's own row, wherever the move put it.
+      // The menu that opened this is gone, so the focus goes where the sidebar says, a turn later, once the move is drawn.
       onCloseAutoFocus={(e) => {
         e.preventDefault();
-        setTimeout(() => {
-          // A folder just made is being named: that field takes the focus, not the row.
-          if (document.querySelector("aside input")) return;
-          if (returnTo) document.querySelector<HTMLElement>(`aside [data-space-id="${CSS.escape(returnTo)}"] button`)?.focus();
-        }, 0);
+        setTimeout(() => returnFocus()?.focus(), 0);
       }}
     >
       {/* Mounted only while open, so each opening starts with an empty search. */}
