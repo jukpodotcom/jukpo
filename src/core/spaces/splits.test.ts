@@ -297,7 +297,7 @@ describe("the notes of a Space split", () => {
     const removed = await space.addIdea(areas[0]!, { title: "Removed", kind: "fact" });
     await note(removed, "removed note");
     await space.remove(removed);
-    return { w, id, space, orphan, removed };
+    return { w, id, space, areas, orphan, removed };
   }
 
   it("copies the notes of Unsorted ideas, and those of removed ideas go to the first new Space", async () => {
@@ -328,6 +328,31 @@ describe("the notes of a Space split", () => {
     const live = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort();
     expect((await w.record.space(live[0]!).readNote({ idea: orphan })).text).toContain("orphan note");
     expect((await w.record.space(live[0]!).readNote("space")).text).toContain("Copied from the Big notebook");
+  });
+
+  it("a part archived before its copies were made keeps its ideas' notes: the first part does not take them as removed ones", async () => {
+    const { w, id, space, areas } = await split();
+    const ideas: IdeaId[] = [];
+    for (const area of [areas[0]!, areas[2]!]) {
+      const idea = await space.addIdea(area, { title: `In ${area}`, kind: "fact" });
+      const n = await space.startNote({ idea });
+      await space.writeNote({ idea }, `${n.text}its note\n`, n);
+      ideas.push(idea);
+    }
+    const files = w.port.record;
+    const write = files.writeText.bind(files);
+    files.writeText = async (path: string, text: string, expect: Parameters<typeof write>[2]) => {
+      if (path.includes("/notes/") && !path.startsWith(`spaces/${id}/`)) throw new Error("stopped");
+      return write(path, text, expect);
+    };
+    await w.splits.propose(id, { kind: "splitSpace", space: id });
+    await w.splits.accept();
+    files.writeText = write;
+    const [first, other] = (await w.record.spaces()).filter((e) => e.status === "live").map((e) => e.id).sort() as [SpaceId, SpaceId];
+    const theirs = ideasOf(await w.record.space(other).state()).map((i) => i.id).filter((i) => ideas.includes(i));
+    expect(theirs).toHaveLength(1);
+    await w.record.archiveSpace(other);
+    expect((await w.record.space(first).removedNotes()).map((r) => r.idea)).not.toContain(theirs[0]);
   });
 });
 

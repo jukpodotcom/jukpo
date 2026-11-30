@@ -40,7 +40,7 @@ import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
-import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, whole, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import { areaNameTaken, ideaNameTaken, sameKey } from "./names";
 import type { Hash } from "./sha256";
 import type {
@@ -478,7 +478,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
     for (const sibling of siblings) {
       if (sibling === id) continue;
       await refresh(ctx.scope(sibling));
-      for (const i of ideasOf(view(ctx.scope(sibling).fold, sibling, rules))) elsewhere.add(i.id);
+      // `whole`: an archived sibling's ideas are hidden, not removed, and their notes are its own once it is unarchived.
+      for (const i of ideasOf(whole(ctx.scope(sibling).fold, sibling, rules))) elsewhere.add(i.id);
     }
     await refresh(ctx.scope(source));
     const origin = view(ctx.scope(source).fold, source, rules);
