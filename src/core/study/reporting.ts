@@ -6,8 +6,8 @@
  * that answers it to the lesson cache, and what the learner is told after (`Notice`).
  *
  * What a caller may rely on: one press is one report (a second while the first is written does nothing); a question an
- * earlier report took out is said so, and nothing is written; `report` says true once the report is written and the
- * page is at the head with its notice.
+ * earlier report took out is said so, and nothing is written; `report` gives the notice once the report is written and
+ * the page is at the head with it (null when nothing was written).
  */
 import { report as write, type Objection } from "../grading";
 import { cleanNote } from "../record/note";
@@ -46,7 +46,7 @@ export function createReporting(screen: Screen, asks: Pick<Asking, "askOf" | "sc
   const reporting = new WeakSet<Work>();
   return {
     report: (what, on, note, about) => intent(async (c) => {
-      if (reporting.has(c.w)) return false;
+      if (reporting.has(c.w)) return null;
       // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
       reporting.add(c.w);
       try {
@@ -64,7 +64,7 @@ export function createReporting(screen: Screen, asks: Pick<Asking, "askOf" | "sc
         // A question that is gone (told of, and in neither place) is nothing to report on.
         if (on === "question" && about && !question) {
           publish(c.g, { notice: QUESTION_GONE });
-          return false;
+          return null;
         }
         const card = look ? (look.kind === "card" ? (look.id ?? undefined) : undefined) : step.kind === "card" ? c.w.lesson?.cards[step.index]?.card : undefined;
         const objection: Objection =
@@ -79,10 +79,10 @@ export function createReporting(screen: Screen, asks: Pick<Asking, "askOf" | "sc
         const notice: Notice = answered === "capped" ? CAPPED : { kind: "reported", text: REPORTED[what][objection.on === "question" ? "question" : "lesson"] };
         await toHeadNow(c.g, { notice });
         deps.settle();
-        return true;
+        return notice;
       } finally {
         reporting.delete(c.w);
       }
-    }, false),
+    }, null),
   };
 }

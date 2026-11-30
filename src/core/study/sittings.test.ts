@@ -269,6 +269,18 @@ describe("a question reported in a sitting", () => {
     expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:here"]);
     expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: { stage: "asking" } });
   });
+
+  it("is acknowledged on the next step with the report's notice, until the learner moves on", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringMatching(/^Thank you/) });
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.notice).toBeNull();
+  });
 });
 
 describe("a Start superseded while it is planning", () => {

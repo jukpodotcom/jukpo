@@ -169,9 +169,10 @@ export interface Study {
    * (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and replaced; one that was not taught
    * stays and the lesson is written again to teach it; a card or the lesson is written again. `about` names the question (and the answer
    * to it, if it was answered) a report on a question is about, which is not always the one on screen (a card draws its answered checks
-   * above the one asked); without it, it is the question on screen. True once the report is written, and the page is at the head.
+   * above the one asked); without it, it is the question on screen. Once the report is written the page is at the head, with the
+   * notice it gives back (what the learner is told); null when nothing was written.
    */
-  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<boolean>;
+  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<Notice | null>;
   /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /**
