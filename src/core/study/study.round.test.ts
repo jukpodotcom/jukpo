@@ -5,7 +5,8 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import type { EventId } from "../ids";
 import type { Mark } from "../types";
-import { createStudy, type Ask, type Step } from "./study";
+import type { Ask, Step } from "./session";
+import { createStudy } from "./study";
 import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;

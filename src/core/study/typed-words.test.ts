@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
-import { createStudy, type Ask, type Study } from "./study";
+import type { Ask } from "./session";
+import { createStudy, type Study } from "./study";
 import type { Lessons } from "./lessons";
 import { DEFAULT_RULES } from "../learning/rules";
 import { settle } from "../../../tests/support/settle";

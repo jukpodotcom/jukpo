@@ -5,7 +5,8 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import type { EventId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
-import { createStudy, type Ask, type Step } from "./study";
+import type { Ask, Step } from "./session";
+import { createStudy } from "./study";
 import { recallPoints } from "./wrap-up";
 import { settle } from "../../../tests/support/settle";
 

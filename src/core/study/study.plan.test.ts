@@ -3,7 +3,8 @@ import { fakePort } from "../testing/fake-port";
 import { DEFAULT_RULES } from "../learning/rules";
 import { learningOf } from "../learning";
 import { openRecord } from "../record/record";
-import { createStudy, type Ask } from "./study";
+import type { Ask } from "./session";
+import { createStudy } from "./study";
 import type { Lessons } from "./lessons";
 
 const DAY = 86_400_000;

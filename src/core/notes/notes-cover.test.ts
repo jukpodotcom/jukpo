@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coverOf, dueCover } from "./notes-cover";
 import type { SittingState } from "../study/sittings";
-import type { Ask, IdeaSession, Step as StudyStep } from "../study/study";
+import type { Ask, IdeaSession, Step as StudyStep } from "../study/session";
 
 const ask = (id: string, stage: Ask["stage"] = "asking") => ({ question: { id }, stage }) as unknown as Ask;
 const session = (step: unknown) => ({ step }) as unknown as IdeaSession;

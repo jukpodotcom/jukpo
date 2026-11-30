@@ -33,10 +33,7 @@ import { ASKED_WORDS, type AskedWord } from "../record/history";
 import type { LessonId } from "../types";
 import type { Opener } from "../types";
 import { openerAsks } from "./reading";
-import type { Ask, Step } from "./study";
-
-/** What the learner set out on from the head. */
-type WalkKind = "lesson" | "practice" | "know";
+import type { Ask, Look, Place, Plan, PlanDot, PlanGroup, PlanWhat, Step, WalkKind } from "./session";
 
 /** What a walk has kept of the steps it put on screen. */
 export interface Trail {
@@ -56,50 +53,6 @@ export interface LessonShape {
   /** No card is still to come. */
   readonly done: boolean;
 }
-
-type PlanGroupKind = "warmUp" | "lesson" | "questions" | "wrapUp";
-
-/** What a dot stands for, for its name. */
-export type PlanWhat =
-  | { readonly kind: "opener"; readonly opener: Opener | null }
-  | { readonly kind: "card"; readonly heading: string }
-  | { readonly kind: "question"; readonly asked: AskedWord | null }
-  | { readonly kind: "explain" }
-  | { readonly kind: "end" };
-
-export interface PlanDot {
-  /** What `lookAt` and the session's `visit` take. */
-  readonly key: string;
-  /** 1-based, within its group. */
-  readonly n: number;
-  readonly what: PlanWhat;
-  readonly state: "done" | "here" | "ahead";
-  /** A press shows it (for the dot here while another is looked at: back to it). */
-  readonly visitable: boolean;
-  /** On screen now. */
-  readonly shown: boolean;
-}
-
-interface PlanGroup {
-  readonly kind: PlanGroupKind;
-  readonly dots: readonly PlanDot[];
-  /** More steps are to come than the dots show ("…"). */
-  readonly more: boolean;
-}
-
-export interface Plan {
-  readonly walk: WalkKind;
-  readonly groups: readonly PlanGroup[];
-  /** Something other than the step here is on screen. */
-  readonly looking: boolean;
-}
-
-/** A past step on screen in place of the one the learner is at (which is kept as it was). */
-export type Look =
-  | { readonly kind: "opener"; readonly key: string; readonly opener: { readonly kind: Opener; readonly text: string } }
-  | { readonly kind: "card"; readonly key: string; readonly index: number; readonly of: number; readonly about: boolean; readonly text: string; readonly id: CardId | null; readonly lesson: LessonId | null }
-  /** A question answered: `answered` as it was given, and, after Try again, `again`, asked once more as practice. */
-  | { readonly kind: "question"; readonly key: string; readonly n: number; readonly answered: Ask; readonly again: Ask | null };
 
 const WARM = "warm";
 const WRAP = "wrap";
@@ -205,21 +158,6 @@ export function planOf(trail: Trail, step: Step, lesson: LessonShape | null, loo
     groups.push({ kind: "questions", more: false, dots });
   }
   return { walk, groups, looking: looking !== null };
-}
-
-/**
- * Where the learner is, for the head's line during a walk. `group` names the stretch: the warm-up, a card of the lesson
- * (`n` of `of`; `of` is 0 while that card is still being waited for, and `about` when the total is a guess), the lesson's
- * wrap-up, the lesson's end, a question of a round (`questions`) or of "I already know this" (`know`, `n` of `of`), or the
- * lesson read on its own (`reading`). `answered`: the answer to Explain it, or to a typed question, is given (a tap's
- * feedback does not count), so the line says how the learner did, not what is asked.
- */
-export interface Place {
-  readonly group: PlanGroupKind | "reading" | "know" | "end";
-  readonly n: number;
-  readonly of: number;
-  readonly about: boolean;
-  readonly answered: boolean;
 }
 
 const place = (group: Place["group"], extra: Partial<Place> = {}): Place => ({ group, n: 0, of: 0, about: false, answered: false, ...extra });

@@ -4,7 +4,8 @@ import { fakePort } from "../testing/fake-port";
 import { DEFAULT_RULES } from "../learning/rules";
 import type { LessonState } from "./lessons";
 import { openRecord } from "../record/record";
-import { createStudy, type Step } from "./study";
+import type { Step } from "./session";
+import { createStudy } from "./study";
 import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;

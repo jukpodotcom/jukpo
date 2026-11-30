@@ -44,7 +44,7 @@ import type { LessonRead, Question } from "../types";
 import { NO_TRAIL, note, placeOf, planOf, type LessonShape, type Trail } from "./plan";
 import { createRound, type Round } from "./round";
 import { createTurns, type Turns } from "./turns";
-import type { IdeaSession, Sit, Step } from "./study";
+import type { IdeaSession, Sit, Step } from "./session";
 
 /** Whether the tutor is offered beside what is on screen (`IdeaSession.tutor`). */
 const tutorOf = ({ step, look, head, lesson }: IdeaSession): boolean =>

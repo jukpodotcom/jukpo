@@ -33,7 +33,8 @@ import type { SpaceId } from "../ids";
 import type { FillQuestion, Question, TapQuestion, TypedQuestion } from "../types";
 import type { Ticket } from "./turns";
 import type { Screen } from "./screen";
-import type { Ask, StudyReads, Tag } from "./study";
+import type { Ask, Tag } from "./session";
+import type { StudyReads } from "./study";
 
 export const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 export const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";

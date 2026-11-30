@@ -28,7 +28,7 @@ import { knowRun } from "./practice";
 import type { Lessons } from "./lessons";
 import type { Reading } from "./reading";
 import type { Read, Screen } from "./screen";
-import type { Head, IdeaSession } from "./study";
+import type { Head, IdeaSession } from "./session";
 
 export interface HeadDeps {
   rules(): Rules;

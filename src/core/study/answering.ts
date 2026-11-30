@@ -41,7 +41,8 @@ import type { Grader } from "./grader";
 import { isFill, isTap, isTyped, type Asking, type Where } from "./asking";
 import type { Read, Screen, Work } from "./screen";
 import type { Ticket } from "./turns";
-import type { Ask, Study } from "./study";
+import type { Ask } from "./session";
+import type { Study } from "./study";
 
 /**
  * What an answer is given on, taken at the press: its later steps write to this idea and read it again, whatever is on
