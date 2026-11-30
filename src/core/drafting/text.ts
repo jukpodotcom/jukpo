@@ -36,8 +36,5 @@ export function strings(value: unknown, max: number, limit: number): string[] {
   return out;
 }
 
-/** The key a title is compared by: case and spacing do not make a second one. */
-export const sameKey = (title: string): string => title.toLowerCase().replace(/\s+/g, " ").trim();
-
 /** `value` as an object, or null. */
 export const asObject = (value: unknown): Record<string, unknown> | null => (isObject(value) ? value : null);

@@ -9,7 +9,7 @@
  * the least used by the learner's live Spaces), and that a Space's first areas are written only if it still has none
  * then (another window may have given it some). Either starts the Space's big picture once it is written.
  */
-import { sameKey } from "../drafting/text";
+import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
 import { workError } from "../learner-message";
 import { newSpaceColour } from "../look/style";

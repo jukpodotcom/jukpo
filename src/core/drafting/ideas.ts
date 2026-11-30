@@ -40,7 +40,8 @@
 import type { IdeaKind } from "../types";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
-import { asObject, line, objects, sameKey, sentence, strings } from "./text";
+import { sameKey } from "../record/names";
+import { asObject, line, objects, sentence, strings } from "./text";
 import { MAX_TITLE } from "./space";
 import { tidied, TIDY_RULE } from "./tidy";
 

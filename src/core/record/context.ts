@@ -24,6 +24,7 @@ type ErrorCode =
   | "missing"     // the record has no marker and this is not a first run (this device wrote before, or the folder is not empty): nothing is made
   | "not-found"   // a Space that has no create in its logs
   | "stale"       // a change asked for what the Space no longer holds (another device changed it): nothing is written
+  | "taken"       // an area or idea added or renamed to a name the Space has now (names.ts): nothing is written
   | "invalid";    // an argument the core cannot act on
 
 export class RecordError extends Error {

@@ -382,3 +382,53 @@ describe("a name the learner typed, tidied by the reply that drafts it", () => {
     expect(w.work.state().tidied).toEqual({});
   });
 });
+
+describe("a name the Space comes to have while the learner's waits: the record's own check decides", () => {
+  const held = () => {
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    return { go, gate };
+  };
+
+  it("two areas of one name added at once write one; the other is refused with the name", async () => {
+    const w = await world(() => new Error("offline"));
+    const both = await Promise.all([w.work.addArea(w.id, { title: "Leaf structure", covers: "" }), w.work.addArea(w.id, { title: "leaf  STRUCTURE", covers: "" })]);
+    expect(both.filter((r) => "area" in r)).toHaveLength(1);
+    expect(both.find((r) => "problem" in r)).toEqual({ problem: "This Space already has an area called “Leaf structure”." });
+    expect((await w.space.state()).areas.map((a) => a.title)).toEqual(["Light reactions", "Leaf structure"]);
+  });
+
+  it("a tidied area name another area took while the ideas drafted is not written: the area keeps the learner's, and nothing is shown", async () => {
+    const { go, gate } = held();
+    const w = await world((r) => (r.task === "area.open" ? [JSON.stringify({ ...JSON.parse(IDEAS), name: "Leaf structure" })] : ['{"bridges":[]}']));
+    const real = w.port.models.complete.bind(w.port.models);
+    w.port.models.complete = (request, onText, onStatus) => {
+      const inner = real(request, onText, onStatus);
+      return { ...inner, result: gate.then(() => inner.result) };
+    };
+    const { area } = (await w.work.addArea(w.id, { title: "leaf strucure", covers: "" })) as { area: AreaId };
+    await until(() => w.port.models.requests.length > 0);
+    await w.space.addArea({ title: "Leaf Structure" });
+    go();
+    await until(() => w.work.state().opening[area] === undefined);
+    expect((await areaOf(w, area)).title).toBe("leaf strucure");
+    expect((await areaOf(w, area)).ideas).toHaveLength(2);
+    expect(w.work.state().tidied).toEqual({});
+  });
+
+  it("Keep and another add of the learner's name at once leave one idea of that name", async () => {
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name: "Why leaves are green" })] : ["?"]));
+    const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
+    const keep = w.work.keepName(id);
+    await Promise.all([keep, w.space.addIdeas(w.light, [{ title: "Why leafs are grene", kind: "fact", keyPoints: [] }], { unique: true }).catch(() => null)]);
+    expect((await areaOf(w, w.light)).ideas.filter((i) => i.title.toLowerCase() === "why leafs are grene")).toHaveLength(1);
+  });
+
+  it("Keep is refused, naming the other, when another idea has the learner's name by the time it is written", async () => {
+    const w = await world((r) => (r.task === "idea.draft" ? [IDEA({ name: "Why leaves are green" })] : ["?"]));
+    const id = (await w.work.addIdea(w.id, w.light, { title: "why leafs are grene", about: "" }))!;
+    await Promise.all([w.space.addIdea(w.light, { title: "Why leafs are grene", kind: "fact" }), w.work.keepName(id)]);
+    expect((await areaOf(w, w.light)).ideas.find((i) => i.id === id)!.title).toBe("Why leaves are green");
+    expect(w.work.state().tidied[id]).toMatchObject({ problem: "This Space already has an idea called “Why leafs are grene”." });
+  });
+});

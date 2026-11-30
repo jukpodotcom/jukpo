@@ -17,7 +17,8 @@
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
 import { reasonsFor, readItem, SIZE_TEST, type IdeaDraft } from "./ideas";
-import { asObject, line, sameKey } from "./text";
+import { sameKey } from "../record/names";
+import { asObject, line } from "./text";
 import { tidied, TIDY_RULE } from "./tidy";
 
 export const IDEA_TASK = "idea.draft";

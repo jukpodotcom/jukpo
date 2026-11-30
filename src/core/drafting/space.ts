@@ -20,7 +20,8 @@
 import { chosenHue, chosenIcon, type IconShortlist } from "../look/style";
 import type { SystemPrompt, TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
-import { asObject, line, objects, sameKey, sentence, strings } from "./text";
+import { sameKey } from "../record/names";
+import { asObject, line, objects, sentence, strings } from "./text";
 
 export interface AreaDraft {
   readonly title: string;

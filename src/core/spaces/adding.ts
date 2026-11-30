@@ -9,8 +9,8 @@
  */
 import { line, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import { workError, type WorkError } from "../learner-message";
-import { GONE, REFUSED, type WorkStore } from "./jobs";
+import type { WorkError } from "../learner-message";
+import { GONE, refusal, type WorkStore } from "./jobs";
 import { ADD_LIMITS, newIdeaProblem } from "./names";
 import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
@@ -56,20 +56,18 @@ export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkAp
       if (tidiedProblem) return (failed({ code: "RECORD", message: tidiedProblem }), null);
       show(job, { phase: "writing", title: done.title, about, keyPoints: done.keyPoints, error: null });
       // Only now does anything reach the record: the idea, its key points and what it builds on, in one change, after the area's
-      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's queue).
+      // last idea, and only if the area is still live and no idea of this name came meanwhile (both checked inside the record's
+      // queue, which refuses with the name it found).
       const ids = await space.addIdeas(areaId, [{ ...done, by: "learner", keyPointsBy: "model" }], { unique: true });
       if (!store.live(job)) return null;
-      if (!ids) {
-        failed({ code: "RECORD", message: newIdeaProblem(await space.state(), done.title) ?? `This Space already has an idea called “${done.title}”.` });
-        return null;
-      }
       show(job, null);
-      if (done.title !== title && ids[0]) put("tidied", ids[0], { space: spaceId, saved: done.title, learner: title });
+      const id = ids?.[0] ?? null;
+      if (done.title !== title && id) put("tidied", id, { space: spaceId, saved: done.title, learner: title });
       await deps.changed();
-      return ids[0] ?? null;
+      return id;
     } catch (e) {
       // A stop is the learner's, and an ended draft (its Space gone, or a new one begun) has nothing left to say.
-      const error = workError(e, REFUSED);
+      const error = refusal(e);
       if (error.code === "STOPPED") show(job, null);
       else failed(error);
       return null;

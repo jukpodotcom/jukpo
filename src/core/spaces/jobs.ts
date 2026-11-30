@@ -9,10 +9,11 @@
  *
  * What a caller may rely on: `end` is safe at any moment, on any job, live or not; `forget` ends every job of a
  * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. A write of any of
- * this work that the record refuses reads as `REFUSED` says.
+ * this work that the record refuses reads as `REFUSED` says (a name the Space has, as `refusal` says).
  */
 import type { SpaceId } from "../ids";
-import type { Refusals } from "../learner-message";
+import { learnerMessage, workError, type Refusals, type WorkError } from "../learner-message";
+import { RecordError } from "../record/context";
 import type { SpaceWork } from "./spaces";
 
 /** What the jobs of each kind show, by area or Space (a big picture being written shows nothing). */
@@ -57,6 +58,8 @@ export const REFUSED: Refusals = {
   "not-found": GONE,
   "read-only": "This Space cannot be changed now (it may have been deleted, split or merged away, or made by a newer Jukpo), so nothing was saved.",
 };
+/** Why a write of this work did not happen, in the learner's words: a name the Space has now as the record words it (naming the other), else as `REFUSED` says. */
+export const refusal = (e: unknown): WorkError => (e instanceof RecordError && e.code === "taken" ? { code: "RECORD", message: learnerMessage(e) } : workError(e, REFUSED));
 
 const idOf = (kind: Kind, key: string) => `${kind} ${key}`;
 
