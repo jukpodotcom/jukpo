@@ -193,6 +193,26 @@ test("search: grouped by note, the lines and highlights that hold it, a due one 
   }
 });
 
+test("Ctrl+Shift+F puts the cursor in the search once: Tab away at once and what is typed next does not land there", async () => {
+  const launched = await launch({ before: async (home) => void (await notesScene(home)) });
+  try {
+    const win = await launched.app.firstWindow();
+    await windowUp(win);
+    await expect(space(win, "Hashing")).toBeVisible();
+    await win.keyboard.press("ControlOrMeta+Shift+F");
+    const search = win.getByTestId("notes-search");
+    await expect(search).toBeFocused();
+    await win.keyboard.press("Tab");
+    await expect(search).not.toBeFocused();
+    // Typed slowly, over the moments the page settles in: none of it may be taken back into the search.
+    await win.keyboard.type("quorum", { delay: 80 });
+    await expect(search).toHaveValue("");
+    await expect(search).not.toBeFocused();
+  } finally {
+    await launched.close();
+  }
+});
+
 test("export: this note, this Space's notes, or everything, with the highlights at the end of each file", async () => {
   let scene!: Scene;
   const launched = await launch({ before: async (home) => void (scene = await notesScene(home)) });
