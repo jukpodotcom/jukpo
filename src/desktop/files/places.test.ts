@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { planRecordMove, requestRecordFolder, resolvePlaces } from "./places";
+import { pendingRecordFolder, planRecordMove, requestRecordFolder, resolvePlaces } from "./places";
 
 let root: string;
 let userData: string;
@@ -93,6 +93,17 @@ describe("a saved record folder is never replaced by an empty record", () => {
     expect(await readFile(join(userData, "settings.json"), "utf8")).toBe("{ nope");
     await settings("[1]");
     expect((await at({})).problem?.code).toBe("SETTINGS_DAMAGED");
+  });
+
+  it("a settings.json that cannot be read is a problem said by its code: nothing is opened or changed, and nothing is pending", async () => {
+    // A folder where the file should be cannot be read on any system, whoever runs the test.
+    await mkdir(join(userData, "settings.json"));
+    const places = await at({});
+    expect(places).toMatchObject({ device: userData, record: defaultRecord("/home/u"), notice: null, problem: { code: "SETTINGS_UNREADABLE" } });
+    expect(places.problem?.message).toMatch(/^EISDIR: /);
+    expect(places.problem?.message).not.toContain(root);
+    expect(await pendingRecordFolder(userData)).toBeNull();
+    expect(await readdir(join(userData, "settings.json"))).toEqual([]);
   });
 });
 

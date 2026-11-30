@@ -18,7 +18,8 @@
  *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
- * does not parse, `resolvePlaces` reports a `problem` and the app refuses to
+ * does not parse or cannot be read, `resolvePlaces` reports a `problem` (not
+ * a rejection, so the window still opens to say it) and the app refuses to
  * open the record (every record call fails with the problem's code), rather
  * than starting an empty one somewhere else. Only the default place, which
  * the learner never chose, may be created fresh.
@@ -50,7 +51,7 @@ import { isObject } from "../../core/record/schema";
 const SETTINGS = "settings.json";
 
 export interface Problem {
-  readonly code: "SETTINGS_DAMAGED" | "RECORD_MISSING" | "NOT_A_RECORD";
+  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD";
   /** Safe to show the renderer: no absolute path. */
   readonly message: string;
 }
@@ -117,7 +118,13 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
   const device = where.userData;
   const fallback = defaultRecord(where);
-  const settings = await readSettings(device);
+  let settings: Settings | "damaged";
+  try {
+    settings = await readSettings(device);
+  } catch (e) {
+    console.warn("settings.json could not be read:", e);
+    return { device, record: fallback, notice: null, problem: { code: "SETTINGS_UNREADABLE", message: `${codeOf(e)}: settings.json cannot be read, so Jukpo does not know where the record is; nothing was opened or changed. Let Jukpo read that file in its settings folder, or remove it, then start again` } };
+  }
   if (settings === "damaged" || !wellFormed(settings)) return { device, record: fallback, notice: null, problem: DAMAGED };
   let saved = absolutePath(recordOf(settings)["path"]);
   let current = saved ?? fallback;
@@ -277,8 +284,8 @@ export async function cancelRecordFolderRequest(device: string): Promise<void> {
   await changeRecord(device, without("next"));
 }
 
-/** The folder chosen to be used from the next start, as saved, or null. */
+/** The folder chosen to be used from the next start, as saved, or null; null too when settings.json cannot be read or does not parse (the start's problem says so). */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
-  const settings = await readSettings(device);
+  const settings = await readSettings(device).catch(() => "damaged" as const);
   return settings === "damaged" ? null : absolutePath(recordOf(settings)["next"]);
 }
