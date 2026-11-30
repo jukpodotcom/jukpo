@@ -55,7 +55,7 @@ describe("a Space as a graph", () => {
   it("searches by the start of every word, in the idea's title, its area and its sentence", async () => {
     const w = await world();
     const model = spaceGraph(await w.space.state(), w.bridges);
-    const found = (q: string) => [...searchIdeas(model, q)].map((id) => model.nodes.find((n) => n.id === id)!.title);
+    const found = (q: string) => [...searchIdeas(model, q, new Set())].map((id) => model.nodes.find((n) => n.id === id)!.title);
     expect(found("prot")).toEqual(["Proton gradient"]);
     expect(found("light")).toEqual(["Proton gradient", "ATP synthase"]);
     expect(found("calvin fix")).toEqual(["Carbon fixation"]);
@@ -68,15 +68,23 @@ describe("a Space as a graph", () => {
     const w = await world();
     const cafe = await w.space.addIdea(w.ids.light, { title: "Café crème", kind: "concept" });
     const model = spaceGraph(await w.space.state(), w.bridges);
-    expect([...searchIdeas(model, "cafe CREME")]).toEqual([cafe]);
-    expect([...searchIdeas(model, "CAFÉ")]).toEqual([cafe]);
+    expect([...searchIdeas(model, "cafe CREME", new Set())]).toEqual([cafe]);
+    expect([...searchIdeas(model, "CAFÉ", new Set())]).toEqual([cafe]);
   });
 
   it("searches words split at punctuation, so a hyphen typed finds the words apart", async () => {
     const w = await world();
     const model = spaceGraph(await w.space.state(), w.bridges);
-    expect([...searchIdeas(model, "atp-synthase")]).toEqual([w.ids.b]);
-    expect([...searchIdeas(model, "(proton)")]).toEqual([w.ids.a]);
+    expect([...searchIdeas(model, "atp-synthase", new Set())]).toEqual([w.ids.b]);
+    expect([...searchIdeas(model, "(proton)", new Set())]).toEqual([w.ids.a]);
+  });
+
+  it("finds only ideas the area filter keeps, so the count, the highlights and Enter agree with what is shown", async () => {
+    const w = await world();
+    const model = spaceGraph(await w.space.state(), w.bridges);
+    // "f" starts "Follow" (Proton gradient's sentence) and "fixation"; with only the Calvin cycle shown, only the latter is found.
+    expect([...searchIdeas(model, "f", new Set())].sort()).toEqual([w.ids.a, w.ids.c].sort());
+    expect([...searchIdeas(model, "f", new Set([w.ids.calvin]))]).toEqual([w.ids.c]);
   });
 
   it("dims what the area filter and the search leave out, and nothing when neither is used", async () => {

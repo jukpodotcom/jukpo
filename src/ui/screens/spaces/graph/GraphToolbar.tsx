@@ -39,7 +39,7 @@ export interface GraphToolbar {
 export function useGraphToolbar({ model, groups, plural, singular, controls, onPick }: GraphToolbarOptions): GraphToolbar {
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const matches = useMemo(() => searchIdeas(model, query), [model, query]);
+  const matches = useMemo(() => searchIdeas(model, query, chosen), [model, query, chosen]);
   const searching = query.trim() !== "";
   const dimmed = useMemo(() => dimmedIdeas(model, chosen, matches, searching), [model, chosen, matches, searching]);
   const toggle = (id: string) => setChosen((now) => {
