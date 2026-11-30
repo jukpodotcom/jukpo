@@ -1,6 +1,7 @@
 /**
- * A Space's page is found as it was left: the areas unfolded, the scroll, the full graph, each Space's own; folds survive a
- * restart; a search result that names an idea or area still wins.
+ * A Space's page is found as it was left: the areas unfolded, the scroll, the full graph with its idea and camera, each
+ * Space's own; a search result that names an idea or area still wins. What is kept across a restart, and what is
+ * forgotten, is the core's (src/core/spaces/space-view.test.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
 import { launch } from "../support/launch";
@@ -15,7 +16,7 @@ const toggle = (win: Page, area: string) => win.getByRole("button", { name: `the
 const scroller = (win: Page) => win.locator("[data-area]").first().evaluateHandle((el) => el.closest(".overflow-y-auto")!);
 const scrollTop = async (win: Page) => (await scroller(win)).evaluate((el) => el.scrollTop);
 
-test("a Space is found as it was left, each Space on its own, and the folds survive a restart", async () => {
+test("a Space is found as it was left, each Space on its own, the full graph too; a search result still wins", async () => {
   const launched = await launch({
     before: async (home) => {
       await seed(home, async (s) => {
@@ -24,7 +25,7 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
       });
     },
   });
-  let win = await launched.app.firstWindow();
+  const win = await launched.app.firstWindow();
   try {
     await windowUp(win);
     await open(win, "Alpha");
@@ -48,13 +49,6 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
     await expect.poll(() => scrollTop(win)).toBe(400);
 
-    // A restart keeps the folds (not the scroll). It starts on Home.
-    win = await (await launched.reopen()).firstWindow();
-    await windowUp(win);
-    await open(win, "Alpha");
-    await expect(win.getByTestId("space-title")).toHaveText("Alpha");
-    await expect(toggle(win, "A area 5")).toHaveAttribute("aria-expanded", "true");
-    expect(await scrollTop(win)).toBe(0);
     await open(win, "Beta");
     await expect(toggle(win, "B area 2")).toHaveAttribute("aria-expanded", "true");
     await expect(toggle(win, "B area 5")).toHaveAttribute("aria-expanded", "false");
@@ -67,35 +61,19 @@ test("a Space is found as it was left, each Space on its own, and the folds surv
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("selected-idea")).toContainText("B2 idea 3");
     await expect(toggle(win, "B area 2")).toHaveAttribute("aria-expanded", "true");
-  } finally {
-    await launched.close();
-  }
-});
 
-test("the full graph is found open, with its idea chosen, after another Space", async () => {
-  const launched = await launch({
-    before: async (home) => {
-      await seed(home, async (s) => {
-        await s.space("Alpha", { Stars: ["Fusion", "Nebula"] }, Date.now() - 3600_000);
-        await s.space("Beta", { Cells: ["Mitochondria"] }, Date.now());
-      });
-    },
-  });
-  const win = await launched.app.firstWindow();
-  try {
-    await windowUp(win);
-    await open(win, "Alpha");
+    // The full graph is found open, with its idea chosen and its camera, after another Space.
     await win.getByRole("button", { name: "Open the graph" }).click();
-    await win.getByRole("textbox", { name: "Search the graph" }).fill("neb");
+    await win.getByRole("textbox", { name: "Search the graph" }).fill("B3 idea 1");
     await win.getByRole("textbox", { name: "Search the graph" }).press("Enter");
-    await expect(win.getByTestId("inspector-title")).toHaveText("Nebula");
+    await expect(win.getByTestId("inspector-title")).toHaveText("B3 idea 1");
     await win.getByRole("button", { name: "Zoom in" }).click();
     const zoom = await win.locator("[data-zoom]").first().getAttribute("data-zoom");
-    await open(win, "Beta");
-    await expect(win.getByTestId("space-title")).toHaveText("Beta");
-    await expect(win.getByRole("button", { name: "Open the graph" })).toBeVisible();
     await open(win, "Alpha");
-    await expect(win.getByTestId("inspector-title")).toHaveText("Nebula");
+    await expect(win.getByTestId("space-title")).toHaveText("Alpha");
+    await expect(win.getByRole("button", { name: "Open the graph" })).toBeVisible();
+    await open(win, "Beta");
+    await expect(win.getByTestId("inspector-title")).toHaveText("B3 idea 1");
     await expect(win.locator("[data-zoom]").first()).toHaveAttribute("data-zoom", zoom!);
   } finally {
     await launched.close();
