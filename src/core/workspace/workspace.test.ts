@@ -583,7 +583,7 @@ describe("notes", () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
     w.setSort("name-asc");
-    expect((await w.readNotesPage()).spaces.map((s) => s.entry.id)).toEqual([other, id]);
+    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([other, id]);
     expect(w.snapshot().notesPageHint).toBe(true);
     w.dismissNotesPageHint();
     expect(w.snapshot().notesPageHint).toBe(false);
@@ -591,6 +591,34 @@ describe("notes", () => {
     const again = createWorkspace(port);
     await again.start();
     expect(again.snapshot().notesPageHint).toBe(false);
+  });
+
+  it("All notes asked for before the window has read the record is not read yet (null), never no notes", async () => {
+    const port = fakePort();
+    const id = await (await openRecord(port)).createSpace({ title: "Stoicism" });
+    // The start's first listing of the Spaces is held: the record is open, the window's Space list not yet read.
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (reached = r));
+    const list = port.record.list.bind(port.record);
+    let holding = true;
+    port.record.list = async (path) => {
+      if (path === "spaces" && holding) {
+        holding = false;
+        reached();
+        await gate;
+      }
+      return list(path);
+    };
+    const w = createWorkspace(port);
+    const starting = w.start();
+    await held;
+    expect(w.snapshot().status).toBe("loading");
+    expect(await w.readNotesPage()).toBeNull();
+    open();
+    await starting;
+    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
   });
 
   it("Start the recall opens the idea's page at practice", async () => {
@@ -625,7 +653,7 @@ describe("notes", () => {
     const { w, port, id } = await withNotes();
     const other = await named(w, "Aristotle");
     await w.archiveSpace(other);
-    expect((await w.readNotesPage()).spaces.map((s) => s.entry.id)).toEqual([id]);
+    expect((await w.readNotesPage())?.spaces.map((s) => s.entry.id)).toEqual([id]);
     expect(await w.exportNotes("everything")).toBe("~/exports/Jukpo notes");
     expect(port.shell.exported[0]!.files.map((f) => f.name).filter((n) => n.startsWith("Aristotle/"))).toEqual([]);
     expect(port.shell.exported[0]!.files.map((f) => f.name)).toContain("Stoicism/index.md");
