@@ -212,7 +212,8 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
     if (check.newer) throw new EraseRefused("NEWER", space);
     for (const s of check.successors) if (!isMarker(s, await ops.readText(markerPath(s)))) throw new EraseRefused("STILL_READ", space);
     if ((await erasePlan(ops, space)).readers.length > 0) throw new EraseRefused("STILL_READ", space);
-    await ops.writeAbsent(markerPath(space), markerText(space));
+    // A write that lost found a file that came in between (another device's marker, or something torn): only a marker erases.
+    if (!(await ops.writeAbsent(markerPath(space), markerText(space))) && !isMarker(space, await ops.readText(markerPath(space)))) throw new EraseRefused("MARKER_DAMAGED", space);
   }
   await ops.removeFolder(spaceHome(space));
 }

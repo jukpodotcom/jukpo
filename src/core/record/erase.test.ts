@@ -556,6 +556,28 @@ describe("when in doubt, nothing is erased", () => {
     expect((await record.sweep()).forgettable).toEqual(new Set([id]));
   });
 
+  it("a marker write that loses to a file that arrived meanwhile erases only if that file is exactly the marker", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const torn = await oneSpace(record);
+    const whole = await oneSpace(record, "Other");
+    await record.archiveSpace(torn.id);
+    await record.archiveSpace(whole.id);
+    /** The port's ops, with `arrived` put in the marker's place just before the conditional write, as a sync tool might. */
+    const racing = (arrived: (space: SpaceId) => string) => ({
+      readText: (p: string) => port.record.readText(p),
+      list: (p: string) => port.record.list(p),
+      writeAbsent: async (p: string) => (port.record.put(p, arrived(p.slice("erased/".length, -".json".length) as SpaceId)), false),
+      removeFolder: async (p: string) => {
+        for (const key of [...port.record.store.keys()]) if (key.startsWith(`${p}/`)) port.record.store.delete(key);
+      },
+    });
+    await expect(eraseSpaceWith(racing(() => ""), torn.id)).rejects.toThrow(/^MARKER_DAMAGED/);
+    expect(folderOf(port.record, torn.id).length).toBeGreaterThan(0);
+    await eraseSpaceWith(racing(markerText), whole.id);
+    expect(folderOf(port.record, whole.id)).toEqual([]);
+  });
+
   it("lines kept aside for a Space erased elsewhere may be cleared here, even when sync took the folder away before this device looked", async () => {
     const port = fakePort();
     const record = await openRecord(port);
