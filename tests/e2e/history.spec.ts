@@ -147,7 +147,7 @@ test("Show all history opens every day, a page at a time with month headings; th
     await win.getByRole("button", { name: "Back to History" }).click();
     await expect(win.getByRole("radio", { name: "Answers" })).toBeChecked();
     await expect(days(win)).toHaveCount(20);
-    const scroller = win.getByTestId("history").evaluateHandle((el) => el.closest(".overflow-y-auto")!);
+    const scroller = win.getByTestId("history").evaluateHandle((el) => el.closest('[data-testid="page-body"]')!);
     await expect.poll(async () => (await scroller).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   } finally {
     await close();
