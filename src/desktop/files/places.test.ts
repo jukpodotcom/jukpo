@@ -244,4 +244,27 @@ describe("moving the record happens at start, before anything opens", () => {
     await expect(readdir(crashed)).rejects.toThrow();
     expect((await saved()).record).toEqual({ path: current() });
   });
+
+  // A folder whose parent may not be written is a POSIX mode: Windows ignores it, and root may remove anything.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a crashed copy that cannot be removed does not stop the start: it stays saved, and no move is made until it is gone", async () => {
+    const locked = join(root, "locked");
+    const crashed = join(locked, ".new.copy-0a1b2c3d");
+    await mkdir(crashed, { recursive: true });
+    const next = join(root, "new");
+    await settings({ format: 1, record: { path: current(), next, staging: crashed } });
+    await chmod(locked, 0o500);
+    try {
+      const places = await at({});
+      expect(places).toMatchObject({ record: current(), problem: null });
+      expect(places.notice).toMatch(/EACCES/);
+      expect(places.notice).not.toContain(root);
+      expect((await saved()).record).toEqual({ path: current(), next, staging: crashed });
+      await expect(readdir(next)).rejects.toThrow();
+    } finally {
+      await chmod(locked, 0o755);
+    }
+    expect((await at({})).record).toBe(next);
+    expect(await readdir(locked)).toEqual([]);
+    expect((await saved()).record).toEqual({ path: next });
+  });
 });

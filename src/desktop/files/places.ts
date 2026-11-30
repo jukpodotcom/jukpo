@@ -38,6 +38,8 @@
  * on this computer (the raw error goes to the main process's log).
  * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
  * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
+ * One that cannot be removed stays saved and is tried again at each start, which opens as usual meanwhile; no
+ * move is made until it is gone.
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
@@ -130,10 +132,15 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
   let current = saved ?? fallback;
   let notice: string | null = null;
 
+  // A crashed move's copy that cannot be removed must not stop the start: it stays saved, for the next start to try
+  // again, and no move is made meanwhile (a new copy would replace the one place it is saved).
   const staging = absolutePath(recordOf(settings)["staging"]);
-  if (staging) await removeStaging(device, staging);
+  const stuck = staging && (await removeStaging(device, staging).then(() => null, (e: unknown) => e));
+  if (stuck) console.warn("A crashed move's copy could not be removed:", stuck);
   const next = absolutePath(recordOf(settings)["next"]);
-  if (next) {
+  if (next && stuck) {
+    notice = `The record was not moved yet, and is still where it was: ${codeOf(stuck)}: the copy an earlier move left could not be removed. The next start tries again`;
+  } else if (next) {
     try {
       const target = await moveRecord(device, current, next);
       await changeRecord(device, (record) => ({ ...without("next")(record), path: target }));
