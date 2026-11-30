@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
-import { drag, drawn, expectRows, folder, newFolder, newSpace, shot, space, undisturbed } from "../support/ui";
+import { drag, drawn, dropped, expectRows, folder, newFolder, newSpace, shot, space, undisturbed } from "../support/ui";
 
 test("drag and drop: onto a folder or a Space in it goes in; onto the heading, Home or Move out of folder comes out", async () => {
   const { app, close } = await launch();
@@ -40,7 +40,7 @@ test("drag and drop: onto a folder or a Space in it goes in; onto the heading, H
       await win.mouse.move(out.x + out.width / 2, out.y + out.height / 2, { steps: 8 });
       await drawn(win);
       await win.mouse.up();
-      await win.waitForTimeout(120);
+      await dropped(win);
     });
     await expectRows(win, ["[Humanities]", "  Art", "[Sciences]", "Biology", "Chemistry"]);
     await expect(win.getByText("Move out of folder")).toHaveCount(0);

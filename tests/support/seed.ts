@@ -22,8 +22,9 @@ export interface Seeder {
   answer(space: string, at: number): Promise<void>;
 }
 
-export async function seed(home: string, build: (s: Seeder) => Promise<void>): Promise<void> {
-  let counter = 12345;
+/** `ids`: where the fixed sequence of ids starts; a second seed into a record already seeded starts elsewhere, or its ids are the first's. */
+export async function seed(home: string, build: (s: Seeder) => Promise<void>, { ids = 12345 }: { ids?: number } = {}): Promise<void> {
+  let counter = ids;
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const device = await scratchDir("jukpo-seed-");
   const port: Port = {

@@ -162,9 +162,10 @@ test("New space drafts the areas as they stream, sketches and saves the Space it
     await win.locator("[data-bridge]").getByRole("button", { name: "Keep" }).click();
     await expect(win.locator("[data-bridge]")).toHaveAttribute("data-state", "kept");
     expect(await zoom()).toBe(zoomed);
-    // ...and so it is when the window gains the focus again.
+    // ...and so it is when the window gains the focus again: a Space another device wrote meanwhile shows the record was read.
+    await seed(home, async (s) => void (await s.space("From another device")), { ids: 777 });
     await win.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await win.waitForTimeout(200);
+    await expect(win.locator('aside [data-space="From another device"]')).toBeVisible();
     expect(await zoom()).toBe(zoomed);
 
     // The inspector follows the bridge to the other Space, with its idea selected there.
