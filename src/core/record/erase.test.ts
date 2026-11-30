@@ -605,6 +605,20 @@ describe("when in doubt, nothing is erased", () => {
     expect(folderOf(port.record, id).length).toBeGreaterThan(0);
   });
 
+  it("an archive only in a log this one does not read erases nothing: such a log may stop erasing, never allow it", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    await record.archiveSpace(id);
+    const [log] = port.record.paths().filter((p) => p.startsWith(`spaces/${id}/log/`));
+    const lines = port.record.text(log!)!.split("\n");
+    port.record.put(log!, lines.filter((l) => !l.includes('"space.archive"')).join("\n"));
+    port.record.put(`spaces/${id}/log/backup/old.jsonl`, `${lines.find((l) => l.includes('"space.archive"'))!}\n`);
+    expect((await openRecord(port).then((r) => r.spaces())).find((e) => e.id === id)).toMatchObject({ status: "live" });
+    await expect(port.record.eraseSpace(id)).rejects.toThrow(/^NOT_ARCHIVED/);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
+
   it("a Space deleted on one device while another merged it into a live Space is still read: not offered, not erased", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

@@ -26,9 +26,10 @@
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
  * though it still stops writes into the folder; a marker write that loses to
  * a file it did not write erases only if that file is exactly the marker;
- * every file under the Space's `log/` is judged, however it is named
+ * every file under the Space's `log/` is read, however it is named
  * (`everyFileOfLogs`), so a newer Jukpo's line in a log laid out in a way this
- * one does not read still stops it; a Space of its lineage still waiting
+ * one does not read still stops it, though only the logs its readers read say
+ * it is gone (a stale backup's archive event does not); a Space of its lineage still waiting
  * for its create, which will read its logs once it arrives, keeps it; and a
  * Space split or merged away that the port would not mark (its marker file
  * not exactly a marker, say) is not taken along, so nothing is refused once a
@@ -55,7 +56,7 @@
 import { Fold } from "./fold";
 import { parseLine, type Parsed } from "./events";
 import { isId, type SpaceId } from "../ids";
-import { everyFileOfLogs, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
+import { everyFileOfLogs, logFiles, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
 import { view, whole } from "./replay";
 import { isRecordPath } from "./record-path";
 import { DEFAULT_RULES } from "../learning/rules";
@@ -201,16 +202,19 @@ interface EraseOps extends LogReads {
 type EraseRefusal = "INVALID" | "NOT_ARCHIVED" | "NEWER" | "STILL_READ" | "MARKER_DAMAGED";
 
 /**
- * Why the port would not mark `space`, its marker file not there, by its own logs (every file under them, `everyFileOfLogs`)
- * and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
+ * Why the port would not mark `space`, its marker file not there, by its own logs (gone by the logs its readers read,
+ * `logFiles`; a newer Jukpo's line in any file under them, `everyFileOfLogs`) and whether `marked` says each Space it was split or merged into has its marker; null if it would, once no Space that stays
  * reads it (`erasePlan`). Asked by the port of the Space it is to erase, and by the plan of each Space it takes along.
  */
 async function markRefusal(files: LogReads, space: SpaceId, marked: (s: SpaceId) => Promise<boolean>): Promise<EraseRefusal | null> {
-  const texts: string[] = [];
-  for await (const path of everyFileOfLogs(files, spaceHome(space))) texts.push((await files.readText(path)) ?? "");
-  const check = eraseCheck(space, texts);
+  // Gone, and into what, is what the Space's readers see (`logFiles`); every other file under its logs may only stop it.
+  const read: string[] = [];
+  for await (const { path } of logFiles(files, spaceHome(space))) read.push((await files.readText(path)) ?? "");
+  const check = eraseCheck(space, read);
   if (!check.gone) return "NOT_ARCHIVED";
-  if (check.newer) return "NEWER";
+  const all: string[] = [];
+  for await (const path of everyFileOfLogs(files, spaceHome(space))) all.push((await files.readText(path)) ?? "");
+  if (eraseCheck(space, all).newer) return "NEWER";
   for (const s of check.successors) if (!(await marked(s))) return "STILL_READ";
   return null;
 }
