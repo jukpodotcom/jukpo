@@ -725,7 +725,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
     // A Space made before it had a big picture (or whose model was away, or whose first try failed) is given one, once, without the learner
     // waiting: prepared ahead, since opening the page asks for nothing.
-    if (route.page === "space") void spaceWork.ensureOverview(route.space, true);
+    if (route.page === "space") void spaceWork.prepareOverview(route.space);
     const opened = spaceIn(route);
     publishShown(route);
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).

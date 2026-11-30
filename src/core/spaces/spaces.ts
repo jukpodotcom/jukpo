@@ -48,7 +48,7 @@ import { createNames, type Names } from "./names";
 import { createNewSpace, NO_NEW_SPACE, type NewSpaceWork } from "./new-space";
 import { createOverview, type Overview } from "./overview";
 
-export interface SpaceWorkApi extends NewSpaceWork, AreaWork, Adding, Names, Pick<Overview, "ensureOverview"> {
+export interface SpaceWorkApi extends NewSpaceWork, AreaWork, Adding, Names, Pick<Overview, "ensureOverview" | "prepareOverview"> {
   state(): SpaceWork;
   dismissNotice(): void;
   /** The Space is gone (deleted here or by sync): its areas' drafts are ended and their jobs dropped, and nothing they were doing is written. */
@@ -81,6 +81,7 @@ export function createSpaceWork(deps: WorkDeps): SpaceWorkApi {
     forgetSpace: store.forget,
     dismissNotice: () => store.set({ notice: null }),
     ensureOverview: overview.ensureOverview,
+    prepareOverview: overview.prepareOverview,
     ...createNewSpace(store, deps, overview.ensureOverview),
     ...createAreaWork(store, deps, overview),
     ...createAdding(store, deps),
