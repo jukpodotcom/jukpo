@@ -19,8 +19,13 @@ export default defineConfig({
   // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/support/ui.ts, whose waits this leaves room for.
   timeout: process.env["CI"] ? 90_000 : 30_000,
   reporter: "list",
-  // At most 4 workers on any machine: each is a whole Electron app.
-  workers: 4,
+  // Tests, not files, are shared out to the workers, so one long spec file does not hold the run back.
+  fullyParallel: true,
+  // Each worker is a whole Electron app. On a 12-thread desk with tracing off, the main project took 194–208 s on 4 workers,
+  // 129–162 s on 6 and 112–131 s on 8, but 8 failed a test under the load in 2 of 3 runs: half the threads (6 there) was the
+  // fastest that passed 3 runs in a row. CI's ubuntu-latest for a private repository has 2 vCPUs: pinned to 2 threads, 2 workers
+  // took 397 s and passed; 3 took 346 s with 2 flaky.
+  workers: process.env["CI"] ? 2 : "50%",
   projects: [
     { name: "main", testDir: "tests/e2e" },
     { name: "drag", testDir: "tests/drag" },
