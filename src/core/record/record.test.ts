@@ -3,7 +3,7 @@ import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import type { SpaceId } from "../ids";
-import { putLegacyDelete, tid } from "../testing/testkit";
+import { ev, putLegacyDelete, tid } from "../testing/testkit";
 import type { SpaceState } from "./replay";
 import { hashText } from "./sha256";
 import { lessonId } from "./lesson-id";
@@ -1161,6 +1161,36 @@ describe("splitting and merging Spaces that cannot be changed", () => {
     }
     expect(port.record.calls.length).toBe(before);
     expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual([[archived.id, "archived"], [live.id, "live"], [fromNewer.id, "live"]].sort());
+  });
+
+  it("a Space archived on another device at any read before the split or merge is written is not split, merged, or merged into: nothing is written", async () => {
+    for (const which of ["split", "merged", "merged into"] as const) {
+      // The archive arrives as the Space's log is listed the nth time: each read the call makes, in turn, up to the write.
+      for (let nth = 1; ; nth++) {
+        const port = fakePort();
+        const record = await openRecord(port);
+        const source = await oneSpace(record);
+        const target = await oneSpace(record);
+        const archived = which === "merged into" ? target.id : source.id;
+        const appended = () => port.record.calls.filter((c) => c.op === "append").length;
+        const before = appended();
+        const list = port.record.list.bind(port.record);
+        let seen = 0;
+        let arrivedAt: number | null = null;
+        port.record.list = async (path) => {
+          if (path === `spaces/${archived}/log` && ++seen === nth) {
+            port.record.put(`spaces/${archived}/log/d_00000000zzzz/2026-11.jsonl`, `${JSON.stringify(ev({ kind: "space.archive", space: archived }, { h: 9_999_999_999_998, dev: "zzzz" }))}\n`);
+            arrivedAt = appended();
+          }
+          return list(path);
+        };
+        const call = which === "split" ? record.splitSpace(source.id, [{ title: "P", areas: [source.area] }]) : record.mergeSpaces([source.id], target.id);
+        const outcome = await call.then(() => "written", (e: unknown) => e);
+        if (arrivedAt !== before) break; // it arrived after the write, or not at all: every read before the write is covered
+        expect(outcome, `${which}, read ${nth}`).toMatchObject({ code: "read-only" });
+        expect(appended(), `${which}, read ${nth}`).toBe(before);
+      }
+    }
   });
 });
 
