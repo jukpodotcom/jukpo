@@ -128,7 +128,7 @@ function labelled(asks: readonly GradeAsk[]): { readonly points: ReadonlyMap<Key
 }
 
 /** The user message: the batch as one JSON string. */
-export function gradeMessage(asks: readonly GradeAsk[]): string {
+function gradeMessage(asks: readonly GradeAsk[]): string {
   const { points, answerLabel } = labelled(asks);
   return JSON.stringify({
     answers: asks.map((a, i) => ({

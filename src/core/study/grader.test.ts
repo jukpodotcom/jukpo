@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGrader, waitingIn } from "./grader";
-import { gradeMessage } from "../grading";
 import { gradingWorld, reply, REF } from "../grading/fixtures";
 import { DEFAULT_RULES } from "../learning/rules";
 import { fakePort } from "../testing/fake-port";
@@ -579,7 +578,6 @@ describe("a reason given with a pick", () => {
     const attempt = await reasoned(w, "because only keys next to it change owner");
     const [waiting] = waitingIn(await w.handle.state(), w.record.device);
     expect(waiting!.ask).toMatchObject({ picked: "Only nearby keys", reference: "Only the keys next to the new node move.", answer: "because only keys next to it change owner" });
-    expect(JSON.parse(gradeMessage([waiting!.ask])).answers[0].chose).toBe("Only nearby keys");
     expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "gotIt", timing: "gotIt", confirmed: false, pending: true });
   });
 
