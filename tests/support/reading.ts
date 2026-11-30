@@ -12,6 +12,8 @@ import { DAY, bare, open, ring } from "./ring";
 import { seed } from "./seed";
 import { THEMES } from "./screens";
 import { scratchDir } from "./scratch";
+import { toKeptCard } from "./slow";
+import { patiently } from "./ui";
 
 /** The three cards, each teaching `sentenceOf(n)` (the fixtures' key point n). */
 export const READABLE = [
@@ -84,25 +86,13 @@ async function model(scratch: string) {
   return fake;
 }
 
-/** The first card of the lesson the fake model writes, opened. */
-async function toCard(win: Page) {
-  await open(win, "Vnodes");
-  const start = win.getByRole("button", { name: "Start the lesson" });
-  await start.click();
-  // Read as it is written: the opening comes as soon as it streams, and the card on screen becomes the kept one in place.
-  const skip = win.getByRole("button", { name: "Skip", exact: true });
-  await expect(skip).toBeVisible({ timeout: 20_000 });
-  await skip.click();
-  await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: 20_000 });
-}
-
 /** Runs `check` on the first card of the readable lesson, in Graphite and then Paper. */
 export async function onCard(check: (win: Page, theme: string) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-reading-");
   const fake = await model(scratch);
   const { app, close } = await launch({ env: fake.env, before: async (h) => (await fake.choose(h), await seed(h, bare)) });
   try {
-    await themes(app, (win) => toCard(win), check);
+    await themes(app, (win) => toKeptCard(win, patiently(20_000)), check);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });

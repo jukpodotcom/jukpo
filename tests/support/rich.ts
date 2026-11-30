@@ -1,11 +1,12 @@
 /** Support for the rich-text tests and screens: a lesson written by the fake model with a table, maths, code, HTML and a diagram in its first card, opened in both themes. */
 import { rm } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { cardText, lessonReply, sentenceOf } from "../../src/core/teaching/fixtures";
 import { fakeSpacesModel } from "./fakes";
 import { launch } from "./launch";
-import { bare, open } from "./ring";
+import { bare } from "./ring";
 import { seed } from "./seed";
+import { toKeptCard } from "./slow";
 import { patiently } from "./ui";
 import { scratchDir } from "./scratch";
 
@@ -43,17 +44,6 @@ async function lesson(scratch: string, diagram: string) {
   return model;
 }
 
-async function toCard(win: Page) {
-  await open(win, "Vnodes");
-  const start = win.getByRole("button", { name: "Start the lesson" });
-  await start.click();
-  // Read as it is written: the opening comes as soon as it streams, and the card on screen becomes the kept one in place.
-  const skip = win.getByRole("button", { name: "Skip", exact: true });
-  await expect(skip).toBeVisible({ timeout: patiently(20_000) });
-  await skip.click();
-  await expect(win.locator('[data-testid="lesson-card"]:not([data-state="draft"])')).toBeVisible({ timeout: patiently(20_000) });
-}
-
 /** Runs `check` on the lesson card in Graphite, then (the theme changed under the open card) in Paper. */
 export async function run(diagram: string, check: (win: Page, theme: string) => Promise<void>) {
   const scratch = await scratchDir("jukpo-e2e-rich-");
@@ -63,7 +53,7 @@ export async function run(diagram: string, check: (win: Page, theme: string) => 
     for (const [scheme, theme] of [["dark", "graphite"], ["light", "paper"]] as const) {
       const win = await app.firstWindow();
       await win.emulateMedia({ colorScheme: scheme });
-      if (theme === "graphite") await toCard(win);
+      if (theme === "graphite") await toKeptCard(win, patiently(20_000));
       await check(win, theme);
     }
   } finally {
