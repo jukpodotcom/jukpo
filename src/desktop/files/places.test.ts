@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -146,6 +146,17 @@ describe("moving the record happens at start, before anything opens", () => {
     expect(places.notice).toMatch(/EDAMAGED/);
     expect((await saved()).record).toEqual({ path: current(), other: true });
     expect(await readdir(synced)).toEqual(["jukpo-record.json"]);
+  });
+
+  it("refuses a folder whose jukpo-record.json is a link, which the record would not follow", async () => {
+    const synced = join(root, "Dropbox");
+    await mkdir(synced);
+    await writeFile(join(root, "elsewhere.json"), MARKER);
+    await symlink(join(root, "elsewhere.json"), join(synced, "jukpo-record.json"));
+    expect(await planRecordMove(current(), synced)).toMatchObject({ kind: "refuse", code: "ESCAPE" });
+    const places = await move(synced);
+    expect(places).toMatchObject({ record: current(), problem: null });
+    expect(places.notice).toMatch(/ESCAPE/);
   });
 
   it("copies the record into an empty or missing folder, keeping the old one, and keeps the other settings", async () => {
