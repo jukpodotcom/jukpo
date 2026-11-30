@@ -44,8 +44,9 @@
  * one writer (settings.ts), which keeps every other key.
  */
 import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createRecordFiles } from "./files";
 import { changeSettings, readSettings, type Settings } from "./settings";
 import { parseMarker, RECORD_MARKER } from "../../core/record/record";
 import { isObject } from "../../core/record/schema";
@@ -169,14 +170,15 @@ export async function requestRecordFolder(device: string, chosen: string): Promi
 }
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
-/** What `dir`'s marker says: a record the core opens (`parseMarker`), a marker that does not parse, or none; any other failure to read it throws. */
+/**
+ * What `dir`'s marker says, read through the record's own port so it is judged as the record will judge it: a record
+ * the core opens (`parseMarker`), a marker that does not parse, or none; any other failure to read it (a marker that
+ * is a link: ESCAPE) throws.
+ */
 async function markerOf(dir: string): Promise<"record" | "damaged" | "none"> {
-  try {
-    return parseMarker(await readFile(join(dir, RECORD_MARKER), "utf8")) ? "record" : "damaged";
-  } catch (e) {
-    if (codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR") return "none";
-    throw e;
-  }
+  const text = await createRecordFiles(dir).readText(RECORD_MARKER);
+  if (text === null) return "none";
+  return parseMarker(text) ? "record" : "damaged";
 }
 async function isEmptyOrMissing(p: string): Promise<boolean> {
   try {
@@ -191,14 +193,14 @@ const inside = (outer: string, p: string) => {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 };
 
-/** Every file under `dir` with its size, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
+/** Every file under `dir` with a hash of its content, sorted, apart from the reserved `.tmp`: to check a copy against its original. */
 async function signature(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     if (dir === base && e.name === ".tmp") continue;
     const full = join(dir, e.name);
     if (e.isDirectory()) out.push(`${relative(base, full)}/`, ...(await signature(full, base)));
-    else out.push(`${relative(base, full)}:${(await stat(full)).size}`);
+    else out.push(`${relative(base, full)}:${createHash("sha256").update(await readFile(full)).digest("hex")}`);
   }
   return out.sort();
 }
@@ -248,7 +250,8 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * is never to a record that will not open. A copy is refused when `Jukpo/`
  * holds other files, when there is no sound record to copy, when the two
  * folders contain each other, or when a folder cannot be read (by the
- * filesystem's code; nothing thrown names a place).
+ * filesystem's code, or ESCAPE for a marker that is a link, which the record's
+ * port would refuse; nothing thrown names a place).
  */
 export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
   try {

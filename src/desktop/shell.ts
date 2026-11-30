@@ -13,7 +13,7 @@
  * only ever moved at the next start (places.ts); the answer's folders are for
  * display (with the home folder written "~").
  */
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { AppInfo, ExportFile, PlanId, Platform, ShellPort, StorageInfo } from "../core/port";
@@ -106,13 +106,16 @@ export function createShell(host: ShellHost): ShellPort {
       if (chosen === null) return null;
       // The folder is made by an exclusive mkdir, which fails on a name that is taken (the next is numbered), and every file
       // by an exclusive write: no look first that could be stale, so what was already there is never touched or replaced.
-      // A failure half-way removes the folder made, which is this export's alone.
+      // A failure half-way removes what this export wrote, file by file, and then the folders it made if they are
+      // empty: another writer (a sync client) may have put a file there meanwhile, and that is never removed.
       let made: string | null = null;
+      const written: string[] = [];
+      const folders: string[] = [];
       let at = folder;
       try {
         for (let n = 1; made === null; n++) {
           const name = join(chosen, n === 1 ? folder : `${folder} ${n}`);
-          made = await mkdir(name).then(() => name, (e: NodeJS.ErrnoException) => {
+          made = await mkdir(name).then(() => (folders.push(name), name), (e: NodeJS.ErrnoException) => {
             if (e.code === "EEXIST") return null;
             throw e;
           });
@@ -124,13 +127,21 @@ export function createShell(host: ShellHost): ShellPort {
           // One folder of the export at most (checked above), made once.
           if (parts.length === 2 && !inner.has(parts[0]!)) {
             await mkdir(join(made, parts[0]!));
+            folders.push(join(made, parts[0]!));
             inner.add(parts[0]!);
           }
-          await writeFile(join(made, ...parts), f.text, { flag: "wx" });
+          const file = join(made, ...parts);
+          // Only EEXIST means the file is another's; any other failure is of a write this export began, and is its own.
+          await writeFile(file, f.text, { flag: "wx" }).catch((e: NodeJS.ErrnoException) => {
+            if (e.code !== "EEXIST") written.push(file);
+            throw e;
+          });
+          written.push(file);
         }
         return display(made, home);
       } catch (e) {
-        if (made !== null) await rm(made, { recursive: true, force: true }).catch(() => undefined);
+        for (const file of written) await unlink(file).catch(() => undefined);
+        for (const dir of folders.reverse()) await rmdir(dir).catch(() => undefined);
         // Only a code and a name relative to the export reach the screen, never a place on this computer.
         const code = (e as NodeJS.ErrnoException).code;
         // eslint-disable-next-line preserve-caught-error -- the cause names a place on this computer, which must not cross

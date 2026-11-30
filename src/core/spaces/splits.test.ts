@@ -11,7 +11,7 @@ import type { SpaceState } from "../record/replay";
 
 const DAY = 86_400_000;
 
-async function world(reply: (task: string) => string | Error = () => "{}") {
+async function world(reply: (task: string) => string | Error = () => "{}", refresh: () => Promise<void> = async () => undefined) {
   const port = fakePort({}, { now: 1_000 * DAY });
   await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
   port.models.script = (r) => {
@@ -29,7 +29,7 @@ async function world(reply: (task: string) => string | Error = () => "{}") {
     device: port.device,
     now: () => port.time.now,
     utcOffset: () => 0,
-    changed: async () => void changes++,
+    changed: async () => (changes++, await refresh()),
     regenerate: (_s, ideas) => void regenerated.push(...ideas),
     folder: (name, spaces) => void folders.push({ name, spaces }),
   });
@@ -366,6 +366,25 @@ describe("what is added to a split that was written", () => {
     await w.splits.accept();
     expect((await w.record.spaces()).filter((e) => e.status === "live")).toHaveLength(2);
     expect(w.splits.state().notice).toContain("colour and icon could not be copied");
+  });
+});
+
+describe("a split written whose Spaces cannot then be read again", () => {
+  it("is done, not failed: no Try again that would split twice, and the notice says the record was not read again", async () => {
+    let unreadable = false;
+    const w = await world(() => splitReply(["P1", "P2"], ["P3", "P4", "P5"]), async () => {
+      if (unreadable) throw new Error("EACCES: permission denied, scandir '/home/someone/record/spaces'");
+    });
+    const s = await seeded(w, 5);
+    await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
+    unreadable = true;
+    await w.splits.accept();
+    expect(ideasOf(await s.space.state())).toHaveLength(2); // the split stands
+    const { proposal, notice } = w.splits.state();
+    expect(proposal).toBeNull();
+    expect(notice).toContain("Done. Nothing you answered was lost.");
+    expect(notice).toContain("could not be read again");
+    expect(notice).not.toContain("/home/someone");
   });
 });
 

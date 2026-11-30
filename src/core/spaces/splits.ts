@@ -284,14 +284,18 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       const write = writer;
       if (!p || p.phase !== "ready" || !write) return;
       set({ proposal: { ...p, phase: "writing" } });
+      let missing: string | null;
       try {
-        const missing = await write(options);
-        writer = null;
-        set({ proposal: null, notice: missing === null ? "Done. Nothing you answered was lost." : `Done, and nothing you answered was lost, but ${missing}.` });
-        await deps.changed();
+        missing = await write(options);
       } catch (e) {
         fail(p, e);
+        return;
       }
+      writer = null;
+      const done = missing === null ? "Done. Nothing you answered was lost." : `Done, and nothing you answered was lost, but ${missing}.`;
+      set({ proposal: null, notice: done });
+      // The split is written: a refresh that fails is said beside it, never as a failed split to try again (that would split twice).
+      await deps.changed().catch(() => set({ notice: `${done} The record could not be read again just now, so the change may not show yet.` }));
     },
     cancel() {
       if (state.proposal?.phase === "writing") return;

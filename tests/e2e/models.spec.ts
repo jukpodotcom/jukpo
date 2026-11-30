@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { rm } from "node:fs/promises";
+import { chmod, rm } from "node:fs/promises";
+import { join } from "node:path";
 import type { Port } from "../../src/core/port";
 import { fakeEnvironment } from "../support/fakes";
 import { launch } from "../support/launch";
@@ -52,5 +53,20 @@ test("the diagnostics page lists the four providers' states and gets a reply thr
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("model settings that cannot be read say so in Settings, never an endless look for providers", async () => {
+  const { app, home, close } = await launch();
+  try {
+    await chmod(join(home, "settings.json"), 0o000);
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "Settings", exact: true }).click();
+    await win.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Model" }).click();
+    await expect(win.getByTestId("providers-failed")).toBeVisible({ timeout: 10_000 });
+    await expect(win.getByText("Looking for providers…")).toHaveCount(0);
+  } finally {
+    await chmod(join(home, "settings.json"), 0o600).catch(() => undefined);
+    await close();
   }
 });
