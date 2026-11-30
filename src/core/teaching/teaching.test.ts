@@ -175,7 +175,7 @@ describe("the bank, told what the learner said", () => {
   });
 
   it("asks a replacement for a withdrawn question not to have its problem, with the words as data", () => {
-    const replacing = (replaces: { prompt: string; note: string | null }) => refillInput({ points: [{ ...refillInput().points[0]!, replaces }] });
+    const replacing = (replaces: { prompt: string; note: string | null }) => refillInput({ points: [{ ...refillInput().points[0]!, replaces: [replaces] }] });
     const user = refillRequest(replacing({ prompt: "What is 2+2?", note: "the answer key says 5" })).messages[0]!.content;
     expect(user).toContain('A question on P1 was reported as wrong and withdrawn: "What is 2+2?"');
     expect(user).toContain('what was wrong with it: "the answer key says 5"');
@@ -446,12 +446,12 @@ describe("a refill reply", () => {
     expect(used.dropped.transferContext).toBe(1);
   });
 
-  it("does not give back the withdrawn question it replaces", () => {
+  it("does not give back any withdrawn question it replaces", () => {
     const base = input({ need: { practice: 2, transfer: false } });
-    const replacing: RefillInput = { ...base, points: [{ ...base.points[0]!, replaces: { prompt: "Practice 1.3: explain it.", note: null } }] };
-    const r = ok(readRefill(JSON.stringify({ questions: [question(1, 3), question(1, 5)] }), replacing));
+    const replacing: RefillInput = { ...base, points: [{ ...base.points[0]!, replaces: [{ prompt: "Practice 1.3: explain it.", note: null }, { prompt: "Practice 1.4: which is true?", note: null }] }] };
+    const r = ok(readRefill(JSON.stringify({ questions: [question(1, 3), question(1, 4), question(1, 5)] }), replacing));
     expect(r.questions.map((q) => q.prompt)).toEqual(["Practice 1.5: explain it."]);
-    expect(r.dropped.repeated).toBe(1);
+    expect(r.dropped.repeated).toBe(2);
   });
 
   it("writes for every short key point of the idea in one reply, each held to its own need", () => {

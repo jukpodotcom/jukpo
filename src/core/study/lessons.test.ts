@@ -1383,6 +1383,22 @@ describe("what the learner reported", () => {
     expect(w.calls.slice(again).filter((c) => c.text.includes("withdrawn"))).toEqual([]);
   });
 
+  it("two questions withdrawn on one key point: the refill is told both, so it gives back neither", async () => {
+    const w = await world();
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const gone = (await w.view(id)).keyPoints[0]!.bank.filter((q) => q.type !== "transfer" && q.keyPoints.length === 1).slice(0, 2);
+    expect(gone).toHaveLength(2);
+    for (const q of gone) await w.space.retireQuestion(q.id, "reported");
+    const calls = w.calls.length;
+    for (const q of gone) w.lessons.answerReport(w.sid, id, { what: "error", on: "question", question: q, retired: true, note: null });
+    await w.lessons.idle();
+    const refill = w.calls.slice(calls).filter((c) => c.task === "bank.refill");
+    expect(refill).toHaveLength(1);
+    for (const q of gone) expect(refill[0]!.text).toContain(`withdrawn: ${JSON.stringify(q.prompt)}`);
+  });
+
   it("a report made while a rewrite is being written waits for the next one, which follows by itself and is told it", async () => {
     const w = await world({ gate: true });
     const id = await w.idea("A concept");

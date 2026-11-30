@@ -127,8 +127,8 @@ export interface RefillPoint {
   readonly need: { readonly practice: number; readonly transfer: boolean };
   /** What the key point's bank already has: types used, and prompts (so none is repeated). */
   readonly have: { readonly types: readonly string[]; readonly prompts: readonly string[]; /** The kinds (a sort, a cloze…) the key point's questions already have, so the cap on one kind counts them too. */ readonly kinds?: readonly string[] };
-  /** A question the learner reported as wrong and that was withdrawn, with what they said: one of these replaces it. */
-  readonly replaces?: { readonly prompt: string; readonly note: string | null };
+  /** The questions the learner reported as wrong and that were withdrawn, each with what they said: one new question replaces each, and none comes back. */
+  readonly replaces?: readonly { readonly prompt: string; readonly note: string | null }[];
 }
 /** More questions for an idea: every key point that is short, in one call. */
 export interface RefillInput extends IdeaFacts {
@@ -286,7 +286,7 @@ export function refillRequest(input: RefillInput): { system: SystemPrompt; messa
         ...(p.have.kinds && p.have.kinds.length > 0 ? [`  Kinds of question ${label} already has: ${[...new Set(p.have.kinds)].join(", ")}.`] : []),
         `  Types already used for ${label}: ${p.have.types.length > 0 ? p.have.types.join(", ") : "none"}. Aim for at least ${MIN_TYPES} different types overall.`,
         ...(p.have.prompts.length > 0 ? [`  Questions ${label} already has (write none of these):`, ...p.have.prompts.map((q) => `  - ${j(q)}`)] : []),
-        ...(p.replaces ? [`  A question on ${label} was reported as wrong and withdrawn: ${j(p.replaces.prompt)}. ${p.replaces.note ? `The learner said what was wrong with it: ${j(p.replaces.note)}. ` : ""}Write a question that does not have that problem, and is not the same question.`] : []),
+        ...(p.replaces ?? []).map((r) => `  A question on ${label} was reported as wrong and withdrawn: ${j(r.prompt)}. ${r.note ? `The learner said what was wrong with it: ${j(r.note)}. ` : ""}Write a question that does not have that problem, and is not the same question.`),
       ];
     }),
     ...(input.others.length > 0 ? ["The idea's other key points, to tell them apart from:", ...input.others.map((t) => `- ${j(t)}`)] : []),
@@ -502,7 +502,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ? [p.replaces.prompt] : [])]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ?? []).map((r) => r.prompt)]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
