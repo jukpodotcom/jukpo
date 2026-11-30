@@ -5,29 +5,20 @@
  * core's (src/core/spaces/adding.test.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
-import { readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { IDEA_MARKER } from "../../src/core/drafting";
 import { ADDED_IDEA, LEAF_AREA, TYPO_AREA } from "../support/canned/drafting";
 import { fakeSpacesModel } from "../support/fakes";
 import { launch } from "../support/launch";
-import { seed } from "../support/seed";
+import { seed, spacesEvents, type Written } from "../support/seed";
 import { scratchDir } from "../support/scratch";
 import { focusedName, patiently, shot, tabTo, windowUp } from "../support/ui";
 
-type Event = { kind: string; [k: string]: unknown };
-
-/** Every event of the Space called `title`, in the order of its files. */
-async function events(home: string, title: string): Promise<Event[]> {
-  const spaces = join(home, "record", "spaces");
-  for (const space of await readdir(spaces)) {
-    const logs = join(spaces, space, "log");
-    const mine: Event[] = [];
-    // The big picture is written a moment after the page opens; a count of what was written would race it, so it is left out.
-    for (const dev of await readdir(logs)) for (const file of await readdir(join(logs, dev))) for (const line of (await readFile(join(logs, dev, file), "utf8")).trim().split("\n")) if (line !== "" && !line.includes('"kind":"overview.set"')) mine.push(JSON.parse(line));
-    if (mine.some((e) => e.kind === "space.create" && e.title === title)) return mine;
-  }
-  return [];
+/** Every event of the Space called `title`, in the order of events. */
+async function events(home: string, title: string): Promise<Written[]> {
+  const mine = (await spacesEvents(home)).find((space) => space.some((e) => e.kind === "space.create" && e.title === title)) ?? [];
+  // The big picture is written a moment after the page opens; a count of what was written would race it, so it is left out.
+  return mine.filter((e) => e.kind !== "overview.set");
 }
 
 type Model = Awaited<ReturnType<typeof fakeSpacesModel>>;
