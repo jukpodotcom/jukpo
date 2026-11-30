@@ -385,7 +385,8 @@ export function createNotebook(deps: { space: SpaceHandle; spaceId: SpaceId; dev
       if (!e) return;
       if (key === current) chosen = true;
       // Typed back to the note (or to what the other device wrote): nothing of the learner's is left, and nothing to choose against.
-      e.draft = text === e.card.note.text || text === e.elsewhere?.text ? null : text;
+      // Not while a save is writing: the note is about to be what was sent, so text typed back to the old one is the learner's.
+      e.draft = !e.saving && (text === e.card.note.text || text === e.elsewhere?.text) ? null : text;
       e.failed = false;
       if (e.draft === null && e.elsewhere) {
         e.card = { ...e.card, note: e.elsewhere };
