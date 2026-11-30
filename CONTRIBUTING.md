@@ -618,7 +618,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run lint` | ESLint, including the core's no-platform rule |
 | `npm test` | Vitest: the core (fake in-memory port), the desktop adapter (real fs in a temp dir), and the core-purity probes; the wall-clock ceilings in `src/core/record/perf.test.ts` are checked only with `JUKPO_PERF=1` (which also prints the numbers) |
 | `npm run build` | Production build into `out/` |
-| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder (so the record is its `record/`) and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo` |
+| `npm run test:e2e` | Playwright launches the built app with `JUKPO_HOME` set to a temp folder (so the record is its `record/`) and saves a screenshot to `test-results/`; it also uses a temp `--user-data-dir`, so it never touches `~/.config/Jukpo`. A failed test keeps a trace and a screenshot of each window in `test-results/artifacts/` only if it was traced: with `JUKPO_TRACE=1`, or on CI's one retry of a failure |
 | `npm run screens` | Builds, then captures every main screen and state in both themes (1440×900, and 1000×700 for the narrow ones) into `test-results/screens/<nn>-<screen>-<graphite\|paper>.png`, against fake providers and a seeded record, so a review can compare quickly. Not part of `verify` |
 | `npm run verify` | typecheck, lint, test, build, test:e2e, in that order |
 | `npm run package` | Installer for the current platform into `dist/` (Linux: deb and AppImage; macOS: dmg, x64 and arm64; Windows: nsis) |
@@ -626,7 +626,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |
 
 **`npm run verify` is required before every merge**, run on the branch rebased
-onto `main`, and the pull request says so. CI (`.github/workflows/verify.yml`) also runs it, and the production-dependency audit, on every pull request; it does not replace your run. On Linux the e2e, screens and packaged-app tests open their windows on a virtual display when `xvfb-run` is installed (`scripts/on-display.mjs`), so they stay off your desktop; set `JUKPO_E2E_VISIBLE=1` to watch them. Without `xvfb-run` they open on the desktop. On Linux without any display, run the whole `npm run verify` under `xvfb-run -a`, as CI does with each of its e2e jobs (it runs verify's steps in parallel jobs, the e2e tests in four shards).
+onto `main`, and the pull request says so. CI (`.github/workflows/verify.yml`) also runs it, and the production-dependency audit, on every pull request; it does not replace your run. On Linux the e2e, screens and packaged-app tests open their windows on a virtual display when `xvfb-run` is installed (`scripts/on-display.mjs`), so they stay off your desktop; set `JUKPO_E2E_VISIBLE=1` to watch them. Without `xvfb-run` they open on the desktop. On Linux without any display, run the whole `npm run verify` under `xvfb-run -a`, as CI does (in one job: the repository's CI minutes are billed, and parallel jobs each paid for their own install and build).
 
 Every pull request that changes a screen includes a Playwright screenshot.
 

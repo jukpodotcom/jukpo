@@ -605,7 +605,8 @@ test("a Space with no areas offers Draft its areas: steps while it works, the ar
       await shot(win, "spaces-draft-areas-failed");
       await claude.configure({ ...config });
       await win.getByRole("button", { name: "Try again" }).click();
-      await expect(win.getByRole("list", { name: "Areas" }).locator("> li")).toHaveCount(4, { timeout: 15_000 });
+      // The Space's own list, shown once the areas are in the record: "Areas so far" (the drafting panel's) has them before they are written.
+      await expect(win.getByRole("list", { name: "Areas", exact: true }).locator("> li")).toHaveCount(4, { timeout: 15_000 });
       expect((await events(home)).filter((e) => e.kind === "area.create").map((e) => e["by"])).toEqual(["model", "model", "model", "model"]);
     },
     {
