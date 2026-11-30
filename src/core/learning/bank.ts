@@ -58,11 +58,18 @@ const answers = (point: KeyPointView, question: QuestionId): AttemptView[] => po
 /** When the question was last answered, or null if it never was. */
 const lastAnswered = (point: KeyPointView, question: QuestionId): number | null => answers(point, question).reduce<number | null>((m, a) => (m === null || a.at > m ? a.at : m), null);
 
+/**
+ * Whether a question last answered at `at` (null: never) is still seen at `now`: from the answer until the rules' `seenDays`
+ * later (`seenUntil`), and unseen again from that moment. The one reading of "seen": for choosing here, for cold (a tap still
+ * seen is practice, cold.ts) and for when such an answer would count again (study/answers.ts).
+ */
+export const stillSeen = (at: number | null, now: number, rules: Pick<Rules, "seenDays">): boolean => at !== null && now < seenUntil(at, rules);
+
+/** The moment a question answered at `at` is unseen again. */
+export const seenUntil = (at: number, rules: Pick<Rules, "seenDays">): number => at + rules.seenDays * DAY;
+
 /** Whether the question has not been answered in the rules' `seenDays` before `now`. */
-const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: Rules): boolean => {
-  const at = lastAnswered(point, question);
-  return at === null || at <= now - rules.seenDays * DAY;
-};
+const unseen = (point: KeyPointView, question: QuestionId, now: number, rules: Rules): boolean => !stillSeen(lastAnswered(point, question), now, rules);
 
 /**
  * A key point's practice questions, the only ones practice may ask: on it alone, not a transfer case, not a lesson card's check (asked
@@ -238,7 +245,7 @@ export function nextQuestion(idea: Pick<IdeaView, "keyPoints">, keyPoints: reado
   if (points.length > 1) {
     const wholes = idea.keyPoints.flatMap((k) => k.bank).filter((q, i, all) => q.keyPoints.length > 1 && q.form === "typed" && !idea.keyPoints.some((k) => k.held.includes(q.id)) && all.findIndex((o) => o.id === q.id) === i && !skip.has(q.id));
     const asked = (q: Question) => Math.max(-1, ...idea.keyPoints.flatMap((k) => answers(k, q.id).map((a) => a.at)));
-    const fresh = wholes.filter((q) => asked(q) <= now - rules.seenDays * DAY).sort((a, b) => asked(a) - asked(b));
+    const fresh = wholes.filter((q) => !stillSeen(asked(q), now, rules)).sort((a, b) => asked(a) - asked(b));
     if (fresh[0]) return fresh[0];
   }
   const all = practiceOf(first).filter((q) => !skip.has(q.id) && (!pick.typed || q.form === "typed") && (!pick.unanswered || answers(first, q.id).length === 0));

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import type { Question } from "../types";
 import { tid } from "../testing/testkit";
-import { MIN_TYPES, bankShort, bankSizeOf, checksFor, needOf, needsWhole, nextQuestion, refillNeed, runningOut, spentTransfers } from "./bank";
+import { MIN_TYPES, bankShort, bankSizeOf, checksFor, needOf, needsWhole, nextQuestion, refillNeed, runningOut, seenUntil, spentTransfers, stillSeen } from "./bank";
 import { DEFAULT_RULES } from "./rules";
 
 const DAY = 86_400_000;
@@ -15,6 +15,16 @@ const at = (question: Question, daysAgo: number, mark?: string): AttemptView =>
   ({ id: tid("e", ++n), at: NOW - daysAgo * DAY, question: question.id, cancelled: false, grades: mark ? [{ by: { kind: "learner" }, points: { [K]: { mark } } }] : [] }) as unknown as AttemptView;
 const point = (bank: Question[], evidence: AttemptView[] = []): KeyPointView => ({ id: K, text: "t", mustHaves: [1, 2, 3], wrongs: [1, 2], bank, held: [], evidence, contextsSeen: [] }) as unknown as KeyPointView;
 const idea = (p: KeyPointView) => ({ keyPoints: [p] });
+
+describe("seen", () => {
+  it("lasts from an answer until exactly the rules' seenDays later, and not at that moment", () => {
+    const until = seenUntil(NOW, DEFAULT_RULES);
+    expect(until).toBe(NOW + DEFAULT_RULES.seenDays * DAY);
+    expect(stillSeen(NOW, until - 1, DEFAULT_RULES)).toBe(true);
+    expect(stillSeen(NOW, until, DEFAULT_RULES)).toBe(false);
+    expect(stillSeen(null, NOW, DEFAULT_RULES)).toBe(false);
+  });
+});
 
 describe("which question next", () => {
   it("never gives a question the learner said was not taught, until a lesson has answered it", () => {
