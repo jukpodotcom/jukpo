@@ -131,7 +131,7 @@ export function createTeaching(models: Models): Teaching {
           const { value, by } = await first.result;
           return { batches: [{ questions: value.questions, by }], dropped: value.dropped };
         } catch (e) {
-          // Too big a reply: it timed out, or came back cut. Ask for each key point alone.
+          // Too big a reply: it timed out, or came back cut. Ask for each key point alone, then for any missed question's fair version.
           const m = e instanceof ModelError ? e : null;
           const cut = m?.code === "INVALID" && m.reason === NOT_JSON;
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
@@ -165,6 +165,27 @@ export function createTeaching(models: Models): Teaching {
           }
         }
         if (batches.length === 0) throw failure;
+        if (input.missed && input.missed.length > 0) {
+          // The fair versions the first bank was asked for, on whichever key point each is about: a rewrite that asked for them
+          // answers the learner's "This wasn't taught" only with them, so one that cannot be had fails the bank.
+          if (stopped) throw new ModelError("STOPPED", "Stopped.");
+          const questions = batches.flatMap((b) => b.questions);
+          const ask: RefillInput = {
+            space: input.space,
+            idea: input.idea,
+            lesson: input.lesson,
+            ...(input.about ? { about: input.about } : {}),
+            points: input.points.map((point) => ({ point, need: { practice: 0, transfer: false }, have: { types: [], prompts: questions.filter((q) => q.keyPoints[0] === point.id).map((q) => q.prompt) } })),
+            others: [],
+            contexts: [...(input.used ?? []), ...questions.flatMap((q) => (q.context ? [q.context] : []))],
+            missed: input.missed,
+          };
+          const fair = streamed(models, REFILL_TASK, refillRequest(ask), { about: refillAbout(ask), read: (t) => readRefill(t, ask), onStatus, work });
+          current = fair;
+          const got = await fair.result;
+          batches.push({ questions: got.value.questions, by: got.by });
+          for (const k of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[k] += got.value.dropped[k];
+        }
         return { batches, dropped };
       })();
       result.catch(() => undefined);

@@ -558,6 +558,21 @@ describe("a bank written point by point", () => {
     expect(port.models.requests.map((r) => r.task)).toEqual([BANK_TASK, REFILL_TASK, REFILL_TASK, REFILL_TASK]);
     expect(got.batches.map((b) => b.questions.length)).toEqual([2, 2, 2]);
   });
+  it("still asks for the fair versions of the missed questions, on any key point, and fails if it cannot have them", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const fair = { ...question(2, 1), prompt: "Why is x odd, fairly?" };
+    port.models.script = (request) => [request.task === BANK_TASK ? cut : request.messages[0]!.content.includes("fair version") ? JSON.stringify({ questions: [fair] }) : refillAnswer(request.messages[0]!.content)];
+    const teaching = createTeaching(createModels(port.models, TASKS));
+    const input = bankInput({ points: bankInput().points.map((p) => ({ ...p, practice: 2 })), missed: ["Why is x odd?"] });
+    const got = await teaching.bank(input).result;
+    const asked = port.models.requests.filter((r) => r.task === REFILL_TASK && r.messages[0]!.content.includes("fair version"));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.messages[0]!.content).toContain('"Why is x odd?"');
+    expect(got.batches.flatMap((b) => b.questions.map((q) => q.prompt))).toContain("Why is x odd, fairly?");
+    port.models.script = (request) => (request.task === BANK_TASK ? [cut] : request.messages[0]!.content.includes("fair version") ? new Error("TIMEOUT: slow") : [refillAnswer(request.messages[0]!.content)]);
+    await expect(teaching.bank(input).result).rejects.toMatchObject({ code: "TIMEOUT" });
+  });
   it("says which model wrote each key point's questions, when the refill task moves to another model meanwhile", async () => {
     const port = fakePort({}, { now: 1 });
     await port.models.setTier("standard", { provider: "claude", model: "sonnet" });

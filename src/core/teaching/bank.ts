@@ -15,7 +15,7 @@
  * the length of the reply is the learner's wait, so the reader holds every
  * reply to what its request asked for (a `Quota`): a first bank to the practice
  * questions asked per key point (the first written, and one fair version of each missed question in all besides), no transfer
- * case and one whole-idea question; a refill to each key point's `need`; a whole-idea question to that one question. What is
+ * case and one whole-idea question; a refill to each key point's `need` (and a fair version of each missed question it is given); a whole-idea question to that one question. What is
  * over its quota is dropped and counted as it is read, before a transfer case is judged against the contexts kept, so a
  * question that is not kept never takes a context from one that is, and a reply left with none is refused. Also hidden: the
  * labels (P1 for key points, P1.W2 for a key point's
@@ -138,6 +138,8 @@ export interface RefillInput extends IdeaFacts {
   readonly others: readonly string[];
   /** The contexts the idea's questions have had, retired or not: a transfer case uses none of them. */
   readonly contexts: readonly string[];
+  /** As a first bank's `missed` (the point-by-point fallback asks for them in a refill of its own): a fair version of each, on any key point written for, beyond its need. */
+  readonly missed?: readonly string[];
 }
 
 export type DropReason = "untaught" | "shape" | "transferContext" | "repeated" | "misplaced";
@@ -261,13 +263,17 @@ function pointLines(p: PointInfo, source: BankPoint): string[] {
   ];
 }
 
+/** The ask for a fair version of each question the learner met before the lesson taught it. */
+const missedLines = (missed: readonly string[] | undefined): string[] =>
+  missed && missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Besides the practice questions asked for, write a fair version of each, on the key point it is about:", ...missed.map((p) => `- ${j(p)}`)] : [];
+
 export function bankRequest(input: BankInput): { system: SystemPrompt; messages: { role: "user"; content: string }[] } {
   const info = labelled(input.points);
   const lines = [
     ...facts(input),
     "Key points:",
     ...info.flatMap((p, i) => [...pointLines(p, input.points[i]!), `  ${p.label} needs exactly ${input.points[i]!.practice} practice ${input.points[i]!.practice === 1 ? "question" : "questions"}.`]),
-    ...(input.missed && input.missed.length > 0 ? ["The learner met these questions before the lesson taught them, and the lesson now does. Besides the practice questions asked for, write a fair version of each, on the key point it is about:", ...input.missed.map((p) => `- ${j(p)}`)] : []),
+    ...missedLines(input.missed),
     `The lesson: ${j(whole(input.lesson))}`,
   ];
   return { system: BANK_PROMPT, messages: [{ role: "user", content: lines.join("\n") }] };
@@ -282,13 +288,14 @@ export function refillRequest(input: RefillInput): { system: SystemPrompt; messa
       const label = info[i]!.label;
       return [
         ...pointLines(info[i]!, p.point),
-        `  ${label} needs ${p.need.practice} practice ${p.need.practice === 1 ? "question" : "questions"}${p.need.transfer ? " and one transfer question" : ""}.`,
+        ...(p.need.practice > 0 || p.need.transfer ? [`  ${label} needs ${p.need.practice} practice ${p.need.practice === 1 ? "question" : "questions"}${p.need.transfer ? " and one transfer question" : ""}.`] : []),
         ...(p.have.kinds && p.have.kinds.length > 0 ? [`  Kinds of question ${label} already has: ${[...new Set(p.have.kinds)].join(", ")}.`] : []),
         `  Types already used for ${label}: ${p.have.types.length > 0 ? p.have.types.join(", ") : "none"}. Aim for at least ${MIN_TYPES} different types overall.`,
         ...(p.have.prompts.length > 0 ? [`  Questions ${label} already has (write none of these):`, ...p.have.prompts.map((q) => `  - ${j(q)}`)] : []),
         ...(p.replaces ?? []).map((r) => `  A question on ${label} was reported as wrong and withdrawn: ${j(r.prompt)}. ${r.note ? `The learner said what was wrong with it: ${j(r.note)}. ` : ""}Write a question that does not have that problem, and is not the same question.`),
       ];
     }),
+    ...missedLines(input.missed),
     ...(input.others.length > 0 ? ["The idea's other key points, to tell them apart from:", ...input.others.map((t) => `- ${j(t)}`)] : []),
     `Contexts already used by this idea's questions (a transfer case must use none of them): ${input.contexts.length > 0 ? input.contexts.map(j).join("; ") : "none"}`,
     `The lesson: ${j(whole(input.lesson))}`,
@@ -333,7 +340,7 @@ interface ReadContext {
   readonly kinds?: ReadonlyMap<KeyPointId, readonly string[]>;
   /**
    * What the request asked for, the first written kept: each key point's quota (none if absent), how many practice questions
-   * any key point may have beyond its own (a first bank's fair versions of missed questions, whose key point the model
+   * any key point may have beyond its own (the fair versions of missed questions, whose key point the model
    * chooses), and how many whole-idea questions.
    */
   readonly quota: { readonly perPoint: ReadonlyMap<KeyPointId, Quota>; readonly extra: number; readonly wholes: number };
@@ -502,7 +509,7 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
-    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ?? []).map((r) => r.prompt)]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: 0, wholes: 0 } });
+    const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, used: input.contexts, prompts: input.points.flatMap((p) => [...p.have.prompts, ...(p.replaces ?? []).map((r) => r.prompt)]), kinds, quota: { perPoint: new Map(input.points.map((p) => [p.point.id, p.need] as const)), extra: input.missed?.length ?? 0, wholes: 0 } });
     return { questions, dropped };
   } catch (e) {
     if (e instanceof ReplyError) return e.refusal;
