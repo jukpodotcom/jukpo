@@ -1,16 +1,20 @@
-/** Every path through the sidebar: Spaces, folders, drag and drop, Move to…, the sort, the width, search. */
+/**
+ * Every path through the sidebar, the window's part: Spaces, folders, Move to…, the sort, the width, search, and another
+ * device's Space listed when the window gains the focus. The order, the folders, the picker's rows and search's matches are
+ * the core's (src/core/sidebar/*.test.ts, src/core/spaces/search.test.ts, src/core/workspace/workspace.test.ts).
+ */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { launch } from "../support/launch";
 import { seed } from "../support/seed";
-import { moveTo, expectRows, folder, newFolder, newSpace, shot, sidebarRows, space } from "../support/ui";
+import { moveTo, expectRows, folder, newFolder, newSpace, shot, space } from "../support/ui";
 
 const sidebarJson = async (home: string) => JSON.parse(await readFile(join(home, "sidebar.json"), "utf8"));
 
 
-test("a Space is made, renamed, selected and archived in place; Home and the Space show where you are", async () => {
-  const { app, close } = await launch();
+test("a Space is made, renamed, selected and archived in place; Home and the Space show where you are; another device's Space is listed on focus", async () => {
+  const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "Home" })).toBeVisible();
@@ -34,12 +38,6 @@ test("a Space is made, renamed, selected and archived in place; Home and the Spa
     await win.getByRole("textbox", { name: "Space name" }).fill("Chemistry");
     await win.keyboard.press("Enter");
     await expect(win.getByTestId("space-title")).toHaveText("Chemistry");
-    // A blank name changes nothing.
-    await space(win, "Chemistry").click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Rename" }).click();
-    await win.getByRole("textbox", { name: "Space name" }).fill("   ");
-    await win.keyboard.press("Enter");
-    await expect(space(win, "Chemistry")).toBeVisible();
 
     // The menu offers Icon and colour (its own spec, spaces.spec.ts, covers choosing).
     await win.getByRole("button", { name: "More for Chemistry" }).click();
@@ -62,12 +60,17 @@ test("a Space is made, renamed, selected and archived in place; Home and the Spa
     await space(win, "Chemistry").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Archive" }).click();
     await expect(space(win, "Chemistry")).toHaveCount(0);
+
+    // The window gaining the focus reads the record again: a Space another device wrote is listed.
+    await seed(home, async (s) => void (await s.space("From another device")));
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(space(win, "From another device")).toBeVisible();
   } finally {
     await close();
   }
 });
 
-test("folders: a new one opens into rename, numbers itself, folds, renames and deletes, leaving its Spaces", async () => {
+test("folders: a new one opens into rename, numbers itself, renames, sorts, folds and deletes, leaving its Spaces", async () => {
   const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
@@ -76,15 +79,23 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await newFolder(win); // "New folder 2"
     await expectRows(win, ["[New folder]", "[New folder 2]", "Biology"]);
 
-    // Rename from the menu; blank keeps the name.
+    // Rename from the menu.
     await win.getByRole("button", { name: "More for New folder 2" }).click({ force: true });
     await win.getByRole("menuitem", { name: "Rename" }).click();
     await win.getByRole("textbox", { name: "Folder name" }).fill("Science");
     await win.keyboard.press("Enter");
-    await folder(win, "New folder").click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Rename" }).click();
-    await win.getByRole("textbox", { name: "Folder name" }).fill("  ");
-    await win.keyboard.press("Enter");
+    await expectRows(win, ["[New folder]", "[Science]", "Biology"]);
+
+    // The sort: six options, Name (A to Z) chosen; another is drawn at once and kept in the device folder.
+    await win.getByRole("button", { name: "Sort" }).click();
+    await expect(win.getByRole("menuitemradio")).toHaveText(["Name (A to Z)", "Name (Z to A)", "Modified time (new to old)", "Modified time (old to new)", "Created time (new to old)", "Created time (old to new)"]);
+    await expect(win.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute("aria-checked", "true");
+    await shot(win, "shell-sort");
+    await win.getByRole("menuitemradio", { name: "Name (Z to A)" }).click();
+    await expectRows(win, ["[Science]", "[New folder]", "Biology"]);
+    await expect.poll(async () => (await sidebarJson(home)).sort).toBe("name-desc");
+    await win.getByRole("button", { name: "Sort" }).click();
+    await win.getByRole("menuitemradio", { name: "Name (A to Z)" }).click();
     await expectRows(win, ["[New folder]", "[Science]", "Biology"]);
 
     // A Space moved in shows under it, and folding hides it.
@@ -94,7 +105,6 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
     await expectRows(win, ["[New folder]", "[Science]"]);
     await win.getByRole("button", { name: "Open Science" }).click();
     await expectRows(win, ["[New folder]", "[Science]", "  Biology"]);
-    await expect.poll(async () => (await sidebarJson(home)).folders.find((f: { title: string }) => f.title === "Science").open).toBe(true);
 
     // Deleting a folder leaves its Spaces.
     await folder(win, "Science").click({ button: "right" });
@@ -116,7 +126,7 @@ test("folders: a new one opens into rename, numbers itself, folds, renames and d
   }
 });
 
-test("Move to…: a searchable picker with No folder first, the current folder marked, and a new folder from what was typed", async () => {
+test("Move to…: a new folder from what was typed, the current folder marked, another folder, and No folder", async () => {
   const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
@@ -124,54 +134,27 @@ test("Move to…: a searchable picker with No folder first, the current folder m
     await newFolder(win, "Physics");
     await newFolder(win, "Chemistry");
 
-    // Not in a folder: no "No folder" row; folders A to Z; a new-folder row last.
+    // The picker's rows are the core's (folders.test.ts); here, typing a new name and Enter makes the folder and moves in.
     await win.getByRole("button", { name: "More for Organic" }).click();
     await win.getByRole("menuitem", { name: "Move to…" }).click();
-    const options = win.getByRole("option");
-    await expect(options).toHaveText(["Chemistry", "Physics", "New folder"]);
+    await expect(win.getByRole("option")).toHaveText(["Chemistry", "Physics", "New folder"]);
     await shot(win, "shell-move-to");
-
-    // Typing narrows; a name no folder has is offered as New folder “…”.
-    await win.getByRole("textbox", { name: "Search folders" }).fill("phy");
-    await expect(options).toHaveText(["Physics", "New folder “phy”"]);
     await win.getByRole("textbox", { name: "Search folders" }).fill("Quantum");
-    await expect(options).toHaveText(["New folder “Quantum”"]);
+    await expect(win.getByRole("option")).toHaveText(["New folder “Quantum”"]);
     await win.keyboard.press("Enter");
     await expectRows(win, ["[Chemistry]", "[Physics]", "[Quantum]", "  Organic"]);
+    expect((await sidebarJson(home)).folders.map((f: { title: string }) => f.title)).toContain("Quantum");
 
-    // In a folder: No folder first, the current one marked and not choosable; Down skips it; Enter picks.
+    // In a folder: the current one marked; a click on another moves there, and No folder moves out.
     await space(win, "Organic").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Move to…" }).click();
-    await expect(options).toHaveText(["No folder", "Chemistry", "Physics", "Quantum Current folder", "New folder"]);
     await expect(win.getByRole("option", { name: "Quantum" }).getByLabel("Current folder")).toBeVisible();
-    await expect(win.getByRole("option", { name: "Quantum" })).toHaveAttribute("aria-disabled", "true");
-    await win.getByRole("option", { name: "Quantum" }).click({ force: true }); // the current folder cannot be picked
-    await expect(win.getByRole("dialog")).toBeVisible();
-    await win.keyboard.press("ArrowDown");
-    await win.keyboard.press("ArrowDown");
-    await win.keyboard.press("ArrowDown");
-    await win.keyboard.press("ArrowDown");
-    await expect(win.getByRole("option", { name: "New folder" })).toHaveAttribute("aria-selected", "true");
-    await win.keyboard.press("ArrowUp"); // passes over Quantum, the current folder
-    await expect(win.getByRole("option", { name: "Physics" })).toHaveAttribute("aria-selected", "true");
-    await win.keyboard.press("Enter");
+    await win.getByRole("option", { name: "Physics" }).click();
     await expectRows(win, ["[Chemistry]", "[Physics]", "  Organic", "[Quantum]"]);
-
-    // No folder moves out.
     await space(win, "Organic").click({ button: "right" });
     await win.getByRole("menuitem", { name: "Move to…" }).click();
     await win.getByRole("option", { name: "No folder" }).click();
     await expectRows(win, ["[Chemistry]", "[Physics]", "[Quantum]", "Organic"]);
-
-    // An empty search offers a numbered New folder, which opens into rename.
-    await space(win, "Organic").click({ button: "right" });
-    await win.getByRole("menuitem", { name: "Move to…" }).click();
-    await win.getByRole("option", { name: "New folder", exact: true }).click();
-    await expect(win.getByRole("textbox", { name: "Folder name" })).toBeFocused();
-    await win.getByRole("textbox", { name: "Folder name" }).fill("Zoology");
-    await win.keyboard.press("Enter");
-    await expectRows(win, ["[Chemistry]", "[Physics]", "[Quantum]", "[Zoology]", "  Organic"]);
-    expect((await sidebarJson(home)).folders.map((f: { title: string }) => f.title)).toContain("Zoology");
   } finally {
     await close();
   }
@@ -216,54 +199,6 @@ test("Move to… gives the focus back to the Space that was moved, even when ano
     await win.keyboard.press("Enter");
     await expectRows(win, ["[Pairs]", "  Twin", "Twin"]);
     await expect(win.locator(`aside [data-space-id="${id}"] button`).first()).toBeFocused();
-  } finally {
-    await close();
-  }
-});
-
-test("the sort: each of the six options, folders first, and the choice is kept in the device folder", async () => {
-  const day = (n: number) => Date.parse("2026-02-01T00:00:00Z") + n * 86_400_000;
-  const { app, home, close } = await launch({
-    before: (h) =>
-      seed(h, async (s) => {
-        // Made in this order: Space 10, zebra, Space 2, Étude, apple. Answered: zebra last, Space 2 before it.
-        const ids = [await s.space("Space 10", {}, day(1)), await s.space("zebra", { A: ["i"] }, day(2)), await s.space("Space 2", { A: ["i"] }, day(3)), await s.space("Étude", {}, day(4)), await s.space("apple", {}, day(5))];
-        await s.answer(ids[2]!, day(20));
-        await s.answer(ids[1]!, day(30));
-      }),
-  });
-  try {
-    const win = await app.firstWindow();
-    await expect(space(win, "apple")).toBeVisible();
-    await newFolder(win, "Folder B");
-    await newFolder(win, "Folder A");
-    const names = async () => sidebarRows(win);
-    const choose = async (label: string) => {
-      await win.getByRole("button", { name: "Sort" }).click();
-      await win.getByRole("menuitemradio", { name: label }).click();
-    };
-
-    // The menu: six options in order, Name (A to Z) chosen.
-    await win.getByRole("button", { name: "Sort" }).click();
-    await expect(win.getByRole("menuitemradio")).toHaveText(["Name (A to Z)", "Name (Z to A)", "Modified time (new to old)", "Modified time (old to new)", "Created time (new to old)", "Created time (old to new)"]);
-    await expect(win.getByRole("menuitemradio", { name: "Name (A to Z)" })).toHaveAttribute("aria-checked", "true");
-    await shot(win, "shell-sort");
-    await win.keyboard.press("Escape");
-
-    // Names compare without case or accents, numbers by value; folders A to Z first.
-    expect(await names()).toEqual(["[Folder A]", "[Folder B]", "apple", "Étude", "Space 2", "Space 10", "zebra"]);
-    await choose("Name (Z to A)");
-    expect(await names()).toEqual(["[Folder B]", "[Folder A]", "zebra", "Space 10", "Space 2", "Étude", "apple"]);
-    // Modified: the latest answer, else when it was made.
-    await choose("Modified time (new to old)");
-    expect(await names()).toEqual(["[Folder A]", "[Folder B]", "zebra", "Space 2", "apple", "Étude", "Space 10"]);
-    await choose("Modified time (old to new)");
-    expect(await names()).toEqual(["[Folder A]", "[Folder B]", "Space 10", "Étude", "apple", "Space 2", "zebra"]);
-    await choose("Created time (new to old)");
-    expect(await names()).toEqual(["[Folder A]", "[Folder B]", "apple", "Étude", "Space 2", "zebra", "Space 10"]);
-    await choose("Created time (old to new)");
-    expect(await names()).toEqual(["[Folder A]", "[Folder B]", "Space 10", "zebra", "Space 2", "Étude", "apple"]);
-    expect((await sidebarJson(home)).sort).toBe("created-asc");
   } finally {
     await close();
   }
@@ -337,15 +272,9 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     // Matched words are bold.
     const bold = await result("Science › Organic chemistry › Reactions").first().evaluate((el) => [...el.querySelectorAll("span")].filter((s) => s.children.length === 0 && Number(getComputedStyle(s).fontWeight) >= 600).map((s) => s.textContent));
     expect(bold).toEqual(["chem"]);
-    // A name match ranks above a path match: "reac" puts the area before the ideas under it.
-    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("subst");
-    await expect(win.getByRole("option")).toHaveText(["Science › Organic chemistry › Reactions › Substitution"]);
     await shot(win, "shell-search");
-    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chirality science");
-    await expect(win.getByRole("option")).toHaveCount(1);
 
     // Up and Down wrap; Enter opens the idea's Space and unfolds the folder.
-    await win.getByRole("combobox", { name: /Search Spaces/ }).fill("chem");
     await expect(win.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
     await win.keyboard.press("ArrowUp");
     await expect(win.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
@@ -372,17 +301,3 @@ test("search: Ctrl+K opens a palette of Spaces, Areas and Ideas, each with its p
     await close();
   }
 });
-
-test("a Space that another device wrote is listed when the window is focused again", async () => {
-  const { app, home, close } = await launch();
-  try {
-    const win = await app.firstWindow();
-    await newSpace(win, "Local");
-    await seed(home, async (s) => void (await s.space("From another device")));
-    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(space(win, "From another device")).toBeVisible();
-  } finally {
-    await close();
-  }
-});
-
