@@ -40,7 +40,8 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
     // A list or union of them, or a chain of comparisons that spells them out one by one.
     patterns: [new RegExp(`(?:${OPENER}\\s*[,|]\\s*){3}${OPENER}`), new RegExp(`!==\\s*${OPENER}\\s*&&[^\\n]*!==\\s*${OPENER}`)],
   },
-  { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4)] },
+  // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each with or without a gloss), or a template of them.
+  { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4), /^(?=.*["']fact["'])(?=.*["']concept["'])(?=.*["']procedure["'])(?=.*["']viewpoint["'])/, /\bfact\|concept\|procedure\|viewpoint\b/] },
   // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own.
   { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`)] },
   { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },

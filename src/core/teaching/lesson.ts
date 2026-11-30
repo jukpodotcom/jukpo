@@ -178,7 +178,7 @@ export interface LessonPreview {
 }
 
 /** Offered only when a lesson is first written: a regeneration never restructures an idea the learner may have answered on. */
-const SEVERAL = `If the idea is really several ideas (a fair question about it needs "and" or a list, or it cannot be taught in four minutes), write no lesson and reply instead {"several": [{"title": "...", "kind": "fact|concept|procedure|viewpoint", "afterThis": "one sentence starting with a verb", "points": ["P1", "P2"]}]} with 2 or 3 ideas, every key point in exactly one.
+const SEVERAL = `If the idea is really several ideas (a fair question about it needs "and" or a list, or it cannot be taught in four minutes), write no lesson and reply instead {"several": [{"title": "...", "kind": "${KINDS.join("|")}", "afterThis": "one sentence starting with a verb", "points": ["P1", "P2"]}]} with 2 or 3 ideas, every key point in exactly one.
 
 `;
 

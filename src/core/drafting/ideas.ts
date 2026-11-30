@@ -79,6 +79,14 @@ const MIN_KEY_POINTS = 2;
 const MAX_KEY_POINTS = 4;
 const MAX_BACKLINKS = 8;
 const KINDS = IDEA_KINDS;
+/** What each kind of idea asks of the learner, as a prompt tells the model: the statement's verb. */
+const KIND_VERBS: Record<IdeaKind, string> = { fact: "name or recall something", concept: "explain something", procedure: "do something", viewpoint: "argue a position" };
+/** `"a", "b" or "c"`: words a prompt offers as choices. */
+const orList = (words: readonly string[]): string => `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+/** The idea kinds as a prompt names them, each quoted, joined with commas and a last "or", from the one list of them. */
+export const KIND_NAMES = orList(KINDS.map((k) => `"${k}"`));
+/** A prompt's rule for an idea's "kind": exactly one of the kinds, each with what it asks of the learner. */
+export const KIND_CHOICE = `exactly one of ${orList(KINDS.map((k) => `"${k}" (${KIND_VERBS[k]})`))}`;
 
 export const IDEAS_TASK = "area.open";
 export const REDRAFT_TASK = "area.redraft";
@@ -148,7 +156,7 @@ ${SIZE_TEST}
 
 For each idea give:
 - "title": a short name.
-- "kind": exactly one of "fact" (name or recall something), "concept" (explain something), "procedure" (do something) or "viewpoint" (argue a position). The statement's verb gives the kind. Two kinds that seem to belong together are two ideas.
+- "kind": ${KIND_CHOICE}. The statement's verb gives the kind. Two kinds that seem to belong together are two ideas.
 - "afterThis": one sentence beginning with one verb, saying what the learner can do after the idea. Do not join two skills with "and".
 - "sampleQuestion": one fair recall question for the idea, the question alone: a single sentence ending in a question mark, which does not state or hint at its answer, and which can be answered in one to three sentences.
 - "keyPoints": 2 to 4 short, plain sentences: what must be known to hold the idea. A viewpoint has exactly three: the position, an objection to it, and what follows from it.
@@ -241,7 +249,7 @@ export function readItem(item: Record<string, unknown>): Item {
 /** Why an idea fails the size test; empty if it passes. */
 export function reasonsFor(item: Item): string[] {
   const out: string[] = [];
-  if (item.kind === null) out.push('its kind is not "fact", "concept", "procedure" or "viewpoint"');
+  if (item.kind === null) out.push(`its kind is not ${KIND_NAMES}`);
   const n = item.keyPoints.length;
   if (n > MAX_KEY_POINTS) out.push(`it has ${n} key points and an idea has 2 to 4: it is more than one idea`);
   else if (n < MIN_KEY_POINTS) out.push(`it has ${n === 0 ? "no" : "only one"} key point and an idea has 2 to 4: it is too narrow, so make it a key point of a neighbour or give it what a second question would test`);

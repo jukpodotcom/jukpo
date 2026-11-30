@@ -16,7 +16,7 @@
  */
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { findJson, partialJson } from "./json";
-import { reasonsFor, readItem, SIZE_TEST, type IdeaDraft } from "./ideas";
+import { KIND_CHOICE, reasonsFor, readItem, SIZE_TEST, type IdeaDraft } from "./ideas";
 import { sameKey } from "../record/names";
 import { asObject, line } from "./text";
 import { tidied, TIDY_RULE } from "./tidy";
@@ -57,7 +57,7 @@ ${SIZE_TEST}
 
 Give:
 - "name": ${TIDY_RULE}.
-- "kind": exactly one of "fact" (name or recall something), "concept" (explain something), "procedure" (do something) or "viewpoint" (argue a position). The statement's verb gives the kind.
+- "kind": ${KIND_CHOICE}. The statement's verb gives the kind.
 - "afterThis": one sentence beginning with one verb, saying what the learner can do after the idea. Do not join two skills with "and".
 - "sampleQuestion": one fair recall question for the idea, the question alone: a single sentence ending in a question mark, which does not state or hint at its answer, and which can be answered in one to three sentences.
 - "keyPoints": 2 to 4 short, plain sentences: what must be known to hold the idea. A viewpoint has exactly three: the position, an objection to it, and what follows from it.
