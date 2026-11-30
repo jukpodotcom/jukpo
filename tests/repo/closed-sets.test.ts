@@ -42,8 +42,9 @@ const SETS: readonly { what: string; owner: string; patterns: readonly RegExp[] 
   },
   // A list or union of them, prose that names all four as words (`"fact", "concept", "procedure" or "viewpoint"`, each with or without a gloss), or a template of them.
   { what: "the idea kinds", owner: "src/core/types.ts", patterns: [run(KIND, 4), /^(?=.*["']fact["'])(?=.*["']concept["'])(?=.*["']procedure["'])(?=.*["']viewpoint["'])/, /\bfact\|concept\|procedure\|viewpoint\b/] },
-  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own.
-  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`)] },
+  // All five, in their order: a narrower list (the lesson's checks leave out transfer) is a set of its own. A prompt's
+  // pipe-separated list of them, inside one string, is a copy too.
+  { what: "the question types", owner: "src/core/types.ts", patterns: [new RegExp(`(?:${TYPE}\\s*[,|]\\s*){4}["']transfer["']`), /\brecall\|apply\|tellApart\|spotError\|transfer\b/] },
   { what: "the marks", owner: "src/core/types.ts", patterns: [run(MARK, 4)] },
   // A list or union of the three, or a chain of comparisons that names them one by one.
   { what: "the tap shapes that pair options", owner: "src/core/learning/taps.ts", patterns: [run(PAIRING, 3), new RegExp(`===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}[^\\n]*===\\s*${PAIRING}`)] },

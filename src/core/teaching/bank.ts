@@ -152,7 +152,7 @@ export interface RefillResult {
   readonly dropped: Dropped;
 }
 
-const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "recall|apply|tellApart|spotError|transfer", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
+const QUESTION_SHAPE = `Each question is {"points": ["P1"], "type": "${TYPES.join("|")}", "context": "...", "form": "tap|typed|fill", "prompt": "...", "taughtBy": "..."}, with for a tap question its shape fields, and for a typed question "reference": a model answer of two or three sentences. "taughtBy" is one sentence copied exactly from the lesson that a right answer depends on: never ask what the lesson did not teach.
 Types: recall (state it), apply (use it in a case), tellApart (tell it from a neighbouring idea), spotError (find the mistake: a tap "spot" or a typed one), transfer. "context" is the situation the question is set in.`;
 
 /** When each kind of question fits: the learner may change this, in the bank's and a refill's instructions. */
