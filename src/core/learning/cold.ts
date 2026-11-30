@@ -16,8 +16,8 @@
  *   practice) is not kept: it is worked out again;
  * - the answer was cancelled by a reported error, or the idea's lesson it
  *   was given on is blamed (frozen);
- * - it was a guessed tap, or a tap whose question was answered in the last
- *   21 days (`seenDays`);
+ * - it was a guessed tap, or a tap whose question is still seen (answered in
+ *   the last 21 days, `seenDays`: bank.ts `stillSeen`, the one reading of it);
  * - the point was answered cold within the last 16 hours (`coldWindowHours`):
  *   answers at 23:50 and 00:10 are one day;
  * - a grade says the answer left the point out (untested).
@@ -37,6 +37,7 @@
  * (what an exposure is, what gap a recall survived, how the step moves).
  */
 import type { AttemptInput } from "../types";
+import { stillSeen } from "./bank";
 import type { Outcome } from "./evidence";
 import type { Rules } from "./rules";
 import { advance, expose, knownAt, start, survivedAt, type Track } from "./schedule";
@@ -76,7 +77,7 @@ export function judge(f: ColdFacts, track: Track, rules: Rules): Verdict {
   if (f.cancelled || f.frozen || !f.speaksTo) return PRACTICE();
   if (f.claimed === "practice" && (f.claimedWhy === undefined || DEVICE_ONLY.has(f.claimedWhy))) return PRACTICE(f.claimedWhy);
   if (f.guessing) return PRACTICE("guessing");
-  if (f.form === "tap" && f.seenAt !== null && f.at - f.seenAt <= rules.seenDays * 86_400_000) return PRACTICE("seenRecently");
+  if (f.form === "tap" && stillSeen(f.seenAt, f.at, rules)) return PRACTICE("seenRecently");
   if (track.lastColdAt !== null && Math.abs(f.at - track.lastColdAt) <= rules.coldWindowHours * 3_600_000) return PRACTICE("notFirstToday");
   return { counts: "cold" };
 }

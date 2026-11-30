@@ -6,7 +6,7 @@ import { DEFAULT_RULES } from "../learning/rules";
 import type { AttemptView, KeyPointView } from "../record/replay";
 import { tid } from "../testing/testkit";
 import type { Mark, Question } from "../types";
-import { ask, keepOn, knowNext, knowRun, marked, NEW_TALLY, runResult, tally, type PracticeAt } from "./practice";
+import { ask, knowNext, knowRun, offersLesson, runResult, type PracticeAt } from "./practice";
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -95,31 +95,21 @@ describe("what is asked next, and when a round ends", () => {
     expect(fresher.to === "question" && fresher.question.id).toBe(b.id);
   });
 
-  it("offers the lesson after the rules' misses in a row; a right answer starts the count again, and Keep practising waits for as many more", () => {
-    let t = NEW_TALLY;
+  it("offers the lesson after the rules' misses in a row; a right answer starts the count again", () => {
     const R = DEFAULT_RULES;
-    for (let i = 0; i < R.lessonOfferMisses - 1; i++) t = tally(t, false, R);
-    expect(t.offer).toBe(false);
-    expect(tally(tally(t, true, R), false, R).offer).toBe(false);
-    t = tally(t, false, R);
-    expect(t).toEqual({ answered: R.lessonOfferMisses, right: 0, misses: R.lessonOfferMisses, offer: true });
-    t = keepOn(t);
-    expect(t.offer).toBe(false);
-    for (let i = 0; i < R.lessonOfferMisses - 1; i++) t = tally(t, false, R);
-    expect(t.offer).toBe(false);
-    expect(tally(t, false, R).offer).toBe(true);
+    const misses = (n: number): boolean[] => Array.from({ length: n }, () => false);
+    expect(offersLesson(misses(R.lessonOfferMisses - 1), R)).toBe(false);
+    expect(offersLesson(misses(R.lessonOfferMisses), R)).toBe(true);
+    expect(offersLesson([...misses(R.lessonOfferMisses - 1), true, false], R)).toBe(false);
   });
 
-  it("a typed answer not read yet is answered and neither right nor a miss; its grade, when it lands, is marked into the row as if known then", () => {
+  it("an answer not read yet neither breaks nor extends the row; once graded, it counts where it was given", () => {
     const R = DEFAULT_RULES;
-    // Not known: the row is as it was, the answer counted.
-    let t = tally(tally(NEW_TALLY, false, R), null, R);
-    expect(t).toEqual({ answered: 2, right: 0, misses: 1, offer: false });
-    // Known to be a miss: the second in a row, which offers the lesson.
-    t = marked(t, false, R);
-    expect(t).toEqual({ answered: 2, right: 0, misses: 2, offer: true });
-    // Known to be right: the row starts again, and the answer is a right one.
-    expect(marked(tally(tally(NEW_TALLY, false, R), null, R), true, R)).toEqual({ answered: 2, right: 1, misses: 0, offer: false });
+    const misses = Array.from({ length: R.lessonOfferMisses - 1 }, () => false);
+    expect(offersLesson([...misses, null], R)).toBe(false);
+    expect(offersLesson([false, null, ...misses], R)).toBe(true);
+    // Right, before the misses that came since: the row after it stands.
+    expect(offersLesson([true, ...misses, false], R)).toBe(true);
   });
 });
 

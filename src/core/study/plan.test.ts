@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { along, headingOf, lookAt, note, NO_TRAIL, placeOf, planOf, type LessonShape, type Plan, type Trail } from "./plan";
-import type { Ask, Step } from "./study";
+import { along, headingOf, lookAt, note, NO_TRAIL, placeOf, planOf, type LessonShape, type Trail } from "./plan";
+import type { Ask, Plan, Step } from "./session";
 
 const kept: LessonShape = {
   opener: { kind: "problem", text: "What if?" },

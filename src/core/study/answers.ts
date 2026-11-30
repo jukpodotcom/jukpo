@@ -28,7 +28,7 @@ import type { EventId, KeyPointId, MustHaveId, SittingId } from "../ids";
 import { ideaIn, type IdeaView, type SpaceState } from "../record/replay";
 import type { AttemptAnswer, Grade, LessonRead, Mark, Question, TypedQuestion } from "../types";
 import type { SpaceHandle } from "../record/space";
-import { isAnswerTo } from "../learning/bank";
+import { isAnswerTo, seenUntil } from "../learning/bank";
 import { judge, type ColdWhy } from "../learning/cold";
 import type { Rules } from "../learning/rules";
 import { quoted, waitsForModel } from "../learning/evidence";
@@ -61,8 +61,6 @@ interface Claim extends Answered {
   /** For practice: when the rule would take a cold answer again (ms), when it can say. */
   readonly again: number | null;
 }
-
-const DAY = 86_400_000;
 
 export function claim(
   state: SpaceState,
@@ -98,7 +96,7 @@ export function claim(
       why = verdict.why ?? null;
       again =
         why === "notFirstToday" && k.track.lastColdAt !== null ? k.track.lastColdAt + rules.coldWindowHours * 3_600_000
-        : why === "seenRecently" && seen !== null ? seen + rules.seenDays * DAY
+        : why === "seenRecently" && seen !== null ? seenUntil(seen, rules)
         : null;
     }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, feedback } from "./answers";
+import { answer, claim, feedback } from "./answers";
 import { ideaIn } from "../record/replay";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
@@ -46,6 +46,18 @@ describe("answer", () => {
     expect(await ask(2, START + 2 * DAY, { practice: "notesOpen" })).toMatchObject({ counts: "practice", why: "notesOpen" });
     expect(await ask(2, START + 3 * DAY, {})).toMatchObject({ counts: "practice", why: "seenRecently" });
     expect(await ask(3, START + 4 * DAY, {})).toMatchObject({ counts: "cold" });
+  });
+
+  it("a tap is seen until exactly the rules' seenDays after it was answered: the tag says when, and from that moment it counts", async () => {
+    const w = await world();
+    const until = START + DEFAULT_RULES.seenDays * DAY;
+    await answer(w.space, await w.state(), DEFAULT_RULES, START, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    expect(claim(await w.state(), DEFAULT_RULES, until - 1, w.idea, w.question(1), {})).toEqual({ counts: "practice", why: "seenRecently", again: until });
+    expect(claim(await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), {})).toEqual({ counts: "cold", why: null, again: null });
+    w.port.time.now = until;
+    await answer(w.space, await w.state(), DEFAULT_RULES, until, w.idea, w.question(1), { options: [] }, { via: "free", grades: [code(w.kp)] });
+    // Replay reads it the same.
+    expect((await w.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.map((e) => e.counts)).toEqual(["cold", "cold"]);
   });
 
   it("an I already know this run needs its own id, in the type", () => {

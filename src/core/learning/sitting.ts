@@ -1,13 +1,14 @@
 /**
  * The sitting planner: what to do next in a visit, and how a visit is told
  * when it closes. The one place that decides "which Space?", "what comes next?"
- * and "what stuck?"; the service that runs a sitting (`sittings.ts`) only does
- * what `nextItem` says, tells the planner what was done (`itemDone`), and
- * writes nothing the planner decides.
+ * and "what stuck?"; the service that runs a sitting (`sittings.ts`) keeps one
+ * `Visit` per sitting, does what its `next` says, tells it each step that is
+ * over (`done`) and what Keep going chose (`keepGoing`), and writes nothing the
+ * planner decides.
  *
- * Hides the plan, which is never made as a list: `nextItem` is asked again after
+ * Hides the plan, which is never made as a list: `next` is asked again after
  * every answer, from the Space as the record has it and what the visit has
- * done so far (`Progress`), so stopping costs nothing and a new visit picks up
+ * done so far (`Progress`, kept inside the `Visit`), so stopping costs nothing and a new visit picks up
  * where the record stands. A visit has an intent (`learn`, `review`, `both` or
  * `practice`), and goes, in order:
  * - a Space's first visit opens with its big picture;
@@ -34,19 +35,22 @@
  *   re-taught and re-asked as above;
  * - then "that's a full visit", which offers Keep going: more review, the
  *   next new idea (with a quiet note once several are new today) or
- *   practice. What Keep going chose is `progress.more`, and the planner says
- *   "everything" again when that is done (practice never is).
+ *   practice. What Keep going chose is given until it is done (a new idea
+ *   once; review and practice until there is none, practice never is), and
+ *   then the planner says "everything" again; and, whatever the planner says,
+ *   a visit never passes steps over without end: past `MAX_PASSED_OVER` in a
+ *   row it is the full visit.
  *
  * `chooseSpace` picks the one Space for a visit with an intent: for review, the
  * most at-risk ready points (the sum of their ranks). `closeOf` says what stuck
  * and what moved, from confirmed grades only: a typed answer the model has not
  * read yet is named as waiting, never counted.
  *
- * What a caller may rely on: everything here but `itemDone` is pure and returns
- * the same for the same arguments; `nextItem` never says "close" (only the
- * learner stops a visit) and never gives the same step twice for what
- * `itemDone` was told; no number of the learning design is written here (see
- * rules.ts).
+ * What a caller may rely on: everything here but a `Visit` is pure and returns
+ * the same for the same arguments; `next` never says "close" (only the
+ * learner stops a visit), gives the same while it is not told `done`, and
+ * never gives the same step twice for what `done` was told; no number of the
+ * learning design is written here (see rules.ts).
  */
 import { plural } from "../counts";
 import type { IdeaId, KeyPointId, SittingId } from "../ids";
@@ -96,8 +100,11 @@ export interface More {
   readonly practice: boolean;
 }
 
-/** What the visit has done so far: all the planner needs besides the record. The service that runs the visit keeps it and tells it `itemDone`; the planner reads it. */
-export interface Progress {
+/** What Keep going can choose at "everything". */
+export type KeepGoing = "review" | "new" | "practice";
+
+/** What the visit has done so far: all the planner needs besides the record. Kept inside a `Visit`, and written only by it. */
+interface Progress {
   /** Questions given in this visit so far: the number the next one has. */
   asks: number;
   /** Each key point asked in this visit, by the number of the last question on it. */
@@ -116,19 +123,44 @@ export interface Progress {
   readonly done: Set<IdeaId>;
   /** The big picture has been shown. */
   overviewShown: boolean;
-  /** What the learner chose at "everything", until it is given. */
-  more: "review" | "new" | "practice" | null;
+  /** What the learner chose at "everything", until it is done. */
+  more: KeepGoing | null;
+  /** Steps passed over (no question to give) since the last one that was not. */
+  passedOver: number;
 }
 
-export const newProgress = (): Progress => ({
-  asks: 0, lastAsked: new Map(), reviewed: new Set(), retaught: new Set(), reasked: new Map(), practised: new Map(), lastPractised: null, done: new Set(), overviewShown: false, more: null,
-});
+/** The most steps in a row with no question that a visit passes over before it says "everything" (the planner ends sooner; this is only so that it cannot be made not to). */
+const MAX_PASSED_OVER = 50;
 
-/**
- * An item is over: `spoke` is the key points its question spoke to, or null when it had no question to give (it is passed over,
- * and not given again in this visit). The one place `Progress` is written, so the service and the planner agree on what was done.
- */
-export function itemDone(progress: Progress, item: Item, spoke: readonly KeyPointId[] | null = []): void {
+/** One visit's plan as it goes: the one place what the visit has done is kept and changed. */
+export interface Visit {
+  /** The next thing to do, from the record as it stands now (`c`) and what the visit has done. */
+  next(c: Context): Item;
+  /**
+   * An item is over: `spoke` is the key points its question spoke to, or null when it had no question to give (it is passed over,
+   * and not given again in this visit).
+   */
+  done(item: Item, spoke?: readonly KeyPointId[] | null): void;
+  /** At "everything": what Keep going chose. */
+  keepGoing(choice: KeepGoing): void;
+}
+
+export function createVisit(): Visit {
+  const progress: Progress = {
+    asks: 0, lastAsked: new Map(), reviewed: new Set(), retaught: new Set(), reasked: new Map(), practised: new Map(), lastPractised: null, done: new Set(), overviewShown: false, more: null, passedOver: 0,
+  };
+  return {
+    next: (c) => (progress.passedOver >= MAX_PASSED_OVER ? { kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: false } } : nextItem(c, progress)),
+    done: (item, spoke = []) => itemDone(progress, item, spoke),
+    keepGoing(choice) {
+      progress.more = choice;
+      progress.passedOver = 0;
+    },
+  };
+}
+
+function itemDone(progress: Progress, item: Item, spoke: readonly KeyPointId[] | null): void {
+  progress.passedOver = spoke === null ? progress.passedOver + 1 : 0;
   const asked = (first: KeyPointId): void => {
     if (spoke === null) return;
     for (const p of new Set([first, ...spoke])) progress.lastAsked.set(p, progress.asks);
@@ -156,6 +188,8 @@ export function itemDone(progress: Progress, item: Item, spoke: readonly KeyPoin
     case "continue":
     case "new":
       progress.done.add(item.idea);
+      // Keep going's new idea is given once.
+      progress.more = null;
       return;
     case "everything":
       return;
@@ -272,8 +306,8 @@ function misses(c: Context, progress: Progress): { idea: IdeaId; point: KeyPoint
 const newToday = (state: SpaceState, dayStart: number): IdeaView[] =>
   ideasOf(state).filter((i) => i.cardReads.length > 0 && Math.min(...i.cardReads.map((r) => r.at)) >= dayStart);
 
-/** The next thing to do. */
-export function nextItem(c: Context, progress: Progress): Item {
+/** The next thing to do (`Visit.next`). */
+function nextItem(c: Context, progress: Progress): Item {
   const { state, learning, request, rules } = c;
   const intent = request.intent;
 

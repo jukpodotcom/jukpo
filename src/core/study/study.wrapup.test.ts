@@ -5,7 +5,8 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import type { EventId, KeyPointId } from "../ids";
 import type { Mark } from "../types";
-import { createStudy, type Ask, type Step } from "./study";
+import type { Ask, Step } from "./session";
+import { createStudy } from "./study";
 import { recallPoints } from "./wrap-up";
 import { settle } from "../../../tests/support/settle";
 
@@ -58,7 +59,7 @@ async function world(grading: () => Grading) {
   const step = (): Step => study.state()!.step;
   const ask = (): Ask => (step() as { ask: Ask }).ask;
   const pick = async (text: "right" | "wrong") => {
-    const layout = ask().layout as unknown as { options: { id: never; text: string }[] };
+    const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false);
   };
   /** Through the cards to Explain it, answering each check right. */

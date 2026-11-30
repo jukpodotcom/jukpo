@@ -2,9 +2,9 @@
  * Practice: what to ask next on an idea, and when to offer the lesson again, for free study,
  * a sitting's question and "I already know this". Pure and synchronous, the
  * counterpart of reading.ts: study.ts says what the record and the round say
- * (`PracticeAt`, a `Tally`), this says what comes next (`Asked`, `Tally`,
- * `KnowRun`, `KnowNext`, `RunResult`), and study.ts draws it and writes what
- * an answer counts for.
+ * (`PracticeAt`, the round's `Answers`), this says what comes next (`Asked`,
+ * `offersLesson`, `KnowRun`, `KnowNext`, `RunResult`), and study.ts draws it
+ * and writes what an answer counts for.
  *
  * Hides:
  * - which points are asked: a sitting's own, else the idea's ready points
@@ -16,8 +16,9 @@
  *   longest ago first, never the one just asked while another can be; a
  *   sitting's re-ask is never the question the point was last answered with;
  * - that misses in a row (`lessonOfferMisses`) offer the lesson again, never
- *   end anything: "Keep practising" goes on, and the offer comes back only
- *   after as many misses again;
+ *   end anything: the row is the end of the round's answers in the order given,
+ *   an answer the model is still to read neither breaking nor extending it, so
+ *   a grade that lands late counts where its answer was given;
  * - what "I already know this" asks (a question for each key point, then one
  *   unseen transfer case, without which it asks nothing) and how its run ends
  *   (passed when the idea is Holding or Mastered, still read while one of its
@@ -58,13 +59,11 @@ type Asked =
   /** There is no question to give: nothing is written or due yet. */
   | { readonly to: "nothing" };
 
-/** A round's answers so far: how many, how many right, the misses in a row, and whether they offer the lesson again (at Next). */
-export interface Tally {
-  readonly answered: number;
-  readonly right: number;
-  readonly misses: number;
-  readonly offer: boolean;
-}
+/**
+ * A round's answers since it began (or since "Keep practising"), in the order given, each as its grade stands now: right, a miss,
+ * or not known yet (`null`: the model is still to read it).
+ */
+export type Answers = readonly (boolean | null)[];
 
 /** "I already know this": the run's questions, or a wait while its unseen case is written. */
 type KnowRun = { readonly to: "run"; readonly questions: readonly Question[] } | { readonly to: "wait" };
@@ -75,8 +74,12 @@ type KnowNext = { readonly to: "question"; readonly index: number; readonly ques
 /** How a run that is over stands. `missed`: the first key point it missed, where the lesson opens. */
 type RunResult = { readonly result: "passed" } | { readonly result: "reading" } | { readonly result: "missed"; readonly missed: KeyPointId | null };
 
-/** A round not yet begun. */
-export const NEW_TALLY: Tally = { answered: 0, right: 0, misses: 0, offer: false };
+/** Whether the round's answers end in the rules' misses in a row, which offer the lesson again (at Next). */
+export function offersLesson(answers: Answers, rules: Rules): boolean {
+  let misses = 0;
+  for (let i = answers.length - 1; i >= 0 && answers[i] !== true; i--) if (answers[i] === false) misses++;
+  return misses >= rules.lessonOfferMisses;
+}
 
 /** The points to ask about now, and what the most at risk of them asks of the question. */
 function pointsToAsk(at: Pick<PracticeAt, "view" | "learning" | "sit">): { points: KeyPointId[]; choice: Choice } {
@@ -118,21 +121,6 @@ export function ask(at: PracticeAt): Asked {
   const same = last !== undefined ? only(last) : null;
   return same ? { to: "question", question: same, again: true } : { to: "nothing" };
 }
-
-/** The tally after an answer, right or not (`null`: not known yet, a typed answer the model is still to read: answered, neither right nor a miss). */
-export function tally(t: Tally, right: boolean | null, rules: Rules): Tally {
-  const misses = right === null ? t.misses : right ? 0 : t.misses + 1;
-  return { answered: t.answered + 1, right: t.right + (right ? 1 : 0), misses, offer: misses >= rules.lessonOfferMisses };
-}
-
-/** A typed answer tallied as not known yet (`null`) is marked after all: right, or a miss in the row, as if known then. */
-export function marked(t: Tally, right: boolean, rules: Rules): Tally {
-  const misses = right ? 0 : t.misses + 1;
-  return { ...t, right: t.right + (right ? 1 : 0), misses, offer: misses >= rules.lessonOfferMisses };
-}
-
-/** "Keep practising" at the offer: the round goes on, and the offer comes again only after as many misses in a row again. */
-export const keepOn = (t: Tally): Tally => ({ ...t, misses: 0, offer: false });
 
 /**
  * "I already know this": a question for each key point (a tap where there is one, so it is settled at once) and one transfer case,

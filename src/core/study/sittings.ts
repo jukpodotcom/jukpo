@@ -4,9 +4,9 @@
  * nothing: which Space, what Start offers, what comes next, what stuck and what "that's a full visit" offers
  * are all here (and in `learning/sitting.ts`, which this runs).
  *
- * Hides: that a sitting has no plan, only a next step (`nextItem`), asked again
+ * Hides: that a sitting has no plan, only a next step (the planner's `Visit`), asked again
  * after every answer from the record as it stands and from what the sitting has
- * done (`Progress`); that its questions and lessons are the idea session of
+ * done (which the `Visit` keeps); that its questions and lessons are the idea session of
  * `study.ts`, driven item by item, so a question or a lesson card here is the
  * one the idea page draws and writes the same evidence (with this sitting's id);
  * that a sitting has no length: it runs until the learner stops, and when
@@ -25,14 +25,15 @@
  * - no intent throws: a failure is `state().error`, and what was answered is
  *   in the record;
  * - Stop ends the sitting with its close at any point, and nothing the learner
- *   did is lost; the next Start plans again from the record, and goes on with
- *   the half-read lesson;
+ *   did is lost; a close that cannot be read is `error` on the closing step, and
+ *   Try again or Stop reads it again; the next Start plans again from the record,
+ *   and goes on with the half-read lesson;
  * - an intent made after the sitting ended does nothing.
  */
 import { newId, type IdeaId, type KeyPointId, type SittingId, type SpaceId } from "../ids";
 import { learnerMessage } from "../learner-message";
 import { learningOf, type SpaceLearning } from "../learning";
-import { awayFor, canSit, chooseSpace, closeOf, itemDone, lessonNext, newProgress, nextItem, type Close, type Context, type Intent, type Item, type More, type Progress, type Request } from "../learning/sitting";
+import { awayFor, canSit, chooseSpace, closeOf, createVisit, lessonNext, type Close, type Context, type Intent, type Item, type KeepGoing, type More, type Request, type Visit } from "../learning/sitting";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord, Reading } from "../record/record";
@@ -60,6 +61,8 @@ type SittingStep =
   | { readonly kind: "lesson"; readonly idea: string; readonly continued: boolean; readonly recap: string | null }
   /** A full visit is done: Keep going (what `more` offers) or Finish (Stop). */
   | { readonly kind: "everything"; readonly more: More; readonly note: string | null }
+  /** Stop was pressed: the close is being read. If it cannot be, `error` says so, and Try again (or Stop) reads it again. */
+  | { readonly kind: "closing" }
   | { readonly kind: "close"; readonly close: Close };
 
 /** One of the sitting's steps, for its rail: the idea session's own plan is the one `here`'s steps. */
@@ -122,7 +125,7 @@ export interface Sittings {
   /** The learner is done with this step: on to the next. */
   next(): Promise<void>;
   /** At "that's a full visit": more review, another new idea, or practice on today's ideas. */
-  keepGoing(choice: "review" | "new" | "practice"): Promise<void>;
+  keepGoing(choice: KeepGoing): Promise<void>;
   /** Ends the sitting here, with its close. */
   stop(): Promise<void>;
   /** The page was left: the sitting ends, with nothing more said. */
@@ -150,9 +153,6 @@ interface SittingsDeps {
 
 const FILE = DEVICE_FILES.sittings;
 const DAY = 86_400_000;
-/** The most steps with no question that one advance passes over before it gives up and shows the full visit (the planner ends sooner; this is only so that it cannot be made not to). */
-const MAX_PASSED_OVER = 50;
-
 
 /** The first sentence of a card, short enough to be one line. */
 function firstSentence(text: string): string {
@@ -172,11 +172,12 @@ interface Running {
   away: number | null;
   dayStart: number;
   overviewToShow: boolean;
-  progress: Progress;
+  visit: Visit;
   item: Item | null;
   /** The lesson item has begun (its first step has shown), so a return to the head means it is over. */
   lessonShown: boolean;
-  closing: boolean;
+  /** Where the close is: not asked for (null), being read, failed to read (Try again or Stop reads it again), or shown. */
+  closing: "reading" | "failed" | "shown" | null;
   /** A press that moves the visit on (Next, Keep going) is under way: a second press is not a second one. */
   busy: boolean;
 }
@@ -201,10 +202,10 @@ export function createSittings(deps: SittingsDeps): Sittings {
   };
   const live = (g: number): boolean => run !== null && run.gen === g;
   /** Live, and not closing: nothing may replace the close, or a step after Stop. */
-  const going = (g: number): boolean => live(g) && run!.closing === false;
+  const going = (g: number): boolean => live(g) && run!.closing === null;
   /** A Stop (or the page being left) came while a step was being opened: what it opened is ended again. */
   const endedMeanwhile = async (g: number): Promise<void> => {
-    if (run === null || (run.gen === g && run.closing)) await deps.study.leave();
+    if (run === null || (run.gen === g && run.closing !== null)) await deps.study.leave();
   };
   const spaceOf = (id: SpaceId) => deps.record()?.space(id) ?? null;
 
@@ -242,18 +243,15 @@ export function createSittings(deps: SittingsDeps): Sittings {
     return Math.floor((now + offset) / DAY) * DAY - offset;
   };
 
-  /** What the sitting's step shows for the next item, and starts it (`passedOver`: the steps with no question passed over in this one call). */
-  const advance = async (g: number, passedOver = 0): Promise<void> => {
+  /** What the sitting's step shows for the next item, and starts it. */
+  const advance = async (g: number): Promise<void> => {
     const r = run;
     if (!r || !going(g)) return;
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
     const ctx: Context = { state: got.state, learning: got.learning, rules, now: deps.now(), dayStart: r.dayStart, request: r.request, overviewToShow: r.overviewToShow };
-    // Whatever the planner says, a visit never goes round passing steps over without end: past the bound it is the full visit.
-    const item: Item = passedOver >= MAX_PASSED_OVER ? { kind: "everything", more: { review: false, newIdea: false, manyNewToday: false, practice: false } } : nextItem(ctx, r.progress);
-    // Keep going's new idea is given once; its review and practice go on until there is none, and "everything" ends them.
-    if (item.kind === "continue" || item.kind === "new" || item.kind === "everything") r.progress.more = null;
+    const item = r.visit.next(ctx);
     r.item = item;
     r.lessonShown = false;
     const title = (idea: IdeaId): string => ideaIn(got.state, idea)?.title ?? "";
@@ -289,8 +287,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const step = deps.study.state()?.step;
         if (step?.kind === "practice" && step.ask === null) {
           // No question to give: it is passed over, and not asked for again.
-          itemDone(r.progress, item, null);
-          return advance(g, passedOver + 1);
+          r.visit.done(item, null);
+          return advance(g);
         }
         const kind = item.kind;
         publish({ step: { kind, idea: title(item.idea) }, error: null, plan: begun({ kind: kind === "question" ? "revisit" : kind, idea: title(item.idea) }) });
@@ -333,17 +331,33 @@ export function createSittings(deps: SittingsDeps): Sittings {
     return closeOf({ id: r.id, state: got.state, before: r.before, after: got.learning, now: deps.now(), away: r.away });
   };
 
+  /**
+   * Stop: what was on screen ends and the close is read and shown. A close that could not be read is the sitting's error, and
+   * this, called again (Try again, or Stop), reads it again; a close being read or shown is not read twice.
+   */
   const finish = async (g: number): Promise<void> => {
     const r = run;
-    if (!r || !live(g) || r.closing) return;
-    r.closing = true;
-    r.item = null;
-    // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked for, and the learner does not wait for it.
-    await deps.study.leave();
-    if (!live(g)) return;
-    const close = await closeNow(r);
-    if (!live(g)) return;
-    publish({ step: { kind: "close", close }, error: null, plan: begun(null) });
+    if (!r || !live(g) || r.closing === "reading" || r.closing === "shown") return;
+    const first = r.closing === null;
+    r.closing = "reading";
+    try {
+      if (first) {
+        r.item = null;
+        publish({ step: { kind: "closing" }, error: null, plan: begun(null) });
+        // What was on screen ends (and, being a sitting's, is not read until now); the model's reading starts, asked for, and the learner does not wait for it.
+        await deps.study.leave();
+        if (!live(g)) return;
+      } else publish({ error: null });
+      const close = await closeNow(r);
+      if (!live(g)) return;
+      r.closing = "shown";
+      publish({ step: { kind: "close", close }, error: null });
+    } catch (e) {
+      if (!live(g)) return;
+      r.closing = "failed";
+      publish({ error: learnerMessage(e) });
+      return;
+    }
     void deps.grading.flush(r.space).then(async () => {
       if (!live(g)) return;
       const later = await closeNow(r);
@@ -357,12 +371,12 @@ export function createSittings(deps: SittingsDeps): Sittings {
     const r = run;
     const item = r?.item;
     const s = deps.study.state();
-    if (!r || r.closing || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
+    if (!r || r.closing !== null || !s || !item || (item.kind !== "continue" && item.kind !== "new") || s.idea !== item.idea) return;
     const step = s.step;
     if (step.kind === "head") {
       // The lesson is over (its wrap-up done, or reported): the visit goes on, and the idea is not offered again in it.
       if (r.lessonShown) {
-        itemDone(r.progress, item);
+        r.visit.done(item);
         r.lessonShown = false;
         void advance(r.gen).catch((e) => fail(r.gen, e));
       }
@@ -442,8 +456,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
           gen: g, id: newId("t", deps.random), space: found.id, title: found.title,
           request: { intent },
           before: found.learning, away: awayFor(found.state, rules, now), dayStart: dayStartOf(now), overviewToShow: false,
-          progress: newProgress(),
-          item: null, lessonShown: false, closing: false, busy: false,
+          visit: createVisit(),
+          item: null, lessonShown: false, closing: null, busy: false,
         };
         run = r;
         session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false };
@@ -456,7 +470,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           // Writing the overview is asked for ahead of the next sitting; if it fails, the sitting starts without.
           else void deps.ensureOverview(found.id).catch(() => undefined);
         }
-        if (!live(g) || r.closing) return true;
+        if (!live(g) || r.closing !== null) return true;
         await advance(g);
       } catch (e) {
         if (run) fail(g, e);
@@ -468,18 +482,18 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async next() {
       const r = run;
       const item = r?.item;
-      if (!r || !item || r.closing || r.busy) return;
+      if (!r || !item || r.closing !== null || r.busy) return;
       const g = r.gen;
       // Claimed before the first await, and held until the move is made (`await` on every return): a double press moves the visit on once.
       r.busy = true;
       try {
         switch (item.kind) {
           case "overview":
-            itemDone(r.progress, item);
+            r.visit.done(item);
             await markOverview(r.space);
             return await advance(g);
           case "reteach":
-            itemDone(r.progress, item);
+            r.visit.done(item);
             return await advance(g);
           case "question":
           case "reask":
@@ -487,7 +501,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
             const step = deps.study.state()?.step;
             const ask = step && "ask" in step ? step.ask : null;
             if (!ask || ask.stage !== "answered") return;
-            itemDone(r.progress, item, ask.question.keyPoints);
+            r.visit.done(item, ask.question.keyPoints);
             return await advance(g);
           }
           case "continue":
@@ -506,9 +520,9 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
     async keepGoing(choice) {
       const r = run;
-      if (!r || r.closing || r.busy || r.item?.kind !== "everything") return;
+      if (!r || r.closing !== null || r.busy || r.item?.kind !== "everything") return;
       r.busy = true;
-      r.progress.more = choice;
+      r.visit.keepGoing(choice);
       try {
         await advance(r.gen);
       } catch (e) {
@@ -520,12 +534,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
 
     async stop() {
       const r = run;
-      if (!r) return;
-      try {
-        await finish(r.gen);
-      } catch (e) {
-        fail(r.gen, e);
-      }
+      if (r) await finish(r.gen);
     },
 
     async leave() {
@@ -536,6 +545,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
     async retry() {
       const r = run;
       if (!r) return;
+      // A close that could not be read is read again; the visit is not moved on after Stop.
+      if (r.closing !== null) return finish(r.gen);
       publish({ error: null });
       try {
         await advance(r.gen);

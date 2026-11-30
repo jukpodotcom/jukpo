@@ -137,9 +137,9 @@ export { levelGroup } from "./learning";
 export { DEFAULT_RULES } from "./learning/rules";
 
 // Studying: sessions, plans, sittings, the tutor.
-export type { Study, IdeaSession, Ask, Tag } from "./study/study";
+export type { Study } from "./study/study";
 export { lessonParked } from "./study/study";
-export type { Plan, PlanDot, PlanWhat, Look } from "./study/plan";
+export type { IdeaSession, Ask, Tag, Plan, PlanDot, PlanWhat, Look } from "./study/session";
 export type { PointResult } from "./study/answers";
 export { VERDICT } from "./study/answers";
 export type { SittingState, SittingPart, Chosen } from "./study/sittings";

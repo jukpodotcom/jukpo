@@ -5,7 +5,8 @@ import { DEFAULT_RULES } from "../learning/rules";
 import { openRecord } from "../record/record";
 import type { EventId } from "../ids";
 import type { Mark } from "../types";
-import { createStudy, type Ask, type Step } from "./study";
+import type { Ask, Step } from "./session";
+import { createStudy } from "./study";
 import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
@@ -69,7 +70,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     await settle();
   };
   const pick = async (text: "right" | "wrong", reason?: string) => {
-    const layout = ask().layout as unknown as { options: { id: never; text: string }[] };
+    const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false, reason);
   };
   return { study, step, ask, evidence, release, pick, space, spaceId, idea, kp, sent, stopHolding: () => { holding = false; }, record, port };

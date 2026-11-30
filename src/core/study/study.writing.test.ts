@@ -4,7 +4,8 @@ import { fakePort } from "../testing/fake-port";
 import { DEFAULT_RULES } from "../learning/rules";
 import type { LessonState } from "./lessons";
 import { openRecord } from "../record/record";
-import { createStudy, type Step } from "./study";
+import type { Step } from "./session";
+import { createStudy } from "./study";
 import { settle } from "../../../tests/support/settle";
 
 const DAY = 86_400_000;
@@ -98,7 +99,7 @@ async function world() {
   /** Next, as the learner presses it: a check on screen is answered first (Next is for once it is). */
   const next = async () => {
     const st = study.state()!.step;
-    if ("ask" in st && st.ask && st.ask.stage === "asking" && st.ask.layout && "options" in st.ask.layout) await study.answerTap([st.ask.layout.options[0]!.id], false);
+    if ("ask" in st && st.ask && st.ask.form === "tap" && st.ask.stage === "asking" && "options" in st.ask.layout) await study.answerTap([st.ask.layout.options[0]!.id], false);
     await study.next();
   };
   const cardReads = async () => (await space.state()).areas[0]!.ideas[0]!.cardReads.map((r) => r.card);

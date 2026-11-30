@@ -16,7 +16,7 @@
  * that answer); a question still being fetched is covered, so the notes are
  * never on screen as one arrives.
  */
-import type { IdeaSession } from "../study/study";
+import type { IdeaSession } from "../study/session";
 import type { NoteCard } from "./notes";
 import type { SittingState } from "../study/sittings";
 

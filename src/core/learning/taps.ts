@@ -50,9 +50,10 @@ import type { AttemptAnswer, Grade, TapQuestion } from "../types";
 
 type Option = TapQuestion["options"][number];
 
-/** The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels). */
-const PAIRING: ReadonlySet<TapQuestion["shape"]> = new Set(["match", "sort", "label"]);
-const isPairing = (shape: TapQuestion["shape"]): shape is "match" | "sort" | "label" => PAIRING.has(shape);
+/** The shapes that pair each left option with a right one (a match, a sort into groups, a diagram's labels): the one list of them. */
+const PAIRING_SHAPES = ["match", "sort", "label"] as const;
+type PairingShape = (typeof PAIRING_SHAPES)[number];
+const isPairing = (shape: TapQuestion["shape"]): shape is PairingShape => (PAIRING_SHAPES as readonly string[]).includes(shape);
 
 export interface TapResult {
   readonly right: boolean;
@@ -164,7 +165,7 @@ export function tapGrade(question: Pick<TapQuestion, "keyPoints">, result: Pick<
   return { by: { kind: "code" }, points: Object.fromEntries(question.keyPoints.map((k) => [k, { mark }])) };
 }
 
-export type TapLayout = { readonly shape: "match" | "sort" | "label"; readonly left: readonly Option[]; readonly right: readonly Option[] } | { readonly shape: "choose" | "order" | "spot"; readonly options: readonly Option[] };
+export type TapLayout = { readonly shape: PairingShape; readonly left: readonly Option[]; readonly right: readonly Option[] } | { readonly shape: Exclude<TapQuestion["shape"], PairingShape>; readonly options: readonly Option[] };
 
 /** A whole number in [0, n), uniform, from the port's bytes (rejection sampling on 16 bits). */
 export function below(n: number, random: RandomPort): number {
@@ -212,7 +213,7 @@ export type DraftAnswer = readonly (OptionId | null)[];
 
 export function startingAnswer(layout: TapLayout): DraftAnswer {
   if (layout.shape === "order") return layout.options.map((o) => o.id);
-  if (layout.shape === "match" || layout.shape === "sort" || layout.shape === "label") return layout.left.map(() => null);
+  if ("left" in layout) return layout.left.map(() => null);
   return [];
 }
 

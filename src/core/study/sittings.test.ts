@@ -55,8 +55,13 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
   const planning = options.planGate
     ? new Proxy(record, { get: (t, k) => (k === "read" ? async () => { const first = !planned; planned = true; if (first) { reachedPlanning(); await options.planGate; } return t.read(); } : (t as never)[k]) })
     : record;
+  // A Space whose state cannot be read while `reads.fail`, as the sitting reads it.
+  const reads = { fail: false };
+  const failing = new Proxy(planning, {
+    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" && reads.fail ? async () => { throw new Error("The Space could not be read.") } : (h as never)[m]) }) : (t as never)[k]),
+  });
   const sittings = createSittings({
-    record: () => planning, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: watched,
+    record: () => failing, reading: () => record.read(), rules: () => DEFAULT_RULES, now: () => port.time.now, utcOffset: () => 0, random: port.random, device: port.device, study: watched,
     ensureOverview: async (s) => { overviews.push(s); await options.ensureOverview?.(s); },
     grading: { flush: async () => { closed.push("closed"); }, subscribe: () => () => undefined },
   });
@@ -68,7 +73,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning };
+  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning, reads };
 }
 
 describe("a sitting", () => {
@@ -200,6 +205,35 @@ describe("Stop while a step is loading", () => {
     expect(w.sittings.state()!.step.kind).toBe("close");
     await w.sittings.leave();
     expect(w.sittings.state()).toBeNull();
+  });
+});
+
+describe("a close that cannot be read", () => {
+  it("is a close still: it says so, and Try again reads it again", async () => {
+    const w = await world(2);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    w.reads.fail = true;
+    await w.sittings.stop();
+    expect(w.sittings.state()!.step.kind).toBe("closing");
+    expect(w.sittings.state()!.error).not.toBeNull();
+    // Next has nothing to move on: the sitting is closing.
+    await w.sittings.next();
+    expect(w.sittings.state()!.step.kind).toBe("closing");
+    w.reads.fail = false;
+    await w.sittings.retry();
+    expect(w.sittings.state()).toMatchObject({ step: { kind: "close", close: { answered: 1 } }, error: null });
+  });
+
+  it("Stop after it failed reads the close again", async () => {
+    const w = await world(2);
+    await w.sittings.begin({ intent: "review" });
+    w.reads.fail = true;
+    await w.sittings.stop();
+    expect(w.sittings.state()!.error).not.toBeNull();
+    w.reads.fail = false;
+    await w.sittings.stop();
+    expect(w.sittings.state()).toMatchObject({ step: { kind: "close" }, error: null });
   });
 });
 

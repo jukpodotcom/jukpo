@@ -9,15 +9,17 @@
  * while the bank is written (a bank that fails leaves it short, for upkeep, never the lesson unkept; one written for a lesson that
  * another device has replaced meanwhile is not added), while a lesson written again is kept with its bank, all or none, so the
  * one it replaces stays whole until then (and one too thin to study from is not kept at all); that a lesson that passed is kept
- * in memory (`Kept`) when what follows fails, so a retry for the same idea state does not pay for it again; that a first lesson
+ * in memory (`Kept`) when what follows fails, so a retry for the same idea state does not pay for it again (it answers the reports
+ * its prompt carried, never one made since); that a first lesson
  * is not written if the idea has one by then; that an idea which cannot be taught as one is split in the record, only when its
  * first lesson is written; and that a lesson written again is told what was reported about the one before (the reports it
  * answers are named in the record with it, so a later one waits for the next), and a question met before it was taught comes
  * back, worded fairly, in its bank.
  *
  * What a caller may rely on: it returns "written", "split" (the record now holds the parts), or "elsewhere" (the idea's lesson
- * was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and otherwise the
- * failure that left the record as it was (a first lesson already kept stays kept). The job's state is told each step.
+ * was not written here: it had one, or another took its place); it throws `Stopped` once the job is stopped, and writes nothing to
+ * the record from then on, however late the stop came; otherwise it throws the failure that left the record as it was (a first
+ * lesson already kept stays kept). Each `Milestone` is told as it is reached; what the job's state makes of it is the job's.
  */
 import type { IdeaId, SpaceId } from "../ids";
 import { firstNeed, firstSizeOf, haveOf, refillAsk, weightOf } from "../learning/bank";
@@ -26,10 +28,10 @@ import { ModelError } from "../models/models";
 import { RecordError } from "../record/context";
 import { ideaIn, type IdeaView } from "../record/replay";
 import type { AuthoredQuestions, SpaceHandle } from "../record/space";
-import { MAX_COMPLAINTS, type BankPoint, type Complaint, type LessonWritten, type RefillInput, type Teaching } from "../teaching";
+import { MAX_COMPLAINTS, type BankPoint, type Complaint, type LessonPreview, type LessonWritten, type RefillInput, type Teaching } from "../teaching";
 import type { LessonId, ModelRef } from "../types";
+import type { ModelStatus } from "../port";
 import { contextsOf, factsOf, lessonText, pointsOf, Stopped, turn, type Facts, type Work } from "./lesson-calls";
-import type { LessonState } from "./lessons";
 
 /** A lesson that passed and waits for its bank, kept so a retry does not pay for it again. */
 export interface Kept {
@@ -38,6 +40,8 @@ export interface Kept {
   /** The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept for the same idea state. */
   readonly expect: string | null;
   readonly points: string;
+  /** The reports its prompt carried: the ones it answers, whatever was reported since (a later one waits for the next lesson). */
+  readonly told: IdeaView["complaints"];
 }
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
 
@@ -53,13 +57,24 @@ export interface Writer {
   kept: Kept | null;
 }
 
+/** Where the writing is, as it goes: what its job's state (lessons.ts) is made from. */
+export type Milestone =
+  /** What the lesson has said so far, as it is written. */
+  | { readonly kind: "preview"; readonly preview: LessonPreview }
+  /** What the model is doing now, while a step waits on it. */
+  | { readonly kind: "status"; readonly status: ModelStatus }
+  /** The lesson is written and its bank is being written; `kept`: a first lesson, in the record already, read meanwhile. */
+  | { readonly kind: "questions"; readonly kept: boolean }
+  /** What was written is being put in the record. */
+  | { readonly kind: "saving" };
+
 interface WritingDeps {
   teaching: Teaching;
   rules(): Rules;
   /** The record changed: read it again. */
   changed(): Promise<void>;
-  /** The job's state, as each step changes it. */
-  show(change: Partial<LessonState>): void;
+  /** Told each milestone as the writing reaches it. */
+  show(milestone: Milestone): void;
 }
 
 /**
@@ -97,17 +112,22 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   const live = () => {
     if (job.stopped) throw new Stopped();
   };
+  /** Every record write is made through this: none once the job is stopped (`Stopped` instead), however late the stop came. */
+  const write = async <T>(made: () => Promise<T>): Promise<T> => {
+    live();
+    return made();
+  };
   const state = await handle.state();
   const idea = ideaIn(state, ideaId);
   if (!idea || idea.keyPoints.length === 0) throw new RecordError("not-found", "no idea");
   const expect = idea.lesson?.id ?? null;
   if (!again && expect !== null) return "elsewhere";
   const rules = deps.rules();
-  // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
-  const told = again ? idea.complaints.slice(0, MAX_COMPLAINTS) : [];
 
   let kept = job.kept?.expect === expect && job.kept.points === pointsKey(idea) ? job.kept : null;
   if (!kept) {
+    // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
+    const told = again ? idea.complaints.slice(0, MAX_COMPLAINTS) : [];
     const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
     const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
     // What the learner said of the lesson on show: a card is told by its words, not its id.
@@ -117,23 +137,23 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
       : [];
     const { value, by } = await turn(job.work, () =>
       deps.teaching.lesson({ space: { title: state.title, kind: state.kind }, idea: { title: idea.title, kind: idea.kind, afterThis: idea.afterThis }, points, about: { space: job.space, idea: ideaId }, rules, ...(again ? { again: { why, complaints } } : {}) }, (preview) => {
-        if (!job.stopped) deps.show({ preview });
+        if (!job.stopped) deps.show({ kind: "preview", preview });
       }, (status) => {
-        if (!job.stopped) deps.show({ status });
+        if (!job.stopped) deps.show({ kind: "status", status });
       }, job.work),
     );
     live();
     if (value.kind === "split") {
       // Several ideas: only a first lesson can say so (a regeneration is never offered it), when nothing has been answered.
-      await handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] })));
+      await write(() => handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] }))));
       return "split";
     }
-    kept = { lesson: value, by, expect, points: pointsKey(idea) };
+    kept = { lesson: value, by, expect, points: pointsKey(idea), told };
     job.kept = kept;
   }
-  const lesson = kept.lesson;
+  const { lesson, told } = kept;
   const teaching = (questions: readonly AuthoredQuestions[]) =>
-    handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
+    write(() => handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect }));
   // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.
   const checks: AuthoredQuestions = { questions: lesson.checks, by: kept.by };
 
@@ -141,15 +161,15 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   // while its bank is written. A lesson written again is kept with its bank, all at once, so the bank it replaces stays whole until then.
   let lessonKept: LessonId | null = null;
   if (!again) {
-    deps.show({ step: "saving", status: null });
+    deps.show({ kind: "saving" });
     lessonKept = await teaching([checks]);
     job.kept = null;
     if (lessonKept === null) return "elsewhere";
     // Said before the record is read again, so nothing that reading wakes (upkeep, a settle) finds the idea between jobs.
-    deps.show({ phase: "ready", step: "questions", preview: null, status: null });
+    deps.show({ kind: "questions", kept: true });
     await deps.changed();
     live();
-  } else deps.show({ step: "questions", status: null });
+  } else deps.show({ kind: "questions", kept: false });
 
   const facts = factsOf(state, idea, lessonText(lesson), job.space);
   const points = pointsOf(idea, lesson.criteria);
@@ -160,7 +180,7 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const bank = await turn(job.work, () =>
       // Only what a first practice needs: the learner may wait for this one. The rest of the bank is upkeep's, after it is written.
       deps.teaching.bank({ ...facts, points: points.map((p) => ({ ...p, practice: firstSizeOf(weightOf(p), rules) })), used, ...(missed.length > 0 ? { missed } : {}) }, (status) => {
-        if (!job.stopped) deps.show({ status });
+        if (!job.stopped) deps.show({ kind: "status", status });
       }, job.work),
     );
     live();
@@ -178,8 +198,9 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
     const now = ideaIn(await handle.state(), ideaId)?.lesson;
     // Another lesson took its place meanwhile (another device): this bank was written for the one before, so it is not added.
     try {
-      if (now?.id === lessonKept) for (const b of bank) await handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by);
-    } catch {
+      if (now?.id === lessonKept) for (const b of bank) await write(() => handle.addQuestions(b.questions, { lesson: lessonKept, cards: now.cards.map((c) => c.card) }, b.by));
+    } catch (e) {
+      if (e instanceof Stopped) throw e;
       // The lesson is kept: a bank that could not be added leaves it short, and upkeep writes what it lacks.
     }
     return "written";
@@ -191,7 +212,7 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   for (const p of points) {
     if (haveOf(p.id, questions, () => true, () => true).practice < Math.min(rules.refillBelow, rules.firstBank)) throw new ModelError("INVALID", "The model could not write enough questions for this idea. Try again.");
   }
-  deps.show({ step: "saving", status: null });
+  deps.show({ kind: "saving" });
   const written = await teaching(batches);
   job.kept = null;
   return written === null ? "elsewhere" : "written";
