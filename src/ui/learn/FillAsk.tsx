@@ -7,7 +7,7 @@
  * It only presents: the entries so far come in and go out through `onChange`,
  * and what was right comes from the core (`FillResult`). A box says what it
  * wants in its name ("Gap 1", "Your answer"); a number's unit is read after the
- * box. Once answered each box keeps what was typed, marked, and a wrong one says
+ * box. Once answered each box shows what was typed (from the result), marked, and a wrong one says
  * what was accepted, in words next to the box, so nothing rests on colour alone.
  * Enter in a box submits.
  */
@@ -53,6 +53,8 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
     const name = question.gaps.length === 1 ? "Your answer" : `Gap ${i + 1} of ${question.gaps.length}`;
     const noteId = `${ids}-note-${i}`;
     const unread = !mark && unreadable.includes(i);
+    // Once graded a box shows what was entered, from the result: a question shown back has no entries of its own.
+    const shown = mark ? mark.given : (value[i] ?? "");
     return (
       <span key={`gap-${i}`} className="mx-1 inline-flex flex-wrap items-center gap-x-2 align-middle">
         <input
@@ -63,10 +65,10 @@ export function FillAsk({ question, value, onChange, result, guessing, onGuessin
           aria-describedby={mark || unread ? noteId : undefined}
           autoComplete="off"
           spellCheck={false}
-          value={value[i] ?? ""}
+          value={shown}
           readOnly={!!result}
           maxLength={80}
-          size={Math.max(8, Math.min(24, (value[i] ?? "").length + 2))}
+          size={Math.max(8, Math.min(24, shown.length + 2))}
           onChange={(e) => set(i, e.target.value)}
           className={cx(
             "h-8 min-w-24 rounded-control border bg-input px-2.5 text-body text-ink outline-none focus:border-ring",
