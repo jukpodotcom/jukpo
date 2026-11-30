@@ -563,15 +563,15 @@ function generousReply(user: string): string {
 }
 
 describe("a reason given with a pick", () => {
-  /** A choice that asks for a reason, answered with its right option and a line of why. */
-  async function reasoned(w: World, why: string) {
+  /** A choice that asks for a reason, answered with its right option (or, `wrong`, the other) and a line of why; the pick checked by code. */
+  async function reasoned(w: World, why: string, wrong = false) {
     const q = await w.handle.addQuestion(
       { form: "tap", shape: "choose", keyPoints: [w.k1], type: "apply", prompt: "Which keys move?", reason: "Only the keys next to the new node move.", options: [{ text: "Only nearby keys" }, { text: "Every key" }], key: [0], taughtBy: { sentence: "Taught." } },
       REF,
     );
     const options = (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.bank.find((b) => b.id === q)!;
     if (options.form !== "tap") throw new Error();
-    return w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: q, prompt: "Which keys move?", form: "tap", answer: { options: [options.options[0]!.id], reason: why }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [w.k1]: { mark: "gotIt" } } }] });
+    return w.handle.recordAttempt({ idea: w.idea, keyPoints: [w.k1], question: q, prompt: "Which keys move?", form: "tap", answer: { options: [options.options[wrong ? 1 : 0]!.id], reason: why }, counts: "cold", via: "free", grades: [{ by: { kind: "code" }, points: { [w.k1]: { mark: wrong ? "notYet" : "gotIt" } } }] });
   }
   const outcomeOf = async (w: World, attempt: EventId) => (await w.handle.state()).areas[0]!.ideas[0]!.keyPoints[0]!.evidence.find((e) => e.id === attempt)!.outcome;
 
@@ -595,6 +595,17 @@ describe("a reason given with a pick", () => {
     await grader(w).flush(w.space);
     expect(await outcomeOf(w, poor)).toMatchObject({ mark: "notYet", confirmed: true, pending: false });
     expect((await outcomeOf(w, good))?.mark).toBe("gotIt");
+  });
+
+  it("cannot raise a wrong pick: a good reason given with it is still Not yet", async () => {
+    const w = await gradingWorld();
+    const attempt = await reasoned(w, "only keys next to the new node change owner", true);
+    w.script((_task, user) => {
+      const answers = (JSON.parse(user) as { answers: { answer: string }[] }).answers;
+      return JSON.stringify({ answers: answers.map((x) => ({ answer: x.answer, points: { P1: { mark: "gotIt", quote: "only keys next to the new node" } } })) });
+    });
+    await grader(w).flush(w.space);
+    expect(await outcomeOf(w, attempt)).toMatchObject({ mark: "notYet" });
   });
 });
 

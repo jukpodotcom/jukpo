@@ -140,22 +140,6 @@ test("choose and say why: the pick is checked at once, the reason is asked for a
   }
 });
 
-test("choose and say why: a wrong pick is wrong whatever the reason", async () => {
-  const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
-  try {
-    const win = await app.firstWindow();
-    await win.getByRole("button", { name: "Taps harness" }).click();
-    const card = win.getByTestId("tap-reason");
-    await card.getByText("Every key is rehashed").click();
-    await card.getByRole("textbox", { name: "Your reason" }).fill("Hashing spreads them.");
-    await card.getByRole("button", { name: "Submit answer" }).click();
-    await expect(card.getByTestId("grade")).toContainText("notYet");
-    await expect(card.getByText("That is mod N, not a ring.")).toBeVisible();
-  } finally {
-    await close();
-  }
-});
-
 test("write code: a highlighted editor that indents with Tab and lets the keyboard out with Esc then Tab; the feedback shows the code beside a reference", async () => {
   const { app, close } = await launch({ env: { JUKPO_DIAGNOSTICS: "1" } });
   try {
