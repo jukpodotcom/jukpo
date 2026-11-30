@@ -11,9 +11,12 @@
  * choice gets (the hues themselves are the record's: record/colour.ts).
  * What the colours and the icons *look* like is the UI's: the core knows only ids.
  *
- * What a caller may rely on: `styleOf` always answers (an icon that is in the
- * catalogue or null, and a hue); `searchIcons` is a pure ranking, and an empty
- * query is the whole catalogue in its own order; `iconShortlist` waits for
+ * What a caller may rely on: `styleOf` always answers synchronously (an icon or
+ * null, and a hue). Once `whenIconsLoaded()` has resolved, an icon is one in the
+ * catalogue; before, it is any stored name of a catalogue name's shape (lower-case
+ * words joined by hyphens), which may not be in the catalogue (asked again once it
+ * is loaded, such a name is null). `searchIcons` is a pure ranking, and
+ * an empty query is the whole catalogue in its own order; `iconShortlist` waits for
  * the catalogue itself and answers a pure choice of candidates from words.
  */
 
@@ -62,7 +65,7 @@ export const NO_ICON = "none";
 /** Names an earlier catalogue used that Lucide has since renamed. */
 const RENAMED: Readonly<Record<string, string>> = { music: "eighth-notes", "function-square": "square-function", "building-2": "building", train: "train-front" };
 
-/** The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have). */
+/** The icon a stored value means: a catalogue name, or null (nothing, "none", or anything this app does not have); before the catalogue is loaded, any name of a catalogue name's shape. */
 export function iconOf(stored: string | null | undefined): string | null {
   if (!stored) return null;
   const name = RENAMED[stored] ?? stored;
