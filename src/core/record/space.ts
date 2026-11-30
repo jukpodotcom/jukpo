@@ -39,7 +39,7 @@ import { validateTapQuestion } from "../learning/taps";
 import { dayOf } from "./calendar";
 import { between, spread, type Pos } from "./positions";
 import { fileOf, lessonId, type LessonId } from "./lesson-id";
-import { belongsTo, ideaIn, lessonHomes, UNSORTED, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
+import { belongsTo, ideaIn, lessonHomes, placeOf, UNSORTED, view, type AreaView, type IdeaView, type LessonRef, type SpaceState } from "./replay";
 import type { Hash } from "./sha256";
 import type {
   AreaChange, AttemptInput, By, ChecklistChange, CheckInput, Grade, HighlightInput, IdeaChange, IdeaKind, KeyPointChange, LessonDraft, LessonRead, ModelRef,
@@ -581,8 +581,9 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       return change((state, fold) => {
         holds(state, opts);
         need(fold, idea, ...parts.flatMap((p) => p.keyPoints));
-        const source = ideaIn(state, idea);
-        const order = state.areas.find((a) => a.ideas.some((i) => i.id === idea))?.ideas.map((i) => i.id) ?? [];
+        const place = placeOf(state, idea);
+        const source = place?.idea;
+        const order = place?.area.ideas.map((i) => i.id) ?? [];
         const slots = slotsAfter(fold, idea, order[order.indexOf(idea) + 1], parts.length);
         return {
           drafts: [{

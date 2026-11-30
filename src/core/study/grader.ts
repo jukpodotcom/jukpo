@@ -49,7 +49,7 @@ import type { Hash } from "../record/sha256";
 import { wordsOf } from "../learning/evidence";
 import { gradeAnswers, type GradeAsk, type Graded } from "../grading";
 import type { Rules } from "../learning/rules";
-import { NEAR, toModelError, type Models } from "../models/models";
+import { nearSpace, toModelError, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import type { ModelErrorCode } from "../port";
@@ -175,7 +175,7 @@ export function createGrader(deps: GraderDeps): Grader {
       try {
         if (mine !== generation) return "stopped";
         // A flush's batch is asked for too, but behind an answer just given (which has no work: on screen, first).
-        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: () => (!deps.shown || deps.shown() === space ? NEAR.space : NEAR.elsewhere) } : undefined);
+        const asked = gradeAnswers(deps.models, batch.map((w) => w.ask), automatic ? { asked: () => true, distance: nearSpace(space, deps) } : undefined);
         call = asked;
         calls.set(asked, automatic);
         set({ ...state, grading: true });

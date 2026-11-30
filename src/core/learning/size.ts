@@ -31,7 +31,7 @@
  */
 import { dayOf } from "../record/calendar";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
-import { UNSORTED, type IdeaView, type KeyPointView, type SpaceState } from "../record/replay";
+import { placeOf, UNSORTED, type IdeaView, type KeyPointView, type SpaceState } from "../record/replay";
 import { succeeded } from "./evidence";
 import { levelsOf, type Level } from "./levels";
 import type { Rules } from "./rules";
@@ -114,7 +114,7 @@ function oneWordNeverMissed(idea: IdeaView, rules: Rules): boolean {
 
 /** The idea a small idea would join: one it builds on in its area, else the one before it, else the one after. */
 function neighbour(state: SpaceState, idea: IdeaView): IdeaId | null {
-  const area = state.areas.find((a) => a.ideas.some((i) => i.id === idea.id));
+  const area = placeOf(state, idea.id)?.area;
   if (!area || area.ideas.length < 2) return null;
   const here = area.ideas.findIndex((i) => i.id === idea.id);
   const built = area.ideas.find((i) => i.id !== idea.id && idea.buildsOn.includes(i.id));
@@ -156,7 +156,7 @@ export function asked(state: SpaceState, idea: IdeaView, says: Says): Asked {
       ? { offer: { kind: "splitIdea", idea: idea.id, why: "asked" } }
       : { cannot: `“${idea.title}” has one key point, so there is nothing to divide: an idea can't be smaller than that.` };
   }
-  if (state.areas.find((a) => a.ideas.some((i) => i.id === idea.id))?.id === UNSORTED) return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
+  if (placeOf(state, idea.id)?.area.id === UNSORTED) return { cannot: `“${idea.title}” is in Unsorted, where the ideas have nothing to do with each other. Put it in an area first, then it can join a neighbour there.` };
   const into = neighbour(state, idea);
   return into
     ? { offer: { kind: "mergeIdea", idea: idea.id, into } }

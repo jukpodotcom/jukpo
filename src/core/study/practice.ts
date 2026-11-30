@@ -34,6 +34,7 @@ import type { EventId, KeyPointId, QuestionId } from "../ids";
 import type { SpaceLearning } from "../learning";
 import { nextQuestion, type Choice } from "../learning/bank";
 import { succeeded, waitsForModel } from "../learning/evidence";
+import { levelGroup } from "../learning/levels";
 import type { Rules } from "../learning/rules";
 import type { IdeaView } from "../record/replay";
 import type { Question } from "../types";
@@ -161,7 +162,7 @@ export function knowNext(questions: readonly Question[], index: number): KnowNex
 /** A run that is over, as the record has its answers (`attempts`, in the order given) now. */
 export function runResult(view: Pick<IdeaView, "id" | "keyPoints">, learning: Pick<SpaceLearning, "ideas">, attempts: readonly EventId[]): RunResult {
   const level = learning.ideas.get(view.id)?.level;
-  if (level === "holding" || level === "mastered") return { result: "passed" };
+  if (level && levelGroup(level) === "holding") return { result: "passed" };
   if (view.keyPoints.some((k) => k.evidence.some((a) => attempts.includes(a.id) && (a.outcome?.pending || (a.outcome === null && waitsForModel(a)))))) return { result: "reading" };
   // Not passed: the run's answers count as any others do, and the lesson opens at the first key point the run missed.
   let first: KeyPointId | null = null;
