@@ -19,7 +19,7 @@
  * stray item belongs to. Nothing here writes the record.
  */
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
-import type { IdeaKind } from "../types";
+import { IDEA_KINDS, type IdeaKind } from "../types";
 import { findJson } from "./json";
 import { asObject, line, objects, sentence } from "./text";
 
@@ -39,7 +39,7 @@ export const IDEA_SPLIT_MARKER = "divide one idea into smaller ideas";
 export const AREA_SPLIT_MARKER = "divide one area into smaller areas";
 export const SPACE_SPLIT_MARKER = "divide one Space into smaller Spaces";
 
-const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
+const KINDS = IDEA_KINDS;
 const MAX_TITLE = 80;
 /** Parts of a split of an area or a Space: a sanity cap that refuses nonsense, not a design limit. */
 const SANE_PARTS = 40;

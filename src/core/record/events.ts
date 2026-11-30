@@ -42,9 +42,8 @@
  * reader must understand raises it. This app knows version 1 of every kind.
  */
 import type { SpaceId } from "../ids";
-import { RECORD_PROVIDER } from "../types";
 import { arr, both, bool, count, either, hash, id, lit, num, obj, oneOf, pair, partial, pos, rec, str, yes, type Infer, type Schema } from "./schema";
-import { OPENERS } from "../types";
+import { IDEA_KINDS, MARKS, OPENERS, QUESTION_TYPES, RECORD_PROVIDER } from "../types";
 
 export const CURRENT_VERSION = 1;
 
@@ -64,7 +63,7 @@ export type ModelRef = Infer<typeof modelRef>;
 const by = oneOf("learner", "model");
 export type By = Infer<typeof by>;
 const spaceKind = oneOf("knowledge", "skill");
-const ideaKind = oneOf("fact", "concept", "procedure", "viewpoint");
+const ideaKind = oneOf(...IDEA_KINDS);
 export type IdeaKind = Infer<typeof ideaKind>;
 const keyPlaces = arr(obj({ keyPoint: id("k"), pos }));
 const opener = oneOf(...OPENERS);
@@ -75,7 +74,7 @@ const questionBase = obj(
   {
     id: id("q"),
     keyPoints: arr(id("k")),
-    type: oneOf("recall", "apply", "tellApart", "spotError", "transfer"),
+    type: oneOf(...QUESTION_TYPES),
     taughtBy: obj({ sentence: str }, { card: id("c") }),
   },
   { context: str, card: id("c"), frame: oneOf("predict", "teach", "cue") },
@@ -95,7 +94,7 @@ export type Question = Infer<typeof question>;
 
 // ---- evidence -------------------------------------------------------------------
 
-const mark = oneOf("gotIt", "mostly", "partly", "notYet");
+const mark = oneOf(...MARKS);
 const grader = either(obj({ kind: lit("code") }), obj({ kind: lit("learner") }), both(obj({ kind: lit("model") }), modelRef));
 const gradeSet = obj(
   { by: grader, points: rec(id("k"), obj({ mark: either(mark, lit("untested")) }, { ticked: arr(id("m")), quote: str, error: str, missing: str, tip: str })) },
@@ -210,7 +209,7 @@ export type Kind = keyof Bodies;
 export type StructuralKind = keyof typeof STRUCTURAL;
 
 /** One event of kind `K`: the envelope and the kind's own fields. */
-export type EventOf<K extends Kind> = Envelope & { kind: K; v: 1 } & Infer<Bodies[K]>;
+export type EventOf<K extends Kind> = Envelope & { kind: K; v: typeof CURRENT_VERSION } & Infer<Bodies[K]>;
 export type Event = { [K in Kind]: EventOf<K> }[Kind];
 /** An event before it has an envelope: what a writer says. The core adds the id, clock and device. */
 export type Draft = { [K in Kind]: { kind: K } & Infer<Bodies[K]> }[Kind];

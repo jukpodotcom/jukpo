@@ -26,7 +26,7 @@
  *   drag this device's forward (it is ordered by its `h`, but not adopted);
  * - nothing is ever rewritten: a log file is only appended to.
  */
-import { compareEvents, compareHlc, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
+import { compareEvents, compareHlc, CURRENT_VERSION, type Draft, type Event, type Hlc, isStructuralKind, parseLine, type Parsed, type Stamp } from "./events";
 import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
@@ -239,7 +239,7 @@ export class Scope {
       for (const draft of drafts) {
         const floor = events.length > 0 ? events[events.length - 1]!.h : null;
         const h = scopes.map((s) => s.nextHlc(now, floor)).reduce((a, b) => (compareHlc(a, b) >= 0 ? a : b));
-        const envelope = { id: newId("e", this.port.random), v: 1, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
+        const envelope = { id: newId("e", this.port.random), v: CURRENT_VERSION, h, dev, at: now, tz: this.port.clock.utcOffset(now), ...(isStructuralKind(draft.kind) ? { map: true } : {}) };
         events.push({ ...envelope, ...draft } as Event);
       }
       if (!(await this.identity.willWrite(events[events.length - 1]!.h, events.map((e) => e.id)))) continue;

@@ -43,7 +43,7 @@ import { CAPABILITIES, oversizedDiagram, repairMarkdown } from "../content/rich"
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
 import { listed, paragraphs } from "../content/steps";
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
-import { isOpener, type IdeaKind, type Opener, type SpaceKind } from "../types";
+import { IDEA_KINDS, isOpener, type IdeaKind, type Opener, type SpaceKind } from "../types";
 import type { Teaching, TeachingQuestion } from "../record/space";
 import { findJson, partialJson } from "../drafting/json";
 import { asObject, line, objects, sentence, strings } from "../drafting/text";
@@ -110,7 +110,7 @@ const cleaned = (value: unknown, max: number): string =>
   );
 
 const OPENER: Record<IdeaKind, Opener> = { fact: "hook", concept: "problem", procedure: "worked", viewpoint: "take" };
-const KINDS: readonly IdeaKind[] = ["fact", "concept", "procedure", "viewpoint"];
+const KINDS = IDEA_KINDS;
 const CHECK_TYPES = ["recall", "apply", "tellApart", "spotError"] as const;
 
 /**
