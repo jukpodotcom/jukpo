@@ -7,14 +7,37 @@
  * the learner's to; that the write checks, inside the record's queue, that the area is still there and that no idea
  * of the name came meanwhile; and that Try again sends the learner's words as they were.
  */
+import type { Drafting } from "../drafting";
 import { line, sentence } from "../drafting/text";
 import type { AreaId, IdeaId, SpaceId } from "../ids";
 import type { WorkError } from "../learner-message";
+import type { LearningRecord } from "../record/record";
 import { GONE, refusal, type WorkStore } from "./jobs";
 import { ADD_LIMITS, newIdeaProblem } from "./names";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
-export function createAdding(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkApi, "addIdea" | "retryIdea" | "stopIdea"> {
+/** The learner's own idea, added to an opened area. */
+export interface Adding {
+  /**
+   * Adds the learner's own idea to an opened area: the model drafts its key points within the Space and the area, and the
+   * idea is written, last in the area, only once the whole draft has passed (a New idea, named by the learner, its key points
+   * by the model). Answers the new idea, or null if nothing was written (the state says why). Does nothing while the area
+   * has an idea being added, or for a name `newIdeaProblem` refuses.
+   */
+  addIdea(space: SpaceId, area: AreaId, words: { title: string; about: string }): Promise<IdeaId | null>;
+  /** Try again, after an added idea failed, with the learner's words as they were. */
+  retryIdea(area: AreaId): Promise<IdeaId | null>;
+  /** Ends an added idea's draft (nothing is written), or puts a failure away. */
+  stopIdea(area: AreaId): void;
+}
+
+/** What adding an idea is given: the drafts, the record, and who hears it change. */
+interface AddingDeps {
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  changed(): Promise<void>;
+}
+
+export function createAdding(store: WorkStore, deps: AddingDeps): Adding {
   const { put, show } = store;
 
   /** One idea the learner adds. Its words are already cleaned. */

@@ -69,7 +69,7 @@ export { historyRoute } from "./workspace/route";
 export type { Camera } from "./spaces/space-view";
 
 // Adding and splitting Spaces, areas and ideas.
-export type { SpaceWork } from "./spaces/spaces";
+export type { SpaceWork } from "./spaces/jobs";
 export { ADD_LIMITS, newIdeaProblem } from "./spaces/names";
 export type { SplitsState } from "./spaces/splits";
 export { canSplitSpace } from "./spaces/splits";

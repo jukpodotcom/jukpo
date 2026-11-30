@@ -4,7 +4,8 @@ import { fakePort } from "../testing/fake-port";
 import { createModels, NEAR, type Work } from "../models/models";
 import { TASKS } from "../tasks";
 import { openRecord } from "../record/record";
-import { createSpaceWork, type SpaceWork } from "./spaces";
+import { createSpaceWork } from "./spaces";
+import type { SpaceWork } from "./jobs";
 import type { AreaId, SpaceId } from "../ids";
 import { settle } from "../../../tests/support/settle";
 

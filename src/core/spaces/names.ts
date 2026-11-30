@@ -15,9 +15,9 @@ import { MAX_AREA_LINE, MAX_IDEA_LINE, MAX_IDEA_NAME, MAX_TITLE } from "../draft
 import { line } from "../drafting/text";
 import { isId, type AreaId, type IdeaId } from "../ids";
 import { areaNameTaken, ideaNameTaken } from "../record/names";
+import type { LearningRecord } from "../record/record";
 import type { SpaceState } from "../record/replay";
 import { refusal, type WorkStore } from "./jobs";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
 /** The most a learner's name and line for an added area or idea keep: the same as a drafted one's. */
 export const ADD_LIMITS = { area: { name: MAX_TITLE, line: MAX_AREA_LINE }, idea: { name: MAX_IDEA_NAME, line: MAX_IDEA_LINE } } as const;
@@ -34,7 +34,15 @@ export function newIdeaProblem(state: SpaceState, title: string, self?: IdeaId):
   return name === "" ? "Give the idea a name." : ideaNameTaken(state, name, self);
 }
 
-export function createNames(store: WorkStore, deps: WorkDeps): Pick<SpaceWorkApi, "keepName" | "dismissTidied"> {
+/** A tidied name: the learner's own put back, or its notice put away. */
+export interface Names {
+  /** Puts the learner's own name back on an area or idea whose name was tidied (a rename, theirs), unless the Space has another of that name now (`tidied` says so). */
+  keepName(id: AreaId | IdeaId): Promise<void>;
+  /** Puts a tidied name's notice away; the tidied name stays. */
+  dismissTidied(id: AreaId | IdeaId): void;
+}
+
+export function createNames(store: WorkStore, deps: { record(): LearningRecord | null; changed(): Promise<void> }): Names {
   return {
     async keepName(id) {
       const had = store.state().tidied[id];

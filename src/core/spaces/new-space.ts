@@ -9,13 +9,16 @@
  * the least used by the learner's live Spaces), and that a Space's first areas are written only if it still has none
  * then (another window may have given it some). Either starts the Space's big picture once it is written.
  */
+import type { Drafting } from "../drafting";
 import { sameKey } from "../record/names";
 import type { SpaceId } from "../ids";
 import { workError } from "../learner-message";
 import { newSpaceColour } from "../look/style";
 import { colourOfHue } from "../record/colour";
-import { REFUSED, type WorkStore } from "./jobs";
-import type { DraftArea, NewSpaceState, SpaceWorkApi, WorkDeps } from "./spaces";
+import type { Models } from "../models/models";
+import type { RandomPort } from "../port";
+import type { LearningRecord } from "../record/record";
+import { REFUSED, type DraftArea, type NewSpaceState, type WorkStore } from "./jobs";
 
 /** The page with nothing drafted on it. */
 const BLANK = { question: null, title: "", icon: null, areas: [], error: null } as const;
@@ -28,9 +31,40 @@ export const NO_NEW_SPACE: NewSpaceState = { ...COMPOSER, open: false, goal: "",
 const shownAreas = (draft: string, list: readonly { title: string; afterThis: string }[]): DraftArea[] =>
   list.map((a, i) => ({ key: `${draft}-${i}`, title: a.title, afterThis: a.afterThis, by: "model" }));
 
-type NewSpaceApi = Pick<SpaceWorkApi, "openNewSpace" | "closeNewSpace" | "setGoal" | "startNewSpace" | "answerQuestion" | "stopDrafting" | "changeWords" | "draftAreas" | "stopAreaDraft">;
+/** The New space page, and the areas of a Space that has none. */
+export interface NewSpaceWork {
+  /** The New space page: opens on the composer, empty, and asks whether a model is chosen; while a Space is being sketched it shows that sketch again instead. */
+  openNewSpace(): void;
+  /** Leaves the page. A Space being sketched goes on being made (it appears in the sidebar when it is ready); a page not yet started is thrown away. */
+  closeNewSpace(): void;
+  setGoal(goal: string): void;
+  /** Sketches a Space from the goal (title, icon, areas) and saves it: resolves to the new Space and whether the page was still shown, or null if it could not be made (the state says why). */
+  startNewSpace(): Promise<{ id: SpaceId; here: boolean } | null>;
+  /**
+   * Answers the question the page is asking, with one new request that keeps the learner's line as context: a choice (by its place in
+   * the list), "keep" (the broad line mapped as it is), or other words. Like `startNewSpace` in what it returns; none of the three asks again.
+   */
+  answerQuestion(answer: { choice: number } | { keep: true } | { words: string }): Promise<{ id: SpaceId; here: boolean } | null>;
+  /** Ends the model's work and goes back to the composer with the words as they were; nothing is written. */
+  stopDrafting(): void;
+  /** From the failure page, back to the composer. */
+  changeWords(): void;
+  /** Drafts the areas of a Space that has none, from its title, and writes them. */
+  draftAreas(space: SpaceId): Promise<void>;
+  stopAreaDraft(space: SpaceId): void;
+}
 
-export function createNewSpace(store: WorkStore, deps: WorkDeps, ensureOverview: SpaceWorkApi["ensureOverview"]): NewSpaceApi {
+/** What sketching a Space is given: whether a model is chosen, the drafts, the record, a colour's chance, and who hears the record change. */
+interface NewSpaceDeps {
+  models: Pick<Models, "tiers">;
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  random: RandomPort;
+  changed(): Promise<void>;
+}
+
+/** `ensureOverview` starts a Space's big picture once the Space, or its first areas, are written. */
+export function createNewSpace(store: WorkStore, deps: NewSpaceDeps, ensureOverview: (space: SpaceId) => Promise<void>): NewSpaceWork {
   const { set, show } = store;
   let drafting: { stop(): void } | null = null;
   /** The lines that have been asked about: a line is asked about once, so a second go at it is mapped. */

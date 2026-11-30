@@ -12,10 +12,99 @@
  * Space (each reply is stopped and nothing is shown for it) and puts the Space's tidied names away. A write of any of
  * this work that the record refuses reads as `REFUSED` says (a name the Space has, as `refusal` says).
  */
+import type { IdeaDraft, SpaceQuestion } from "../drafting";
 import type { SpaceId } from "../ids";
 import { learnerMessage, workError, type Refusals, type WorkError } from "../learner-message";
 import { RecordError } from "../record/context";
-import type { SpaceWork } from "./spaces";
+import type { By } from "../types";
+
+/** One area of a Space being made: what the model has drafted. */
+export interface DraftArea {
+  /** Stable while it is shown, so a streamed list keeps its places on screen. */
+  readonly key: string;
+  readonly title: string;
+  readonly afterThis: string;
+  readonly by: By;
+}
+
+/**
+ * The New space page. `stage`: "write" (the composer), "ask" (the line named a whole discipline: `question`
+ * offers focused Spaces to start with), "sketch" (the model is working, then the Space
+ * is saved: `phase` says which), or "failed" (why, and Try again or change the words). `open` is
+ * whether the page is shown: leaving it while the Space is being made does not stop the work.
+ */
+export interface NewSpaceState {
+  readonly open: boolean;
+  readonly goal: string;
+  readonly stage: "write" | "ask" | "sketch" | "failed";
+  /** At stage "ask": what to ask and the choices; `goal` is the learner's line it is about. */
+  readonly question: SpaceQuestion | null;
+  /** While sketching: "drafting" (the model is writing) or "saving" (it is being written to the record). */
+  readonly phase: "idle" | "drafting" | "saving";
+  /** What has arrived so far (the title once it has begun, the areas that have begun, the icon at the end). */
+  readonly title: string;
+  readonly icon: string | null;
+  readonly areas: readonly DraftArea[];
+  readonly error: WorkError | null;
+  /** Whether a Standard model is chosen: null until asked. */
+  readonly hasModel: boolean | null;
+  /** What the model has thought so far while it drafts, if the learner allows it (never kept; gone with the draft). */
+  readonly thoughts?: string;
+}
+
+/** The areas of a Space that has none being drafted: what has arrived, or why it stopped. */
+interface AreaDraftState {
+  readonly phase: "drafting" | "writing" | "failed";
+  readonly areas: readonly DraftArea[];
+  readonly error: WorkError | null;
+  /** What the model has thought so far, if the learner allows it. */
+  readonly thoughts?: string;
+}
+
+/** An area being opened: what has been drafted so far, or why it stopped. */
+interface OpeningState {
+  readonly phase: "queued" | "drafting" | "writing" | "failed";
+  readonly ideas: readonly IdeaDraft[];
+  readonly error: WorkError | null;
+  /** What the model has thought so far, if the learner allows it. */
+  readonly thoughts?: string;
+}
+
+/** An idea the learner is adding to an area: their words, the key points drafted so far, or why it stopped. */
+interface AddingState {
+  readonly phase: "drafting" | "writing" | "failed";
+  /** The learner's name for the idea and their line on it, as they will be kept and as Try again sends them. */
+  readonly title: string;
+  readonly about: string;
+  readonly keyPoints: readonly string[];
+  readonly error: WorkError | null;
+  /** What the model has thought so far, if the learner allows it. */
+  readonly thoughts?: string;
+}
+
+/** An added area's or idea's name the reply tidied: what was saved, and the learner's own, which `keepName` puts back. */
+interface Tidied {
+  readonly space: SpaceId;
+  readonly saved: string;
+  readonly learner: string;
+  /** Why the learner's own could not be put back (the Space has another of that name now). */
+  readonly problem?: string;
+}
+
+/** The Spaces' work in progress, as the UI draws it. */
+export interface SpaceWork {
+  readonly newSpace: NewSpaceState;
+  /** Something to tell once about work that finished without writing (an area opened somewhere else meanwhile); cleared by `dismissNotice`. */
+  readonly notice: string | null;
+  /** Areas being opened, by id. An area not here is not being opened. */
+  readonly opening: Readonly<Record<string, OpeningState>>;
+  /** Spaces whose areas are being drafted, by id. */
+  readonly areaDrafts: Readonly<Record<string, AreaDraftState>>;
+  /** Ideas being added, by the id of their area. */
+  readonly adding: Readonly<Record<string, AddingState>>;
+  /** Added areas and ideas whose name the reply tidied, by their id, until kept or put away. */
+  readonly tidied: Readonly<Record<string, Tidied>>;
+}
 
 /** What the jobs of each kind show, by area or Space (a big picture being written shows nothing). */
 type Shown = Pick<SpaceWork, "opening" | "adding" | "areaDrafts">;

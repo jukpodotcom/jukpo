@@ -9,7 +9,7 @@
  * ideas than an area keeps is cut, and the learner told; and that once the ideas are written the lessons ahead are
  * told of (`areaWritten`) and bridges are proposed.
  */
-import { SANE_IDEAS, type IdeaDraft } from "../drafting";
+import { SANE_IDEAS, type Drafting, type IdeaDraft } from "../drafting";
 import { line, sentence } from "../drafting/text";
 import type { AreaId, SpaceId } from "../ids";
 import { workError } from "../learner-message";
@@ -17,9 +17,29 @@ import type { LearningRecord } from "../record/record";
 import { REFUSED, refusal, type Job, type WorkStore } from "./jobs";
 import { ADD_LIMITS, newAreaProblem } from "./names";
 import type { Overview } from "./overview";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
-export function createAreaWork(store: WorkStore, deps: WorkDeps, overview: Overview): Pick<SpaceWorkApi, "openArea" | "stopOpening" | "addArea"> {
+/** Opening areas, and adding the learner's own. */
+export interface AreaWork {
+  /** Drafts the ideas of an area and writes them. Does nothing if the area is being opened or already has ideas. */
+  openArea(space: SpaceId, area: AreaId): Promise<void>;
+  /** Ends an area's draft; nothing is written. */
+  stopOpening(area: AreaId): void;
+  /**
+   * Adds the learner's own area, after the last, with what it should cover, and opens it (its ideas are drafted as for any
+   * area, with the same Stop, failure and Try again). Answers the new area, or why nothing was written (the name, or the save).
+   */
+  addArea(space: SpaceId, words: { title: string; covers: string }): Promise<{ area: AreaId } | { problem: string }>;
+}
+
+/** What opening areas is given: the drafts, the record, who hears it change, and who hears an area's ideas written (must not throw). */
+interface AreaWorkDeps {
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  changed(): Promise<void>;
+  areaWritten?(space: SpaceId, area: AreaId): void;
+}
+
+export function createAreaWork(store: WorkStore, deps: AreaWorkDeps, overview: Pick<Overview, "proposeBridges">): AreaWork {
   const { set, put, show } = store;
   /** The line each Space's areas are opened in, and how many of its areas are running or waiting in it. */
   const lines = new Map<SpaceId, { tail: Promise<void>; waiting: number }>();

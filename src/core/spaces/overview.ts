@@ -11,20 +11,37 @@
  * What a caller may rely on: neither throws or reports a failure (nobody waits for them); forgetting the Space ends
  * its big picture's job.
  */
-import { shortlist } from "../drafting";
+import { shortlist, type Drafting } from "../drafting";
 import type { AreaId, SpaceId } from "../ids";
-import { nearSpace } from "../models/models";
+import { nearSpace, type Models } from "../models/models";
 import type { LearningRecord } from "../record/record";
 import { UNSORTED } from "../record/replay";
 import type { WorkStore } from "./jobs";
-import type { SpaceWorkApi, WorkDeps } from "./spaces";
 
-export interface Overview extends Pick<SpaceWorkApi, "ensureOverview"> {
+export interface Overview {
+  /**
+   * Writes the Space's big picture if it has none: drafts it, and saves it only if the Space still has none then (two windows asking
+   * write one). It is part of making the Space, so it is started the moment a Space (or a Space's first areas) is written, as the
+   * learner's own work (asked for): it runs with Prepare ahead off and finishes wherever they go, but the Space never waits for it.
+   * Nothing is shown on the page and a failure is not reported: opening the Space's page or its next Start asks again. Opening the
+   * page is the app's guess, so it asks `ahead` (prepared ahead: not at all with Prepare ahead off); an ask that comes while one
+   * prepared ahead waits or runs makes it the learner's.
+   */
+  ensureOverview(space: SpaceId, ahead?: boolean): Promise<void>;
   /** The Fast tier chooses among the pairs the core shortlisted between this Space and the others; asks nothing for no pairs. */
   proposeBridges(record: LearningRecord, space: SpaceId, area: AreaId): Promise<void>;
 }
 
-export function createOverview(store: WorkStore, deps: WorkDeps): Overview {
+/** What the work beside the learner's is given: the model's settings, the drafts, the record, who hears it change, and the Space on screen (null: none; without it, every Space counts as on screen). */
+interface OverviewDeps {
+  models: Pick<Models, "workSettings" | "refreshWork">;
+  drafting: Drafting;
+  record(): LearningRecord | null;
+  changed(): Promise<void>;
+  shown?(): SpaceId | null;
+}
+
+export function createOverview(store: WorkStore, deps: OverviewDeps): Overview {
   const distance = (space: SpaceId) => nearSpace(space, deps);
 
   return {
