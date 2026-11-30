@@ -26,6 +26,8 @@ async function start(scratch: string) {
       settings.models.tiers.deep = { provider: "codex", model: "gpt-5.5@low" };
       await writeFile(file, JSON.stringify(settings));
       await writeFile(join(h, "tasks.json"), JSON.stringify({ format: 1, tasks: { "idea.explain": { model: { provider: "antigravity", model: "gemini-pro" } } } }));
+      // Nothing prepared ahead: the work the tests wait out is the lesson the learner starts, and its questions.
+      await writeFile(join(h, "rules.json"), JSON.stringify({ background: false }));
       await seed(h, bare);
     },
   });
@@ -73,6 +75,8 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     await win.getByRole("button", { name: "Back to Space" }).click();
     await expect(pill.getByTestId("pill-phase")).toHaveText(/^\w+ · \d+ s$/, { timeout: 15_000 });
 
+    // Work the learner waits for ends with a brief "Lesson ready", wherever they are.
+    await expect(pill.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toContainText("Vnodes", { timeout: 60_000 });
     // Once nothing runs, the pill is quiet again (nothing moves).
     await expect(pill).toHaveAttribute("data-state-working", "no", { timeout: 60_000 });
     // It says so: the call that just finished is not shown as if it still ran (no line, no phase, no clock).
@@ -87,21 +91,6 @@ test("the pill is always there (quiet when idle), with one clock, opens into the
     await expect.poll(async () => JSON.parse(await readFile(join(launched.home, "appearance.json"), "utf8").catch(() => "{}")).activityPill).toBe(false);
     await expect(pill).toHaveCount(0);
     await expect.poll(() => pillSpace(win)).toBe("");
-  } finally {
-    await launched.close();
-    await rm(scratch, { recursive: true, force: true });
-  }
-});
-
-test("work the learner waits for ends with a brief “Lesson ready”", async () => {
-  const scratch = await scratchDir("jukpo-e2e-pill-done-");
-  const launched = await start(scratch);
-  try {
-    const win = await launched.app.firstWindow();
-    const pill = win.getByTestId("activity-pill");
-    await open(win, "Vnodes");
-    await win.getByRole("button", { name: "Start the lesson" }).click();
-    await expect(pill.getByTestId("pill-ended").filter({ hasText: "Lesson ready" })).toContainText("Vnodes", { timeout: 60_000 });
   } finally {
     await launched.close();
     await rm(scratch, { recursive: true, force: true });

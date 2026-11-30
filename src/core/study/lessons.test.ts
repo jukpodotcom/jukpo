@@ -425,6 +425,23 @@ describe("the first bank is only what a first practice needs", () => {
     await w.lessons.idle();
     expect(tasks(w.calls).filter((t) => t === "bank.refill")).toEqual([]);
   });
+
+  it("the rest of the bank asked for again and again while it is written (I already know this, pressed meanwhile) is one call, which brings every key point a transfer case", async () => {
+    const w = await world({ reply: small, hold: ["bank.refill"] });
+    const id = await w.idea("Light capture");
+    w.lessons.focus(id as never);
+    await w.lessons.ensure(w.sid, id);
+    expect(tasks(w.calls)).not.toContain("bank.refill");
+    const asks = [w.lessons.maintain(w.sid, id, true), w.lessons.maintain(w.sid, id, true)];
+    await vi.waitFor(() => expect(tasks(w.calls)).toContain("bank.refill"));
+    asks.push(w.lessons.maintain(w.sid, id, true), w.lessons.maintain(w.sid, id, true));
+    await w.tick();
+    await w.release();
+    await Promise.all(asks);
+    await w.lessons.idle();
+    expect(tasks(w.calls).filter((t) => t === "bank.refill")).toHaveLength(1);
+    expect((await w.view(id)).keyPoints.every((k) => k.bank.some((q) => q.type === "transfer"))).toBe(true);
+  });
 });
 
 describe("preparing what the learner meets next, in order", () => {
@@ -1597,6 +1614,10 @@ describe("work asked for always finishes, wherever the learner goes", () => {
         expect(mine.filter((c) => c.task === "idea.bank")).toHaveLength(1);
         expect(w.stops).toEqual([]);
         expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+        // What the activity list shows: each of Alpha's calls ended once, as done (a stop or a failure would show here, a restart as a second call).
+        const ended = w.models.activity.view().recent.filter((c) => c.about.idea === id);
+        expect(ended.map((c) => [c.task, c.outcome?.kind]).sort()).toEqual([["idea.bank", "done"], [LESSON_TASK, "done"]]);
+        expect(w.models.activity.view().running).toEqual([]);
       });
     }
   }

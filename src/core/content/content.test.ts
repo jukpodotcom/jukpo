@@ -23,3 +23,26 @@ describe("what is a marker line", () => {
     expect(parseLesson(text)?.cards).toEqual([{ card: C, text: "Body" }]);
   });
 });
+
+describe("a lesson kept before lessons were set out in paragraphs", () => {
+  it("is read with its one-sentence paragraphs joined, in the opener and the cards, its list and lead-in kept", () => {
+    const opener = "Imagine three servers that must agree on one log.\n\nAny of them may crash at any moment.\n\nHow could they still agree on what happened?";
+    const card = [
+      "Under normal operation, one node is the leader.",
+      "Most nodes are followers.",
+      "Followers remain passive.",
+      "Key rules for a follower:",
+      "- It never sends requests on its own.\n- It redirects clients to the leader.",
+      "If a follower hears nothing, it becomes a candidate.",
+      "It then asks the others for their votes.",
+    ].join("\n\n");
+    const kept = parseLesson(lessonMarkdown({ opener: { kind: "problem", text: opener }, cards: [{ card: C, text: card }] }))!;
+    expect(kept.opener.text).toBe("Imagine three servers that must agree on one log. Any of them may crash at any moment. How could they still agree on what happened?");
+    expect(kept.cards[0]!.text.split("\n\n")).toEqual([
+      "Under normal operation, one node is the leader. Most nodes are followers. Followers remain passive.",
+      "Key rules for a follower:",
+      "- It never sends requests on its own.\n- It redirects clients to the leader.",
+      "If a follower hears nothing, it becomes a candidate. It then asks the others for their votes.",
+    ]);
+  });
+});

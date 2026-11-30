@@ -50,7 +50,7 @@ const openSpace = async (win: Page, title: string) => {
   await expect(win.getByTestId("space-title")).toHaveText(title);
 };
 
-test("a day of a Space's grid opens its History at that day; picking it again, or ×, shows every day", async () => {
+test("a day of the grid opens History at that day, a Space's from its page and every Space's from Home; picking it again, or ×, shows every day", async () => {
   const { app, close } = await launch({ before: seeded });
   try {
     const win = await app.firstWindow();
@@ -83,6 +83,22 @@ test("a day of a Space's grid opens its History at that day; picking it again, o
     await expect(days(win)).toHaveCount(1);
     await win.getByRole("button", { name: "Show every day" }).click();
     await expect(days(win)).toHaveCount(14);
+
+    // Home's grid: every Space's History at that day, each line with its Space's tile and name.
+    await win.locator("aside").getByRole("button", { name: "Home", exact: true }).click();
+    await cell(win, dayOf(noon(25))).click();
+    await expect(win.getByTestId("history-title")).toContainText("Home");
+    await expect(days(win)).toHaveCount(1);
+    await expect(win.getByTestId("history-space").first()).toContainText("Baking");
+    await expect(win.getByTestId("history-space").first().locator("[data-tile]")).toHaveCount(1);
+    await win.getByRole("button", { name: "Show every day" }).click();
+    await expect(days(win)).toHaveCount(14);
+    await shot(win, "history-all-spaces");
+    // Home's "Show all history" too.
+    await win.getByTestId("history-title").getByRole("button").click();
+    await win.getByRole("button", { name: "Show all history" }).click();
+    await expect(days(win)).toHaveCount(14);
+    await expect(win.getByTestId("history-day")).toHaveCount(0);
   } finally {
     await close();
   }
@@ -133,29 +149,6 @@ test("Show all history opens every day, a page at a time with month headings; th
     await expect(days(win)).toHaveCount(20);
     const scroller = win.getByTestId("history").evaluateHandle((el) => el.closest(".overflow-y-auto")!);
     await expect.poll(async () => (await scroller).evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  } finally {
-    await close();
-  }
-});
-
-test("a day of Home's grid opens every Space's History at that day, each line with its Space's tile and name", async () => {
-  const { app, close } = await launch({ before: seeded });
-  try {
-    const win = await app.firstWindow();
-    await windowUp(win);
-    await cell(win, dayOf(noon(25))).click();
-    await expect(win.getByTestId("history-title")).toContainText("Home");
-    await expect(days(win)).toHaveCount(1);
-    await expect(win.getByTestId("history-space").first()).toContainText("Baking");
-    await expect(win.getByTestId("history-space").first().locator("[data-tile]")).toHaveCount(1);
-    await win.getByRole("button", { name: "Show every day" }).click();
-    await expect(days(win)).toHaveCount(14);
-    await shot(win, "history-all-spaces");
-    // Home's "Show all history" too.
-    await win.getByTestId("history-title").getByRole("button").click();
-    await win.getByRole("button", { name: "Show all history" }).click();
-    await expect(days(win)).toHaveCount(14);
-    await expect(win.getByTestId("history-day")).toHaveCount(0);
   } finally {
     await close();
   }

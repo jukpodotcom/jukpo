@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
 import { cardsKey, hintMode, recentRead, setShown, ideaKey, spaceKey, type Reads } from "../notes/reads";
 import { DEFAULT_RULES } from "../learning/rules";
+import { learningOf } from "../learning";
 import { openRecord } from "../record/record";
 import { createStudy } from "./study";
 import type { LessonReport, Lessons, ReportAnswer } from "./lessons";
@@ -50,9 +51,11 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     hide: (i: never) => { reads$ = setShown(reads$, cardsKey(i), false, port.time.now); },
     recent: (s: never, i: never) => recentRead(reads$, [spaceKey(s), ideaKey(i), cardsKey(i)], port.time.now, 30 * 60_000),
   };
+  // The grader's news (a grade landed) is told to whoever subscribed, when the test says so (`graded`).
+  const gradeHeard: (() => void)[] = [];
   const deps = {
     record: () => record, rules: () => options.rules ?? DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async (_s: string, offer: unknown) => void asked.propose.push(offer), busy: () => asked.busy },
-    grading: { answered: async () => undefined, flush: async () => undefined, subscribe: () => () => undefined },
+    grading: { answered: async () => undefined, flush: async () => undefined, subscribe: (heard: () => void) => (gradeHeard.push(heard), () => undefined) },
     reads, noteStarted: () => undefined, changed: async () => undefined,
   };
   const study = createStudy(deps as never);
@@ -60,7 +63,7 @@ async function world(options: { readDaysAgo?: number; typedFirst?: boolean; rule
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "right")!.id], false);
   };
-  return { port, space, idea, kp, study, spaceId, right, deps, asked, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen };
+  return { port, space, idea, kp, study, spaceId, right, deps, asked, record, setReads: (r: Reads) => { reads$ = r; }, reads: () => reads$, hints: () => seen, graded: () => gradeHeard.forEach((h) => h()) };
 }
 
 describe("studying an idea", () => {
@@ -440,7 +443,8 @@ describe("a typed answer", () => {
     await settle();
     expect(ask()).toMatchObject({ stage: "marking", sent: "Only the keys next to it move" });
     await w.study.marked({ by: { kind: "learner" }, points: Object.fromEntries([[w.kp, { mark: "gotIt" }]]) } as never);
-    expect(ask()).toMatchObject({ stage: "answered" });
+    // Answered on the learner's marks alone: the model is still to read it ("The grader will read it later."), and is not reading it now.
+    expect(ask()).toMatchObject({ stage: "answered", pending: true, reading: false, typed: [expect.objectContaining({ learner: "gotIt" })] });
     expect((await evidence())[0]!.grades).toHaveLength(1);
     expect(await evidence()).toHaveLength(1);
   });
@@ -471,6 +475,32 @@ describe("I already know this", () => {
     expect(step.missed).not.toBeNull();
     await w.study.lessonAtMissed();
     expect(w.study.state()!.step).toMatchObject({ kind: "card" });
+  });
+
+  it("a run whose last typed answer is graded after Finish says it is still read, then passes once the grade lands, and the idea is Holding", async () => {
+    const w = await world();
+    await w.study.open(w.spaceId, w.idea);
+    await w.study.knowIt();
+    for (;;) {
+      const step = w.study.state()!.step as unknown as { kind: string; ask: { question: { form: string }; attempt: never } | null };
+      expect(step.kind).toBe("know");
+      if (step.ask!.question.form === "tap") {
+        await w.right();
+        await w.study.next();
+        continue;
+      }
+      await w.study.sendTyped("Only nearby keys move, and nothing else.", false);
+      const attempt = (w.study.state()!.step as unknown as { ask: { attempt: never } }).ask.attempt;
+      // Finish before the model has read it: the run waits for the grade, it is not judged on the pick alone.
+      await w.study.next();
+      expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "reading" });
+      await w.space.addGrade(attempt, { by: { kind: "model", ...MODEL }, points: { [w.kp]: { mark: "gotIt", quote: "Only nearby keys move" } } } as never);
+      w.graded();
+      await settle();
+      break;
+    }
+    expect(w.study.state()!.step).toMatchObject({ kind: "know", result: "passed" });
+    expect(learningOf(await w.space.state(), DEFAULT_RULES, w.port.time.now).ideas.get(w.idea)!.level).toBe("holding");
   });
 });
 

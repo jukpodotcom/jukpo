@@ -121,7 +121,17 @@ test("nothing in a note's diagram acts: click handlers, init directives and HTML
     // Either drawn without any of it, or shown as source: never acting.
     const result = content.getByTestId("note-diagram").or(content.getByTestId("note-diagram-failed"));
     await expect(result).toBeVisible({ timeout: 15_000 });
-    await win.waitForTimeout(500);
+    // Nothing is still being drawn, and a load of the hostile image's own URL, asked for now, has ended: the onerror of any
+    // such image made earlier (even out of the page, as Mermaid measures) would have run before it.
+    await expect(content.getByTestId("note-diagram-loading")).toHaveCount(0);
+    await win.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const probe = new Image();
+          probe.onerror = probe.onload = () => done();
+          probe.src = "x";
+        }),
+    );
     const diagram = content.getByTestId("note-diagram");
     if (await diagram.count()) {
       expect(await diagram.locator("script, img, a, [onclick], [onerror], foreignObject").count()).toBe(0);

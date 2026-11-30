@@ -1,12 +1,13 @@
 /**
  * Settings › Model › Customize by task, against a fake `claude`: a task moved to a model of its own and given instructions of
- * the learner's sends exactly that (the chosen model, their instructions, then the fixed contract); Reset puts each back, and
- * Reset all puts every task back. What is kept is the device folder's tasks.json, never the record.
+ * the learner's is kept in the device folder's tasks.json, never the record; a save that fails keeps the editor open; Reset
+ * puts each back, and Reset all puts every task back. That a request then carries the chosen model, the learner's
+ * instructions and the fixed contract last is the core's (src/core/models/models.test.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { assemble, fixedPart } from "../../src/core/models/tasks";
+import { fixedPart } from "../../src/core/models/tasks";
 import { TASKS } from "../../src/core/tasks";
 import { installFakeClaude } from "../../src/desktop/models/fake-claude";
 import { launch } from "../support/launch";
@@ -15,14 +16,13 @@ import { scratchDir } from "../support/scratch";
 
 test.setTimeout(90_000);
 
-const SPACE = JSON.stringify({ title: "Knots", contexts: ["a boat", "a climbing wall", "a camp", "a garden", "a warehouse", "a kitchen"], areas: [{ title: "Basic knots", afterThis: "Tie the basic knots." }] });
 const MINE = "You start a learner's Space, and you name it like a sailor would.";
 
 async function setUp() {
   const scratch = await scratchDir("jukpo-e2e-tasks-");
   const bin = join(scratch, "fakebin");
-  // Told apart by the user message, so it answers whatever the learner's instructions say.
-  const claude = await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: [{ when: "What I want to learn", reply: [SPACE] }] });
+  // Asked nothing: it only has to be there, logged in, for Claude's models to be offered.
+  await installFakeClaude(bin, { auth: { loggedIn: true, email: "a@b.c", subscriptionType: "pro" }, replies: [] });
   const home = join(scratch, "fakehome");
   await mkdir(home, { recursive: true });
   const launched = await launch({
@@ -32,7 +32,7 @@ async function setUp() {
       await writeFile(join(h, "settings.json"), `${JSON.stringify({ models: { tiers: { standard: { provider: "claude", model: "sonnet" }, fast: { provider: "claude", model: "haiku" } } } })}\n`);
     },
   });
-  return { ...launched, claude, done: async () => (await launched.close(), await rm(scratch, { recursive: true, force: true })) };
+  return { ...launched, done: async () => (await launched.close(), await rm(scratch, { recursive: true, force: true })) };
 }
 
 const row = (win: Page, task: string) => win.locator(`[data-task="${task}"]`);
@@ -48,21 +48,8 @@ async function openCustomize(win: Page) {
   await expect(win.getByTestId("task-list")).toBeVisible();
 }
 
-/** Makes a Space, which runs the "Start a Space" task, and returns what the fake claude was asked for it. */
-async function startSpace(win: Page, claude: Awaited<ReturnType<typeof installFakeClaude>>, goal: string) {
-  const before = (await claude.calls()).length;
-  await win.getByRole("button", { name: "Home", exact: true }).click();
-  await win.getByRole("button", { name: "New space", exact: true }).click();
-  await win.getByRole("textbox", { name: "What do you want to learn?" }).fill(goal);
-  await win.getByRole("button", { name: "Create space" }).click();
-  await expect(win.getByTestId("space-title")).toHaveText("Knots", { timeout: 20_000 });
-  const call = (await claude.calls()).slice(before).find((c) => c.input?.includes(goal));
-  expect(call).toBeDefined();
-  return { model: call!.args[call!.args.indexOf("--model") + 1], system: call!.system ?? "" };
-}
-
-test("a task moved to its own model with the learner's instructions sends exactly that, with the fixed contract last; Reset puts each back, and Reset all every task", async () => {
-  const { app, home, claude, done } = await setUp();
+test("a task given the learner's instructions and its own model keeps them in tasks.json; a failed save keeps the editor open; Reset puts each back, and Reset all every task", async () => {
+  const { app, home, done } = await setUp();
   try {
     const win = await app.firstWindow();
     await win.setViewportSize({ width: 1440, height: 900 });
@@ -75,15 +62,6 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect(row(win, "bridge.suggest").getByTestId("runs-on")).toHaveText("Fast · Haiku · Claude");
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toHaveCount(0);
 
-    // The model: Claude › Opus for this one task.
-    await row(win, "space.create").getByRole("button", { name: "Start a Space: model" }).click();
-    // The submenu opens by the keyboard: hovering is not a click, and a display with no pointer (a virtual one) never hovers.
-    await win.getByRole("menuitem", { name: "Claude" }).focus();
-    await win.keyboard.press("ArrowRight");
-    await win.getByRole("menuitemradio", { name: "Opus" }).click();
-    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Its own model · Opus · Claude");
-    await expect(row(win, "space.create").getByText("Changed", { exact: true })).toBeVisible();
-
     // The instructions: the default to edit, the contract read-only below, a count against the cap.
     await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
     const editor = win.getByRole("dialog", { name: "Start a Space" });
@@ -95,20 +73,36 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect(editor.getByTestId("instructions-count")).toHaveText(`${MINE.length} / 8,000`);
     await editor.getByRole("button", { name: "Show the default" }).click();
     await expect(editor.getByTestId("default-instructions")).toHaveText(space.prompt.instructions);
+
+    // The device folder cannot be written to: the save fails, and the editor stays open with the text and says why.
+    await chmod(home, 0o500);
+    try {
+      await editor.getByRole("button", { name: "Save" }).click();
+      await expect(editor.getByRole("alert")).toBeVisible();
+      await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(MINE);
+      await shot(win, "customize-save-failed");
+    } finally {
+      await chmod(home, 0o700);
+    }
+    expect(await tasksFile(home)).toEqual({});
+    // Once it can be written, the same draft saves and the editor closes.
     await editor.getByRole("button", { name: "Save" }).click();
     await expect(editor).toHaveCount(0);
     await expect(row(win, "space.create").getByTestId("runs-on")).toContainText("your instructions");
+    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
+
+    // The model: Claude › Opus for this one task.
+    await row(win, "space.create").getByRole("button", { name: "Start a Space: model" }).click();
+    // The submenu opens by the keyboard: hovering is not a click, and a display with no pointer (a virtual one) never hovers.
+    await win.getByRole("menuitem", { name: "Claude" }).focus();
+    await win.keyboard.press("ArrowRight");
+    await win.getByRole("menuitemradio", { name: "Opus" }).click();
+    await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Its own model · Opus · Claude · your instructions");
+    await expect(row(win, "space.create").getByText("Changed", { exact: true })).toBeVisible();
     await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { model: { provider: "claude", model: "opus" }, instructions: MINE } });
     await shot(win, "customize-by-task-changed");
 
-    // What the model is sent: the chosen model, the learner's instructions, then the whole contract.
-    const custom = await startSpace(win, claude, "tying knots");
-    expect(custom.model).toBe("opus");
-    // (The provider adds its own line after it, asking for JSON alone.)
-    expect(custom.system.startsWith(`${MINE}\n\n${fixedPart(space.prompt)}`)).toBe(true);
-
     // Reset, the model and the instructions each on its own.
-    await openCustomize(win);
     await row(win, "space.create").getByRole("button", { name: "Start a Space: model" }).click();
     await win.getByRole("menuitemradio", { name: "Default (Standard)" }).click();
     await expect(row(win, "space.create").getByTestId("runs-on")).toHaveText("Standard · Sonnet · Claude · your instructions");
@@ -122,12 +116,8 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect(editor).toHaveCount(0);
     await expect(row(win, "space.create").getByText("Changed", { exact: true })).toHaveCount(0);
     await expect.poll(() => tasksFile(home)).toEqual({});
-    const reset = await startSpace(win, claude, "more knots");
-    expect(reset.model).toBe("sonnet");
-    expect(reset.system.startsWith(assemble(space.prompt))).toBe(true);
 
     // Closing with unsaved text asks first.
-    await openCustomize(win);
     await row(win, "idea.ask").getByRole("button", { name: "Answer your question: instructions" }).click();
     const ask = win.getByRole("dialog", { name: "Answer your question" });
     await ask.getByRole("textbox", { name: "Instructions" }).fill("Answer in one sentence.");
@@ -162,37 +152,6 @@ test("a task moved to its own model with the learner's instructions sends exactl
     await expect.poll(() => tasksFile(home)).toEqual({});
     // Nothing of it is in the record.
     expect(await readFile(join(home, "record", "tasks.json"), "utf8").catch(() => null)).toBeNull();
-  } finally {
-    await done();
-  }
-});
-
-test("instructions that cannot be saved keep the editor open with the text and say why; saving again once it can closes it", async () => {
-  const { app, home, done } = await setUp();
-  try {
-    const win = await app.firstWindow();
-    await win.setViewportSize({ width: 1440, height: 900 });
-    await openCustomize(win);
-    await row(win, "space.create").getByRole("button", { name: "Start a Space: instructions" }).click();
-    const editor = win.getByRole("dialog", { name: "Start a Space" });
-    await editor.getByRole("textbox", { name: "Instructions" }).fill(MINE);
-
-    // The device folder cannot be written to: the save fails.
-    await chmod(home, 0o500);
-    try {
-      await editor.getByRole("button", { name: "Save" }).click();
-      await expect(editor.getByRole("alert")).toBeVisible();
-      await expect(editor.getByRole("textbox", { name: "Instructions" })).toHaveValue(MINE);
-      await shot(win, "customize-save-failed");
-    } finally {
-      await chmod(home, 0o700);
-    }
-    expect(await tasksFile(home)).toEqual({});
-
-    // Once it can be written, the same draft saves and the editor closes.
-    await editor.getByRole("button", { name: "Save" }).click();
-    await expect(editor).toHaveCount(0);
-    await expect.poll(() => tasksFile(home)).toEqual({ "space.create": { instructions: MINE } });
   } finally {
     await done();
   }

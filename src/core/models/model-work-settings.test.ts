@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_WORK_SETTINGS, isWorkSettings, mergeWorkSettings, parseWorkSettings } from "./model-work-settings";
+import { createModels } from "./models";
+import { TASKS } from "../tasks";
+import { fakePort } from "../testing/fake-port";
 
 describe("per-device model work settings", () => {
   it("uses defaults for missing, malformed and non-object files", () => {
@@ -32,5 +35,14 @@ describe("per-device model work settings", () => {
     const settings = { callsAtOnce: 5, prepareAhead: true };
     expect(JSON.parse(mergeWorkSettings('{"format":1,"prepareAhead":2,"callsAtOnce":2}', settings))).toEqual({ format: 1, prepareAhead: 2, callsAtOnce: 5, background: true });
     for (const text of ["{", "[1]", "3"]) expect(JSON.parse(mergeWorkSettings(text, settings))).toEqual({ callsAtOnce: 5, background: true });
+  });
+
+  it("are kept in the device folder: another Models on the same device, as after a restart, reads them back", async () => {
+    const port = fakePort();
+    const before = createModels(port.models, TASKS, port.device);
+    expect(await before.workSettings()).toEqual(DEFAULT_WORK_SETTINGS);
+    await before.setWorkSettings({ callsAtOnce: 6, prepareAhead: false });
+    const after = createModels(port.models, TASKS, port.device);
+    expect(await after.workSettings()).toEqual({ callsAtOnce: 6, prepareAhead: false });
   });
 });

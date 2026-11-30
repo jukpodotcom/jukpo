@@ -1,7 +1,8 @@
 /**
- * Narrowing at entry, against the fake model: a line that names a whole discipline ("Chemistry") comes back as a
- * question; a pick, Keep, words of their own and the keys 1 to 4 and Esc each lead on without asking again, and a
- * focused line is mapped with no question.
+ * Narrowing at entry, the window's part, against the fake model: a line that names a whole discipline ("Chemistry")
+ * comes back as a question; words of their own are sent with Enter (digits in the box are words), the keys 1 to 4 pick,
+ * and Esc goes back to the words. That a pick, Keep or words lead on without asking again, and that a focused line is
+ * mapped with no question, is the core's (src/core/spaces/spaces.test.ts, "narrowing a whole discipline at entry").
  */
 import { rm } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
@@ -35,28 +36,6 @@ async function write(win: Page, line: string) {
 
 const question = (win: Page) => win.getByTestId("space-question");
 
-test("a whole discipline asks which part first, and picking one makes that Space", async () => {
-  await withModel(async (win) => {
-    await write(win, "Chemistry");
-    await expect(question(win)).toHaveText("Which part of chemistry do you want to start with?");
-    const choices = page(win).getByRole("group", { name: "Choices" }).getByRole("button");
-    await expect(choices).toHaveText(["1General chemistry", "2Organic chemistry", "3Physical chemistry", "4Biochemistry"]);
-    await choices.nth(1).click();
-    await expect(page(win)).toHaveCount(0, { timeout: patiently(15_000) });
-    await expect.poll(() => spaceRows(win)).toEqual(["Organic chemistry"]);
-  });
-});
-
-test("Keep maps the broad line as it is, without a second question", async () => {
-  await withModel(async (win) => {
-    await write(win, "Chemistry");
-    await expect(question(win)).toBeVisible();
-    await page(win).getByRole("button", { name: "Keep “Chemistry”" }).click();
-    await expect(page(win)).toHaveCount(0, { timeout: patiently(15_000) });
-    await expect.poll(() => spaceRows(win)).toEqual(["Chemistry"]);
-  });
-});
-
 test("Say it another way sends their words with Enter and makes that Space", async () => {
   await withModel(async (win) => {
     await write(win, "Chemistry");
@@ -72,16 +51,12 @@ test("Say it another way sends their words with Enter and makes that Space", asy
   });
 });
 
-test("Esc goes back to the words, which are kept, and the line is not asked about again", async () => {
+test("Esc goes back to the words, which are kept", async () => {
   await withModel(async (win) => {
     await write(win, "Chemistry");
     await expect(question(win)).toBeVisible();
     await win.keyboard.press("Escape");
     await expect(page(win).getByRole("textbox", { name: "What do you want to learn?" })).toHaveValue("Chemistry");
-    // The same line is not asked about again: it is mapped.
-    await page(win).getByRole("button", { name: "Create space" }).click();
-    await expect(page(win)).toHaveCount(0, { timeout: patiently(15_000) });
-    await expect.poll(() => spaceRows(win)).toEqual(["Chemistry"]);
   });
 });
 
@@ -93,13 +68,5 @@ test("the key 2 picks the second choice", async () => {
     await win.keyboard.press("2");
     await expect(page(win)).toHaveCount(0, { timeout: patiently(15_000) });
     await expect.poll(() => spaceRows(win)).toEqual(["Organic chemistry"]);
-  });
-});
-
-test("a focused subject is mapped with no question", async () => {
-  await withModel(async (win) => {
-    await write(win, "Organic chemistry for the MCAT");
-    await expect(page(win)).toHaveCount(0, { timeout: patiently(15_000) });
-    await expect.poll(() => spaceRows(win)).toEqual(["Photosynthesis"]);
   });
 });

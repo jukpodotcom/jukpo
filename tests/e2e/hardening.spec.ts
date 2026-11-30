@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Port } from "../../src/core/port";
 import { DEVICE_VISIBLE } from "../../src/core/device/device-files";
 import { launch } from "../support/launch";
-import { windowUp } from "../support/ui";
+import { recordNames, windowUp } from "../support/ui";
 
 declare global {
   interface Window {
@@ -11,11 +11,18 @@ declare global {
   }
 }
 
-test("the renderer can only call the port, with valid arguments, and cannot navigate or open windows", async () => {
+test("the renderer can only call the port, with valid arguments, and cannot navigate or open windows; the record's summary travels UI -> core -> port -> adapter and back", async () => {
   const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
     await windowUp(win);
+    // The round trip, before anything below writes: the record the launch made, read through the port. The renderer has no Node.
+    expect(await recordNames(win)).toEqual(["hello.txt", "jukpo-record.json", "notes"]);
+    expect(await win.title()).toBe("Jukpo");
+    expect(await win.evaluate(() => typeof (globalThis as { require?: unknown }).require)).toBe("undefined");
+    await win.screenshot({ path: "test-results/round-trip.png" });
+    // Without JUKPO_DIAGNOSTICS the window has no diagnostics page (models.spec.ts opens it with the flag).
+    await expect(win.getByTestId("diagnostics")).toHaveCount(0);
 
     expect(await win.evaluate(() => Object.keys(window.jukpo).sort())).toEqual(["clock", "device", "machine", "menu", "models", "random", "record", "shell", "updates", "window"]);
     // The right-click menu: one boolean in, which entry was chosen out.

@@ -1211,3 +1211,16 @@ it("sync recovering the window to Home leaves no Space on screen for lesson work
   expect(seen).toBe(0);
 });
 
+it("the Archive says how many whole days ago each Space was archived", async () => {
+  const port = fakePort({}, { now: Date.UTC(2026, 10, 1, 12) });
+  const { w } = await started(port);
+  const id = await named(w, "Old");
+  await w.archiveSpace(id);
+  await w.commitArchive();
+  port.time.now += 365 * 86_400_000 - 1;
+  await w.refresh();
+  expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Old", 364]]);
+  port.time.now += 1;
+  await w.refresh();
+  expect(w.snapshot().archive.map((t) => [t.entry.title, t.daysAgo])).toEqual([["Old", 365]]);
+});
