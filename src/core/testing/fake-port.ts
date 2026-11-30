@@ -173,6 +173,10 @@ export class FakeRecordFiles extends FakeFiles implements RecordFiles {
   put(path: string, text: string) {
     this.store.set(path, { text, modified: this.touch() });
   }
+  /** Deletes a file as a sync tool would (the core cannot): not a call of the core. */
+  drop(path: string) {
+    this.store.delete(path);
+  }
 }
 
 export class FakeDeviceFiles extends FakeFiles implements DeviceFiles {
