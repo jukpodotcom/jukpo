@@ -167,9 +167,9 @@ export interface Study {
    * (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and replaced; one that was not taught
    * stays and the lesson is written again to teach it; a card or the lesson is written again. `about` names the question (and the answer
    * to it, if it was answered) a report on a question is about, which is not always the one on screen (a card draws its answered checks
-   * above the one asked); without it, it is the question on screen.
+   * above the one asked); without it, it is the question on screen. True once the report is written, and the page is at the head.
    */
-  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<void>;
+  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<boolean>;
   /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /**
@@ -598,7 +598,7 @@ export function createStudy(deps: StudyDeps): Study {
     }),
 
     report: (what, on, note, about) => intent(async (c) => {
-      if (c.w.reporting) return;
+      if (c.w.reporting) return false;
       // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
       c.w.reporting = true;
       try {
@@ -614,7 +614,10 @@ export function createStudy(deps: StudyDeps): Study {
         const question = named?.question ?? (about && bank ? bankOf(bank.view).find((q) => q.id === about.question) : undefined);
         const attempt = about ? (about.attempt ?? named?.attempt ?? null) : (named?.attempt ?? null);
         // A question that is gone (told of, and in neither place) is nothing to report on.
-        if (on === "question" && about && !question) return void publish(c.g, { notice: QUESTION_GONE });
+        if (on === "question" && about && !question) {
+          publish(c.g, { notice: QUESTION_GONE });
+          return false;
+        }
         const card = look ? (look.kind === "card" ? (look.id ?? undefined) : undefined) : step.kind === "card" ? c.w.lesson?.cards[step.index]?.card : undefined;
         const objection: Objection =
           on === "question" && question ? { on: "question", idea, question: question.id, ...(attempt ? { attempt } : {}) }
@@ -628,10 +631,11 @@ export function createStudy(deps: StudyDeps): Study {
         const notice: Notice = answered === "capped" ? CAPPED : { kind: "reported", text: REPORTED[what][objection.on === "question" ? "question" : "lesson"] };
         await toHeadNow(c.g, { notice });
         settle();
+        return true;
       } finally {
         c.w.reporting = false;
       }
-    }),
+    }, false),
 
     size: (size) => intent(async (c) => {
       // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says why.

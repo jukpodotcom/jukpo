@@ -34,7 +34,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       port.time.now = NOW;
     }
   }
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
   // A Space whose state the study cannot read while `studyReads.fail`, as the idea session reads it to ask its question.
@@ -253,6 +253,20 @@ describe("a question that cannot be loaded", () => {
     w.studyReads.fail = false;
     await w.sittings.retry();
     expect(w.sittings.state()!.error).toBeNull();
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: { stage: "asking" } });
+  });
+});
+
+describe("a question reported in a sitting", () => {
+  it("is written, and the sitting goes on to its next step rather than waiting on a question that is gone", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    const reports = (await w.space.state()).areas[0]!.ideas.flatMap((i) => i.reports);
+    expect(reports).toEqual([expect.objectContaining({ what: "error", question: ask.question.id })]);
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:here"]);
     expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: { stage: "asking" } });
   });
 });

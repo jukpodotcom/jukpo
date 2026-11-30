@@ -130,6 +130,11 @@ export interface Sittings {
   stop(): Promise<void>;
   /** The page was left: the sitting ends, with nothing more said. */
   leave(): Promise<void>;
+  /**
+   * "This wasn't taught" or "Report an error" on the question the sitting is at (`about`: the question and its answer): once the
+   * report is written the question is over, and the visit goes on to its next step.
+   */
+  report(what: "notTaught" | "error", note: string, about: Parameters<Study["report"]>[3] & object): Promise<void>;
   /** After an error: plans again. */
   retry(): Promise<void>;
 }
@@ -512,6 +517,25 @@ export function createSittings(deps: SittingsDeps): Sittings {
           case "everything":
             return;
         }
+      } catch (e) {
+        fail(g, e);
+      } finally {
+        r.busy = false;
+      }
+    },
+
+    async report(what, note, about) {
+      const r = run;
+      const item = r?.item;
+      if (!r || !item || r.closing !== null || r.busy || (item.kind !== "question" && item.kind !== "reask" && item.kind !== "practice")) return;
+      const g = r.gen;
+      // Claimed as Next is: a press of Next while the report is written does not move the visit on a second time.
+      r.busy = true;
+      try {
+        if (!(await deps.study.report(what, "question", note, about))) return;
+        // The question is gone from the screen (and, reported as wrong, from the bank): its step is over, as after Next.
+        r.visit.done(item, []);
+        await advance(g);
       } catch (e) {
         fail(g, e);
       } finally {
