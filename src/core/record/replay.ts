@@ -360,7 +360,7 @@ export function view(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
  * evidence and criteria as unarchiving would bring them back (its status stays "archived"). Other Spaces are as `view` shows them:
  * a retired one lives on in its successors, and one deleted before the Archive existed never comes back. What erasing must leave
  * unchanged in every Space that stays. A "waiting" Space is empty here too, though it may show much once its create arrives: so
- * equal readings of one say nothing, and the erase check refuses while a Space that stays is waiting (record.ts, `keptReaders`).
+ * equal readings of one say nothing, and the erase check refuses while a Space that stays is waiting (erase.ts, `erasePlan`).
  */
 export function whole(fold: Fold, root: SpaceId, rules: Rules): SpaceState {
   const base = head(fold, root);

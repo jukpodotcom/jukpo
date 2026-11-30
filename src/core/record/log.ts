@@ -31,7 +31,7 @@ import type { Identity } from "../device/device";
 import { Fold } from "./fold";
 import { isId, newId, type DeviceId, type SpaceId } from "../ids";
 import { monthOf } from "./calendar";
-import type { Port } from "../port";
+import type { Port, RecordFiles } from "../port";
 
 const DAY = 86_400_000;
 
@@ -76,18 +76,21 @@ export async function* everyFileOfLogs(files: { list(path: string): Promise<{ na
   }
 }
 
+/** What a reader of logs needs of the record's files: `port.record`, or an adapter's own reads (erasure, erase.ts). */
+export type LogReads = Pick<RecordFiles, "list" | "readText">;
+
 /** One folder of logs: which files it has read, to what size. */
 class LogFolder {
   private readonly sizes = new Map<string, number>();
   readonly home: string;
   /** `space`: the Space whose log this is; none for the record's own. */
-  constructor(private readonly port: Port, private readonly space: SpaceId | undefined) {
+  constructor(private readonly files: LogReads, private readonly space: SpaceId | undefined) {
     this.home = homeOf(space);
   }
 
   /** Reads what changed and hands every parsed line to `sink`, an event marked with this folder's Space as the log it was read from. */
   async refresh(sink: (line: Parsed) => void): Promise<void> {
-    const files = this.port.record;
+    const files = this.files;
     for await (const { path, entry } of logFiles(files, this.home)) {
       if (this.sizes.get(path) === entry.size) continue;
       const text = await files.readText(path);
@@ -175,7 +178,7 @@ export class Scope {
     /** The folders of the replay set, as the fold knows it now, not yet read. */
     const unread = () => [space, ...this.seeds, ...(space ? this.fold.lineageOf(space) : [])].filter((member) => !this.folders.has(homeOf(member)));
     for (;;) {
-      for (const member of unread()) this.folders.set(homeOf(member), new LogFolder(this.port, member));
+      for (const member of unread()) this.folders.set(homeOf(member), new LogFolder(this.port.record, member));
       for (const folder of this.folders.values()) await folder.refresh(sink);
       // Read again only if what was read names a folder not yet read (a lineage found), not once more for every folder just added.
       let learned = unread().length > 0;
@@ -256,9 +259,9 @@ export class Scope {
 }
 
 /** Every line of one Space's logs as a fold takes it, an event marked with that Space as its log, repeats and unknown lines kept: what this log adds to any replay set it is in. */
-export async function readLines(port: Port, space: SpaceId): Promise<Parsed[]> {
+export async function readLines(files: LogReads, space: SpaceId): Promise<Parsed[]> {
   const out: Parsed[] = [];
-  await new LogFolder(port, space).refresh((line) => out.push(line));
+  await new LogFolder(files, space).refresh((line) => out.push(line));
   return out;
 }
 

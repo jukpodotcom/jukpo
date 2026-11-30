@@ -1,6 +1,7 @@
 /**
  * Erasing a Space from the record's files: the one rule every files adapter
- * applies (the desktop's, the test fake), so it is written once.
+ * applies (the desktop's, the test fake), and the one the record asks before
+ * it asks the port (`erasePlan`), so it is written once.
  *
  * The record's port has exactly one way to remove anything, `eraseSpace(id)`
  * (port.ts). It takes a Space's id, never a path, and removes `spaces/<id>/`
@@ -8,17 +9,26 @@
  * removes a byte it makes sure the record-wide marker `erased/<id>.json` is
  * there, writing it if it is not. It writes a marker only when the Space's own
  * logs show it archived, deleted, or split or merged away, hold nothing
- * from a newer Jukpo, and every Space it was split or merged into (which read
- * its logs) is marked already. Once a marker is there the request is always
+ * from a newer Jukpo, every Space it was split or merged into (which read
+ * its logs) is marked already, and no other Space of its lineage that stays
+ * reads them (`erasePlan`). Once a marker is there the request is always
  * granted: another device that has the marker but not yet the archive event
  * erases its copy all the same.
  *
+ * A Space reads every log of its lineage, not only those of the Spaces it came from: an edit made on a device that had not
+ * yet seen a split can put an area in one part while an idea in it was written to the other part's log. So whether a Space
+ * that stays reads a log is judged the one way that matters, its state with and without it, whole (an archived Space's
+ * content too, which unarchiving brings back). It is judged under the app's own learning rules, not this device's
+ * `rules.json`: the port cannot read the device's files, and the record and the port must decide alike.
+ *
  * When in doubt it does not erase: a marker whose bytes are not exactly a
  * marker's (torn, empty, a sync tool's placeholder) is no marker for erasing,
- * though it still stops writes into the folder; and every file under the
- * Space's `log/` is judged, however it is named (`everyFileOfLogs`), so a
- * newer Jukpo's line in a log laid out in a way this one does not read still
- * stops it.
+ * though it still stops writes into the folder; a marker write that loses to
+ * a file it did not write erases only if that file is exactly the marker;
+ * every file under the Space's `log/` is judged, however it is named
+ * (`everyFileOfLogs`), so a newer Jukpo's line in a log laid out in a way this
+ * one does not read still stops it; and a Space of its lineage still waiting
+ * for its create, which will read its logs once it arrives, keeps it.
  *
  * What must stay true, and what a caller may rely on:
  * - **The marker comes first.** A crash after it and before the folder is gone
@@ -35,12 +45,15 @@
  * Against a renderer that is not the app's (the port is a boundary), this
  * guards the files, not the learner's intent: such a renderer could append a
  * archive event first. What it cannot do is name a path, erase a Space whose
- * logs do not say it is gone, or write a marker by hand.
+ * logs do not say it is gone or that another Space still reads, or write a
+ * marker by hand.
  */
 import { Fold } from "./fold";
-import { parseLine } from "./events";
+import { parseLine, type Parsed } from "./events";
 import { isId, type SpaceId } from "../ids";
-import { everyFileOfLogs, spaceHome, SPACES_FOLDER } from "./log";
+import { everyFileOfLogs, readLines, spaceHome, SPACES_FOLDER, type LogReads } from "./log";
+import { view, whole } from "./replay";
+import { DEFAULT_RULES } from "../learning/rules";
 
 /** The record's folder of markers. */
 export const ERASED_FOLDER = "erased";
@@ -49,6 +62,16 @@ export const markerPath = (space: SpaceId): string => `${ERASED_FOLDER}/${space}
 export const markerText = (space: SpaceId): string => `${JSON.stringify({ format: 1, space })}\n`;
 /** Whether `text` is a marker for `space`: exactly its bytes, nothing torn or foreign. */
 export const isMarker = (space: SpaceId, text: string | null): boolean => text === markerText(space);
+
+/** Every file under `erased/` named for a Space, with its text (null if it went before it was read): a Space is erased only where `isMarker` says so. */
+export async function markerFiles(files: LogReads): Promise<{ space: SpaceId; text: string | null }[]> {
+  const out: { space: SpaceId; text: string | null }[] = [];
+  for (const e of await files.list(ERASED_FOLDER)) {
+    const space = e.kind === "file" && e.name.endsWith(".json") ? e.name.slice(0, -5) : null;
+    if (isId("s", space)) out.push({ space, text: await files.readText(markerPath(space)) });
+  }
+  return out;
+}
 
 /** A relative path as its segments, "." and ".." resolved; null if it climbs out of the root (the adapter refuses those anyway). */
 function segments(path: string): string[] | null {
@@ -104,10 +127,62 @@ export function eraseCheck(space: SpaceId, logTexts: Iterable<string>): EraseChe
   return { gone, newer: fold.unknownStructural, successors: fold.successorsOf(space) };
 }
 
+/** What Delete forever of a Space takes, and what stops it. */
+export interface ErasePlan {
+  /** The folders it erases, in the order the port must be asked: the Space's, then those of its lineage split or merged away into Spaces that go too or are gone. */
+  readonly ids: readonly SpaceId[];
+  /** The Spaces that stay yet read the logs of `ids`: what it was split or merged into, then any whose state would change without them. Nothing is erased while there is one. */
+  readonly readers: readonly SpaceId[];
+}
+
+/**
+ * What erasing `space` would take, from the record's files as they are now: one read of every Space's logs and the markers.
+ * Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too or
+ * gone; one that is live, archived, waiting, made by a newer Jukpo or without a folder is never taken, and is a reader if
+ * its state would change. The logs that stay are folded first in both folds compared, so the two meet every shared thing
+ * in the same order and equal states serialise alike.
+ */
+export async function erasePlan(files: LogReads, space: SpaceId): Promise<ErasePlan> {
+  const gone = new Set((await markerFiles(files)).filter((m) => isMarker(m.space, m.text)).map((m) => m.space));
+  const lines = new Map<SpaceId, Parsed[]>();
+  for (const dir of await files.list(SPACES_FOLDER)) if (dir.kind === "dir" && isId("s", dir.name)) lines.set(dir.name, await readLines(files, dir.name));
+  const foldOf = (members: readonly SpaceId[]) => {
+    const fold = new Fold();
+    for (const m of members) for (const line of lines.get(m) ?? []) fold.add(line);
+    return fold;
+  };
+  // Its lineage is linked by a split or a merge in some Space's log, its own or (for a split's part) its source's.
+  const lineage = foldOf([...lines.keys()]).lineageOf(space).filter((m) => !gone.has(m));
+  const members = foldOf([space, ...lineage]);
+  const successors = members.successorsOf(space).filter((m) => !gone.has(m));
+  if (successors.length > 0) return { ids: [space], readers: successors };
+  const ids: SpaceId[] = [space];
+  for (let more = true; more; ) {
+    more = false;
+    for (const m of lineage) {
+      if (ids.includes(m) || !lines.has(m)) continue;
+      const theirs = view(members, m, DEFAULT_RULES);
+      const into = members.successorsOf(m);
+      if ((theirs.status === "retired" || theirs.status === "deleted") && !theirs.readOnly && into.length > 0 && into.every((x) => gone.has(x) || ids.includes(x))) {
+        ids.push(m);
+        more = true;
+      }
+    }
+  }
+  const staying = lineage.filter((m) => !ids.includes(m));
+  const all = foldOf([...staying, ...ids]);
+  const kept = foldOf(staying);
+  // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
+  // now, so it is a reader until it can.
+  const readers = staying.filter((m) => {
+    const now = whole(all, m, DEFAULT_RULES);
+    return now.status === "waiting" || JSON.stringify(now) !== JSON.stringify(whole(kept, m, DEFAULT_RULES));
+  });
+  return { ids, readers };
+}
+
 /** What an adapter gives the rule: its own reads, a write that fails if the file is there, and the removal of one folder. */
-interface EraseOps {
-  readText(path: string): Promise<string | null>;
-  list(path: string): Promise<{ name: string; kind: "file" | "dir" }[]>;
+interface EraseOps extends LogReads {
   /** Writes the file only if nothing is there (true if it wrote). */
   writeAbsent(path: string, text: string): Promise<boolean>;
   /** Removes the folder and everything in it; succeeds if it is gone already. */
@@ -136,7 +211,9 @@ export async function eraseSpaceWith(ops: EraseOps, space: string): Promise<void
     if (!check.gone) throw new EraseRefused("NOT_ARCHIVED", space);
     if (check.newer) throw new EraseRefused("NEWER", space);
     for (const s of check.successors) if (!isMarker(s, await ops.readText(markerPath(s)))) throw new EraseRefused("STILL_READ", space);
-    await ops.writeAbsent(markerPath(space), markerText(space));
+    if ((await erasePlan(ops, space)).readers.length > 0) throw new EraseRefused("STILL_READ", space);
+    // A write that lost found a file that came in between (another device's marker, or something torn): only a marker erases.
+    if (!(await ops.writeAbsent(markerPath(space), markerText(space))) && !isMarker(space, await ops.readText(markerPath(space)))) throw new EraseRefused("MARKER_DAMAGED", space);
   }
   await ops.removeFolder(spaceHome(space));
 }

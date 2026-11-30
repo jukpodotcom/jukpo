@@ -12,11 +12,14 @@
  *
  * Hides: the file names, the card markers inside a lesson, the hash check, and
  * what to do with a file that is not what its name says. What a caller may rely on:
- * - `writeContent` puts the bytes under their hash, once; if the name is
- *   already taken by the same bytes that is success, and if it is taken by
- *   other bytes (a damaged file) the damaged one is copied to the device's
- *   `damaged/` and replaced by the right bytes (the expectation is exactly the
- *   damaged file, so a file that arrived since is never overwritten);
+ * - `writeContent` puts the bytes under their hash, once, and returns only
+ *   once they are there; if the name is already taken by the same bytes that
+ *   is success, and if it is taken by other bytes (a damaged file) the damaged
+ *   one is copied to the device's `damaged/` and replaced by the right bytes
+ *   (the expectation is exactly the damaged file, so a file that arrived since
+ *   is never overwritten). This replacement is the one rewrite of a record
+ *   file besides a note's (record.ts). A write that cannot be made throws, so
+ *   no event names it;
  * - `readContent` looks in every folder of the Space's replay set, and a file
  *   whose bytes do not match its name is copied to `damaged/` and read as absent,
  *   so the caller regenerates it;
@@ -28,6 +31,7 @@
  *   paragraphs reads as prose too; the file itself is never changed.
  */
 import { hashText, type Hash } from "../record/sha256";
+import { RecordError } from "../record/context";
 import { grouped } from "./steps";
 import { isId, type CardId } from "../ids";
 import type { Port } from "../port";
@@ -69,19 +73,24 @@ async function setAside(port: Port, file: Hash, bytes: string): Promise<void> {
   if ((await port.device.stat(path)) === null) await port.device.writeText(path, bytes);
 }
 
-/** Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`); returns the hash. */
+/**
+ * Writes `text` under its hash in `folder` (a Space's `lessons/<idea>` or `overview`) and returns the hash, only once those
+ * bytes are there: written now, or found. A file that went, or changed, between two steps is judged again, twice more at
+ * most; then the write throws `RecordError("stale")`, so no event ever names bytes that are not on disk.
+ */
 export async function writeContent(port: Port, folder: string, text: string): Promise<Hash> {
   const file = hashText(text);
   const path = `${folder}/${file}.md`;
-  if (await port.record.writeText(path, text, "absent")) return file;
-  const have = await port.record.readText(path);
-  if (have === text) return file;
-  const stat = await port.record.stat(path);
-  if (have !== null && stat?.kind === "file") {
+  for (let tries = 0; tries < 3; tries++) {
+    if (await port.record.writeText(path, text, "absent")) return file;
+    const have = await port.record.readText(path);
+    if (have === text) return file;
+    const stat = await port.record.stat(path);
+    if (have === null || stat?.kind !== "file") continue;
     await setAside(port, file, have);
-    await port.record.writeText(path, text, { ...stat, hash: hashText(have) });
+    if (await port.record.writeText(path, text, { ...stat, hash: hashText(have) })) return file;
   }
-  return file;
+  throw new RecordError("stale", "a generated file could not be saved: another file kept its place");
 }
 
 /** The file named `<file>.md` in the first of `folders` that has it with the right bytes; a wrong one is set aside. */

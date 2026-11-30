@@ -312,7 +312,8 @@ describe("erasure and a Space's lineage", () => {
     expect(await ra.space(p).state()).toEqual(before);
   });
 
-  it("an archived part of a split whose sibling's log holds an idea it shows keeps it: the sibling is not erased", async () => {
+  /** A Space split into P and Q while another device moved "Two" in the old Space: "Two" ends in P, and its idea is in Q's log. */
+  async function siblingReadsQ() {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
     const ra = await a.open();
@@ -325,13 +326,16 @@ describe("erasure and a Space's lineage", () => {
 
     sim.advance(1000);
     const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
-    // As above: "Two" ends in P, and its idea is in Q's log.
     sim.advance(1000);
     await rb.space(id).moveArea(two, "first");
     sim.advance(1000);
     await ra.space(q).addIdea(two, { title: "only in Q's log", kind: "fact" });
     sim.syncAll();
+    return { a, ra, p, q };
+  }
 
+  it("an archived part of a split whose sibling's log holds an idea it shows keeps it: the sibling is not erased", async () => {
+    const { a, ra, p, q } = await siblingReadsQ();
     const before = await ra.space(p).state();
     expect(before.areas.flatMap((x) => x.ideas).map((i) => i.title)).toEqual(["only in Q's log"]);
     await ra.archiveSpace(p);
@@ -341,6 +345,16 @@ describe("erasure and a Space's lineage", () => {
     expect(a.record.paths()).toEqual(files);
     await ra.unarchiveSpace(p);
     expect((await ra.space(p).state()).areas).toEqual(before.areas);
+  });
+
+  it("the port refuses it too: a sibling that reads a Space's log keeps it, however the erasure is asked", async () => {
+    const { a, ra, p, q } = await siblingReadsQ();
+    const before = await ra.space(p).state();
+    await ra.archiveSpace(q);
+    const files = a.record.paths();
+    await expect(a.record.eraseSpace(q)).rejects.toThrow(/^STILL_READ/);
+    expect(a.record.paths()).toEqual(files);
+    expect(await ra.space(p).state()).toEqual(before);
   });
 
   it("an archived part of a split is whole when it comes back after its sibling is erased", async () => {
@@ -540,6 +554,28 @@ describe("when in doubt, nothing is erased", () => {
     await expect(space.addArea({ title: "x" })).rejects.toThrow(/ERASED/);
     port.record.put(markerPath(id), markerText(id));
     expect((await record.sweep()).forgettable).toEqual(new Set([id]));
+  });
+
+  it("a marker write that loses to a file that arrived meanwhile erases only if that file is exactly the marker", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const torn = await oneSpace(record);
+    const whole = await oneSpace(record, "Other");
+    await record.archiveSpace(torn.id);
+    await record.archiveSpace(whole.id);
+    /** The port's ops, with `arrived` put in the marker's place just before the conditional write, as a sync tool might. */
+    const racing = (arrived: (space: SpaceId) => string) => ({
+      readText: (p: string) => port.record.readText(p),
+      list: (p: string) => port.record.list(p),
+      writeAbsent: async (p: string) => (port.record.put(p, arrived(p.slice("erased/".length, -".json".length) as SpaceId)), false),
+      removeFolder: async (p: string) => {
+        for (const key of [...port.record.store.keys()]) if (key.startsWith(`${p}/`)) port.record.store.delete(key);
+      },
+    });
+    await expect(eraseSpaceWith(racing(() => ""), torn.id)).rejects.toThrow(/^MARKER_DAMAGED/);
+    expect(folderOf(port.record, torn.id).length).toBeGreaterThan(0);
+    await eraseSpaceWith(racing(markerText), whole.id);
+    expect(folderOf(port.record, whole.id)).toEqual([]);
   });
 
   it("lines kept aside for a Space erased elsewhere may be cleared here, even when sync took the folder away before this device looked", async () => {

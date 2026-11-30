@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../testing/fake-port";
+import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import type { SpaceId } from "../ids";
@@ -473,6 +473,21 @@ describe("generated content", () => {
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
     expect(same).not.toBe(file); // card ids differ, so the bytes do
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
+  });
+
+  it("an overview whose file could not be put in place is not named: the change throws and writes no event", async () => {
+    class Losing extends FakeRecordFiles {
+      override async writeText(path: string, text: string, expect: Parameters<FakeRecordFiles["writeText"]>[2]): Promise<boolean> {
+        return path.includes("/overview/") ? false : super.writeText(path, text, expect);
+      }
+    }
+    const port = fakePort({}, { record: new Losing() });
+    const record = await openRecord(port);
+    const { space } = await oneSpace(record);
+    const appends = port.record.calls.filter((c) => c.op === "append").length;
+    await expect(space.setOverview("# Overview\n", model)).rejects.toBeInstanceOf(RecordError);
+    expect(port.record.calls.filter((c) => c.op === "append").length).toBe(appends);
+    expect((await space.state()).overview).toBeNull();
   });
 
   it("a split part that shows its source's lesson reads it from the source's folder", async () => {
@@ -1124,6 +1139,28 @@ describe("what is unknown", () => {
     await expect(space.set(space.id, { title: "nope" })).rejects.toMatchObject({ code: "read-only" });
     expect(port.record.calls.length).toBe(before);
     expect(parseLine(line({ kind: "telemetry" })).kind).toBe("unknown");
+  });
+});
+
+describe("splitting and merging Spaces that cannot be changed", () => {
+  const newer = JSON.stringify({ id: "e_00000000zzzy", v: 1, h: [9_999_999_999_999, 0], dev: "d_00000000zzzz", at: 1, tz: 0, kind: "idea.explode", map: true });
+
+  it("an archived Space, or one made by a newer Jukpo, is neither split, merged, nor merged into: nothing is written", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const archived = await oneSpace(record);
+    const live = await oneSpace(record);
+    const fromNewer = await oneSpace(record);
+    await record.archiveSpace(archived.id);
+    port.record.put(`spaces/${fromNewer.id}/log/d_00000000zzzz/2026-11.jsonl`, `${newer}\n`);
+    const before = port.record.calls.length;
+    for (const source of [archived, fromNewer]) {
+      await expect(record.splitSpace(source.id, [{ title: "P", areas: [source.area] }])).rejects.toMatchObject({ code: "read-only" });
+      await expect(record.mergeSpaces([source.id], live.id)).rejects.toMatchObject({ code: "read-only" });
+      await expect(record.mergeSpaces([live.id], source.id)).rejects.toMatchObject({ code: "read-only" });
+    }
+    expect(port.record.calls.length).toBe(before);
+    expect((await record.spaces()).map((e) => [e.id, e.status]).sort()).toEqual([[archived.id, "archived"], [live.id, "live"], [fromNewer.id, "live"]].sort());
   });
 });
 

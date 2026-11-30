@@ -48,6 +48,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Stats } from "node:fs";
 import type { DeviceFiles, DirEntry, Expect, RecordFiles, Stat } from "../../core/port";
 import { EraseRefused, eraseSpaceWith, markerPath, writeGuard } from "../../core/record/erase";
+import { isId } from "../../core/ids";
 
 const TEMP = ".tmp";
 
@@ -234,7 +235,7 @@ export function createRecordFiles(root: string): RecordFiles {
         return files.appendText(path, text);
       }),
     eraseSpace: (space: string) =>
-      guard("eraseSpace", typeof space === "string" && /^s_[0-9a-z]{12}$/.test(space) ? space : "(not a Space id)", async () => {
+      guard("eraseSpace", isId("s", space) ? space : "(not a Space id)", async () => {
         try {
           await eraseSpaceWith(
             {

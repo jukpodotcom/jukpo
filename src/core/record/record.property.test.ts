@@ -14,6 +14,7 @@ import { replay, type SpaceState } from "./replay";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import { tid } from "../testing/testkit";
 import { fakePort } from "../testing/fake-port";
+import { eraseCheck, markerPath, markerText } from "./erase";
 
 /** More runs for a long soak: JUKPO_PROP_RUNS=2000 npx vitest run src/core/record/record.property.test.ts */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 600);
@@ -248,21 +249,29 @@ function pastEveryClock(files: ReadonlyMap<string, string>, now: number): number
 }
 
 /**
- * A copy of `files` with `target` erased by the port's rule alone, and with it every retired Space the rule then lets go (each
- * whose every successor has gone): what erasing takes, without the record's check of the Spaces that stay.
+ * A copy of `files` with `target` erased without asking whether a Space that stays reads it, and with it every retired Space
+ * whose own logs say every Space it went into is gone: what erasing would take, so a refusal can be judged by its effect.
  */
-async function erasedByPort(files: ReadonlyMap<string, string>, now: number, target: SpaceId, list: readonly { id: SpaceId; status: string }[]): Promise<Map<string, string>> {
-  const port = fakePort(Object.fromEntries(files), { now });
-  await port.record.eraseSpace(target);
+function erasedRegardless(files: ReadonlyMap<string, string>, target: SpaceId, list: readonly { id: SpaceId; status: string }[]): Map<string, string> {
+  const out = new Map(files);
+  const erase = (id: SpaceId) => {
+    for (const p of [...out.keys()]) if (p.startsWith(`spaces/${id}/`)) out.delete(p);
+    out.set(markerPath(id), markerText(id));
+  };
+  erase(target);
   const retired = list.filter((e) => e.status === "retired").map((e) => e.id);
   for (let more = true; more; ) {
     more = false;
     for (const id of retired) {
-      if (port.record.paths().every((p) => !p.startsWith(`spaces/${id}/`))) continue;
-      more = await port.record.eraseSpace(id).then(() => true, () => more);
+      if (out.has(markerPath(id))) continue;
+      const check = eraseCheck(id, [...out].filter(([p]) => p.startsWith(`spaces/${id}/log/`)).map(([, text]) => text));
+      if (check.gone && !check.newer && check.successors.every((s) => out.get(markerPath(s)) === markerText(s))) {
+        erase(id);
+        more = true;
+      }
     }
   }
-  return new Map(port.record.paths().map((p) => [p, port.record.text(p)!]));
+  return out;
 }
 
 /** The Spaces' states and list, as one value to compare between devices (what each device says about its own clock, and "first time", is its own). */
@@ -509,7 +518,7 @@ describe("properties of the record under random edits and delivery", () => {
       expect(refusal.code).toBe("read-only");
       const entry = before.list.find((e) => e.id === target.id)!;
       if ((entry.status !== "archived" && entry.status !== "deleted") || entry.readOnly || entry.stillRead) return;
-      const would = await held(await erasedByPort(files, now, target.id, before.list), now);
+      const would = await held(erasedRegardless(files, target.id, before.list), now);
       const changed = [...would.states].some(([id, state]) => !same(state, was.states.get(id)));
       // A Space that could not be read whole cannot clear a refusal: only one with nothing unread must have changed.
       if (would.unread.length === 0) expect(changed, `${target.id} was refused (${refusal.message}), yet erasing it changes no Space that stays`).toBe(true);
