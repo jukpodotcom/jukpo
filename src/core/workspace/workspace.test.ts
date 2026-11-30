@@ -499,8 +499,8 @@ describe("a lesson the learner started finishes wherever they go", () => {
 });
 
 describe("notes", () => {
-  async function withNotes() {
-    const { w, port } = await started();
+  async function withNotes(port: FakePort = fakePort()) {
+    const { w } = await started(port);
     const id = await named(w, "Stoicism");
     const handle = (await openRecord(port)).space(id);
     const area = (await handle.state()).areas[0]!.id as AreaId;
@@ -666,8 +666,9 @@ describe("notes", () => {
     expect(w.snapshot().notice).toBe("Couldn't export: that note is not there any more.");
   });
 
-  it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes and says so once, and the next start does not sweep it", async () => {
-    const { w, port, id } = await withNotes();
+  it("a Space that sync deletes while a note has unsaved text saves the text as a Markdown file in Rescued notes, named for the learner's day, and says so once, and the next start does not sweep it", async () => {
+    // 23:30 UTC on 24 November is already the 25th an hour east of UTC.
+    const { w, port, id } = await withNotes(fakePort({}, { now: Date.UTC(2026, 10, 24, 23, 30), utcOffset: 60 }));
     const nb = w.notebook(id);
     await nb.refresh();
     nb.edit("space", "# Stoicism\n\nwords I had not saved");
@@ -677,8 +678,7 @@ describe("notes", () => {
     await settle();
     expect(port.device.paths().filter((p) => p.startsWith("orphans/"))).toEqual([]);
     const kept = port.record.paths().filter((p) => p.startsWith("Rescued notes/"));
-    expect(kept).toHaveLength(1);
-    expect(kept[0]).toMatch(/^Rescued notes\/Stoicism – \d{4}-\d{2}-\d{2}\.md$/);
+    expect(kept).toEqual(["Rescued notes/Stoicism – 2026-11-25.md"]);
     expect(port.record.text(kept[0]!)).toContain("words I had not saved");
     expect(w.snapshot().notice).toBe("Your unsaved note for “Stoicism” was saved to Rescued notes.");
     // Erasing the Space (here, or by the next start's sweep) leaves the learner's file alone.
