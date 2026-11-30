@@ -23,6 +23,7 @@ import { Annotation, Compartment, EditorState, Transaction } from "@codemirror/s
 import { drawSelection, EditorView, keymap, placeholder, type Command } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
+import { useAsync } from "../../app/useAsync";
 
 const external = Annotation.define<boolean>();
 
@@ -136,17 +137,10 @@ export default function CodeEditor({ value, language, label, onChange, onSubmit,
   }, [label, describedBy, disabled]);
 
   // The language is loaded as its own chunk; until it is, the code is plain, and a language that is not known stays plain.
+  const [support] = useAsync(() => LanguageDescription.matchLanguageName(languages, language, true)?.load() ?? Promise.resolve(null), [language]);
   useEffect(() => {
-    let live = true;
-    const found = LanguageDescription.matchLanguageName(languages, language, true);
-    void (found ? found.load() : Promise.resolve(null)).then(
-      (support) => live && view.current?.dispatch({ effects: lang.current.reconfigure(support ?? []) }),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [language]);
+    view.current?.dispatch({ effects: lang.current.reconfigure(support ?? []) });
+  }, [support]);
 
   useEffect(() => {
     const v = view.current;
