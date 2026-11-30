@@ -58,7 +58,8 @@
  * - erasure: which folders "Delete forever" takes (the Space's, and those of
  *   Spaces split or merged into it that nothing left reads), the record-wide
  *   markers that make every device do the same, and where the lines this device
- *   kept aside for them are (erase.ts holds the rule the port applies). Which
+ *   kept aside for them are (erase.ts holds the rule, which the port applies
+ *   too, so a renderer that asks the port directly gets the same answer). Which
  *   erased Spaces this device may forget its leftovers for is said here, by
  *   `sweep()` and `eraseSpace()`: none on a record made by a newer Jukpo. The
  *   forgetting is the caller's to run, one owner's files each (these lines are
@@ -112,18 +113,17 @@
 import { makeScopes, makeSerial, RecordError, writeRefusal, type Ctx } from "./context";
 import { Identity } from "../device/device";
 import { compareEvents } from "./events";
-import { Fold } from "./fold";
 import { newId, type AreaId, type BridgeId, type DeviceId, type IdeaId, type RecordId, type SpaceId, isId } from "../ids";
 import { activityOf, addActivity, historyOf, type ActivityDay } from "./history";
-import { linesAfter, readEvents, readLines, spaceHome, SPACES_FOLDER, type Scope } from "./log";
+import { linesAfter, readEvents, SPACES_FOLDER, type Scope } from "./log";
 import type { Port } from "../port";
 import type { BridgeChange, By, SpaceKind } from "../types";
 import { SPACE_NOTEBOOK, type NoteCard } from "../notes/notes";
 import { parseRules, type Rules } from "../learning/rules";
 import { DAMAGED, DEVICE_FILES, ORPHANS } from "../device/device-files";
 import { removeAll } from "../device/forget-once";
-import { ERASED_FOLDER, isMarker, markerPath } from "./erase";
-import { UNSORTED, view, whole, type IdeaView, type SpaceState } from "./replay";
+import { erasePlan, isMarker, markerFiles } from "./erase";
+import { UNSORTED, view, type IdeaView, type SpaceState } from "./replay";
 import { spread } from "./positions";
 import { openSpace, type OpenSpace, type SpaceHandle } from "./space";
 
@@ -439,10 +439,7 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
    */
   async function erased(): Promise<Set<SpaceId>> {
     const out = new Set<SpaceId>();
-    for (const e of await port.record.list(ERASED_FOLDER)) {
-      const id = e.kind === "file" && e.name.endsWith(".json") ? e.name.slice(0, -5) : null;
-      if (!isId("s", id)) continue;
-      const text = await port.record.readText(markerPath(id));
+    for (const { space: id, text } of await markerFiles(port.record)) {
       if (isMarker(id, text)) out.add(id);
       else if (text !== null && !damagedMarkers.has(id)) {
         damagedMarkers.add(id);
@@ -451,34 +448,6 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
       }
     }
     return out;
-  }
-
-  /**
-   * The Spaces of `lineage` that stay, yet whose state would change were the logs of `ids` erased. A Space reads every log of
-   * its lineage, not only those of the Spaces it came from: an edit made on a device that had not yet seen a split can put
-   * an area in one part while an idea in it was written to the other part's log. Such a Space is a reader as a successor is,
-   * whatever links it: the test is the one that matters, its state with and without those logs, whole (an archived Space's
-   * content too, which unarchiving brings back, though its view shows none). The logs that stay are folded first in both, so
-   * the two folds meet every shared thing in the same order and equal states serialise alike.
-   */
-  async function keptReaders(ids: readonly SpaceId[], lineage: readonly SpaceId[]): Promise<SpaceId[]> {
-    const staying = lineage.filter((m) => !ids.includes(m));
-    if (staying.length === 0) return [];
-    const all = new Fold();
-    const kept = new Fold();
-    for (const m of staying) {
-      for (const line of await readLines(port, m)) {
-        all.add(line);
-        kept.add(line);
-      }
-    }
-    for (const m of ids) for (const line of await readLines(port, m)) all.add(line);
-    // One still waiting for its create shows nothing either way, yet will read these logs once it arrives: it cannot be judged
-    // now, so it is a reader until it can (when in doubt, nothing is erased).
-    return staying.filter((m) => {
-      const now = whole(all, m, rules);
-      return now.status === "waiting" || JSON.stringify(now) !== JSON.stringify(whole(kept, m, rules));
-    });
   }
 
   /**
@@ -679,35 +648,12 @@ export async function openRecord(port: Port): Promise<LearningRecord> {
         await ctx.refreshAll();
         const scope = ctx.scope(sid);
         await scope.refresh();
-        const state = view(scope.fold, sid, rules);
-        guard(state, "erase");
-        const gone = await erased();
-        // A Space that another Space not erased reads (it was split or merged into it) is never erased before that Space.
-        const readers = scope.fold.successorsOf(sid).filter((m) => !gone.has(m));
+        guard(view(scope.fold, sid, rules), "erase");
+        // The port's own rule (erase.ts), asked first so a refusal names the Spaces that still read it and erases nothing.
+        const { ids, readers } = await erasePlan(port.record, sid);
         if (readers.length > 0) throw new RecordError("read-only", `${sid} is still read by ${readers.join(", ")}`, readers);
-        // Spaces of its lineage split or merged away go with it once everything they were split or merged into is going too.
-        // Each is judged from its own scope (its own logs and its lineage's), never from this one's fold; one that is live,
-        // archived, waiting or hidden is never taken, and is a reader that keeps its sources.
-        const ids: SpaceId[] = [sid];
-        for (let more = true; more; ) {
-          more = false;
-          for (const m of scope.fold.lineageOf(sid)) {
-            if (ids.includes(m) || gone.has(m)) continue;
-            const own = ctx.scope(m);
-            await own.refresh();
-            const theirs = view(own.fold, m, rules);
-            const successors = own.fold.successorsOf(m);
-            const takes = (theirs.status === "retired" || theirs.status === "deleted") && !theirs.readOnly && successors.length > 0 && successors.every((x) => gone.has(x) || ids.includes(x));
-            if (takes && (await port.record.stat(spaceHome(m))) !== null) {
-              ids.push(m);
-              more = true;
-            }
-          }
-        }
-        const kept = await keptReaders(ids, [sid, ...scope.fold.lineageOf(sid)].filter((m) => !gone.has(m)));
-        if (kept.length > 0) throw new RecordError("read-only", `${sid} is still read by ${kept.join(", ")}`, kept);
         await eraseFolders(ids);
-        return ids;
+        return [...ids];
       });
     },
 
