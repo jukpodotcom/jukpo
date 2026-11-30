@@ -33,6 +33,33 @@ async function openSpaceGraph(win: Page) {
   await expect(search(win)).toBeVisible();
 }
 
+test("in a Space's graph, closing the details keeps the graph and Back returns to the page, with or without an idea chosen", async () => {
+  const { app, close } = await launch({ before: seeded });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await openSpaceGraph(win);
+    // Back with nothing chosen: the page.
+    await win.getByTestId("space-title").getByRole("button", { name: "Plants" }).click();
+    await expect(win.getByRole("button", { name: "Open the graph" })).toBeVisible();
+
+    await win.getByRole("button", { name: "Open the graph" }).click();
+    await win.locator('[data-idea][aria-label="ATP synthase"]').click();
+    await expect(win.getByTestId("inspector-title")).toHaveText("ATP synthase");
+    // Closing the details: still the graph, nothing chosen.
+    await win.getByRole("button", { name: "Close the details" }).click();
+    await expect(win.getByTestId("inspector")).toHaveCount(0);
+    await expect(search(win)).toBeVisible();
+    // Back with an idea chosen: the page.
+    await win.locator('[data-idea][aria-label="ATP synthase"]').click();
+    await expect(win.getByTestId("inspector-title")).toHaveText("ATP synthase");
+    await win.getByTestId("space-title").getByRole("button", { name: "Plants" }).click();
+    await expect(win.getByRole("button", { name: "Open the graph" })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
 test("a search with an area filtered out counts, marks and chooses only the ideas still shown", async () => {
   const { app, close } = await launch({ before: seeded });
   try {

@@ -57,6 +57,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const wantsGraph = (r: typeof route) => !!r?.idea && !r.area;
   // How this Space was left, if the route names no idea or area: the full graph stays open, and its idea chosen.
   const [left] = useState(() => ws.spaceViews.opening(id, route ?? {}));
+  // The page or the full graph: changed by the learner (Open the graph, Back) or by a route that names a target. Choosing an
+  // idea in the graph, or letting it go, changes only the route, and never leaves the graph.
   const [graph, setGraph] = useState(wantsGraph(route) || left.graph);
   const [renaming, setRenaming] = useState(false);
   const [styling, setStyling] = useState(false);
@@ -66,7 +68,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   const [seen, setSeen] = useState(key);
   if (seen !== key) {
     setSeen(key);
-    setGraph(wantsGraph(route));
+    if (route?.idea || route?.area) setGraph(wantsGraph(route));
   }
 
   // Remembered as the learner goes: the view, and the idea chosen in the graph (choosing none is `select(null)`'s).
@@ -108,7 +110,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => ws.go({ page: "space", space: id })} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
