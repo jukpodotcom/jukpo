@@ -9,7 +9,7 @@
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { canSplitSpace, historyRoute, ideaIn, placeOf, type Camera, type IdeaId, type SpaceId } from "../../../core";
+import { canSplitSpace, historyRoute, ideaIn, placeOf, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
 import { DropdownMenu } from "../../components/Menu";
@@ -110,7 +110,7 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
 
   // The graph at full size is the whole window: a breadcrumb, the finder and filter in the bar, the graph filling the page, the inspector beside it once an idea is chosen.
   if (graph && view) {
-    return <GraphView id={id} title={title} view={view} camera={left.camera} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
+    return <GraphView id={id} title={title} view={view} selected={(route?.idea as IdeaId | undefined) ?? null} onBack={() => { setGraph(false); ws.go({ page: "space", space: id }); }} onSelect={select} dialogs={dialogs} aside={aside} />;
   }
 
   const actions = (
@@ -247,8 +247,8 @@ function SpaceBody({ id, title, icon, colour }: { id: SpaceId; title: string; ic
   );
 }
 
-/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar. */
-function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialogs, aside }: { camera: Camera | null; aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
+/** The whole-window graph: the breadcrumb (the Space, then "Graph"), the finder and filter in the bar; the camera the graph was last left with, read as it opens. */
+function GraphView({ id, title, view, selected, onBack, onSelect, dialogs, aside }: { aside: React.ReactNode; id: SpaceId; title: string; view: NonNullable<ReturnType<typeof useSpaceView>>; selected: IdeaId | null; onBack(): void; onSelect(idea: IdeaId | null): void; dialogs: React.ReactNode }) {
   const ws = useWorkspace();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
@@ -271,7 +271,7 @@ function GraphView({ camera, id, title, view, selected, onBack, onSelect, dialog
       aside={aside}
     >
       <div className="min-h-0 flex-1">
-        <SpaceGraph camera={camera} onCamera={(c) => ws.spaceViews.set(id, { camera: c })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
+        <SpaceGraph kept={ws.spaceViews.get(id).camera} onCamera={(camera) => ws.spaceViews.set(id, { camera })} tools={slot} view={view} selected={selected} onSelect={onSelect} onOpenArea={(area, idea) => ws.go({ page: "space", space: id, area, idea })} />
       </div>
       {dialogs}
     </Frame>

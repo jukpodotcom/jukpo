@@ -26,15 +26,16 @@ describe("how each Space's page was left", () => {
     const t = await setup();
     t.views.setAreaOpen("a", "x", true);
     t.views.setAreaOpen("a", "y", false);
-    t.views.set("a", { scroll: 300, graph: true, camera: { x: 1, y: 2, k: 1 } });
+    t.views.set("a", { scroll: 300, graph: true, camera: { at: { x: 1, y: 2, k: 1 }, layout: "l" } });
     expect(await t.reopen().then((v) => v.get("a"))).toEqual({ ...FRESH, areas: { x: true, y: false }, graph: true });
   });
-  it("opens a page as it was left, unless its route names an idea or an area, which wins (the camera is kept)", async () => {
+  it("opens a page as it was left, unless its route names an idea or an area, which wins; the camera is the last one set, whenever it is read", async () => {
     const { views } = await setup();
-    const camera = { x: 1, y: 2, k: 1 };
-    views.set("a", { scroll: 300, graph: true, idea: "i1", camera });
-    expect(views.opening("a", {})).toEqual({ graph: true, idea: "i1", scroll: 300, camera });
-    expect(views.opening("a", { area: "x" })).toEqual({ graph: false, idea: null, scroll: null, camera });
+    views.set("a", { scroll: 300, graph: true, idea: "i1", camera: { at: { x: 1, y: 2, k: 1 }, layout: "l" } });
+    expect(views.opening("a", {})).toEqual({ graph: true, idea: "i1", scroll: 300 });
+    expect(views.opening("a", { area: "x" })).toEqual({ graph: false, idea: null, scroll: null });
+    views.set("a", { camera: { at: { x: 3, y: 4, k: 2 }, layout: "l" } });
+    expect(views.get("a").camera).toEqual({ at: { x: 3, y: 4, k: 2 }, layout: "l" });
     views.set("a", { graph: false });
     expect(views.opening("a", {})).toMatchObject({ graph: false, idea: null, scroll: 300 });
   });

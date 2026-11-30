@@ -60,6 +60,36 @@ test("in a Space's graph, closing the details keeps the graph and Back returns t
   }
 });
 
+test("a Space's graph reopened from its own page has the camera it was last left with, unless its picture changed meanwhile", async () => {
+  const { app, home, close } = await launch({ before: seeded });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await openSpaceGraph(win);
+    const left = await zoomOut(win);
+    await win.getByTestId("space-title").getByRole("button", { name: "Plants" }).click();
+    await win.getByRole("button", { name: "Open the graph" }).click();
+    await expect(win.locator("svg[data-graph]")).toHaveAttribute("data-zoom", left);
+
+    // Another device adds an idea: a new picture, fitted afresh rather than seen through the old camera.
+    await win.getByTestId("space-title").getByRole("button", { name: "Plants" }).click();
+    await seed(home, async (s) => {
+      const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+      const space = s.record.space(plants.id);
+      await space.addIdea((await space.state()).areas[0]!.id as never, { title: "Photolysis", kind: "concept" });
+    }, { ids: 777 });
+    // The page's small graph draws the new idea once the Space is read again.
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(win.locator("[data-idea]")).toHaveCount(5);
+    await win.getByRole("button", { name: "Open the graph" }).click();
+    await expect(win.locator("[data-idea]")).toHaveCount(5);
+    await expect(win.locator('[data-idea][aria-label="Photolysis"]')).toBeInViewport();
+    expect(await zoom(win)).not.toBe(left);
+  } finally {
+    await close();
+  }
+});
+
 test("a search with an area filtered out counts, marks and chooses only the ideas still shown", async () => {
   const { app, close } = await launch({ before: seeded });
   try {

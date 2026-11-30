@@ -2,7 +2,7 @@
  * How a learner left each Space's page: which areas they unfolded or folded,
  * whether the full graph was open and which idea was chosen in it
  * (all kept on this device, so a restart finds the Space as it was left), and, for as long as the
- * window lives, where the page was scrolled and where the graph's camera was.
+ * window lives, where the page was scrolled and where the graph's camera was, with the picture it was set on.
  * Per Space, so one Space's state never shows in another.
  *
  * Hides: that the first three are kept on this device (in the notes' device file, whose shape and
@@ -20,10 +20,16 @@ export interface Camera {
   readonly k: number;
 }
 
+/** The graph's camera and the picture it was set on (`layout`: the layout's signature, which this module never reads), so a caller puts it back only on the same picture. */
+export interface KeptCamera {
+  readonly at: Camera;
+  readonly layout: string;
+}
+
 /** The part kept for the session. */
 interface SessionView {
   readonly scroll: number;
-  readonly camera: Camera | null;
+  readonly camera: KeptCamera | null;
 }
 
 type SpaceViewState = KeptView & SessionView;
@@ -38,12 +44,11 @@ export interface Opening {
   readonly idea: string | null;
   /** Where the page was scrolled; null when the route names an idea or area (that scrolls to itself). */
   readonly scroll: number | null;
-  readonly camera: Camera | null;
 }
 
 export interface SpaceViews {
   get(space: string): SpaceViewState;
-  /** How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then shows instead (only the graph's camera is kept). */
+  /** How the page of `space` opens on `route`: as it was left, unless the route names an idea or an area, which then shows instead. (The graph's camera is read with `get` as the graph opens, which may be long after the page did.) */
   opening(space: string, route: { readonly idea?: string; readonly area?: string }): Opening;
   /** Changes some of a Space's state, apart from its areas (see `setAreaOpen`). */
   set(space: string, change: Partial<Omit<SpaceViewState, "areas">>): void;
@@ -68,8 +73,8 @@ export function createSpaceViews(notes: NotesDevice): SpaceViews {
     get,
     opening(space, route) {
       const left = get(space);
-      if (route.idea || route.area) return { graph: false, idea: null, scroll: null, camera: left.camera };
-      return { graph: left.graph, idea: left.graph ? left.idea : null, scroll: left.scroll, camera: left.camera };
+      if (route.idea || route.area) return { graph: false, idea: null, scroll: null };
+      return { graph: left.graph, idea: left.graph ? left.idea : null, scroll: left.scroll };
     },
     set(space, change) {
       const now = get(space);
