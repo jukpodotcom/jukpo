@@ -591,7 +591,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
         void study.recordChanged();
       }
       if (!to) return;
-      publishShown(to, from);
+      moved(from);
       if (sittings.state()) void sittings.leave();
       if (study.state()) void study.leave();
     };
@@ -701,9 +701,13 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     if (!started) set({ notice: "Nothing is ready to study yet. Open an idea to begin." });
   }
 
-  /** Whatever moves the window (a visit, or sync recovering it to Home) tells the lesson work which Space is now on screen, and which was. */
-  function publishShown(to: Route, from: Route = state.route): void {
-    lessonWork.opened(spaceIn(to), spaceIn(from));
+  /**
+   * Whatever moved the window (a visit, or sync recovering it to Home), once the route is published: the lesson work learns which Space is
+   * now on screen, and which was, and a tutor's reply off screen stops being read. Every route change runs it, so none can skip one.
+   */
+  function moved(from: Route): void {
+    lessonWork.opened(spaceIn(state.route), spaceIn(from));
+    showTutor();
   }
 
   /** The idea session being opened by the last visit, for an entry that goes on from it. */
@@ -720,6 +724,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
 
   /** Shows `route`, as it is. */
   function visit(route: Route): void {
+    const from = state.route;
     moves++;
     // The New space page is a place: going anywhere (even to the Home it was opened from) leaves it; a sketch under way goes on.
     if (spaceWork.state().newSpace.open) spaceWork.closeNewSpace();
@@ -727,7 +732,6 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     // waiting: prepared ahead, since opening the page asks for nothing.
     if (route.page === "space") void spaceWork.prepareOverview(route.space);
     const opened = spaceIn(route);
-    publishShown(route);
     // A sitting is a session too, and drives the idea session itself: leaving its page ends it (and what it had open).
     if (route.page !== "sitting" && sittings.state()) void sittings.leave();
     // An idea's page is a session: opened on entering it and ended on leaving it.
@@ -736,7 +740,7 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
     else if (route.page !== "sitting" && study.state()) void study.leave();
     setSidebar(opened ? withFolders(state.sidebar, (f) => reveal(f, opened)) : state.sidebar, { route, editing: null });
     // A reply belongs to the idea it was asked about: it goes on, and is on screen again when the learner is back on that idea.
-    showTutor();
+    moved(from);
     keepPlace();
   }
 

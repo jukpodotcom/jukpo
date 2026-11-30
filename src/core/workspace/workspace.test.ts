@@ -591,6 +591,19 @@ describe("notes", () => {
     expect(w.recentRead(id, idea)).toBeNull();
   });
 
+  it("sync taking the Space away from under a tutor's reply closes it: the reply is no longer on screen, so no longer read", async () => {
+    const { w, port, id, idea } = await withNotes();
+    const script = port.models.script;
+    port.models.script = (r) => (r.task === "idea.explain" ? ["Think of a ring."] : script(r));
+    w.go({ page: "idea", space: id, idea: idea as never });
+    await w.tutor.explain(id, idea as never);
+    expect(w.recentRead(id, idea)).toMatchObject({ open: true });
+    await (await openRecord(port)).archiveSpace(id);
+    await w.refresh();
+    expect(w.snapshot().route).toEqual({ page: "home" });
+    expect(w.recentRead(id, idea)).toMatchObject({ open: false });
+  });
+
   it("a highlight is removed from the Space's page, whichever lesson it was made on", async () => {
     const { w, port, id, idea } = await withNotes();
     const handle = (await openRecord(port)).space(id);
