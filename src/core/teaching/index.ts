@@ -1,36 +1,28 @@
 /**
- * Teaching: asking a model for an idea's lesson, its question bank, more
- * questions for one key point, and an independent check of a lesson, and
- * getting validated results back.
+ * Teaching: what a model is asked for an idea's lesson, its questions and an independent check of a lesson, and the validated
+ * results that come back. This directory is the one place that knows every teaching prompt, every reply's schema, the labels
+ * that stand for ids and the checks a finished reply passes (`lesson.ts`, `bank.ts`, `check.ts`, and what they share,
+ * `shared.ts`). It never writes the record: study/ does, with what `result` resolved to.
  *
- * This directory is the one place that knows what the model is asked and how it
- * must answer for teaching: every prompt, every reply's schema, the labels that
- * stand for ids, and the checks a finished reply passes (`lesson.ts`,
- * `bank.ts`, `check.ts`, and what they share, `shared.ts`). Nothing here writes the record; `../study/lessons.ts` does,
- * after `result` has resolved.
+ * Hides: which tier answers (Standard writes; the check goes to a model on another provider if any is on); that a refused
+ * reply is `INVALID`, recovered from by the refusal's reason and never its words (a lesson refused only for how it is set out
+ * is asked for once more with what to fix, and a second refusal is final; a first bank that timed out or came back cut is
+ * written again one key point at a time with the refill prompt); and how many calls a result took.
  *
- * Hides: tiers (Standard writes; the check goes to another provider's tier if
- * any), that a refused reply is `INVALID` with a
- * sentence for the learner, which model wrote (`by`), and the fallback when a
- * whole bank cannot be had (it timed out, or came back cut): the bank is then
- * written one key point at a time with the refill prompt (a refill asked for
- * otherwise covers every short key point of the idea in one call). A lesson refused only
- * for how it is set out (no card heading, sentences each their own paragraph)
- * is asked for once more with what to fix (`lessonRedo`); a second refusal is final.
- *
- * What a caller may rely on: `result` resolves with a validated value or rejects
- * with a `ModelError`; `stop()` is safe at any moment and ends the work with
- * `STOPPED`; `onPartial` is called with what a lesson has said so far, only
- * when it grew, and never after `result` has settled; a second reply that only
- * re-sets the lesson out is not streamed: the first reply's text is sent once
- * more, marked `done`, and stands for it.
+ * What a caller may rely on:
+ * - every operation returns `{ result, stop }`: `result` resolves with what the reader accepted and the model that wrote it
+ *   (a first bank: in batches, each with the model that wrote it, so no question is credited to another call's model), or
+ *   rejects with a `ModelError`; `stop()` is safe at any moment and ends the work with `STOPPED`;
+ * - a reply is held to what its request asked for (no more questions, of no other kind, than asked), and one left with
+ *   nothing usable is refused, never resolved empty;
+ * - `onPartial` hears what a lesson has said so far, only when it grew, and never after `result` has settled; a second reply
+ *   that only sets the lesson out again is not streamed: the first reply's preview is sent once more, marked `done`.
  *
  * Design it twice
  * ---------------
- * Chosen: four functions returning `{ result, stop }`, as `drafting/` does,
- * because each has its own input, output and checks. Rejected: one `teach(kind,
- * input)` that returns a union; the caller would narrow it every time and the
- * prompts still would not share anything but streaming.
+ * Chosen: one function per kind of request, each returning `{ result, stop }` as `drafting/` does, because each has its own
+ * input, output and checks. Rejected: one `teach(kind, input)` that returns a union; the caller would narrow it every time and
+ * the prompts still would not share anything but streaming.
  */
 import { findJson } from "../drafting/json";
 import type { IdeaId, SpaceId } from "../ids";
