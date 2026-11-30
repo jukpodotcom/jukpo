@@ -280,6 +280,22 @@ describe("erasure and a Space's lineage", () => {
     expect(await record.space(p).state()).toEqual(before);
   });
 
+  it("a handle kept across the erasure of a sibling shows what is written after it", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "Big" });
+    const one = await record.space(id).addArea({ title: "One" });
+    const two = await record.space(id).addArea({ title: "Two" });
+    const [p, q] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // Q's own log holds one line, its archive: erased, P's fold holds one line fewer, and one new area makes up the count.
+    await record.archiveSpace(q);
+    const kept = record.space(p);
+    expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One"]);
+    expect(await record.eraseSpace(q)).toEqual([q]);
+    await record.space(p).addArea({ title: "New" });
+    expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One", "New"]);
+  });
+
   it("a part of a split whose log holds an idea the other part shows is still read: not erased, and the other part keeps it", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];

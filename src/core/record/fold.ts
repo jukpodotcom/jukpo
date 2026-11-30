@@ -17,14 +17,19 @@
  *   events; their derived meaning is computed from the whole set (replay.ts).
  * - A repeated event id is dropped: an event is one element of a set.
  *
- * `add` is cheap and `version` counts changes, so a reader can keep what it
- * derived until the version moves. Nothing here reads a file or a clock.
+ * `add` is cheap and `version` moves with every change, to a number no fold
+ * has had before, so a reader can keep what it derived until the version
+ * moves, even across a fold dropped and read afresh. Nothing here reads a file
+ * or a clock.
  */
 import type { EventId, IdeaId, QuestionId, SpaceId } from "../ids";
 import { spread } from "./positions";
 import { compareEvents, type By, type Event, type EventOf, type Parsed, type Stamp } from "./events";
 
 const later = (a: Stamp, b: Stamp) => compareEvents(a, b) > 0;
+
+/** Every fold's versions come from this one count: a scope read afresh (after an erasure, record.ts) never repeats one its dropped fold had. */
+let versions = 0;
 
 interface Reg {
   readonly s: Stamp;
@@ -86,8 +91,8 @@ export class Fold {
   private readonly named = new Map<SpaceId, Set<SpaceId>>();
   /** An event of a kind or version this app does not know, with `map: true`, was seen: the Space is read-only. */
   unknownStructural = false;
-  /** Bumped by every event added; a derived view is current while it has not moved. */
-  version = 0;
+  /** Moved by every change, never to a number any fold had; a derived view is current while it has not moved. */
+  version = ++versions;
   private readonly seen = new Set<EventId>();
 
   has(id: EventId): boolean {
@@ -100,7 +105,7 @@ export class Fold {
     if (parsed.kind === "unknown") {
       const changed = parsed.structural && !this.unknownStructural;
       if (parsed.structural) this.unknownStructural = true;
-      if (changed) this.version++;
+      if (changed) this.version = ++versions;
       return changed;
     }
     const e = parsed.event;
@@ -108,12 +113,12 @@ export class Fold {
     const newLog = parsed.log !== undefined && !this.logged.has(parsed.log);
     if (parsed.log) this.logged.add(parsed.log);
     if (this.seen.has(e.id)) {
-      if (newLog) this.version++; // what a Space has in its own log changed, though no new event did
+      if (newLog) this.version = ++versions; // what a Space has in its own log changed, though no new event did
       return newLog;
     }
     this.seen.add(e.id);
     this.apply(e, parsed.log);
-    this.version++;
+    this.version = ++versions;
     return true;
   }
 
