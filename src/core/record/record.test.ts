@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakePort } from "../testing/fake-port";
+import { fakePort, FakeRecordFiles } from "../testing/fake-port";
 import { openRecord, RecordError, type LearningRecord } from "./record";
 import { Simulation, type SimDevice } from "../testing/simulator";
 import type { SpaceId } from "../ids";
@@ -473,6 +473,21 @@ describe("generated content", () => {
     const same = await space.setLesson(idea, { opener: { kind: "problem", text: "Your flight is cancelled." }, cards: [{ text: "Up to us.", keyPoints: [kp] }], by: model });
     expect(same).not.toBe(file); // card ids differ, so the bytes do
     expect(port.record.calls.filter((c) => c.op === "write" && !c.written).length).toBe(writes);
+  });
+
+  it("an overview whose file could not be put in place is not named: the change throws and writes no event", async () => {
+    class Losing extends FakeRecordFiles {
+      override async writeText(path: string, text: string, expect: Parameters<FakeRecordFiles["writeText"]>[2]): Promise<boolean> {
+        return path.includes("/overview/") ? false : super.writeText(path, text, expect);
+      }
+    }
+    const port = fakePort({}, { record: new Losing() });
+    const record = await openRecord(port);
+    const { space } = await oneSpace(record);
+    const appends = port.record.calls.filter((c) => c.op === "append").length;
+    await expect(space.setOverview("# Overview\n", model)).rejects.toBeInstanceOf(RecordError);
+    expect(port.record.calls.filter((c) => c.op === "append").length).toBe(appends);
+    expect((await space.state()).overview).toBeNull();
   });
 
   it("a split part that shows its source's lesson reads it from the source's folder", async () => {

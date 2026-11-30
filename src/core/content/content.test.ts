@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isMarkerLine, lessonMarkdown, parseLesson } from "./content";
+import { isMarkerLine, lessonMarkdown, parseLesson, writeContent } from "./content";
 import { tid } from "../testing/testkit";
+import { fakePort, FakeRecordFiles } from "../testing/fake-port";
+import { hashText } from "../record/sha256";
 
 const C = tid("c", 1);
 
@@ -44,5 +46,35 @@ describe("a lesson kept before lessons were set out in paragraphs", () => {
       "- It never sends requests on its own.\n- It redirects clients to the leader.",
       "If a follower hears nothing, it becomes a candidate. It then asks the others for their votes.",
     ]);
+  });
+});
+
+describe("writing generated content", () => {
+  /** A record whose every whole-file write loses (a sync tool holds the name), so what is there is what the test put. */
+  class Losing extends FakeRecordFiles {
+    override async writeText(): Promise<boolean> {
+      return false;
+    }
+  }
+  const text = "# Overview\n";
+  const path = `spaces/${tid("s", 1)}/overview/${hashText(text)}.md`;
+
+  it("returns the hash once the bytes are there: written, or found already", async () => {
+    const port = fakePort();
+    expect(await writeContent(port, `spaces/${tid("s", 1)}/overview`, text)).toBe(hashText(text));
+    expect(port.record.text(path)).toBe(text);
+    const losing = new Losing();
+    losing.put(path, text);
+    expect(await writeContent(fakePort({}, { record: losing }), `spaces/${tid("s", 1)}/overview`, text)).toBe(hashText(text));
+  });
+
+  it("throws, naming nothing, when the write did not happen and the bytes are not there", async () => {
+    const empty = fakePort({}, { record: new Losing() });
+    await expect(writeContent(empty, `spaces/${tid("s", 1)}/overview`, text)).rejects.toMatchObject({ code: "stale" });
+    const damaged = new Losing();
+    damaged.put(path, "torn");
+    const port = fakePort({}, { record: damaged });
+    await expect(writeContent(port, `spaces/${tid("s", 1)}/overview`, text)).rejects.toMatchObject({ code: "stale" });
+    expect(port.device.text(`damaged/${hashText(text)}.md`)).toBe("torn");
   });
 });
