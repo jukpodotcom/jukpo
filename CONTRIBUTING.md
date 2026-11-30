@@ -626,7 +626,7 @@ We follow John Ousterhout's *A Philosophy of Software Design*:
 | `npm run verify:package` | Builds the unpacked app (`package:dir`) and starts it under Playwright to check it shows the round trip |
 
 **`npm run verify` is required before every merge**, run on the branch rebased
-onto `main`, and the pull request says so. CI (`.github/workflows/verify.yml`) also runs it, and the production-dependency audit, on every pull request; it does not replace your run. On Linux the e2e, screens and packaged-app tests open their windows on a virtual display when `xvfb-run` is installed (`scripts/on-display.mjs`), so they stay off your desktop; set `JUKPO_E2E_VISIBLE=1` to watch them. Without `xvfb-run` they open on the desktop. On Linux without any display, run the whole `npm run verify` under `xvfb-run -a`, as CI does with each of its e2e jobs (it runs verify's steps in parallel jobs, the e2e tests in four shards).
+onto `main`, and the pull request says so. CI (`.github/workflows/verify.yml`) also runs it, and the production-dependency audit, on every pull request; it does not replace your run. On Linux the e2e, screens and packaged-app tests open their windows on a virtual display when `xvfb-run` is installed (`scripts/on-display.mjs`), so they stay off your desktop; set `JUKPO_E2E_VISIBLE=1` to watch them. Without `xvfb-run` they open on the desktop. On Linux without any display, run the whole `npm run verify` under `xvfb-run -a`, as CI does (in one job: the repository's CI minutes are billed, and parallel jobs each paid for their own install and build).
 
 Every pull request that changes a screen includes a Playwright screenshot.
 

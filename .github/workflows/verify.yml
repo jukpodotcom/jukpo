@@ -1,14 +1,15 @@
-# Runs what `npm run verify` runs (typecheck, lint, unit tests, build, e2e on the built app)
-# and an audit of the production dependencies on every pull request and on `main`, on Linux
+# Runs `npm run verify` (typecheck, lint, unit tests, build, e2e on the built app) and
+# an audit of the production dependencies on every pull request and on `main`, on Linux
 # only: release.yml adds macOS and Windows and the packaged-app check. The author still
 # runs verify before asking for a merge (AGENTS.md); this is the check that does not
 # depend on anyone's word. Read-only: it publishes nothing. Actions are pinned by
 # commit SHA, the same ones as release.yml.
 #
-# Not `npm run verify` in one job: its e2e tests launch a whole Electron app per test, and
-# one runner took 14 to 17 minutes over them. Here the checks run in one job and the e2e
-# tests in four others at the same time, each with a quarter of the main project
-# (Playwright's --shard), so a run takes about as long as one quarter.
+# One job, not the checks and the e2e tests split over parallel jobs: the repository is
+# private, so every job's minutes are billed, and each extra job paid again for its own
+# checkout, npm ci and build. The e2e tests no longer need the split to finish in
+# reasonable time: they run test by test over the workers (fullyParallel) and record a
+# trace only on a retry (playwright.config.ts, tests/support/launch.ts).
 name: verify
 
 on:
@@ -25,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,59 +51,19 @@ jobs:
       - name: audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate
 
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-
-  # The e2e tests do not wait for the checks: a run is as long as its longest job, not the sum.
-  e2e:
-    name: e2e (${{ matrix.shard }} of 4)
-    runs-on: ubuntu-latest
-    strategy:
-      # Every shard runs to the end, so one failure does not hide another's.
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: cache Electron downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/electron
-            ~/.cache/electron-builder
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-
-      - run: npm ci
-
       # Ubuntu 23.10+ blocks the unprivileged user namespaces Chromium's sandbox uses
       # (same step and reason as release.yml).
       - name: allow user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # Each shard builds the app itself (seconds), rather than waiting for the checks job's build.
-      - run: npm run build
-
-      # The same Playwright runs as `npm run test:e2e`, each on its own virtual display.
-      - name: e2e, main project, shard ${{ matrix.shard }} of 4
-        run: xvfb-run -a npx playwright test --project=main --shard=${{ matrix.shard }}/4
-
-      # The two mouse-drag tests run once, with one worker (see playwright.config.ts), in the first shard.
-      - name: e2e, drag project
-        if: matrix.shard == 1
-        run: xvfb-run -a npx playwright test --project=drag --workers=1
+      # The whole of verify on one virtual display, as a developer runs it.
+      - name: verify
+        run: xvfb-run -a npm run verify
 
       - name: keep the test results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-e2e-${{ matrix.shard }}
+          name: test-results
           path: test-results/
           if-no-files-found: ignore
