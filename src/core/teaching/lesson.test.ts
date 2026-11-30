@@ -1,7 +1,7 @@
 import { assemble } from "../models/tasks";
 import { describe, expect, it } from "vitest";
 import { fakePort } from "../testing/fake-port";
-import { createModels } from "../models/models";
+import { createModels, Refusal } from "../models/models";
 import { TASKS } from "../tasks";
 import { tid } from "../testing/testkit";
 import { createTeaching, LESSON_TASK } from ".";
@@ -38,17 +38,17 @@ describe("the lesson prompt", () => {
 
 describe("a lesson card's form", () => {
   it("must open with a heading", () => {
-    expect(readLesson(withFirst(`Card 1 begins. ${sentenceOf(1)} It ends.`), input)).toBe("The model wrote a lesson card without a heading.");
-    expect(typeof readLesson(withFirst(`## A heading\n${sentenceOf(1)}`), input)).not.toBe("string");
+    expect(readLesson(withFirst(`Card 1 begins. ${sentenceOf(1)} It ends.`), input)).toEqual(new Refusal("The model wrote a lesson card without a heading.", "heading"));
+    expect(readLesson(withFirst(`## A heading\n${sentenceOf(1)}`), input)).toHaveProperty("kind", "lesson");
   });
   it("is refused when it is mostly one-sentence paragraphs, and kept when they are few", () => {
     const chopped = `### Key point 1\n\nA leader is chosen.\n\n${sentenceOf(1)}\n\nFollowers wait.\n\nThey reply to the leader.`;
-    expect(readLesson(withFirst(chopped), input)).toMatch(/group sentences into paragraphs/);
+    expect(readLesson(withFirst(chopped), input)).toMatchObject({ why: expect.stringMatching(/group sentences into paragraphs/), reason: "chopped" });
     const fine = `### Key point 1\n\nA leader is chosen. ${sentenceOf(1)}\n\nFollowers wait. They reply to the leader.\n\nOnly one leads.`;
-    expect(typeof readLesson(withFirst(fine), input)).not.toBe("string");
+    expect(readLesson(withFirst(fine), input)).toHaveProperty("kind", "lesson");
     // Lists, quotes and captions are not prose paragraphs.
     const listed = `### Key point 1\n\n${sentenceOf(1)}\n\nRules:\n\n- one\n- two\n\n> **Key idea:** One leads.\n\n*Notice the arrow.*`;
-    expect(typeof readLesson(withFirst(listed), input)).not.toBe("string");
+    expect(readLesson(withFirst(listed), input)).toHaveProperty("kind", "lesson");
   });
   it("is checked after everything else, so only an otherwise good lesson is asked again", () => {
     const cards = JSON.parse(lessonReply()).cards;
@@ -59,12 +59,15 @@ describe("a lesson card's form", () => {
 
 describe("a second try at a lesson's form", () => {
   it("is asked for a form refusal only, with the reply and what to fix", () => {
-    const reply = withFirst("No heading.");
-    const redo = lessonRedo(input, reply, "The model wrote a lesson card without a heading.");
+    const reply = withFirst(`Card 1 begins. ${sentenceOf(1)}`);
+    const refusal = readLesson(reply, input);
+    expect(refusal).toBeInstanceOf(Refusal);
+    const redo = lessonRedo(input, reply, (refusal as Refusal).reason);
     expect(redo?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
     expect(redo?.messages[1]!.content).toBe(reply);
     expect(redo?.messages[2]!.content).toContain('"### " heading');
-    expect(lessonRedo(input, reply, "The model wrote 1 card, not 2 to 6.")).toBeNull();
+    expect(lessonRedo(input, reply, null)).toBeNull();
+    expect(lessonRedo(input, reply, "The model wrote a lesson card without a heading.")).toBeNull();
   });
   it("is made once by the lesson call, and a second refusal is final", async () => {
     const port = fakePort({}, { now: 1 });
@@ -85,6 +88,21 @@ describe("a second try at a lesson's form", () => {
     replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`)];
     await expect(teaching.lesson(input, () => undefined).result).rejects.toThrow(/without a heading/);
     expect(asked).toEqual([1, 3]);
+  });
+  it("is made when the learner changed the task's instructions too", async () => {
+    const port = fakePort({}, { now: 1 });
+    await port.models.setTier("standard", { provider: "claude", model: "sonnet" });
+    const asked: number[] = [];
+    const replies = [withFirst(`Card 1 begins. ${sentenceOf(1)}`), lessonReply()];
+    port.models.script = (request) => {
+      asked.push(request.messages.length);
+      return [replies.shift() ?? withFirst(`Still none. ${sentenceOf(1)}`)];
+    };
+    const models = createModels(port.models, TASKS);
+    await models.setTaskInstructions(LESSON_TASK, "Write lessons for a curious ten-year-old.");
+    const got = await createTeaching(models).lesson(input, () => undefined).result;
+    expect(asked).toEqual([1, 3]);
+    expect(got.value.kind === "lesson" && got.value.cards[0]!.text).toBe(cardText(1));
   });
   it("streams the first reply only: a second, which re-sets the same lesson out, is stood for by the first, marked done", async () => {
     const port = fakePort({}, { now: 1 });

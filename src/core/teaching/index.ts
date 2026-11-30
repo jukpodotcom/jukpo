@@ -39,7 +39,7 @@ import type { ModelRef } from "../types";
 import { ModelError, providerOf, type AskOptions, type Models } from "../models/models";
 import { streamed, type Streamed } from "../models/streamed";
 import type { About, TaskInfo } from "../models/tasks";
-import { BANK_ROWS, BANK_TASK, NOT_QUESTIONS, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
+import { BANK_ROWS, BANK_TASK, NOT_JSON, REFILL_TASK, WHOLE_TASK, bankRequest, readBank, readRefill, readWhole, refillRequest, wholeRequest, type BankInput, type BankResult, type RefillInput, type RefillResult, type WholeInput } from "./bank";
 import { CHECK_ROWS, CHECK_TASK, checkRequest, readCheck, type CheckInput, type Verdict } from "./check";
 import { LESSON_ROWS, LESSON_TASK, lessonRedo, lessonRequest, lessonSoFar, previewLesson, readLesson, type LessonInput, type LessonPreview, type LessonResult } from "./lesson";
 
@@ -102,7 +102,7 @@ export function createTeaching(models: Models): Teaching {
         try {
           return await current.result;
         } catch (e) {
-          const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.message) : null;
+          const redo = !stopped && e instanceof ModelError && e.code === "INVALID" ? lessonRedo(input, reply, e.reason) : null;
           if (!redo) throw e;
           // The second reply only sets the same lesson out again: the first stands for it, whole, while it comes; but only
           // a first reply that ended whole (its JSON complete), so a card it was cut off in is never shown as whole.
@@ -130,7 +130,7 @@ export function createTeaching(models: Models): Teaching {
         } catch (e) {
           // Too big a reply: it timed out, or came back cut. Ask for each key point alone.
           const m = e instanceof ModelError ? e : null;
-          const cut = m?.code === "INVALID" && m.message === NOT_QUESTIONS;
+          const cut = m?.code === "INVALID" && m.reason === NOT_JSON;
           if (stopped || !m || (m.code !== "TIMEOUT" && !cut)) throw e;
         }
         const questions: BankResult["questions"][number][] = [];

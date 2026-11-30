@@ -31,9 +31,9 @@
  *
  * What a caller may rely on: `readBank` and `readRefill` never throw. They
  * return only questions that passed every rule, ready for `Space.addQuestions`
- * (with `card` and `taughtBy.card` naming the lesson's card by place), or a
- * sentence saying why the whole reply is refused: it is not JSON (`NOT_QUESTIONS`), a label names
- * something that is not there, or nothing in it survived.
+ * (with `card` and `taughtBy.card` naming the lesson's card by place), or why the whole reply is refused: a sentence
+ * (a label names something that is not there, or nothing in it survived), or a `Refusal` whose reason is `NOT_JSON` when the
+ * reply is not JSON, as a cut-off one is not.
  */
 import type { IdeaId, KeyPointId, SpaceId } from "../ids";
 import { QUESTION_TYPES, type IdeaKind, type QuestionType } from "../types";
@@ -44,6 +44,7 @@ import { MIN_TYPES } from "../learning/bank";
 import { kindOf } from "../learning/kinds";
 import { CAPABILITIES, repairMarkdown } from "../content/rich";
 import { nameOr, type SystemPrompt, type TaskInfo } from "../models/tasks";
+import type { Refusal } from "../models/model-error";
 import { FILL_FORM, FRAMES, LABEL_FORM, ReplyError, SORT_FORM, TAP_FORMS, appearsIn, frameFits, labelled, labels, readFill, readTap, sameWords, taughtSentence, wordKey, type PointInfo } from "./shared";
 
 export const BANK_TASK = "idea.bank";
@@ -450,29 +451,29 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   return { questions: out, dropped };
 }
 
-/** Why a reply that is not JSON is refused: also how a cut-off bank is told from one with a bad label. */
-export const NOT_QUESTIONS = "The model did not answer with questions.";
+/** The reason a reply that is not JSON is refused with: also how a cut-off bank is told from one with a bad label. */
+export const NOT_JSON = "notJson";
 
 function parse(text: string): Record<string, unknown> {
   const value = asObject(findJson(text));
-  if (!value) throw new ReplyError(NOT_QUESTIONS);
+  if (!value) throw new ReplyError("The model did not answer with questions.", NOT_JSON);
   return value;
 }
 
 /** The finished bank reply as questions, or why it is refused. */
-export function readBank(text: string, input: BankInput): BankResult | string {
+export function readBank(text: string, input: BankInput): BankResult | string | Refusal {
   try {
     const points = labelled(input.points);
     const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.used ?? [], prompts: [], first: { perPoint: new Map(input.points.map((p) => [p.id, p.practice + (input.missed?.length ?? 0)] as const)) } });
     return { questions, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }
 
 /** The finished refill reply as questions on the key points written for, or why it is refused. */
-export function readRefill(text: string, input: RefillInput): RefillResult | string {
+export function readRefill(text: string, input: RefillInput): RefillResult | string | Refusal {
   try {
     const points = labelled(input.points.map((p) => ({ id: p.point.id, text: p.point.text, wrongs: p.point.wrongs })));
     const kinds = new Map(input.points.map((p) => [p.point.id, p.have.kinds ?? []] as const));
@@ -484,13 +485,13 @@ export function readRefill(text: string, input: RefillInput): RefillResult | str
     });
     return { questions: kept, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }
 
 /** The finished reply to a whole-idea question as that one question, or why it is refused. */
-export function readWhole(text: string, input: WholeInput): RefillResult | string {
+export function readWhole(text: string, input: WholeInput): RefillResult | string | Refusal {
   try {
     const points = labelled(input.points);
     const { questions, dropped } = readQuestions(parse(text), { points, lesson: input.lesson, contexts: input.space.contexts, wholeAllowed: points.length > 1, used: input.have.contexts, prompts: input.have.prompts });
@@ -498,7 +499,7 @@ export function readWhole(text: string, input: WholeInput): RefillResult | strin
     if (wholes.length === 0) return "None of the questions the model wrote could be used.";
     return { questions: wholes, dropped };
   } catch (e) {
-    if (e instanceof ReplyError) return e.message;
+    if (e instanceof ReplyError) return e.refusal;
     throw e;
   }
 }

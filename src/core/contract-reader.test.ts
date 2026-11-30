@@ -16,6 +16,7 @@ import { readOverview } from "./drafting/overview";
 import { readBridgeDrafts } from "./drafting/bridges";
 import { readAreaSplit, readIdeaSplit, readSpaceSplit } from "./drafting/splits";
 import { readLesson, type LessonInput } from "./teaching/lesson";
+import { Refusal } from "./models/models";
 import { readCheck } from "./teaching/check";
 import { readBank, readRefill, readWhole, type BankInput, type RefillInput, type WholeInput } from "./teaching/bank";
 import { readGrades, type GradeAsk } from "./grading/grade";
@@ -341,14 +342,19 @@ describe("a task's contract and the reader of its reply", () => {
   for (const row of ROWS) {
     describe(row.task, () => {
       const contract = TASKS.info(row.task).prompt.contract;
+      /** The reader's answer, with a refusal that has a reason as its sentence: refused either way. */
+      const read = (reply: string) => {
+        const got = row.read(reply);
+        return got instanceof Refusal ? got.why : got;
+      };
       it("accepts a reply built from what the contract asks for", () => {
-        const got = row.read(row.ok);
+        const got = read(row.ok);
         expect(typeof got === "string" ? got : "accepted", typeof got === "string" ? got : "").toBe("accepted");
         row.okIs(got as never);
       });
       it.each(row.limits.map((l) => [l.says, l] as const))("states %s, and a reply that breaks it is refused or trimmed as the reader does", (_says, limit) => {
         expect(contract).toContain(limit.says);
-        const got = row.read(limit.reply);
+        const got = read(limit.reply);
         if (limit.becomes === "refused") expect(typeof got, String(got)).toBe("string");
         else {
           expect(typeof got, String(got)).not.toBe("string");
