@@ -397,6 +397,8 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
   /** Spaces whose archiving is being written: out of every list, as while held, until the read after the write. */
   const archiving = new Set<SpaceId>();
   const hiddenBy = (held: Snapshot["pendingArchive"]) => (id: SpaceId) => id === held?.id || archiving.has(id);
+  /** Archivings asked so far: the latest one asked is the one held for Undo. */
+  let archiveAsks = 0;
   let parts: Parts = { status: "loading", problem: null, readOnly: false, pendingArchive: null, sidebar: DEFAULT_SIDEBAR, appearance: parseAppearance(null), route: { page: "home" }, settingsSection: "appearance", editing: null, notesOpen: DEFAULT_NOTES.panelOpen, notesWidth: DEFAULT_NOTES.panelWidth, notesPageHint: !DEFAULT_NOTES.pageHintDismissed, moveNotice: null, revision: 0, notice: null };
   let state: Snapshot = build(parts, []);
   const listeners = new Set<() => void>();
@@ -951,13 +953,18 @@ export function createWorkspace(port: Port, models: Models = createModels(port.m
       if (!record || !entry) return;
       const refused = writeRefusal(record.readOnly, entry, "archive");
       if (refused) return set({ notice: learnerMessage(refused) });
-      // One hold at a time: what was held (or came to be held while an earlier one was written) is written first, and the new one is
-      // installed only when none is left, with nothing waited for in between, so an archiving that overlaps another never replaces it.
-      while (state.pendingArchive) await commitArchive();
+      // It leaves every list at once (Home and the pages read again: `revision`), and its route with it.
+      const ask = ++archiveAsks;
+      archiving.add(id);
       const to = recovered(state.route, (s) => s === id);
       if (to) go(to);
-      // Home and the pages read again (`revision`): the Space leaves every list at once, not only the sidebar.
-      set({ pendingArchive: { id, title: entry.title, seconds: rules.undoSeconds }, notice: null, revision: state.revision + 1 });
+      set({ notice: null, revision: state.revision + 1 });
+      // One hold at a time, and its Undo is the latest archiving asked: what was held (or came to be held while an earlier one was
+      // written) is written first; an archiving overtaken meanwhile by a newer one is written as a second archiving writes the first.
+      while (state.pendingArchive && ask === archiveAsks) await commitArchive();
+      if (ask !== archiveAsks) return writeArchive(id);
+      archiving.delete(id);
+      set({ pendingArchive: { id, title: entry.title, seconds: rules.undoSeconds } });
     },
     undoArchive() {
       if (state.pendingArchive) set({ pendingArchive: null, revision: state.revision + 1 });

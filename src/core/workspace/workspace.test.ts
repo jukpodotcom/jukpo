@@ -1135,17 +1135,23 @@ describe("archiving a Space: Undo, the Archive, Delete forever", () => {
     expect(w.snapshot().archive.map((t) => t.entry.id)).toEqual([id]);
   });
 
-  it("archivings that overlap each keep their intent: every one but the last is written, the last is held", async () => {
+  it("archivings that overlap each keep their intent: every one but the last is written, the last asked is the one held", async () => {
     const { w, port } = await started();
     const a = await named(w, "A");
     const b = await named(w, "B");
     const c = await named(w, "C");
     await w.archiveSpace(a);
-    // B writes A's while C asks: neither B nor C is lost.
-    await Promise.all([w.archiveSpace(b), w.archiveSpace(c)]);
-    const held = w.snapshot().pendingArchive?.id;
-    expect(held === b || held === c).toBe(true);
-    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, held === b ? c : b].sort());
+    // B writes A's while C asks: neither B nor C is lost, and Undo is C's, the one asked last.
+    const writing = port.record.hold("appendText");
+    const asking = w.archiveSpace(b);
+    await writing.reached;
+    expect(titles(w)).toEqual(["C"]);
+    const last = w.archiveSpace(c);
+    writing.release();
+    await Promise.all([asking, last]);
+    expect(w.snapshot().pendingArchive?.id).toBe(c);
+    expect(titles(w)).toEqual([]);
+    expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b].sort());
     await port.window.closing();
     expect(w.snapshot().archive.map((t) => t.entry.id).sort()).toEqual([a, b, c].sort());
   });
