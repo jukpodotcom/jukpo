@@ -274,6 +274,7 @@ const ROWS: readonly Row[] = [
       { says: "whose \"points\" lists EVERY key point", reply: questions(question(1, 0), question(1, 1), whole({ points: ["P1", "P2"] })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.every((q) => q.keyPoints.length === 1)).toBe(true) },
       { says: "write 1 typed \"whole-idea\" question", reply: questions(question(1, 0), question(1, 1), whole(), whole({ prompt: "Whole again: use all three together." })), becomes: (got: { questions: { keyPoints: unknown[] }[] }) => expect(got.questions.filter((q) => q.keyPoints.length > 1)).toHaveLength(1) },
       { says: "not more than once for a key point", reply: questions(...[0, 1].map((n) => question(1, n, { form: "typed", language: "python", prompt: `Write code ${n}.`, reference: `print(${n})` }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
+      { says: "at most 15 lines", reply: questions(question(1, 0), question(1, 1, { language: "python", reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
       { says: "Never more than two of one kind", reply: questions(...[0, 1, 2].map((n) => question(1, n, { form: "tap", shape: "sort", prompt: `Sort ${n}.`, groups: ["x", "y"], items: [{ text: `a${n}`, group: "x" }, { text: `b${n}`, group: "y" }, { text: `c${n}`, group: "x" }] }))), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(2) },
       { says: '"reference"', reply: questions(question(1, 0), question(1, 1, { reference: "" })), becomes: (got: { questions: unknown[] }) => expect(got.questions).toHaveLength(1) },
     ],
@@ -299,6 +300,7 @@ const ROWS: readonly Row[] = [
       { says: "lists EVERY key point", reply: questions(whole({ points: ["P1", "P2"] })), becomes: "refused" },
       { says: "typed question", reply: questions(whole({ form: "tap", shape: "choose", options: [{ text: "a", right: true }, { text: "b", wrong: "P1.W1" }, { text: "c", wrong: "P1.W2" }] })), becomes: "refused" },
       { says: "never transfer", reply: questions(whole({ type: "transfer" })), becomes: "refused" },
+      { says: "type apply or tellApart", reply: questions(whole({ type: "recall" })), becomes: "refused" },
     ],
   },
   {

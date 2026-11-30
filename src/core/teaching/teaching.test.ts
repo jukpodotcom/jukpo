@@ -359,7 +359,9 @@ describe("a bank reply", () => {
     expect(r.questions[0]).toMatchObject({ form: "typed", language: "python", reference: "def f(xs):\n    return [x for x in xs if x]\n// <b>kept</b>" });
     const dropped = (over: Record<string, unknown>) => bank(JSON.stringify({ questions: [code(over), question(1, 3)] }), one).dropped.shape;
     expect(dropped({ language: "not a language!" })).toBe(1);
-    expect(dropped({ reference: Array.from({ length: 30 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
+    // No longer than the prompt asks: at most 15 lines.
+    expect(dropped({ reference: Array.from({ length: 15 }, (_, i) => `x = ${i}`).join("\n") })).toBe(0);
+    expect(dropped({ reference: Array.from({ length: 16 }, (_, i) => `x = ${i}`).join("\n") })).toBe(1);
     expect(dropped({ type: "transfer", context: "the moon" })).toBe(1);
     const t = bank(JSON.stringify({ questions: [code({ points: ["P1", "P2", "P3"] }), question(1, 3)] }), bankInput());
     expect(t.questions.every((q) => q.keyPoints.length === 1)).toBe(true);
@@ -462,6 +464,28 @@ describe("a refill reply", () => {
     expect(r.dropped.transferContext).toBe(4);
     expect(r.questions.filter((q) => q.type === "transfer")).toHaveLength(1);
   });
+
+  it("does not let a transfer case that was not asked for take a context from one that was", () => {
+    const { space, idea, lesson, points: all } = bankInput();
+    const ask: RefillInput = {
+      space,
+      idea,
+      lesson,
+      points: [
+        { point: all[0]!, need: { practice: 1, transfer: false }, have: { types: [], prompts: [] } },
+        { point: all[1]!, need: { practice: 1, transfer: true }, have: { types: [], prompts: [] } },
+      ],
+      others: [],
+      contexts: [],
+    };
+    const r = ok(readRefill(JSON.stringify({ questions: [question(1, 0), transfer(1, { context: "the moon" }), question(2, 0), transfer(2, { context: "the moon" })] }), ask));
+    expect(r.questions.filter((q) => q.type === "transfer").map((q) => q.keyPoints)).toEqual([[all[1]!.id]]);
+    expect(r.dropped).toMatchObject({ misplaced: 1, transferContext: 0 });
+  });
+
+  it("is refused when nothing it wrote was asked for", () => {
+    expect(refused(readRefill(JSON.stringify({ questions: [transfer(1)] }), input({ need: { practice: 1, transfer: false } })))).toBe("None of the questions the model wrote could be used.");
+  });
 });
 
 describe("the independent check", () => {
@@ -496,6 +520,8 @@ describe("more of the bank's rules", () => {
     expect(r.questions).toHaveLength(1);
     expect(r.questions[0]).toMatchObject({ form: "typed", keyPoints: K });
     refused(readWhole(JSON.stringify({ questions: [question(1, 0)] }), input));
+    // Only of the types the prompt asks for.
+    refused(readWhole(JSON.stringify({ questions: [whole({ type: "recall" })] }), input));
   });
 });
 
