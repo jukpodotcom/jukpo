@@ -34,16 +34,21 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
       port.time.now = NOW;
     }
   }
-  const lessons = { lessonState: () => null, ensure: async () => undefined, regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
+  const lessons = { lessonState: () => null, ensure: async () => undefined, answerReport: () => "replace", regenerate: async () => undefined, prepare: async () => undefined, focus: () => undefined, subscribe: () => () => undefined } as unknown as Lessons;
   const closed: string[] = [];
   const overviews: string[] = [];
+  // A Space whose state the study cannot read while `studyReads.fail`, as the idea session reads it to ask its question.
+  const studyReads = { fail: false };
+  const studyRecord = new Proxy(record, {
+    get: (t, k) => (k === "space" ? (id: never) => new Proxy(t.space(id), { get: (h, m) => (m === "state" && studyReads.fail ? async () => { throw new Error("The Space could not be read.") } : (h as never)[m]) }) : (t as never)[k]),
+  });
   const study = createStudy({
-    record: () => record, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
+    record: () => studyRecord, rules: () => DEFAULT_RULES, now: () => port.time.now, random: port.random, device: port.device, lessons, splits: { propose: async () => undefined, busy: () => false },
     grading: { answered: async () => false, flush: async () => { closed.push("left"); }, subscribe: () => () => undefined },
     reads: { show: () => "none", hide: () => undefined, recent: () => null } as never, noteStarted: () => undefined, changed: async () => undefined,
   });
   // A study whose question is slow to open, for a Stop that lands while a step is loading.
-  const blankStudy = options.blank ? { ...study, sit: async () => undefined, state: () => ({ step: { kind: "practice", ask: null } }) as never } : study;
+  const blankStudy = options.blank ? { ...study, sit: async () => ({ to: "unavailable" }) as const, state: () => ({ step: { kind: "practice", ask: null } }) as never } : study;
   const slowStudy = options.blank ? blankStudy : options.gate ? { ...study, sit: async (...a: Parameters<typeof study.sit>) => { await options.gate; return study.sit(...a); } } : study;
   // The ideas the sitting asked the study to open, as a lesson or for questions.
   const opened: string[] = [];
@@ -73,7 +78,7 @@ async function world(n: number, options: { ensureOverview?: (space: string) => P
     const ask = (study.state()!.step as unknown as { ask: { layout: { options: { id: never; text: string }[] } } }).ask;
     await study.answerTap([ask.layout.options.find((o) => o.text === "wrong")!.id], false);
   };
-  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning, reads };
+  return { port, space, spaceId, study, sittings, opened, right, wrong, closed, overviews, atPlanning, reads, studyReads };
 }
 
 describe("a sitting", () => {
@@ -234,6 +239,47 @@ describe("a close that cannot be read", () => {
     w.reads.fail = false;
     await w.sittings.stop();
     expect(w.sittings.state()).toMatchObject({ step: { kind: "close" }, error: null });
+  });
+});
+
+describe("a question that cannot be loaded", () => {
+  it("is the sitting's error with Try again, not a wait, and Try again asks it", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    w.studyReads.fail = true;
+    await w.sittings.next();
+    expect(w.sittings.state()!.error).not.toBeNull();
+    w.studyReads.fail = false;
+    await w.sittings.retry();
+    expect(w.sittings.state()!.error).toBeNull();
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: { stage: "asking" } });
+  });
+});
+
+describe("a question reported in a sitting", () => {
+  it("is written, and the sitting goes on to its next step rather than waiting on a question that is gone", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    const reports = (await w.space.state()).areas[0]!.ideas.flatMap((i) => i.reports);
+    expect(reports).toEqual([expect.objectContaining({ what: "error", question: ask.question.id })]);
+    expect(w.sittings.state()!.plan.map((p) => `${p.kind}:${p.state}`)).toEqual(["revisit:done", "revisit:here"]);
+    expect(w.study.state()!.step).toMatchObject({ kind: "practice", ask: { stage: "asking" } });
+  });
+
+  it("is acknowledged on the next step with the report's notice, until the learner moves on", async () => {
+    const w = await world(3);
+    await w.sittings.begin({ intent: "review" });
+    await w.right();
+    const ask = (w.study.state()!.step as unknown as { ask: { question: { id: `q_${string}` }; attempt: `e_${string}` } }).ask;
+    await w.sittings.report("error", "Wrong key.", { question: ask.question.id, attempt: ask.attempt });
+    expect(w.sittings.state()!.notice).toMatchObject({ kind: "reported", text: expect.stringMatching(/^Thank you/) });
+    await w.right();
+    await w.sittings.next();
+    expect(w.sittings.state()!.notice).toBeNull();
   });
 });
 

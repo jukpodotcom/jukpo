@@ -14,7 +14,7 @@
  * an answer counts for and what to say about it are all here.
  *
  * This module is the public face and the orchestration: `Study`, and the intents that move the session between its walks (open,
- * leave, sit, practice, "I already know this", Next, the offer, reports, highlights, the plan's looks). The decisions each hides
+ * leave, sit, practice, "I already know this", Next, the offer, the plan's looks). The decisions each hides
  * live in its own module, which this one wires together:
  * - session.ts: the types the page draws (`IdeaSession`, `Step`, `Ask`, `Head`, the plan's), declared once for all of them;
  * - screen.ts: the session on screen, whose it is (the generation) and who may change it;
@@ -22,7 +22,9 @@
  * - asking.ts: the question on screen, its tag and its unsent draft;
  * - answering.ts: an answer from the press to its grade, and the practice round's tally of it;
  * - round.ts: the practice round: what the session asked and in what order, its tally, and its one top-up;
- * - walk.ts: the lesson walk drawn from what reading.ts says, and what it writes of where the learner is.
+ * - walk.ts: the lesson walk drawn from what reading.ts says, and what it writes of where the learner is;
+ * - reporting.ts: a report on a question, a card or the lesson, and what the learner is told after;
+ * - highlighting.ts: highlights and margin notes on the card on screen.
  *
  * Hides: the walk (the lesson as reading.ts moves through it, each card drawn
  * with its checks, none to two, asked in order under it, Explain it, one quick
@@ -66,9 +68,7 @@
  *   page-level stop or "that's what counts" speaks, and moving between ideas
  *   does not ask for grading (the sitting's close does).
  */
-import { report, type Objection } from "../grading";
 import { newId, type CardId, type EventId, type IdeaId, type KeyPointId, type OptionId, type QuestionId, type SittingId, type SpaceId } from "../ids";
-import { cleanNote } from "../record/note";
 import { createReading } from "./reading";
 import { recallPoints } from "./wrap-up";
 import { writeGuess } from "../grading";
@@ -83,12 +83,15 @@ import type { LearningRecord } from "../record/record";
 import { ideaIn } from "../record/replay";
 import type { Grade, HighlightPlace, LessonRead } from "../types";
 import type { Grader } from "./grader";
+import { learnerMessage } from "../learner-message";
 import { along, lookAt, NO_TRAIL, type LessonShape } from "./plan";
 import type { IdeaSession, Notice, Sit, Step } from "./session";
 import { createScreen, type Current, type Read, type Work } from "./screen";
 import { createHead } from "./head";
 import { createAsking, bankOf } from "./asking";
 import { createAnswering } from "./answering";
+import { createHighlighting } from "./highlighting";
+import { createReporting } from "./reporting";
 import { createWalk } from "./walk";
 // ---- what the page draws ------------------------------------------------------------------
 
@@ -106,6 +109,9 @@ const KNOW_IT = {
 export const lessonParked = (lesson: LessonState | null, prepareAhead: boolean | null): boolean =>
   lesson?.phase === "writing" && prepareAhead === false && !lesson.preview && !lesson.status;
 
+/** What came of opening a sitting's question (`Study.sit`). */
+export type Sat = { readonly to: "ready" } | { readonly to: "unavailable" } | { readonly to: "failed"; readonly error: string };
+
 export interface Study {
   state(): IdeaSession | null;
   subscribe(listener: () => void): () => void;
@@ -113,8 +119,11 @@ export interface Study {
   open(space: SpaceId, idea: IdeaId): Promise<void>;
   /** The page was left (or the window is going): the session ends at once, and the grading of what waits is asked for, not waited on. */
   leave(): Promise<void>;
-  /** A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. */
-  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<void>;
+  /**
+   * A sitting's question: opens the idea (if it is not open for this sitting) at one question on `ask.points`. Only "ready" puts a
+   * question on screen; "unavailable" has none to give, and "failed" could not load one (`error` says why, for the sitting to show).
+   */
+  sit(space: SpaceId, idea: IdeaId, ask: Sit): Promise<Sat>;
   /** A sitting's lesson: opens the idea for the sitting and starts or goes on from its card. */
   sitLesson(space: SpaceId, idea: IdeaId, sitting: SittingId): Promise<void>;
   /** Starts the lesson, or goes on from the card it was left at. */
@@ -160,9 +169,10 @@ export interface Study {
    * (optional; one line of plain text, kept as data). A question reported as wrong is withdrawn and replaced; one that was not taught
    * stays and the lesson is written again to teach it; a card or the lesson is written again. `about` names the question (and the answer
    * to it, if it was answered) a report on a question is about, which is not always the one on screen (a card draws its answered checks
-   * above the one asked); without it, it is the question on screen.
+   * above the one asked); without it, it is the question on screen. Once the report is written the page is at the head, with the
+   * notice it gives back (what the learner is told); null when nothing was written.
    */
-  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<void>;
+  report(what: "notTaught" | "error", on: "question" | "card" | "lesson", note?: string, about?: { readonly question: QuestionId; readonly attempt?: EventId }): Promise<Notice | null>;
   /** "Too big" or "Too small": shows the split or the join that says so, for the learner to accept, or says in the page why there is none. Writes nothing itself. */
   size(size: "tooBig" | "tooSmall"): Promise<void>;
   /**
@@ -233,31 +243,6 @@ export interface StudyDeps {
   changed(): Promise<void>;
 }
 
-/** What a highlight keeps: a sentence or two, and the words written beside it. Longer is cut, not refused. */
-export const MAX_QUOTE = 600;
-export const MAX_MARGIN_NOTE = 1000;
-
-/** A report on a question an earlier report has already taken out of its bank. */
-const QUESTION_GONE: Notice = { kind: "questionGone", text: "That question has already been taken out, so there is nothing more to report on it." };
-
-/** A report is in, and this idea's lesson has been written again as often as a day allows: it waits for the next one. */
-const CAPPED: Notice = { kind: "reportCapped", text: "Thank you. This lesson has already been written again several times today, so what you said is kept and goes into the next time it is written, later. Until then it stays as it is. Carry on meanwhile." };
-
-/**
- * What the learner is told once a report is in: what will happen, about how long, and what to do meanwhile. A report on a question
- * says what becomes of the question; one on a card or on the lesson as a whole is one answer, since either has the lesson written again.
- */
-const REPORTED = {
-  error: {
-    question: "Thank you. That answer was set aside and we won't ask that question again. A new question is being written to take its place, usually about a minute; carry on meanwhile.",
-    lesson: "Thank you. The lesson is being written again with what you said, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
-  },
-  notTaught: {
-    question: "Thank you. That answer was set aside. The lesson is being written again so that it teaches this, usually about a minute; read it when it is ready and the question comes back after it.",
-    lesson: "Thank you. The lesson is being written again to teach what was missing, usually about a minute. Answers until then were set aside. Carry on or go back: it carries on.",
-  },
-} as const;
-
 
 
 export function createStudy(deps: StudyDeps): Study {
@@ -278,7 +263,7 @@ export function createStudy(deps: StudyDeps): Study {
   const walk = createWalk(screen, asks, head, lessonReading, { ...deps, settle });
   const { live, publish, setStep, emit, current, spaceOf, read, intent, once, starting } = screen;
   const { headOf, toHeadNow, nextTitle } = head;
-  const { asking, askOf, stepAsk, lookAsk, screenAsks, unmarkedAsk } = asks;
+  const { asking, stepAsk, lookAsk, unmarkedAsk } = asks;
   const { go, lessonOf, atOf, shownCards, beginLesson, nextCheck, recallNext } = walk;
 
   // ---- the walks: free practice, and a run of "I already know this" ----------------------------
@@ -286,13 +271,14 @@ export function createStudy(deps: StudyDeps): Study {
   /** What practice.ts is told: the idea and the Space as they stand, what this session asked, and the sitting's ask. */
   const practiceAt = (r: Read, w: Work): PracticeAt => ({ view: r.view, learning: r.learning, rules: deps.rules(), now: deps.now(), asked: w.round.asked, sit: w.sit });
 
-  const askNext = async ({ s: { space, idea }, w, g }: Current): Promise<void> => {
+  /** Puts the next question on screen: "unavailable" when there is none to ask (or the idea is no longer open). */
+  const askNext = async ({ s: { space, idea }, w, g }: Current): Promise<"ready" | "unavailable"> => {
     const r = await read();
-    if (!live(g) || !r) return;
+    if (!live(g) || !r) return "unavailable";
     const next = askOn(practiceAt(r, w));
     if (next.to === "nothing") {
       setStep(g, { kind: "practice", ask: null });
-      return;
+      return "unavailable";
     }
     // Round the bank again: the rest of it is asked for now, once a round, and its new questions are taken as they land. Only when the
     // bank is short (a key point, or the whole-idea question): at the cap nothing can be written, so no line promises more.
@@ -313,12 +299,15 @@ export function createStudy(deps: StudyDeps): Study {
     w.round.put(q.id);
     deps.reads.hide(idea);
     const ask = await asking(r.state, idea, q, false);
-    if (!live(g)) return;
+    if (!live(g)) return "unavailable";
     setStep(g, { kind: "practice", ask });
+    return "ready";
   };
 
   const study: Study = {
     ...answering,
+    ...createHighlighting(screen, deps),
+    ...createReporting(screen, asks, head, { ...deps, settle }),
     draft: asks.draft,
     retag: asks.retag,
     state: () => screen.session,
@@ -330,16 +319,21 @@ export function createStudy(deps: StudyDeps): Study {
 
     async sit(space, idea, ask) {
       const g = await enter(space, idea, ask.sitting);
-      await intent(async (c) => {
-        if (c.g !== g) return;
+      return intent<Sat>(async (c) => {
+        if (c.g !== g) return { to: "unavailable" };
         c.w.sit = ask;
         c.w.run = null;
         // Each of the sitting's questions is a walk of its own, even on the idea the last one asked about.
         c.w.trail = NO_TRAIL;
         if (c.s.look) emit({ look: null });
-        c.w.lesson ??= await lessonOf();
-        await askNext(c);
-      });
+        try {
+          c.w.lesson ??= await lessonOf();
+          return { to: await askNext(c) };
+        } catch (e) {
+          // The sitting shows the failure, with its Try again: the idea session's own page is not the sitting's.
+          return { to: "failed", error: learnerMessage(e) };
+        }
+      }, { to: "unavailable" });
     },
 
     async sitLesson(space, idea, sitting) {
@@ -512,7 +506,8 @@ export function createStudy(deps: StudyDeps): Study {
             setStep(c.g, { kind: "offer", missed: c.w.round.lastMissed, next: nextTitle(r.state, r.learning, c.s.idea) });
             return;
           }
-          return askNext(c);
+          await askNext(c);
+          return;
         }
         if (step.kind === "know") return nextKnow(c, step);
         if (step.kind === "reading") {
@@ -522,7 +517,8 @@ export function createStudy(deps: StudyDeps): Study {
         // "Keep practising": the round goes on, and the offer comes again only after as many misses again.
         if (step.kind === "offer") {
           c.w.round.keepOn();
-          return askNext(c);
+          await askNext(c);
+          return;
         }
       });
     },
@@ -535,45 +531,6 @@ export function createStudy(deps: StudyDeps): Study {
       if (live(c.g) && r && screen.session?.notice?.kind === "knowItWaits" && knowRun(r.view, deps.rules(), deps.now()).to === "run") publish(c.g, { notice: KNOW_IT.ready });
     }),
 
-    highlight: (card, quote, note, place) => intent(async (c) => {
-      const step = c.s.step;
-      // A card looked at again is a card on screen.
-      const look = c.s.look?.kind === "card" ? c.s.look : null;
-      const lesson = look ? look.lesson : step.kind === "card" || step.kind === "reading" ? step.lesson : null;
-      const there = look ? look.id === card : step.kind === "card" ? step.id === card : step.kind === "reading" ? step.cards.some((x) => x.id === card) : false;
-      const words = quote.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE);
-      // The Space it is made in, taken now: another idea may be open by the time it is written.
-      const handle = spaceOf();
-      if (!handle || !lesson || !there || words === "") return null;
-      const margin = note?.trim().slice(0, MAX_MARGIN_NOTE);
-      // The same words at the same place are already highlighted: with nothing new to write beside them, that highlight is the
-      // one. In one lesson the text is the same, so the appearance alone says the place; one without a place is at the first.
-      const had = ideaIn(await handle.state(), c.s.idea)?.highlights ?? [];
-      const same = margin ? undefined : had.find((h) => h.card === card && h.lesson === lesson && h.quote === words && (h.place?.n ?? 0) === (place?.n ?? 0));
-      if (same) return same.id;
-      const id = await handle.highlight({ idea: c.s.idea, lesson, card, quote: words, ...(margin ? { note: margin } : {}), ...(place ? { place: { n: place.n, before: place.before, after: place.after } } : {}) });
-      await deps.changed();
-      return id;
-    }, null),
-
-    async margin(space, highlight, note) {
-      const handle = deps.record()?.space(space);
-      if (!handle) return false;
-      try {
-        // Nothing changed is nothing written (the record decides, in one step with the write).
-        await handle.margin(highlight, note.trim().slice(0, MAX_MARGIN_NOTE));
-        await deps.changed();
-        return true;
-      } catch {
-        // The box keeps the words and says they are not saved; its next save tries again.
-        return false;
-      }
-    },
-
-    unhighlight: (highlight) => intent(async () => {
-      await spaceOf()!.unhighlight(highlight);
-      await deps.changed();
-    }),
 
     toHead: () => intent(async (c) => {
       deps.reads.hide(c.s.idea);
@@ -581,39 +538,6 @@ export function createStudy(deps: StudyDeps): Study {
       await toHeadNow(c.g);
     }),
 
-    report: (what, on, note, about) => intent(async (c) => {
-      if (c.w.reporting) return;
-      // One report per press: a second press (or Enter) while the first is being written would otherwise be a second report, about the lesson.
-      c.w.reporting = true;
-      try {
-        const step = c.s.step;
-        // What is on screen is what is reported on: a past step looked at, else the step.
-        const look = c.s.look;
-        const idea = c.s.idea;
-        // The question the report is about: the one it is told of (on screen above the one asked, or still in the bank), else the one on screen.
-        const named = about ? screenAsks().find((a) => a.question.id === about.question) : askOf();
-        const bank = about && !named ? await read() : null;
-        const question = named?.question ?? (about && bank ? bankOf(bank.view).find((q) => q.id === about.question) : undefined);
-        const attempt = about ? (about.attempt ?? named?.attempt ?? null) : (named?.attempt ?? null);
-        // A question that is gone (told of, and in neither place) is nothing to report on.
-        if (on === "question" && about && !question) return void publish(c.g, { notice: QUESTION_GONE });
-        const card = look ? (look.kind === "card" ? (look.id ?? undefined) : undefined) : step.kind === "card" ? c.w.lesson?.cards[step.index]?.card : undefined;
-        const objection: Objection =
-          on === "question" && question ? { on: "question", idea, question: question.id, ...(attempt ? { attempt } : {}) }
-          : on === "card" && card ? { on: "card", idea, card }
-          : { on: "lesson", idea };
-        const retired = await report(spaceOf()!, what, objection, note);
-        // A question reported as wrong is retired and its answer cancelled; a card or the lesson freezes the idea until a new lesson
-        // is written; a question that was not taught stays. What work answers it is the lesson cache's (lessons.ts).
-        const q = objection.on === "question" ? question! : null;
-        const answered = deps.lessons.answerReport(c.s.space, idea, { what, on: objection.on, ...(q ? { question: { keyPoints: q.keyPoints, type: q.type, prompt: q.prompt } } : {}), retired, note: cleanNote(note) });
-        const notice: Notice = answered === "capped" ? CAPPED : { kind: "reported", text: REPORTED[what][objection.on === "question" ? "question" : "lesson"] };
-        await toHeadNow(c.g, { notice });
-        settle();
-      } finally {
-        c.w.reporting = false;
-      }
-    }),
 
     size: (size) => intent(async (c) => {
       // Nothing is written: the proposal is shown and the learner says yes there. When there is none, the page says why.

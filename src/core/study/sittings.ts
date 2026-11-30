@@ -39,6 +39,7 @@ import type { DeviceFiles, RandomPort } from "../port";
 import type { LearningRecord, Reading } from "../record/record";
 import { ideaIn, type SpaceState } from "../record/replay";
 import type { Study } from "./study";
+import type { Notice } from "./session";
 import { DEVICE_FILES } from "../device/device-files";
 import type { Grader } from "./grader";
 
@@ -84,6 +85,8 @@ export interface SittingState {
   readonly error: string | null;
   /** The step is an idea's (a question, or a lesson), which the idea session draws: its plan is the one under the sitting's step. */
   readonly ideaUnderWay: boolean;
+  /** A sentence to say on the step shown, until the learner moves on: a report's acknowledgement. */
+  readonly notice: Notice | null;
 }
 
 /** The sitting's steps the idea session draws. */
@@ -130,6 +133,11 @@ export interface Sittings {
   stop(): Promise<void>;
   /** The page was left: the sitting ends, with nothing more said. */
   leave(): Promise<void>;
+  /**
+   * "This wasn't taught" or "Report an error" on the question the sitting is at (`about`: the question and its answer): once the
+   * report is written the question is over, and the visit goes on to its next step, with the report's notice.
+   */
+  report(what: "notTaught" | "error", note: string, about: Parameters<Study["report"]>[3] & object): Promise<void>;
   /** After an error: plans again. */
   retry(): Promise<void>;
 }
@@ -247,6 +255,8 @@ export function createSittings(deps: SittingsDeps): Sittings {
   const advance = async (g: number): Promise<void> => {
     const r = run;
     if (!r || !going(g)) return;
+    // A notice is said on one step: moving on ends it.
+    if (session?.notice) publish({ notice: null });
     const got = await read(r);
     if (!going(g) || !got) return;
     const rules = deps.rules();
@@ -282,10 +292,11 @@ export function createSittings(deps: SittingsDeps): Sittings {
         const practice = item.kind === "reask" ? ("reAsk" as const) : undefined;
         // The idea session is the sitting's to open: not for a sitting that has ended or closed.
         if (!going(g)) return;
-        await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
+        const sat = await deps.study.sit(r.space, item.idea, { sitting: r.id, points, ...(practice ? { practice } : {}) });
         if (!going(g)) return void (await endedMeanwhile(g));
-        const step = deps.study.state()?.step;
-        if (step?.kind === "practice" && step.ask === null) {
+        // A question that could not be loaded is the sitting's error: Try again plans this step again.
+        if (sat.to === "failed") return void publish({ error: sat.error });
+        if (sat.to === "unavailable") {
           // No question to give: it is passed over, and not asked for again.
           r.visit.done(item, null);
           return advance(g);
@@ -460,7 +471,7 @@ export function createSittings(deps: SittingsDeps): Sittings {
           item: null, lessonShown: false, closing: null, busy: false,
         };
         run = r;
-        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false };
+        session = { space: found.id, title: found.title, intent, step: { kind: "planning" }, error: null, plan: [], ideaUnderWay: false, notice: null };
         for (const l of listeners) l();
         accepted?.(found.id);
         if (!live(g)) return true;
@@ -511,6 +522,28 @@ export function createSittings(deps: SittingsDeps): Sittings {
           case "everything":
             return;
         }
+      } catch (e) {
+        fail(g, e);
+      } finally {
+        r.busy = false;
+      }
+    },
+
+    async report(what, note, about) {
+      const r = run;
+      const item = r?.item;
+      if (!r || !item || r.closing !== null || r.busy || (item.kind !== "question" && item.kind !== "reask" && item.kind !== "practice")) return;
+      const g = r.gen;
+      // Claimed as Next is: a press of Next while the report is written does not move the visit on a second time.
+      r.busy = true;
+      try {
+        const notice = await deps.study.report(what, "question", note, about);
+        if (!notice) return;
+        // The question is gone from the screen (and, reported as wrong, from the bank): its step is over, as after Next.
+        r.visit.done(item, []);
+        await advance(g);
+        // Said on the step that came up in its place, as the idea page says it at its head.
+        if (going(g)) publish({ notice });
       } catch (e) {
         fail(g, e);
       } finally {

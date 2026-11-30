@@ -673,6 +673,18 @@ describe("what a report does", () => {
     expect(await calls(2)).toBe(one);
   });
 
+  it("a report on a question in the bank is written to its own Space, though another idea is opened while the bank is read", async () => {
+    const { w, ask } = await answered();
+    const other = (await idea(w)).keyPoints[0]!.bank.find((q) => q.id !== ask.question.id)!;
+    const elsewhere = await w.record.createSpace({ title: "T" });
+    const there = w.record.space(elsewhere);
+    const away = await there.addIdea(await there.addArea({ title: "B" }), { title: "Away", kind: "concept" });
+    const reported = w.study.report("notTaught", "question", "not taught", { question: other.id as `q_${string}` });
+    const opened = w.study.open(elsewhere, away);
+    await Promise.all([reported, opened]);
+    expect((await idea(w)).reports).toEqual([expect.objectContaining({ what: "notTaught", question: other.id })]);
+  });
+
   it("two presses of Send are one report", async () => {
     const { w } = await answered();
     await Promise.all([w.study.report("error", "question", "twice"), w.study.report("error", "question", "twice")]);

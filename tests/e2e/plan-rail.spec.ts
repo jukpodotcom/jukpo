@@ -5,6 +5,7 @@
  * close), and the thin line of a narrow window. What each press writes is the core's (src/core/study/study.plan.test.ts).
  */
 import { expect, test, type Page } from "@playwright/test";
+import type { KeyPointId } from "../../src/core";
 import { launch } from "../support/launch";
 import { DAY, open, ring } from "../support/ring";
 import { seed } from "../support/seed";
@@ -105,6 +106,27 @@ test("an answered question is shown back with its feedback, Try again asks it ag
     await expect(win.getByRole("button", { name: "Next question", disabled: false })).toHaveCount(0);
     await win.getByRole("button", { name: "Back to this idea" }).click();
     await expect(win.getByTestId("idea-head")).toContainText("Learning");
+  } finally {
+    await close();
+  }
+});
+
+test("a fill question answered and shown back keeps what the learner typed in its graded boxes", async () => {
+  const fill = (kp: KeyPointId, n: number) => ({ keyPoints: [kp], type: "recall" as const, form: "fill" as const, taughtBy: { sentence: "Taught." }, prompt: `Fill ${n}: the [[1]] key moves.`, gaps: [{ kind: "text" as const, accepted: ["next"] }] });
+  const { app, close } = await launch({ before: (home) => seed(home, (s) => ring(s, { readCardsAt: Date.now() - 2 * DAY, questions: (kp) => [fill(kp, 1), fill(kp, 2)] })) });
+  try {
+    const win = await app.firstWindow();
+    await open(win);
+    await win.getByRole("button", { name: "Practice" }).first().click();
+    await win.getByRole("textbox", { name: "Your answer" }).fill("previous");
+    await win.getByRole("button", { name: "Submit answer" }).click();
+    await win.getByRole("button", { name: "Next question" }).click();
+    await expect(dot(win, /^Step 2 of practice, you are here: Question 2/)).toBeVisible();
+
+    await press(win, /Question 1 ·/);
+    const looked = win.getByTestId("looked-question");
+    await expect(looked.getByTestId("fill-mark")).toContainText("next");
+    await expect(looked.getByRole("textbox", { name: "Your answer" })).toHaveValue("previous");
   } finally {
     await close();
   }

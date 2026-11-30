@@ -103,7 +103,7 @@ function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail,
   const [shownAt] = useState(() => Date.now());
   const answered = ask.stage === "answered";
   const word = ask.word ?? (ask.typed ? overallWord(ask.typed.map((p) => p.mark ?? p.learner ?? "untested")) : null);
-  const right = ask.form === "tap" && ask.tap ? ask.tap.right : ask.form === "fill" && ask.fill ? ask.fill.right : word !== null && VERDICT[word] === "right";
+  const right = ask.form === "tap" && ask.stage === "answered" ? ask.tap.right : ask.form === "fill" && ask.stage === "answered" ? ask.fill.right : word !== null && VERDICT[word] === "right";
   const counted = ask.counted ? { ...ask.tag, counts: ask.counted.counts, why: ask.counted.why } : ask.tag;
   const noteText = !showTag ? null : answered ? practiceNote(counted, right, shownAt) : practiceNote(ask.tag, null, shownAt);
   const note = noteText && <span data-testid={answered ? "practice-note" : "practice-tag"}>{noteText}</span>;
@@ -118,7 +118,7 @@ function Body({ ask, rules, showTag, activity: given, hint, detail: givenDetail,
   switch (ask.form) {
     case "tap": {
       const tq = ask.question;
-      const reasonPart = tq.reason !== undefined && ask.tap && ask.sent !== null ? <ReasonFeedback reason={ask.sent} points={ask.typed ?? []} summary={ask.summary} pending={ask.pending} reading={ask.reading} /> : null;
+      const reasonPart = tq.reason !== undefined && ask.stage === "answered" && ask.sent !== null ? <ReasonFeedback reason={ask.sent} points={ask.typed ?? []} summary={ask.summary} pending={ask.pending} reading={ask.reading} /> : null;
       part = (
         <TapAsk
           question={tq}
