@@ -5,17 +5,17 @@
  * Where: a selection is askable only if it begins and ends inside one element marked `askable()` (a lesson card, the
  * reading view, the opener there, the feedback on an answered question, the idea's note). A part of the page that
  * must not be asked about (a question still being answered) is simply never marked, so nothing has to remember to
- * refuse it. It may be highlighted only if it begins and ends inside one element marked `highlightable(card)` (a kept
- * lesson's card) and touches nothing drawn (a formula, a code block, a diagram), so every highlight made can be drawn
- * where it was made.
+ * refuse it. It may be highlighted only if it begins and ends in the text leaves of one text inside one element marked
+ * `highlightable(card)` (a kept lesson's card) with nothing drawn between (a formula, a code block, a diagram, a rule),
+ * so every highlight made can be drawn where it was made.
  *
  * What: to ask, the selected text, with each formula touched given as its TeX source between dollars (what is drawn
  * is glyphs a model reads badly, and the copy a screen reader gets would say it twice) and code as its lines. How long
  * it may be and how it is tidied are the tutor's (`passageOf`), not this module's. To highlight, the words as seen,
  * their whitespace run together (what `content/prose/spans.ts` finds again), and which appearance of them in the card
- * they are: the card's text is read from the page as Prose gives it to `spans.ts` (a break at each block, each drawn
- * thing as one character nothing matches through, words marked `notText()` left out), so the place found here is the
- * place drawn there.
+ * they are: Prose gives each text it draws its leaves (`readingOrder`, the very leaves it places highlights in) and
+ * marks each text leaf it draws (`leafAt`), so the place found here is read from the leaves drawn there, and nothing
+ * here knows how Prose lays a text out.
  *
  * Which: each drawn piece of a highlight carries its id (`highlightPiece`); its first piece is the one the keyboard
  * reaches, as a button.
@@ -37,10 +37,23 @@ export const askable = (on = true): Record<string, string> => (on ? { [ASKABLE]:
 
 const CARD = "data-highlight-card";
 const CARD_N = "data-card-n";
-const NOT_TEXT = "data-not-text";
+const LEAF = "data-leaf";
 
-/** Spread on words a card shows that are not its text (a label): they are not where a highlight is. */
-export const notText = (): Record<string, string> => ({ [NOT_TEXT]: "" });
+/** Each drawn text's leaves in reading order, by the element that draws it. */
+const texts = new WeakMap<Element, readonly string[]>();
+
+/**
+ * Spread on the element that draws a text: `leaves` are the text's leaves in reading order, as `spans.ts` places
+ * highlights in them (each a run of text, a break between blocks, or `UNMATCHED` for something drawn).
+ */
+export const readingOrder = (leaves: readonly string[]) => ({
+  ref: (el: Element | null) => {
+    if (el) texts.set(el, leaves);
+  },
+});
+
+/** Spread on the element that draws text leaf `i` of its text (`readingOrder`), and holds nothing else. */
+export const leafAt = (i: number): Record<string, string> => ({ [LEAF]: String(i) });
 const HIGHLIGHT = "data-highlight";
 
 /** Spread on a kept lesson card's text: words selected in it may be highlighted, as that card's; `n` is its place in the lesson, from 1. */
@@ -159,44 +172,30 @@ function textEnds(range: Range): [Text, Text] | null {
   return first && last ? [first, last] : null;
 }
 
-/** What is drawn rather than written: a highlight may not touch it. */
-const DRAWN = "pre, [data-tex], .katex, [data-testid='diagram'], [data-testid='diagram-loading'], [data-testid='diagram-failed']";
-
-/** Where a break between blocks falls, as Prose's text gives them to `spans.ts`. A diagram's caption follows it with none. */
-const BLOCK = new Set(["P", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "ASIDE", "TABLE", "TR", "TH", "TD", "FIGURE", "BR"]);
-
-/** A card's text in the leaves `spans.ts` reads, and which leaf and offset `start` (a text in it, and an offset there) is. */
-function leavesOf(home: Element, start: Text, offset: number): { leaves: string[]; start: { leaf: number; offset: number } } {
-  const leaves: string[] = [];
-  let at = { leaf: 0, offset: 0 };
-  const walk = (node: Node) => {
-    if (node instanceof Text) {
-      if (node === start) at = { leaf: leaves.length, offset };
-      leaves.push(node.data);
-      return;
-    }
-    if (!(node instanceof Element) || node.hasAttribute(NOT_TEXT)) return;
-    if (node.matches(`${DRAWN}, hr`)) {
-      leaves.push(UNMATCHED);
-      return;
-    }
-    if (BLOCK.has(node.tagName)) leaves.push("\n");
-    node.childNodes.forEach(walk);
-  };
-  home.childNodes.forEach(walk);
-  return { leaves, start: at };
+/** The text leaf a text node is drawn in, the leaves of the text it is in, and the element that draws that text. */
+function leafOf(node: Text): { el: Element; leaf: number; leaves: readonly string[]; text: Element } | null {
+  const el = node.parentElement?.closest(`[${LEAF}]`);
+  if (!el) return null;
+  for (let text = el.parentElement; text; text = text.parentElement) {
+    const leaves = texts.get(text);
+    if (leaves) return { el, leaf: Number(el.getAttribute(LEAF)), leaves, text };
+  }
+  return null;
 }
 
 /** The selected words as a highlight keeps them, if they may be highlighted, with the card they are in and where in it they are. */
 function toHighlight(sel: Selection, range: Range, ends: [Text, Text]): { card: string; quote: string; place: HighlightPlace | null } | null {
-  const home = ends[0].parentElement?.closest(`[${CARD}]`);
-  if (!home || ends[1].parentElement?.closest(`[${CARD}]`) !== home) return null;
-  if (ends.some((t) => t.parentElement?.closest(DRAWN)) || range.cloneContents().querySelector(DRAWN)) return null;
+  const [from, to] = [leafOf(ends[0]), leafOf(ends[1])];
+  if (!from || !to || from.text !== to.text) return null;
+  const home = from.text.closest(`[${CARD}]`);
+  if (!home || from.leaves.slice(from.leaf, to.leaf + 1).includes(UNMATCHED)) return null;
   // The selection's own text, not the range's: it puts a break between blocks, so two paragraphs' words do not run together.
   const quote = sel.toString().replace(/\s+/g, " ").trim();
   if (quote === "") return null;
-  const { leaves, start } = leavesOf(home, ends[0], range.startContainer === ends[0] ? range.startOffset : 0);
-  return { card: home.getAttribute(CARD)!, quote, place: placeAt(leaves, start, quote) };
+  const before = document.createRange();
+  before.selectNodeContents(from.el);
+  before.setEnd(ends[0], range.startContainer === ends[0] ? range.startOffset : 0);
+  return { card: home.getAttribute(CARD)!, quote, place: placeAt(from.leaves, { leaf: from.leaf, offset: before.toString().length }, quote) };
 }
 
 /**

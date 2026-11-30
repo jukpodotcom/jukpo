@@ -1,10 +1,18 @@
-import { createElement } from "react";
+// @vitest-environment jsdom
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Line, Prose, missingMarks } from "./Prose";
 import { parse } from "./parse";
 
-const html = (text: string, marks: string[] = []) => renderToStaticMarkup(createElement(Prose, { text, marks: marks.map((quote, i) => ({ id: `e_${i}`, quote, noted: false })) }));
+/** The markup as the learner sees it: without the leaf wrappers a selection reads its place from (`leafAt`). */
+function markup(el: ReactElement): string {
+  const t = document.createElement("template");
+  t.innerHTML = renderToStaticMarkup(el);
+  for (const leaf of t.content.querySelectorAll("span[data-leaf]")) leaf.replaceWith(...leaf.childNodes);
+  return t.innerHTML;
+}
+const html = (text: string, marks: string[] = []) => markup(createElement(Prose, { text, marks: marks.map((quote, i) => ({ id: `e_${i}`, quote, noted: false })) }));
 
 describe("what the renderer draws", () => {
   it("a diagram's caption: a paragraph wholly in italics right after it, and nowhere else", () => {
@@ -81,7 +89,7 @@ describe("highlights", () => {
     expect(out).toMatch(/<strong><mark [^>]*>ring<\/mark><\/strong>/);
   });
   it("show a sign after one with words beside it, and say which the text cannot show", () => {
-    const out = renderToStaticMarkup(createElement(Prose, { text: "The ring moves keys.", marks: [{ id: "e_1", quote: "ring moves", noted: true }] }));
+    const out = markup(createElement(Prose, { text: "The ring moves keys.", marks: [{ id: "e_1", quote: "ring moves", noted: true }] }));
     expect(out).toMatch(/ring moves<\/mark><span data-testid="note-sign"/);
     expect(missingMarks("The ring moves keys. $x$", [{ id: "a", quote: "moves keys", noted: false }, { id: "b", quote: "absent", noted: false }])).toEqual(["b"]);
   });
