@@ -25,7 +25,9 @@
  *
  * What a caller may rely on: no method throws; a failure is in the state and
  * the record is as it was; one proposal at a time; `accept` of a proposal that
- * is not ready does nothing.
+ * is not ready does nothing, and nor do `cancel` and `propose` while a yes is
+ * being written: the write cannot be stopped, so its proposal stays until it
+ * says how it went.
  */
 import type { AreaId, IdeaId, KeyPointId, SpaceId } from "../ids";
 import type { Drafting } from "../drafting";
@@ -82,7 +84,7 @@ export interface SplitsApi {
   propose(space: SpaceId, offer: Proposable): Promise<void>;
   /** The learner says yes. `folder`: for a Space split, put the new Spaces in a folder named for the old one. */
   accept(options?: { folder?: boolean }): Promise<void>;
-  /** Ends the draft or closes the proposal; nothing is written. */
+  /** Ends the draft or closes the proposal; nothing is written. While a yes is being written it does nothing (see above). */
   cancel(): void;
   /** Not now: the offer is not made again for 30 days. */
   dismiss(offer: Offer): Promise<void>;
@@ -292,6 +294,7 @@ export function createSplits(deps: SplitsDeps): SplitsApi {
       }
     },
     cancel() {
+      if (state.proposal?.phase === "writing") return;
       epoch++;
       stop?.();
       stop = null;

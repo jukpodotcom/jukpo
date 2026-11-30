@@ -100,6 +100,21 @@ describe("an idea split", () => {
     expect(ideas[1]!.buildsOn).toEqual([ideas[0]!.id]);
   });
 
+  it("a yes being written cannot be cancelled: the proposal stays until the write says how it went, and no other starts", async () => {
+    const w = await world(() => splitReply(["P1", "P2"], ["P3", "P4", "P5"]));
+    const s = await seeded(w, 5);
+    await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
+    const writing = w.splits.accept();
+    expect(w.splits.state().proposal!.phase).toBe("writing");
+    w.splits.cancel();
+    expect(w.splits.state().proposal!.phase).toBe("writing");
+    await w.splits.propose(s.id, { kind: "splitIdea", idea: s.idea, why: "points" });
+    expect(w.splits.state().proposal!.phase).toBe("writing");
+    await writing;
+    expect(w.splits.state()).toMatchObject({ proposal: null, notice: "Done. Nothing you answered was lost." });
+    expect(ideasOf(await s.space.state())).toHaveLength(2);
+  });
+
   it("a refused plan, a stopped draft and a model that fails write nothing", async () => {
     for (const reply of [splitReply(["P1", "P2"], ["P2", "P3", "P4", "P5"]), splitReply(["P1"], ["P3", "P4", "P5"]), new Error("boom")]) {
       const w = await world(() => reply);
