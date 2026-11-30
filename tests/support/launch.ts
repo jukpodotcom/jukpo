@@ -75,11 +75,17 @@ export async function launch(opts: { executablePath?: string; env?: Record<strin
       env: { ...process.env, ...models, JUKPO_HOME: opts.ownPlace ? "" : home, ...(opts.ownPlace ? { XDG_DATA_HOME: join(root, "data") } : {}) },
     });
   // Playwright's `trace` and `screenshot` options only reach its own `page` fixture, never an app started by `_electron.launch`, so
-  // the trace is kept here. A test body's error is not recorded until its `finally` has run, so a failure cannot be seen from `close`:
-  // every run writes its trace and a screenshot of each window into the test's output folder, and playwright.config.ts's
-  // `preserveOutput: "failures-only"` deletes the folders of the tests that passed.
-  const traced = async (a: ElectronApplication) => (await a.context().tracing.start({ screenshots: true, snapshots: true }), a);
+  // the trace is kept here. A test body's error is not recorded until its `finally` has run, so a failure cannot be seen from `close`,
+  // and tracing every run to keep the failing ones made the whole suite about a third slower. So a first run records nothing; a retry
+  // (CI retries a failed test once: playwright.config.ts) or a run with JUKPO_TRACE=1 writes its trace and a screenshot of each window
+  // into the test's output folder, and `preserveOutput: "failures-only"` deletes the folders of the tests that passed.
+  const tracing = test.info().retry > 0 || process.env["JUKPO_TRACE"] === "1";
+  const traced = async (a: ElectronApplication) => {
+    if (tracing) await a.context().tracing.start({ screenshots: true, snapshots: true });
+    return a;
+  };
   const keep = async (a: ElectronApplication) => {
+    if (!tracing) return;
     const info = test.info();
     await Promise.all(a.windows().map((w, i) => w.screenshot({ path: info.outputPath(`window-${i}.png`) }).catch(() => undefined)));
     await a.context().tracing.stop({ path: info.outputPath(`trace-${Date.now()}.zip`) }).catch(() => undefined);

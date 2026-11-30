@@ -11,8 +11,11 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   outputDir: "test-results/artifacts",
-  // A failed test keeps its trace and screenshots (see tests/support/launch.ts); a passed one keeps nothing.
+  // A failed test keeps its trace and screenshots, taken on its retry (see tests/support/launch.ts); a passed one keeps nothing.
   preserveOutput: "failures-only",
+  // On CI a failed test runs once more, traced, so its trace can be read; one that then passes is reported flaky, not hidden. A
+  // local run does not retry: what it reports is what happened (JUKPO_TRACE=1 traces every test).
+  retries: process.env["CI"] ? 1 : 0,
   // A shared CI machine (a Mac above all) is several times slower than a desk: see `patiently` in tests/support/ui.ts, whose waits this leaves room for.
   timeout: process.env["CI"] ? 90_000 : 30_000,
   reporter: "list",
