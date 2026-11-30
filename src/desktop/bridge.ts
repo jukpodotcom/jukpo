@@ -16,7 +16,7 @@
 import { exportProblem } from "../core/notes/export-names";
 import { isId } from "../core/ids";
 import { isObject } from "../core/record/schema";
-import { PROVIDER_IDS, TIERS, isModelId, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
+import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type PlanId, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
  * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "spaceId": a Space's id and
@@ -46,7 +46,7 @@ interface ArgTypes {
   choice: ModelChoice | null;
   requestId: string;
   completion: CompleteRequest;
-  guided: Exclude<ProviderId, "openai">;
+  guided: PlanId;
 }
 type ArgType = keyof ArgTypes;
 
@@ -202,7 +202,7 @@ const isStat = (o: unknown): boolean =>
 
 const onlyKeys = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
 const isText = (x: unknown, min: number, max: number): x is string => typeof x === "string" && x.length >= min && x.length <= max;
-const isProvider = (x: unknown) => (PROVIDER_IDS as readonly unknown[]).includes(x);
+const isProvider = (x: unknown): x is ProviderId => (PROVIDER_IDS as readonly unknown[]).includes(x);
 const isTier = (x: unknown) => (TIERS as readonly unknown[]).includes(x);
 
 const MAX_KEY = 4096;
@@ -280,7 +280,7 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
         if (typeof v !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw bad("a request id");
         break;
       case "guided":
-        if (!isProvider(v) || v === "openai") throw bad("a provider with an install guide");
+        if (!isProvider(v) || !isPlan(v)) throw bad("a provider with an install guide");
         break;
       case "completion":
         if (!isCompletion(v)) throw bad("a request: model, system, messages, task");
