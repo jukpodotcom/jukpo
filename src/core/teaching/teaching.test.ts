@@ -42,6 +42,12 @@ describe("a lesson reply", () => {
     expect(c.options[1]).toMatchObject({ wrong: { keyPoint: K[1], index: 0 }, feedback: "because 2a" });
     expect(r.checklist).toEqual([]);
   });
+  it("does not let a question it dropped keep another with the same prompt out", () => {
+    const text = JSON.stringify({ questions: [transfer(1, { prompt: "Same words." }), question(1, 1, { prompt: "Same words." })] });
+    const r = first(text, 2, { points: bankInput().points.slice(0, 1) });
+    expect(r.questions.map((q) => q.prompt)).toEqual(["Same words."]);
+    expect(r.dropped).toMatchObject({ misplaced: 1, repeated: 0 });
+  });
 
   it("must open the way its kind says, and a fact's hook is never a question", () => {
     refused(readLesson(lessonReply({ opener: { kind: "hook", text: "A hook." } }), lessonInput("concept")));

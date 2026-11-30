@@ -314,6 +314,8 @@ interface Candidate {
   readonly question: TeachingQuestion;
   readonly points: readonly PointInfo[];
   readonly transfer: boolean;
+  /** Its prompt's words, taken only if it is kept. */
+  readonly key: string;
 }
 
 /** What one reply may give a key point: how many practice questions, and whether a transfer case (a refill's `need`). */
@@ -369,10 +371,6 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     }
     const card = ctx.lesson.cards.findIndex((c) => appearsIn(taught, c));
     const key = wordKey(prompt);
-    if (prompts.has(key)) {
-      dropped.repeated++;
-      continue;
-    }
     const given = line(raw["context"], 120);
     const base = { keyPoints: on.map((p) => p.id), type: type as QuestionType, taughtBy: { ...(card >= 0 ? { card } : {}), sentence: taught } };
     let question: TeachingQuestion;
@@ -409,13 +407,21 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     // A practice question keeps its context only if it is one of the Space's; a transfer case's is judged below.
     const context = type === "transfer" ? given : ctx.contexts.find((c) => sameWords(c, given));
     if (context) question = { ...question, context };
-    prompts.add(key);
-    candidates.push({ question, points: on, transfer: type === "transfer" });
+    candidates.push({ question, points: on, transfer: type === "transfer", key });
   }
 
   // What the request asked for, the first written kept: whole-idea and practice questions first, so that a transfer case is
-  // judged against the contexts of the questions kept, and only one that is wanted takes its context.
+  // judged against the contexts of the questions kept, and only one that is wanted takes its context. A prompt is taken
+  // only by a question kept, so one dropped for its quota never keeps out a later one with the same words.
   const kept: TeachingQuestion[] = [];
+  const keep = (c: Candidate) => {
+    prompts.add(c.key);
+    kept.push(c.question);
+  };
+  const repeated = (c: Candidate) => {
+    if (prompts.has(c.key)) dropped.repeated++;
+    return prompts.has(c.key);
+  };
   const ways = new Map<string, number>();
   const written = new Map<KeyPointId, number>();
   let wholes = 0;
@@ -423,11 +429,12 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
   // In a refill, what a key point already has counts toward the cap.
   for (const [point, kinds] of ctx.kinds ?? []) for (const k of kinds) ways.set(`${point}:${k}`, (ways.get(`${point}:${k}`) ?? 0) + 1);
   for (const c of candidates.filter((c) => !c.transfer)) {
+    if (repeated(c)) continue;
     if (c.points.length > 1) {
       if (wholes >= ctx.quota.wholes) dropped.misplaced++;
       else {
         wholes++;
-        kept.push(c.question);
+        keep(c);
       }
       continue;
     }
@@ -444,7 +451,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     if (over) extra--;
     if (kind !== null) ways.set(key, (ways.get(key) ?? 0) + 1);
     written.set(point, (written.get(point) ?? 0) + 1);
-    kept.push(c.question);
+    keep(c);
   }
   // A transfer case: a context of its own, in neither the lesson nor another question; one per key point that wants one.
   const transferred = new Set<KeyPointId>();
@@ -455,6 +462,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
       dropped.misplaced++;
       continue;
     }
+    if (repeated(c)) continue;
     const context = c.question.context;
     if (!context || transferred.has(point) || appearsIn(context, text) || contextsUsed.some((u) => sameWords(u, context))) {
       dropped.transferContext++;
@@ -462,7 +470,7 @@ function readQuestions(value: Record<string, unknown>, ctx: ReadContext): { ques
     }
     transferred.add(point);
     contextsUsed.push(context);
-    kept.push(c.question);
+    keep(c);
   }
   if (kept.length === 0) throw new ReplyError("None of the questions the model wrote could be used.");
   return { questions: kept, dropped };
