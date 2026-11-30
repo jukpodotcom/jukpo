@@ -3,7 +3,8 @@
  * each new idea would show at once, and, for a merge, whether the idea it joins
  * would go down (said in plain words before "Yes"). A Space split asks whether
  * to put the new Spaces in a folder named for the old one. "Yes" writes; closing
- * the dialog or "Cancel" writes nothing.
+ * the dialog or "Cancel" writes nothing, and while a yes is being written the
+ * store refuses to close it (Escape included), so the result is always shown.
  */
 import { useState } from "react";
 import { Button } from "../components/Button";

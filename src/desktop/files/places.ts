@@ -18,7 +18,8 @@
  *
  * Never silently a fresh record. If the learner chose a folder and it is now
  * missing (an unplugged drive) or no longer holds a record, or `settings.json`
- * does not parse, `resolvePlaces` reports a `problem` and the app refuses to
+ * does not parse or cannot be read, `resolvePlaces` reports a `problem` (not
+ * a rejection, so the window still opens to say it) and the app refuses to
  * open the record (every record call fails with the problem's code), rather
  * than starting an empty one somewhere else. Only the default place, which
  * the learner never chose, may be created fresh.
@@ -35,21 +36,24 @@
  * If the move fails (or there is no record yet to move) the current record
  * stays in use and `notice` says why, by a code and fixed words, never a place
  * on this computer (the raw error goes to the main process's log).
- * Hidden `.<name>.copy-*` siblings left by a crashed move are removed at start.
+ * The hidden sibling a copy is made in is saved in `settings.json` (`record.staging`) before it is made, so
+ * one left by a crashed move is removed at the next start by that exact place; nothing is removed for its name.
+ * One that cannot be removed stays saved and is tried again at each start, which opens as usual meanwhile; no
+ * move is made until it is gone.
  * `settings.json` is changed only under its `record` key, through the file's
  * one writer (settings.ts), which keeps every other key.
  */
-import { cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { changeSettings, readSettings, type Settings } from "./settings";
-import { RECORD_MARKER } from "../../core/record/record";
+import { parseMarker, RECORD_MARKER } from "../../core/record/record";
 import { isObject } from "../../core/record/schema";
 
 const SETTINGS = "settings.json";
 
 export interface Problem {
-  readonly code: "SETTINGS_DAMAGED" | "RECORD_MISSING" | "NOT_A_RECORD";
+  readonly code: "SETTINGS_DAMAGED" | "SETTINGS_UNREADABLE" | "RECORD_MISSING" | "NOT_A_RECORD";
   /** Safe to show the renderer: no absolute path. */
   readonly message: string;
 }
@@ -81,16 +85,17 @@ const codeOf = (e: unknown): string => {
 
 const DAMAGED: Problem = { code: "SETTINGS_DAMAGED", message: "settings.json does not parse, or says something unusable about where the record is, so Jukpo does not know where it is; it was left alone. Repair or remove that file in Jukpo's settings folder, then start again" };
 
-/** `record`, if there is one, is an object whose `path` and `next`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
+/** `record`, if there is one, is an object whose `path`, `next` and `staging`, if there are any, are absolute paths: anything else is not a quiet fall back to the default place. */
 function wellFormed(settings: Settings): boolean {
   const record = settings["record"];
   if (record === undefined) return true;
   if (!isObject(record)) return false;
-  return (["path", "next"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
+  return (["path", "next", "staging"] as const).every((key) => record[key] === undefined || absolutePath(record[key]) !== null);
 }
 
 const recordOf = (s: Settings): Settings => (isObject(s["record"]) ? s["record"] : {});
-const withoutNext = (r: Settings): Settings => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "next"));
+/** `r` without `key`; `r` itself when it has none, so a change that removes nothing writes nothing. */
+const without = (key: string) => (r: Settings): Settings => (r[key] === undefined ? r : Object.fromEntries(Object.entries(r).filter(([k]) => k !== key)));
 const absolutePath = (x: unknown): string | null => (typeof x === "string" && isAbsolute(x) ? x : null);
 
 /** Changes the `record` key of settings.json and nothing else; a change that returns the record it was given writes nothing. */
@@ -115,33 +120,44 @@ export async function resolvePlaces(where: Environment): Promise<Places> {
 
   const device = where.userData;
   const fallback = defaultRecord(where);
-  const settings = await readSettings(device);
+  let settings: Settings | "damaged";
+  try {
+    settings = await readSettings(device);
+  } catch (e) {
+    console.warn("settings.json could not be read:", e);
+    return { device, record: fallback, notice: null, problem: { code: "SETTINGS_UNREADABLE", message: `${codeOf(e)}: settings.json cannot be read, so Jukpo does not know where the record is; nothing was opened or changed. Let Jukpo read that file in its settings folder, or remove it, then start again` } };
+  }
   if (settings === "damaged" || !wellFormed(settings)) return { device, record: fallback, notice: null, problem: DAMAGED };
   let saved = absolutePath(recordOf(settings)["path"]);
   let current = saved ?? fallback;
   let notice: string | null = null;
 
+  // A crashed move's copy that cannot be removed must not stop the start: it stays saved, for the next start to try
+  // again, and no move is made meanwhile (a new copy would replace the one place it is saved).
+  const staging = absolutePath(recordOf(settings)["staging"]);
+  const stuck = staging && (await removeStaging(device, staging).then(() => null, (e: unknown) => e));
+  if (stuck) console.warn("A crashed move's copy could not be removed:", stuck);
   const next = absolutePath(recordOf(settings)["next"]);
-  if (next) {
-    await removeStaleCopies(next);
-    await removeStaleCopies(join(next, "Jukpo"));
+  if (next && stuck) {
+    notice = `The record was not moved yet, and is still where it was: ${codeOf(stuck)}: the copy an earlier move left could not be removed. The next start tries again`;
+  } else if (next) {
     try {
-      const target = await moveRecord(current, next);
-      await changeRecord(device, (record) => ({ ...withoutNext(record), path: target }));
+      const target = await moveRecord(device, current, next);
+      await changeRecord(device, (record) => ({ ...without("next")(record), path: target }));
       saved = target;
       current = target;
     } catch (e) {
       // The raw error names places on this computer: it stays in the main process's log.
       console.warn("The record was not moved:", e);
-      await changeRecord(device, withoutNext);
+      await changeRecord(device, without("next"));
       notice = `The record was not moved, and is still where it was: ${e instanceof Safe ? e.message : `${codeOf(e)}: a file could not be copied`}`;
     }
   }
-  await removeStaleCopies(current);
 
   if (saved) {
     if (!(await exists(saved))) return { device, record: saved, notice, problem: { code: "RECORD_MISSING", message: "the folder chosen for the record is missing (is its drive connected?). Nothing was made in its place; connect it and start again" } };
-    if (!(await isRecord(saved))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again` } };
+    // A marker that is there but does not parse is the record's to refuse ("damaged"), in its own words.
+    if (!(await exists(join(saved, RECORD_MARKER)))) return { device, record: saved, notice, problem: { code: "NOT_A_RECORD", message: `the folder chosen for the record holds no ${RECORD_MARKER} (is it the right folder, and has it finished syncing?). Nothing was changed; fix that and start again` } };
   }
   return { device, record: current, problem: null, notice };
 }
@@ -153,7 +169,15 @@ export async function requestRecordFolder(device: string, chosen: string): Promi
 }
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
-const isRecord = (p: string) => exists(join(p, RECORD_MARKER));
+/** What `dir`'s marker says: a record the core opens (`parseMarker`), a marker that does not parse, or none; any other failure to read it throws. */
+async function markerOf(dir: string): Promise<"record" | "damaged" | "none"> {
+  try {
+    return parseMarker(await readFile(join(dir, RECORD_MARKER), "utf8")) ? "record" : "damaged";
+  } catch (e) {
+    if (codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR") return "none";
+    throw e;
+  }
+}
 async function isEmptyOrMissing(p: string): Promise<boolean> {
   try {
     return (await readdir(p)).length === 0;
@@ -179,24 +203,34 @@ async function signature(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
-/** Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or untouched. */
-async function copyInto(from: string, to: string): Promise<void> {
+/**
+ * Copies `from` to `to` (empty or missing) through a hidden sibling, checked against the original, so `to` is whole or
+ * untouched. The sibling is saved as `record.staging` before it is made and removed, with the key, however the copy
+ * ends; a crash in between leaves it for the next start to remove by that exact place.
+ */
+async function copyInto(device: string, from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true });
-  const sibling = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
+  const staging = join(dirname(to), `.${basename(to)}.copy-${randomBytes(4).toString("hex")}`);
+  await changeRecord(device, (record) => ({ ...record, staging }));
   try {
-    await cp(from, sibling, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
-    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(sibling))) throw new Safe("EMISMATCH: the copy does not match the original");
+    await cp(from, staging, { recursive: true, filter: (src) => basename(src) !== ".tmp" });
+    if (JSON.stringify(await signature(from)) !== JSON.stringify(await signature(staging))) throw new Safe("EMISMATCH: the copy does not match the original");
     if (await exists(to)) await rmdir(to); // empty, so this cannot lose anything
-    await rename(sibling, to);
-  } catch (e) {
-    await rm(sibling, { recursive: true, force: true });
-    throw e;
+    await rename(staging, to);
+  } finally {
+    await removeStaging(device, staging);
   }
+}
+
+/** Removes the hidden sibling a copy was made in (already gone once renamed into place), then forgets it. */
+async function removeStaging(device: string, staging: string): Promise<void> {
+  await rm(staging, { recursive: true, force: true });
+  await changeRecord(device, without("staging"));
 }
 
 /** Why a chosen folder cannot become the record; `message` is safe to show (no absolute path). */
 export interface MoveRefusal {
-  /** EOCCUPIED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
+  /** EOCCUPIED, EDAMAGED, ENOTHING or ENESTED; or the filesystem's code (EACCES, …) when a folder cannot be read. */
   readonly code: string;
   readonly message: string;
 }
@@ -209,9 +243,12 @@ export type MovePlan = { readonly kind: "use"; readonly where: string } | { read
  * and for the start that carries it out: a folder holding a record is used as
  * it is; an empty or missing one receives a copy of `current`; any other gets a
  * `Jukpo/` folder inside it, treated the same way (and that is the folder
- * named). A copy is refused when `Jukpo/` holds other files, when there is no
- * record to copy, when the two folders contain each other, or when a folder
- * cannot be read (by the filesystem's code; nothing thrown names a place).
+ * named). A record is a marker the core opens (`parseMarker`): a folder whose
+ * marker does not parse is refused, never used, so the switch saved at start
+ * is never to a record that will not open. A copy is refused when `Jukpo/`
+ * holds other files, when there is no sound record to copy, when the two
+ * folders contain each other, or when a folder cannot be read (by the
+ * filesystem's code; nothing thrown names a place).
  */
 export async function planRecordMove(current: string, chosen: string): Promise<MovePlan> {
   try {
@@ -224,45 +261,38 @@ export async function planRecordMove(current: string, chosen: string): Promise<M
 
 async function plan(current: string, chosen: string): Promise<MovePlan> {
   const picked = resolve(chosen);
-  const intoJukpo = !(await isRecord(picked)) && !(await isEmptyOrMissing(picked));
+  const pickedMarker = await markerOf(picked);
+  const intoJukpo = pickedMarker === "none" && !(await isEmptyOrMissing(picked));
   const where = intoJukpo ? join(picked, "Jukpo") : picked;
   const refuse = (code: string, message: string): MovePlan => ({ kind: "refuse", where, code, message });
-  if (await isRecord(where)) return { kind: "use", where };
+  const marker = intoJukpo ? await markerOf(where) : pickedMarker;
+  if (marker === "record") return { kind: "use", where };
+  if (marker === "damaged") return refuse("EDAMAGED", `the folder's ${RECORD_MARKER} does not parse (has it finished syncing?), so it cannot be used`);
   if (!(await isEmptyOrMissing(where))) return refuse("EOCCUPIED", "the folder already has a Jukpo folder that is not a record");
   const from = resolve(current);
+  const fromMarker = await markerOf(from);
   // Nothing to copy (an unplugged drive, or no record made yet) must not become a new, empty record somewhere else.
-  if (!(await isRecord(from))) return refuse("ENOTHING", "there is no record to move yet");
+  if (fromMarker === "none") return refuse("ENOTHING", "there is no record to move yet");
+  if (fromMarker === "damaged") return refuse("EDAMAGED", `the current record's ${RECORD_MARKER} does not parse, so it cannot be copied`);
   if (inside(from, where) || inside(where, from)) return refuse("ENESTED", "the new record folder and the current one must not contain each other");
   return { kind: "copy", where, intoJukpo };
 }
 
 /** Makes `chosen` the record by `planRecordMove`, planned again now, just before writing. Returns the folder to use. */
-async function moveRecord(current: string, chosen: string): Promise<string> {
+async function moveRecord(device: string, current: string, chosen: string): Promise<string> {
   const planned = await planRecordMove(current, chosen);
   if (planned.kind === "refuse") throw new Safe(`${planned.code}: ${planned.message}`);
-  if (planned.kind === "copy") await copyInto(resolve(current), planned.where);
+  if (planned.kind === "copy") await copyInto(device, resolve(current), planned.where);
   return planned.where;
-}
-
-/** A crashed move leaves `.<name>.copy-xxxxxxxx` beside the folder it was making; nothing else matches. */
-async function removeStaleCopies(record: string): Promise<void> {
-  const prefix = `.${basename(record)}.copy-`;
-  try {
-    for (const e of await readdir(dirname(record))) {
-      if (e.startsWith(prefix) && /^[0-9a-f]{8}$/.test(e.slice(prefix.length))) await rm(join(dirname(record), e), { recursive: true, force: true });
-    }
-  } catch {
-    // the parent does not exist yet: nothing to clean
-  }
 }
 
 /** Forgets a folder chosen for the next start. */
 export async function cancelRecordFolderRequest(device: string): Promise<void> {
-  await changeRecord(device, (record) => (record["next"] === undefined ? record : withoutNext(record)));
+  await changeRecord(device, without("next"));
 }
 
-/** The folder chosen to be used from the next start, as saved, or null. */
+/** The folder chosen to be used from the next start, as saved, or null; null too when settings.json cannot be read or does not parse (the start's problem says so). */
 export async function pendingRecordFolder(device: string): Promise<string | null> {
-  const settings = await readSettings(device);
+  const settings = await readSettings(device).catch(() => "damaged" as const);
   return settings === "damaged" ? null : absolutePath(recordOf(settings)["next"]);
 }

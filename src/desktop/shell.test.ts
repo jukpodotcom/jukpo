@@ -1,15 +1,27 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import type * as Fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShell, display, type ShellHost } from "./shell";
+
+/** While `stale` is on, the shell's every look at the disk finds nothing: as if what is there appeared just after it looked. */
+const looks = vi.hoisted(() => ({ stale: false }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof Fs>();
+  const missing = () => Promise.reject(Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" }));
+  return { ...fs, stat: (...a: Parameters<typeof fs.stat>) => (looks.stale ? missing() : fs.stat(...a)) };
+});
+
+/** A marker the record opens. */
+const MARKER = `${JSON.stringify({ format: 1, id: "r_000000000001", created: 1 })}\n`;
 
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "jukpo-shell-"));
   await mkdir(join(root, "device"));
   await mkdir(join(root, "record"));
-  await writeFile(join(root, "record", "jukpo-record.json"), "{}");
+  await writeFile(join(root, "record", "jukpo-record.json"), MARKER);
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -75,7 +87,7 @@ describe("choosing where the record is kept", () => {
   it("a folder that holds a record is used as it is", async () => {
     const target = join(root, "synced");
     await mkdir(target);
-    await writeFile(join(target, "jukpo-record.json"), "{}");
+    await writeFile(join(target, "jukpo-record.json"), MARKER);
     expect((await createShell(host({ pickFolder: async () => target })).chooseRecordFolder())?.next).toEqual({ where: join("~", "synced"), how: "uses-existing" });
   });
   it("any other folder gets Jukpo/ inside it", async () => {
@@ -138,7 +150,7 @@ describe("choosing where the record is kept", () => {
     expect((await createShell(host({ problem })).storage()).next).toBeNull();
     const synced = join(root, "synced");
     await mkdir(synced);
-    await writeFile(join(synced, "jukpo-record.json"), "{}");
+    await writeFile(join(synced, "jukpo-record.json"), MARKER);
     expect((await createShell(host({ problem, pickFolder: async () => synced })).chooseRecordFolder())?.next?.how).toBe("uses-existing");
   });
   it("tells of a move that failed at the start", async () => {
@@ -166,6 +178,16 @@ describe("exporting notes", () => {
     expect(await shell.exportNotes("Stoicism", files)).toBe(join("~", "Stoicism 2"));
     expect(await readFile(join(root, "Stoicism", "space.md"), "utf8")).toBe("mine");
     expect(await readFile(join(root, "Stoicism 2", "space.md"), "utf8")).toBe("# Stoicism\n");
+  });
+  it("never replaces a folder that appears after any look at the disk: what is published cannot overwrite", async () => {
+    await mkdir(join(root, "Stoicism"));
+    const before = (await stat(join(root, "Stoicism"))).ino;
+    const shell = createShell(host({ pickFolder: async () => root }));
+    looks.stale = true;
+    const where = await shell.exportNotes("Stoicism", files).finally(() => (looks.stale = false));
+    expect(where).toBe(join("~", "Stoicism 2"));
+    expect((await stat(join(root, "Stoicism"))).ino).toBe(before);
+    expect(await readdir(join(root, "Stoicism"))).toEqual([]);
   });
   it("every Space's notes go in a folder each, one level under the export's", async () => {
     const shell = createShell(host({ pickFolder: async () => root }));

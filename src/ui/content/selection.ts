@@ -82,11 +82,15 @@ const QUOTED = "quoted";
 const SHOWN_MS = 2000;
 let unpaint: ReturnType<typeof setTimeout> | undefined;
 
-/** Brings quoted words back into view: their card scrolled to the middle (smoothly, unless Reduce motion), the words painted for a moment. */
+/**
+ * Brings quoted words back into view: their card scrolled to the middle, the words painted for a moment. The scroll is
+ * smooth, or at once when Reduce motion is on as App resolved it for the page (`data-motion` on <html>): a scroll asked
+ * for by name overrides the theme's `scroll-behavior`, so it must read the setting itself.
+ */
 export function showQuoted(quoted: Quoted): void {
   const home = cardOnPage(quoted.card);
   if (!home) return;
-  home.scrollIntoView({ block: "center", behavior: "smooth" });
+  home.scrollIntoView({ block: "center", behavior: document.documentElement.dataset["motion"] === "reduced" ? "instant" : "smooth" });
   if (quoted.words.collapsed || !home.contains(quoted.words.commonAncestorContainer)) return;
   CSS.highlights.set(QUOTED, new Highlight(quoted.words));
   clearTimeout(unpaint);
