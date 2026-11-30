@@ -225,13 +225,17 @@ export class Scope {
    * the batch keeps the order it was given. `also` names other scopes that
    * get the very same lines (a merge is one event with one id, in the target's
    * log and in each source's); its clock then follows every one of them.
+   * `check`, when given, runs after each of those reads and before anything is
+   * written: what the caller checked before may no longer hold once they have
+   * brought in what another device wrote, and it throws to write nothing.
    */
-  async append(drafts: readonly Draft[], also: readonly Scope[] = []): Promise<Event[]> {
+  async append(drafts: readonly Draft[], also: readonly Scope[] = [], check?: () => void): Promise<Event[]> {
     if (drafts.length === 0) return [];
     const scopes = [this, ...also.filter((s) => s !== this)];
     for (;;) {
       // Read first, so a clone's events are seen before the id is used; then make a new id if it was.
       for (const scope of scopes) await scope.refresh();
+      check?.();
       await this.identity.ensure();
       const now = this.port.clock.now();
       const dev = this.identity.id;

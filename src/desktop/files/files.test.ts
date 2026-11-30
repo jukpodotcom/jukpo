@@ -330,8 +330,9 @@ describe("the record's files", () => {
     expect(await readFile(join(dir, "t.jsonl"), "utf8")).toBe('{"a":1}\n{"b":\n{"c":3}\n');
   });
 
-  it("refuses paths that leave the root, and has no remove or exists to call (only the erasure of a Space, by id)", async () => {
-    await expect(record.writeText("../x", "", "absent")).rejects.toThrow(/^ESCAPE:/);
+  it("refuses paths that leave the root, as any path not spelt as a record path, and has no remove or exists to call (only the erasure of a Space, by id)", async () => {
+    for (const odd of ["../x", "/etc/x", "a/../../x"]) await expect(record.writeText(odd, "", "absent")).rejects.toThrow(/^UNSAFE:/);
+    for (const odd of ["../x", "a\\..\\..\\x"]) await expect(record.readText(odd)).rejects.toThrow(/^UNSAFE:/);
     expect(Object.keys(record).sort()).toEqual(["appendText", "eraseSpace", "list", "readText", "stat", "writeText"]);
   });
 
@@ -386,5 +387,19 @@ describe("erasing a Space from the record", () => {
     await seed(["space.create"]);
     const message = await record.eraseSpace(S).then(() => "", (e: Error) => e.message);
     expect(message).not.toContain(dir);
+  });
+
+  it("a path the file system would read otherwise than the erasure rule is refused: no marker by hand, no write into an erased Space", async () => {
+    const record = createRecordFiles(dir);
+    await seed(["space.create", "space.archive"]);
+    await record.eraseSpace(S);
+    const live = "s_000000000002";
+    // On POSIX a backslash is part of a name, not a separator, so the file system resolves the ".." after it differently.
+    for (const odd of [`erased/a\\..\\../../erased/${live}.json`, "erased/a\\..\\../b", `spaces/a\\..\\../../spaces/${S}/log/d_000000000001/2026-11.jsonl`]) {
+      await expect(record.writeText(odd, `{"format":1,"space":"${live}"}\n`, "absent"), odd).rejects.toThrow(/^UNSAFE: writeText/);
+      await expect(record.appendText(odd, "x\n"), odd).rejects.toThrow(/^UNSAFE: appendText/);
+    }
+    expect(await readdir(join(dir, "erased"))).toEqual([`${S}.json`]);
+    expect(await readdir(join(dir, "spaces"))).toEqual([live]);
   });
 });

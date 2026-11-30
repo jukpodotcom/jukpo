@@ -16,9 +16,10 @@
  *   "conflict";
  * - a Space that is not live (deleted, archived, retired by a split or merge)
  *   or was made by a newer Jukpo, and every Space of a record made by one, is
- *   read-only: every edit throws `RecordError("read-only")` and writes
- *   nothing; one still waiting for its first event throws "not-found" (one
- *   rule for all: `writeRefusal`, context.ts);
+ *   read-only: every edit, and every note started or written, throws
+ *   `RecordError("read-only")` and writes nothing (its notes still read); one
+ *   still waiting for its first event throws "not-found" (one rule for all:
+ *   `writeRefusal`, context.ts);
  * - `state()` is always the replay of everything on disk now (only what changed
  *   is read again), and is the same object until something changes;
  * - notes and generated content are written by the file rules of notes.ts and
@@ -336,15 +337,21 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       return job(current(), scope().fold);
     });
 
+  /** Like `read`, but the Space must be writable (`writeRefusal`): every write of a Space, its events and its notes alike. */
+  const write = <T>(job: (state: SpaceState, fold: Fold) => Promise<T> | T): Promise<T> =>
+    read((state, fold) => {
+      const refused = writeRefusal(ctx.frozen, state);
+      if (refused) throw refused;
+      return job(state, fold);
+    });
+
   /**
-   * Like `read`, but the Space must be writable. `plan` says what to append,
+   * Like `write`, for events. `plan` says what to append,
    * what to return (a value, or a function of the events as written), and what
    * to do once they are written (notes follow a split or a merge).
    */
   const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
-    read(async (state, fold) => {
-      const refused = writeRefusal(ctx.frozen, state);
-      if (refused) throw refused;
+    write(async (state, fold) => {
       const { drafts, result, after } = await plan(state, fold);
       const events = await scope().append(drafts);
       await after?.();
@@ -776,8 +783,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
       }),
 
     readNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), readNote(ctx.port, home, ref, ref === SPACE_NOTEBOOK ? null : originOf(fold, ref.idea)))),
-    startNote: (ref) => read(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === SPACE_NOTEBOOK ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === SPACE_NOTEBOOK ? null : originOf(fold, ref.idea)))),
-    writeNote: (ref, text, noteRead) => read(() => writeNote(ctx.port, home, ref, text, noteRead)),
+    startNote: (ref) => write(async (state, fold) => (await catchUpSplitNotes(state, fold), startNote(ctx.port, home, ref, ref === SPACE_NOTEBOOK ? state.title : (ideaIn(state, ref.idea)?.title ?? ""), ref === SPACE_NOTEBOOK ? null : originOf(fold, ref.idea)))),
+    writeNote: (ref, text, noteRead) => write(() => writeNote(ctx.port, home, ref, text, noteRead)),
     notes: () => read((state, fold) => notesOf(state, fold)),
     removedNotes: () =>
       read(async (state, fold) => {

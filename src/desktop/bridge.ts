@@ -16,10 +16,12 @@
 import { exportProblem } from "../core/notes/export-names";
 import { isId } from "../core/ids";
 import { isObject } from "../core/record/schema";
+import { isRecordPath } from "../core/record/record-path";
 import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type DeviceFiles, type Expect, type ExportFile, type MenuPort, type ModelChoice, type ModelStatus, type ModelsPort, type PlanId, type Port, type ProviderId, type ProviderPatch, type RecordFiles, type ShellPort, type Tier, type UpdatesPort, type WindowPort } from "../core/port";
 
 /**
- * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "spaceId": a Space's id and
+ * Each argument type, and the type `checkArgs` proves an argument of it to be. "string"; "recordPath": a string spelt as a
+ * path into the record (record-path.ts: "/" between names, no "\", ".", ".." or empty name); "spaceId": a Space's id and
  * nothing else (s_ and 12 characters of its alphabet); "expect": "absent" or a file version (a kind, a size, a modified
  * time and a content hash); the models port's: "boolean?" (may be left out), "boolean", "provider", "provider?" (a
  * provider, or left out), "providers" (a list of distinct providers), "tier", "patch" (what `setProvider` may change),
@@ -32,6 +34,7 @@ import { PROVIDER_IDS, TIERS, isModelId, isPlan, type CompleteRequest, type Devi
  */
 interface ArgTypes {
   string: string;
+  recordPath: string;
   spaceId: string;
   folder: string;
   files: readonly ExportFile[];
@@ -91,11 +94,11 @@ type SectionTables = { readonly [S in keyof SectionPorts]: { readonly calls: Tab
 export const SECTIONS = {
   record: {
     calls: {
-      readText: ["string"],
-      list: ["string"],
-      stat: ["string"],
-      appendText: ["string", "string"],
-      writeText: ["string", "string", "expect"],
+      readText: ["recordPath"],
+      list: ["recordPath"],
+      stat: ["recordPath"],
+      appendText: ["recordPath", "string"],
+      writeText: ["recordPath", "string", "expect"],
       // An id, never a path: the adapter builds the one folder it may remove, and refuses a Space that is not archived.
       eraseSpace: ["spaceId"],
     },
@@ -239,8 +242,10 @@ export function checkArgs(channel: string, args: readonly unknown[]): void {
     const bad = (what: string) => new TypeError(`${channel}: argument ${i + 1} must be ${what}`);
     switch (type) {
       case "string":
+      case "recordPath":
         if (typeof v !== "string") throw bad("a string");
         if (v.length > MAX_STRING) throw new TypeError(`${channel}: argument ${i + 1} is too long`);
+        if (type === "recordPath" && !isRecordPath(v)) throw bad('a path into the record: names between "/", none empty, "." or "..", and no "\\"');
         break;
       case "spaceId":
         if (!isId("s", v)) throw bad("a Space's id");

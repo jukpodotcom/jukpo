@@ -39,9 +39,12 @@ test("the renderer can only call the port, with valid arguments, and cannot navi
     expect(noExpect).toContain("expected 3 arguments");
     const badExpect = await win.evaluate(() => (window.jukpo.record.writeText as (a: string, b: string, c: unknown) => Promise<unknown>)("x.md", "x", "yes").catch((e: Error) => e.message));
     expect(badExpect).toContain("absent");
+    // A record path is spelt one way (no "..", "." or "\"), so the bridge refuses an escape before the adapter sees it; the device folder's adapter refuses it itself.
     const escape = await win.evaluate(() => window.jukpo.record.readText("../../etc/passwd").catch((e: Error) => e.message));
-    expect(escape).toContain("ESCAPE");
-    expect(escape).not.toContain(home);
+    expect(escape).toContain("a path into the record");
+    const deviceEscape = await win.evaluate(() => window.jukpo.device.readText("../../etc/passwd").catch((e: Error) => e.message));
+    expect(deviceEscape).toContain("ESCAPE");
+    for (const message of [escape, deviceEscape]) expect(message).not.toContain(home);
 
     // Erasing takes a Space's id, never a path; a live Space is refused; a marker cannot be written by hand.
     const erase = await win.evaluate(async () => {

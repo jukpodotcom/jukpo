@@ -8,6 +8,7 @@ import { ev, parsedOf, putLegacyDelete, tid } from "../testing/testkit";
 import { eraseCheck, eraseSpaceWith, markerPath, markerText, writeGuard } from "./erase";
 import { checkArgs } from "../../desktop/bridge";
 import type { AreaId, SpaceId } from "../ids";
+import { SPACE_NOTEBOOK } from "../notes/notes";
 
 const S = tid("s", 1);
 const create = ev({ kind: "space.create", space: S, title: "Stoicism" }, { h: 1 });
@@ -81,6 +82,19 @@ describe("the record's Archive", () => {
     expect(back.areas.flatMap((a) => a.ideas).map((i) => i.title)).toEqual(["Dichotomy"]);
     const kinds = port.record.paths().flatMap((p) => (port.record.text(p) ?? "").split("\n")).filter((l) => l.includes('"space.archive"') || l.includes('"space.unarchive"'));
     expect(kinds).toHaveLength(2);
+  });
+
+  it("an archived Space's notes can be read, but not written or started", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id, space, idea } = await oneSpace(record);
+    const note = await space.startNote(SPACE_NOTEBOOK);
+    await record.archiveSpace(id);
+    const files = new Map(port.record.paths().map((p) => [p, port.record.text(p)]));
+    expect((await space.readNote(SPACE_NOTEBOOK)).text).toBe(note.text);
+    await expect(space.writeNote(SPACE_NOTEBOOK, "# Stoicism\n\nmine\n", note)).rejects.toMatchObject({ code: "read-only" });
+    await expect(space.startNote({ idea })).rejects.toMatchObject({ code: "read-only" });
+    expect(new Map(port.record.paths().map((p) => [p, port.record.text(p)]))).toEqual(files);
   });
 
   it("Delete forever refuses a live Space, says why, and touches nothing", async () => {
@@ -280,6 +294,22 @@ describe("erasure and a Space's lineage", () => {
     expect(await record.space(p).state()).toEqual(before);
   });
 
+  it("a handle kept across the erasure of a sibling shows what is written after it", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const id = await record.createSpace({ title: "Big" });
+    const one = await record.space(id).addArea({ title: "One" });
+    const two = await record.space(id).addArea({ title: "Two" });
+    const [p, q] = (await record.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // Q's own log holds one line, its archive: erased, P's fold holds one line fewer, and one new area makes up the count.
+    await record.archiveSpace(q);
+    const kept = record.space(p);
+    expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One"]);
+    expect(await record.eraseSpace(q)).toEqual([q]);
+    await record.space(p).addArea({ title: "New" });
+    expect((await kept.state()).areas.map((a) => a.title)).toEqual(["One", "New"]);
+  });
+
   it("a part of a split whose log holds an idea the other part shows is still read: not erased, and the other part keeps it", async () => {
     const sim = new Simulation(2);
     const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
@@ -448,6 +478,58 @@ describe("erasure and a Space's lineage", () => {
     expect(await ra.eraseSpace(q)).toEqual([q]);
     expect(await ra.space(p).state()).toEqual(before);
   });
+
+  it("a Space that goes with another is still read if its sibling would change after the first of them is gone, though not after both", async () => {
+    const sim = new Simulation(2);
+    const [a, b] = sim.devices as [(typeof sim.devices)[0], (typeof sim.devices)[0]];
+    const ra = await a.open();
+    const id = await ra.createSpace({ title: "Big" });
+    const one = await ra.space(id).addArea({ title: "One" });
+    const two = await ra.space(id).addArea({ title: "Two" });
+    const idea = await ra.space(id).addIdea(two, { title: "Orig", kind: "fact" });
+    sim.syncAll();
+    const rb = await b.open();
+    await rb.space(id).state();
+
+    sim.advance(1000);
+    const [p, q] = (await ra.splitSpace(id, [{ title: "P", areas: [one] }, { title: "Q", areas: [two] }])) as [SpaceId, SpaceId];
+    // b moves "Two" in the old Space before it sees the split: it ends in P.
+    sim.advance(1000);
+    await rb.space(id).moveArea(two, "first");
+    // a, not having seen the move, renames the idea in Q, merges Q into T, and names it back in T.
+    sim.advance(1000);
+    await ra.space(q).set(idea, { title: "Renamed" });
+    sim.advance(1000);
+    const t = await ra.createSpace({ title: "T" });
+    await ra.mergeSpaces([q], t);
+    sim.advance(1000);
+    await ra.space(t).set(idea, { title: "Orig" });
+    sim.syncAll();
+
+    const titles = async () => (await ra.space(p).state()).areas.flatMap((x) => x.ideas).map((i) => i.title);
+    expect(await titles()).toEqual(["Orig"]);
+    await ra.archiveSpace(t);
+    // T's folder goes first and Q's after it: between the two, Q's rename would show in P.
+    const files = a.record.paths();
+    await expect(a.record.eraseSpace(t)).rejects.toThrow(/^STILL_READ/);
+    await expect(ra.eraseSpace(t)).rejects.toThrow(new RegExp(`still read by ${p}`));
+    expect(a.record.paths()).toEqual(files);
+    expect(await titles()).toEqual(["Orig"]);
+  });
+
+  it("a Space that would go with another but whose marker file is damaged stays: nothing is refused once a folder is gone", async () => {
+    const port = fakePort();
+    const record = await openRecord(port);
+    const { id } = await oneSpace(record);
+    const y = await record.createSpace({ title: "Y" });
+    await record.space(y).addArea({ title: "own" });
+    await record.mergeSpaces([id], y);
+    port.record.put(markerPath(id), "");
+    await record.archiveSpace(y);
+    expect(await record.eraseSpace(y)).toEqual([y]);
+    expect(folderOf(port.record, y)).toEqual([]);
+    expect(folderOf(port.record, id).length).toBeGreaterThan(0);
+  });
 });
 
 describe("the erase port is a boundary", () => {
@@ -464,11 +546,10 @@ describe("the erase port is a boundary", () => {
   it("a marker can be made only by eraseSpace, and nothing is written into a marked Space, however the path is spelt", async () => {
     const port = fakePort();
     await expect(port.record.writeText(markerPath(S), "{}", "absent")).rejects.toThrow(/^DENIED/);
-    await expect(port.record.writeText(`./Erased/${S}.json`, "{}", "absent")).rejects.toThrow(/^DENIED/);
     await expect(port.record.appendText(`erased/x`, "{}")).rejects.toThrow(/^DENIED/);
-    expect(writeGuard(`spaces/x/../${S}/log/a.jsonl`)).toEqual({ kind: "space", space: S });
-    // Other spellings a file system may read as the same folder are refused outright.
-    for (const odd of [`SPACES/${S}/notes/space.md`, `spaces/${S.toUpperCase()}/notes/space.md`, `spaces/${S}./log/a.jsonl`, `spaces/${S} /log/a.jsonl`, `erased./${S}.json`, `spaces/S_0000~1/log/a.jsonl`, `spaces/${S}/notes/space.md:stream`, "spaces/notanid/x"]) {
+    expect(writeGuard(`spaces/${S}/log/a.jsonl`)).toEqual({ kind: "space", space: S });
+    // A path not spelt as a record path, and other spellings a file system may read as the same folder, are refused outright.
+    for (const odd of [`./Erased/${S}.json`, `spaces/x/../${S}/log/a.jsonl`, `spaces/x\\..\\../../spaces/${S}/log/a.jsonl`, `spaces//${S}/log/a.jsonl`, `SPACES/${S}/notes/space.md`, `spaces/${S.toUpperCase()}/notes/space.md`, `spaces/${S}./log/a.jsonl`, `spaces/${S} /log/a.jsonl`, `erased./${S}.json`, `spaces/S_0000~1/log/a.jsonl`, `spaces/${S}/notes/space.md:stream`, "spaces/notanid/x"]) {
       expect(writeGuard(odd), odd).not.toEqual({ kind: "space", space: S });
       expect(writeGuard(odd), odd).not.toBeNull();
       await expect(port.record.appendText(odd, "x"), odd).rejects.toThrow(/^(UNSAFE|DENIED)/);
