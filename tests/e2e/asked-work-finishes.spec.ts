@@ -62,7 +62,8 @@ test("Start the lesson, then another Space, with Prepare ahead off: the lesson a
     // Back on the idea: the lesson is there to read, and nothing was asked again.
     await space(win, "Hashing").getByRole("button").first().click();
     const head = win.getByTestId("idea-head");
-    await expect(head.or(win.getByTestId("space-title"))).toBeVisible();
+    // Hashing's page or the idea it reopens: Optics' title is still on screen for a moment after the click, and must not count.
+    await expect(head.or(win.getByTestId("space-title").filter({ hasText: "Hashing" }))).toBeVisible();
     if (!(await head.isVisible())) await idea(win, "Vnodes");
     await expect(head).toContainText("Vnodes");
     await win.getByRole("button", { name: /^(Start|Continue) the lesson$/ }).click();
