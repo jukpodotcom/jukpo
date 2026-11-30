@@ -19,7 +19,7 @@
 import type { KeyPointId, OptionId } from "../ids";
 import { validateFillQuestion } from "../learning/fill";
 import { SORT_GROUPS, SORT_ITEMS, validateTapQuestion } from "../learning/taps";
-import type { FillGap, TapQuestion } from "../types";
+import { TAP_SHAPES, type FillGap, type TapQuestion } from "../types";
 import type { TeachingQuestion, WrongRef } from "../record/space";
 import { line, objects, sentence } from "../drafting/text";
 import { repairMarkdown } from "../content/rich";
@@ -135,9 +135,6 @@ interface TapParts {
   readonly reason?: string;
 }
 
-/** The tap shapes a lesson's check and the bank's questions may take. */
-const SHAPES: readonly TapQuestion["shape"][] = ["choose", "order", "match", "spot", "sort", "label"];
-
 /** How a model is to write a tap question: said once, shown in both the lesson's and the bank's prompts. */
 export const TAP_FORMS = `A tap question has a "shape". Each shape is written like this:
 - "choose": "options" has 3 or 4 items; exactly one is {"text": "...", "right": true}; every other is {"text": "...", "wrong": "P1.W2"}, naming a wrong answer of the key point (P1.W2 is the second wrong answer written under P1) that the option expresses. Make each wrong option a believable form of that mistake, never a joke and never one that gives the answer away.
@@ -165,7 +162,7 @@ export function frameFits(frame: (typeof FRAMES)[number], question: TeachingQues
  * whose wrong answers a "choose" option may name (the question's own).
  */
 export function readTap(raw: Record<string, unknown>, among: readonly PointInfo[], allow: "check" | "bank" = "check"): TapParts | string {
-  if (!SHAPES.some((s) => s === raw["shape"])) return "no known shape";
+  if (!TAP_SHAPES.some((s) => s === raw["shape"])) return "no known shape";
   const read = readShape(raw, among);
   if (typeof read === "string") return read;
   // Only the bank asks for a reason: a lesson's check is code-checked, one tap.

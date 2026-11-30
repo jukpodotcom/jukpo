@@ -32,6 +32,9 @@ export type Mark = (typeof MARKS)[number];
 /** The mechanics a question can test: the one list the type, the event check and the bank reader are made from. */
 export const QUESTION_TYPES = ["recall", "apply", "tellApart", "spotError", "transfer"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
+/** The shapes a tap question takes: the one list the type, the event check and the lesson and bank readers are made from. */
+export const TAP_SHAPES = ["choose", "order", "match", "spot", "sort", "label"] as const;
+export type TapShape = (typeof TAP_SHAPES)[number];
 /**
  * How the record names each provider (`ModelRef`, and the events that carry one). The port's `claude` is written
  * "claude-code", as every log so far says it: a name once written never changes. `refOf` and `providerOf` (models.ts) translate.
@@ -121,7 +124,7 @@ interface QuestionBase {
 }
 export type TapQuestion = QuestionBase & {
   readonly form: "tap";
-  readonly shape: "choose" | "order" | "match" | "spot" | "sort" | "label";
+  readonly shape: TapShape;
   readonly prompt: string;
   readonly options: { readonly id: OptionId; readonly text: string; readonly misconception?: WrongId; readonly feedback?: string; /** Only for `match`: which column the option is in. */ readonly side?: "left" | "right" }[];
   readonly key: OptionId[];
