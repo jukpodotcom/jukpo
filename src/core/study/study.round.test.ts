@@ -70,7 +70,7 @@ async function world(options: { reasoned?: boolean } = {}) {
     await settle();
   };
   const pick = async (text: "right" | "wrong", reason?: string) => {
-    const layout = ask().layout as unknown as { options: { id: never; text: string }[] };
+    const layout = (ask() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false, reason);
   };
   return { study, step, ask, evidence, release, pick, space, spaceId, idea, kp, sent, stopHolding: () => { holding = false; }, record, port };

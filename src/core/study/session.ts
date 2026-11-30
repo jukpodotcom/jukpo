@@ -14,7 +14,7 @@ import type { OverallWord } from "../learning/marks";
 import type { Rules } from "../learning/rules";
 import type { TapLayout, TapResult } from "../learning/taps";
 import type { AskedWord } from "../record/history";
-import type { LessonId, Opener, Question } from "../types";
+import type { FillQuestion, LessonId, Opener, TapQuestion, TypedQuestion } from "../types";
 import type { MarkPoint, PointResult } from "./answers";
 import type { Waiting } from "./draft";
 import type { LessonState } from "./lessons";
@@ -112,21 +112,12 @@ export interface Tag {
   readonly inMinutes: number | null;
 }
 
-/** One question being asked, and, once it is answered, what came of it. */
-export interface Ask {
-  readonly question: Question;
-  /** A tap question's layout, made once for this showing. */
-  readonly layout: TapLayout | null;
+/** What every question being asked carries, whatever its form: its tag, and once it is answered, what came of it. */
+interface Asked {
   readonly tag: Tag;
-  /** A typed question's unsent text. */
-  readonly draft: string;
-  /** "asking"; "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); "marking" (typed, sent, no model could grade it now: the learner ticks what it said). */
-  readonly stage: "asking" | "marking" | "answered";
+  /** The words sent to be read by the model: a typed answer, or the reason given with a pick; null if none. */
   readonly sent: string | null;
-  readonly markPoints: readonly MarkPoint[];
-  readonly tap: TapResult | null;
-  /** A fill question's result, once answered. */
-  readonly fill: FillResult | null;
+  /** What the model (or the learner's marks) made of those words, key point by key point. */
   readonly typed: readonly PointResult[] | null;
   readonly attempt: EventId | null;
   /** What the answer counted for. */
@@ -141,6 +132,21 @@ export interface Ask {
   readonly summary: string | null;
   readonly word: OverallWord | null;
 }
+
+/** A typed question: its unsent text, and the key points the learner ticks if they mark it. */
+type TypedAsk = Asked & { readonly form: "typed"; readonly question: TypedQuestion; readonly draft: string; readonly markPoints: readonly MarkPoint[] };
+
+/**
+ * One question being asked, and, once it is answered, what came of it, by the question's `form` (the question's own, to narrow
+ * by). "asking", then "answered" (a typed one from the moment it is sent, its grade drawn in as it lands); only a typed one is
+ * ever "marking": sent, written, and no model could grade it now, so the learner ticks what its words said.
+ */
+export type Ask =
+  /** A tap question, laid out once for this showing. */
+  | (Asked & { readonly form: "tap"; readonly question: TapQuestion; readonly layout: TapLayout; readonly stage: "asking" | "answered"; readonly tap: TapResult | null })
+  | (Asked & { readonly form: "fill"; readonly question: FillQuestion; readonly stage: "asking" | "answered"; readonly fill: FillResult | null })
+  | (TypedAsk & { readonly stage: "asking" | "answered" })
+  | (TypedAsk & { readonly stage: "marking"; readonly sent: string; readonly attempt: EventId });
 
 export type Step =
   | { readonly kind: "head" }

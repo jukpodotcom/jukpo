@@ -55,7 +55,9 @@ describe("an unsent answer", () => {
       await study.practice();
       // The typed question is the one asked first, whatever the taps' order: they are the cards' checks.
       while (askOf(study)?.question.prompt !== "Explain the ring.") await study.next();
-      return askOf(study)!;
+      const ask = askOf(study)!;
+      if (ask.form !== "typed") throw new Error("not the typed question");
+      return ask;
     };
     expect((await typedOn(w.study)).draft).toBe("");
     w.study.draft("Only the nearby keys");
@@ -74,8 +76,9 @@ describe("an Explain it's words", () => {
     await w.study.continueLesson();
     await w.study.startCards();
     for (let i = 0; i < 3; i++) {
-      const layout = askOf(w.study)!.layout;
-      if (layout?.shape !== "choose") throw new Error("not a card's choose check");
+      const ask = askOf(w.study)!;
+      if (ask.form !== "tap" || ask.layout.shape !== "choose") throw new Error("not a card's choose check");
+      const layout = ask.layout;
       const right = layout.options.find((o) => o.text === "right")!;
       await w.study.answerTap([right.id], false);
       await w.study.next();

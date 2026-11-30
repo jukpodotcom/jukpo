@@ -25,7 +25,7 @@
 import { claim, markPointsOf, unmarked, type AnswerOptions } from "./answers";
 import { clearDraft, readDraft, writeDraft } from "../grading";
 import type { IdeaId } from "../ids";
-import { layoutTap, type TapLayout } from "../learning/taps";
+import { layoutTap } from "../learning/taps";
 import type { Rules } from "../learning/rules";
 import type { DeviceFiles, RandomPort } from "../port";
 import type { IdeaView, SpaceState } from "../record/replay";
@@ -35,6 +35,9 @@ import type { Ticket } from "./turns";
 import type { Screen } from "./screen";
 import type { Ask, Tag } from "./session";
 import type { StudyReads } from "./study";
+
+/** What a question starts with, whatever its form: nothing answered yet. */
+const UNANSWERED = { sent: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null } as const;
 
 export const isTap = (q: Question): q is TapQuestion => q.form === "tap";
 export const isTyped = (q: Question): q is TypedQuestion => q.form === "typed";
@@ -78,20 +81,15 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     return { counts: c.counts === "cold", why: c.why, again: c.why === "notesOpen" ? d.until : c.again, minutes: c.why === "notesOpen" ? d.minutes : null, inMinutes: c.why === "notesOpen" && d.until !== null ? Math.max(1, Math.ceil((d.until - deps.now()) / 60_000)) : null };
   };
 
-  const blank = (question: Question, tag: Tag, layout: TapLayout | null, draft: string): Ask => ({
-    question, layout, tag, draft, stage: "asking", sent: null, markPoints: [], tap: null, fill: null, typed: null, attempt: null, counted: null, thatsToday: false, pending: false, reading: false, summary: null, word: null,
-  });
-
   /** A question put to the learner: laid out once, with its tag and, for a typed one, the draft kept for it. */
   const asking = async (state: SpaceState, idea: IdeaId, question: Question, inLesson: boolean, again = false): Promise<Ask> => {
     const tag = tagOf(state, idea, question, inLesson, again);
-    if (isTap(question)) return blank(question, tag, layoutTap(question, deps.random), "");
-    if (isFill(question)) return blank(question, tag, null, "");
-    // Asked again: the unsent words of the step's own question are not these.
-    if (again) return blank(question, tag, null, "");
-    // After the drafts still being written: a learner who leaves as they type and comes straight back finds every word.
-    await drafts;
-    return blank(question, tag, null, await readDraft(deps.device, idea, question.id));
+    if (isTap(question)) return { ...UNANSWERED, form: "tap", question, tag, layout: layoutTap(question, deps.random), stage: "asking", tap: null };
+    if (isFill(question)) return { ...UNANSWERED, form: "fill", question, tag, stage: "asking", fill: null };
+    // Asked again: the unsent words of the step's own question are not these. Otherwise, after the drafts still being written: a
+    // learner who leaves as they type and comes straight back finds every word.
+    const draft = again ? "" : await drafts.then(() => readDraft(deps.device, idea, question.id));
+    return { ...UNANSWERED, form: "typed", question, tag, draft, markPoints: [], stage: "asking" };
   };
 
   /** The typed answer this device sent in practice and the learner left unmarked (no model could read it): marking goes on where it stopped. */
@@ -99,7 +97,7 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     const u = unmarked(view, device);
     if (!u) return null;
     const counted = { counts: u.counts === "cold", why: u.why };
-    return { ...blank(u.question, { ...counted, again: null, minutes: null, inMinutes: null }, null, ""), stage: "marking", sent: u.sent, markPoints: markPointsOf(view, u.question), attempt: u.attempt, counted };
+    return { ...UNANSWERED, form: "typed", question: u.question, tag: { ...counted, again: null, minutes: null, inMinutes: null }, draft: "", markPoints: markPointsOf(view, u.question), stage: "marking", sent: u.sent, attempt: u.attempt, counted };
   };
 
   /** Puts an Ask back into the step that holds it. */
@@ -155,12 +153,12 @@ export function createAsking(screen: Screen, deps: AskingDeps) {
     draft(text: string): void {
       const session = screen.session;
       const ask = askOf();
-      if (!session || !ask || ask.stage !== "asking") return;
+      if (!session || !ask || ask.form !== "typed" || ask.stage !== "asking") return;
       // A question asked again keeps its words on screen only: the device's draft is the step's own question's.
-      if (session.look) return setAsk(screen.lookTurns.here(), (now) => ({ ...now, draft: text }), "look");
+      if (session.look) return setAsk(screen.lookTurns.here(), (now) => (now.form === "typed" ? { ...now, draft: text } : now), "look");
       const { idea, space } = session;
       later(() => writeDraft(deps.device, idea, ask.question.id, text, space));
-      setAsk(screen.turns.here(), (now) => ({ ...now, draft: text }));
+      setAsk(screen.turns.here(), (now) => (now.form === "typed" ? { ...now, draft: text } : now));
     },
 
     /** The tag of the question being asked, worked out again (a minute passed, a note opened or closed). */

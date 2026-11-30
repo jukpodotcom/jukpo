@@ -46,7 +46,7 @@ async function world(readDaysAgo?: number) {
     return (s.look?.kind === "question" ? (s.look.again ?? s.look.answered) : (s.step as unknown as { ask: Ask }).ask);
   };
   const pick = async (text: "right" | "wrong") => {
-    const layout = shown().layout as unknown as { options: { id: never; text: string }[] };
+    const layout = (shown() as unknown as { layout: { options: { id: never; text: string }[] } }).layout;
     await study.answerTap([layout.options.find((o) => o.text === text)!.id], false);
   };
   const evidence = async () => (await space.state()).areas[0]!.ideas[0]!.keyPoints.flatMap((k) => k.evidence);
