@@ -97,8 +97,9 @@ test("each kind of question is headed by its kind and answered its way; a reason
         await ask.getByRole("button", { name: /Why this/ }).click();
         await expect(win.getByTestId("activity-why")).toBeVisible();
         await win.keyboard.press("Escape");
+        await expect(win.getByTestId("activity-why")).toHaveCount(0);
         await ask.getByRole("textbox", { name: "Your answer" }).fill(`${SAID}.`);
-        await win.keyboard.press("ControlOrMeta+Enter");
+        await ask.getByRole("button", { name: "Submit answer" }).click();
         await expect(win.getByTestId("typed-feedback").getByTestId("feedback-summary")).toHaveText("You said which keys move.");
       }
     }
