@@ -2,14 +2,15 @@
  * Property tests of the derived learning: whatever the answers, on whatever
  * devices, in whatever order they arrive, every device derives the same
  * levels; moving a key point between ideas loses no evidence; for answers
- * added in the order they happened, nothing lowers a level but a confirmed
- * miss (an earlier exposure arriving late may: it shortens the gap a later
- * recall survived); and deriving writes nothing.
+ * added in the order they happened (the record's order: by time, and at one
+ * moment by device), nothing lowers a level but a confirmed miss (an earlier
+ * answer arriving late may: it shortens the gap a later recall survived, or is
+ * the day's cold answer in place of a later one); and deriving writes nothing.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ev, parsedOf, tid } from "../testing/testkit";
-import type { Draft, Event } from "../record/events";
+import { compareEvents, type Draft, type Event } from "../record/events";
 import { fakePort } from "../testing/fake-port";
 import { openRecord } from "../record/record";
 import { replay, type SpaceState } from "../record/replay";
@@ -19,7 +20,7 @@ import { learningOf } from "./index";
 import { succeeded } from "./evidence";
 import { DEFAULT_RULES } from "./rules";
 
-/** JUKPO_PROP_RUNS=2000 for a long soak. Seeds of failures found are kept as `examples` below (none so far). */
+/** JUKPO_PROP_RUNS=2000 for a long soak. Failures found are kept as `examples` of their property below. */
 const RUNS = Number(process.env["JUKPO_PROP_RUNS"] ?? 200);
 
 const DAY = 86_400_000;
@@ -78,7 +79,7 @@ const plain = (s: SpaceState, now: number) => {
   const l = learningOf(s, DEFAULT_RULES, now);
   return JSON.stringify({ ...l, ideas: [...l.ideas] });
 };
-const run = (property: Parameters<typeof fc.assert>[0]) => fc.assert(property, { numRuns: RUNS });
+const run = <Ts>(property: fc.IRawProperty<Ts>, examples: Ts[] = []) => fc.assert(property, { numRuns: RUNS, examples });
 
 describe("derived learning, as properties", () => {
   it("is the same on every device after full delivery, and for any permutation or repeat of the events", () => {
@@ -135,10 +136,13 @@ describe("derived learning, as properties", () => {
 
   it("without a confirmed miss, an idea's level never goes down as answers are added in the order they happened", () => {
     const rank = { new: 0, learning: 1, learned: 2, holding: 3, mastered: 4 } as const;
+    const step = (day: number, hour: number, points: number[], typed: boolean, mark: Mark, dev: string): Step => ({ day, hour, points, typed, mark, dev, guess: false });
+    // Seed 321531957: two taps on one point at the same moment from two devices. Device a's Partly is first in the record's
+    // order, so it is the day's cold answer and device b's Got it is practice: added after the Got it, it is an earlier answer arriving late.
+    const sameMoment = [step(34, 7, [0], false, "gotIt", "b"), step(34, 7, [0], false, "partly", "a"), step(0, 0, [2, 1, 0], true, "gotIt", "a"), step(2, 0, [1, 2], false, "gotIt", "a"), step(0, 0, [0], false, "gotIt", "a")];
     run(
       fc.property(fc.array(stepArb(["gotIt", "mostly", "partly"]), { minLength: 1, maxLength: 25 }), (steps) => {
-        const ordered = [...steps].sort((a, b) => a.day * 24 + a.hour - (b.day * 24 + b.hour));
-        const events = attempts(ordered);
+        const events = attempts(steps).sort(compareEvents);
         let last = 0;
         for (let n = 0; n <= events.length; n++) {
           const level = learningOf(replay(parsedOf([...base(), ...events.slice(0, n)]), S), DEFAULT_RULES, D0 + 130 * DAY).ideas.get(I1)!.level;
@@ -146,6 +150,7 @@ describe("derived learning, as properties", () => {
           last = rank[level];
         }
       }),
+      [[sameMoment]],
     );
   });
 

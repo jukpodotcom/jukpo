@@ -9,11 +9,13 @@
  * (time only decides what is ready, worth revisiting, asked as the transfer
  * case and remembered for). Steps time a point's return; they do not make the
  * level, so one Not yet cannot drop an idea at once. For events in the order
- * they happened, nothing but a confirmed miss lowers a level; an earlier
- * exposure arriving late (an answer from another device, say) may, because it
- * honestly shortens the gap a later recall survived. Every outcome, survived
- * gap and place on the gap table was worked out once, in replay, with
- * `evidence`, `cold` and `schedule`.
+ * they happened (the record's order: at one moment, by device), nothing but a
+ * confirmed miss lowers a level; an earlier answer arriving late (from another
+ * device, say) may, because it honestly shortens the gap a later recall
+ * survived, or is the day's first answer on a point and so makes a later one
+ * that day practice (cold.ts). Every outcome, survived gap and place on the
+ * gap table was worked out once, in replay, with `evidence`, `cold` and
+ * `schedule`.
  * - New: not opened and never answered. Learning: opened.
  * - Learned: every key point has `learnedSuccesses` confirmed cold successes
  *   (so on that many days), one of them typed, and one of them survived the
