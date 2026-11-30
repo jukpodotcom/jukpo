@@ -145,9 +145,7 @@ function Maths({ tex, display }: { tex: string; display: boolean }) {
 
 /** A code block: plain at once, coloured when its language's highlighter arrives. */
 function Code({ lang, code }: { lang: string; code: string }) {
-  const key = `${lang}\n${code}`;
-  const [done] = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)).then((runs) => ({ key, runs })), [key]);
-  const runs = done?.key === key ? done.runs : null;
+  const runs = useAsync(() => import("./highlight").then((h) => h.highlight(code, lang)), [], { key: `${lang}\n${code}` })[0];
   return (
     <pre data-testid="code-block" data-lang={lang} tabIndex={0} aria-label={lang === "" ? "Code" : `Code, ${lang}`} className="overflow-x-auto rounded-row border border-line bg-recessed p-3 font-mono text-small leading-[1.5]">
       <code>{runs ? runs.map((r, i) => (r.cls === "" ? r.text : <span key={i} className={r.cls}>{r.text}</span>)) : code}</code>
@@ -167,13 +165,13 @@ function Diagram({ source, caption }: { source: string; caption?: ReactNode }) {
 }
 
 function Drawn({ source }: { source: string }) {
-  // What came back is kept with the source it was drawn for, and shown only for that source: a new source shows loading, never the last one's picture.
+  // A picture is shown only for the source it was drawn for: a new source shows loading, never the last one's picture; a new theme redraws behind the one shown.
   const theme = useTheme();
-  const [done] = useAsync(
-    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ source, result: { svg } as { svg: string } | "failed" }), () => ({ source, result: "failed" as const })),
-    [source, theme],
+  const [state] = useAsync<{ svg: string } | "failed">(
+    () => import("./diagram").then((d) => d.drawDiagram(source)).then((svg) => ({ svg }), () => "failed"),
+    [theme],
+    { key: source },
   );
-  const state = done?.source === source ? done.result : null;
   if (state === "failed") {
     return (
       <div data-testid="diagram-failed" className="flex flex-col gap-1.5">

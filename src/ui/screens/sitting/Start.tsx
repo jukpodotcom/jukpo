@@ -15,8 +15,8 @@ import { useSnapshot, useWorkspace } from "../../app/workspace";
 export function Start({ space }: { space: SpaceId }) {
   const ws = useWorkspace();
   const revision = useSnapshot().revision;
-  // What Start offers (undefined until read), asked again when the record is read again.
-  const [read] = useAsync(() => ws.sittings.chosen(space).then((chosen) => ({ chosen })), [ws, space, revision]);
+  // What Start offers in this Space (undefined until read), asked again when the record is read again.
+  const [read] = useAsync(() => ws.sittings.chosen(space).then((chosen) => ({ chosen })), [ws, revision], { key: space });
   const chosen: Chosen | null | undefined = read?.chosen;
 
   // The row keeps its place while what it offers is read, so the page under it (and a scroll being
