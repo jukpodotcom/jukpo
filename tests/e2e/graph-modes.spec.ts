@@ -13,7 +13,19 @@ const seeded = (home: string) =>
     await s.space("Plants", { "Light reactions": ["Proton gradient", "ATP synthase"], "Calvin cycle": ["Carbon fixation", "Proton leak"] });
   });
 
+const zoom = (win: Page) => win.locator("svg[data-graph]").getAttribute("data-zoom");
 const search = (win: Page) => win.getByRole("textbox", { name: "Search the graph" });
+
+/** Zooms out and waits for the camera to rest; returns where it rested. */
+async function zoomOut(win: Page): Promise<string> {
+  const before = Number(await zoom(win));
+  await win.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(async () => Number(await zoom(win))).toBeLessThan(before);
+  let last = await zoom(win);
+  await expect.poll(async () => { const now = await zoom(win); const rested = now === last; last = now; return rested; }).toBe(true);
+  return last!;
+}
+
 async function openSpaceGraph(win: Page) {
   await win.locator('aside [data-space="Plants"]').first().click();
   await expect(win.getByTestId("space-title")).toHaveText("Plants");
@@ -36,6 +48,29 @@ test("a search with an area filtered out counts, marks and chooses only the idea
     await expect(win.locator("[data-idea][data-match]")).toHaveCount(1);
     await search(win).press("Enter");
     await expect(win.getByTestId("inspector-title")).toHaveText("Proton leak");
+  } finally {
+    await close();
+  }
+});
+
+test("Home's graph keeps its zoom when the record is read again and its picture has not changed", async () => {
+  const { app, home, close } = await launch({ before: seeded });
+  try {
+    const win = await app.firstWindow();
+    await windowUp(win);
+    await win.getByRole("button", { name: "Expand the graph" }).click();
+    await expect(search(win)).toBeVisible();
+    const left = await zoomOut(win);
+    // Another device renames an idea: the same picture, a new read.
+    await seed(home, async (s) => {
+      const plants = (await s.record.spaces()).find((e) => e.title === "Plants")!;
+      const space = s.record.space(plants.id);
+      const idea = (await space.state()).areas[0]!.ideas[0]!;
+      await space.set(idea.id, { title: "Proton gradient, renamed" });
+    }, { ids: 777 });
+    await win.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(win.locator('[data-idea][aria-label="Proton gradient, renamed"]')).toHaveCount(1);
+    expect(await zoom(win)).toBe(left);
   } finally {
     await close();
   }

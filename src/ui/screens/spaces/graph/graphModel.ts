@@ -15,6 +15,7 @@
  * their bridges, so the layout built from it, seeded the same, is the same
  * each time.
  */
+import { useMemo } from "react";
 import { startsWords, words, type HomeView, type IdeaView, type SpaceBridge, type SpaceState } from "../../../../core";
 import { layoutGraph, type Layout, type LayoutLink, type LayoutNode } from "./layout";
 
@@ -78,6 +79,17 @@ export const signatureOf = (model: GraphModel): string => JSON.stringify([model.
 
 /** `aspect`: how much wider than tall it is shown. */
 export const layoutOf = (model: GraphModel, seed: string, aspect?: number): Layout => layoutGraph(model.groups, model.nodes, model.links, seed, aspect);
+
+/**
+ * The layout every graph draws: laid out again only when the structure changes (`signatureOf`), so a read that changes nothing
+ * a picture shows (a bridge kept, a rename, a key point, the window gaining the focus, Home's minute) gives the canvas the same
+ * layout, which it never refits.
+ */
+export function useLayout(model: GraphModel, seed: string, aspect?: number): Layout {
+  const signature = signatureOf(model);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => layoutOf(model, seed, aspect), [signature, seed, aspect]);
+}
 
 /**
  * The ideas found by `query` (see the header) among those the filter keeps (`groups`: the groups chosen; none chosen keeps

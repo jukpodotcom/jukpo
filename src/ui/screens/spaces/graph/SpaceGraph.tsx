@@ -18,16 +18,13 @@ import { standingFor } from "../../../components/Standing";
 import { GraphCanvas, type CanvasControls } from "./GraphCanvas";
 import { useGraphToolbar } from "./GraphToolbar";
 import { Inspector } from "./Inspector";
-import { layoutOf, signatureOf, spaceGraph } from "./graphModel";
+import { spaceGraph, useLayout } from "./graphModel";
 
 /** `tools` is where the finder and the area filter go (the title bar's right side); they are drawn there, from here, because the graph owns what they filter. */
 export function SpaceGraph({ view, selected, onSelect, onOpenArea, tools, camera, onCamera }: { camera: Camera | null; onCamera(camera: Camera): void; view: SpaceView; selected: IdeaId | null; onSelect(id: IdeaId | null): void; onOpenArea(area: AreaView["id"], idea: IdeaId): void; tools: HTMLElement | null }) {
   const { state, learning } = view;
   const model = useMemo(() => spaceGraph(state, view.bridges), [state, view.bridges]);
-  // Laid out again only when the structure changes: a read that changes nothing a picture shows (a bridge kept, a rename, a key point, the window gaining the focus) must not move the camera.
-  const signature = signatureOf(model);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const layout = useMemo(() => layoutOf(model, state.id), [signature, state.id]);
+  const layout = useLayout(model, state.id);
   const order = useMemo(() => model.nodes.map((n) => n.id), [model]);
   const [centre, setCentre] = useState<{ id: string; n: number } | null>(null);
   const clicked = useRef(false);

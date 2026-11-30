@@ -8,7 +8,7 @@
  * opens straight onto it.
  */
 import { Archive, MoreHorizontal, Palette, Pencil, Scissors } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { canSplitSpace, historyRoute, ideaIn, placeOf, type Camera, type IdeaId, type SpaceId } from "../../../core";
 import { Button } from "../../components/Button";
 import { Notes } from "../../notes/Notes";
@@ -19,7 +19,7 @@ import { ThinkingNotes } from "../../components/ThinkingNotes";
 import { ActivityGrid, localToday } from "./graph/Activity";
 import { Banner } from "./graph/Banner";
 import { GraphCanvas } from "./graph/GraphCanvas";
-import { layoutOf, spaceGraph } from "./graph/graphModel";
+import { spaceGraph, useLayout } from "./graph/graphModel";
 import { Mark, nextOf, progressWords, standingFor, standingWord, STANDING_COLOUR } from "../../components/Standing";
 import { cardsLeft, HISTORY, WAITING, WORTH_REVISITING } from "../../app/words";
 import { SpaceGraph } from "./graph/SpaceGraph";
@@ -326,8 +326,8 @@ function DraftAreas({ id }: { id: SpaceId }) {
 /** The Space's graph in a 132 px banner, with a way to open the full one. */
 function MiniGraph({ view, onExpand }: { view: NonNullable<ReturnType<typeof useSpaceView>>; onExpand(): void }) {
   const { state, learning } = view;
-  const model = spaceGraph(state, []);
-  const layout = layoutOf(model, state.id, 3.5);
+  const model = useMemo(() => spaceGraph(state, []), [state]);
+  const layout = useLayout(model, state.id, 3.5);
   if (model.nodes.length === 0) {
     const c = colourVar(state.colour);
     return (
