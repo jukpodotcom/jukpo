@@ -9,7 +9,8 @@
  * while the bank is written (a bank that fails leaves it short, for upkeep, never the lesson unkept; one written for a lesson that
  * another device has replaced meanwhile is not added), while a lesson written again is kept with its bank, all or none, so the
  * one it replaces stays whole until then (and one too thin to study from is not kept at all); that a lesson that passed is kept
- * in memory (`Kept`) when what follows fails, so a retry for the same idea state does not pay for it again; that a first lesson
+ * in memory (`Kept`) when what follows fails, so a retry for the same idea state does not pay for it again (it answers the reports
+ * its prompt carried, never one made since); that a first lesson
  * is not written if the idea has one by then; that an idea which cannot be taught as one is split in the record, only when its
  * first lesson is written; and that a lesson written again is told what was reported about the one before (the reports it
  * answers are named in the record with it, so a later one waits for the next), and a question met before it was taught comes
@@ -38,6 +39,8 @@ export interface Kept {
   /** The lesson the idea had when it was written, and the key points it was written for (ids and words): it is only kept for the same idea state. */
   readonly expect: string | null;
   readonly points: string;
+  /** The reports its prompt carried: the ones it answers, whatever was reported since (a later one waits for the next lesson). */
+  readonly told: IdeaView["complaints"];
 }
 const pointsKey = (idea: IdeaView): string => JSON.stringify(idea.keyPoints.map((k) => [k.id, k.text]));
 
@@ -103,11 +106,11 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
   const expect = idea.lesson?.id ?? null;
   if (!again && expect !== null) return "elsewhere";
   const rules = deps.rules();
-  // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
-  const told = again ? idea.complaints.slice(0, MAX_COMPLAINTS) : [];
 
   let kept = job.kept?.expect === expect && job.kept.points === pointsKey(idea) ? job.kept : null;
   if (!kept) {
+    // The reports this lesson answers: those the prompt carries, and no others (a later one waits for the next).
+    const told = again ? idea.complaints.slice(0, MAX_COMPLAINTS) : [];
     const points = idea.keyPoints.map((k) => ({ id: k.id, text: k.text }));
     const why = again ? (idea.lesson?.checked?.ok === false ? idea.lesson.checked.why : null) : null;
     // What the learner said of the lesson on show: a card is told by its words, not its id.
@@ -128,10 +131,10 @@ export async function writeLesson(deps: WritingDeps, job: Writer, handle: SpaceH
       await handle.splitIdea(ideaId, value.parts.map((p) => ({ title: p.title, kind: p.ideaKind, afterThis: p.afterThis, keyPoints: [...p.keyPoints] })));
       return "split";
     }
-    kept = { lesson: value, by, expect, points: pointsKey(idea) };
+    kept = { lesson: value, by, expect, points: pointsKey(idea), told };
     job.kept = kept;
   }
-  const lesson = kept.lesson;
+  const { lesson, told } = kept;
   const teaching = (questions: readonly AuthoredQuestions[]) =>
     handle.setTeaching(ideaId, { lesson: { opener: lesson.opener, cards: lesson.cards, by: kept.by }, criteria: lesson.criteria, checklist: lesson.checklist, questions, ...(told.length > 0 ? { told: told.map((c) => c.id) } : {}) }, { expect });
   // The lesson's quick checks are its model's; each batch of the bank is the model's that wrote it.

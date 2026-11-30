@@ -1382,6 +1382,31 @@ describe("what the learner reported", () => {
     expect((await w.view(id)).complaints).toEqual([]);
   });
 
+  it("a rewrite retried after its bank failed answers only what its lesson was told: a report made since waits for the next", async () => {
+    let bankDown = false;
+    const w = await world({ reply: (r) => (bankDown && r.task === "idea.bank" ? new Error("down") : undefined) });
+    const id = await w.idea("A concept");
+    await w.lessons.ensure(w.sid, id);
+    await w.lessons.idle();
+    const asked = (await w.view(id)).keyPoints[0]!.bank[0]!;
+    await w.space.report({ what: "error", idea: id, card: (await w.space.lesson(id))!.cards[0]!.card, note: "card is wrong" });
+    bankDown = true;
+    await w.lessons.regenerate(w.sid, id);
+    expect(w.lessons.lessonState(id)?.phase).toBe("failed");
+    // After it failed, and before the retry, the learner says a question was not taught.
+    await w.space.report({ what: "notTaught", idea: id, question: asked.id, note: "never said" });
+    bankDown = false;
+    w.port.time.now += RETRY_FIRST_MS;
+    await w.lessons.regenerate(w.sid, id);
+    await w.lessons.idle();
+    const rewrites = lessonCalls(w).slice(1);
+    // The retry kept the lesson written for the first report; the one made since is answered by a lesson that was told it.
+    expect(rewrites).toHaveLength(2);
+    expect(rewrites[0]!.text).not.toContain("never said");
+    expect(rewrites[1]!.text).toContain('"never said"');
+    expect((await w.view(id)).complaints).toEqual([]);
+  });
+
   it("a not-taught report that no rewrite answered (it was lost, or failed) is written for when the Space settles; not past the day's rewrites", async () => {
     const w = await world();
     const id = await w.idea("A concept");
