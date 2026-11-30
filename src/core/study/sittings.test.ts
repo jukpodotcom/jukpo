@@ -514,3 +514,17 @@ describe("a report whose refresh of the idea fails", () => {
   });
 });
 
+describe("a lesson that cannot be started", () => {
+  it("is the sitting's error with Try again, not a wait, and Try again starts it", async () => {
+    const w = await world(1, { unread: true });
+    w.studyReads.fail = true;
+    await w.sittings.begin({});
+    expect(w.sittings.state()!.step.kind).toBe("lesson");
+    expect(w.sittings.state()!.error).not.toBeNull();
+    w.studyReads.fail = false;
+    await w.sittings.retry();
+    expect(w.sittings.state()!.error).toBeNull();
+    expect(w.study.state()!.step.kind).not.toBe("head");
+  });
+});
+
