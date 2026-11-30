@@ -240,8 +240,8 @@ test("tiers: Fast, Standard and Deep each choose provider, then model; a model w
   }
 });
 
-test("model work settings persist across restart", async () => {
-  const { app, close, reopen } = await launch();
+test("one launch, Settings read: model work settings are kept per device; under JUKPO_HOME the record's place is fixed and Change… says so; About; Search settings", async () => {
+  const { app, home, close } = await launch();
   try {
     const win = await app.firstWindow();
     await openSettings(win, "Model");
@@ -255,31 +255,43 @@ test("model work settings persist across restart", async () => {
     await background.click();
     await expect(background).toHaveAttribute("aria-checked", "false");
     await expect(calls).toBeEnabled();
-    const restarted = await (await reopen()).firstWindow();
-    await openSettings(restarted, "Model");
-    await expect(restarted.getByRole("combobox", { name: "Model calls at once" })).toHaveValue("6");
-    await expect(restarted.getByRole("switch", { name: "Prepare ahead" })).toHaveAttribute("aria-checked", "false");
-  } finally {
-    await close();
-  }
-});
+    // Kept in the device folder (read back after a restart: model-work-settings.test.ts).
+    await expect.poll(async () => JSON.parse(await readFile(join(home, "rules.json"), "utf8").catch(() => "{}"))).toMatchObject({ callsAtOnce: 6, background: false });
 
-test("storage: under JUKPO_HOME the record's place is fixed, and Change… says so", async () => {
-  const { app, home, close } = await launch();
-  try {
-    const win = await app.firstWindow();
     await openSettings(win, "Storage");
     await expect(win.getByTestId("record-folder")).toHaveText(join(home, "record"));
     await expect(win.getByRole("button", { name: "Change…" })).toBeDisabled();
     await expect(win.getByText("Set by JUKPO_HOME")).toBeVisible();
     await expect(win.getByRole("button", { name: "Open folder" })).toBeEnabled();
     await shot(win, "shell-settings-storage");
+
+    await openSettings(win, "About");
+    await expect(win.getByTestId("version")).toHaveText("Version 0.0.0");
+    // An unpackaged app never updates itself: it says so, and says why.
+    await expect(win.getByTestId("update-status")).toHaveText("Updates are off in this build");
+    await expect(win.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+    await expect(win.getByText("this copy is running from source")).toBeVisible();
+    await expect(win.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
+    await expect(win.getByText("The code is open source under the MIT licence.")).toBeVisible();
+    await expect(win.getByText(/name, logo, wordmark and app icons are all rights reserved/)).toBeVisible();
+    await shot(win, "shell-settings-about");
+
+    // Search settings shows only the matching rows of every group, and says so when none match.
+    await openSettings(win, "Appearance");
+    const field = win.getByRole("textbox", { name: "Search settings" });
+    await field.fill("motion");
+    await expect(win.getByRole("switch", { name: "Reduce motion" })).toBeVisible();
+    await expect(win.getByText("Content width", { exact: true })).toHaveCount(0);
+    await field.fill("zzzz");
+    await expect(win.getByText("Nothing in Settings matches “zzzz”.")).toBeVisible();
+    await field.fill("");
+    await expect(win.getByText("Content width", { exact: true })).toBeVisible();
   } finally {
     await close();
   }
 });
 
-test("storage: Open folder, and Change… with what the next start will do by the record folder's rules; a pending change can be cancelled", async () => {
+test("storage: Open folder, and Change… says what the next start will do; a pending change can be cancelled", async () => {
   const scratch = await scratchDir("jukpo-e2e-pick-");
   const { app, home, userData, close } = await launch({ ownPlace: true });
   try {
@@ -319,23 +331,9 @@ test("storage: Open folder, and Change… with what the next start will do by th
     await expect(win.getByTestId("record-next")).toHaveCount(0);
     expect(await next()).toBeUndefined();
 
-    const synced = join(scratch, "synced");
-    await mkdir(synced);
-    await writeFile(join(synced, "jukpo-record.json"), "{}");
-    await pick(synced);
-    await win.getByRole("button", { name: "Change…" }).click();
-    await expect(win.getByTestId("record-next")).toContainText(`${synced}. It already holds a record, which will be used as it is.`);
-    expect(await next()).toBe(synced);
-
-    const other = join(scratch, "documents");
-    await mkdir(other);
-    await writeFile(join(other, "notes.txt"), "x");
-    await pick(other);
-    await win.getByRole("button", { name: "Change…" }).click();
-    await expect(win.getByTestId("record-next")).toContainText(`${join(other, "Jukpo")}. It holds other files, so your record will be copied into a Jukpo folder inside it.`);
-    // The record in use is still the old one: nothing moves until the next start.
+    // The record in use is still the old one: nothing moves until the next start. What a folder that holds a record, or
+    // other files, would do is the adapter's (src/desktop/shell.test.ts).
     await expect(win.getByTestId("record-folder")).toHaveText(record);
-    expect(await next()).toBe(other);
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
@@ -392,43 +390,5 @@ test("a move that failed at the start is told once on Home, with a way to Storag
   } finally {
     await close();
     await rm(scratch, { recursive: true, force: true });
-  }
-});
-
-test("about: the version, the licence and the brand note", async () => {
-  const { app, close } = await launch();
-  try {
-    const win = await app.firstWindow();
-    await openSettings(win, "About");
-    await expect(win.getByTestId("version")).toHaveText("Version 0.0.0");
-    // An unpackaged app never updates itself: it says so, and says why.
-    await expect(win.getByTestId("update-status")).toHaveText("Updates are off in this build");
-    await expect(win.getByRole("button", { name: "Check for updates" })).toBeDisabled();
-    await expect(win.getByText("this copy is running from source")).toBeVisible();
-    await expect(win.getByRole("button", { name: "Restart to update" })).toHaveCount(0);
-    await expect(win.getByText("The code is open source under the MIT licence.")).toBeVisible();
-    await expect(win.getByText(/name, logo, wordmark and app icons are all rights reserved/)).toBeVisible();
-    await shot(win, "shell-settings-about");
-  } finally {
-    await close();
-  }
-});
-
-
-test("Search settings shows only the matching rows of every group, and says so when none match", async () => {
-  const { app, close } = await launch();
-  try {
-    const win = await app.firstWindow();
-    await openSettings(win, "Appearance");
-    const field = win.getByRole("textbox", { name: "Search settings" });
-    await field.fill("motion");
-    await expect(win.getByRole("switch", { name: "Reduce motion" })).toBeVisible();
-    await expect(win.getByText("Content width", { exact: true })).toHaveCount(0);
-    await field.fill("zzzz");
-    await expect(win.getByText("Nothing in Settings matches “zzzz”.")).toBeVisible();
-    await field.fill("");
-    await expect(win.getByText("Content width", { exact: true })).toBeVisible();
-  } finally {
-    await close();
   }
 });
