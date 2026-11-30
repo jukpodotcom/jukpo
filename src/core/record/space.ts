@@ -238,6 +238,8 @@ interface Plan<T> {
   drafts: Draft[];
   result: T | ((events: Event[]) => T);
   after?: () => Promise<void>;
+  /** Run again after the append's own read (`Scope.append`'s `check`): what the plan checked may not hold once it brings in another device's lines. Throws to write nothing. */
+  check?: () => void;
 }
 
 const posOf = (fold: Fold, id: string): Pos | null => fold.entities.get(id)?.get<PlaceIn<string>>("place")?.pos ?? null;
@@ -352,8 +354,8 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
    */
   const change = <T>(plan: (state: SpaceState, fold: Fold) => Plan<T> | Promise<Plan<T>>): Promise<T> =>
     write(async (state, fold) => {
-      const { drafts, result, after } = await plan(state, fold);
-      const events = await scope().append(drafts);
+      const { drafts, result, after, check } = await plan(state, fold);
+      const events = await scope().append(drafts, [], check);
       await after?.();
       return typeof result === "function" ? (result as (events: Event[]) => T)(events) : result;
     });
@@ -664,11 +666,14 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
         return { drafts: [{ kind: "lesson.set", idea, file, opener: lesson.opener.kind, cards: cards.map((c) => ({ card: c.card, keyPoints: [...c.keyPoints] })), by: lesson.by }], result: lessonId(file) };
       });
     },
-    setTeaching: (idea, teaching, { expect } = {}) =>
-      change(async (state, fold) => {
+    setTeaching: (idea, teaching, { expect } = {}) => {
+      // Another device's lesson may arrive while the file is written: `expect` is asked again after the append's own read.
+      const stale = (state: SpaceState) => expect !== undefined && (ideaIn(state, idea)?.lesson?.id ?? null) !== expect;
+      const superseded = new Error("superseded");
+      return change<LessonId | null>(async (state, fold) => {
         const view = ideaIn(state, idea);
         need(fold, idea, ...teaching.lesson.cards.flatMap((c) => c.keyPoints), ...teaching.criteria.map((c) => c.keyPoint));
-        if (expect !== undefined && (view?.lesson?.id ?? null) !== expect) return { drafts: [], result: null };
+        if (stale(state)) return { drafts: [], result: null };
         const cards = teaching.lesson.cards.map((c) => ({ ...c, card: mk("c") }));
         // The file first, then the events naming it: a crash between leaves an unused file.
         const file = await writeContent(ctx.port, lessonFolder(home, idea), lessonMarkdown({ opener: teaching.lesson.opener, cards }));
@@ -699,8 +704,15 @@ export function openSpace(ctx: Ctx, id: SpaceId, rules: Parameters<typeof view>[
             drafts.push({ kind: "question.add", question: makeQuestion(mk, q, cards.map((c) => c.card), (r) => wrongIds.get(r.keyPoint)?.[r.index]), by: batch.by, lesson: file });
           }
         }
-        return { drafts, result: lessonId(file) };
-      }),
+        const check = () => {
+          if (stale(current())) throw superseded;
+        };
+        return { drafts, result: lessonId(file), check };
+      }).catch((e: unknown) => {
+        if (e === superseded) return null;
+        throw e;
+      });
+    },
     addQuestions: (questions, { lesson, cards }, by) =>
       change((state, fold) => {
         need(fold, ...questions.flatMap((q) => q.keyPoints));
