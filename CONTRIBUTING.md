@@ -93,8 +93,11 @@ signature matches. `serve.ts` is the only place that answers a channel.
 
 `ModelsPort` (in `src/core/port.ts`) is fixed operations only: `providers`,
 `setProvider`, `signIn`, `tiers`, `setTier` and `complete`. The renderer never
-passes a command, a path or a URL; an API's address is checked in the main
-process (http or https, no credentials), kept, and used only there. A reply's
+passes a command, a path or a URL, save the one exception `AGENTS.md` names:
+the OpenAI-compatible base URL, a learner setting, which `models/store.ts`
+checks on every path (https anywhere, plain http only to this computer, no
+credentials): one being saved that fails is refused, one read that fails is
+the default, so no other is ever used, and it never opens or navigates anything. A reply's
 text comes back as events tied to a request id; `stop()` is a fixed operation.
 A reply's request names the provider and model the core chose; the bridge and the
 main process check the provider exists and is on, and that the model's id is one

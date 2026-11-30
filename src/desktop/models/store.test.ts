@@ -109,4 +109,18 @@ describe("the API's address", () => {
     for (const ok of ["http://localhost:1234/v1", "http://127.0.0.1/v1", "http://127.9.8.7:80/v1", "http://[::1]:8080/v1", "https://example.com/v1"]) expect(checkedBaseUrl(ok), ok).not.toBeNull();
     for (const bad of ["http://example.com/v1", "http://192.168.1.5/v1", "http://127.0.0.1.evil.com/v1", "http://localhost.evil.com/v1", "http://0.0.0.0/v1"]) expect(checkedBaseUrl(bad), bad).toBeNull();
   });
+
+  it("is checked when read: a tampered settings.json's address reads as the default, never used", async () => {
+    for (const bad of ["http://example.com/v1", "file:///etc/passwd", "https://user:pw@host/v1"]) {
+      await writeFile(join(dir, "settings.json"), JSON.stringify({ models: { providers: { openai: { enabled: true, baseUrl: bad } } } }));
+      expect((await createStore(dir).settings()).baseUrl, bad).toBe(defaults().baseUrl);
+    }
+  });
+
+  it("is checked when saved: an address the check refuses is not written", async () => {
+    await writeFile(join(dir, "settings.json"), "{}");
+    const store = createStore(dir);
+    await expect(store.change((s) => ({ ...s, baseUrl: "http://example.com/v1" }))).rejects.toThrow();
+    expect(await readFile(join(dir, "settings.json"), "utf8")).toBe("{}");
+  });
 });
