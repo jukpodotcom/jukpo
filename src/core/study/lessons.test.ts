@@ -1597,6 +1597,10 @@ describe("work asked for always finishes, wherever the learner goes", () => {
         expect(mine.filter((c) => c.task === "idea.bank")).toHaveLength(1);
         expect(w.stops).toEqual([]);
         expect(w.lessons.lessonState(id)?.phase).toBe("ready");
+        // What the activity list shows: each of Alpha's calls ended once, as done (a stop or a failure would show here, a restart as a second call).
+        const ended = w.models.activity.view().recent.filter((c) => c.about.idea === id);
+        expect(ended.map((c) => [c.task, c.outcome?.kind]).sort()).toEqual([["idea.bank", "done"], [LESSON_TASK, "done"]]);
+        expect(w.models.activity.view().running).toEqual([]);
       });
     }
   }
